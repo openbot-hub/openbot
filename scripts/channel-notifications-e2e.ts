@@ -26,7 +26,9 @@ import {
   TEAM_PROTOCOL_VERSION_HEADER,
   teamCapabilitiesForProtocol,
 } from "@openbot/contracts/team-protocol";
+import { CHANNEL_STOPPED_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/channel-stopped-work-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
+import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES, channelResponse } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@openbot/contracts/team-protocol/chat-history-v1";
 import {
@@ -45,6 +47,7 @@ import {
 } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { createFormat, translateFor } from "@openbot/i18n";
+import { decodeChannelThreadPage } from "@openbot/team-client/channel-thread-pages";
 import { defaultNotificationDefaults, notificationException } from "@openbot/team-client/notification-rules";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -453,28 +456,30 @@ try {
   const { agent, channel, threadId, host } = setup;
   const channels = agents?.channels;
   assert.ok(channels);
-  const forwarders = createRendererForwarders({
-    getMainWindow: () => mainWindow,
-    getSecondaryWindows: () => [],
-    chatWindowTarget: () => null,
-    getAgentService: () => agents ?? null,
-    getHostService: () => host,
-    getHostAnalytics: () => null,
-    getRemoteServerManager: () => manager,
-    showMainWindow: () => undefined,
-    getTranslate: () => english,
-    getFormat: () => createFormat("en"),
-    desktopNotificationsEnabled: () => true,
-    notificationPreviewEnabled: () => false,
-    ownAgentNotificationLevels: () => new Map(),
-    ownNotificationRules: () => ownRules,
-  });
+  const createForwarders = () =>
+    createRendererForwarders({
+      getMainWindow: () => mainWindow,
+      getSecondaryWindows: () => [],
+      chatWindowTarget: () => null,
+      getAgentService: () => agents ?? null,
+      getHostService: () => host,
+      getHostAnalytics: () => null,
+      getRemoteServerManager: () => manager,
+      showMainWindow: () => undefined,
+      getTranslate: () => english,
+      getFormat: () => createFormat("en"),
+      desktopNotificationsEnabled: () => true,
+      notificationPreviewEnabled: () => false,
+      ownAgentNotificationLevels: () => new Map(),
+      ownNotificationRules: () => ownRules,
+    });
+  const forwarders = createForwarders();
   let ownRules: NotificationRules | null = null;
-  const changed = () =>
-    forwarders.forwardAgentEvent(LOCAL_SERVER_ID, {
+  const changed = (channelId = channel.id, target = forwarders) =>
+    target.forwardAgentEvent(LOCAL_SERVER_ID, {
       type: "channels-changed",
-      channelId: channel.id,
-      revision: channels.store.get(channel.id).revision,
+      channelId,
+      revision: channels.store.get(channelId).revision,
     });
   const channelTitle = english("notification.channelTitle", { agent: agent.name, channel: channel.name });
 
@@ -727,6 +732,155 @@ try {
       return attentionKeys(list, page);
     },
   );
+
+  await step("Work that a restart cut notifies one time, and a person's Stop stays quiet (#6741)", async () => {
+    const v10 = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    const older = v10.filter((capability) => capability !== CHANNEL_STOPPED_WORK_CAPABILITY);
+    assert.equal(v10.length, older.length + 1, "A protocol 10 peer does not send the capability.");
+    const night = await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId: randomUUID(),
+          draft: {
+            name: "Night work",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        host.channelActor(),
+      ),
+    );
+    const side = randomUUID();
+    const created = await wire(port, {
+      method: "POST",
+      path: CHANNEL_THREADS_ROUTES.command,
+      capabilities: v10,
+      protocol: TEAM_PROTOCOL_V10,
+      token,
+      body: { type: "create", operationId: randomUUID(), threadId: side, channelId: night.id, title: "Side work" },
+    });
+    assert.equal(created.status, 200, `The thread failed: ${JSON.stringify(created.body)}`);
+    const settle = () => new Promise((settled) => setTimeout(settled, 300));
+    const startWork = (channelId: string): ChannelTask => {
+      const id = randomUUID();
+      const task: ChannelTask = {
+        id,
+        channelId,
+        parentTaskId: null,
+        rootTaskId: id,
+        ownerAgentId: agent.id,
+        requestMessageId: randomUUID(),
+        instruction: "Work through the night.",
+        attachmentDraftIds: [],
+        expectedResult: "",
+        sourceMessageIds: [],
+        dependencies: [],
+        resources: [],
+        state: "running",
+        revision: 1,
+        assignmentCount: 1,
+        error: null,
+      };
+      const assignment: ChannelAssignment = {
+        id: randomUUID(),
+        channelId,
+        taskId: id,
+        agentId: agent.id,
+        taskRevision: 1,
+        requestMessageId: task.requestMessageId,
+        resources: [],
+        deliveryId: null,
+        turnId: null,
+        state: "running",
+        throughSequence: 0,
+        summaryVersion: 0,
+        awaitedTaskIds: [],
+        pendingRevision: null,
+        pendingOutcome: null,
+      };
+      channels.store.update(channels.store.get(channelId), { tasks: [task], assignments: [assignment] });
+      return task;
+    };
+    const stopByPerson = (channelId: string, taskId: string) =>
+      runCauseEffect(
+        channels.command(
+          { type: "stop", operationId: randomUUID(), channelId, taskId, recipientAgentId: null },
+          host.channelActor(),
+        ),
+      );
+    const readWire = async (capabilities: readonly string[]) => {
+      const request = { capabilities, protocol: TEAM_PROTOCOL_V10, token };
+      const list = await wire(port, { ...request, method: "GET", path: CHANNEL_ROUTES.list });
+      const threads = await wire(port, { ...request, method: "POST", path: CHANNEL_THREADS_ROUTES.list, body: {} });
+      const response = (path: string, body: unknown) =>
+        teamSideRouteCodec(path)?.response(path, 200, body, { channelAttention: true, channelStoppedWork: true });
+      return {
+        channel: decodeChannelSummaries(response(CHANNEL_ROUTES.list, list.body)).find((item) => item.id === night.id)
+          ?.stoppedWork?.agentId,
+        thread: decodeChannelThreadPage(response(CHANNEL_THREADS_ROUTES.list, threads.body)).threads.find(
+          (item) => item.id === side,
+        )?.stoppedWork?.agentId,
+      };
+    };
+
+    const stoppedByPerson = startWork(night.id);
+    changed(night.id);
+    await settle();
+    const from = shown.length;
+    await stopByPerson(night.id, stoppedByPerson.id);
+    changed(night.id);
+    await settle();
+    const personStop = shown.length - from;
+
+    const restarted = createForwarders();
+    const cut = [startWork(night.id), startWork(night.id), startWork(side)];
+    changed(night.id);
+    await settle();
+    await runCauseEffect(channels.recover());
+    changed(night.id);
+    await settle();
+    const running = shown.slice(from);
+    changed(night.id, restarted);
+    await settle();
+    const firstList = shown.slice(from + running.length);
+    const sent = { current: await readWire(v10), older: await readWire(older) };
+    const hidden = channels.store.list("member", false, new Set([agent.id])).find((item) => item.id === night.id);
+
+    await runCauseEffect(channels.recover());
+    changed(night.id);
+    changed(night.id, restarted);
+    changed(night.id, createForwarders());
+    await settle();
+    const again = shown.length - from - running.length - firstList.length;
+    for (const task of cut) await stopByPerson(task.channelId, task.id);
+    changed(night.id);
+    await settle();
+    const afterStop = await readWire(v10);
+
+    const title = english("notification.channelTitle", { agent: agent.name, channel: night.name });
+    const sideTitle = english("notification.channelTitle", { agent: agent.name, channel: "Side work" });
+    const body = english("notification.workStopped");
+    const contents = (items: readonly RecordedNotification[]) => items.map((item) => [item.title, item.body]);
+    const both = [
+      [title, body],
+      [sideTitle, body],
+    ];
+    assert.equal(personStop, 0, "A person's Stop showed a notification.");
+    assert.deepEqual(contents(running), both, "The cut work did not notify one time for each chat.");
+    assert.deepEqual(contents(firstList), both, "The first list after a start did not show the new stop.");
+    assert.equal(again, 0, "One stop notified again.");
+    assert.deepEqual(sent.current, { channel: agent.id, thread: agent.id });
+    assert.deepEqual(sent.older, { channel: undefined, thread: undefined });
+    assert.equal(hidden?.stoppedWork, undefined, "A member sees a stop of a hidden agent.");
+    assert.deepEqual(afterStop, { channel: undefined, thread: undefined });
+    running[0]?.click();
+    assert.equal(lastOpened().channelId, night.id);
+    return { personStop, running: contents(running), firstList: contents(firstList), again, sent, afterStop };
+  });
 
   const codec = teamSideRouteCodec(CHANNEL_ROUTES.command);
   assert.ok(codec);

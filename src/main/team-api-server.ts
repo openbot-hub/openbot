@@ -124,6 +124,7 @@ import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-prot
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_COMPACT_START_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-start-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
+import { CHANNEL_STOPPED_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/channel-stopped-work-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
 import { CHANNEL_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-colors-v1";
@@ -3796,6 +3797,7 @@ export class TeamApiServer {
       channelTaskWaitsV2: route.capabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
       channelTaskWaitsV3: route.capabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
       channelTaskStarts: route.capabilities.has(CHANNEL_TASK_STARTS_CAPABILITY),
+      channelStoppedWork: route.capabilities.has(CHANNEL_STOPPED_WORK_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
       providerManyAccounts: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
       providerManyAccountsV2: route.capabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),

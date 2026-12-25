@@ -11,6 +11,7 @@ import {
   type ChannelPreview,
   type ChannelRoutingConversationEventAction,
   type ChannelSideThread,
+  type ChannelStoppedWork,
   type ChannelSummary,
   type ChannelTask,
   type ChannelThread,
@@ -93,7 +94,10 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 
 const TASK_COUNTS_SQL = `SELECT
     COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
-    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open
+    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
+    MAX(CASE WHEN json_extract(task_json, '$.state') = 'paused'
+      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')
+      THEN json_extract(task_json, '$.unexpectedStop.at') || ' ' || json_extract(task_json, '$.ownerAgentId') END) AS stopped
   FROM projection_channel_tasks WHERE channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
@@ -102,6 +106,13 @@ const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
 interface TaskCounts {
   running: number;
   open: number;
+  stoppedWork: ChannelStoppedWork | undefined;
+}
+
+function stoppedWorkOf(stopped: unknown): ChannelStoppedWork | undefined {
+  if (!isString(stopped)) return undefined;
+  const split = stopped.indexOf(" ");
+  return { at: stopped.slice(0, split), agentId: stopped.slice(split + 1) };
 }
 
 const CHANNEL_THREADS_SQL =
@@ -497,7 +508,11 @@ export class ChannelStore {
         ? cachedStatement(connection, TASK_COUNTS_SQL).get(channelId)
         : cachedStatement(connection, TASK_COUNTS_WITHOUT_AGENTS_SQL).get(channelId, hiddenAgentIdsJson),
     );
-    const counts = { running: Number(row?.running ?? 0), open: Number(row?.open ?? 0) };
+    const counts = {
+      running: Number(row?.running ?? 0),
+      open: Number(row?.open ?? 0),
+      stoppedWork: stoppedWorkOf(row?.stopped),
+    };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
   }
@@ -616,6 +631,7 @@ export class ChannelStore {
           unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
           activeTasks: tasks.running,
           openTasks: tasks.open,
+          ...(tasks.stoppedWork ? { stoppedWork: tasks.stoppedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
@@ -730,6 +746,7 @@ export class ChannelStore {
         unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
         activeTasks: tasks.running,
         openTasks: tasks.open,
+        ...(tasks.stoppedWork ? { stoppedWork: tasks.stoppedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),

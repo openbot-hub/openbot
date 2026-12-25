@@ -1804,6 +1804,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onProviderNotBack: (provider) => {
           Effect.runFork(
             this.#boot.reconcileUnresolvedDeliveries({ lostProvider: provider }).pipe(
+              Effect.andThen(Effect.suspend(() => this.#settleChannelsOfLostProvider(provider))),
               Effect.catch((failure) => Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause))),
               Effect.forkIn(this.#scope),
             ),
@@ -6104,6 +6105,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId));
     yield* this.#boot.reconcileUnresolvedDeliveries().pipe(Effect.catch(reportFailure));
     yield* this.channels.settleAgentDeliveries(agentId).pipe(Effect.catch(reportFailure));
+  });
+
+  readonly #settleChannelsOfLostProvider = Effect.fn("AgentService.settleChannelsOfLostProvider")(function* (
+    this: AgentService,
+    provider: AgentProvider,
+  ) {
+    for (const agent of this.#store.list())
+      if (providerForAgent(agent) === provider && !this.#providers.runsOnOwnProcess(agent.id))
+        yield* this.channels.settleAgentDeliveries(agent.id);
   });
 
   readonly #recoverOrphanedDeliveries = Effect.fn("AgentService.recoverOrphanedDeliveries")(function* (

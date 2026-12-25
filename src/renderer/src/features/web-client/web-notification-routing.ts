@@ -229,6 +229,7 @@ export function createWebNotificationRouting(options: {
       level: rules ? "all" : level,
       agentLevels: rules ? null : (untrack(agentLevels)[hostId] ?? null),
       redact: null,
+      stopsSince: null,
     }).filter(
       (reply) =>
         !rules ||

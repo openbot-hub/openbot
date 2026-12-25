@@ -264,13 +264,16 @@ export class BootRecovery {
     return delivery.recipientAgentId === lane.agentId && this.#mailbox.laneIdForDelivery(delivery.id) === lane.laneId;
   }
 
+  #isChannelWork(delivery: UnresolvedDelivery): boolean {
+    return this.#mailbox.getDelivery(delivery.id)?.channelId !== undefined;
+  }
+
   #goneProviderOf(delivery: UnresolvedDelivery): AgentProvider | null {
     const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
     if (
       !agent ||
-      delivery.sender.kind !== "user" ||
       !this.#lostToProviderExit.has(delivery.id) ||
-      !this.#inOwnChatOf(delivery, agent.id) ||
+      !(this.#isChannelWork(delivery) || (delivery.sender.kind === "user" && this.#inOwnChatOf(delivery, agent.id))) ||
       this.#providers.runsOnOwnProcess(agent.id) ||
       this.#providers.ownProcessGone(agent)
     )

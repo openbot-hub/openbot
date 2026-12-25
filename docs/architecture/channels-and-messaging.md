@@ -96,7 +96,22 @@ ends (its newest message is an agent's and stopped streaming, and `openTasks` is
 channel has unread messages. Work that writes many messages, asks a question on the way, or passes
 parts to other agents thus notifies once, at its end. The desktop reads the agent list for a
 notification only when a reply is new, and it reads no channel list for a server whose replies
-cannot notify. The title of a prompt, an approval or
+cannot notify.
+
+Work that stops with no person's Stop also notifies (#6741). When the provider process exits, or
+OpenBot restarts, during a channel turn, the host pauses the task and stores `unexpectedStop` with the
+task revision and the time. Each later change of the task raises the revision, so Stop, Continue,
+Reassign and Cancel end the mark. A Stop by a person never sets it. On a host with
+`channel-stopped-work-v1`, each channel and side thread summary gives the newest marked stop as
+`stoppedWork` (agent and time). `newChannelStops` compares the time with the list before it, so one
+stop notifies once and several tasks that stop together notify once for each chat. The first list
+after a start has no list before it: the desktop then shows only the stops of its own host since it
+started, which covers its own restart. It shows none of a joined server, and the web client shows none.
+When the provider does not start again and no other provider runs, no recovery follows, so
+`onProviderNotBack` settles the channel work, as it does a person's message in the agent's own chat. The notification uses the level, rules and
+mutes of a channel reply. A task that fails with an error does not use this mark.
+
+The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
 click opens the channel. The phone gets no channel reply notification. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a

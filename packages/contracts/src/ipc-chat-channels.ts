@@ -140,6 +140,7 @@ export interface ChannelSideThread {
   unreadCount: number;
   activeTasks: number;
   openTasks: number;
+  stoppedWork?: ChannelStoppedWork | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
 }
@@ -189,6 +190,7 @@ export interface ChannelTask {
   error: string | null;
   seenDependencies?: string[];
   historyScope?: ChannelHistoryScope;
+  unexpectedStop?: { revision: number; at: string };
 }
 
 export interface ChannelMessage {
@@ -219,12 +221,18 @@ export interface ChannelThread {
   threadId: string;
 }
 
+export interface ChannelStoppedWork {
+  agentId: string;
+  at: string;
+}
+
 export const CHANNEL_PREVIEW_LIMIT = 160;
 
 export interface ChannelSummary extends Channel {
   unreadCount: number;
   activeTasks: number;
   openTasks?: number;
+  stoppedWork?: ChannelStoppedWork | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
@@ -655,6 +663,7 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
     sequence(value.unreadCount) &&
     sequence(value.activeTasks) &&
     (value.openTasks === undefined || sequence(value.openTasks)) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
       (Array.isArray(value.threads) &&
@@ -665,6 +674,10 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
 
 function isChannelThread(value: unknown): value is ChannelThread {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isIdentifier(value.threadId);
+}
+
+function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork {
+  return isDynamicRecord(value) && isIdentifier(value.agentId) && isBoundedString(value.at, 80);
 }
 
 function isChannelPreview(value: unknown): value is ChannelPreview {
@@ -697,6 +710,7 @@ function isChannelSideThread(value: unknown): value is ChannelSideThread {
     sequence(value.unreadCount) &&
     sequence(value.activeTasks) &&
     sequence(value.openTasks) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     Array.isArray(value.threads) &&
     value.threads.every(isChannelThread)
