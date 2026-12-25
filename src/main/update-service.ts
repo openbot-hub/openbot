@@ -360,7 +360,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     this.#scheduleCheck(this.#options.initialCheckDelayMs, true);
   }
 
-  readonly installHandedOff = () => this.#teardownCommitted;
+  readonly installHandedOff = () => this.#teardownCommitted || this.#installedCopyRestart !== null;
 
   getStatus(): UpdateStatus {
     const status = { ...this.#status };
