@@ -2679,6 +2679,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         timezone: options.timezone ?? localTimezone,
       },
       settleMissedRoutines: (channelId) => this.#channelRoutines.settleMissedOnRestore(channelId),
+      routinesChanged: (channelId) => this.#emit({ type: "channel-routines-changed", channelId }),
       queueHoldChanged: () => {
         for (const agent of this.#store.list())
           if (this.#mailbox.queuedDeliveryIds(agent.id).length) this.#mailboxSync.emitQueue(agent.id);

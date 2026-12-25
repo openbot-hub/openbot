@@ -153,6 +153,7 @@ export interface ChannelHooks {
   remotePerson?(personId: string): boolean;
   routines?: ChannelRoutineToolPort;
   settleMissedRoutines?(channelId: string): void;
+  routinesChanged?(channelId: string): void;
   error(error: unknown): void;
   routingFailed?(failure: { channelId: string; taskId: string; lead: AgentSummary | undefined; error: unknown }): void;
 }
@@ -942,16 +943,17 @@ export class ChannelService {
           : tasks
               .filter((task) => task.state === "paused" && !task.error)
               .map((task) => ({ ...task, error: sourceText("error.backend.channelTaskStopped") }));
-      const result = yield* channelSync(() => {
-        const updated = this.store.update(
-          { ...channel, archived },
-          { tasks: changed(open[0]?.tasks ?? []) },
+      const restoresRoutines = !archived && !parentChannelId && channel.archived;
+      const result = yield* channelSync(() =>
+        this.store.commit(
           operationId,
-        );
-        if (!archived && !parentChannelId && channel.archived && !this.store.get(channel.id).archived)
-          this.hooks.settleMissedRoutines?.(channel.id);
-        return updated;
-      });
+          { channel: { ...channel, archived }, messages: [], tasks: changed(open[0]?.tasks ?? []), assignments: [] },
+          () => {
+            if (restoresRoutines) this.hooks.settleMissedRoutines?.(channel.id);
+          },
+        ),
+      );
+      if (restoresRoutines) this.hooks.routinesChanged?.(channel.id);
       for (const { id, tasks } of open) {
         if (!(yield* channelSync(() => this.store.exists(id)))) continue;
         if (id !== channel.id && tasks.length)

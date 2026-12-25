@@ -33,6 +33,7 @@ async function verify() {
     const lead = await runCauseEffect(
       store.createAgent({ name: "Lead", description: "Channel lead", avatarSeed: "lead", avatarHue: null }),
     );
+    const routinesChanged: string[] = [];
     let channelScheduler: ChannelRoutineScheduler | undefined;
     const channels = new ChannelService(database, mailbox, new ChannelImages(join(root, "images")), {
       agents: () => store.list(),
@@ -42,6 +43,7 @@ async function verify() {
       busy: () => false,
       changed: () => {},
       settleMissedRoutines: (channelId) => channelScheduler?.settleMissedOnRestore(channelId),
+      routinesChanged: (channelId) => routinesChanged.push(channelId),
       error: () => errors.push("channel"),
     });
     channelScheduler = new ChannelRoutineScheduler({
@@ -111,6 +113,32 @@ async function verify() {
     );
 
     const restoredAt = Date.now();
+    const stateBefore = routines.get(channelId, skip.id)?.trigger.nextRunAt;
+    database.connection.exec(
+      `CREATE TEMP TRIGGER reject_missed BEFORE INSERT ON projection_channel_routine_runs
+       BEGIN SELECT RAISE(ABORT, 'The fixture rejected the missed run.'); END`,
+    );
+    const refused = await command("restore").then(
+      () => null,
+      (error: unknown) => String(error),
+    );
+    database.connection.exec("DROP TRIGGER reject_missed");
+    const afterRefusal = {
+      refused,
+      archived: channels.store.get(channelId).archived,
+      rows: routines.listRuns(channelId, skip.id, 50, true).length,
+      sameTime: routines.get(channelId, skip.id)?.trigger.nextRunAt === stateBefore,
+      changedEvents: routinesChanged.length,
+    };
+    check(
+      "a Restore that cannot save the missed runs changes nothing",
+      afterRefusal,
+      refused !== null &&
+        afterRefusal.archived &&
+        afterRefusal.rows === 0 &&
+        afterRefusal.sameTime &&
+        afterRefusal.changedEvents === 0,
+    );
     await command("restore");
     const skipRows = routines.listRuns(channelId, skip.id, 50, true);
     const skipNext = Date.parse(routines.get(channelId, skip.id)?.trigger.nextRunAt ?? "");
@@ -160,7 +188,7 @@ async function verify() {
   } finally {
     fixture.close();
     await rm(root, { force: true, recursive: true });
-    const passed = checks.length === 6 && checks.every((entry) => entry.passed);
+    const passed = checks.length === 7 && checks.every((entry) => entry.passed);
     await mkdir(OUT, { recursive: true });
     const path = join(OUT, "report.json");
     await writeFile(path, `${JSON.stringify({ passed, checks }, null, 2)}\n`, { mode: 0o600 });
