@@ -460,6 +460,21 @@ function beforeAnswer(message: ConversationMessage, answered: ReadonlyMap<string
   return !answer || message.createdAt <= answer;
 }
 
+function shownAgentChatUpdate(
+  message: ConversationMessage,
+  answered: ReadonlyMap<string, string>,
+  progressUpdates: ProgressUpdates | undefined,
+  shown: Set<string>,
+  asidesWithLaterNote: ReadonlySet<string>,
+): boolean {
+  const provider = progressUpdates?.provider(undefined);
+  if (beforeAnswer(message, answered))
+    return shownUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote);
+  return (
+    progressUpdates !== undefined && shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote)
+  );
+}
+
 function progressBubble(id: string, message: ConversationMessage): Extract<ChatMessage, { kind: "message" }> {
   return {
     id,
@@ -1079,15 +1094,7 @@ export function projectChatMessages(
         thinkingByTurn.set(key, thinking);
         result.push(thinking);
       }
-      const update =
-        beforeAnswer(message, answered) &&
-        shownUpdate(
-          message,
-          progressUpdates,
-          progressUpdates?.provider(undefined),
-          shownNotes(key),
-          asidesWithLaterNote,
-        );
+      const update = shownAgentChatUpdate(message, answered, progressUpdates, shownNotes(key), asidesWithLaterNote);
       thinking.steps.push({
         id: message.id,
         text: cleanedStepText(message),
@@ -1340,23 +1347,22 @@ export function progressUpdateIds(
   const ordered = channelAuthor ? messages : sortedConversationMessages(messages);
   const answered = answerTimes(ordered);
   const shownNotes = turnShownNotes(ordered);
-  const asidesWithLaterNote = channelAuthor
-    ? NO_ASIDE_NOTES
-    : claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  const asidesWithLaterNote = claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  const showsUpdate = (message: ConversationMessage) => {
+    const shown = shownNotes(message.turnId ?? message.id);
+    if (!channelAuthor) return shownAgentChatUpdate(message, answered, progressUpdates, shown, asidesWithLaterNote);
+    return (
+      beforeAnswer(message, answered) &&
+      shownUpdate(message, progressUpdates, progressUpdates.provider(channelAuthor(message)), shown)
+    );
+  };
   for (const message of ordered)
     if (
       message.author === "assistant" &&
       message.itemType === "commentary" &&
       !message.routine &&
       message.text.trim() &&
-      beforeAnswer(message, answered) &&
-      shownUpdate(
-        message,
-        progressUpdates,
-        progressUpdates.provider(channelAuthor?.(message)),
-        shownNotes(message.turnId ?? message.id),
-        asidesWithLaterNote,
-      )
+      showsUpdate(message)
     )
       ids.add(message.id);
   return ids;
