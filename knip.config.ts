@@ -106,7 +106,7 @@ const config: KnipConfig = {
       ignoreDependencies: ["cloudflare"],
     },
     "apps/browser-extension": {
-      entry: ["src/x-content.ts"],
+      entry: ["src/x-content.ts", "src/stories/chat-scroll-e2e-page.tsx"],
     },
     "apps/obsidian-plugin": {
       entry: ["src/main.ts", "styles.css", "adapters/**/*.ts"],

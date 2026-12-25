@@ -74,9 +74,12 @@ export function ChatComposer(props: {
   });
 
   function resize() {
-    if (!field) return;
+    if (!field?.form) return;
+    const { form } = field;
+    form.style.minHeight = `${form.offsetHeight}px`;
     field.style.height = "auto";
     field.style.height = `${Math.min(field.scrollHeight, 100)}px`;
+    form.style.minHeight = "";
   }
   async function submit(event?: SubmitEvent) {
     event?.preventDefault();

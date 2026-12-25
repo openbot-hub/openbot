@@ -7,7 +7,7 @@ import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCar
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
+import { createMemo, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
 import { stickToBottom } from "./stick-to-bottom";
@@ -79,13 +79,13 @@ function ChannelView(props: {
     else void props.workspace.media.save(attachment).catch(() => undefined);
   }
 
-  createEffect(
-    () => [entries().length, entries().at(-1)?.message.text.length, workers().length] as const,
-    () => {
-      if (list) list.scrollTop = list.scrollHeight;
-    },
-  );
-  onSettled(() => (list ? stickToBottom(list) : undefined));
+  let follow: () => void = () => undefined;
+  onSettled(() => {
+    if (!list) return;
+    const stick = stickToBottom(list);
+    follow = stick.follow;
+    return stick.stop;
+  });
 
   return (
     <div class="ch-chat" style={colors()}>
@@ -200,7 +200,10 @@ function ChannelView(props: {
         sending={props.open.sending}
         transcribe={props.workspace.transcribe}
         images={{ accepts: true, upload: props.workspace.uploadImage, discard: props.workspace.discardImage }}
-        onSend={(text, attachments) => props.workspace.sendToChannel(text, attachments)}
+        onSend={(text, attachments) => {
+          follow();
+          return props.workspace.sendToChannel(text, attachments);
+        }}
       />
     </div>
   );
