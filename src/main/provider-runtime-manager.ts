@@ -1326,7 +1326,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (Result.isFailure(result)) {
         const failure =
           keepsWorkingCopy && !this.#providerFails(spec.runtime)
-            ? windowsBlockedUpdateFailure(spec.runtime, result.failure)
+            ? keptVersionFailure(spec.runtime, result.failure)
             : result.failure;
         if (installed && !this.#stopping) {
           const installRoot = this.#installRoot(spec);
@@ -2060,22 +2060,20 @@ function causedByWindowsBlock(cause: unknown): boolean {
   );
 }
 
-function windowsBlockedUpdateFailure(
-  runtime: ManagedRuntimeId,
-  failure: ProviderRuntimeFailure,
-): ProviderRuntimeFailure {
+function keptVersionFailure(runtime: ManagedRuntimeId, failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
   const { cause } = failure;
-  if (
-    isManagedToolRuntime(runtime) ||
-    !(cause instanceof Error) ||
-    cause.message !== sourceText("error.provider.windowsBlocked")
-  )
-    return failure;
+  if (isManagedToolRuntime(runtime) || !(cause instanceof Error)) return failure;
+  const key = keptVersionKey(cause.message);
+  if (!key) return failure;
   return new ProviderRuntimeFailure({
-    cause: new Error(sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) }), {
-      cause,
-    }),
+    cause: new Error(sourceText(key, { provider: agentProviderName(runtime) }), { cause }),
   });
+}
+
+function keptVersionKey(message: string) {
+  if (message === sourceText("error.provider.windowsBlocked")) return "error.provider.windowsBlockedUpdate";
+  if (message === sourceText("error.provider.programRefused")) return "error.provider.programRefusedUpdate";
+  return null;
 }
 
 const refusedProgramFailure = Effect.fn("ProviderRuntime.refusedProgramFailure")(function* (

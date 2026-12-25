@@ -381,6 +381,8 @@ export const messages = {
     "이 컴퓨터의 프로세서에서는 이 제공자를 실행할 수 없어요. 다른 제공자를 사용해 주세요.",
   "error.provider.programRefused":
     "이 컴퓨터의 운영 체제에서는 이 제공자를 시작할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programRefusedUpdate":
+    "이 컴퓨터의 운영 체제에서는 {provider} 새 버전을 시작할 수 없어요. OpenBot은 현재 버전을 계속 사용해요.",
   "error.provider.largeMemoryPages":
     "이 Linux 커널은 4 KiB보다 큰 메모리 페이지를 사용해서 이 제공자를 실행할 수 없어요. Raspberry Pi 5나 Asahi Linux가 그래요. 4 KiB 페이지 커널이나 다른 제공자를 사용해 주세요.",
   "error.provider.ipv6Missing":

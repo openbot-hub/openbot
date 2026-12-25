@@ -396,6 +396,8 @@ export const messages = {
     "Der Prozessor dieses Computers kann diesen Anbieter nicht ausführen. Verwende einen anderen Anbieter.",
   "error.provider.programRefused":
     "Das Betriebssystem dieses Computers kann diesen Anbieter nicht starten. Verwende einen anderen Anbieter.",
+  "error.provider.programRefusedUpdate":
+    "Das Betriebssystem dieses Computers kann die neue Version von {provider} nicht starten. OpenBot verwendet weiter die aktuelle Version.",
   "error.provider.largeMemoryPages":
     "Dieser Anbieter kann auf diesem Linux-Kernel nicht laufen, weil der Kernel Speicherseiten größer als 4 KiB verwendet, wie auf dem Raspberry Pi 5 oder unter Asahi Linux. Verwende einen Kernel mit 4-KiB-Seiten oder einen anderen Anbieter.",
   "error.provider.ipv6Missing":

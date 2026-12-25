@@ -383,6 +383,8 @@ export const messages = {
   "error.provider.cpuUnsupported": "Procesor tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
   "error.provider.programRefused":
     "System operacyjny tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.programRefusedUpdate":
+    "System operacyjny tego komputera nie może uruchomić nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.largeMemoryPages":
     "Ten dostawca nie może działać na tym jądrze Linux, bo jądro używa stron pamięci większych niż 4 KiB, jak na Raspberry Pi 5 lub w Asahi Linux. Użyj jądra ze stronami 4 KiB albo innego dostawcy.",
   "error.provider.ipv6Missing":

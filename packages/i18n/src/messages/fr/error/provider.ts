@@ -402,6 +402,8 @@ export const messages = {
     "Le processeur de cet ordinateur ne peut pas exécuter ce fournisseur. Utilisez un autre fournisseur.",
   "error.provider.programRefused":
     "Le système d’exploitation de cet ordinateur ne peut pas démarrer ce fournisseur. Utilisez un autre fournisseur.",
+  "error.provider.programRefusedUpdate":
+    "Le système d’exploitation de cet ordinateur ne peut pas démarrer la nouvelle version de {provider}. OpenBot continue d'utiliser la version actuelle.",
   "error.provider.largeMemoryPages":
     "Ce fournisseur ne peut pas s’exécuter sur ce noyau Linux, car le noyau utilise des pages mémoire de plus de 4 Kio, comme sur Raspberry Pi 5 ou Asahi Linux. Utilisez un noyau avec des pages de 4 Kio ou un autre fournisseur.",
   "error.provider.ipv6Missing":

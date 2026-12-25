@@ -55,6 +55,7 @@ interface Report {
   };
   firstInstall?: { version: string | null; offer: string | null };
   refusedProgram?: { phase: string; message: string | null };
+  refusedUpdate?: { phase: string; message: string | null; version: string | null };
   systemManualUpdate?: { offerBefore: string | null; versionAfter: string | null };
   rejectedRepair?: { versionAfterRepair: string | null; offerAfterRepair: string | null };
   changedNewerCopy?: Record<string, ChangedCopyResult>;
@@ -334,6 +335,33 @@ try {
       assert.deepEqual(report.refusedProgram, {
         phase: "download-error",
         message: sourceText("error.provider.programRefused"),
+      });
+
+      const refusedNewVersion = await buildFakeAntigravityArchive("1.5.6", target, REFUSED_PROGRAM);
+      const updateRoot = join(root, "refused-update");
+      await seedInstalledPinned(updateRoot, v1);
+      const refusedUpdate = new ProviderRuntimeManager({
+        root: updateRoot,
+        lock: bundledLock,
+        isProviderOn: (provider) => provider === "antigravity",
+        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+        fetchImpl: mockFetchFor({
+          upstream: refusedNewVersion,
+          remoteLock: bundledLock,
+          archives: [v1, refusedNewVersion],
+        }),
+      });
+      managers.push(refusedUpdate);
+      await runCauseEffect(refusedUpdate.initialize());
+      refusedUpdate.startUpdateChecks();
+      await runCauseEffect(refusedUpdate.checkForUpdates()).catch(() => undefined);
+      await runCauseEffect(refusedUpdate.downloadAndWait("antigravity")).catch(() => undefined);
+      const kept = refusedUpdate.getStatus().providers.antigravity;
+      report.refusedUpdate = { phase: kept.phase, message: kept.message, version: kept.version };
+      assert.deepEqual(report.refusedUpdate, {
+        phase: "download-error",
+        message: sourceText("error.provider.programRefusedUpdate", { provider: "Gemini" }),
+        version: "1.5.4",
       });
     }
 

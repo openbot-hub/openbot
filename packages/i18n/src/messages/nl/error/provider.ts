@@ -386,6 +386,8 @@ export const messages = {
     "De processor van deze computer kan deze aanbieder niet uitvoeren. Gebruik een andere aanbieder.",
   "error.provider.programRefused":
     "Het besturingssysteem van deze computer kan deze aanbieder niet starten. Gebruik een andere aanbieder.",
+  "error.provider.programRefusedUpdate":
+    "Het besturingssysteem van deze computer kan de nieuwe versie van {provider} niet starten. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.largeMemoryPages":
     "Deze aanbieder kan niet draaien op deze Linux-kernel, omdat de kernel geheugenpagina’s groter dan 4 KiB gebruikt, zoals op Raspberry Pi 5 of Asahi Linux. Gebruik een kernel met pagina’s van 4 KiB of een andere aanbieder.",
   "error.provider.ipv6Missing":

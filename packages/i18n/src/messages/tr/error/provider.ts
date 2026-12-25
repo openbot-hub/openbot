@@ -384,6 +384,8 @@ export const messages = {
     "Bu bilgisayarın işlemcisi bu sağlayıcıyı çalıştıramıyor. Başka bir sağlayıcı kullanın.",
   "error.provider.programRefused":
     "Bu bilgisayarın işletim sistemi bu sağlayıcıyı başlatamıyor. Başka bir sağlayıcı kullanın.",
+  "error.provider.programRefusedUpdate":
+    "Bu bilgisayarın işletim sistemi yeni {provider} sürümünü başlatamıyor. OpenBot geçerli sürümü kullanmaya devam ediyor.",
   "error.provider.largeMemoryPages":
     "Bu sağlayıcı bu Linux çekirdeğinde çalışamıyor, çünkü çekirdek 4 KiB’den büyük bellek sayfaları kullanıyor; Raspberry Pi 5 veya Asahi Linux’ta olduğu gibi. 4 KiB sayfalı bir çekirdek ya da başka bir sağlayıcı kullanın.",
   "error.provider.ipv6Missing":

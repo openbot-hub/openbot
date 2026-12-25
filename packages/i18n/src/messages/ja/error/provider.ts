@@ -394,6 +394,8 @@ export const messages = {
     "このコンピューターのプロセッサーでは、このプロバイダーを実行できません。別のプロバイダーを使用してください。",
   "error.provider.programRefused":
     "このコンピューターのオペレーティングシステムでは、このプロバイダーを起動できません。別のプロバイダーを使用してください。",
+  "error.provider.programRefusedUpdate":
+    "このコンピューターのオペレーティングシステムでは、{provider} の新しいバージョンを起動できません。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.largeMemoryPages":
     "この Linux カーネルは 4 KiB より大きいメモリーページを使用しているため、このプロバイダーを実行できません（Raspberry Pi 5 や Asahi Linux など）。4 KiB ページのカーネルか、別のプロバイダーを使用してください。",
   "error.provider.ipv6Missing":
