@@ -52,6 +52,10 @@ function serverOf(draft: EmailServerDraft): EmailServer | null {
   return { host, port, security: draft.security };
 }
 
+function sameServer(left: EmailServerDraft, right: EmailServerDraft): boolean {
+  return left.host.trim() === right.host && left.port === right.port && left.security === right.security;
+}
+
 function SecuritySelect(props: {
   value: EmailSecurity;
   onChange: (value: EmailSecurity) => void;
@@ -161,9 +165,16 @@ export function ConnectAccount(props: {
     return provider ? t("email.connect.found", { provider }) : t("email.connect.foundServer");
   };
 
+  const canDetectAgain = () => {
+    const result = detected();
+    return (
+      (!result?.imap || !result.smtp) && sameServer(draft.imap, DEFAULT_IMAP) && sameServer(draft.smtp, DEFAULT_SMTP)
+    );
+  };
+
   createEffect(
     (): EmailConnectDraft => {
-      const settled = !detecting();
+      const settled = !detecting() && !canDetectAgain();
       return {
         address: draft.address,
         username: draft.username,
