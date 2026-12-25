@@ -722,7 +722,7 @@ try {
     writeFileSync(join(agentFolder(agentId), "notes.txt"), "left");
   }
   writeFileSync(keptFile, "keep");
-  const saved = JSON.stringify({ version: 1, name: "Gone", workspacePath: null, providers: [], noticeShown: false });
+  const saved = JSON.stringify({ version: 1, workspacePath: null, providers: [], noticeShown: false });
   const removalFiles = [
     [goneIds[0], saved],
     [goneIds[1], "{damaged"],

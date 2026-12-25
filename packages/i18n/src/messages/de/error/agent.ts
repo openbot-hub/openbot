@@ -209,7 +209,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot hat keine Berechtigung, einige Dateien im Ordner dieses Agenten zu entfernen. Bitte den Administrator des Computers, auf dem dieser Agent läuft, sie zu entfernen, und lösche den Agenten dann erneut.",
   "error.agent.deletedFolderHeld":
-    "{name} ist gelöscht, aber ein anderes Programm verwendet noch den Ordner. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
+    "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",

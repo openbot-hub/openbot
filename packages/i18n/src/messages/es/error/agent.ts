@@ -193,7 +193,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
   "error.agent.deletedFolderHeld":
-    "{name} se ha eliminado, pero otro programa todavía usa su carpeta. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
+    "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
   "error.agent.deleteWhenFolderFree":
     "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",

@@ -13,7 +13,6 @@ const FILE_SUFFIX = ".json";
 
 export interface LeftAgentFolder {
   agentId: string;
-  name: string;
   workspacePath: string | null;
   providers: AgentProviderId[];
   noticeShown: boolean;
@@ -27,7 +26,6 @@ function decodeLeftFolder(agentId: string, contents: string): LeftAgentFolder {
   const fields = isRecord(stored) ? stored : {};
   return {
     agentId,
-    name: isString(fields.name) ? fields.name : agentId,
     workspacePath: isString(fields.workspacePath) ? fields.workspacePath : null,
     providers: Array.isArray(fields.providers) ? fields.providers.filter(isAgentProvider) : [],
     noticeShown: fields.noticeShown === true,

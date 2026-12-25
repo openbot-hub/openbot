@@ -8540,11 +8540,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #deleteAgentAndPlaces(
-    agentId: string,
-    providerHistory: ProviderHistoryChoice = "delete",
-  ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.deleteAgent(agentId, providerHistory).pipe(
+  #deleteAgentAndPlaces(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.deleteAgent(agentId).pipe(
       Effect.andThen(() =>
         Effect.all([
           this.#sidebarLayout?.removeAgent(agentId) ?? Effect.void,
@@ -8583,12 +8580,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const first = yield* Effect.result(this.#store.removeLeftFolder(folder));
     if (Result.isSuccess(first) || folder.noticeShown) return;
+    if (this.#folderHeld(folder.providers)) return;
     if (yield* this.#releaseFolderHolders(folder.providers, folder.workspacePath)) return;
     const second = yield* Effect.result(this.#store.removeLeftFolder(folder));
     if (Result.isSuccess(second)) return;
     yield* this.#store.leftFolderNoticeShown(folder);
     logger.warn("Could not remove the folder of a deleted agent.", toLogValue(second.failure.cause));
-    this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld", { name: folder.name })));
+    this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld")));
   });
 
   deleteChannel(channelId: string): Effect.Effect<void, AgentLifecycleFailed> {

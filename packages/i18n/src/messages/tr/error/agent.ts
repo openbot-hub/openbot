@@ -182,7 +182,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot'un bu ajanın klasöründeki bazı dosyaları kaldırma izni yok. Bu ajanın çalıştığı bilgisayarın yöneticisinden bu dosyaları kaldırmasını isteyin, sonra ajanı tekrar silin.",
   "error.agent.deletedFolderHeld":
-    "{name} silindi, ancak başka bir program hâlâ klasörünü kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
+    "Başka bir program, silinen bir ajanın klasörünü hâlâ kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot'taki başka bir iş bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde OpenBot bu ajanı siler. OpenBot daha önce kapanır veya yeniden başlarsa bu ajanı yeniden silin.",
   "error.agent.duplicationBusy": "Bu ajan zaten çoğaltılıyor.",

@@ -182,7 +182,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.deleteFolderNoPermission":
     "OpenBot does not have permission to remove some files in this agent's folder. Ask the administrator of the computer that this agent runs on to remove them, then delete the agent again.",
   "error.agent.deletedFolderHeld":
-    "{name} is deleted, but another program still uses its folder. Close that program, and OpenBot removes the folder by itself.",
+    "Another program still uses the folder of a deleted agent. Close that program, and OpenBot removes the folder by itself.",
   "error.agent.deleteWhenFolderFree":
     "Other work in OpenBot still uses this agent's folder. OpenBot deletes this agent when that work ends. If OpenBot closes or restarts before then, delete this agent again.",
   "error.agent.duplicationBusy": "This agent is already being duplicated.",

@@ -304,6 +304,7 @@ export class AgentStore {
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
+      (id) => this.#leftFolders.has(id),
     );
   }
 
@@ -424,6 +425,7 @@ export class AgentStore {
 
   mayExistInAnyProfile(id: string): boolean {
     if (this.has(id)) return true;
+    if (this.#leftFolders.has(id)) return false;
     const legacyId = this.#unclaimedLegacyId(id);
     return [
       join(this.#agentsRoot, id),
@@ -1130,14 +1132,12 @@ export class AgentStore {
   ) {
     yield* storedSync(() => validateAgentId(id));
     const agent = this.get(id);
-    yield* this.#leftFolders.save({
-      agentId: id,
-      name: agent?.name ?? id,
-      workspacePath: agent?.workspacePath ?? null,
-      providers,
-      noticeShown: false,
-    });
-    return yield* this.#removeAgentRecord(id, agent);
+    const workspacePath = agent?.workspacePath ?? null;
+    return yield* this.#creationQueue.withPermit(
+      this.#leftFolders
+        .save({ agentId: id, workspacePath, providers, noticeShown: false })
+        .pipe(Effect.andThen(this.#removeAgentRecord(id, agent))),
+    );
   }, Effect.uninterruptible).bind(this);
 
   hasLeftFolder(id: string): boolean {

@@ -197,7 +197,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。このエージェントが動いているコンピューターの管理者にそれらのファイルを削除してもらってから、もう一度エージェントを削除してください。",
   "error.agent.deletedFolderHeld":
-    "{name} は削除されましたが、別のプログラムがまだそのフォルダーを使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
+    "削除されたエージェントのフォルダーを、別のプログラムがまだ使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot の別の作業がまだこのエージェントのフォルダを使っています。その作業が終わると、OpenBot がこのエージェントを削除します。その前に OpenBot が終了または再起動した場合は、このエージェントをもう一度削除してください。",
   "error.agent.duplicationBusy": "このエージェントはすでに複製中です。",
