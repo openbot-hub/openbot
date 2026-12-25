@@ -12,7 +12,7 @@ const SHARED_APP_DATA = "antigravity-acp";
 
 const OWN_APP_DATA = "openbot-acp";
 
-const STAGING_NAME = /^openbot-acp\.copying-(\d+)(?:-(\d+))?$/;
+const STAGING_NAME = /^openbot-acp\.copying-(\d+)(?:-(\d+)-(\d+))?$/;
 
 const COPY_WAIT_MS = 8_000;
 
@@ -80,19 +80,19 @@ async function chooseAppData(home: string, copyWaitMs: number): Promise<void> {
 async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> {
   const own = join(home, OWN_APP_DATA);
   if (existsSync(own)) {
-    void takeStoppedCopy(home, false).catch(() => undefined);
+    void takeStoppedCopy(home, null).catch(() => undefined);
     return true;
   }
   const shared = join(home, SHARED_APP_DATA);
   let checked = false;
-  let staged: StagedCopy = { folder: stagingFolder(home, copy.runStartedAt), startedAt: copy.runStartedAt };
+  let staged = stagedCopy(home, copy.runStartedAt, copy.runStartedAt);
   try {
     if (!existsSync(shared)) {
       copy.switching = true;
       await mkdir(own, { recursive: true, mode: 0o700 });
       return true;
     }
-    staged = (await takeStoppedCopy(home, true)) ?? staged;
+    staged = (await takeStoppedCopy(home, copy.runStartedAt)) ?? staged;
     await mkdir(staged.folder, { recursive: true, mode: 0o700 });
     const source = await realpath(shared);
     const kept = await keepUnchangedFiles(source, staged);
@@ -127,9 +127,9 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
 
 async function restartClock(home: string, staged: StagedCopy, copy: AppDataCopy): Promise<StagedCopy> {
   if (staged.startedAt === copy.runStartedAt) return staged;
-  const folder = stagingFolder(home, copy.runStartedAt);
-  return rename(staged.folder, folder).then(
-    () => ({ folder, startedAt: copy.runStartedAt }),
+  const restarted = stagedCopy(home, copy.runStartedAt, copy.runStartedAt);
+  return rename(staged.folder, restarted.folder).then(
+    () => restarted,
     () => staged,
   );
 }
@@ -143,10 +143,10 @@ async function isCopyOfRunningProcess(home: string, name: string): Promise<boole
   const match = STAGING_NAME.exec(name);
   const pid = Number(match?.[1] ?? process.pid);
   if (pid === process.pid || !processRuns(pid)) return false;
-  const copiedAt = Number(match?.[2]) || (await entryAt(join(home, name)))?.ctimeMs;
-  if (!copiedAt) return false;
+  const claimedAt = Number(match?.[2]) || (await entryAt(join(home, name)))?.ctimeMs;
+  if (!claimedAt) return false;
   const processStartedAt = await processStartTime(pid);
-  return processStartedAt === null || processStartedAt <= copiedAt + CLOCK_MARGIN_MS;
+  return processStartedAt === null || processStartedAt <= claimedAt + CLOCK_MARGIN_MS;
 }
 
 async function copyPart(
@@ -216,21 +216,21 @@ async function removeTopLevelFiles(folder: string): Promise<void> {
     if (!entry.isDirectory()) await rm(join(folder, entry.name), { force: true });
 }
 
-async function takeStoppedCopy(home: string, continues: boolean): Promise<StagedCopy | null> {
+async function takeStoppedCopy(home: string, claimedAt: number | null): Promise<StagedCopy | null> {
   let taken: StagedCopy | null = null;
   for (const name of await readdir(home)) {
     const match = STAGING_NAME.exec(name);
     if (!match) continue;
     if (await isCopyOfRunningProcess(home, name)) continue;
-    const startedAt = Number(match[2]);
-    if (continues && !taken && startedAt) {
-      const folder = stagingFolder(home, startedAt);
-      const moved = await rename(join(home, name), folder).then(
+    const startedAt = Number(match[3]);
+    if (claimedAt && !taken && startedAt) {
+      const claimed = stagedCopy(home, claimedAt, startedAt);
+      const moved = await rename(join(home, name), claimed.folder).then(
         () => true,
         () => false,
       );
       if (moved) {
-        taken = { folder, startedAt };
+        taken = claimed;
         continue;
       }
     }
@@ -239,8 +239,8 @@ async function takeStoppedCopy(home: string, continues: boolean): Promise<Staged
   return taken;
 }
 
-function stagingFolder(home: string, startedAt: number): string {
-  return join(home, `${OWN_APP_DATA}.copying-${process.pid}-${startedAt}`);
+function stagedCopy(home: string, claimedAt: number, startedAt: number): StagedCopy {
+  return { folder: join(home, `${OWN_APP_DATA}.copying-${process.pid}-${claimedAt}-${startedAt}`), startedAt };
 }
 
 async function entryAt(path: string): Promise<Stats | null> {

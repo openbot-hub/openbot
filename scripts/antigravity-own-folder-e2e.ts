@@ -139,8 +139,12 @@ async function runScenario(name: Scenario): Promise<void> {
 
   if (name === "abandoned") {
     await sharedFolder(geminiHome);
-    const reusedPid = `openbot-acp.copying-${process.ppid}-1700000000000`;
-    for (const partial of ["openbot-acp.copying-999999999", "openbot-acp.copying-999999998-1700000000000", reusedPid])
+    const reusedPid = `openbot-acp.copying-${process.ppid}-1700000000000-1700000000000`;
+    for (const partial of [
+      "openbot-acp.copying-999999999",
+      "openbot-acp.copying-999999998-1700000000000-1700000000000",
+      reusedPid,
+    ])
       await mkdir(join(geminiHome, partial, "conversations"), { recursive: true });
     const argvFolder = appDataFlag(await startArgv());
     const result = {
@@ -225,7 +229,7 @@ async function runScenario(name: Scenario): Promise<void> {
     const shared = await sharedFolder(geminiHome, SLOW_SESSIONS);
     const overtakenRunFolder = folderOfRun(OVERTAKEN_RUN);
     await rm(own, { recursive: true, force: true });
-    const otherCopy = join(geminiHome, `openbot-acp.copying-${process.ppid}-${Date.now()}`);
+    const otherCopy = join(geminiHome, `openbot-acp.copying-${process.ppid}-${Date.now()}-1700000000000`);
     await mkdir(otherCopy);
     const sharedRunFolder = folderOfRun(SLOW_RUN);
     const argvFolder = appDataFlag(await startArgv());

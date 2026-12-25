@@ -1868,7 +1868,7 @@ tools that start `agy acp --app-data-dir antigravity-acp` use the Keychain in th
 moves tokens between the Keychain and the token file of that folder, so OpenBot's default account was signed
 out again and again (#23434). The first time a process resolves the Gemini CLI, which each start, sign-in and
 status check does before it starts the CLI, `prepareOwnAntigravityAppData` copies
-`~/.gemini/antigravity-acp` to `openbot-acp.copying-<pid>-<start time>` without `log` and `crashes`, and only files, folders
+`~/.gemini/antigravity-acp` to `openbot-acp.copying-<pid>-<claim time>-<copy start time>` without `log` and `crashes`, and only files, folders
 and links (Node `cp` refuses a socket or a pipe, so one would make each start fail the copy again), with a clone
 where the file system has one. When the shared folder is itself a link, it copies the folder that the link
 points to. Then it renames the copy to `openbot-acp`. The sessions and the sign-in come along, so chats resume
@@ -1886,9 +1886,10 @@ again. The files at the top level, which include the sign-in, are copied last an
 waits for the next start. A failed copy also waits for the next start; a full disk removes it. The staging
 folder of a running process shows that the process can use the shared folder, so another process does not
 switch while it exists: a switch would hide the chats that the first process still writes there.
-A process owns a staging folder only when it has the PID and started before the copy (`process-start-time.ts`),
-because after a restart another program can have that PID. The copy time is in the folder name; for the name of
-0.96.0 to 0.96.4, `openbot-acp.copying-<pid>`, it is the change time of the folder. When the system does not give
+A process owns a staging folder only when it has the PID and started before the claim (`process-start-time.ts`),
+because after a restart another program can have that PID. The claim time is when that process made or took over
+the folder. The copy start time stays from the first process until the files are compared. For the name of
+0.96.0 to 0.96.4, `openbot-acp.copying-<pid>`, the claim time is the change time of the folder. When the system does not give
 the start time of the process, the owner counts as running.
 The copy uses `fs.promises.cp`, so the main process stays responsive; callers that come during the copy wait
 for the same copy, and the start command, sandbox and email reader only read the folder that it chose. The shared folder is not changed. With no shared folder, OpenBot makes an empty
