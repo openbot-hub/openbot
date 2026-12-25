@@ -2852,7 +2852,7 @@ textarea {
 }
 
 .agent-row-title:has(.agent-role-badge) {
-  --agent-role-badge-collapsed-width: calc(2ch + 9px);
+  --agent-role-badge-collapsed-width: calc(3ch + 9px);
 
   display: grid;
   grid-template-columns:
