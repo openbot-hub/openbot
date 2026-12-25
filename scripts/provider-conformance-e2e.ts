@@ -499,7 +499,16 @@ interface DriverResult {
   thinkTags?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
+  contextReadings?: Record<string, ContextReadings>;
 }
+
+interface ContextReading {
+  used: unknown;
+  window: unknown;
+  estimated: boolean;
+}
+
+type ContextReadings = Record<"reply" | "compaction" | "replyWithWindow" | "nextReply", ContextReading[]>;
 
 interface BusyFolderResult {
   ownCall: string;
@@ -768,6 +777,59 @@ async function busyFolderCalls(version: string, processes: number): Promise<Busy
   return result;
 }
 
+async function contextReadings(version: string): Promise<ContextReadings> {
+  const name = `opencode-context-${version}`;
+  const executable = join(root, name, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-session-calls", { FAKE_VERSION: version });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version, source: "managed" },
+    20_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  const readings: ContextReading[] = [];
+  client.on("notification", ({ method, params }) => {
+    if (method !== "thread/tokenUsage/updated") return;
+    const usage = getRecord(params, "tokenUsage");
+    readings.push({
+      used: getRecord(usage, "last")?.totalTokens,
+      window: usage?.modelContextWindow,
+      estimated: usage?.estimated === true,
+    });
+  });
+  client.start();
+  const thread = await startThread(client, { cwd: join(root, "workspace"), model: "opencode/fake-model" });
+  const after = async (text: string) => {
+    await runTurn(client, thread, { text });
+    return readings.splice(0);
+  };
+  const reply = await after("count tokens");
+  const compacted = new Promise<void>((done) => {
+    client.on("notification", ({ method }) => method === "turn/completed" && done());
+  });
+  await runCauseEffect(client.request("thread/compact/start", { threadId: thread }, (value) => value));
+  await compacted;
+  const compaction = readings.splice(0);
+  const result = {
+    reply,
+    compaction,
+    replyWithWindow: await after("count tokens with a window"),
+    nextReply: await after("count tokens"),
+  };
+  const estimate = { used: 1_000, window: 200_000, estimated: true };
+  assert.deepEqual(
+    result,
+    {
+      reply: version.startsWith("1.") ? [estimate] : [],
+      compaction: [],
+      replyWithWindow: [{ used: 500, window: 8_000, estimated: false }],
+      nextReply: [],
+    },
+    `opencode ${version}: a reply with no context reading gives an estimate only on OpenCode 1, never after a real one.`,
+  );
+  return result;
+}
+
 async function toolAnswers(client: AgentClient, thread: string, model: string): Promise<ToolAnswers> {
   const answer = async (decision: "accept" | "decline") => {
     const onRequest = (request: AppServerRequest) => client.respond(request.id, { decision });
@@ -904,6 +966,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? { "1.19.6": await busyFolderCalls("1.19.6", 2), "2.4.5": await busyFolderCalls("2.4.5", 1) }
       : undefined;
 
+  const context =
+    driver.provider === "opencode"
+      ? { "1.19.6": await contextReadings("1.19.6"), "2.4.5": await contextReadings("2.4.5") }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -920,6 +987,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(thinkTags ? { thinkTags } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),
+    ...(context ? { contextReadings: context } : {}),
   };
 }
 
