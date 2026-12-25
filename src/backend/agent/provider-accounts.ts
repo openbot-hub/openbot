@@ -38,6 +38,7 @@ import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../pr
 import { ProviderSignInError } from "../provider-client-effects";
 import {
   type BuiltInProviderDriver,
+  geminiVariableKey,
   isKeyAccountSupport,
   type ProviderAccountSupport,
   type ProviderHomeAccountSupport,
@@ -1661,7 +1662,10 @@ export class ProviderAccounts {
   #ownLogin(provider: AgentProviderId): Effect.Effect<AccountLogin | null> {
     const login = this.#host.defaultLogin(provider);
     const readOwnEmail = homeSupport(provider)?.readOwnEmail;
-    if (login?.email || !readOwnEmail || this.#host.apiKey(provider)) return Effect.succeed(login);
+    const usesKey =
+      this.#host.apiKey(provider) ||
+      (provider === "antigravity" && geminiVariableKey(this.#host.providerVariables?.(provider) ?? {}));
+    if (login?.email || !readOwnEmail || usesKey) return Effect.succeed(login);
     return readOwnEmail().pipe(Effect.map((email) => (email ? { email, organization: null } : login)));
   }
 

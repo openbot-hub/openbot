@@ -700,6 +700,12 @@ export const messages = {
     "Gemini menolak permintaan karena kunci API Gemini yang tersimpan mencapai batas laju permintaan atau kuotanya. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tunggu beberapa menit atau pilih model lain, lalu coba lagi. Untuk menggunakan paket Google Anda, hapus kunci di Pengaturan.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Kunci API Gemini yang tersimpan tidak memiliki kuota untuk model ini. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Pilih model lain atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
+  "error.provider.geminiVariableKeyRefused":
+    "Gemini menolak kunci API di variabel GEMINI_API_KEY. Ganti atau hapus variabel di Pengaturan, lalu hubungkan kembali.",
+  "error.provider.geminiVariableKeyRateLimited":
+    "Gemini menolak permintaan karena kunci API di variabel GEMINI_API_KEY mencapai batas laju permintaan atau kuotanya. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tunggu beberapa menit atau pilih model lain, lalu coba lagi. Untuk menggunakan paket Google Anda, hapus variabel di Pengaturan.\n{detail}",
+  "error.provider.geminiVariableKeyQuotaZero":
+    "Kunci API di variabel GEMINI_API_KEY tidak memiliki kuota untuk model ini. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Pilih model lain atau hapus variabel di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini tidak dapat membuka file pengaturan akun ini sehingga tidak dapat masuk. Hapus akun ini dan tambahkan kembali.",
   "error.provider.geminiSettingsUnreadable":

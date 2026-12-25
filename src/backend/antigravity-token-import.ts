@@ -1,6 +1,7 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Effect, Option, Schema } from "effect";
 
 const LEGACY_TOKEN_FILE = "acp_token.json";
@@ -30,7 +31,11 @@ export function antigravitySignInFile(
 
 const IMPORTED_MARKER = "openbot-token-imported";
 
+const KEY_SIGN_IN_MARKER = "openbot-key-sign-in";
+
 const GOOGLE_SIGN_IN = "oauth-personal";
+
+export const GEMINI_API_KEY_METHOD = "gemini-api-key";
 
 export function importAntigravityToken(appDataDir: string): void {
   const marker = join(appDataDir, IMPORTED_MARKER);
@@ -51,12 +56,52 @@ export function importAntigravityToken(appDataDir: string): void {
         id_token_email: "",
       }),
     );
-    const cache = join(appDataDir, "cache");
-    mkdirSync(cache, { recursive: true, mode: 0o700 });
-    const authState = join(cache, "acp-auth-state.json");
+    const authState = authStateFile(appDataDir);
+    mkdirSync(dirname(authState), { recursive: true, mode: 0o700 });
     if (!existsSync(authState)) writeExclusive(authState, JSON.stringify({ methodId: GOOGLE_SIGN_IN }));
     writeMarker(marker);
   } catch {}
+}
+
+function authStateFile(appDataDir: string): string {
+  return join(appDataDir, "cache", "acp-auth-state.json");
+}
+
+const AuthState = Schema.Struct({ methodId: Schema.String });
+
+const decodeAuthState = Schema.decodeUnknownOption(Schema.fromJsonString(AuthState));
+
+function signsInWithKey(appDataDir: string): boolean {
+  const state = Option.getOrNull(decodeAuthState(readText(authStateFile(appDataDir))));
+  return state?.methodId === GEMINI_API_KEY_METHOD;
+}
+
+export function noteKeySignIn(appDataDir: string): void {
+  if (signsInWithKey(appDataDir)) return;
+  try {
+    mkdirSync(appDataDir, { recursive: true, mode: 0o700 });
+    writeMarker(join(appDataDir, KEY_SIGN_IN_MARKER));
+  } catch {}
+}
+
+export function returnToGoogleSignIn(appDataDir: string, tokenFile: string, inheritsKey: boolean): void {
+  const marker = join(appDataDir, KEY_SIGN_IN_MARKER);
+  const keyFromOpenBot = existsSync(marker);
+  try {
+    if (signsInWithKey(appDataDir) && (keyFromOpenBot || (!inheritsKey && existsSync(tokenFile))))
+      replaceAuthState(authStateFile(appDataDir));
+    if (keyFromOpenBot) rmSync(marker, { force: true });
+  } catch {}
+}
+
+function replaceAuthState(authState: string): void {
+  const next = `${authState}.${randomUUID()}`;
+  try {
+    writeExclusive(next, JSON.stringify({ methodId: GOOGLE_SIGN_IN }));
+    renameSync(next, authState);
+  } finally {
+    rmSync(next, { force: true });
+  }
 }
 
 const LegacySettings = Schema.Struct({

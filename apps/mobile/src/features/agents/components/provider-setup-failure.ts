@@ -19,6 +19,7 @@ const PROVIDER_SETUP_KEYS: ReadonlySet<string> = new Set([
   "error.provider.grokSignIn",
   "error.provider.antigravitySignIn",
   "error.provider.geminiKeyRefused",
+  "error.provider.geminiVariableKeyRefused",
   "error.provider.cursorSignIn",
   "error.provider.cursorSignInUnusable",
   "error.provider.clineSignIn",

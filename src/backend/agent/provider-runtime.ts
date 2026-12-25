@@ -115,6 +115,7 @@ import { ProviderSignInError, ProviderWithoutModelsError } from "../provider-cli
 import {
   agentEnvironmentFor,
   antigravityTemp,
+  antigravityUsesKey,
   BUILT_IN_PROVIDER_DRIVERS,
   isKeyAccountSupport,
   type ProviderClientContext,
@@ -2370,7 +2371,7 @@ export class ProviderRuntime implements ProviderPort {
         const fresh =
           provider === "antigravity" &&
           ((row?.state === "available" && !withoutModels) || accountRefused) &&
-          !this.#credentials.apiKey("antigravity");
+          !antigravityUsesKey(this.#credentials);
         if (fresh && this.#hooks.isProviderBusy(provider)) {
           return yield* new ProviderOperationFailed({
             cause: new Error(sourceText("error.provider.cliBusyReconnect", { provider: providerLabel(provider) })),
@@ -2738,7 +2739,8 @@ export class ProviderRuntime implements ProviderPort {
         this.#firstSignInFailureRechecked.add(provider);
         this.#forgetUsage(provider);
         yield* this.#endSignedOutClient(provider, disposals);
-        if (this.#runsWithoutOwnSignIn(provider) && disposals === this.#disposals)
+        const keyServes = provider === "antigravity" && antigravityUsesKey(this.#credentials);
+        if ((keyServes || this.#runsWithoutOwnSignIn(provider)) && disposals === this.#disposals)
           yield* this.#startProvider(provider, { notifyReady: false, preserveCheckErrors: true }).pipe(Effect.ignore);
         return this.status();
       }),
@@ -3948,7 +3950,10 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
   ) {
-    yield* providerStep(() => this.#countActivation(provider));
+    yield* providerStep(() => {
+      this.#countActivation(provider);
+      if (provider === "antigravity") this.#forgetUsage(provider);
+    });
     return yield* this.restartProviderWhenIdle(provider);
   }).bind(this);
 
