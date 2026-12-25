@@ -602,8 +602,8 @@ export function TasksView(props: TasksViewProps) {
       sent = true;
     } catch (error) {
       message.failed();
-      if (tasksPageDrafts[owner]?.[taskId]?.sendingId === message.id)
-        toastError(error, "conversation.tasks.error.send");
+      if (tasksPageDrafts[owner]?.[taskId]?.sendingId !== message.id) discardFiles(files, serverId);
+      toastError(error, "conversation.tasks.error.send");
     }
     setTasksPageDrafts((drafts) => {
       const byTask = drafts[owner];
