@@ -4637,6 +4637,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   notifyRoutineFlowsChanged(agentId: string): void {
     this.#emit({ type: "routine-flows-changed", agentId });
+    this.#emit({ type: "routines-changed", agentId });
+  }
+
+  turnStoppedByPerson(agentId: string, turnId: string): boolean {
+    return this.#tasks.reportBriefs(agentId).stoppedTurns.includes(turnId);
   }
 
   notifyCrmChanged(customerIds: readonly string[] | null = null): void {

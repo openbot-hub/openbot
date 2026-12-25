@@ -29,6 +29,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { EventRoutine } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values";
+import { ROUTINE_FLOW_STEP_TEXT_LIMIT } from "@openbot/contracts/team-protocol/routine-flows-v1";
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, redactText } from "@openbot/logging";
@@ -154,6 +155,7 @@ const PROVIDER_FAILURE_WARNING_AT = 3;
 const ENDED_RUN_ANSWER_CHARACTERS = 4_000;
 const ENDED_RUN_ANSWER_MARKER = "\n[... omitted; find the full answer with openbot.history_search ...]\n";
 const ENDED_RUNS_READ = 20;
+const LINKED_STATUS_ORDER = ["failed", "running", "cancelled", "succeeded"] as const;
 const ENDED_RUN_STATUSES: ReadonlySet<RoutineRun["status"]> = new Set([
   "succeeded",
   "failed",
@@ -1008,7 +1010,45 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#conversation.requireKnownAgent(input.agentId);
     if (!this.#routines.getRecord(input.agentId, input.routineId))
       throw new RoutineInputError(sourceText("error.backend.routineGone"));
-    return this.#routines.listRuns(input.agentId, input.routineId, input.limit, withSkipped);
+    const runs = this.#routines.listRuns(input.agentId, input.routineId, input.limit, withSkipped);
+    const linked = this.#routines.linkedSteps(runs);
+    return runs.map((run) => {
+      const failed = linked.get(run.id)?.find((step) => step.status === "failed");
+      if (!failed) return run;
+      return {
+        ...run,
+        linkedFailure: {
+          agentId: failed.agentId,
+          agentName: this.#agentName(failed.agentId),
+          error: failed.error?.slice(0, ROUTINE_FLOW_STEP_TEXT_LIMIT) ?? null,
+        },
+      };
+    });
+  }
+
+  #agentName(agentId: string): string {
+    return this.#hooks.listAgents().find((agent) => agent.id === agentId)?.name ?? agentId;
+  }
+
+  #linkedAgentsResult(run: RoutineRun) {
+    const steps = this.#routines.linkedSteps([run]).get(run.id) ?? [];
+    const status = LINKED_STATUS_ORDER.find((candidate) => steps.some((step) => step.status === candidate));
+    if (!status) return {};
+    const failed = steps.filter((step) => step.status === "failed");
+    return {
+      linkedAgents: {
+        status,
+        ...(failed.length > 0
+          ? {
+              failed: failed.map((step) => ({
+                agentId: step.agentId,
+                name: this.#agentName(step.agentId),
+                ...(step.error ? { reason: redactText(step.error) } : {}),
+              })),
+            }
+          : {}),
+      },
+    };
   }
 
   handleTool(
@@ -2229,6 +2269,7 @@ export class RoutineScheduler implements RoutineDueSource {
       at: run.updatedAt,
       ...(run.missed ? { skipped: skippedRuns(run.scheduledFor, run.missed) } : {}),
       ...(reason ? { reason } : {}),
+      ...this.#linkedAgentsResult(run),
     };
   }
 

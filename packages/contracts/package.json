@@ -306,6 +306,7 @@
     "./team-protocol/conversation-file-search-v1": "./src/team-protocol/conversation-file-search-v1.ts",
     "./team-protocol/routine-flow-stop-v1": "./src/team-protocol/routine-flow-stop-v1.ts",
     "./team-protocol/routine-flows-v1": "./src/team-protocol/routine-flows-v1.ts",
+    "./team-protocol/routine-linked-failures-v1": "./src/team-protocol/routine-linked-failures-v1.ts",
     "./team-protocol/routine-quiet-runs-v1": "./src/team-protocol/routine-quiet-runs-v1.ts",
     "./team-protocol/routine-recovery-v1": "./src/team-protocol/routine-recovery-v1.ts",
     "./team-protocol/routine-pause-reasons-v1": "./src/team-protocol/routine-pause-reasons-v1.ts",

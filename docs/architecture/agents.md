@@ -1163,6 +1163,16 @@ names the agent whose flows changed.
   same routine and run, but `reconcileDelivery` finds a run only by its own delivery, so the run status
   does not change. A `routine_report_failure` call in a handoff turn fails only that step, through its
   completed delivery's error, and the agents after it are skipped.
+- The run status is always the result of the routine's own agent. When a linked agent fails, the host adds
+  `linkedFailure` to the listed run: the agent, its name and the reason (`RoutineScheduler.listRuns`).
+  It reads this from the saved steps, so there is no migration. The run history then shows the run as
+  failed and names the agent. `list_routines` gives the result of the linked agents apart from the run
+  status, in `linkedAgents`. A skipped step is not a failure. A step that a person stopped ends as
+  cancelled (`stoppedByPerson`); after a restart the host does not know who stopped it, and the step
+  fails. The Team API sends `linkedFailure` in the admin run history to a client with
+  `routine-linked-failures-v1`, as it does for `quiet`. The released run list that other members use has
+  a frozen codec and does not carry it. The chat card of the run and the Schedule page
+  show the result of the routine's own agent.
 - Stop (`RoutineFlows.stopRun`) ends a run that has not ended. `RoutineScheduler.stopRun` first records
   the run as cancelled, so the end of its turn cannot change that, then cancels its queued delivery
   and interrupts its turn, also in the routine's side thread. A turn that cannot be stopped does not

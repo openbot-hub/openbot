@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -389,13 +390,16 @@ const flows = await Effect.runPromise(
     },
     laterTurns: (deliveryId) => agents.routineLaterTurns(deliveryId),
     turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+    stoppedByPerson: (agentId, turnId) => agents.turnStoppedByPerson(agentId, turnId),
     runAnswer: (agentId, deliveryId) =>
       routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
     agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
     sendHandoff: (input) => agents.enqueueRoutineHandoff(input),
     stopRoutineRun: (input) => agents.stopRoutineRun(input),
     stopDelivery: () => Effect.void,
-    changed: () => {},
+    changed: (agentIds) => {
+      for (const agentId of agentIds) agents.notifyRoutineFlowsChanged(agentId);
+    },
   }),
 );
 const results = new RoutineResultStore(store.database);
@@ -1940,6 +1944,87 @@ try {
     failedFlow.last?.status === "skipped" && failedFlow.last.error === EARLIER_ENDED,
     failedFlow,
   );
+  const newestRun = (routineId: string) => agents.listRoutineRuns({ agentId: relay.id, routineId })[0];
+  const failedRun = newestRun(failedFlow.routine.id);
+  const failedRecord = agents.routineRecords.listRuns({ kind: "agent", id: relay.id }, failedFlow.routine.id, 10)[0];
+  const linkedFailure = { agentId: responder.id, agentName: responder.name, error: LINK_REASON };
+  pass(
+    "The run history names the linked agent that failed and keeps the status of the first agent (#9332)",
+    failedRun?.status === "succeeded" &&
+      isDeepStrictEqual(failedRun.linkedFailure, linkedFailure) &&
+      isDeepStrictEqual(failedRecord?.linkedFailure, linkedFailure),
+    { failedRun, failedRecord },
+  );
+  pass(
+    "A quiet run that skips the next agent is not a linked failure (#9332)",
+    newestRun(quietOwner.routine.id)?.status === "succeeded" &&
+      newestRun(quietOwner.routine.id)?.linkedFailure === undefined,
+    newestRun(quietOwner.routine.id),
+  );
+  pass(
+    "A run whose linked agents all finished is not a linked failure (#9332)",
+    newestRun(ownerPasses.routine.id)?.status === "succeeded" &&
+      newestRun(ownerPasses.routine.id)?.linkedFailure === undefined,
+    newestRun(ownerPasses.routine.id),
+  );
+  const listedLastRun = async (name: string, routineId: string) => {
+    const reader = await createAgent(name);
+    const asked = await runCauseEffect(
+      agents.sendMessage({
+        agentId: reader.id,
+        text: `How is it? ${calls({ tool: "list_routines", arguments: { agentId: relay.id, routineId } })}`,
+      }),
+    );
+    const result = await waitFor(`the routine list of ${name}`, () => {
+      const deliveryId = asked.deliveries[0]?.id;
+      const turnId = deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.turnId : null;
+      return turnId ? toolResults(turnId, "list_routines")[0]?.result : null;
+    });
+    return JSON.parse(result.contentItems[0]?.text ?? "{}").routines?.[0]?.lastRun;
+  };
+  const failedListed = await listedLastRun("Auditor", failedFlow.routine.id);
+  pass(
+    "list_routines gives the result of the linked agents apart from the first agent (#9332)",
+    failedListed?.status === "succeeded" &&
+      isDeepStrictEqual(failedListed.linkedAgents, {
+        status: "failed",
+        failed: [{ agentId: responder.id, name: responder.name, reason: LINK_REASON }],
+      }),
+    failedListed,
+  );
+  const hangingRoutine = createRoutine(relay.id, "Stopped linked step", "Report and hand on.");
+  await connect(hangingRoutine.id, relay.id, responder.id, "QUIET-HANG");
+  const hanging = await settledRun(
+    "Stopped linked step",
+    await runCauseEffect(
+      agents.runRoutineFromAutomation({ agentId: relay.id, routineId: hangingRoutine.id, payload: "" }),
+    ),
+  );
+  const hangingTurnId = await waitFor("the running linked turn", () => {
+    const step = flowStore.steps(hanging.run.id).find((entry) => entry.agentId === responder.id);
+    const delivery = step?.deliveryId ? mailbox.getDelivery(step.deliveryId)?.delivery : null;
+    return delivery?.status === "running" ? delivery.turnId : null;
+  });
+  const runningListed = await listedLastRun("Watcher", hangingRoutine.id);
+  pass(
+    "list_routines says that a linked agent still works (#9332)",
+    runningListed?.status === "succeeded" && isDeepStrictEqual(runningListed.linkedAgents, { status: "running" }),
+    runningListed,
+  );
+  const eventsBeforeStop = events.length;
+  await runCauseEffect(agents.interrupt(responder.id, hangingTurnId));
+  const personStoppedStep = await waitFor("the stopped linked step", () =>
+    flowStore.steps(hanging.run.id).find((entry) => entry.agentId === responder.id && entry.status !== "running"),
+  );
+  pass(
+    "A linked agent that a person stopped is not a linked failure (#9332)",
+    personStoppedStep.status === "cancelled" && newestRun(hangingRoutine.id)?.linkedFailure === undefined,
+    { personStoppedStep, run: newestRun(hangingRoutine.id) },
+  );
+  await waitFor("the reload of the run history", () =>
+    events.slice(eventsBeforeStop).some((event) => event.type === "routines-changed" && event.agentId === relay.id),
+  );
+  pass("The end of a linked step reloads the run history of the first agent (#9332)", true);
   const inspector = await createAgent("Inspector");
   const flowList = await runCauseEffect(
     agents.sendMessage({

@@ -3518,6 +3518,7 @@ export async function createApplicationServices({
       },
       laterTurns: (deliveryId) => service.routineLaterTurns(deliveryId),
       turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+      stoppedByPerson: (agentId, turnId) => service.turnStoppedByPerson(agentId, turnId),
       runAnswer: (agentId, deliveryId) =>
         routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
       agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,

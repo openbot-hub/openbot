@@ -337,6 +337,7 @@ import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "./routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CAPABILITY } from "./routine-flows-v1";
+import { ROUTINE_LINKED_FAILURES_CAPABILITY } from "./routine-linked-failures-v1";
 import { ROUTINE_MODELS_CAPABILITY } from "./routine-models-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "./routine-pause-reasons-v1";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "./routine-quiet-answers-v1";
@@ -1309,6 +1310,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_PROMPT_CLOSE_REASON_CAPABILITY, V10],
   [TEAM_PROMPT_ANSWERED_BY_CAPABILITY, V10],
   [ROUTINE_QUIET_RUNS_CAPABILITY, V10],
+  [ROUTINE_LINKED_FAILURES_CAPABILITY, V10],
   [LIVE_VOICE_MODEL_CAPABILITY, V10],
   [RETENTION_CAPABILITY, V10],
   [FOLLOW_UP_CONTROLS_CAPABILITY, V10],
