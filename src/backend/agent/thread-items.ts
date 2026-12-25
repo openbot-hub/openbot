@@ -971,7 +971,11 @@ export function isToolItem(item: ThreadItem): boolean {
   return /(tool.*call|commandexecution|filechange|websearch|computeraction)/u.test(item.type.toLowerCase());
 }
 
-export function toolProgressText(item: ThreadItem, completed: boolean): string | null {
+export function toolProgressText(
+  item: ThreadItem,
+  completed: boolean,
+  redact: (text: string) => string = redactText,
+): string | null {
   if (!isToolItem(item)) return null;
   if (completed && getString(item, "status") === "failed") {
     return sourceText("status.agent.toolStepFailed");
@@ -1036,7 +1040,7 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
     return sourceText("status.agent.commandRunningUnnamed");
   }
   if (completed) return TOOL_RESULT_PROGRESS;
-  return namedToolProgress(item, openBot) ?? sourceText("status.agent.toolStepWorking");
+  return namedToolProgress(item, openBot, redact) ?? sourceText("status.agent.toolStepWorking");
 }
 
 function toolLoadingProgress(item: ThreadItem, openBot: string | null): string {
@@ -1046,15 +1050,30 @@ function toolLoadingProgress(item: ThreadItem, openBot: string | null): string {
   return sourceText(describes ? "status.agent.toolsReading" : "status.agent.toolsFinding");
 }
 
-function namedToolProgress(item: ThreadItem, openBot: string | null): string | null {
-  if (openBot) return openBot === "tool_call" ? null : toolLabel(openBot.replace(/^mcp__.+?__/u, ""));
+function namedToolProgress(item: ThreadItem, openBot: string | null, redact: (text: string) => string): string | null {
+  if (openBot) return openBot === "tool_call" ? null : toolLabel(openBot.replace(/^mcp__.+?__/u, ""), redact);
   const bridged = bridgedToolName(item);
-  if (bridged) {
-    const dot = bridged.indexOf(".");
-    return dot > 0 ? appToolLabel(bridged.slice(0, dot), bridged.slice(dot + 1)) : toolLabel(bridged);
-  }
   const usage = toolUsage(item);
-  return usage?.kind === "mcp" && usage.server && usage.tool ? appToolLabel(usage.server, usage.tool) : null;
+  if (!bridged && usage?.kind === "mcp" && usage.server && usage.tool)
+    return appToolLabel(usage.server, usage.tool, redact);
+  const name = bridged ?? acpCalledToolName(item);
+  if (!name) return null;
+  if (ACP_OPENBOT_TOOL_DESCRIBE.test(name)) return sourceText("status.agent.toolsReading");
+  const dot = name.indexOf(".");
+  const server = name.slice(0, Math.max(dot, 0));
+  const tool = name.slice(dot + 1);
+  return server && server !== "openbot" ? appToolLabel(server, tool, redact) : toolLabel(tool, redact);
+}
+
+const ACP_OPENBOT_TOOL_CALL = /^openbot[._]tool_call$/u;
+const ACP_OPENBOT_TOOL_DESCRIBE = /^openbot[._]tool_describe$/u;
+
+function acpCalledToolName(item: ThreadItem): string | null {
+  const name = acpMcpToolName(item);
+  if (!name || !ACP_OPENBOT_TOOL_CALL.test(name)) return name;
+  const input = acpCall(item)?.input;
+  const called = getString(input, "name") ?? getString(input, "tool");
+  return called ? qualifiedToolName(called) : null;
 }
 
 const TOOL_USAGE_ACTIVITIES: Readonly<Record<ToolUsageKind, AgentStepActivity>> = {

@@ -157,14 +157,14 @@ function shownPath(path: string): string {
   return quote(clean === home ? "~" : clean.startsWith(`${home}/`) ? `~${clean.slice(home.length)}` : clean);
 }
 
-export function toolLabel(tool: string): string | null {
-  const name = quote(tool);
+export function toolLabel(tool: string, redact: (text: string) => string): string | null {
+  const name = quote(redact(tool));
   return name ? sourceText("status.agent.toolUsing", { tool: name }) : null;
 }
 
-export function appToolLabel(server: string, tool: string): string | null {
-  const app = quote(server);
-  const name = quote(tool);
+export function appToolLabel(server: string, tool: string, redact: (text: string) => string): string | null {
+  const app = quote(redact(server));
+  const name = quote(redact(tool));
   return app && name ? sourceText("status.agent.appToolUsing", { tool: name, app }) : null;
 }
 

@@ -47,7 +47,7 @@ function reply(turnId: string, createdAt: string, text: string, names: ToolFixtu
     const item = typeof fixture === "string" ? { type: "toolCall", name } : { type: "toolCall", ...fixture };
     traces.observe(turnId, id, "tool", {
       completed: false,
-      text: maskAppNames(toolProgressText(item, false) ?? ""),
+      text: toolProgressText(item, false, maskAppNames),
       ...toolTraceDetail(item, maskAppNames),
     });
     if (name.endsWith("pending")) continue;
