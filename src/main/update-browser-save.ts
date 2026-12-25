@@ -8,6 +8,7 @@ export const saveBrowserBeforeInstall = (
   limit: Duration.Input = "10 seconds",
 ): Effect.Effect<void> =>
   save.pipe(
+    Effect.mapError(({ cause }) => cause),
     Effect.timeout(limit),
     Effect.catchCause((cause) =>
       Effect.sync(() =>
