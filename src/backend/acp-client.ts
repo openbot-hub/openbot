@@ -820,6 +820,7 @@ export interface AcpSavedSignInCheck {
 
 interface AcpStoredTurnUsage {
   readonly usage: DynamicRecord;
+  readonly replyTokens: number;
   readonly sessionCost: number | null;
 }
 
@@ -4689,7 +4690,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #reportPromptUsage(thread: AcpThread, turn: AcpTurn, response: PromptResponse): void {
     const usage = this.#flavor.promptUsage ? this.#flavor.promptUsage(response) : response.usage;
-    if (usage) this.#emitUsage(thread, turn, usage, turn.reportedCost);
+    if (!usage) {
+      if (turn.compactionRequested) this.#reportStoredTurnUsage(thread, turn);
+      return;
+    }
+    const stored = this.#storedTurnUsage(thread, turn);
+    const sameReply = stored !== null && stored.replyTokens === response.usage?.totalTokens;
+    this.#emitUsage(thread, turn, sameReply ? stored.usage : usage, turn.reportedCost);
   }
 
   #estimateContext(thread: AcpThread, turn: AcpTurn, { usage }: PromptResponse): void {
@@ -4714,9 +4721,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #reportStoredTurnUsage(thread: AcpThread, turn: AcpTurn): void {
+  #storedTurnUsage(thread: AcpThread, turn: AcpTurn): AcpStoredTurnUsage | null {
     const since = turn.usageReportedAt === null ? Math.floor(turn.startedAt * 1_000) : turn.usageReportedAt + 1;
-    const stored = this.options.storedTurnUsage?.(thread.id, since);
+    return this.options.storedTurnUsage?.(thread.id, since) ?? null;
+  }
+
+  #reportStoredTurnUsage(thread: AcpThread, turn: AcpTurn): void {
+    const stored = this.#storedTurnUsage(thread, turn);
     if (stored) this.#emitUsage(thread, turn, stored.usage, stored.sessionCost);
   }
 
