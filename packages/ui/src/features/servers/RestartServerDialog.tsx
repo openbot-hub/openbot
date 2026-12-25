@@ -44,7 +44,6 @@ export function RestartServerDialog(props: {
     if (clock !== undefined) clearInterval(clock);
     clock = undefined;
   }
-  onCleanup(stopClock);
 
   function reset(): void {
     run += 1;
@@ -54,6 +53,17 @@ export function RestartServerDialog(props: {
     setError(null);
     setElapsed(0);
   }
+
+  function stopFollowing(): void {
+    toast.dismiss(toastId());
+    reset();
+  }
+  onCleanup(() => {
+    untrack(() => {
+      if (restarting()) stopFollowing();
+      else stopClock();
+    });
+  });
 
   createEffect(
     () => props.server?.id ?? null,
@@ -91,7 +101,11 @@ export function RestartServerDialog(props: {
   }
 
   function follow(server: Pick<RestartServer, "state" | "hostedIssue" | "connectionSequence"> | null): void {
-    if (!restarting() || !server) return;
+    if (!restarting()) return;
+    if (!server) {
+      stopFollowing();
+      return;
+    }
     const down = server.state !== "online" && server.state !== "incompatible";
     if (down) wentDown = true;
     if (!requestDone) return;
