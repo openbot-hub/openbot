@@ -127,7 +127,7 @@ export const messages = {
   "composer.voice.microphoneStopped":
     "Il microfono si è fermato. Quello che hai detto fino a quel momento è nel messaggio.",
   "composer.voice.languageNotice":
-    "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, usa un modello più grande ({size}). Il testo appare poi dopo lo stop.",
+    "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, scegli la tua lingua. La dettatura usa poi un modello più grande ({size}) e il testo appare dopo lo stop.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",
   "composer.send.saveQueued": "Salva il messaggio in coda",
   "composer.send.voice": "Invia il messaggio vocale",
@@ -172,6 +172,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "Apri Impostazioni → Sistema → Audio e scegli il microfono in Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Apri le impostazioni audio del computer e scegli il microfono come dispositivo di ingresso.",
+  "composer.voice.dictationFailed": "Impossibile avviare la dettatura.",
   "composer.voice.readFailed": "Impossibile leggere la risposta ad alta voce.",
   "composer.voice.languageUnsupported":
     "Impossibile leggere la risposta ad alta voce. Questa lingua non è ancora disponibile.",

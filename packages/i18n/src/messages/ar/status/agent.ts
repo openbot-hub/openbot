@@ -35,9 +35,16 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
   "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForErrorReason": "تم التبديل إلى {model} بعد خطأ في المزوّد: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "كان رد النموذج أطول من حد الإخراج ثلاث مرات.",
+  "status.agent.modelSwitchCauseContextFull": "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد.",
+  "status.agent.modelSwitchCauseStalled": "توقّف {provider} عن الاستجابة.",
+  "status.agent.modelSwitchCauseConnectionLost": "فقد {provider} اتصاله.",
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "عطّلت Google حساب Google هذا لاستخدام Gemini. تم التبديل إلى {model}. لطلب تفعيل الحساب مرة أخرى من Google: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "تقول Google إن حسابك لا يمكنه استخدام {previous}. تم التبديل إلى {model}. لتجربته مرة أخرى، اختره.",
   "status.agent.modelReturnedAfterError": "تمت العودة إلى {model} بعد خطأ المزوّد.",
@@ -96,6 +103,8 @@ export const messages = {
     "انقل {agents} إلى ملف تعريف المتصفح {profile}. يحصلون على تسجيلات الدخول وملفات تعريف الارتباط الخاصة به. تُغلق علاماتهم المفتوحة.",
   "status.agent.commitCoAuthorOff": "إيقاف إضافة OpenBot كمؤلف مشارك في إيداعات جميع الوكلاء.",
   "status.agent.commitCoAuthorOn": "إضافة OpenBot مجددًا كمؤلف مشارك في إيداعات جميع الوكلاء.",
+  "status.agent.whatsappReadOnly":
+    "جعل {place} للقراءة فقط على رقم WhatsApp {number}. يواصل OpenBot قراءته، لكنه لا ينشر ولا يرد فيه بعد الآن.",
   "status.agent.browserProfileNew":
     "أنشئ ملف تعريف المتصفح الجديد {profile} وانقل {agents} إليه. لا يحتوي على أي تسجيل دخول. تُغلق علاماتهم المفتوحة.",
   "status.agent.browserProfileShared":
@@ -184,7 +193,19 @@ export const messages = {
   "status.agent.agentCoordinating": "جارٍ التنسيق مع وكيل آخر…",
   "status.agent.agentResponseReviewing": "جارٍ مراجعة رد الوكيل الآخر…",
   "status.agent.commandRunningUnnamed": "جارٍ تشغيل أمر…",
+  "status.agent.stepsRunning": {
+    zero: "لا خطوات قيد التنفيذ",
+    one: "جارٍ تنفيذ خطوة واحدة…",
+    two: "جارٍ تنفيذ خطوتين…",
+    few: "جارٍ تنفيذ {count} خطوات…",
+    many: "جارٍ تنفيذ {count} خطوةً…",
+    other: "جارٍ تنفيذ {count} خطوة…",
+  },
   "status.agent.toolStepWorking": "جارٍ العمل على الخطوة التالية بمساعدة الأدوات…",
+  "status.agent.toolsFinding": "جارٍ البحث عن الأداة المناسبة…",
+  "status.agent.toolsReading": "جارٍ قراءة طريقة استخدام الأدوات…",
+  "status.agent.toolUsing": "جارٍ استخدام الأداة «{tool}»…",
+  "status.agent.appToolUsing": "جارٍ استخدام «{tool}» في {app}…",
   "status.agent.webSearching": "جارٍ البحث في الويب عن «{query}»…",
   "status.agent.urlFetching": "جارٍ فتح {host}…",
   "status.agent.fileReading": "جارٍ قراءة {name}…",

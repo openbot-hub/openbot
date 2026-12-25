@@ -162,6 +162,7 @@ import { relaunchApp } from "./linux-appimage-relaunch";
 import { installLinuxDesktopEntry, updateLinuxLauncherIcon } from "./linux-desktop-entry";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
 import { configureLinuxPasswordStore } from "./linux-password-store";
+import { saveRendererDownloadsWithoutFileWindow } from "./linux-renderer-downloads";
 import {
   keepAboveAppsXWayland,
   restartOnXWaylandForAboveApps,
@@ -248,6 +249,7 @@ import { systemHourCycle } from "./system-hour-cycle";
 import { TeardownRegistry } from "./teardown-registry";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
+import { saveBrowserBeforeInstall } from "./update-browser-save";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
 import { holdWakeOverUpdateRestart } from "./update-restart-wake-hold";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
@@ -1529,6 +1531,7 @@ async function presentApplication(): Promise<void> {
         iconPath: await linuxLauncherIconPath(),
         isPackaged: app.isPackaged,
         executablePath: process.execPath,
+        appVersion: app.getVersion(),
       }),
     );
     ownsLinuxDesktopEntry = entryPath !== null;
@@ -1845,6 +1848,7 @@ if (!hasSingleInstanceLock) {
       if (forcedStartFailure === "hang") await new Promise<never>(() => {});
       configureContentSecurityPolicy();
       configureRendererPermissions();
+      saveRendererDownloadsWithoutFileWindow();
       if (!localServerChild) await Effect.runPromise(windows.restoreMainWindowBounds());
       if (process.platform === "darwin" && !localServerChild)
         setInitialWindowGlass(
@@ -2019,10 +2023,8 @@ if (!hasSingleInstanceLock) {
         if (principalId === webhookPrincipalId) return;
         webhookPrincipalId = principalId;
         built.eventsRuntime.setAccountPrincipal(principalId);
-        if (principalId !== null) {
-          built.eventsRuntime.syncRoutes({ all: true });
-          Effect.runFork(built.openbotMcp.resumePublicAddress());
-        }
+        if (principalId !== null) built.eventsRuntime.syncRoutes({ all: true });
+        Effect.runFork(built.openbotMcp.resumePublicAddress());
       };
       built.centralAuth.on("changed", refreshWebhookRoutes);
       let webhookHostId = host.getStatus().serverId;
@@ -2033,6 +2035,7 @@ if (!hasSingleInstanceLock) {
         const principalId = built.webhookPrincipal();
         if (hostIdentityChanged && principalId !== null && status.serverId !== null)
           built.eventsRuntime.syncRoutes({ all: true });
+        if (hostIdentityChanged) Effect.runFork(built.openbotMcp.resumePublicAddress());
       };
       teardown.push(0, "event service listeners", () => {
         stopFollowUps();
@@ -2242,7 +2245,10 @@ if (!hasSingleInstanceLock) {
         process.platform === "darwin" ? built.screenAsk.onShortcutChange(tray.relabel) : null;
       const unsubscribeBackgroundTray = appBehavior.subscribe(syncBackground);
       const showRemoteControl = (memberNames: string[]) => tray.setRemoteControl(memberNames);
-      const announceRemoteControl = (memberName: string) => notifyRemoteControlStarted(language.translate, memberName);
+      const announceRemoteControl = (memberName: string) => {
+        if (serverMode || hostedServer) return;
+        notifyRemoteControlStarted(language.translate, memberName);
+      };
       host.on("remoteControlChanged", showRemoteControl);
       host.on("remoteControlStarted", announceRemoteControl);
       const showComputerUse = (sessions: readonly ComputerUseAgentSession[]) => {
@@ -2617,7 +2623,7 @@ async function prepareForUpdateInstall(deadlineMs = UPDATE_INSTALL_TIMEOUT_MS): 
   holdWakeOverUpdateRestartWhenKeptAwake();
   holdRoutinesOverUpdateRestart();
   recordExit("update");
-  if (services) await runCauseEffect(services.browser.flushPersistentStorage());
+  if (services) await Effect.runPromise(saveBrowserBeforeInstall(services.browser.flushPersistentStorage()));
   await prepareForShutdown(deadlineMs);
 }
 

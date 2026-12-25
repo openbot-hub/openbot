@@ -118,7 +118,7 @@ export const messages = {
   "composer.voice.limitReached": "ההקלטה נעצרה במגבלה של 10 דקות. מה שנאמר נמצא בהודעה.",
   "composer.voice.microphoneStopped": "המיקרופון הפסיק לפעול. מה שנאמר עד אז נמצא בהודעה.",
   "composer.voice.languageNotice":
-    "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש להשתמש במודל גדול יותר ({size}). הטקסט יופיע אז אחרי שעוצרים.",
+    "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
   "composer.voice.languageNotice.action": "שפה אחרת",
   "composer.send.saveQueued": "שמירת ההודעה בתור",
   "composer.send.voice": "שליחת הודעה קולית",
@@ -160,6 +160,7 @@ export const messages = {
     "יש לפתוח את הגדרות המערכת ← צליל ולבחור את המיקרופון תחת קלט. יש לוודא גם שהמיקרופון מותר בהגדרות המערכת ← פרטיות ואבטחה ← מיקרופון.",
   "composer.voice.silentMicrophoneHelp.windows": "יש לפתוח את ההגדרות ← מערכת ← קול ולבחור את המיקרופון תחת קלט.",
   "composer.voice.silentMicrophoneHelp.linux": "יש לפתוח את הגדרות הקול של המחשב ולבחור את המיקרופון כהתקן הקלט.",
+  "composer.voice.dictationFailed": "לא ניתן להתחיל את ההכתבה.",
   "composer.voice.readFailed": "לא ניתן להקריא את התשובה.",
   "composer.voice.languageUnsupported": "לא ניתן להקריא את התשובה. השפה הזו עדיין לא זמינה.",
   "composer.error.saveEditTryAgain": "לא ניתן לשמור את העריכה הזו במחשב הזה. יש לנסות שוב.",

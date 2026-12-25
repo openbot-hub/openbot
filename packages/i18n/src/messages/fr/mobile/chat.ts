@@ -255,6 +255,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Annuler la réponse",
   "mobile.chat.composer.messageAgent": "Message à {name}",
   "mobile.chat.composer.pasteFailed": "Impossible de joindre le texte collé",
+  "mobile.chat.composer.suggestionCount": { one: "{count} suggestion", other: "{count} suggestions" },
   "mobile.chat.composer.suggestionUse": "Espace pour utiliser",
   "mobile.chat.composer.suggestionHint": "Message suggéré : {text}. Saisissez une espace pour l’utiliser.",
   "mobile.chat.voice.listening": "Écoute…",
@@ -292,6 +293,8 @@ export const messages = {
     "Ce serveur ne prend pas en charge GPT Live Voice. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice n’a pas pu démarrer. Réactivez le micro pour réessayer.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice s’est arrêté. Réactivez le micro pour le relancer.",
+  "mobile.chat.liveVoice.wordsKept":
+    "L’agent n’a pas reçu vos derniers mots. Ils sont dans la zone de message de son chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice n’a pas pu démarrer",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice s’est arrêté",
   "mobile.chat.liveVoice.gptMicrophoneOff":

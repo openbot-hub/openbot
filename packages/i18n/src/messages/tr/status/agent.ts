@@ -37,9 +37,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Atlandı: kullanım sınırına ulaşıldı",
   "status.agent.routineSkippedNotRunning": "Atlandı: OpenBot çalışmıyordu",
   "status.agent.modelSwitchedForError": "Sağlayıcı hatası. {model} modeline geçildi.",
+  "status.agent.modelSwitchedForErrorReason": "Sağlayıcı hatası nedeniyle {model} modeline geçildi: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Modelin yanıtı üç kez çıktı sınırını aştı.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Bu sohbet modelin bağlam penceresini doldurdu, bu yüzden modelin yanıt verecek yeri kalmadı.",
+  "status.agent.modelSwitchCauseStalled": "{provider} yanıt vermeyi bıraktı.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} bağlantısını kaybetti.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} turu yanıt vermeden bitirdi. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} için kredi kalmadı. {model} modeline geçildi. Yeniden kullanmak için kredi ekleyin ve sonra seçin.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google, bu Google hesabını Gemini için devre dışı bıraktı. {model} modeline geçildi. Google’dan hesabı yeniden etkinleştirmesini istemek için: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google, hesabınızın {previous} kullanamayacağını söylüyor. {model} modeline geçildi. Yeniden denemek için seçin.",
   "status.agent.modelReturnedAfterError": "Sağlayıcı hatasından sonra {model} modeline geri dönüldü.",
@@ -100,6 +108,8 @@ export const messages = {
     "{agents} ajanlarını {profile} tarayıcı profiline taşı. Onun oturum açma bilgilerini ve çerezlerini alırlar. Açık sekmeleri kapanır.",
   "status.agent.commitCoAuthorOff": "Tüm ajanların commit'lerine OpenBot'u ortak yazar olarak eklemeyi durdur.",
   "status.agent.commitCoAuthorOn": "Tüm ajanların commit'lerine OpenBot'u yeniden ortak yazar olarak ekle.",
+  "status.agent.whatsappReadOnly":
+    "{number} WhatsApp numarasında {place} salt okunur yapılsın. OpenBot okumaya devam eder ama orada artık paylaşım yapmaz ve yanıt vermez.",
   "status.agent.browserProfileNew":
     "Yeni {profile} tarayıcı profilini oluştur ve {agents} ajanlarını oraya taşı. Hiç oturum açma bilgisi yoktur. Açık sekmeleri kapanır.",
   "status.agent.browserProfileShared":
@@ -186,7 +196,12 @@ export const messages = {
   "status.agent.agentCoordinating": "Başka bir ajanla eşgüdüm sağlanıyor…",
   "status.agent.agentResponseReviewing": "Diğer ajanın yanıtını inceliyorum…",
   "status.agent.commandRunningUnnamed": "Bir komut çalıştırılıyor…",
+  "status.agent.stepsRunning": { one: "{count} adım çalıştırılıyor…", other: "{count} adım çalıştırılıyor…" },
   "status.agent.toolStepWorking": "Araç destekli sonraki adım yürütülüyor…",
+  "status.agent.toolsFinding": "Uygun araç aranıyor…",
+  "status.agent.toolsReading": "Araçların kullanımı okunuyor…",
+  "status.agent.toolUsing": "“{tool}” aracı kullanılıyor…",
+  "status.agent.appToolUsing": "{app} içinde “{tool}” kullanılıyor…",
   "status.agent.webSearching": "Web’de “{query}” aranıyor…",
   "status.agent.urlFetching": "{host} açılıyor…",
   "status.agent.fileReading": "{name} okunuyor…",

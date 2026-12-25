@@ -105,7 +105,8 @@ function accountFailure(text: string): ProviderAccountFailed {
   return new ProviderAccountFailed({ cause: new Error(text) });
 }
 
-export function ownApiKeyNotice(account: AccountReadResult["account"] | undefined): string | null {
+export function ownAccountNotice(account: AccountReadResult["account"] | undefined): string | null {
+  if (account?.apiHost) return sourceText("status.provider.claudeCustomApiHost", { host: account.apiHost });
   return account?.type === CLAUDE_CLI_API_KEY_ACCOUNT_TYPE ? sourceText("status.provider.claudeOwnApiKey") : null;
 }
 
@@ -440,6 +441,7 @@ export class ProviderAccounts {
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
             refusal: command.refusal,
+            folder: command.folder,
             ...(added ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
             launchProcess: this.#host.launchProcess,
@@ -789,6 +791,12 @@ export class ProviderAccounts {
     this.#host.changed();
   }).bind(this);
 
+  planless(provider: AgentProviderId, accountId: string): boolean {
+    if (provider === "claude" && accountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    const account = this.account(provider, accountId);
+    return account !== null && this.#planless(account);
+  }
+
   planAccounts(provider: AgentProviderId): string[] {
     if (!this.#support(provider)) return [];
     return this.#store
@@ -992,7 +1000,7 @@ export class ProviderAccounts {
       state: "connected",
       email: signedIn.email ?? null,
       organization: signedIn.organization ?? null,
-      message: ownApiKeyNotice(signedIn),
+      message: ownAccountNotice(signedIn),
       refusedLogin: null,
       usesApiKey,
       checkedAt,
@@ -1638,6 +1646,7 @@ export class ProviderAccounts {
             timeoutMs: command.timeoutMs,
             logoutOnly: true,
             signOutMethod: command.acpLogout === true ? undefined : command.acpLogout,
+            folder: command.acpFolder,
             privateTemp,
             launchProcess,
           });
