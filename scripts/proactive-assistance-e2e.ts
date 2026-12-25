@@ -3355,6 +3355,85 @@ try {
   assert.equal((await snapshot()).pending, 0);
   pass("A plan in a waiting message counts at once for a schedule conflict, and the new try still reads it");
 
+  const conflicts = async () => (await snapshot()).offers.filter((offer) => offer.kind === "conflict").length;
+  const answerKind = (request: AssistanceRequest) =>
+    request.prompt.includes('{"conflict"') || !request.prompt.includes("I need a spec")
+      ? conflict()
+      : answerGoals(request);
+  const startWeek = async (monday: string) => {
+    hook = () => {};
+    unfinished = null;
+    reply = () => none;
+    now = Date.parse(`${monday}T10:00:00.000Z`);
+    await fire();
+    await fire(HOUR);
+    assert.equal((await snapshot()).pending, 0);
+    assert.equal(await conflicts(), 0);
+  };
+  await startWeek("2037-03-02");
+  unfinished = "time limit";
+  say(train);
+  say("I need a specification for project P-384.");
+  await fire(20 * MINUTE);
+  unfinished = null;
+  reply = answerKind;
+  say("My train to Berlin on Friday is cancelled.");
+  await fire(20 * MINUTE);
+  await fire(HOUR);
+  assert.equal(goals("P-384"), 1);
+  assert.equal((await snapshot()).pending, 0);
+  say(meeting);
+  await fire(20 * MINUTE);
+  assert.equal(await conflicts(), 0);
+  pass("A train that the user cancels during the wait stays cancelled after the new try");
+
+  await startWeek("2037-03-30");
+  reply = answerKind;
+  say(train);
+  await fire(20 * MINUTE);
+  unfinished = "time limit";
+  say(meeting);
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  assert.equal(await conflicts(), 0);
+  unfinished = null;
+  await fire(HOUR);
+  assert.equal(await conflicts(), 1);
+  pass("A schedule conflict that the model did not finish is offered after the new try");
+
+  await startWeek("2037-04-27");
+  reply = answerKind;
+  say(train);
+  await fire(20 * MINUTE);
+  unfinished = "time limit";
+  say(meeting);
+  await fire(20 * MINUTE);
+  unfinished = null;
+  say("My meeting with Kai in Berlin on Friday is cancelled.");
+  await fire(20 * MINUTE);
+  await fire(HOUR);
+  assert.equal((await snapshot()).pending, 0);
+  assert.equal(await conflicts(), 0);
+  pass("A meeting that the user cancels during the wait gives no conflict after the new try");
+
+  await startWeek("2037-05-25");
+  reply = answerKind;
+  say(train);
+  now += MINUTE;
+  say("I agreed to meet Lena in Madrid at 12:00 on Thursday.");
+  await fire(20 * MINUTE);
+  unfinished = "time limit";
+  say("Cancel that. I need a specification for project P-385.");
+  await fire(20 * MINUTE);
+  unfinished = null;
+  await fire(HOUR);
+  assert.equal((await snapshot()).pending, 0);
+  say(meeting);
+  await fire(20 * MINUTE);
+  assert.equal(await conflicts(), 1);
+  pass("A cancellation that is tried again removes only one plan");
+  await startWeek("2037-06-29");
+
   now = Date.parse("2038-01-04T09:00:00.000Z");
   hook = (request) => {
     unfinished = request.prompt.includes("P-400") ? "refused text" : null;

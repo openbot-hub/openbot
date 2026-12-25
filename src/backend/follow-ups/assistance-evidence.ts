@@ -266,6 +266,7 @@ export function chatEvidence(
   zone: string,
   now: number,
   repeated: ReadonlySet<Input>,
+  factsSaved = false,
 ) {
   let facts = [...old];
   const sources = new Set<Input>();
@@ -290,14 +291,21 @@ export function chatEvidence(
     const correctionGiven = correction.test(text);
     const withdrawn = schedule && (completed || eventDenial(text));
     const event = schedule && !withdrawn ? next : null;
+    if (factsSaved) {
+      if (repeated.has(input)) continue;
+      sources.add(input);
+      const saved = facts.findIndex(
+        ({ fact }) => fact.id === input.signal.messageId && fact.localTime === event?.fact.localTime,
+      );
+      const plan = facts[saved];
+      if (plan) conflicts.push(...scheduleConflicts(facts.slice(0, saved), plan, zone));
+      if (!schedule && (correctionGiven || completed || next || hasWork(text) || references(text).size)) review = true;
+      continue;
+    }
     const matched =
       schedule && matchEvent(facts, text, input.signal.at, zone, { event, change: correctionGiven, withdrawn });
     const replaced = matched ? matched.previous : undefined;
-    if (matched && (matched.duplicate || matched.previous.fact.at > input.signal.at)) {
-      if (matched.duplicate && matched.previous.fact.id === input.signal.messageId && !repeated.has(input))
-        sources.add(input);
-      continue;
-    }
+    if (matched && (matched.duplicate || matched.previous.fact.at > input.signal.at)) continue;
     if (repeated.has(input) && !replaced) continue;
     sources.add(input);
     if (replaced) {

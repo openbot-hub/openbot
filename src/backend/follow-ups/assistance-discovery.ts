@@ -36,7 +36,15 @@ import {
 import { type AssistanceState, fingerprint, remember, resetAt } from "./assistance-store";
 import { HOUR, iso, MINUTE } from "./policy";
 import { mergeReview, prompt, type ReviewInput, resolveReviewIds } from "./review";
-import { deferMailCheck, type MailCheck, recordReview, retryReview, reviewSchedule, signalKey } from "./sources";
+import {
+  awaitsRetry,
+  deferMailCheck,
+  type MailCheck,
+  recordReview,
+  retryReview,
+  reviewSchedule,
+  signalKey,
+} from "./sources";
 import type { FollowUpState } from "./store";
 
 type Incoming = Extract<MailCheck, { kind: "pending" }>;
@@ -119,7 +127,8 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
   }
   const earlier = assistance.events(memberId, agent.id, saved);
   const capture = state.settings.topics.includes("commitment");
-  const checked = chatEvidence(input.sources, earlier, input.settings.timezone, now, repeated);
+  const retried = !!input.sources[0] && awaitsRetry(input.sources[0].signal);
+  const checked = chatEvidence(input.sources, earlier, input.settings.timezone, now, repeated, retried);
   if (!checked.sources.length) return empty;
   const selected = priorityPlans(state, checked.sources);
   const corrections = checked.sources.filter(({ text }) => supersedes(text));
@@ -326,14 +335,16 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     if (!state) return false;
     const { record } = active;
     store.transaction(() => {
-      store.write(memberId, {
+      const waiting: AssistanceState = {
         ...record,
-        facts: conflict ? record.facts : local.facts,
+        facts: local.facts,
         issue: "provider",
         lastCheckedAt: iso(host.now()),
         offers: record.offers.filter((row) => !local.withdrawn.has(row.id)),
         processed: record.processed.filter(({ hash }) => hash !== work && hash !== investigation),
-      });
+      };
+      const changedPlans = local.versions.slice(input.sources.length);
+      store.write(memberId, remember(waiting, host.now(), changedPlans));
       host.save(memberId, state, false);
     });
     return true;
