@@ -1827,7 +1827,11 @@ continues only the current conversation. With `query` or with `history_read`, a 
 conversation; a `taskId` without `query` reads that conversation's newest messages. Models often skip the tool
 description, so the search of all conversations makes their first call work. A user message that waits in the
 queue of another side thread is not in that thread yet, so both tools give it in `waiting`, and the chat list
-gives the count (`waitingMessages`). The agent of the same thread does not see its own waiting messages. Each conversation is
+gives the count (`waitingMessages`). The agent of the same thread does not see its own waiting messages. When
+messages from agents, such as teammate replies, wait for the current conversation, both tools give only their count
+(`waitingAgentMessages`) and a note that they arrive after the turn: with the text, the agent would do the work twice.
+A thread that the agent started in a teammate stays unreadable, and the refusal says that the result comes back by
+itself (#40693). Each conversation is
 readable only after its latest context reset. The router (`openbot-tool-router.ts`) allows a
 `taskId`, the list and the search of all conversations only from the own chat or a side thread of the
 same agent: a messaging chat, where other people write, searches only itself, and a channel gets no
