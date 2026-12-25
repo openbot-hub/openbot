@@ -88,7 +88,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
     staleOwnFolders: (input) =>
       skills
         .staleOwnFolders(input.agentId, input.skillId, input.revision)
-        .pipe(Effect.orElseSucceed((): string[] => [])),
+        .pipe(Effect.orElseSucceed(() => ({ older: [], changed: [] }))),
     install: (input) =>
       skills.installLocal(input).pipe(
         Effect.tap((skill) => keepSkillIdsReadable([skill])),

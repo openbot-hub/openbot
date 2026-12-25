@@ -64,6 +64,11 @@ export type AskAboutSkillEdits = (
   question: SkillEditsQuestion,
 ) => Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
 
+export interface StaleOwnFolders {
+  older: string[];
+  changed: string[];
+}
+
 interface SkillToolCaller {
   callerId?: string;
 }
@@ -71,7 +76,9 @@ interface SkillToolCaller {
 export interface LocalSkillTools {
   create(input: CreateLocalSkillInput & SkillToolCaller): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   revise(input: ReviseLocalSkillInput & SkillToolCaller): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
-  staleOwnFolders(input: LocalSkillRevisionInput & { agentId: string; revision: number }): Effect.Effect<string[]>;
+  staleOwnFolders(
+    input: LocalSkillRevisionInput & { agentId: string; revision: number },
+  ): Effect.Effect<StaleOwnFolders>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
   get(
     input: LocalSkillRevisionInput & SkillToolCaller,
@@ -141,9 +148,14 @@ function skillToolSummary(skill: MarketplaceSkillDetail) {
 
 const LISTED_SKILL_FILES = 200;
 
-function staleOwnFolderNotice(revision: number, folders: readonly string[]): string {
-  const older = folders.length > 1 ? "have older copies" : "has an older copy";
-  return `Revision ${revision} is saved but not applied: ${folders.join(" and ")} still ${older}, and you keep using it. To apply it, replace the files there with revision ${revision} from read_local_skill (archivePath), then call install_local_skill with revision ${revision}.`;
+function staleOwnFolderNotice(revision: number, source: string, { older, changed }: StaleOwnFolders): string | null {
+  const folders = [...older, ...changed];
+  if (folders.length === 0) return null;
+  const files = folders.length > 1 ? "have other files" : "has other files";
+  const saved = `Revision ${revision} is saved but not applied: your own ${folders.join(" and ")} still ${files}, and you keep using them.`;
+  if (changed.length === 0)
+    return `${saved} They are an older revision. To apply revision ${revision}, replace all files there with the files of ${source}, then call install_local_skill with revision ${revision}.`;
+  return `${saved} ${changed.join(" and ")} also has content that no saved revision has. If it is this skill, bring the changes of ${source} into it, but keep that content and do not call install_local_skill. If it is a different skill with the same name, do not change it. Tell the user what you did.`;
 }
 
 function skillToolDetail(skill: MarketplaceSkillDetail) {
@@ -218,9 +230,8 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       const skill = yield* api.revise({ agentId, callerId: agentId, ...input });
       onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
       const stale = yield* api.staleOwnFolders({ agentId, skillId: skill.id, revision: skill.version });
-      return stale.length > 0
-        ? { ...skillToolDetail(skill), notice: staleOwnFolderNotice(skill.version, stale) }
-        : skillToolDetail(skill);
+      const notice = staleOwnFolderNotice(skill.version, input.sourcePath, stale);
+      return notice ? { ...skillToolDetail(skill), notice } : skillToolDetail(skill);
     }
     case "read_local_skill": {
       const input = yield* toolStep(() => readSkillSchema.parse(args));

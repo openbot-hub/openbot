@@ -812,7 +812,7 @@ async function main(): Promise<void> {
       });
       assert.ok(Exit.isSuccess(revised));
       const { notice = "" } = decodeNotice(revised.value);
-      assert.ok(notice.includes(ownFolder) && notice.includes("revision 2"));
+      assert.ok(notice.includes(ownFolder) && notice.includes("with the files of drafts/own-steps"));
       assert.equal(await readFile(join(otherWorkspace, ownFolder, "SKILL.md"), "utf8"), own("Step one."));
 
       const refused = await run("other", "install_local_skill", { skillId: ownId, revision: 2 });
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
       assert.equal(decodeNotice(revised.value).notice, undefined);
     });
 
-    await scenario("an own folder that is no saved revision gets no notice and keeps the old refusal", async () => {
+    await scenario("an own folder with unsaved edits gets a notice that keeps the edits", async () => {
       const ownFolder = ".agents/skills/own-plan";
       const own = (body: string) => `---\nname: own-plan\ndescription: Plan the user's week.\n---\n${body}\n`;
       await writeSkill(callerWorkspace, ownFolder, own("Plan one."));
@@ -866,11 +866,58 @@ async function main(): Promise<void> {
         sourcePath: "drafts/own-plan",
       });
       assert.ok(Exit.isSuccess(revised));
-      assert.equal(decodeNotice(revised.value).notice, undefined);
+      const { notice = "" } = decodeNotice(revised.value);
+      assert.ok(notice.includes(ownFolder) && notice.includes("keep that content"));
       const refused = await run("caller", "install_local_skill", { skillId: planId, revision: 2 });
       assert.ok(Exit.isFailure(refused));
       assert.ok(String(refused.cause).includes("already has its own skill"));
       assert.equal(await readFile(join(callerWorkspace, ownFolder, "SKILL.md"), "utf8"), own("My own plan."));
+    });
+
+    await scenario("an own folder with node_modules gets a notice until it has the new revision", async () => {
+      const ownFolder = ".agents/skills/own-tool";
+      const own = (body: string) => `---\nname: own-tool\ndescription: Run the user's tool.\n---\n${body}\n`;
+      const packageFile = join(callerWorkspace, ownFolder, "node_modules/tool/index.js");
+      await writeSkill(callerWorkspace, ownFolder, own("Tool one."));
+      await mkdir(dirname(packageFile), { recursive: true });
+      await writeFile(packageFile, "tool");
+      assert.ok(Exit.isSuccess(await run("caller", "create_skill", { sourcePath: ownFolder })));
+      const toolId = report.events.at(-1)?.skillId ?? "";
+      const revise = async (body: string, sourcePath: string, expectedRevision: number) => {
+        await writeSkill(callerWorkspace, sourcePath, own(body));
+        const revised = await run("caller", "revise_skill", { skillId: toolId, expectedRevision, sourcePath });
+        assert.ok(Exit.isSuccess(revised));
+        return decodeNotice(revised.value).notice;
+      };
+      const notice = (await revise("Tool two.", "drafts/own-tool", 1)) ?? "";
+      assert.ok(notice.includes(ownFolder) && notice.includes("do not call install_local_skill"));
+      assert.equal(await revise("Tool three.", ownFolder, 2), undefined);
+      assert.ok(Exit.isFailure(await run("caller", "install_local_skill", { skillId: toolId, revision: 3 })));
+      assert.equal(await readFile(packageFile, "utf8"), "tool");
+    });
+
+    await scenario("a skill pack saved from the agent's own folder gets the notice and can be installed", async () => {
+      const ownFolder = ".agents/skills/own-pack";
+      const text = (name: string, body: string) => `---\nname: ${name}\ndescription: Pack.\n---\n${body}\n`;
+      const writePack = async (folder: string, childBody: string) => {
+        await writeSkill(callerWorkspace, folder, text("own-pack", "Use the child."));
+        await writeSkill(callerWorkspace, `${folder}/skills/own-pack-child`, text("own-pack-child", childBody));
+      };
+      await writePack(ownFolder, "Child one.");
+      assert.ok(Exit.isSuccess(await run("caller", "create_skill", { sourcePath: ownFolder })));
+      const packId = report.events.at(-1)?.skillId ?? "";
+      await writePack("drafts/own-pack", "Child two.");
+      const input = { skillId: packId, expectedRevision: 1, sourcePath: "drafts/own-pack" };
+      const revised = await run("caller", "revise_skill", input);
+      assert.ok(Exit.isSuccess(revised));
+      assert.ok(decodeNotice(revised.value).notice?.includes("then call install_local_skill"));
+      const refused = await run("caller", "install_local_skill", { skillId: packId, revision: 2 });
+      assert.ok(Exit.isFailure(refused));
+      assert.ok(String(refused.cause).includes("has an older revision of this skill"));
+      await writePack(ownFolder, "Child two.");
+      assert.ok(Exit.isSuccess(await run("caller", "install_local_skill", { skillId: packId, revision: 2 })));
+      const child = join(callerWorkspace, ".agents/skills/own-pack-child/SKILL.md");
+      assert.equal(await readFile(child, "utf8"), text("own-pack-child", "Child two."));
     });
   } finally {
     await rm(base, { recursive: true, force: true }).catch((error: unknown) => {
