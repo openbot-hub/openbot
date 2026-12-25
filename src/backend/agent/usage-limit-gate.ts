@@ -242,7 +242,7 @@ export class UsageLimitGate {
 
   mayTrial(limit: UsageLimitKey, agentId: string | null): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    if (this.hasOwnFailure(limit, agentId)) return false;
+    if (this.hasOwnFailure(limit, agentId) || this.#removalFor(limit, agentId)) return false;
     const failure = this.#failures.get(key);
     if (failure === undefined && !this.#limits.has(key)) return false;
     if (
@@ -626,7 +626,8 @@ export class UsageLimitGate {
 
   offersNoMoreTo(limit: UsageLimitKey, agentId: string): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    const refusal = this.#failures.get(key) ?? this.#removals.get(key);
+    const failure = this.#failures.get(key);
+    const refusal = failure?.notOffered ? failure : this.#removals.get(key);
     return this.offersNoMore(limit) && !(refusal && this.#chosenAfter(limit, agentId, refusal.failedAt));
   }
 
