@@ -1302,6 +1302,24 @@ async function requestPlanMove() {
   const move = (state: World) => run(state.plans.requestPlanMove(OWNER, { subscriptionId: "sub_m1" }));
   const expected = await compare("requestPlanMove", seed("active"), move, planSnapshot);
   check("requestPlanMove: the move request is written", expected.servers[0]?.move_requested_at === NOW, expected);
+  const started = await ordered(seed("active"));
+  const shownMove = async () => (await Effect.runPromise(started.plans.getState(OWNER))).servers[0]?.move;
+  const shown = [await shownMove()];
+  await move(started);
+  shown.push(await shownMove());
+  started.host.exec(
+    `UPDATE hosted_servers SET move_started_at = ${NOW}, move_requested_at = NULL WHERE server_id = 'm1'`,
+  );
+  shown.push(await shownMove());
+  const second = await move(started);
+  check(
+    "requestPlanMove: the plan shows the move as requested while its data is copied from a server that runs, and a second request is refused",
+    same(shown, ["pending", "requested", "requested"]) &&
+      failureCode(second) === "plan_change_unavailable" &&
+      serverRow(started, "m1").move_requested_at === null,
+    { shown, second: failureCode(second) },
+  );
+  started.close();
   const refused = await compare(
     "requestPlanMove with a canceled subscription",
     seed("canceled"),
