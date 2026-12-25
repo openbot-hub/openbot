@@ -18,7 +18,11 @@ export interface SpeakingBarProps {
 export function SpeakingBar(props: SpeakingBarProps) {
   const { t } = useText();
   return (
-    <section class="speaking-bar" aria-label={t("conversation.speech.label", { name: props.agent.name })}>
+    <section
+      class="speaking-bar"
+      data-waiting={props.waiting ? "" : undefined}
+      aria-label={t("conversation.speech.label", { name: props.agent.name })}
+    >
       <AmbientMotion when={documentFocused()}>
         <AgentAvatar agent={props.agent} mood="responded" motion="always" class="speaking-bar-avatar" />
       </AmbientMotion>

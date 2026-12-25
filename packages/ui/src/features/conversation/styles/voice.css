@@ -604,4 +604,8 @@
   .voice-pill-dock {
     padding-inline: var(--openbot-space-2);
   }
+
+  .speaking-bar[data-waiting] .speaking-bar-waveform {
+    display: none;
+  }
 }
