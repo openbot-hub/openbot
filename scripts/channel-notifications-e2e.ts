@@ -1668,6 +1668,45 @@ try {
           assert.deepEqual(states.sort(), [state, "waiting", behindState].sort(), "The host changed the tasks.");
           results[label] = response.status;
         }
+      const assignment: ChannelAssignment = {
+        id: randomUUID(),
+        channelId: channel.id,
+        taskId: child.id,
+        agentId: agent.id,
+        taskRevision: child.revision,
+        requestMessageId: child.requestMessageId,
+        resources: [],
+        deliveryId: null,
+        turnId: null,
+        state: "starting",
+        throughSequence: 0,
+        summaryVersion: 0,
+        awaitedTaskIds: [],
+        pendingRevision: null,
+        pendingOutcome: null,
+      };
+      for (const [name, path] of [
+        ["clear", CHAT_HISTORY_ROUTES.channelClear],
+        ["delete", CHAT_HISTORY_ROUTES.channelDelete],
+      ] as const)
+        for (const [state, status] of [
+          ["starting", 409],
+          ["interrupted", 200],
+        ] as const) {
+          const label = `${name} with a failed request and a queued subtask, assignment ${state}`;
+          channels.store.update(channels.store.get(channel.id), {
+            messages: [agentMessage(channel.id, agent, `The plan before ${label}.`)],
+            tasks: [
+              { ...parent, state: "failed", dependencies: [child.id] },
+              { ...child, state: "queued" },
+              { ...behind, state: "cancelled" },
+            ],
+            assignments: [{ ...assignment, state }],
+          });
+          const response = await historyRequest(path);
+          assert.equal(response.status, status, `${label}: ${JSON.stringify(response.body)}`);
+          results[label] = response.status;
+        }
       channels.store.update(channels.store.get(channel.id), {
         messages: [agentMessage(channel.id, agent, "The plan is done.")],
         tasks: [

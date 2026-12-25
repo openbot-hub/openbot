@@ -659,6 +659,9 @@ export class ChannelService {
     const tasks = this.store.tasks(channelId);
     const open = tasks.filter((task) => ["queued", "running", "waiting"].includes(task.state));
     if (!open.length) return false;
+    const assigned = new Set(
+      this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES).map((assignment) => assignment.taskId),
+    );
     const progresses = progressesWithoutLiveWork(tasks, () => false);
     return (
       this.compactionBlocked(channelId) ||
@@ -666,7 +669,7 @@ export class ChannelService {
         (task) =>
           task.state === "running" ||
           (task.state === "waiting" && task.retry?.at != null) ||
-          (task.state === "queued" && progresses(task)),
+          (task.state === "queued" && (assigned.has(task.id) || progresses(task))),
       )
     );
   }
