@@ -453,6 +453,7 @@ const TEMPORARY_REQUEST_CAUSES: ReadonlySet<CauseCode> = new Set([
 
 interface HeldProviderError {
   message: string;
+  shownMessage?: string;
   context: FailureContext & { causeCode: CauseCode };
   quiet?: boolean;
   link?: string;
@@ -468,7 +469,9 @@ interface ImageLimitChat {
 
 function shownFailoverMessage(failover: HeldProviderError): string {
   return (
-    (failover.context.provider === "codex" ? codexWorkspaceCreditsText(failover.message) : null) ?? failover.message
+    failover.shownMessage ??
+    (failover.context.provider === "codex" ? codexWorkspaceCreditsText(failover.message) : null) ??
+    failover.message
   );
 }
 
@@ -3917,9 +3920,11 @@ export class TurnLifecycle {
           logger.warn("ChatGPT reported that its workspace is out of credits.", {
             message: this.#hooks.redactMcp(message),
           });
+        const reportedShownMessage = getString(params, "shownMessage");
         const shownMessage = accountSettingsFailure
           ? sourceText("error.provider.codexAccountSettingsUnreadable")
-          : (workspaceCredits ?? message);
+          : (workspaceCredits ?? reportedShownMessage ?? message);
+        const heldShownMessage = reportedShownMessage === null ? {} : { shownMessage: reportedShownMessage };
         if (notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
           if (isRecord(params) && typeof params.retryAttempts === "number" && params.retryAttempts > 0)
             this.#noteGaveUpRetries(errorTurnId, Math.round(params.retryAttempts));
@@ -4038,6 +4043,7 @@ export class TurnLifecycle {
             const link = accountLink(params);
             this.#failoverTurns.set(errorTurnId, {
               message,
+              ...heldShownMessage,
               context,
               quiet: true,
               ...retryAfter,
@@ -4085,11 +4091,17 @@ export class TurnLifecycle {
             errorTurnId !== null &&
             this.#runningTurns.has(errorTurnId)
           ) {
-            this.#hooks.emitError("agent_error", workspaceCredits ?? message, agentId, context, accountLink(params));
+            this.#hooks.emitError(
+              "agent_error",
+              workspaceCredits ?? reportedShownMessage ?? message,
+              agentId,
+              context,
+              accountLink(params),
+            );
             return;
           }
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
-          if (taskId !== null) this.#hooks.taskFailed(taskId, workspaceCredits ?? message);
+          if (taskId !== null) this.#hooks.taskFailed(taskId, workspaceCredits ?? reportedShownMessage ?? message);
           return;
         }
         const context = {
@@ -4181,7 +4193,8 @@ export class TurnLifecycle {
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
           this.#failoverTurns.set(errorTurnId, {
-            message: workspaceCredits === null ? shownMessage : message,
+            message: accountSettingsFailure ? shownMessage : message,
+            ...heldShownMessage,
             context,
             ...retryAfter,
             ...(link ? { link } : {}),
