@@ -62,6 +62,7 @@ const values: {
     tab: Array<[string, string] | null>;
     arm64Tab?: Array<[string, string] | null>;
   };
+  passkeys?: { native: string[]; windows?: string[]; windowsFrame?: string[] };
 } = {};
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("disable-gpu-compositing");
@@ -69,6 +70,7 @@ if (process.platform === "linux") {
 }
 const THREAD_ID = "fixture-thread";
 const TURN_ID = "fixture-turn";
+const PASSKEY_ANSWER_MS = 1_000;
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>fingerprint</title>
 <input id="field" autocomplete="off"><input id="long" autocomplete="off"><input id="other" autocomplete="off">
@@ -455,6 +457,115 @@ async function main(): Promise<void> {
       );
       recordCase("location-functions-read-native-and-camera-stays-denied");
       for (const tab of [blocked, allowed, framed, insecure]) await runCauseEffect(host.close(tab.tabId));
+    }
+
+    {
+      const url = `http://localhost:${fixturePort}/passkey`;
+      const tab = await runCauseEffect(host.open(url, THREAD_ID, "fixture-agent"));
+      const passkeys = webContents.getAllWebContents().find((item) => item.getURL() === url);
+      assert(passkeys, "Missing the passkey page.");
+      const ownUserAgent = passkeys.getUserAgent();
+      passkeys.session.on("select-webauthn-account", (event, details, select) => {
+        event.preventDefault();
+        select(details.accounts[0]?.credentialId);
+      });
+      passkeys.debugger.attach("1.3");
+      await passkeys.debugger.sendCommand("WebAuthn.enable");
+      await passkeys.debugger.sendCommand("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      const loadAs = async (userAgent: string) => {
+        const loaded = new Promise<void>((resolve) => passkeys.once("did-finish-load", () => resolve()));
+        passkeys.setUserAgent(userAgent);
+        passkeys.reload();
+        await loaded;
+        assert.equal(await page(passkeys, "navigator.userAgent", z.string()), userAgent);
+      };
+      const request = (view: string, options: string) =>
+        page(
+          passkeys,
+          `(async () => {
+            const view = ${view};
+            const timer = new Promise((resolve) => setTimeout(resolve, ${PASSKEY_ANSWER_MS}, "pending"));
+            const stop = new view.AbortController();
+            const answer = view.navigator.credentials
+              .get({ publicKey: { challenge: new Uint8Array(32), rpId: "localhost" }, signal: stop.signal, ...${options} })
+              .then((credential) => credential.type, (error) => error.name);
+            const first = await Promise.race([answer, timer]);
+            stop.abort();
+            return [first, await answer];
+          })()`,
+          z.array(z.string()),
+        );
+
+      await loadAs(ownUserAgent);
+      assert.equal(
+        await page(
+          passkeys,
+          `navigator.credentials.create({ publicKey: {
+            challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+            user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: { residentKey: "required", userVerification: "required" },
+          } }).then((credential) => credential.type)`,
+          z.string(),
+        ),
+        "public-key",
+      );
+      values.passkeys = { native: await request("window", '{ mediation: "conditional" }') };
+
+      await loadAs(ownUserAgent.replace(/\([^)]*\)/, "(Windows NT 10.0; Win64; x64)"));
+      values.passkeys.windows = await request("window", '{ mediation: "conditional" }');
+      assert.deepEqual(values.passkeys.windows, ["pending", "AbortError"]);
+      recordCase("windows-passkey-autofill-waits-until-the-page-stops-it");
+
+      values.passkeys.windowsFrame = await request(
+        "document.body.appendChild(document.createElement('iframe')).contentWindow",
+        '{ mediation: "conditional" }',
+      );
+      assert.deepEqual(values.passkeys.windowsFrame, ["pending", "AbortError"]);
+      recordCase("windows-passkey-autofill-in-a-blank-frame-waits");
+
+      assert.deepEqual(
+        await request(
+          "window",
+          '{ mediation: "conditional", signal: AbortSignal.abort(new DOMException("", "DataError")) }',
+        ),
+        ["DataError", "DataError"],
+      );
+      recordCase("windows-stopped-passkey-autofill-fails-with-the-reason-of-the-page");
+
+      assert.deepEqual(
+        await page(
+          passkeys,
+          `(async () => {
+            window.__held = "pending";
+            navigator.credentials
+              .get({ mediation: "conditional", publicKey: { challenge: new Uint8Array(32), rpId: "localhost" } })
+              .then(() => { window.__held = "answered"; }, (error) => { window.__held = error.name; });
+            const selected = await navigator.credentials
+              .get({ publicKey: { challenge: new Uint8Array(32), rpId: "localhost" } })
+              .then((credential) => credential.type, (error) => error.name);
+            return [selected, window.__held, navigator.credentials.get.toString()];
+          })()`,
+          z.array(z.string()),
+        ),
+        ["public-key", "pending", "function get() { [native code] }"],
+      );
+      recordCase("windows-passkey-request-after-autofill-reaches-the-system");
+
+      await loadAs(ownUserAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)"));
+      assert.deepEqual(await request("window", "{}"), ["NotAllowedError", "NotAllowedError"]);
+      recordCase("mac-passkey-request-is-refused-at-once");
+      passkeys.debugger.detach();
+      await runCauseEffect(host.close(tab.id));
     }
 
     {

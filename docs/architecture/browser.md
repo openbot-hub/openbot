@@ -260,6 +260,16 @@ non-login work. The host does not rewrite site scripts or weaken cross-origin se
 Input dispatch runs inside those checks and queues. Upload staging also uses the shared parser before
 it checks local file access.
 
+A page can ask for a passkey at load for the autofill list of its sign-in field
+(`navigator.credentials.get()` with `mediation: "conditional"`). Chrome opens no window for it. Electron
+has no such list and sends the request to the system at once, so Windows opened the "Windows Security"
+window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
+this request pending until the page stops it. It does not refuse it, because a site can ask again after
+each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
+macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
+except those that a security key can answer. `bun run test:browser-fingerprint` covers this with a virtual
+passkey device; CI does not run it.
+
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label

@@ -7,6 +7,11 @@ interface OpenFilePickerOptions {
   types?: { accept?: Record<string, string | string[]> }[];
 }
 
+type PasskeyAnswer = (
+  target: typeof globalThis,
+  options: CredentialRequestOptions | undefined,
+) => Promise<never> | null;
+
 function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
@@ -123,20 +128,36 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     }
   };
 
-  const refusePasskeyDialogs = (target: typeof globalThis): void => {
+  const refusePasskeyDialog: PasskeyAnswer = (target, options) =>
+    opensPasskeyDialog(options)
+      ? target.Promise.reject(
+          new target.DOMException(
+            "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
+            "NotAllowedError",
+          ),
+        )
+      : null;
+
+  const holdPasskeyAutofill: PasskeyAnswer = (target, options) => {
+    try {
+      if (!options?.publicKey || options.mediation !== "conditional" || options.signal?.aborted) return null;
+      const { signal } = options;
+      return new target.Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const answerPasskeyRequests = (target: typeof globalThis, answer: PasskeyAnswer): void => {
     if (!("CredentialsContainer" in target)) return;
     const prototype = target.CredentialsContainer.prototype;
     const descriptor = Object.getOwnPropertyDescriptor(prototype, "get");
     if (!descriptor || typeof descriptor.value !== "function") return;
     const get = nativeProxy(target, prototype.get, (method, self: unknown, args: [CredentialRequestOptions?]) => {
-      if (self instanceof target.CredentialsContainer && opensPasskeyDialog(args[0])) {
-        return target.Promise.reject(
-          new target.DOMException(
-            "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
-            "NotAllowedError",
-          ),
-        );
-      }
+      const answered = self instanceof target.CredentialsContainer ? answer(target, args[0]) : null;
+      if (answered) return answered;
       try {
         return method.apply(self, args);
       } catch (error) {
@@ -455,7 +476,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     });
     natives.set(maskedToString, "toString");
     Object.defineProperty(functionPrototype, "toString", { value: maskedToString });
-    if (onMac || onLinux) refusePasskeyDialogs(target);
+    if (onMac || onLinux) answerPasskeyRequests(target, refusePasskeyDialog);
+    if (onWindows) answerPasskeyRequests(target, holdPasskeyAutofill);
     refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
