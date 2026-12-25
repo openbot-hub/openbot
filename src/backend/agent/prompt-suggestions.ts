@@ -73,9 +73,11 @@ const SCRIPT_GROUPS = [
   /\p{Script=Ethiopic}/u,
 ];
 
-export function recentUserText(messages: readonly Pick<ConversationMessage, "author" | "source" | "text">[]): string {
+export function recentUserText(
+  messages: readonly Pick<ConversationMessage, "author" | "source" | "itemType" | "text">[],
+): string {
   return messages
-    .filter((message) => message.author === "user" && message.source !== "routine")
+    .filter((message) => message.author === "user" && message.source !== "routine" && !message.itemType)
     .slice(-RECENT_USER_MESSAGES)
     .map((message) => message.text)
     .join("\n");
