@@ -1826,7 +1826,8 @@ in the user's home folder and then moved, because a move on one volume keeps the
 a folder made in `%ProgramData%` lets other users of the computer add files. It is a hard link and not a junction,
 because a program that starts through a junction can see the target path (it does under Wine). When the link cannot be
 made, for example with the home folder on another volume, OpenBot logs a warning and starts the normal path. The next
-process removes the folders of stopped processes.
+process removes the folders of stopped processes. A `.cmd` or `.bat` launcher in `OPENBOT_ANTIGRAVITY_PATH` keeps
+its normal path.
 
 1.4 kept the token in `acp_token.json`, which 1.5 does not read. Before each start,
 `importAntigravityToken` (`src/backend/antigravity-token-import.ts`) copies the old refresh token into

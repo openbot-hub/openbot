@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { link, mkdtemp, readdir, rename, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { processRuns } from "./antigravity-app-data";
@@ -20,8 +20,7 @@ const launchLinks = new Map<string, string>();
 const pendingLinks = new Map<string, Promise<void>>();
 
 export const prepareAntigravityLaunchPath = Effect.fn("AntigravityLaunchPath.prepare")(function* (executable: string) {
-  if (process.platform !== "win32" || !dirname(executable).includes(CHARACTER_REFUSED_BY_CLI)) return;
-  if (currentLink(executable)) return;
+  if (process.platform !== "win32" || !isRefusedProgram(executable) || currentLink(executable)) return;
   const pending =
     pendingLinks.get(executable) ?? saveLaunchLink(executable).finally(() => pendingLinks.delete(executable));
   pendingLinks.set(executable, pending);
@@ -31,6 +30,10 @@ export const prepareAntigravityLaunchPath = Effect.fn("AntigravityLaunchPath.pre
 export function antigravityLaunchCli(cli: AgentCliInfo): AgentCliInfo {
   const executable = currentLink(cli.executable);
   return executable ? { ...cli, executable } : cli;
+}
+
+function isRefusedProgram(executable: string): boolean {
+  return extname(executable).toLowerCase() === ".exe" && dirname(executable).includes(CHARACTER_REFUSED_BY_CLI);
 }
 
 function currentLink(executable: string): string | null {
