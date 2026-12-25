@@ -233,7 +233,8 @@ try {
           `${waiting.taskId}: waits for an answer from the user.`,
           `${background.taskId}: has background work that still runs.`,
           `${archived.taskId}: already archived.`,
-          `${foreign.taskId}, main, unknown: not one of your threads, use a taskId from history_search.`,
+          `${foreign.taskId}, unknown: not one of your threads, use a taskId from history_search.`,
+          "main: your main chat, which cannot be archived.",
         ].join(" "),
         "Each thread that is not on the card has its own reason (#40293).",
       );

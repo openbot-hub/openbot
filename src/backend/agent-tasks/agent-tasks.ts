@@ -44,6 +44,7 @@ import {
   visualReplyMessageId,
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
+import { MAIN_CHAT_TASK_ID } from "../agent/history-tools";
 import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { profileToolErrorMessage } from "../agent/profile-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
@@ -837,6 +838,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #whyNotArchivable(agentId: string, taskId: string): string | null {
+    if (taskId === MAIN_CHAT_TASK_ID) return "your main chat, which cannot be archived";
     const task = this.#store.task(taskId);
     if (task?.agentId !== agentId) return "not one of your threads, use a taskId from history_search";
     return task.closedAt === null ? this.#openWork(task) : "already archived";
