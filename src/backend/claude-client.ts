@@ -3195,7 +3195,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
-    if (applied) runtime.appliedCompactWindow = compactWindow;
+    if (!applied) return;
+    runtime.appliedCompactWindow = compactWindow;
+    yield* Effect.forkIn(this.#readContextWindow(runtime), this.#scope);
+  });
+
+  readonly #readContextWindow = Effect.fn("ClaudeAgentClient.readContextWindow")(function* (runtime: ThreadRuntime) {
+    const usage = yield* providerCall(() => runtime.query.getContextUsage?.({ detail: "summary" })).pipe(
+      Effect.timeout("2 seconds"),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+    const window = isRecord(usage) ? usage.rawMaxTokens : null;
+    if (runtime.contextBaseline && typeof window === "number" && window > 0)
+      runtime.contextBaseline = { ...runtime.contextBaseline, windowTokens: window };
   });
 
   readonly #keepsMcpAddress = Effect.fnUntraced(function* (
