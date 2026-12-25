@@ -1,4 +1,4 @@
 ### Changed
 
-- Dictation with Parakeet TDT v3 on the phone makes fewer mistakes, above all with a quiet voice, noise or echo. A phone
-  that has the model gets the new version (about 640 MB) on Wi-Fi after you dictate. Until then, it uses the old one.
+- When you download Parakeet v3 for dictation on the phone, you now get a newer version that makes fewer mistakes. A phone
+  that has the model keeps its version. To change it, remove the model in Settings > Voice and download it again.
