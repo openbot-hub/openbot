@@ -19,6 +19,10 @@ export function tarExecutable(): string {
   return join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "tar.exe");
 }
 
+function englishMessageEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, LC_ALL: "", LC_CTYPE: env.LC_ALL || env.LC_CTYPE || "", LC_MESSAGES: "C" };
+}
+
 async function windowsTarFromStdin(
   args: readonly string[],
   archive: string,
@@ -241,8 +245,9 @@ export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(functi
     runtimeIO((signal) =>
       process.platform === "win32"
         ? windowsTarFromStdin(["-xzf", "-", "--no-same-owner"], archive, destination, signal)
-        : execFileAsync(tarExecutable(), ["-xzf", archive, "-C", destination, "--no-same-owner"], {
+        : execFileAsync(tarExecutable(), ["-xmzf", archive, "-C", destination, "--no-same-owner"], {
             encoding: "utf8",
+            env: englishMessageEnvironment(process.env),
             maxBuffer: MAX_ARCHIVE_LIST_BYTES,
             signal,
           }),
