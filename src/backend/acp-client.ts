@@ -845,6 +845,7 @@ export interface AcpProviderOptions {
   processFolder?: (chatFolder: string | null) => string;
   skipsModelEfforts?: boolean;
   additionalModels?: () => Effect.Effect<AcpModel[]>;
+  retiredModels?: () => Effect.Effect<(id: string) => boolean>;
   modelName?: (id: string, name: string) => string;
   encodesModelIds?: "whole" | "afterProvider";
   customEndpoint?: (modelId: string | null) => AcpCustomEndpoint | null;
@@ -2099,6 +2100,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               model: this.#listedModelId(model.id),
               ...(this.#hearsAudio(model.id) ? { hearsAudio: true } : {}),
               displayName: model.name,
+              ...(model.retired ? { retired: true } : {}),
               description: model.description,
               defaultReasoningEffort: model.defaultReasoningEffort,
               supportedReasoningEfforts: model.supportedReasoningEfforts.map((reasoningEffort) => ({
@@ -2315,15 +2317,25 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     timeoutMs?: number,
     reload = false,
   ): Effect.fn.Return<AcpModel[], ProviderClientOperationError> {
-    const [listed, additional] = yield* Effect.all(
-      [this.#configuration.discoverModels(timeoutMs, reload), this.options.additionalModels?.() ?? Effect.succeed([])],
+    const [listed, additional, retired] = yield* Effect.all(
+      [
+        this.#configuration.discoverModels(timeoutMs, reload),
+        this.options.additionalModels?.() ?? Effect.succeed([]),
+        this.options.retiredModels?.() ?? Effect.succeed(() => false),
+      ],
       { concurrency: "unbounded" },
     );
     if (listed.length === 0) return listed;
     const modelName = this.options.modelName;
     const named = modelName ? listed.map((model) => ({ ...model, name: modelName(model.id, model.name) })) : listed;
     const ids = new Set(named.map((model) => model.id));
-    return [...named, ...additional.filter((model) => !ids.has(model.id))];
+    const offered = new Set(additional.map((model) => model.id));
+    return [
+      ...named.map((model) =>
+        retired(model.id) && !offered.has(model.id) ? { ...model, retired: true as const } : model,
+      ),
+      ...additional.filter((model) => !ids.has(model.id)),
+    ];
   });
 
   readonly #initialize = Effect.fn("AcpAgentClient.initialize")(function* (

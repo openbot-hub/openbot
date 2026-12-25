@@ -5804,7 +5804,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #offeredToStart(model: AgentModelOption, accountId: string | null = null): boolean {
-    return !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id });
+    return (
+      model.listing !== "kept" &&
+      !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id })
+    );
   }
 
   #startingChoice(): ModelChoice | null {
@@ -12580,7 +12583,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }),
     );
     const sameProvider = this.#agentModels(agent)
-      .filter((option) => option.provider === current.provider && option.listing !== "older")
+      .filter(
+        (option) => option.provider === current.provider && option.listing !== "older" && option.listing !== "kept",
+      )
       .map(
         (option): AgentModelChoice => ({
           provider: option.provider,

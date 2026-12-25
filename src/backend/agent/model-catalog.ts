@@ -178,6 +178,7 @@ export class ModelCatalog {
           : {}),
         ...(server.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
         ...(isOlderListing(server, serverModels) ? { listing: "older" as const } : {}),
+        ...(server.retired ? { listing: "kept" as const } : {}),
         ...(server.hearsAudio ? { hearsAudio: true } : {}),
         ...catalog.modelFields?.(server),
       });
