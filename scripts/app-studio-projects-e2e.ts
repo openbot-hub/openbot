@@ -35,6 +35,10 @@ const firstDraft = "Give the rocket a purple trail";
 const nextIdea = "A new puzzle";
 const stories = ["start-with-an-idea", "saved-projects"] as const;
 
+function serverRow(page: Page, name: string) {
+  return page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).and(page.locator("[aria-haspopup]"));
+}
+
 function captureAgentEvents() {
   const listeners = new Set<(event: AgentEvent) => void>();
   let lastTurn: Extract<AgentEvent, { type: "turn-completed" }> | undefined;
@@ -160,7 +164,7 @@ async function checkBuiltPages(page: Page) {
   });
   await downloading(0.4);
   await server("Local").click();
-  await page.getByRole("menuitem", { name: /^OpenBot team/ }).click();
+  await serverRow(page, "OpenBot team").click();
   await server("OpenBot team").waitFor();
   const builds = await page.evaluate(() => window.gameBuilds.length);
   await openApp(fox);
@@ -1246,7 +1250,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     const serverMenu = (name: string) => rail(t("server.menu.open", { name }));
     async function chooseServer(from: string, to: string) {
       await serverMenu(from).click();
-      await page.getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
+      await serverRow(page, to).click();
       await serverMenu(to).waitFor();
     }
     async function switchServer(from: string, to: string) {
