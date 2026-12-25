@@ -3507,8 +3507,9 @@ and `max_tokens`. Each text model with tools in the list also has a sampling, se
 model choices and the Models settings list, unless an agent uses it as its model, its return model
 or a backup, so no agent changes model. A settings save does not store a hidden tool-only model as
 turned off. A failed read hides nothing. When the summary of a compaction
-that OpenBot asked for gets HTTP 400, the chat shows `error.provider.piSummaryRefused`, and the log
+that OpenBot asked for gets an HTTP 400 that says that the request needs tools, the chat shows `error.provider.piSummaryRefused`, and the log
 keeps the redacted provider text. The text tells the user to choose another model or start a new chat.
+Another HTTP 400, such as a low credit balance, keeps the text of the provider.
 `scripts/team-api-routes-e2e.ts` checks the model lists, and `scripts/pi-compaction-no-op-e2e.ts` checks the text.
 
 ## Muse

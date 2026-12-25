@@ -214,7 +214,8 @@ const PI_COPY_COMPACTION_TIMEOUT_MS = 20 * 60_000;
 const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
 
-const PI_SUMMARY_REFUSED = /\bsummarization failed: 400\b/iu;
+const PI_SUMMARY_NEEDS_TOOLS =
+  /\bsummarization failed: 400\b.*(?:\brequires a non-empty \W*tools\b|\bcan only respond with a tool\b)/isu;
 
 const PI_OVERFLOW_RECOVERY_PREFIX = /^Context overflow recovery failed:\s*/u;
 
@@ -467,8 +468,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const message = failure.cause instanceof Error ? failure.cause.message : "";
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
-    if (!tooSmall && PI_SUMMARY_REFUSED.test(message)) {
-      logger.warn("The model refused the Pi summary request.", {
+    if (!tooSmall && PI_SUMMARY_NEEDS_TOOLS.test(message)) {
+      logger.warn("The model refused the Pi summary request because it has no tools.", {
         provider: this.provider,
         reason: this.#redact(message),
       });
