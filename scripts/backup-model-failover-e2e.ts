@@ -5089,6 +5089,10 @@ try {
   });
 
   failing([]);
+  const idleAgents = service
+    .listAgents()
+    .filter(({ id }) => service.listQueue(id).deliveries.every(({ status }) => status === "completed"));
+  for (const { id } of idleAgents.slice(0, 10)) await runCauseEffect(service.deleteAgent(id));
   const farSchedule = () => ({
     kind: "daily" as const,
     time: new Date(Date.now() + 12 * 60 * 60_000).toISOString().slice(11, 16),
