@@ -2111,6 +2111,12 @@ The check also sees the folder of a Codex command of the last turn that did not 
 Without it, a file that the agent wrote from inside a new folder looked like a file in the wrong place. The
 folder is compared with the stored and the link-free workspace path, because Codex can run in either. The
 steps of earlier turns show no folder.
+When OpenBot continues a request, the next check gets what the earlier checks said was not done. It also gets the
+results of the tool steps of the earlier turns, so it can see that an earlier check was wrong. Without the results, one
+wrong note repeated itself while the agent proved its answer in new ways, up to the limit of 30 (#38955). OpenBot keeps
+these results in memory, masked and cut like the results of the last turn, until the request ends. After a restart they
+are gone. Then the check does not get the rule that an earlier check can be wrong, because with no result to compare it
+also dropped notes that were correct.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 The check gets each question and form that the user answered in the request, with the option that the user
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must

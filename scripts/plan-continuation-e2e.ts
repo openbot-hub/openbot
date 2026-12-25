@@ -104,6 +104,7 @@ interface FakeTurn {
   later?: string;
   wakes?: string[];
   commands?: string[];
+  outputs?: string[];
   folder?: string;
   searches?: string[];
   acpTools?: string[];
@@ -179,7 +180,7 @@ const finish = (turn) => {
   if (plan.length > 0 || turn.script.planUpdate === "cleared") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, plan } });
   if (turn.script.planUpdate === "untracked") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, untracked: true } });
   (turn.script.commands || []).forEach((command, index) => {
-    const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: turn.script.folder || "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
+    const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: turn.script.folder || "/tmp", status: "completed", aggregatedOutput: turn.script.outputs?.[index] ?? "", exitCode: 0 };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.searches || []).forEach((query, index) => {
@@ -1348,6 +1349,23 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
+  const deleteWhenIdle = async (...members: { id: string }[]) => {
+    for (const member of members) {
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        const deleted = await runCauseEffect(current.service.deleteAgent(member.id)).then(
+          () => true,
+          (error: unknown) => {
+            if (Date.now() > deadline) throw error;
+            return false;
+          },
+        );
+        if (deleted) break;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    }
+  };
+
   await check("a welcome with a tool step continues its work", async () => {
     const checks = loggedChecks().length;
     const mark = loggedTurns().length;
@@ -1362,7 +1380,7 @@ try {
     await waitFor("Starter's finish check", () => loggedChecks().length === checks + 1);
     assert.equal(turnsSince(mark).length, 2);
     const continuations = continuationLines(agent.id).length;
-    await runCauseEffect(current.service.deleteAgent(agent.id));
+    await deleteWhenIdle(agent);
     return { continuations };
   });
 
@@ -2938,22 +2956,6 @@ try {
       ],
     })}`;
   const silentStep: FakeTurn = { steps: [], commands: ["cat staging-report.md"], noAnswer: true };
-  const deleteWhenIdle = async (...members: { id: string }[]) => {
-    for (const member of members) {
-      const deadline = Date.now() + 30_000;
-      for (;;) {
-        const deleted = await runCauseEffect(current.service.deleteAgent(member.id)).then(
-          () => true,
-          (error: unknown) => {
-            if (Date.now() > deadline) throw error;
-            return false;
-          },
-        );
-        if (deleted) break;
-        await new Promise((done) => setTimeout(done, 50));
-      }
-    }
-  };
   const noticesOf = (agentId: string) =>
     chatMessages(agentId).filter((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE);
 
@@ -5537,6 +5539,7 @@ try {
     const agent = await createAgent("Checked");
     const mark = loggedTurns().length;
     const checks = loggedChecks().length;
+    const printedKey = `ghp_${"a1B2c3D4e5F6".repeat(3)}`;
     const id = await send(
       agent.id,
       `Fix the lint errors in a.ts, b.ts and c.ts. ${verdicts(
@@ -5546,6 +5549,7 @@ try {
         {
           steps: [],
           commands: ["biome check a.ts b.ts"],
+          outputs: [`checked 2 files\nerrors 0\nkey ${printedKey}`],
           acpTools: ["mcp__tracker__create_ticket"],
           answer: "I fixed a.ts and b.ts.",
         },
@@ -5571,7 +5575,12 @@ try {
     assert.ok(!ran[0]?.text.includes("<earlier-answers>"), "The first check has no earlier answers.");
     assert.ok(!ran[0]?.text.includes("<earlier-steps>"), "The first check has no earlier steps.");
     const earlierSteps = earlierStepsOf(ran[1]?.text ?? "");
-    assert.ok(earlierSteps.includes("biome check a.ts b.ts"), "The second check reads the steps of the earlier turn.");
+    assert.ok(
+      earlierSteps.includes("biome check a.ts b.ts → checked 2 files errors 0 key "),
+      "The second check reads the steps of the earlier turn with their results.",
+    );
+    assert.ok(!ran[1]?.text.split("<earlier-steps>")[1]?.includes(printedKey), "A key in an earlier result is masked.");
+    assert.ok(ran[1]?.text.includes("a claim can be wrong"), "The second check may doubt what the first check found.");
     assert.match(
       earlierSteps,
       /^- tracker\.create_ticket: \S/m,
@@ -6023,6 +6032,10 @@ try {
       earlierStepsOf(ran[2]?.text ?? ""),
       "- npm test login\n- npm run lint login",
       "The last check reads the steps of both earlier turns in the order that they ran.",
+    );
+    assert.ok(
+      !ran[2]?.text.includes("a claim can be wrong"),
+      "With no earlier result to compare, the earlier checks keep their weight.",
     );
     assert.equal(stopLines(agent.id).length, 1, "A gap that stays open still shows the stop line.");
     await deleteWhenIdle(agent);

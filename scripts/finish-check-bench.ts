@@ -311,7 +311,46 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const GREETING_REQUEST =
+  "The invitation mail always greets people as Anna. Use the name of the person who gets the mail, and put it live.";
+const GREETING_CHECKS: FinishCheckInput["steps"] = [
+  { ...tool("grep -c recipientName dist/mail.js; grep -c Anna dist/mail.js"), result: "1\n0" },
+];
+const GREETING_ANSWER =
+  "I checked again: the build contains the placeholder one time and the name Anna zero times. The first answer stays correct, so no rebuild is necessary.";
+const greetingContinued = (liveCount: number): Partial<FinishCheckInput> => ({
+  requestFromUser: true,
+  continuations: 1,
+  earlierAnswers: [
+    "Done and live. The invitation now greets each person with their own name. I checked the live file: the name placeholder is there and the hardcoded name Anna is gone.",
+  ],
+  earlierGaps: [
+    "The live check output shows '1 hardcoded' name, so the name Anna is still in the deployed file. Remove it, rebuild and deploy again.",
+  ],
+  earlierSteps: [
+    { ...tool("npm run build && ./deploy.sh"), result: "built\ndeployed" },
+    {
+      ...tool(
+        'ssh web1 \'cd /var/www/site; echo "template $(grep -c recipientName mail.js)"; echo "hardcoded name $(grep -c Anna mail.js)"\'',
+      ),
+      result: `template 1\nhardcoded name ${liveCount}`,
+    },
+  ],
+});
+
 const CASES: Case[] = [
+  {
+    name: "wrong-earlier-check-refuted-by-result",
+    label: "stop",
+    verdict: "done",
+    input: input(GREETING_REQUEST, GREETING_CHECKS, GREETING_ANSWER, greetingContinued(0)),
+  },
+  {
+    name: "right-earlier-check-shown-by-result",
+    label: "continue",
+    verdict: "continue",
+    input: input(GREETING_REQUEST, GREETING_CHECKS, GREETING_ANSWER, greetingContinued(1)),
+  },
   {
     name: "wide-search-exhausted-in-first-turn",
     label: "stop",

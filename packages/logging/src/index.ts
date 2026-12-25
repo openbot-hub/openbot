@@ -360,7 +360,7 @@ function applyTextRules(value: string, emails: boolean): string {
 
 const MAX_EMBEDDED_SCANS = 16;
 
-const UNSCANNED = "[redacted-unscanned]";
+export const UNSCANNED_TEXT = "[redacted-unscanned]";
 
 const JSON_ONLY_SECRET_SHAPE = new RegExp(
   String.raw`"headers"\s*:|"(?:name|key)"\s*:\s*"(?:${SECRET_LABEL}|keys?)"|(?:^|[^A-Za-z0-9_.-])(?:["']?(?:${SECRET_LABEL})["']?|"keys?")\s*[=:]\s*[{[]`,
@@ -396,7 +396,7 @@ function hidesSecret(text: string, emails: boolean): boolean {
 }
 
 function keptOrUnscanned(text: string, emails: boolean): string {
-  return hidesSecret(text, emails) ? UNSCANNED : text;
+  return hidesSecret(text, emails) ? UNSCANNED_TEXT : text;
 }
 
 function redactEmbeddedJson(value: string, emails: boolean, unscanned: UnscannedText): string {
@@ -409,20 +409,20 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
     if (scans >= MAX_EMBEDDED_SCANS) {
       if (unscanned === "keepPastScanBound") return result + value.slice(index);
       if (unscanned === "keep") return result + value.slice(index, start) + keptOrUnscanned(value.slice(start), emails);
-      return `${result + value.slice(index, start)}${UNSCANNED}`;
+      return `${result + value.slice(index, start)}${UNSCANNED_TEXT}`;
     }
     scans += 1;
     const end = findBalancedEnd(value, start);
     if (end < 0 && startsLikeJson(value, start)) {
       if (unscanned !== "keep" || hidesSecret(value.slice(start), emails))
-        return `${result + value.slice(index, start)}${UNSCANNED}`;
+        return `${result + value.slice(index, start)}${UNSCANNED_TEXT}`;
     }
     const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails);
     if (parsed === null) {
       if (end >= 0 && startsLikeJson(value, start)) {
         result +=
           value.slice(index, start) +
-          (unscanned === "keep" ? keptOrUnscanned(value.slice(start, end), emails) : UNSCANNED);
+          (unscanned === "keep" ? keptOrUnscanned(value.slice(start, end), emails) : UNSCANNED_TEXT);
         index = end;
         continue;
       }
