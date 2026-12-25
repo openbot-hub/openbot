@@ -337,8 +337,8 @@ async function commandsOfTwoTurns(): Promise<Seen[]> {
   return own.seen;
 }
 
-async function openSlowAnswer(name: string) {
-  const own = await openHeld(name);
+async function openSlowAnswer(name: string, usageBefore = "") {
+  const own = await openHeld(name, true, usageBefore);
   await own.turns(1);
   await startTurn(own.client, own.thread, true, "another");
   await own.turns(2);
@@ -369,14 +369,26 @@ async function slowAnswerAfterBothCommands(): Promise<Seen[]> {
   return own.seen;
 }
 
-async function messageDuringSlowAnswer(): Promise<Seen[]> {
-  const own = await openSlowAnswer("message-during-slow-answer");
+async function messageDuringSlowAnswer(usageBefore: string): Promise<Seen[]> {
+  const own = await openSlowAnswer(`message-during-slow-answer-${usageBefore}`, usageBefore);
   await steer(own, "steer");
   await own.signal("last-answer");
   await own.turns(3);
   const [before, after] = finalAnswers(own.seen).slice(-2);
   assert.equal(before, "The first command finished.", "The reply before the message must stay a message of its own.");
   assert.match(after ?? "", /^Answer to steer\.\s+The command finished by itself\.$/u);
+  assert.equal(own.usageTurns.at(-1), own.turnId, "The answer must book its usage on the turn that got the message.");
+  assert.equal(own.usageTurns.length, 3);
+  return own.seen;
+}
+
+async function refusedMessageDuringSlowAnswer(): Promise<Seen[]> {
+  const own = await openSlowAnswer("refused-during-slow-answer");
+  await assert.rejects(steer(own, "refuse"), "A refused message must go back to the queue.");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answer = finalAnswers(own.seen).at(-1) ?? "";
+  assert.match(answer, /^The first command finished\.\s+The command finished by itself\.$/u);
   return own.seen;
 }
 
@@ -436,7 +448,9 @@ try {
     failedFollowUp,
     commandsOfTwoTurns,
     slowAnswerAfterBothCommands,
-    messageDuringSlowAnswer,
+    messageDuringSlowAnswer: () => messageDuringSlowAnswer(""),
+    messageAfterUsageBeforeText: () => messageDuringSlowAnswer("text"),
+    refusedMessageDuringSlowAnswer,
     teammateTurn: teammateTurnDuringCommand,
   };
   report.openPrompt = Object.fromEntries(
