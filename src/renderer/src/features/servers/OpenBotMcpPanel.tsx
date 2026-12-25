@@ -247,7 +247,9 @@ export function OpenBotMcpPanel(props: {
           <span class="settings-mobile-route-dot" aria-hidden="true" />
           <span class="settings-mobile-route-text">
             <RadioGroup.ItemLabel class="settings-mobile-route-name">{title}</RadioGroup.ItemLabel>
-            <RadioGroup.ItemDescription class="settings-mobile-route-hint">{hint}</RadioGroup.ItemDescription>
+            <Show when={hint}>
+              <RadioGroup.ItemDescription class="settings-mobile-route-hint">{hint}</RadioGroup.ItemDescription>
+            </Show>
           </span>
         </RadioGroup.ItemControl>
       </RadioGroup.Item>
@@ -540,7 +542,11 @@ export function OpenBotMcpPanel(props: {
                   })
                 }
               >
-                {placeOption("local", t("server.mcp.placeLocal"), t("server.mcp.placeLocalHint"))}
+                {placeOption(
+                  "local",
+                  t("server.mcp.placeLocal"),
+                  panel.state?.publicOrigin ? undefined : t("server.mcp.placeLocalHint"),
+                )}
                 {placeOption(
                   "remote",
                   t("server.mcp.placeRemote"),

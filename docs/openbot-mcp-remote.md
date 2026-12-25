@@ -17,9 +17,11 @@ that you host yourself and an OpenBot Cloud server. It needs no proxy, domain or
    a bearer token in the `Authorization` header.
 
 All public keys of one server have the same URL. It opens with the first public key and closes when you
-revoke the last one. The next key then gets a new URL. The address is closed while the server is
-signed out, off or asleep: requests get `503`. A request can start only a Cloud server that sleeps. Try
-again after a few minutes. Requests start a server at most once in 30 minutes, as for webhooks.
+revoke the last one. The next key then gets a new URL. A public key belongs to the account that made
+it: it does not work while another account is signed in on that computer. The address is closed while
+the server is signed out, off or asleep: requests get `503`. A request can start only a Cloud server
+that sleeps. Try again after a few minutes. Requests start a server at most once in 30 minutes, as for
+webhooks.
 
 | Limit | Value |
 | --- | --- |

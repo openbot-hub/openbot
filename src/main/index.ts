@@ -2035,6 +2035,7 @@ if (!hasSingleInstanceLock) {
         const principalId = built.webhookPrincipal();
         if (hostIdentityChanged && principalId !== null && status.serverId !== null)
           built.eventsRuntime.syncRoutes({ all: true });
+        if (hostIdentityChanged) Effect.runFork(built.openbotMcp.resumePublicAddress());
       };
       teardown.push(0, "event service listeners", () => {
         stopFollowUps();
