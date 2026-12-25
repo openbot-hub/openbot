@@ -20,7 +20,7 @@ const DRIVER =
   process.env.OPENBOT_CUA_DRIVER_PATH ?? join(ROOT, "build/cua-driver", process.platform, process.arch, "cua-driver");
 const ELECTRON = join(ROOT, "node_modules/electron/dist/electron");
 const WINDOW_MANAGER = join(ROOT, "scripts/cua-driver-foreground-input-e2e-wm.py");
-const HIGHLIGHT = join(ROOT, "scripts/computer-use-highlight-electron.ts");
+const OWN_WINDOWS = join(ROOT, "scripts/computer-use-own-windows-electron.ts");
 const WINDOW_TITLE = "OpenBot foreground input e2e";
 const DEADLINE_MS = 20_000;
 
@@ -62,7 +62,7 @@ interface Report {
   masterDevices: string[];
   hovers: { sent: DynamicRecord; refused: boolean; typed: string }[];
   scripts: ScriptReport | null;
-  heldKeyboard: { highlight: string; sent: string; typed: string; answer: string }[];
+  heldKeyboard: { shown: string; sent: string; typed: string; answer: string }[];
   passed: boolean;
 }
 
@@ -203,11 +203,11 @@ async function scriptsCase(
   }
 }
 
-function buildHighlight(directory: string): string {
-  const bundle = join(directory, "highlight.cjs");
+function buildOwnWindows(directory: string): string {
+  const bundle = join(directory, "own-windows.cjs");
   execFileSync(process.execPath, [
     "build",
-    HIGHLIGHT,
+    OWN_WINDOWS,
     "--target=node",
     "--format=cjs",
     "--external=electron",
@@ -236,28 +236,27 @@ async function heldKeyboardCase(
     if (line.startsWith("holding ")) windowId = Number(line.slice(8));
     if (line.startsWith("typed ")) typed += line.slice(6);
   });
-  const overlay = spawn(ELECTRON, ["--no-sandbox", "--ozone-platform=x11", buildHighlight(directory)], {
-    env: { ...env, XDG_CONFIG_HOME: join(directory, "highlight-home") },
-    stdio: ["pipe", "pipe", "ignore"],
-  });
-  children.push(overlay);
+  const ownWindows = spawn(
+    ELECTRON,
+    ["--no-sandbox", "--ozone-platform=x11", "--force-device-scale-factor=2", buildOwnWindows(directory)],
+    { env: { ...env, XDG_CONFIG_HOME: join(directory, "own-windows-home") }, stdio: ["pipe", "pipe", "ignore"] },
+  );
+  children.push(ownWindows);
   let state = "";
-  onLines(overlay.stdout, (line) => {
+  onLines(ownWindows.stdout, (line) => {
     state = line;
   });
   await waitFor(() => windowId, "the window that holds the keyboard");
-  await waitFor(() => (state === "ready" ? true : null), "the Computer Use highlight");
+  await waitFor(() => (state === "ready" ? true : null), "the windows of OpenBot");
 
   const results: Report["heldKeyboard"] = [];
-  for (const [highlight, text] of [
-    ["hide", "h"],
-    ["show", "i"],
+  for (const [shown, text] of [
+    ["none", "h"],
+    ["highlight", "i"],
+    ["background", "j"],
   ] as const) {
-    overlay.stdin?.write(`${highlight}\n`);
-    await waitFor(
-      () => (state === `${highlight} ${highlight === "show"}` ? true : null),
-      `the highlight to ${highlight}`,
-    );
+    ownWindows.stdin?.write(`${shown}\n`);
+    await waitFor(() => (state === `visible ${shown}` ? true : null), `the window: ${shown}`);
     typed = "";
     const answer = await client.request({
       method: "call",
@@ -266,7 +265,7 @@ async function heldKeyboardCase(
     });
     if (!JSON.stringify(answer).includes("foreground_unavailable"))
       await waitFor(() => (typed === text ? true : null), `the text ${text}`).catch(() => undefined);
-    results.push({ highlight, sent: text, typed, answer: JSON.stringify(answer.result ?? answer).slice(0, 600) });
+    results.push({ shown, sent: text, typed, answer: JSON.stringify(answer.result ?? answer).slice(0, 600) });
   }
   return results;
 }
@@ -425,12 +424,13 @@ async function main(): Promise<void> {
     assert.ok(!report.masterDevices.some((name) => name.startsWith("CUA")), "The driver added no extra master device.");
     report.heldKeyboard = await heldKeyboardCase(work, env, children, client);
     assert.deepEqual(
-      report.heldKeyboard.map(({ highlight, typed }) => ({ highlight, typed })),
+      report.heldKeyboard.map(({ shown, typed }) => ({ shown, typed })),
       [
-        { highlight: "hide", typed: "h" },
-        { highlight: "show", typed: "i" },
+        { shown: "none", typed: "h" },
+        { shown: "highlight", typed: "i" },
+        { shown: "background", typed: "j" },
       ],
-      `The highlight does not stop typing into an app that holds the keyboard: ${JSON.stringify(report.heldKeyboard)}`,
+      `The windows of OpenBot do not stop typing into an app that holds the keyboard: ${JSON.stringify(report.heldKeyboard)}`,
     );
     report.passed = true;
   } finally {

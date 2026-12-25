@@ -502,10 +502,11 @@ function alertTextWithoutSecrets(alerts: readonly string[], secrets: readonly st
   return alerts.map((text) => scrub.text(text)).join("\n");
 }
 
-function createBackgroundWindow(): BaseWindow {
+export function createBackgroundWindow(): BaseWindow {
   const window = new BaseWindow({
     show: false,
     ...(process.platform === "win32" ? { type: "toolbar" } : {}),
+    ...(process.platform === "linux" ? { type: "notification" } : {}),
     frame: false,
     transparent: true,
     hasShadow: false,
