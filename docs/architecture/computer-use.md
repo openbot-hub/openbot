@@ -748,7 +748,9 @@ the driver refuses each key when another app shows an override-redirect window, 
 an open menu that holds the keyboard (`foreground_unavailable`). It skips only the types tooltip,
 notification and drag. The highlight overlay is such a window and shows while an agent works, so on Linux
 its type is `notification`, not `panel` (#39273). The same script checks this with a window that holds the
-keyboard. Give each new overlay with `focusable: false` on Linux that type too.
+keyboard. Give each new overlay with `focusable: false` on Linux that type too. With no such window, the
+driver still refuses keys for an app that holds the keyboard but is not the active window when the call
+starts: it cannot know which app holds the keyboard.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
