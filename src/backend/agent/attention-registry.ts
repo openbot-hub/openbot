@@ -80,7 +80,7 @@ import { type BrowserToolArguments, parseBrowserToolCall } from "../browser-tool
 import { causeHelpers } from "../effect-boundary";
 import { LINK_CARD_ID_PREFIX, type LinkWallet } from "../link-wallet";
 import type { McpFormAnswer } from "../mcp-approval-relay";
-import type { NearPaymentResult, NearWallet } from "../near-wallet";
+import type { NearOpenPayment, NearPaymentResult, NearPaymentSettlement, NearWallet } from "../near-wallet";
 import {
   isWebProtocol,
   OPENBOT_VAULT_LOGIN_PREFIX,
@@ -608,6 +608,20 @@ const USER_ANSWER_LIMIT_MS = 10 * 60_000;
 const SAVING_RECHECK_MS = 1_000;
 const RELEASED_TAKEOVER_LIMIT_MS = 60 * 60_000;
 const TAKEOVER_RECOVERY_LIMIT_MS = 30_000;
+const NEAR_REPEAT_WINDOW_MS = 60 * 60_000;
+
+interface NearPaymentAttempt {
+  match: string;
+  state: "open" | "paid" | "unknown";
+  at: number;
+  settled: boolean;
+  interrupted: boolean;
+  lost: () => boolean;
+}
+
+function nearAttemptKey(agentId: string, turnId: string, requestId: string): string {
+  return JSON.stringify([agentId, turnId, requestId]);
+}
 const DETACHED_QUESTION_RESTART_HOLD_MS = 24 * 60 * 60_000;
 const CLOSED_QUESTION_CHAT_LIMIT = 200;
 const CLOSED_QUESTIONS_PER_CHAT = 5;
@@ -1073,6 +1087,8 @@ export class AttentionRegistry {
   readonly #linkWallet: LinkWallet | null;
   readonly #nearWallet: NearWallet | null;
   readonly #securityChecks: SecurityCheckApprovals | null;
+  readonly #nearAttempts = new Map<string, NearPaymentAttempt>();
+  #stopNearPayments: (() => void) | null = null;
   readonly #agentName: (agentId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
@@ -1138,6 +1154,14 @@ export class AttentionRegistry {
     this.#releasedTakeoverLimitMs = options.releasedTakeoverLimitMs ?? RELEASED_TAKEOVER_LIMIT_MS;
     this.#takeoverRecoveryLimitMs = options.takeoverRecoveryLimitMs ?? TAKEOVER_RECOVERY_LIMIT_MS;
     this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
+  }
+
+  followNearPayments(): void {
+    this.#stopNearPayments?.();
+    for (const payment of this.#nearWallet?.openPayments() ?? []) this.#nearAttemptOf(payment);
+    for (const payment of this.#nearWallet?.unseenPaid() ?? [])
+      Object.assign(this.#nearAttemptOf(payment), { state: "paid", at: payment.paidAt });
+    this.#stopNearPayments = this.#nearWallet?.onSettled((settlement) => this.#settleNearPayment(settlement)) ?? null;
   }
 
   #vaultAgent(agentId: string): VaultAgent {
@@ -2983,9 +3007,40 @@ export class AttentionRegistry {
         "request_near_payment does not work for a request from a Slack, Discord or Telegram chat. Ask the user to start the payment in the OpenBot chat.",
       );
     const requestId = String(request.id);
-    const plan = yield* Effect.result(wallet.prepare({ agentId, threadId: params.threadId, requestId, ...call.args }));
+    const attemptKey = nearAttemptKey(agentId, params.turnId, requestId);
+    const match = yield* wallet.matchOf({ agentId, ...call.args });
+    let earlier = this.#unseenNearPayment(match);
+    if (earlier === "open") {
+      const payment = yield* wallet.finishOpenPayment(match);
+      if (payment === "unknown") this.#endOpenNearAttempts(match);
+      earlier = this.#unseenNearPayment(match);
+    }
+    if (earlier === "open" || earlier === "paid") {
+      const values = { amount: call.args.amount, symbol: call.args.asset, recipient: call.args.recipient };
+      const text = sourceText(
+        earlier === "paid" ? "error.connector.nearRepeatPaid" : "error.connector.nearRepeatOpen",
+        values,
+      );
+      return browserTakeoverError(`NEAR payment refused: ${text} Tell the user.`);
+    }
+    const plan = yield* Effect.result(
+      wallet.prepare({
+        agentId,
+        threadId: params.threadId,
+        turnId: params.turnId,
+        requestId,
+        match,
+        alwaysAsk: earlier === "unknown",
+        ...call.args,
+      }),
+    );
     if (Result.isFailure(plan))
       return browserTakeoverError(`NEAR payment refused: ${plan.failure.message} Do not try again; tell the user.`);
+    const callEnded = () => request.signal?.aborted === true || !client.running;
+    if (callEnded()) {
+      wallet.drop(requestId);
+      return browserTakeoverError("The call ended before the NEAR payment started. Nothing was paid.");
+    }
     const record = (state: ConversationNearPayment["state"], transactionHash: string | null, detail: string | null) =>
       this.#recordNearPayment(agentId, params.threadId, params.turnId, requestId, {
         domain: call.args.domain,
@@ -2997,6 +3052,15 @@ export class AttentionRegistry {
         transactionHash,
         detail: detail === null ? null : detail.slice(0, NEAR_WALLET_LIMITS.paymentDetail),
       });
+    const attempt: NearPaymentAttempt = {
+      match,
+      state: "open",
+      at: Date.now(),
+      settled: false,
+      interrupted: false,
+      lost: () => attempt.interrupted || callEnded(),
+    };
+    this.#nearAttempts.set(attemptKey, attempt);
     if (plan.success.kind === "ask") {
       const decision = yield* this.awaitToolApproval(
         client,
@@ -3020,25 +3084,43 @@ export class AttentionRegistry {
           permissions: null,
         },
         { ownerOnly: true },
-      ).pipe(Effect.onInterrupt(() => Effect.sync(() => wallet.drop(requestId))));
+      ).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            wallet.drop(requestId);
+            this.#nearAttempts.delete(attemptKey);
+          }),
+        ),
+      );
       if (decision !== "accept") {
         wallet.drop(requestId);
+        this.#nearAttempts.delete(attemptKey);
         record("rejected", null, null);
         return browserTakeoverError("The owner declined this NEAR payment. Do not ask again; tell the user.");
       }
+      this.#forgetUnknownNearAttempts(match);
     }
     record("sending", null, null);
     const paid = yield* Effect.result(wallet.pay(requestId)).pipe(
       Effect.onInterrupt(() =>
-        Effect.sync(() => record("uncertain", null, sourceText("error.connector.nearUncertain"))),
+        Effect.sync(() => {
+          attempt.interrupted = true;
+          if (!attempt.settled) record("uncertain", null, sourceText("error.connector.nearUncertain"));
+        }),
       ),
     );
     if (Result.isFailure(paid)) {
+      this.#nearAttempts.delete(attemptKey);
       record("failed", null, paid.failure.message);
       return browserTakeoverError(`NEAR payment failed: ${paid.failure.message}`);
     }
     const result = paid.success;
     record(NEAR_PAYMENT_RESULT_STATE[result.status], result.transactionHash, result.detail);
+    this.#settleNearAttempt(attemptKey, attempt, result);
+    if (result.status === "paid" && !attempt.lost()) {
+      this.#nearAttempts.delete(attemptKey);
+      wallet.forgetPaid(match, requestId);
+    }
     const next =
       result.status === "paid"
         ? result.transactionHash
@@ -4455,6 +4537,79 @@ export class AttentionRegistry {
         pending.pageAlert,
       ),
     );
+  }
+
+  #unseenNearPayment(match: string): NearPaymentAttempt["state"] | null {
+    const now = Date.now();
+    let found: NearPaymentAttempt["state"] | null = null;
+    for (const [key, attempt] of this.#nearAttempts) {
+      if (attempt.state === "paid" && attempt.at + NEAR_REPEAT_WINDOW_MS < now) this.#nearAttempts.delete(key);
+      else if (attempt.match === match && (attempt.settled || attempt.lost())) {
+        if (attempt.state !== "unknown") return attempt.state;
+        found = attempt.state;
+      }
+    }
+    return found;
+  }
+
+  #endOpenNearAttempts(match: string): void {
+    for (const attempt of this.#nearAttempts.values()) {
+      if (attempt.match !== match || attempt.state !== "open" || !(attempt.settled || attempt.lost())) continue;
+      attempt.state = "unknown";
+      attempt.at = Date.now();
+    }
+  }
+
+  #forgetUnknownNearAttempts(match: string): void {
+    for (const [key, attempt] of this.#nearAttempts)
+      if (attempt.match === match && attempt.state === "unknown") this.#nearAttempts.delete(key);
+  }
+
+  #nearAttemptOf({ agentId, turnId, requestId, match }: NearOpenPayment): NearPaymentAttempt {
+    const key = nearAttemptKey(agentId, turnId, requestId);
+    const known = this.#nearAttempts.get(key);
+    if (known) return known;
+    const attempt: NearPaymentAttempt = {
+      match,
+      state: "open",
+      at: Date.now(),
+      settled: false,
+      interrupted: true,
+      lost: () => true,
+    };
+    this.#nearAttempts.set(key, attempt);
+    return attempt;
+  }
+
+  #settleNearAttempt(key: string, attempt: NearPaymentAttempt, result: NearPaymentResult): void {
+    if (result.status === "failed" || result.status === "declined") {
+      this.#nearAttempts.delete(key);
+      return;
+    }
+    attempt.settled = true;
+    attempt.state = result.status === "paid" ? "paid" : "open";
+    attempt.at = Date.now();
+  }
+
+  #settleNearPayment(settlement: NearPaymentSettlement): void {
+    const { agentId, threadId, turnId, requestId, result } = settlement;
+    const attempt = this.#nearAttemptOf(settlement);
+    this.#settleNearAttempt(nearAttemptKey(agentId, turnId, requestId), attempt, result);
+    let payment: ConversationNearPayment | undefined;
+    try {
+      payment = this.#conversation
+        .ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId))
+        .messages.find((message) => message.id === `near-payment:${turnId}:${requestId}`)?.nearPayment;
+    } catch {
+      return;
+    }
+    if (!payment) return;
+    this.#recordNearPayment(agentId, threadId, turnId, requestId, {
+      ...payment,
+      state: NEAR_PAYMENT_RESULT_STATE[result.status],
+      transactionHash: result.transactionHash,
+      detail: result.detail === null ? null : result.detail.slice(0, NEAR_WALLET_LIMITS.paymentDetail),
+    });
   }
 
   #recordNearPayment(

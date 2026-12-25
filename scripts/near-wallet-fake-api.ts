@@ -253,6 +253,7 @@ export class FakeAgentApi {
   #server: Server | null = null;
   port = 0;
   latencyMs: (method: string, path: string) => number = () => 0;
+  dropStatusOf: (correlationId: string) => boolean = () => false;
 
   async start(): Promise<void> {
     const server = createServer((request, response) => {
@@ -370,7 +371,9 @@ export class FakeAgentApi {
       return this.#submit(body.data, answer);
     }
     if (method === "GET" && path === "/v1/status") {
-      const status = this.#statusOf(url.searchParams.get("correlation_id") ?? "");
+      const correlationId = url.searchParams.get("correlation_id") ?? "";
+      if (this.dropStatusOf(correlationId)) return drop();
+      const status = this.#statusOf(correlationId);
       return status ? answer(200, status) : answer(404, errorDocument("not_found", "request", "No such id.", false));
     }
     const agentPath = /^\/v1\/agents\/([0-9a-f]{64})(?:\/(balances|policy|transfer|withdraw))?$/u.exec(path);

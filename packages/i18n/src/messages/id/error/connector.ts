@@ -58,6 +58,9 @@ export const messages = {
     "OpenBot tidak dapat memastikan apakah pembayaran sudah dikirim. Jangan bayar lagi. Pemilik dapat memeriksa riwayat dompet.",
   "error.connector.nearPaymentFailed": "Pembayaran gagal: {detail}",
   "error.connector.nearPaymentUnknown": "Pembayaran ini tidak lagi menunggu jawaban.",
+  "error.connector.nearRepeatPaid": "{amount} {symbol} ke {recipient} sudah dibayar. Jangan bayar lagi.",
+  "error.connector.nearRepeatOpen":
+    "Pembayaran {amount} {symbol} ke {recipient} belum selesai. Jangan bayar lagi. Pemilik dapat memeriksa riwayat dompet.",
   "error.connector.nearRuleFull": "Satu aturan pembayaran dapat memiliki maksimal {limit} penerima.",
   "error.connector.nearRulesFull": "Dompet dapat memiliki maksimal {limit} aturan pembayaran.",
   "error.connector.onePasswordCliMissing":

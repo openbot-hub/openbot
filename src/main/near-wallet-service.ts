@@ -38,9 +38,12 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Context, Duration, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
+  type NearOpenPayment,
+  type NearPaidPayment,
   type NearPaymentPlan,
   type NearPaymentRequest,
   type NearPaymentResult,
+  type NearPaymentSettlement,
   type NearWallet,
   NearWalletError,
 } from "../backend/near-wallet";
@@ -123,7 +126,9 @@ export class NearWalletService implements NearWallet {
   readonly #listeners = new Set<(status: NearWalletStatus) => void>();
   readonly #ownerQueue = Semaphore.makeUnsafe(1);
   readonly #prepared = new Map<string, PreparedPayment>();
-  readonly #live = new Set<string>();
+  readonly #live = new Map<string, string | undefined>();
+  readonly #settledListeners = new Set<(settlement: NearPaymentSettlement) => void>();
+  readonly #unheardSettlements: NearPaymentSettlement[] = [];
   #signingState: NearSigning | null = null;
   #error: string | null = null;
   #readFailed = false;
@@ -198,14 +203,21 @@ export class NearWalletService implements NearWallet {
     return () => this.#listeners.delete(listener);
   }
 
+  onSettled(listener: (settlement: NearPaymentSettlement) => void): () => void {
+    this.#settledListeners.add(listener);
+    for (const settlement of this.#unheardSettlements.splice(0)) this.#tellSettled(listener, settlement);
+    return () => this.#settledListeners.delete(listener);
+  }
+
   ready(): boolean {
     const record = this.#store.read();
     return this.#state() === "ready" && this.#grantValid(record) && this.#gatewayOwner(record) !== null;
   }
 
   readonly refresh = Effect.fn("NearWallet.refresh")(function* (this: NearWalletService) {
-    if (this.#disposed || this.#reading || !this.#gatewayOwner(this.#store.read())) return this.status();
-    if (!this.#readFailed && !this.#started) return this.status();
+    if (this.#disposed || !this.#gatewayOwner(this.#store.read())) return this.status();
+    yield* Effect.forkIn(this.#background(this.#resume()), this.#scope);
+    if (this.#reading || (!this.#readFailed && !this.#started)) return this.status();
     this.#reading = true;
     const reads = this.#started ? this.#refresh(this.#readFailed) : this.#startup();
     const fiber = yield* Effect.forkIn(
@@ -472,6 +484,7 @@ export class NearWalletService implements NearWallet {
   readonly dispose = Effect.fn("NearWallet.dispose")(function* (this: NearWalletService) {
     this.#disposed = true;
     this.#listeners.clear();
+    this.#settledListeners.clear();
     yield* Effect.promise(() => this.#signing.dispose());
     yield* Scope.close(this.#scope, Exit.void);
   }).bind(this);
@@ -508,7 +521,7 @@ export class NearWalletService implements NearWallet {
         rule !== undefined &&
         amountCents !== null &&
         this.#spentCents(record, rule.domain) + amountCents <= rule.dailyUsd * 100;
-      const auto = known && withinLimit && !wallet.ownerApproval;
+      const auto = known && withinLimit && !wallet.ownerApproval && !request.alwaysAsk;
       const symbol = balance.symbol ?? token?.symbol ?? balance.asset_id;
       const pending: NearPendingPayment | null = auto
         ? null
@@ -547,6 +560,68 @@ export class NearWalletService implements NearWallet {
     if (this.#prepared.delete(requestId)) this.#emitStatus();
   }
 
+  readonly matchOf = Effect.fn("NearWallet.matchOf")(function* (
+    this: NearWalletService,
+    request: Pick<NearPaymentRequest, "agentId" | "domain" | "recipient" | "asset" | "amount">,
+  ) {
+    yield* this.#refresh(false).pipe(Effect.ignore);
+    const target = parseRecipient(request.recipient);
+    const address = target ? `${target.chain ?? "near"}:${target.address}` : request.recipient;
+    const known = [...(this.#balances?.raw ?? []), ...(this.#tokens?.list ?? [])];
+    const symbol = known.find((entry) => entry.asset_id === request.asset)?.symbol ?? request.asset;
+    const amount = request.amount.includes(".") ? request.amount.replace(/\.?0+$/u, "") : request.amount;
+    return JSON.stringify([
+      request.agentId,
+      request.domain,
+      /:0x/iu.test(address) ? address.toLowerCase() : address,
+      symbol.toUpperCase(),
+      amount,
+    ]);
+  }).bind(this);
+
+  unseenPaid(): NearPaidPayment[] {
+    return this.#store.read().unseenPaid;
+  }
+
+  forgetPaid(match: string, requestId: string): void {
+    const forget = this.#store
+      .update((record) => ({
+        ...record,
+        unseenPaid: record.unseenPaid.filter((paid) => paid.match !== match || paid.requestId !== requestId),
+      }))
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("A paid NEAR payment could not be cleared.", { cause: toLogValue(failure.cause) }),
+          ),
+        ),
+      );
+    Effect.runFork(forget);
+  }
+
+  openPayments(): NearOpenPayment[] {
+    return this.#store.read().payments.flatMap((payment) => openPaymentOf(payment) ?? []);
+  }
+
+  readonly finishOpenPayment = Effect.fn("NearWallet.finishOpenPayment")(function* (
+    this: NearWalletService,
+    match: string,
+  ) {
+    const stored = () => this.#store.read().payments.filter((payment) => payment.match === match);
+    for (const payment of stored())
+      yield* Fiber.join(yield* Effect.forkIn(this.#finish(payment), this.#scope)).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("An open NEAR payment could not be checked.", { cause: toLogValue(failure.cause) }),
+          ),
+        ),
+      );
+    const open =
+      [...this.#live.values()].includes(match) ||
+      stored().some((payment) => payment.createdAt + REPLAY_WINDOW_MS > this.#now());
+    return open ? ("open" as const) : ("unknown" as const);
+  }).bind(this);
+
   readonly pay = Effect.fn("NearWallet.pay")(
     function* (this: NearWalletService, requestId: string): Effect.fn.Return<NearPaymentResult, NearOperationError> {
       const payment = this.#prepared.get(requestId);
@@ -573,19 +648,42 @@ export class NearWalletService implements NearWallet {
         createdAt: this.#now(),
         correlationId: null,
         grant: grantFingerprint(wallet.grant.token),
+        threadId: payment.request.threadId,
+        turnId: payment.request.turnId,
+        requestId: payment.request.requestId,
+        match: payment.request.match,
       };
-      this.#live.add(stored.idempotencyKey);
-      return yield* Effect.gen({ self: this }, function* () {
+      this.#live.set(stored.idempotencyKey, stored.match);
+      const settle = Effect.gen({ self: this }, function* () {
         const sent = yield* this.#dispatch(wallet.agentId, stored, payment.auto);
         if (sent.status !== "sent") return sent.result;
         const summary = sourceText("status.agent.nearSummaryPayment", {
           amount: `${payment.request.amount} ${payment.symbol}`,
           recipient: payment.request.recipient,
         });
-        const result = yield* this.#follow(wallet.agentId, stored, sent.correlationId, PAYMENT_TIMEOUT_MS, summary);
+        const result = yield* this.#follow(
+          wallet.agentId,
+          stored,
+          sent.correlationId,
+          PAYMENT_TIMEOUT_MS,
+          summary,
+        ).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => {
+              logger.warn("A sent NEAR payment could not be followed; it stays stored.", {
+                cause: toLogValue(failure.cause),
+              });
+              return uncertainResult(sent.correlationId);
+            }),
+          ),
+        );
         yield* Effect.forkIn(this.#background(this.#refresh(true)), this.#scope);
         return result;
-      }).pipe(Effect.ensuring(Effect.sync(() => this.#live.delete(stored.idempotencyKey))));
+      }).pipe(
+        Effect.tap((result) => Effect.sync(() => this.#settled(stored, result))),
+        Effect.ensuring(Effect.sync(() => this.#live.delete(stored.idempotencyKey))),
+      );
+      return yield* Fiber.join(yield* Effect.forkIn(settle, this.#scope));
     },
     (operation) => operation.pipe(Effect.mapError(walletError)),
   ).bind(this);
@@ -918,8 +1016,7 @@ export class NearWalletService implements NearWallet {
         return yield* nearFailure(
           sourceText("error.connector.nearRefused", { detail: status.failure_code ?? status.status }),
         );
-      if (status.status === "PENDING_SIGNATURE" && Date.parse(status.updated_at) + INTENT_TIMEOUT_MS < this.#now())
-        return status.status;
+      if (this.#unsigned(status)) return status.status;
     }
     return status?.status ?? "PENDING_SIGNATURE";
   });
@@ -972,7 +1069,13 @@ export class NearWalletService implements NearWallet {
       attempt += 1;
       const sent = yield* this.#send(agentId, payment).pipe(Effect.result);
       if (Result.isSuccess(sent)) {
-        yield* this.#updatePayment(payment.idempotencyKey, { correlationId: sent.success });
+        yield* this.#updatePayment(payment.idempotencyKey, { correlationId: sent.success }).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              logger.warn("The ID of a sent NEAR payment was not stored.", { cause: toLogValue(failure.cause) }),
+            ),
+          ),
+        );
         return { status: "sent" as const, correlationId: sent.success };
       }
       const cause = sent.failure.cause;
@@ -996,12 +1099,7 @@ export class NearWalletService implements NearWallet {
       logger.warn("A NEAR payment has no answer; it stays stored.", { cause: toLogValue(cause) });
       return {
         status: "done" as const,
-        result: {
-          status: "uncertain",
-          correlationId: null,
-          transactionHash: null,
-          detail: sourceText("error.connector.nearUncertain"),
-        } satisfies NearPaymentResult,
+        result: uncertainResult(null),
       };
     }
   }, Effect.uninterruptible);
@@ -1045,12 +1143,13 @@ export class NearWalletService implements NearWallet {
     voteSummary: string | null,
   ): Effect.fn.Return<NearPaymentResult, NearOperationError> {
     const api = yield* this.#partnerClient();
-    const deadline = this.#now() + timeoutMs;
-    let voted = false;
+    let deadline = this.#now() + timeoutMs;
+    let voteId = payment.voteId ?? null;
+    let refresh = false;
     while (this.#now() < deadline) {
-      const read = yield* nearCall((signal) => api.getStatus(correlationId, { waitMs: STATUS_WAIT_MS, signal })).pipe(
-        Effect.result,
-      );
+      const read = yield* nearCall((signal) =>
+        api.getStatus(correlationId, { waitMs: STATUS_WAIT_MS, refresh, signal }),
+      ).pipe(Effect.result);
       if (Result.isFailure(read)) {
         const cause = read.failure.cause;
         if (cause instanceof AgentApiError && !cause.retryable) break;
@@ -1059,7 +1158,7 @@ export class NearWalletService implements NearWallet {
       }
       const status = read.success;
       if (status.status === "SUCCESS") {
-        yield* this.#removePayment(payment, false);
+        yield* this.#markPaid(payment);
         return { status: "paid", correlationId, transactionHash: transactionHashOf(status), detail: null };
       }
       if (TERMINAL_FAILURES.has(status.status)) {
@@ -1071,68 +1170,137 @@ export class NearWalletService implements NearWallet {
           detail: sourceText("error.connector.nearPaymentFailed", { detail: status.failure_code ?? status.status }),
         };
       }
-      if (UNCLEAR.has(status.status)) break;
-      if (status.status === "PENDING_APPROVAL" && !voted) {
-        voted = true;
-        const approvalId = approvalIdOf(status);
-        if (!approvalId || voteSummary === null) break;
-        const summary = voteSummary;
-        const vote = yield* this.#ownerQueue
-          .withPermit(
-            Effect.gen({ self: this }, function* () {
-              if (this.#store.read().wallet?.frozen)
-                return yield* nearFailure(sourceText("error.connector.nearFrozen"));
-              const intent = yield* this.#generate({
-                type: "approval_vote",
-                agent_id: agentId,
-                approval_id: approvalId,
-                verdict: "approve",
-              });
-              yield* this.#signAndSubmit("approve-payment", intent, summary, null);
-            }),
-          )
-          .pipe(Effect.result);
-        if (Result.isFailure(vote))
-          return {
-            status: "declined",
-            correlationId,
-            transactionHash: null,
-            detail: redactText(nearMessage(vote.failure)),
-          };
+      if (UNCLEAR.has(status.status)) {
+        if (refresh) break;
+        refresh = true;
+        continue;
       }
+      if (status.status !== "PENDING_APPROVAL") continue;
+      if (voteId !== null) {
+        const sentVote = voteId;
+        const vote = yield* nearCall((signal) => api.getStatus(sentVote, { signal })).pipe(Effect.result);
+        if (Result.isSuccess(vote) && (TERMINAL_FAILURES.has(vote.success.status) || this.#unsigned(vote.success)))
+          return yield* this.#decline(
+            payment,
+            correlationId,
+            sourceText("error.connector.nearRefused", { detail: vote.success.failure_code ?? vote.success.status }),
+          );
+        yield* Effect.sleep(Duration.millis(POLICY_POLL_MS));
+        continue;
+      }
+      const approvalId = approvalIdOf(status);
+      if (voteSummary === null && payment.createdAt + PAYMENT_TIMEOUT_MS < this.#now())
+        return yield* this.#decline(payment, correlationId, sourceText("error.connector.nearDeclined"));
+      if (!approvalId || voteSummary === null) break;
+      const vote = yield* this.#approve(agentId, payment, approvalId, voteSummary).pipe(Effect.result);
+      if (Result.isFailure(vote))
+        return yield* this.#decline(payment, correlationId, redactText(nearMessage(vote.failure)));
+      voteId = vote.success;
+      deadline = this.#now() + timeoutMs;
     }
-    return {
-      status: "uncertain",
-      correlationId,
-      transactionHash: null,
-      detail: sourceText("error.connector.nearUncertain"),
-    };
+    return uncertainResult(correlationId);
   });
 
+  #decline(payment: NearStoredPayment, correlationId: string, detail: string) {
+    return this.#removePayment(payment, false).pipe(
+      Effect.as<NearPaymentResult>({ status: "declined", correlationId, transactionHash: null, detail }),
+    );
+  }
+
+  #unsigned(status: StatusResponse): boolean {
+    return status.status === "PENDING_SIGNATURE" && Date.parse(status.updated_at) + INTENT_TIMEOUT_MS < this.#now();
+  }
+
+  #approve(agentId: string, payment: NearStoredPayment, approvalId: string, summary: string) {
+    return this.#ownerQueue.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const api = yield* this.#partnerClient();
+        if (this.#store.read().wallet?.frozen) return yield* nearFailure(sourceText("error.connector.nearFrozen"));
+        const intent = yield* this.#generate({
+          type: "approval_vote",
+          agent_id: agentId,
+          approval_id: approvalId,
+          verdict: "approve",
+        });
+        const signed = yield* this.#signIntent("approve-payment", intent, summary, null);
+        yield* this.#updatePayment(payment.idempotencyKey, { voteId: intent.correlation_id });
+        const sent = yield* nearCall((signal) =>
+          api.submitIntent(
+            { type: intent.type, correlation_id: intent.correlation_id, signed_data: signed },
+            { signal },
+          ),
+        ).pipe(Effect.result);
+        if (Result.isFailure(sent) && sent.failure.cause instanceof AgentApiError && isRefusal(sent.failure.cause))
+          return yield* sent.failure;
+        const state = yield* this.#waitIntent(intent.correlation_id).pipe(Effect.orElseSucceed(() => null));
+        if (Result.isFailure(sent) && state === "PENDING_SIGNATURE") return yield* sent.failure;
+        return intent.correlation_id;
+      }),
+    );
+  }
+
   readonly #resume = Effect.fn("NearWallet.resume")(function* (this: NearWalletService) {
+    for (const payment of this.#store.read().payments) yield* this.#finish(payment);
+  });
+
+  #finish(payment: NearStoredPayment): Effect.Effect<void, NearOperationError> {
+    return Effect.suspend(() => {
+      if (this.#live.has(payment.idempotencyKey)) return Effect.void;
+      this.#live.set(payment.idempotencyKey, payment.match);
+      return this.#finishSteps(payment).pipe(
+        Effect.ensuring(Effect.sync(() => this.#live.delete(payment.idempotencyKey))),
+      );
+    });
+  }
+
+  readonly #finishSteps = Effect.fn("NearWallet.finish")(function* (
+    this: NearWalletService,
+    { idempotencyKey }: NearStoredPayment,
+  ) {
     const record = this.#store.read();
     const wallet = record.wallet;
-    if (!wallet?.grant?.active || !this.#grantValid(record)) return;
-    for (const payment of record.payments) {
-      if (this.#live.has(payment.idempotencyKey)) continue;
-      if (payment.correlationId) {
-        yield* this.#follow(wallet.agentId, payment, payment.correlationId, STATUS_WAIT_MS, null);
-        continue;
-      }
+    const payment = record.payments.find((candidate) => candidate.idempotencyKey === idempotencyKey);
+    if (!wallet || !payment) return;
+    let correlationId = payment.correlationId;
+    if (!correlationId) {
+      if (!this.#grantValid(record)) return;
       if (payment.createdAt + REPLAY_WINDOW_MS < this.#now() || wallet.frozen || !this.#sameGrant(payment)) {
-        logger.warn("A NEAR payment of an earlier run has no answer and is too old to send again.");
+        logger.warn("A NEAR payment has no answer and can not be sent again.");
         yield* this.#removePayment(payment, false);
-        continue;
+        this.#settled(payment, uncertainResult(null));
+        return;
       }
       const sent = yield* this.#send(wallet.agentId, payment).pipe(Effect.result);
-      if (Result.isSuccess(sent)) {
-        yield* this.#updatePayment(payment.idempotencyKey, { correlationId: sent.success });
-        yield* this.#follow(wallet.agentId, payment, sent.success, STATUS_WAIT_MS, null);
-      } else if (sent.failure.cause instanceof AgentApiError && isRefusal(sent.failure.cause)) {
-        yield* this.#removePayment(payment, true);
+      if (Result.isFailure(sent)) {
+        const cause = sent.failure.cause;
+        if (cause instanceof AgentApiError && isRefusal(cause) && cause.status !== 401) {
+          yield* this.#removePayment(payment, true);
+          this.#settled(payment, uncertainResult(null));
+        }
+        return;
       }
+      correlationId = sent.success;
+      yield* this.#updatePayment(idempotencyKey, { correlationId });
     }
+    const result = yield* this.#follow(wallet.agentId, payment, correlationId, STATUS_WAIT_MS, null);
+    if (result.status !== "uncertain") this.#settled(payment, result);
   });
+
+  #settled(payment: NearStoredPayment, result: NearPaymentResult): void {
+    const open = openPaymentOf(payment);
+    if (!open) return;
+    const settlement = { ...open, result };
+    if (this.#settledListeners.size === 0) this.#unheardSettlements.push(settlement);
+    for (const listener of this.#settledListeners) this.#tellSettled(listener, settlement);
+  }
+
+  #tellSettled(listener: (settlement: NearPaymentSettlement) => void, settlement: NearPaymentSettlement): void {
+    try {
+      listener(settlement);
+    } catch (error) {
+      logger.warn("A NEAR payment result could not update its chat card.", { cause: toLogValue(error) });
+    }
+  }
 
   #updatePayment(idempotencyKey: string, change: Partial<NearStoredPayment>) {
     return this.#store.update((record) => ({
@@ -1140,6 +1308,19 @@ export class NearWalletService implements NearWallet {
       payments: record.payments.map((payment) =>
         payment.idempotencyKey === idempotencyKey ? { ...payment, ...change } : payment,
       ),
+    }));
+  }
+
+  #markPaid(payment: NearStoredPayment) {
+    const paidAt = this.#now();
+    const open = openPaymentOf(payment);
+    return this.#store.update((record) => ({
+      ...record,
+      payments: record.payments.filter((candidate) => candidate.idempotencyKey !== payment.idempotencyKey),
+      unseenPaid: [
+        ...record.unseenPaid.filter((paid) => paid.paidAt + REPLAY_WINDOW_MS > paidAt),
+        ...(open ? [{ ...open, paidAt }] : []),
+      ],
     }));
   }
 
@@ -1407,6 +1588,20 @@ function isRefusal(error: AgentApiError): boolean {
 
 function mayHaveTakenEffect(error: AgentApiError): boolean {
   return error.status >= 500 || error.code === "http_error";
+}
+
+function openPaymentOf({ agentId, threadId, turnId, requestId, match }: NearStoredPayment): NearOpenPayment | null {
+  if (threadId === undefined || turnId === undefined || requestId === undefined || match === undefined) return null;
+  return { agentId, threadId, turnId, requestId, match };
+}
+
+function uncertainResult(correlationId: string | null): NearPaymentResult {
+  return {
+    status: "uncertain",
+    correlationId,
+    transactionHash: null,
+    detail: sourceText("error.connector.nearUncertain"),
+  };
 }
 
 function newKey(): string {
