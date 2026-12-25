@@ -744,6 +744,10 @@ export const messages = {
     "Gemini hat die Anfrage abgelehnt, weil dein gespeicherter Gemini-API-Schlüssel ein Ratenlimit oder sein Kontingent erreicht hat. Der Schlüssel wird statt deines Google-Tarifs verwendet. Warte ein paar Minuten oder wähle ein anderes Modell und versuche es dann erneut. Um deinen Google-Tarif zu verwenden, entferne den Schlüssel in den Einstellungen.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Dein gespeicherter Gemini-API-Schlüssel hat kein Kontingent für dieses Modell. Der Schlüssel wird statt deines Google-Tarifs verwendet. Wähle ein anderes Modell oder entferne den Schlüssel in den Einstellungen, um deinen Google-Tarif zu verwenden.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google lässt Gemini am Netzwerkstandort des Computers, auf dem OpenBot läuft, nicht arbeiten. Deshalb konnte OpenBot diesen API-Schlüssel nicht prüfen. Prüfe das VPN oder den Proxy dieses Computers, falls er eines davon nutzt, oder nutze Gemini auf einem anderen Computer. Versuche es dann erneut.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google hat die Prüfung dieses API-Schlüssels abgelehnt. Behebe das Problem und versuche es erneut. Grund von Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini kann die Einstellungsdatei dieses Kontos nicht öffnen und sich deshalb nicht anmelden. Entferne dieses Konto und füge es erneut hinzu.",
   "error.provider.geminiSettingsUnreadable":

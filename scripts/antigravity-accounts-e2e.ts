@@ -29,6 +29,35 @@ const FAR_RESET = "2099-01-01T00:00:00Z";
 const NEAR_RESET_MS = 2_000;
 const ACCOUNT_KEY = "fake-gemini-key-of-a-key-account";
 const REFUSED_KEY = "fake-gemini-key-that-google-refuses";
+const ECHOED_KEY = `AIza${"x".repeat(35)}`;
+const GOOGLE_KEY_REFUSALS: Readonly<Record<string, { status: number; body: string }>> = {
+  [REFUSED_KEY]: googleRefusal(
+    400,
+    "INVALID_ARGUMENT",
+    "API key not valid. Please pass a valid API key.",
+    "API_KEY_INVALID",
+  ),
+  "fake-refused-auth-key": googleRefusal(
+    401,
+    "UNAUTHENTICATED",
+    "API key not valid. Please pass a valid API key.",
+    "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+  ),
+  "fake-key-at-refused-location": googleRefusal(
+    400,
+    "FAILED_PRECONDITION",
+    "User location is not supported for the API use.",
+  ),
+  "fake-key-of-refused-project": googleRefusal(
+    403,
+    "PERMISSION_DENIED",
+    "Your project has been denied access.",
+    "SERVICE_DISABLED",
+  ),
+  [ECHOED_KEY]: googleRefusal(403, "PERMISSION_DENIED", `The key ${ECHOED_KEY} has no access.`),
+  "fake-key-behind-firewall": { status: 403, body: "<html>Blocked</html>" },
+  "fake-key-with-huge-answer": { status: 400, body: "x".repeat(64 * 1024) },
+};
 
 const fakeAntigravity = (version: string) => `#!/usr/bin/env node
 if (process.argv[2] === "--version") {
@@ -255,6 +284,8 @@ interface Report {
   sameLogin?: { ownEmailAtStart: string | null; error: string; stored: number; rows: number };
   keyAccount?: {
     refused: string;
+    refusedForOtherReasons: Record<string, string>;
+    changeAtRefusedLocation: { error: string; keepsKey: boolean };
     storedAfterRefused: number;
     row: ProviderAccountStatus | undefined;
     accountProcesses: number;
@@ -363,13 +394,20 @@ globalThis.fetch = Object.assign(
     if (url.hostname === "generativelanguage.googleapis.com" && url.pathname === "/v1beta/models") {
       const key = new Headers(init?.headers).get("x-goog-api-key");
       keyChecks.push(key === ACCOUNT_KEY ? "good" : "other");
-      return Promise.resolve(new Response("{}", { status: key === ACCOUNT_KEY ? 200 : 400 }));
+      const refusal = GOOGLE_KEY_REFUSALS[key ?? ""];
+      if (key !== ACCOUNT_KEY && !refusal) return Promise.reject(new Error("This check has no answer for this key."));
+      return Promise.resolve(new Response(refusal?.body ?? "{}", { status: refusal?.status ?? 200 }));
     }
     googleRequests.push(url.origin + url.pathname);
     return Promise.reject(new Error("This check sends nothing to Google."));
   },
   { preconnect: sendRequest.preconnect },
 );
+
+function googleRefusal(code: number, status: string, message: string, reason?: string) {
+  const details = reason ? [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason }] : [];
+  return { status: code, body: JSON.stringify({ error: { code, message, status, details } }) };
+}
 
 async function entries(): Promise<LogEntry[]> {
   const text = await readFile(log, "utf8").catch(() => "");
@@ -1432,19 +1470,36 @@ try {
   assert.equal(report.sameLogin.rows, 1);
 
   await rm(log, { force: true });
-  const refusedExit = await Effect.runPromiseExit(runtime.connectProviderAccountKey("antigravity", null, REFUSED_KEY));
-  const refusedError = Exit.isFailure(refusedExit) ? Cause.squash(refusedExit.cause) : null;
+  const keyError = async (accountId: string | null, key: string) => {
+    assert.ok(runtime);
+    const exit = await Effect.runPromiseExit(runtime.connectProviderAccountKey("antigravity", accountId, key));
+    const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;
+    return error instanceof Error && error.cause instanceof Error ? error.cause.message : "";
+  };
+  const refusedKey = await keyError(null, REFUSED_KEY);
+  const refusedForOtherReasons: Record<string, string> = {};
+  for (const key of Object.keys(GOOGLE_KEY_REFUSALS))
+    if (key !== REFUSED_KEY) refusedForOtherReasons[key] = await keyError(null, key);
   const storedAfterRefused = sameStore.list("antigravity").length;
   await runCauseEffect(runtime.connectProviderAccountKey("antigravity", null, ACCOUNT_KEY));
   const [keyAccount] = sameStore.list("antigravity");
   assert.ok(keyAccount, "the key account is saved");
   const keyAccountHome = sameStore.home(keyAccount);
+  const keyChecksOfAdd = [...keyChecks];
+  const echoedKeyRefusal = refusedForOtherReasons[ECHOED_KEY] ?? "";
+  delete refusedForOtherReasons[ECHOED_KEY];
+  assert.match(echoedKeyRefusal, /has no access\.$/u);
+  assert.ok(!echoedKeyRefusal.includes(ECHOED_KEY), "the shown reason does not hold the key");
   const keyEntries = await entries();
   const keyAccountProcesses = keyEntries.filter((entry) => entry.event === "start" && entry.home === keyAccountHome);
   const keyAccountRow = accountRows(runtime)?.find((row) => row.id === keyAccount.id);
+  const changeError = await keyError(keyAccount.id, "fake-key-at-refused-location");
+  const keepsKey = accountKeys.get(`antigravity:${keyAccount.id}`) === ACCOUNT_KEY;
   await runCauseEffect(runtime.removeProviderAccount("antigravity", keyAccount.id));
   report.keyAccount = {
-    refused: refusedError instanceof Error && refusedError.cause instanceof Error ? refusedError.cause.message : "",
+    refused: refusedKey,
+    refusedForOtherReasons,
+    changeAtRefusedLocation: { error: changeError, keepsKey },
     storedAfterRefused,
     row: keyAccountRow,
     accountProcesses: keyAccountProcesses.length,
@@ -1454,10 +1509,26 @@ try {
     ),
     firstAccountKeys: keyEntries.filter((entry) => entry.home === sameHome).map((entry) => entry.key),
     usageReads: keyEntries.filter((entry) => entry.event === "usage").length,
-    keyChecks: [...keyChecks],
+    keyChecks: keyChecksOfAdd,
     removed: { key: accountKeys.get(`antigravity:${keyAccount.id}`) ?? null, rows: accountRows(runtime)?.length ?? 0 },
   };
   assert.equal(report.keyAccount.refused, sourceText("error.provider.accountKeyRefused", { provider: "Gemini" }));
+  const refusedAtLocation = sourceText("error.provider.geminiKeyCheckLocation");
+  const unreachable = sourceText("error.provider.accountKeyUnreachable", { provider: "Gemini" });
+  assert.deepEqual(
+    report.keyAccount.refusedForOtherReasons,
+    {
+      "fake-refused-auth-key": sourceText("error.provider.accountKeyRefused", { provider: "Gemini" }),
+      "fake-key-at-refused-location": refusedAtLocation,
+      "fake-key-of-refused-project": sourceText("error.provider.geminiKeyCheckRefused", {
+        detail: "Your project has been denied access.",
+      }),
+      "fake-key-behind-firewall": unreachable,
+      "fake-key-with-huge-answer": unreachable,
+    },
+    "OpenBot says that the key is wrong only when Google says so",
+  );
+  assert.deepEqual(report.keyAccount.changeAtRefusedLocation, { error: refusedAtLocation, keepsKey: true });
   assert.equal(report.keyAccount.storedAfterRefused, 0, "a refused key leaves no account");
   assert.equal(report.keyAccount.row?.state, "connected");
   assert.equal(report.keyAccount.row?.usesApiKey, true, "the row shows that the account uses an API key");
@@ -1469,7 +1540,7 @@ try {
     "the first account does not get the key of the key account",
   );
   assert.equal(report.keyAccount.usageReads, 0, "a key account does not read the plan usage");
-  assert.deepEqual(report.keyAccount.keyChecks, ["other", "good"]);
+  assert.deepEqual(report.keyAccount.keyChecks, [...Object.keys(GOOGLE_KEY_REFUSALS).map(() => "other"), "good"]);
   assert.deepEqual(report.keyAccount.removed, { key: null, rows: 1 });
   await stop(runtime);
   runtime = undefined;

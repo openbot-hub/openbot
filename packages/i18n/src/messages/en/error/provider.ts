@@ -712,6 +712,10 @@ export const messages = defineMessages("error.provider", {
     "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota. The key is used instead of your Google plan. Wait a few minutes or choose another model, then try again. To use your Google plan, remove the key in Settings.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Your saved Gemini API key has no quota for this model. The key is used instead of your Google plan. Choose another model, or remove the key in Settings to use your Google plan.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google does not let Gemini work from the network location of the computer that runs OpenBot, so OpenBot could not check this API key. Check the VPN or proxy of that computer if it uses one, or use Gemini on another computer. Then try again.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google refused the check of this API key. Correct the problem, then try again. Reason from Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini cannot open the settings file of this account, so it cannot sign in. Remove this account and add it again.",
   "error.provider.geminiSettingsUnreadable":

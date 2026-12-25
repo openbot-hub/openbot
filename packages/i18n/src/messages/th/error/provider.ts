@@ -656,6 +656,10 @@ export const messages = {
     "Gemini ปฏิเสธคำขอเพราะ Gemini API key ที่บันทึกไว้ถึงขีดจำกัดอัตราหรือโควตาแล้ว ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ รอสักครู่หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง หากต้องการใช้แพ็กเกจ Google ให้นำคีย์ออกในการตั้งค่า\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Gemini API key ที่บันทึกไว้ไม่มีโควตาสำหรับโมเดลนี้ ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ เลือกโมเดลอื่น หรือนำคีย์ออกในการตั้งค่าเพื่อใช้แพ็กเกจ Google\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google ไม่อนุญาตให้ Gemini ทำงานจากตำแหน่งเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot ดังนั้น OpenBot จึงตรวจสอบ API key นี้ไม่ได้ ตรวจสอบ VPN หรือพร็อกซีของคอมพิวเตอร์เครื่องนั้นหากใช้งานอยู่ หรือใช้ Gemini บนคอมพิวเตอร์เครื่องอื่น แล้วลองอีกครั้ง",
+  "error.provider.geminiKeyCheckRefused":
+    "Google ปฏิเสธการตรวจสอบ API key นี้ แก้ไขปัญหา แล้วลองอีกครั้ง เหตุผลจาก Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini เปิดไฟล์การตั้งค่าของบัญชีนี้ไม่ได้ จึงลงชื่อเข้าใช้ไม่ได้ นำบัญชีนี้ออกแล้วเพิ่มอีกครั้ง",
   "error.provider.geminiSettingsUnreadable":

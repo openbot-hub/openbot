@@ -2,8 +2,19 @@ import { Effect } from "effect";
 
 export type LimitedBodyFailure = "too-large" | "unreadable";
 
+export interface LimitedBodyResponse {
+  readonly headers: Pick<Headers, "get">;
+  readonly body: { getReader(): LimitedBodyReader; cancel(): Promise<void> } | null;
+}
+
+interface LimitedBodyReader {
+  read(): Promise<{ done: true } | { done: false; value: Uint8Array }>;
+  cancel(): Promise<void>;
+  releaseLock(): void;
+}
+
 export function readLimitedBody<E>(
-  response: Response,
+  response: LimitedBodyResponse,
   limit: number,
   failure: (reason: LimitedBodyFailure) => E,
 ): Effect.Effect<Buffer, E> {

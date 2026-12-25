@@ -652,6 +652,9 @@ export const messages = {
     "由于已保存的 Gemini API 密钥触发速率限制或用尽配额，Gemini 拒绝了该请求。该密钥正在代替你的 Google 套餐使用。请等待几分钟或改用其他模型后重试。如需使用 Google 套餐，请在设置中移除该密钥。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "已保存的 Gemini API 密钥没有此模型的配额。该密钥正在代替你的 Google 套餐使用。请改用其他模型，或在设置中移除该密钥以使用 Google 套餐。\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google 不允许在运行 OpenBot 的电脑所在的网络位置使用 Gemini，因此 OpenBot 无法检查该 API 密钥。如果那台电脑使用 VPN 或代理，请检查其设置，或在其他电脑上使用 Gemini，然后重试。",
+  "error.provider.geminiKeyCheckRefused": "Google 拒绝检查该 API 密钥。请解决问题后重试。Google 给出的原因：{detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini 无法打开此账号的设置文件，因此无法登录。请移除此账号，然后重新添加。",
   "error.provider.geminiSettingsUnreadable":

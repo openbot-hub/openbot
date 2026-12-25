@@ -742,6 +742,10 @@ export const messages = {
     "Gemini ha rifiutato la richiesta perché la chiave API di Gemini salvata ha raggiunto un limite di richieste o la sua quota. La chiave viene usata al posto del tuo piano Google. Attendi qualche minuto o scegli un altro modello, poi riprova. Per usare il tuo piano Google, rimuovi la chiave nelle Impostazioni.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "La chiave API di Gemini salvata non ha quota per questo modello. La chiave viene usata al posto del tuo piano Google. Scegli un altro modello, oppure rimuovi la chiave nelle Impostazioni per usare il tuo piano Google.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google non consente a Gemini di funzionare dalla posizione di rete del computer che esegue OpenBot, quindi OpenBot non è riuscito a controllare questa chiave API. Controlla la VPN o il proxy di quel computer, se ne usa uno, oppure usa Gemini su un altro computer. Poi riprova.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google ha rifiutato il controllo di questa chiave API. Correggi il problema, poi riprova. Motivo indicato da Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini non riesce ad aprire il file delle impostazioni di questo account, quindi non può accedere. Rimuovi questo account e aggiungilo di nuovo.",
   "error.provider.geminiSettingsUnreadable":

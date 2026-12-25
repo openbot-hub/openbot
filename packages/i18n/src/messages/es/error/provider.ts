@@ -732,6 +732,10 @@ export const messages = {
     "Gemini rechazó la solicitud porque tu clave de API de Gemini guardada alcanzó un límite de frecuencia o su cuota. La clave se usa en lugar de tu plan de Google. Espera unos minutos o elige otro modelo y vuelve a intentarlo. Para usar tu plan de Google, elimina la clave en Ajustes.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Tu clave de API de Gemini guardada no tiene cuota para este modelo. La clave se usa en lugar de tu plan de Google. Elige otro modelo o elimina la clave en Ajustes para usar tu plan de Google.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google no permite que Gemini funcione desde la ubicación de red del equipo que ejecuta OpenBot, por lo que OpenBot no pudo comprobar esta clave de API. Revisa la VPN o el proxy de ese equipo, si usa uno, o usa Gemini en otro equipo. Después, vuelve a intentarlo.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google rechazó la comprobación de esta clave de API. Corrige el problema e inténtalo de nuevo. Motivo de Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini no puede abrir el archivo de ajustes de esta cuenta, así que no puede iniciar sesión. Elimina esta cuenta y vuelve a añadirla.",
   "error.provider.geminiSettingsUnreadable":

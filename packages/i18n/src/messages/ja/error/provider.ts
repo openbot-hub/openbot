@@ -741,6 +741,10 @@ export const messages = {
     "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。このキーは Google のプランの代わりに使われています。数分待つか別のモデルを選んでから、もう一度お試しください。Google のプランを使うには、設定でキーを削除してください。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "保存された Gemini API キーには、このモデルの割り当てがありません。このキーは Google のプランの代わりに使われています。別のモデルを選ぶか、Google のプランを使うために設定でキーを削除してください。\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google は、OpenBot を実行しているコンピューターのネットワーク上の場所からの Gemini の利用を許可していないため、OpenBot はこの API キーを確認できませんでした。そのコンピューターで VPN やプロキシを使っている場合はその設定を確認するか、別のコンピューターで Gemini を使ってから、もう一度お試しください。",
+  "error.provider.geminiKeyCheckRefused":
+    "Google はこの API キーの確認を拒否しました。問題を解決して、もう一度お試しください。Google からの理由: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini がこのアカウントの設定ファイルを開けないため、サインインできません。このアカウントを削除してから、もう一度追加してください。",
   "error.provider.geminiSettingsUnreadable":

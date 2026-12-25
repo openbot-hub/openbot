@@ -1,13 +1,36 @@
-import { Effect, Schema } from "effect";
+import { sourceText } from "@openbot/i18n/source";
+import { Effect, Option, Schema } from "effect";
 import { type Dispatcher, EnvHttpProxyAgent, errors, Pool, fetch as proxiedFetch } from "undici";
+import { type LimitedBodyResponse, readLimitedBody } from "./limited-body";
 
 const KEY_CHECK_TIMEOUT_MS = 15_000;
+const REFUSAL_BODY_LIMIT = 16 * 1024;
 const ANTHROPIC_API_URL = "https://api.anthropic.com";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
+const GEMINI_EXPLAINED_REFUSALS: ReadonlySet<number> = new Set([400, 403]);
 
 class ProviderKeyCheckFailed extends Schema.TaggedError<ProviderKeyCheckFailed>()("ProviderKeyCheckFailed", {
   cause: Schema.Defect(),
+  refusal: Schema.optional(Schema.String),
 }) {}
+
+interface KeyCheckRefusal {
+  readonly ofKey: boolean;
+  readonly codes?: readonly string[];
+  readonly text?: string | undefined;
+}
+
+const decodeGoogleError = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.Struct({
+        message: Schema.optional(Schema.String),
+        status: Schema.optional(Schema.String),
+        details: Schema.optional(Schema.Array(Schema.Struct({ reason: Schema.optional(Schema.String) }))),
+      }),
+    }),
+  ),
+);
 
 type ProviderVariables = Readonly<Record<string, string>>;
 
@@ -64,7 +87,26 @@ export function proxyDispatcher(url: string, variables: ProviderVariables): EnvH
   });
 }
 
-function request(url: string, headers: Readonly<Record<string, string>>, variables: ProviderVariables) {
+function readAnswer(response: LimitedBodyResponse & Pick<Response, "status">, explained: ReadonlySet<number>) {
+  const discard = Effect.promise(async () => {
+    await response.body?.cancel().catch(() => undefined);
+    return "";
+  });
+  const body = explained.has(response.status)
+    ? readLimitedBody(response, REFUSAL_BODY_LIMIT, (reason) => reason).pipe(
+        Effect.map((bytes) => bytes.toString("utf8")),
+        Effect.catch(() => discard),
+      )
+    : discard;
+  return body.pipe(Effect.map((text) => ({ status: response.status, body: text })));
+}
+
+function request(
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  variables: ProviderVariables,
+  explained: ReadonlySet<number>,
+) {
   return Effect.acquireUseRelease(
     Effect.sync(() => proxyDispatcher(url, variables)),
     (dispatcher) =>
@@ -75,12 +117,10 @@ function request(url: string, headers: Readonly<Record<string, string>>, variabl
             redirect: "error" as const,
             signal: AbortSignal.any([signal, AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)]),
           };
-          const response = dispatcher ? await proxiedFetch(url, { ...init, dispatcher }) : await fetch(url, init);
-          await response.body?.cancel().catch(() => undefined);
-          return response.status;
+          return dispatcher ? await proxiedFetch(url, { ...init, dispatcher }) : await fetch(url, init);
         },
         catch: (cause) => new ProviderKeyCheckFailed({ cause }),
-      }),
+      }).pipe(Effect.flatMap((response) => readAnswer(response, explained))),
     (dispatcher) => (dispatcher ? Effect.tryPromise(() => dispatcher.destroy()).pipe(Effect.ignore) : Effect.void),
   );
 }
@@ -88,14 +128,38 @@ function request(url: string, headers: Readonly<Record<string, string>>, variabl
 const checkKey = Effect.fn("Provider.checkApiKey")(function* (
   url: string,
   headers: Readonly<Record<string, string>>,
-  refused: ReadonlySet<number>,
+  readRefusal: (status: number, body: string) => KeyCheckRefusal,
   variables: ProviderVariables,
+  explained: ReadonlySet<number> = new Set(),
 ) {
-  const status = yield* request(url, headers, variables);
+  const { status, body } = yield* request(url, headers, variables, explained);
   if (status >= 200 && status < 300) return true;
-  if (refused.has(status)) return false;
-  return yield* new ProviderKeyCheckFailed({ cause: new Error(`The key check answered HTTP ${status}.`) });
+  const { ofKey, codes = [], text } = readRefusal(status, body);
+  if (ofKey) return false;
+  return yield* new ProviderKeyCheckFailed({
+    cause: new Error(`The key check answered ${["HTTP", status, ...codes].join(" ")}.`),
+    refusal: text,
+  });
 });
+
+function geminiRefusal(status: number, body: string, fromGateway: boolean): KeyCheckRefusal {
+  if (!GEMINI_EXPLAINED_REFUSALS.has(status)) return { ofKey: status === 401 };
+  const error = Option.getOrUndefined(decodeGoogleError(body))?.error;
+  const message = error?.message?.trim() ?? "";
+  if (!message && fromGateway) return { ofKey: true };
+  const reasons = (error?.details ?? []).flatMap(({ reason }) => reason ?? []);
+  return {
+    ofKey: reasons.includes("API_KEY_INVALID") || /\bAPI key not valid\b/iu.test(message),
+    codes: [error?.status ?? "", ...reasons].filter((code) => /^[A-Z_]+$/u.test(code)),
+    text: geminiRefusalText(message),
+  };
+}
+
+function geminiRefusalText(message: string): string | undefined {
+  if (!message) return undefined;
+  if (/\bUser location is not supported\b/iu.test(message)) return sourceText("error.provider.geminiKeyCheckLocation");
+  return sourceText("error.provider.geminiKeyCheckRefused", { detail: message });
+}
 
 function baseUrl(variables: ProviderVariables, variable: string, fallback: string): string {
   return (variables[variable]?.trim() || process.env[variable]?.trim() || fallback).replace(/\/+$/u, "");
@@ -105,16 +169,18 @@ export function checkAnthropicApiKey(key: string, variables: ProviderVariables) 
   return checkKey(
     `${baseUrl(variables, "ANTHROPIC_BASE_URL", ANTHROPIC_API_URL)}/v1/models?limit=1`,
     { "x-api-key": key, "anthropic-version": "2023-06-01" },
-    new Set([401, 403]),
+    (status) => ({ ofKey: status === 401 || status === 403 }),
     variables,
   );
 }
 
 export function checkGeminiApiKey(key: string, variables: ProviderVariables) {
+  const address = baseUrl(variables, "GOOGLE_GEMINI_BASE_URL", GEMINI_API_URL);
   return checkKey(
-    `${baseUrl(variables, "GOOGLE_GEMINI_BASE_URL", GEMINI_API_URL)}/v1beta/models?pageSize=1`,
+    `${address}/v1beta/models?pageSize=1`,
     { "x-goog-api-key": key },
-    new Set([400, 401, 403]),
+    (status, body) => geminiRefusal(status, body, address !== GEMINI_API_URL),
     variables,
+    GEMINI_EXPLAINED_REFUSALS,
   );
 }

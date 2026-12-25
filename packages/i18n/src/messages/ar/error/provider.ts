@@ -700,6 +700,10 @@ export const messages = {
     "رفض Gemini الطلب لأن مفتاح Gemini API المحفوظ بلغ حد المعدل أو حصته. يُستخدم المفتاح بدلًا من خطة Google. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة. لاستخدام خطة Google، أزل المفتاح في الإعدادات.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "ليس لمفتاح Gemini API المحفوظ حصة لهذا النموذج. يُستخدم المفتاح بدلًا من خطة Google. اختر نموذجًا آخر، أو أزل المفتاح في الإعدادات لاستخدام خطة Google.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "لا تسمح Google بتشغيل Gemini من الموقع الشبكي للكمبيوتر الذي يشغّل OpenBot، لذلك تعذّر على OpenBot التحقق من مفتاح API هذا. تحقّق من VPN أو الوكيل في ذلك الكمبيوتر إن كان يستخدم أحدهما، أو استخدم Gemini على كمبيوتر آخر. ثم أعد المحاولة.",
+  "error.provider.geminiKeyCheckRefused":
+    "رفضت Google التحقق من مفتاح API هذا. صحّح المشكلة، ثم أعد المحاولة. السبب من Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "لا يستطيع Gemini فتح ملف إعدادات هذا الحساب، لذا لا يمكنه تسجيل الدخول. أزل هذا الحساب ثم أضفه مرة أخرى.",
   "error.provider.geminiSettingsUnreadable":

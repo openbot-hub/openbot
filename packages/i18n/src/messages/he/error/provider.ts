@@ -696,6 +696,10 @@ export const messages = {
     "Gemini דחה את הבקשה כי מפתח ה-API השמור של Gemini הגיע למגבלת קצב או למכסה שלו. המפתח משמש במקום תוכנית Google שלך. יש להמתין כמה דקות או לבחור מודל אחר, ואז לנסות שוב. כדי להשתמש בתוכנית Google, יש להסיר את המפתח בהגדרות.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "למפתח ה-API השמור של Gemini אין מכסה למודל הזה. המפתח משמש במקום תוכנית Google שלך. יש לבחור מודל אחר, או להסיר את המפתח בהגדרות כדי להשתמש בתוכנית Google.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "חברת Google לא מאפשרת ל-Gemini לפעול ממיקום הרשת של המחשב שמריץ את OpenBot, ולכן OpenBot לא הצליח לבדוק את מפתח ה-API הזה. יש לבדוק את ה-VPN או שרת ה-Proxy של המחשב הזה אם הוא משתמש בהם, או להשתמש ב-Gemini במחשב אחר, ואז לנסות שוב.",
+  "error.provider.geminiKeyCheckRefused":
+    "חברת Google סירבה לבדוק את מפתח ה-API הזה. יש לתקן את הבעיה ולנסות שוב. הסיבה מ-Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini לא יכול לפתוח את קובץ ההגדרות של החשבון הזה, ולכן אינו יכול להתחבר. יש להסיר את החשבון ולהוסיף אותו שוב.",
   "error.provider.geminiSettingsUnreadable":

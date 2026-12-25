@@ -725,6 +725,10 @@ export const messages = {
     "Gemini odrzucił żądanie, ponieważ zapisany klucz API Gemini osiągnął limit zapytań lub swój limit użycia. Klucz jest używany zamiast Twojego planu Google. Zaczekaj kilka minut lub wybierz inny model, a potem spróbuj ponownie. Aby używać planu Google, usuń klucz w Ustawieniach.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Zapisany klucz API Gemini nie ma limitu użycia dla tego modelu. Klucz jest używany zamiast Twojego planu Google. Wybierz inny model lub usuń klucz w Ustawieniach, aby używać planu Google.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google nie pozwala Gemini działać z lokalizacji sieciowej komputera, na którym działa OpenBot, więc OpenBot nie mógł sprawdzić tego klucza API. Sprawdź VPN lub proxy tego komputera, jeśli ich używa, albo użyj Gemini na innym komputerze. Następnie spróbuj ponownie.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google odrzucił sprawdzenie tego klucza API. Usuń problem i spróbuj ponownie. Powód podany przez Google: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini nie może otworzyć pliku ustawień tego konta, więc nie może się zalogować. Usuń to konto i dodaj je ponownie.",
   "error.provider.geminiSettingsUnreadable":

@@ -729,6 +729,10 @@ export const messages = {
     "Kayıtlı Gemini API anahtarınız bir hız sınırına veya kotasına ulaştığı için Gemini isteği reddetti. Anahtar, Google planınızın yerine kullanılıyor. Birkaç dakika bekleyin ya da başka bir model seçin, sonra yeniden deneyin. Google planınızı kullanmak için Ayarlar'da anahtarı kaldırın.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Kayıtlı Gemini API anahtarınızın bu model için kotası yok. Anahtar, Google planınızın yerine kullanılıyor. Başka bir model seçin ya da Google planınızı kullanmak için Ayarlar'da anahtarı kaldırın.\n{detail}",
+  "error.provider.geminiKeyCheckLocation":
+    "Google, OpenBot'u çalıştıran bilgisayarın ağ konumundan Gemini'nin çalışmasına izin vermiyor, bu yüzden OpenBot bu API anahtarını kontrol edemedi. O bilgisayar VPN veya proxy kullanıyorsa bunları kontrol edin ya da Gemini'yi başka bir bilgisayarda kullanın. Sonra tekrar deneyin.",
+  "error.provider.geminiKeyCheckRefused":
+    "Google bu API anahtarının kontrolünü reddetti. Sorunu giderin, sonra tekrar deneyin. Google'ın belirttiği neden: {detail}",
   "error.provider.geminiAccountSettingsUnreadable":
     "Gemini bu hesabın ayar dosyasını açamıyor, bu yüzden oturum açamıyor. Bu hesabı kaldırın ve yeniden ekleyin.",
   "error.provider.geminiSettingsUnreadable":
