@@ -834,10 +834,10 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     const current = app();
     return current?.kind === "x" ? current : undefined;
   };
-  createEffect(
-    () => (custom() && !listed() ? props.scope.nav : null),
-    (nav) => nav?.back(),
-  );
+  const gone = createMemo(() => custom() && !listed());
+  createEffect(gone, (left) => {
+    if (left) untrack(() => props.scope.nav.back());
+  });
   onSettled(() => {
     if (untrack(() => props.setup === true && connector()?.controller.ready() === true))
       consumeAppSetup(props.scope.nav, props.id);
