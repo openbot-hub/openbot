@@ -19,8 +19,8 @@ export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   offered(choice: AgentModelChoice): boolean;
-  chosen(choice: AgentModelChoice): void;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
+  refusedWithNoEnd(choice: AgentModelChoice): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
   account(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice;
   effort(choice: AgentModelChoice, wanted: AgentReasoningEffort): AgentReasoningEffort;
@@ -45,12 +45,17 @@ export class LaneModels {
   readonly #database: OpenBotDatabase;
   readonly #hooks: LaneModelHooks;
   readonly #tables: LaneModelTables;
+  readonly #tries = new Set<string>();
   readonly #lastRuns = new Map<string, { model: AgentBackupModelChoice; own: boolean }>();
 
   constructor(options: LaneModelsOptions, tables: LaneModelTables) {
     this.#database = options.database;
     this.#hooks = options.hooks;
     this.#tables = tables;
+  }
+
+  tryNext(key: string): void {
+    this.#tries.add(key);
   }
 
   choose(
@@ -61,19 +66,9 @@ export class LaneModels {
   ): AgentBackupModelChoice | null {
     const agent = this.#hooks.agent(agentId);
     if (!agent || !this.#owns(agentId, key)) throw new this.#tables.error(this.#tables.gone());
-    this.write(key, requested && this.accept(agent, requested, this.choice(key)), now);
+    this.write(key, requested && this.checked(agent, requested, this.choice(key)), now);
     this.#hooks.changed(agentId);
     return this.choice(key);
-  }
-
-  accept(
-    agent: AgentSummary,
-    requested: AgentBackupModelChoice,
-    saved: AgentBackupModelChoice | null = null,
-  ): AgentBackupModelChoice {
-    const model = this.checked(agent, requested, saved);
-    this.#hooks.chosen(withoutDefaultAccount(model));
-    return model;
   }
 
   checked(
@@ -166,21 +161,23 @@ export class LaneModels {
   }
 
   runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    return this.runAgentOn(agent, key === null ? null : this.choice(key));
+    return this.runAgentOn(agent, key === null ? null : this.choice(key), key);
   }
 
-  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null): AgentSummary {
+  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null, key: string | null): AgentSummary {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
+    const triesRefused = key !== null && this.#tries.has(key) && this.#hooks.refusedWithNoEnd(target);
     const chosen =
-      agent.backupModels?.automatic && this.#hooks.held(agent, target)
+      agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? (this.#backup(agent, target) ?? { ...own, ...target })
         : { ...own, ...target };
     return onModel(agent, chosen, this.#hooks.effort(chosen, chosen.reasoningEffort ?? agent.reasoningEffort));
   }
 
   runStarted(agent: AgentSummary, key: string, run: AgentSummary): void {
+    this.#tries.delete(key);
     this.#lastRuns.set(key, { model: copyRoutineModel(run), own: run !== agent });
   }
 

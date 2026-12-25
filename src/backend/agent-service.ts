@@ -1272,13 +1272,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
       offered: (choice) => this.#modelChoiceReady(choice),
-      chosen: (choice) => {
-        Effect.runFork(
-          this.#usageLimits
-            .tryRefusedAgain(usageLimitOf(choice))
-            .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
-        );
-      },
+      refusedWithNoEnd: (choice) => this.#usageLimits.refusedWithNoEnd(usageLimitOf(choice)),
       held: (agent, choice) =>
         this.#usageLimitHolds(choice, agent.id) ||
         (this.#providers.signInRequired(choice.provider) && !this.#providers.signInRecheckPending(choice.provider)),
@@ -4250,6 +4244,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null {
+    if (input.model) this.#routineModels.tryNext(input.routineId);
     return this.#routineModels.set(input);
   }
 
@@ -6777,7 +6772,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #laneRunAgent(agent: AgentSummary, taskId: string | null): AgentSummary {
     const unsavedModel = taskId === null ? null : this.#tasks.unsavedThreadModel(taskId);
-    if (unsavedModel) return this.#threadModels.runAgentOn(agent, unsavedModel);
+    if (unsavedModel) return this.#threadModels.runAgentOn(agent, unsavedModel, taskId);
     const lane = this.#laneOfTask(taskId);
     return lane ? lane.models.runAgent(agent, lane.key) : agent;
   }
@@ -10258,7 +10253,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
       const firstDraft = input.attachmentDraftIds?.[0];
       const titleText = input.text.trim() || (firstDraft ? (this.#mailbox.draftName(firstDraft) ?? "") : "");
-      return this.#tasks.prepareThread(input.agentId, titleText, input.text, input.model);
+      const threadId = this.#tasks.prepareThread(input.agentId, titleText, input.text, input.model);
+      if (input.model) this.#threadModels.tryNext(threadId);
+      return threadId;
     });
     yield* this.sendMessage(
       {
@@ -10287,6 +10284,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }).bind(this);
 
   setTaskModel({ agentId, taskId, model }: SetThreadModelInput): ThreadModelChoice | null {
+    if (model) this.#threadModels.tryNext(this.#tasks.require(agentId, taskId).threadId);
     return this.#tasks.setModel(agentId, taskId, model);
   }
 

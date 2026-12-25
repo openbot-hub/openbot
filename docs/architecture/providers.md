@@ -1487,8 +1487,8 @@ proof that the provider offers the model again: with a hold that ended, the agen
 and with no ready backup, one message failed each time (#39194). These end the hold: a confirmed list
 without the model (`releaseUnlisted`), so the agent goes back when a later list has it again, a
 completed turn on the model, a new sign-in, or a restart of OpenBot. A person can still select the
-model: for the agent (`chosen`), or for a thread or a routine, which ends the hold for one try
-(`tryRefusedAgain`). A thread that an agent starts does not end it. When the model that the agent runs
+model: for the agent (`chosen`), or for a thread or a routine (`LaneModels.tryNext`). Its next run tries the
+model one time, and the hold stays for other work until a turn completes. When the model that the agent runs
 on then fails or reaches a limit, a saved return model with a hold with no end is dropped, and the
 agent goes back to the model that it left (`#returnIsGone`). The list right after a provider start can be partial, so it does not end the hold, and
 neither does the list of an added account until its running agent listed its models.

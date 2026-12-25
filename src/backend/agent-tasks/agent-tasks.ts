@@ -374,10 +374,10 @@ export class AgentTasks implements TaskLanes {
     return task;
   }
 
-  #checkedModel(agentId: string, requested: AgentBackupModelChoice, chosenByPerson = false): AgentBackupModelChoice {
+  #checkedModel(agentId: string, requested: AgentBackupModelChoice): AgentBackupModelChoice {
     const agent = this.#hooks.agent(agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));
-    return chosenByPerson ? this.#models.accept(agent, requested) : this.#models.checked(agent, requested);
+    return this.#models.checked(agent, requested);
   }
 
   setModel(agentId: string, taskId: string, model: AgentBackupModelChoice | null): AgentBackupModelChoice | null {
@@ -394,7 +394,7 @@ export class AgentTasks implements TaskLanes {
   ): string {
     const title = taskTitle(titleText);
     if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
-    const model = requestedModel && this.#checkedModel(agentId, requestedModel, true);
+    const model = requestedModel && this.#checkedModel(agentId, requestedModel);
     if (this.#placesToFree(agentId) > this.#idleOrdinaryThreads(agentId).length)
       throw new AgentThreadLimitError(INPUT_LIMITS.agentTasks);
     const threadId = newAgentThreadId();

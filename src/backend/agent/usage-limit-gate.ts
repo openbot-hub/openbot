@@ -566,14 +566,6 @@ export class UsageLimitGate {
     return endsAt === Number.POSITIVE_INFINITY && this.offersNoMore(limit);
   }
 
-  readonly tryRefusedAgain = Effect.fn("UsageLimitGate.tryRefusedAgain")(function* (
-    this: UsageLimitGate,
-    limit: UsageLimitKey,
-  ) {
-    if (this.refusedWithNoEnd(limit))
-      yield* this.#releaseFailure(limitKey(limit.provider, limit.accountId, limit.model));
-  }).bind(this);
-
   offersNoMore(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     return (
