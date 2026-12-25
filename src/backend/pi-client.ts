@@ -16,16 +16,10 @@ import { endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
-import {
-  isBalanceDiagnostic,
-  isContentBlockedDiagnostic,
-  isContextTooSmallFailure,
-  isPiCompactionNoOp,
-  isUsageLimitDiagnostic,
-} from "./agent/provider-diagnostics";
+import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
-import { refusedSessionFailure, toolActivity, toolProgressText } from "./agent/thread-items";
+import { toolActivity, toolProgressText } from "./agent/thread-items";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -437,7 +431,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (message && isPiNetworkFailure(message)) return this.#networkFailure(message, endpointId);
     const effortRefusal = message && this.#effortRefusal(message, endpointId);
     if (effortRefusal) return effortRefusal;
-    if (message && isUnexplainedRefusal(this.provider, message)) return this.#requestRefused(message);
+    if (message && isUnexplainedRefusal(message)) return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
   }
 
@@ -2463,6 +2457,26 @@ function isEffortName(name: string): boolean {
   return CUSTOM_PROVIDER_REASONING_EFFORTS.some((effort) => effort === name.toLowerCase());
 }
 
+const PI_GRAMMAR_LIMIT =
+  /\b(?:guided_decoding|structural_tag)\b[^"\n]*\bgrammar\b[^"\n]*\b(?:over|exceeds?|too large)\b/iu;
+const PI_BARE_REFUSAL = /^provider returned (?:an )?error\.?$/iu;
+
+const PiErrorWithoutReason = Schema.fromJsonString(
+  Schema.Struct({
+    message: Schema.String,
+    code: Schema.optionalKey(Schema.Number),
+    metadata: Schema.optionalKey(Schema.Struct({ provider_name: Schema.optionalKey(Schema.String) })),
+  }),
+);
+
+function isUnexplainedRefusal(message: string): boolean {
+  const body = /^400\b:?\s*([\s\S]*)$/u.exec(message)?.[1]?.trim();
+  if (body === undefined) return false;
+  if (PI_GRAMMAR_LIMIT.test(body)) return true;
+  const wrapper = Schema.decodeUnknownOption(PiErrorWithoutReason, { onExcessProperty: "error" })(body);
+  return PI_BARE_REFUSAL.test(Option.isSome(wrapper) ? wrapper.value.message : body);
+}
+
 function piRefusalReason(body: string): string | null {
   const decoded = Schema.decodeUnknownOption(PiErrorBody)(body.trim());
   const text = Option.isSome(decoded)
@@ -2492,20 +2506,6 @@ function openRouterCreditError(message: string): string {
   if (/\b(?:openrouter_key_limit|key (?:spending |credit )?limit (?:exceeded|reached|exhausted))\b/iu.test(message))
     return sourceText("error.provider.openrouterKeyLimit");
   return sourceText("error.provider.openrouterCreditLimit");
-}
-
-const PI_UNEXPLAINED_REFUSAL =
-  /^400\b:?\s*(?:$|status code \(no body\)\s*$|provider returned (?:an )?error\b\.?[ \t]*(?:\n|$)|\{[\s\S]*"message"\s*:\s*"provider returned (?:an )?error\.?")/iu;
-
-function isUnexplainedRefusal(provider: "pi" | KeyOnlyProviderId, message: string): boolean {
-  return (
-    PI_UNEXPLAINED_REFUSAL.test(message) &&
-    piFailureCause(message) === "invalid_request" &&
-    !isUsageLimitDiagnostic(message) &&
-    !isBalanceDiagnostic(message) &&
-    !isContentBlockedDiagnostic(message) &&
-    refusedSessionFailure(provider, message) === null
-  );
 }
 
 function piFailureCause(message: string | null): CauseCode {
