@@ -2795,8 +2795,8 @@ record and invalid wait arguments.
 
 When a turn ends and the save of that end fails, for example because another program locks the
 database or the disk is full, the host tries the save again after 2 seconds, then with longer waits
-up to 60 seconds, until it works. The message then ends as interrupted, and the next message or
-routine run can start. This applies to the main chat, threads and channels. The later tries report
+up to 60 seconds, until the message and the turn are saved. The message then ends as interrupted, or
+as failed when the turn failed, and the next message or routine run can start. This applies to the main chat, threads and channels. The later tries report
 no error to the user. The same script checks this for a routine run.
 
 Use `bun run test:codex-command-steer --long-wait` for two 65-second waits. One ends when the

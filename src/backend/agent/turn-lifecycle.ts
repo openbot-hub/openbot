@@ -911,7 +911,7 @@ export class TurnLifecycle {
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
   readonly #completingTurns = new Set<string>();
-  readonly #retriedTurnEnds = new Set<string>();
+  readonly #retriedTurnEnds = new Map<string, { turnSaved: boolean }>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
   readonly #codexOwners = new Map<string, CodexChildOwner>();
@@ -6444,11 +6444,14 @@ export class TurnLifecycle {
     threadId: string | null,
     turnId: string,
     terminal: "failed" | "interrupted",
+    turnSaved: boolean,
   ): void {
+    const end = { turnSaved };
     const unsaved = () =>
-      !this.#runningTurns.has(turnId) && this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0;
-    if (this.#retriedTurnEnds.has(turnId) || !unsaved()) return;
-    this.#retriedTurnEnds.add(turnId);
+      !this.#runningTurns.has(turnId) &&
+      (!end.turnSaved || this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0);
+    if (!unsaved()) return;
+    this.#retriedTurnEnds.set(turnId, end);
     const retry = Effect.gen({ self: this }, function* () {
       let waitMs = TURN_END_FIRST_RETRY_MS;
       while (true) {
@@ -6519,9 +6522,9 @@ export class TurnLifecycle {
       );
       if (!saved && attempt === "retry" && index === 0) return;
     }
-    if (attempt === "first") this.#retryUnsavedTurnEnd(agentId, threadId, turnId, terminal);
+    const retriedEnd = this.#retriedTurnEnds.get(turnId);
     const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
-    yield* turnStep(() => {
+    const turnSaved = yield* turnStep(() => {
       if (
         !owner &&
         deliveries.length === 0 &&
@@ -6566,6 +6569,7 @@ export class TurnLifecycle {
       });
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);
+      if (retriedEnd?.turnSaved) return;
       this.#emitTurnCompleted({
         type: "turn-completed",
         agentId,
@@ -6574,7 +6578,12 @@ export class TurnLifecycle {
         status: terminal,
         origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
       });
-    }).pipe(Effect.catchCause(report));
+    }).pipe(
+      Effect.as(true),
+      Effect.catchCause((cause) => report(cause).pipe(Effect.as(false))),
+    );
+    if (retriedEnd) retriedEnd.turnSaved ||= turnSaved;
+    else this.#retryUnsavedTurnEnd(agentId, threadId, turnId, terminal, turnSaved);
     this.#forgetItemTurns(turnId);
     this.#forgetTurnState(turnId);
     this.#skippedWelcomes.delete(turnId);
