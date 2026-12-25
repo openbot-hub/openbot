@@ -685,6 +685,29 @@ try {
     return { refused, gone };
   });
 
+  await check("a restore does not drop the only other change that waits in the same turn", async () => {
+    for (const next of ["remember", "search_memories"] as const) {
+      service.clearMemories(agentId);
+      for (const text of [INDIA, JULIET]) await send(agentId, `Remember. ${remember(text)}`);
+      const memoryId = idOf(agentId, INDIA);
+      service.archiveMemory({ agentId, memoryId });
+      for (const text of manual.slice(0, 2)) service.createMemory({ agentId, text });
+      const corrected = "India branch opened in Surat.";
+      const second: FakeCall =
+        next === "remember"
+          ? { tool: next, arguments: { memoryId, text: corrected } }
+          : { tool: next, arguments: { query: "India" } };
+      await send(
+        agentId,
+        `Forget one. ${calls({ tool: "forget_memory", arguments: { memoryId: idOf(agentId, JULIET) } }, second)}`,
+      );
+      assert.ok(![...active(agentId), ...archived(agentId)].includes(JULIET), `Juliet is forgotten after ${next}.`);
+      await send(agentId, `Correct it. ${correct(memoryId, corrected)}`);
+      assert.equal(idOf(agentId, corrected), memoryId, "The correction works in the next turn.");
+    }
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
   await check("clearing the memories also deletes the archive", async () => {
     service.clearMemories(agentId);
     assert.deepEqual(active(agentId), []);

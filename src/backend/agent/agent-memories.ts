@@ -892,16 +892,17 @@ export class AgentMemories {
   }
 
   #restoreForCorrection(agentId: string, memoryId: string): boolean {
-    const outcome = this.#memories.restore(agentId, memoryId);
+    const outcome = this.#memories.restore(agentId, memoryId, this.#awaitingChange(agentId));
     if (outcome === "restored") this.#emit({ type: "memories-changed", agentId });
     return outcome !== "full";
   }
 
   #restoreFound(agentId: string, found: AgentMemorySearchResult): AgentMemorySearchResult {
     const keep = new Set(found.memories.map((memory) => memory.id));
+    const unmovable = new Set([...keep, ...this.#awaitingChange(agentId)]);
     let restored = false;
     const memories = found.memories.map((memory) => {
-      if (!memory.archived || this.#memories.restore(agentId, memory.id, keep) !== "restored") return memory;
+      if (!memory.archived || this.#memories.restore(agentId, memory.id, unmovable) !== "restored") return memory;
       restored = true;
       const { archived: _archived, ...active } = memory;
       const selection = this.#memories.getSelection(agentId, memory.id);
