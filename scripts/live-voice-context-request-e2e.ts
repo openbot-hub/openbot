@@ -1031,6 +1031,10 @@ try {
     [localGatewayRoute.provider, localGatewayRoute.baseUrl, localGatewayRoute.model],
     [null, "", agentProviderDescriptor("codex").defaultModel],
   );
+  server.codexConfig = { ...GATEWAY_CONFIG, ...localGateway };
+  const bothGatewaysRoute = await startAgain();
+  assert.deepEqual([bothGatewaysRoute.provider, bothGatewaysRoute.baseUrl], ["openai", ""]);
+  server.codexConfig = localGateway;
   server.authMethod = "apikey";
   const keyedLocalGatewayRoute = await startAgain();
   assert.deepEqual([keyedLocalGatewayRoute.baseUrl, keyedLocalGatewayRoute.model], [null, agent.model]);
@@ -1045,6 +1049,7 @@ try {
     realtimeGatewayRoute,
     keyedGatewayRoute,
     localGatewayRoute,
+    bothGatewaysRoute,
     keyedLocalGatewayRoute,
     localRealtimeRoute,
   );

@@ -100,12 +100,12 @@ export const readCodexVoiceChatgptRoute = Effect.fn("Agent.readCodexVoiceChatgpt
   const config = getRecord(response, "config");
   if (REALTIME_ROUTE_SETTINGS.some((setting) => getString(config, setting)?.trim())) return null;
   const providerId = getString(config, "model_provider")?.trim() || OPENAI_PROVIDER_ID;
-  if (providerId !== OPENAI_PROVIDER_ID) {
-    const provider = getRecord(getRecord(config, "model_providers"), providerId);
-    return provider?.requires_openai_auth === true ? { model_provider: OPENAI_PROVIDER_ID } : null;
-  }
-  if (codexRoutesToOpenai(config)) return null;
-  return (yield* usesChatgptSignIn(client)) ? { openai_base_url: "" } : null;
+  const usesOpenai = providerId === OPENAI_PROVIDER_ID;
+  if (!usesOpenai && getRecord(getRecord(config, "model_providers"), providerId)?.requires_openai_auth !== true)
+    return null;
+  const providerRoute = usesOpenai ? null : { model_provider: OPENAI_PROVIDER_ID };
+  if (codexRoutesToOpenai({ ...config, model_provider: OPENAI_PROVIDER_ID })) return providerRoute;
+  return (yield* usesChatgptSignIn(client)) ? { ...providerRoute, openai_base_url: "" } : providerRoute;
 });
 
 const AZURE_ROUTE_MARKERS = [
