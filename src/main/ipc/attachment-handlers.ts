@@ -577,7 +577,8 @@ function safeFileName(name: string): string {
 const runningSaves = new Set<string>();
 
 async function saveDownloadTo(filePath: string, download: () => Promise<Uint8Array | null>): Promise<void> {
-  const replacesFile = !runningSaves.has(filePath) && existsSync(filePath);
+  const ownsPath = !runningSaves.has(filePath);
+  const replacesFile = ownsPath && existsSync(filePath);
   runningSaves.add(filePath);
   try {
     const bytes = await download();
@@ -585,7 +586,7 @@ async function saveDownloadTo(filePath: string, download: () => Promise<Uint8Arr
     if (replacesFile) await writeFile(filePath, bytes, { mode: 0o600 });
     else await saveUnderFreeName(dirname(filePath), basename(filePath), (path) => writeNewFile(path, bytes));
   } finally {
-    runningSaves.delete(filePath);
+    if (ownsPath) runningSaves.delete(filePath);
   }
 }
 
