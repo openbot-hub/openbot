@@ -646,7 +646,8 @@ export const messages = {
     other: "你正在為 {count} 個方案付費。請在「帳單」中取消，並等待已付費期限結束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你擁有 {count} 台其他人正在使用的伺服器。請移除其他人，或將伺服器轉讓給新的所有者。",
+    other:
+      "你擁有 {count} 台其他人正在使用的伺服器。請在每台伺服器的伺服器選項 > 成員管理中移除其他人。如果那裡顯示「轉移所有權」，你也可以改為將該伺服器轉讓給新的所有者。",
   },
   "settings.profile.deletion.openBilling": "開啟帳單",
   "settings.profile.deletion.action": "刪除帳號",

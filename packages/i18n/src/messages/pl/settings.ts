@@ -736,11 +736,11 @@ export const messages = {
     other: "Płacisz za {count} planu. Anuluj je w sekcji Rozliczenia i poczekaj, aż skończą się opłacone okresy.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby lub przekaż serwer nowemu właścicielowi.",
-    few: "Masz {count} serwery, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
-    many: "Masz {count} serwerów, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać serwer nowemu właścicielowi.",
+    few: "Masz {count} serwery, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
+    many: "Masz {count} serwerów, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
     other:
-      "Masz {count} serwera, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+      "Masz {count} serwera, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
   },
   "settings.profile.deletion.openBilling": "Otwórz Rozliczenia",
   "settings.profile.deletion.action": "Usuń konto",

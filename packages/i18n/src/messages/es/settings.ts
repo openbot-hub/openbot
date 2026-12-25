@@ -717,9 +717,9 @@ export const messages = {
     other: "Pagas {count} planes. Cancélalos en Facturación y espera a que termine su periodo pagado.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Tienes {count} servidor que usan otras personas. Quita a las otras personas o transfiere el servidor a un nuevo propietario.",
+    one: "Tienes {count} servidor que usan otras personas. Quita a las otras personas en Ajustes del servidor > Miembros. Si allí aparece «Transferir propiedad», también puedes transferir el servidor a un nuevo propietario.",
     other:
-      "Tienes {count} servidores que usan otras personas. Quita a las otras personas o transfiere los servidores a nuevos propietarios.",
+      "Tienes {count} servidores que usan otras personas. En cada servidor, quita a las otras personas en Ajustes del servidor > Miembros. Si allí aparece «Transferir propiedad», también puedes transferir ese servidor a un nuevo propietario.",
   },
   "settings.profile.deletion.openBilling": "Abrir Facturación",
   "settings.profile.deletion.action": "Eliminar cuenta",

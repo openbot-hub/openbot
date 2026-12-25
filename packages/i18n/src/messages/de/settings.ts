@@ -700,9 +700,9 @@ export const messages = {
     other: "Du zahlst für {count} Tarife. Kündige sie unter „Abrechnung“ und warte, bis ihre bezahlte Zeit endet.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen oder übergib den Server an einen neuen Eigentümer.",
+    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du den Server stattdessen an einen neuen Eigentümer übergeben.",
     other:
-      "Dir gehören {count} Server, die andere Personen nutzen. Entferne die anderen Personen oder übergib die Server an neue Eigentümer.",
+      "Dir gehören {count} Server, die andere Personen nutzen. Entferne bei jedem Server die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du diesen Server stattdessen an einen neuen Eigentümer übergeben.",
   },
   "settings.profile.deletion.openBilling": "Abrechnung öffnen",
   "settings.profile.deletion.action": "Konto löschen",

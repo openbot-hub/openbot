@@ -715,9 +715,9 @@ export const messages = {
     other: "Você paga por {count} planos. Cancele-os em Cobrança e aguarde o fim dos períodos pagos.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas ou passe o servidor para um novo dono.",
+    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar o servidor para um novo dono.",
     other:
-      "Você é dono de {count} servidores que outras pessoas usam. Remova as outras pessoas ou passe os servidores para novos donos.",
+      "Você é dono de {count} servidores que outras pessoas usam. Em cada servidor, remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar esse servidor para um novo dono.",
   },
   "settings.profile.deletion.openBilling": "Abrir Cobrança",
   "settings.profile.deletion.action": "Excluir conta",

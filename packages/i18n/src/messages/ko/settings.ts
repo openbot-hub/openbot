@@ -668,7 +668,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 다른 사람을 제거하거나 서버를 새 소유자에게 넘겨주세요.",
+      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 각 서버의 서버 설정 > 멤버에서 다른 사람을 제거하세요. 그곳에 “소유권 이전”이 표시되면 대신 그 서버를 새 소유자에게 넘겨줄 수 있어요.",
   },
   "settings.profile.deletion.openBilling": "결제 열기",
   "settings.profile.deletion.action": "계정 삭제",

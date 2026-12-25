@@ -697,9 +697,9 @@ export const messages = {
     other: "Je betaalt voor {count} abonnementen. Zeg ze op in Facturering en wacht tot hun betaalde periode afloopt.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen of draag de server over aan een nieuwe eigenaar.",
+    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je de server in plaats daarvan overdragen aan een nieuwe eigenaar.",
     other:
-      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder de andere mensen of draag de servers over aan nieuwe eigenaren.",
+      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder voor elke server de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je die server in plaats daarvan overdragen aan een nieuwe eigenaar.",
   },
   "settings.profile.deletion.openBilling": "Facturering openen",
   "settings.profile.deletion.action": "Account verwijderen",

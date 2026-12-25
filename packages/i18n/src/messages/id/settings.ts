@@ -682,7 +682,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "Anda memiliki {count} server yang digunakan orang lain. Keluarkan pengguna lain atau alihkan kepemilikan server.",
+      "Anda memiliki {count} server yang digunakan orang lain. Di setiap server, keluarkan pengguna lain di Pengaturan server > Anggota. Jika “Alihkan kepemilikan” muncul di sana, Anda juga dapat mengalihkan server itu ke pemilik baru.",
   },
   "settings.profile.deletion.openBilling": "Buka Tagihan",
   "settings.profile.deletion.action": "Hapus akun",

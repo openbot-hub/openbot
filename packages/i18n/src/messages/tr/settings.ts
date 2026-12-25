@@ -684,9 +684,9 @@ export const messages = {
       "{count} plan için ödeme yapıyorsunuz. Bunları Faturalandırma'da iptal edin ve ödenmiş sürelerin bitmesini bekleyin.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri çıkarın veya sunucuyu yeni bir sahibe devredin.",
+    one: "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri Sunucunun ayarları > Katılımcılar bölümünde çıkarın. Orada “Sahipliği devret” görünüyorsa bunun yerine sunucuyu yeni bir sahibe devredebilirsiniz.",
     other:
-      "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri çıkarın veya sunucuları yeni sahiplere devredin.",
+      "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Her sunucu için diğer kişileri Sunucunun ayarları > Katılımcılar bölümünde çıkarın. Orada “Sahipliği devret” görünüyorsa bunun yerine o sunucuyu yeni bir sahibe devredebilirsiniz.",
   },
   "settings.profile.deletion.openBilling": "Faturalandırma'yı aç",
   "settings.profile.deletion.action": "Hesabı sil",

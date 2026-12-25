@@ -717,9 +717,9 @@ export const messages = {
     other: "Paghi {count} piani. Annullali in Fatturazione e attendi la fine dei periodi già pagati.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone o cedi il server a un nuovo proprietario.",
+    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere il server a un nuovo proprietario.",
     other:
-      "Possiedi {count} server usati da altre persone. Rimuovi le altre persone o cedi i server a nuovi proprietari.",
+      "Possiedi {count} server usati da altre persone. Per ogni server, rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere quel server a un nuovo proprietario.",
   },
   "settings.profile.deletion.openBilling": "Apri Fatturazione",
   "settings.profile.deletion.action": "Elimina account",
