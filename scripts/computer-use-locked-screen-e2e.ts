@@ -231,6 +231,8 @@ const TREES: Record<string, DynamicRecord> = {
   nested: { tree_markdown: `${CALENDAR_TREE}\n  - [2] dialog "Save As" [actions=[doDefault]]` },
   own: { tree_markdown: '- [0] dialog "Save As" [actions=[doDefault]]\n  - [1] push button "Save" [actions=[press]]' },
   popup: { tree_markdown: CALENDAR_TREE, popup: true },
+  every: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "Save As (Private)" [actions=[doDefault]]` },
+  chooser: { tree_markdown: `${CALENDAR_TREE}\n- color chooser = "Save As"` },
 };
 
 function appWindowRead(tool: unknown, args: DynamicRecord): DynamicRecord {
@@ -269,6 +271,8 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
     ["dialog inside the tree of the main window", "get_window_state", { linux_tree: "nested" }, "kept"],
     ["no change after a correct read", "get_window_state", { linux_tree: "since" }, "kept"],
     ["own tree of the dialog", "get_window_state", { linux_tree: "own" }, "kept"],
+    ["trees of all windows, own title with a suffix", "get_window_state", { linux_tree: "every" }, "kept"],
+    ["trees of all windows, own title on another role", "get_window_state", { linux_tree: "chooser" }, "kept"],
     ["open menu", "get_window_state", { linux_tree: "popup" }, "kept"],
     ["main window", "get_window_state", { linux_tree: "tree", window_id: CALENDAR.window_id }, "kept"],
   ];

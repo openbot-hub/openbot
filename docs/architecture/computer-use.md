@@ -927,14 +927,16 @@ app for each window ID. So `get_window_state` of the "Save As" window returned t
 window, marked complete (#39548, upstream trycua/cua#6936).
 
 On Linux, `WindowControls` (`src/main/cua-driver-window-controls.ts`) keeps the titles of the windows that
-the driver answers name. When the first row of a window tree has the title of a different known window of
+the driver answers name. When every top row of a window tree has the title of a different known window of
 the same process, it removes the tree, the elements and the snapshot ID. It marks the read as incomplete
 and tells the agent to act from a picture of the window. A later read that has only changes gets the same
-answer, because it has no first row.
+answer, because it has no top row.
 
-Two different titles alone prove nothing: Chromium can add a browser or profile name. The rule also keeps a
-tree that has the window as a dialog inside it, a title that the window had just before, and an open menu
-(`popup`). It does not find a dialog that has the same title as the main window. Check it with
+Two different titles alone prove nothing: Chromium can add a browser or profile name. The driver can also
+return the trees of all windows of the process, with the right one among them. So the rule keeps a tree with
+a top row that it does not know, a tree that has the window as a dialog inside it, a title that the window
+had just before, and an open menu (`popup`). It does not find a dialog that has the same title as the main
+window, or a first read whose `query` matches nothing, because that answer has no top row. Check it with
 `bun scripts/computer-use-locked-screen-e2e.ts`. When a pinned driver includes trycua/cua#8374, the rule can
 go.
 

@@ -105,10 +105,12 @@ export class WindowControls {
 
   #showsAnotherWindow(state: DynamicRecord, windowId: number): boolean {
     const window = this.#windows.get(windowId);
-    const root = treeRows(state).next().value;
     if (!window?.title || state.popup === true) return false;
-    if (root?.depth !== 0) return hasControls(state) && this.#withoutControls.has(windowId);
-    if (this.#belongsToAnother(state, windowId, window, root.name)) {
+    const rows = treeRows(state);
+    const roots = rows.filter((row) => row.depth === 0);
+    if (roots.length === 0) return hasControls(state) && this.#withoutControls.has(windowId);
+    const otherTitles = this.#otherTitles(windowId, window.pid);
+    if (!rows.some((row) => isWindowRow(row, window)) && roots.every((root) => otherTitles.has(root.name))) {
       this.#withoutControls.add(windowId);
       return true;
     }
@@ -116,35 +118,31 @@ export class WindowControls {
     return false;
   }
 
-  #belongsToAnother(state: DynamicRecord, windowId: number, window: KnownWindow, rootName: string): boolean {
-    if (rootName === window.title || rootName === window.earlierTitle) return false;
-    const named = [...this.#windows].some(
-      ([id, other]) => id !== windowId && other.pid === window.pid && other.title === rootName,
-    );
-    return named && !containsWindow(state, window.title);
+  #otherTitles(windowId: number, pid: number): Set<string> {
+    const others = [...this.#windows].filter(([id, other]) => id !== windowId && other.pid === pid);
+    return new Set(others.map(([, other]) => other.title));
   }
 }
 
-function containsWindow(state: DynamicRecord, title: string): boolean {
-  for (const row of treeRows(state)) if (CONTAINER_ROLES.has(row.role) && row.name === title) return true;
-  return false;
+function isWindowRow(row: TreeRow, window: KnownWindow): boolean {
+  const names = row.name === window.title || row.name === window.earlierTitle;
+  return names && (row.depth === 0 || CONTAINER_ROLES.has(row.role));
 }
 
-function* treeRows(state: DynamicRecord): Generator<TreeRow, undefined> {
+function treeRows(state: DynamicRecord): TreeRow[] {
   if (typeof state.tree_markdown === "string") {
-    for (const [, indent = "", role = "", name = ""] of state.tree_markdown.matchAll(TREE_ROW))
-      yield { depth: indent.length / 2, role, name };
-    return;
+    const rows = state.tree_markdown.matchAll(TREE_ROW);
+    return Array.from(rows, ([, indent = "", role = "", name = ""]) => ({ depth: indent.length / 2, role, name }));
   }
   const rows = [state.elements, state.observations].flatMap((list) => (Array.isArray(list) ? list : []));
-  for (const row of rows.sort((left, right) => depthOf(left) - depthOf(right))) {
-    if (isDynamicRecord(row) && typeof row.role === "string" && typeof row.label === "string")
-      yield { depth: depthOf(row), role: row.role, name: row.label };
-  }
-}
-
-function depthOf(row: unknown): number {
-  return isDynamicRecord(row) && typeof row.depth === "number" ? row.depth : Number.MAX_SAFE_INTEGER;
+  return rows.flatMap((row: unknown) =>
+    isDynamicRecord(row) &&
+    typeof row.depth === "number" &&
+    typeof row.role === "string" &&
+    typeof row.label === "string"
+      ? [{ depth: row.depth, role: row.role, name: row.label }]
+      : [],
+  );
 }
 
 function hasControls(state: DynamicRecord): boolean {
