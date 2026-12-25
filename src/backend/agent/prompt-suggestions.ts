@@ -1,4 +1,4 @@
-import { type AgentEvent, PROMPT_SUGGESTION_MAX_LENGTH } from "@openbot/contracts/ipc";
+import { type AgentEvent, type ConversationMessage, PROMPT_SUGGESTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Deferred, Effect } from "effect";
 import type { AgentClient } from "../agent-client";
@@ -73,9 +73,9 @@ const SCRIPT_GROUPS = [
   /\p{Script=Ethiopic}/u,
 ];
 
-export function recentUserText(messages: readonly { author: string; text: string }[]): string {
+export function recentUserText(messages: readonly Pick<ConversationMessage, "author" | "source" | "text">[]): string {
   return messages
-    .filter((message) => message.author === "user")
+    .filter((message) => message.author === "user" && message.source !== "routine")
     .slice(-RECENT_USER_MESSAGES)
     .map((message) => message.text)
     .join("\n");
