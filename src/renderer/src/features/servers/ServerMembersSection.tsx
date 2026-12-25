@@ -338,8 +338,11 @@ export function createServerMembersSection(
   }
 
   async function createInvite(licenseChecked = false): Promise<void> {
-    const email = panels.invite.mode === "email" ? normalizeEmailAddress(panels.invite.email) : null;
-    if (panels.invite.mode === "email" && !email) {
+    const serverId = props.server.id;
+    const mode = panels.invite.mode;
+    const isCurrentInvite = () => props.open && props.server.id === serverId && panels.invite.mode === mode;
+    const email = mode === "email" ? normalizeEmailAddress(panels.invite.email) : null;
+    if (mode === "email" && !email) {
       setPanels((state) => {
         state.invite.emailError = t("server.invite.invalidEmail");
       });
@@ -350,6 +353,7 @@ export function createServerMembersSection(
       await run("invite", async () => {
         check.full = await fullLicense(email);
       });
+      if (!isCurrentInvite()) return;
       if (check.full) {
         setLicenseStep({ ...check.full, link: email === null, error: null });
         desktopAnalytics.track("limit_reached", { kind: "license_users", action: "shown", role: panels.invite.role });
@@ -358,11 +362,11 @@ export function createServerMembersSection(
     }
     let result: InviteSummary | undefined;
     const role = panels.invite.role;
-    const permanent = panels.invite.mode === "perma";
+    const permanent = mode === "perma";
     const saved = await run("invite", async () => {
       result = await props.onCreateInvite({ role, ...(email ? { email } : {}), ...(permanent ? { permanent } : {}) });
     });
-    if (!saved || !result) return;
+    if (!saved || !result || !isCurrentInvite()) return;
     const created = result;
     setPanels((state) => {
       state.invite.result = created;

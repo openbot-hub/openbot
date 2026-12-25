@@ -183,8 +183,16 @@ export function createWebServerSettings(options: {
     saveIdentity,
     saveAppearance,
     rotateHostKey,
-    createInvite: (input: { role: "admin" | "member"; email?: string; permanent?: boolean }): Promise<InviteSummary> =>
-      mutateTeam((admin) => admin.team.createInvite(input)),
+    async createInvite(input: {
+      role: "admin" | "member";
+      email?: string;
+      permanent?: boolean;
+    }): Promise<InviteSummary> {
+      const { server, admin } = requireAdmin();
+      const invite = await admin.team.createInvite(input);
+      if (state.open && options.server()?.id === server.id) void refresh();
+      return invite;
+    },
     updateMember: async (input: UpdateTeamMemberInput): Promise<void> => {
       await mutateTeam((admin) => admin.team.updateMember(input));
     },
