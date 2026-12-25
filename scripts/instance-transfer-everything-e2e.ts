@@ -888,6 +888,14 @@ try {
     version: 3,
     skillIds: ["writer-style"],
     routineIds: [routine.id, "routine-not-in-file"],
+    profile: {
+      name: "Published Writer",
+      title: "",
+      description: "",
+      avatarSeed: "published-writer",
+      avatarHue: null,
+      avatarSha256: "a".repeat(64),
+    },
   };
   source.agents.setMarketplaceSource(writer.id, catalogLink);
   await runCauseEffect(source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true }));

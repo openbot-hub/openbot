@@ -225,6 +225,30 @@ export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelCh
   );
 }
 
+export interface AgentMarketplaceProfile {
+  name: string;
+  title: string;
+  description: string;
+  avatarSeed: string;
+  avatarHue: AvatarHue | null;
+  avatarSha256: string | null;
+}
+
+export function isAgentMarketplaceProfile(value: unknown): value is AgentMarketplaceProfile {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.name) &&
+    value.name.length <= INPUT_LIMITS.agentName &&
+    isString(value.title) &&
+    value.title.length <= INPUT_LIMITS.agentTitle &&
+    isString(value.description) &&
+    value.description.length <= INPUT_LIMITS.agentDescription &&
+    isAvatarSeed(value.avatarSeed) &&
+    (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
+    (value.avatarSha256 === null || (isString(value.avatarSha256) && /^[0-9a-f]{64}$/.test(value.avatarSha256)))
+  );
+}
+
 export function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
   return (
     isDynamicRecord(value) &&
@@ -237,7 +261,8 @@ export function isAgentMarketplaceSource(value: unknown): value is NonNullable<A
     value.skillIds.every(isIdentifier) &&
     Array.isArray(value.routineIds) &&
     value.routineIds.length <= INPUT_LIMITS.agentRoutines &&
-    value.routineIds.every(isIdentifier)
+    value.routineIds.every(isIdentifier) &&
+    (value.profile === undefined || isAgentMarketplaceProfile(value.profile))
   );
 }
 
@@ -291,6 +316,7 @@ export interface AgentSummary {
     version: number;
     skillIds: string[];
     routineIds: string[];
+    profile?: AgentMarketplaceProfile;
   };
 }
 

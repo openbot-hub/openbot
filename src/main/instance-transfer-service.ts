@@ -2144,6 +2144,7 @@ export class InstanceTransferService {
                 version: marketplaceSource.version,
                 skillIds: [...marketplaceSource.skillIds],
                 routineIds: marketplaceSource.routineIds.flatMap((key) => routineIds.get(key) ?? []),
+                ...(marketplaceSource.profile ? { profile: { ...marketplaceSource.profile } } : {}),
               }),
             );
 
