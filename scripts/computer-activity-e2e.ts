@@ -21,8 +21,11 @@ import {
 } from "@openbot/contracts/team-protocol/computer-activity-v1";
 import { CONNECTORS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -57,6 +60,11 @@ const AUTOMATIC_READS = [
   PENDING_PROMPTS_ROUTES.list,
   WORKFLOWS_ROUTES.list,
   CONNECTORS_ROUTES.messagingOverview,
+  FOLLOW_UP_ROUTES.list,
+  FOLLOW_UP_CONTROLS_ROUTES.list,
+  ASSISTANCE_ROUTES.list,
+  FOLLOW_UP_ROUTES.status,
+  FOLLOW_UP_ROUTES.server,
 ];
 
 plugin({
