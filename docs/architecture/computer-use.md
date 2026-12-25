@@ -229,7 +229,8 @@ the tap reads the answers of `get_window_state`, `run_steps` and `get_desktop_st
 `a timed-out ScreenCaptureKit worker is still blocked` marks a blocked capture; one timeout, a capture
 in progress or a missing permission does not. A later picture of the same kind removes the mark. The
 minute check then restarts the driver as for a lost socket file, with the same quiet time, maximum
-wait and growing gap, but counted separately. It never restarts while a call waits for its answer.
+wait and growing gap, but counted separately. Here the quiet time starts at the last answer. It never
+restarts while a call waits for its answer, and then tries again every 2 s.
 The same script checks these rules with a stand-in driver. A restart does not help when the capture
 service of macOS itself is blocked.
 

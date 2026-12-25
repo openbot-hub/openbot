@@ -390,17 +390,32 @@ async function captureChecks(): Promise<Record<string, boolean>> {
     await callDriver(address, "get_window_state");
     await callDriver(address, "get_window_state", { include_screenshot: false });
     await callDriver(address, "get_desktop_state");
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 3; step += 1) {
       rig.skew(50_000);
       assert((await callPid(otherAddress)) === firstPid, "The driver restarted while another agent used it.");
       await keepsDriver(0, "The driver restarted while another agent used it.");
     }
-    const slowAction = callDriver(address, "slow_action");
-    await delay(CHECK_MS);
+    const startSlowAction = async () => {
+      const sent = new Promise<void>((done) => {
+        const stop = runtime.onToolCall(() => {
+          stop();
+          done();
+        });
+      });
+      const answer = callDriver(address, "slow_action");
+      await sent;
+      return { answer };
+    };
+    const shortAction = await startSlowAction();
+    rig.skew(70_000);
+    await callDriver(otherAddress, "finish_action");
+    assert((await shortAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
+    await keepsDriver(0, "The driver restarted immediately after an action.");
+    const longAction = await startSlowAction();
     rig.skew(400_000);
     await keepsDriver(0, "The driver restarted during an action.");
     await callDriver(otherAddress, "finish_action");
-    assert((await slowAction).includes(`pid ${firstPid}`), "The action lost its answer.");
+    assert((await longAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
     await restarted(1);
     assert(rig.unavailableAnnouncements() === 0, "The restart announced that Computer Use is unavailable.");
     assert(rig.states.length === 0, `The restart published ${rig.states.join(", ")}.`);
@@ -444,6 +459,7 @@ async function captureChecks(): Promise<Record<string, boolean>> {
       otherCaptureErrorsDoNotRestart: true,
       laterScreenshotCancelsRestart: true,
       otherAgentAndRunningActionDelayRestart: true,
+      quietTimeStartsAfterTheAnswer: true,
       repeatedCaptureRestartsWaitForTheGap: true,
       blockedDesktopCaptureRestartsDriver: true,
       constantUseDelaysCaptureRestartAtMostFiveMinutes: true,

@@ -53,6 +53,7 @@ const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
 const DEAD_INPUT_RESTART_GAP_MS = 60_000;
 const DEAD_INPUT_RESTART_MAX_GAP_MS = 30 * 60_000;
 const SOCKET_CHECK_MS = 60_000;
+const BUSY_REPAIR_RETRY_MS = 2_000;
 const REPAIR_QUIET_MS = 60_000;
 const REPAIR_MAX_WAIT_MS = 5 * 60_000;
 const REPAIR_GAP_MS = 2 * 60_000;
@@ -187,9 +188,9 @@ class RepairPace {
     this.#since = null;
   }
 
-  waits(now: number, lastToolCallAt: number | null): boolean {
+  waits(now: number, lastUsedAt: number | null): boolean {
     this.needed(now);
-    const inUse = lastToolCallAt !== null && now - lastToolCallAt <= REPAIR_QUIET_MS;
+    const inUse = lastUsedAt !== null && now - lastUsedAt <= REPAIR_QUIET_MS;
     if (inUse && now - (this.#since ?? now) < REPAIR_MAX_WAIT_MS) return true;
     const sinceRepair = this.#lastAt === null ? Number.POSITIVE_INFINITY : now - this.#lastAt;
     if (sinceRepair < this.#gapMs) return true;
@@ -226,6 +227,7 @@ export class CuaDriverRuntime {
   readonly #socketRepair = new RepairPace();
   readonly #captureRepair = new RepairPace();
   readonly #blockedCaptures = new Set<CuaCaptureOutcome["target"]>();
+  #busyRepairTimer: ReturnType<typeof setTimeout> | null = null;
   #lastToolCallAt: number | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
@@ -794,6 +796,7 @@ export class CuaDriverRuntime {
   #cancelSocketWatch(): void {
     if (this.#socketWatch) clearInterval(this.#socketWatch);
     this.#socketWatch = null;
+    this.#cancelBusyRepair();
     this.#socketRepair.notNeeded();
     this.#blockedCaptures.clear();
     this.#captureRepair.notNeeded();
@@ -810,6 +813,20 @@ export class CuaDriverRuntime {
     if (this.#blockedCaptures.size === 0) this.#captureRepair.notNeeded();
   }
 
+  #repairAfterBusy(child: ChildProcess): void {
+    this.#cancelBusyRepair();
+    this.#busyRepairTimer = setTimeout(() => {
+      this.#busyRepairTimer = null;
+      Effect.runFork(this.#repairInBackground(child));
+    }, BUSY_REPAIR_RETRY_MS);
+    this.#busyRepairTimer.unref?.();
+  }
+
+  #cancelBusyRepair(): void {
+    if (this.#busyRepairTimer) clearTimeout(this.#busyRepairTimer);
+    this.#busyRepairTimer = null;
+  }
+
   #repairInBackground(child: ChildProcess): Effect.Effect<void> {
     return this.#checks
       .withPermit(
@@ -820,8 +837,12 @@ export class CuaDriverRuntime {
             return;
           }
           this.#socketRepair.notNeeded();
-          if (this.#blockedCaptures.size === 0 || this.#tap.callInProgress()) return;
-          if (this.#captureRepair.waits(this.#now(), this.#lastToolCallAt)) return;
+          if (this.#blockedCaptures.size === 0) return;
+          if (this.#tap.callInProgress()) {
+            this.#repairAfterBusy(child);
+            return;
+          }
+          if (this.#captureRepair.waits(this.#now(), this.#tap.lastAnswerAt)) return;
           yield* this.#restartAndCheck("macOS did not finish a screenshot, which blocks all later ones");
         }),
       )

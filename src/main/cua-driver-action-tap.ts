@@ -943,7 +943,8 @@ function callDriverSession(
 export class CuaDriverActionTap {
   #server: Server | null = null;
   #sockets = new Set<Socket>();
-  readonly #openAnswers = new Set<CallAnswerLines>();
+  readonly #busyConnections = new Set<() => boolean>();
+  #lastAnswerAt: number | null = null;
   #action: ObservedAction | null = null;
   #actionAgent: AgentTap | null = null;
   #pointer: ObservedPointer | null = null;
@@ -1017,10 +1018,11 @@ export class CuaDriverActionTap {
   }
 
   callInProgress(): boolean {
-    return (
-      [...this.#openAnswers].some((answers) => answers.unanswered().length > 0) ||
-      [...this.#sockets].some((socket) => socket.writableLength > 0)
-    );
+    return [...this.#busyConnections].some((busy) => busy());
+  }
+
+  get lastAnswerAt(): number | null {
+    return this.#lastAnswerAt;
   }
 
   onToolCall(listener: () => void): () => void {
@@ -1356,8 +1358,9 @@ export class CuaDriverActionTap {
       (line) => this.#listed(line),
       this.#screenLocked,
     );
-    this.#openAnswers.add(answers);
     const queue: RequestPiece[] = [];
+    const busy = () => queue.length > 0 || answers.unanswered().length > 0 || client.writableLength > 0;
+    this.#busyConnections.add(busy);
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
     let skipTypingLock = false;
@@ -1379,7 +1382,7 @@ export class CuaDriverActionTap {
         this.#logUnanswered(call.tool, this.#now() - call.at);
         call.settle?.();
       }
-      this.#openAnswers.delete(answers);
+      this.#busyConnections.delete(busy);
       this.#sockets.delete(client);
       this.#sockets.delete(daemon);
       agent?.sockets.delete(client);
@@ -1777,6 +1780,7 @@ export class CuaDriverActionTap {
   }
 
   #logAnswered(tool: string, ms: number): void {
+    this.#lastAnswerAt = this.#now();
     const log = ms >= SLOW_CALL_MS ? this.#logger.info : this.#logger.debug;
     log("Computer Use driver answered", { tool, ms });
   }
