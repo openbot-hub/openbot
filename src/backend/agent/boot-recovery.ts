@@ -960,6 +960,7 @@ export class BootRecovery {
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
       skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),
+      completedTaskReport: (deliveryId) => this.#mailbox.isCompletedTaskReport(deliveryId),
       requestAnswered: (deliveryId) =>
         this.#mailbox.hasOwnReplyFrom(deliveryId) || this.#mailbox.hasSentResultFor(deliveryId),
       requestReplied: (deliveryId) => this.#mailbox.hasOwnReplyFrom(deliveryId),

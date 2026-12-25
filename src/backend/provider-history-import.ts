@@ -101,6 +101,7 @@ export interface ProviderHistoryImportInput {
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
   skippableTaskReport?(deliveryId: string): boolean;
+  completedTaskReport?(deliveryId: string): boolean;
   requestAnswered?(deliveryId: string): boolean;
   requestReplied?(deliveryId: string): boolean;
   followsUpOwnAnswer?(delivery: DeliveryContext["delivery"]): boolean;
@@ -308,7 +309,7 @@ function importCompletedTurn(
       routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
     const routineRun = routine !== "none" && answers.routinesOnly;
     const hidesNoResponse =
-      answers.teammateUpdatesOnly || routineRun || (yield* providerSync(() => selfStartedClaudeTurn(input, fragment)));
+      answers.hidesNoResponse || routineRun || (yield* providerSync(() => selfStartedClaudeTurn(input, fragment)));
     const withoutPlaceholder = withoutAnswer(routineRun ? isRoutinePlaceholderAnswer : isNoResponseRequestedAnswer);
     const keep = hidesNoResponse
       ? (message: ConversationMessage) =>
@@ -466,11 +467,11 @@ function answerFlags() {
       else if (isNoUpdateCallText(item.text)) callText = true;
       else report = true;
     },
-    summary(routinesOnly: boolean, callTextEndsRun: boolean) {
+    summary(routinesOnly: boolean, callTextEndsRun: boolean, hidesNoResponse: boolean) {
       return {
         signaled: marker || similar || similarFiller || (routinesOnly && noResponse) || (callTextEndsRun && callText),
         reported: report || (!routinesOnly && similar) || (!callTextEndsRun && callText),
-        filler: filler || (!routinesOnly && (similarFiller || noResponse)),
+        filler: filler || (!routinesOnly && (similarFiller || (noResponse && !hidesNoResponse))),
       };
     },
   };
@@ -478,7 +479,7 @@ function answerFlags() {
 
 interface TurnAnswers {
   readonly routine: RoutineTurnAnswers;
-  readonly teammateUpdatesOnly: boolean;
+  readonly hidesNoResponse: boolean;
   readonly routinesOnly: boolean;
   readonly callTextEndsRun: boolean;
 }
@@ -503,10 +504,11 @@ function routineTurnAnswers(
     let reportsTask = false;
     let eligibleOnly = true;
     let teammateUpdates = true;
+    let completedTaskReports = true;
     let prompts = 0;
     const turnAnswers = (routine: RoutineTurnAnswers): TurnAnswers => ({
       routine,
-      teammateUpdatesOnly: teammateUpdates && prompts > 0,
+      hidesNoResponse: (teammateUpdates || completedTaskReports) && prompts > 0,
       routinesOnly: routineOnly && !failureReported,
       callTextEndsRun: routineOnly && callTextEndsRun && foundDelivery,
     });
@@ -519,6 +521,7 @@ function routineTurnAnswers(
           const delivery = input.findDelivery(item.clientId)?.delivery;
           prompts += 1;
           teammateUpdates &&= delivery !== undefined && teammateUpdate(delivery);
+          completedTaskReports &&= delivery !== undefined && input.completedTaskReport?.(delivery.id) === true;
           const continuesQuietRun =
             delivery !== undefined &&
             input.quietTeammateThread === true &&
@@ -542,7 +545,7 @@ function routineTurnAnswers(
               skippableTaskReport);
           if (!eligible) {
             eligibleOnly = false;
-            if (!teammateUpdates) return turnAnswers("none");
+            if (!teammateUpdates && !completedTaskReports) return turnAnswers("none");
             continue;
           }
           foundDelivery = true;
@@ -562,7 +565,11 @@ function routineTurnAnswers(
       query.afterIndex = cursor;
     }
     if (!eligibleOnly || !foundDelivery || (needsNoUpdate && !noUpdateCalled)) return turnAnswers("none");
-    const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
+    const { reported, filler, signaled } = answers.summary(
+      routineOnly,
+      routineOnly && callTextEndsRun,
+      completedTaskReports,
+    );
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
     if (noUpdateCalled && !failureQuestioned)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");

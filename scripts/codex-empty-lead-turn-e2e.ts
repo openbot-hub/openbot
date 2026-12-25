@@ -104,6 +104,13 @@ const narrate = (threadId, turnId, id, text) => {
 };
 const finish = (turn) => {
   const { threadId, turnId } = turn;
+  if (turn.stream) {
+    const item = { type: "agentMessage", id: "message-" + turnId, text: "", phase: "final_answer" };
+    turn.stream = false;
+    write({ method: "item/started", params: { threadId, turnId, item } });
+    write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: item.id, delta: turn.reply } });
+    return setTimeout(() => finish(turn), 400);
+  }
   if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => finish(turn), 25);
   if (turn.hook) {
     const run = { eventName: "userPromptSubmit", status: turn.hook, entries: [{ kind: "warning", text: "Notice" }, { kind: "feedback", text: "Request refused." }] };
@@ -222,6 +229,7 @@ const decide = (text, model) => {
   if (taskReport) {
     const mode = taskReport[1];
     const skips = mode.startsWith("skip-");
+    if (mode.endsWith("placeholder")) return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: false, stream: true, reply: "No response requested." };
     return { kind: "report", mode, calls: skips ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: mode !== "skip-text" && mode !== "shown-work", plan: mode === "skip-plan", reply: mode === "skip-text" ? "One task found a problem." : mode === "shown-work" ? "The next step is done." : "", quietHint: text.includes("When the reports of this turn have nothing new for the user"), shownHint: text.includes("OpenBot already showed this answer to the user") && text.includes("If no work is left, call the routine_no_update tool"), shownNote: text.includes("your threads reported these results") };
   }
   const waitingTask = /REPORT-SILENT mode:(skip-[a-z-]+) (first|second)/.exec(text);
@@ -2431,6 +2439,31 @@ try {
     );
     return outcome;
   });
+
+  for (const [mode, name] of [
+    [
+      "skip-placeholder",
+      "two task reports end quietly when the agent writes only the placeholder after routine_no_update",
+    ],
+    ["placeholder", "a task report ends quietly when the agent writes only the placeholder"],
+  ] as const)
+    await check(name, async () => {
+      const since = events.length;
+      const outcome =
+        mode === "skip-placeholder"
+          ? await skipTwoTaskReports(lead.id, mode)
+          : await taskReportTurn(lead.id, mode, () =>
+              runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `ASK-LEAD-TASK mode:${mode}` })),
+            );
+      assert.ok(outcome.completed.status === "completed" && outcome.completed.quiet === true, JSON.stringify(outcome));
+      assert.deepEqual(outcome.rows, [], `The main chat gets no new message: ${JSON.stringify(outcome)}`);
+      assert.deepEqual(outcome.errors, []);
+      assert.ok(
+        !JSON.stringify(events.slice(since)).includes("No response requested."),
+        "The chat does not show the placeholder while the turn runs.",
+      );
+      return outcome;
+    });
 
   await check("the agent cannot skip a turn that has the report of a failed task", async () => {
     const outcome = await skipTwoTaskReports(lead.id, "skip-failed");

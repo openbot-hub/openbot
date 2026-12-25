@@ -152,7 +152,10 @@ teammate whose request the thread holds. When the agent answered a teammate's re
 ended, OpenBot tells the teammate that the work ended and that there is nothing to add
 (`nothingToAddNote`), so the teammate does not wait. When other background work of the agent still runs,
 the note says so and tells the teammate not to send the request again. In a teammate's
-update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
+update or result it also removes it. In a turn that holds only reports of the agent's own completed tasks,
+it removes this answer and the turn ends quiet, with or without the `routine_no_update` call (#39634). The finish
+check still sees an answer that the agent wrote without the call, so a result that the user waits for is not lost,
+and the turn is not quiet when an earlier turn of the same request showed the result. It holds the text back until the turn ends, except in a teammate's
 turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
 and the only answer to a teammate's request keep it. The history import uses the same rules
 (`selfStartedClaudeTurn`).

@@ -2885,6 +2885,10 @@ export class MailboxStore {
   }
 
   #unheldOwnTaskReport(delivery: StoredDelivery, message: StoredMessage): boolean {
+    return this.#ownTaskReport(delivery, message) && delivery.planContinuation === undefined;
+  }
+
+  #ownTaskReport(delivery: StoredDelivery, message: StoredMessage): boolean {
     return (
       message.senderTaskId !== undefined &&
       message.sender.kind === "agent" &&
@@ -2893,8 +2897,7 @@ export class MailboxStore {
       message.messaging === undefined &&
       message.expectsReply === false &&
       message.replyToMessageId === null &&
-      (message.heldRequestIds?.length ?? 0) === 0 &&
-      delivery.planContinuation === undefined
+      (message.heldRequestIds?.length ?? 0) === 0
     );
   }
 
@@ -3595,6 +3598,18 @@ export class MailboxStore {
         this.#queuedWithKeyPrefix(delivery.messageId, SKIPPABLE_TASK_REPORT_KEY_PREFIX)) ||
         this.isShownTaskReport(deliveryId) ||
         this.#messageById(delivery.messageId)?.workflowRunReport?.status === "done")
+    );
+  }
+
+  isCompletedTaskReport(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      delivery !== undefined &&
+      message !== undefined &&
+      this.#ownTaskReport(delivery, message) &&
+      (this.#queuedWithKeyPrefix(message.id, SKIPPABLE_TASK_REPORT_KEY_PREFIX) ||
+        this.#queuedWithKeyPrefix(message.id, SHOWN_TASK_REPORT_KEY_PREFIX))
     );
   }
 

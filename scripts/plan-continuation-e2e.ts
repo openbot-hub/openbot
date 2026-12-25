@@ -3365,6 +3365,59 @@ try {
     return { request: request.slice(0, 60), reports: reports.slice(0, 40) };
   });
 
+  await check("a hidden placeholder answer to a task report still gets the finish check", async () => {
+    const placeholder = "No response requested.";
+    const real = "The build failed on step 4, so it did not pass.";
+    const run = async (name: string, answers: [string, string]) => {
+      const lead = await createAgent(name);
+      const checks = loggedChecks().length;
+      const since = current.events.length;
+      const log = "The log has one more line. ".repeat(400);
+      const result = `The build failed on step 4. ${plan(
+        ...answers.map((answer): FakeTurn => ({ steps: [], answer })),
+      )} ${log}`;
+      const id = await send(
+        lead.id,
+        `Tell me if the build passed. ${verdicts({ verdict: "continue", missing: `Tell the user the state of ${name}.` })} ${plan(
+          {
+            steps: [],
+            answer: "The build runs as a task.",
+            calls: [{ tool: "start_task", arguments: { title: "Build", brief: plan({ steps: [], answer: result }) } }],
+          },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const reportEnds = () =>
+        current.events
+          .slice(since)
+          .flatMap((event) =>
+            event.type === "turn-completed" && event.agentId === lead.id && event.origin === "agent" ? [event] : [],
+          );
+      await waitFor(`${name}: both report turns`, () => reportEnds().length === 2, 30_000);
+      const check = loggedChecks()
+        .slice(checks)
+        .find((entry) => entry.text.includes("<task-reports>"));
+      assert.ok(check?.text.includes(answers[0]), "The check sees what the agent wrote.");
+      const shown = chatMessages(lead.id).filter(isAgentAnswer);
+      assert.ok(
+        shown.every((message) => message.text !== placeholder),
+        "The chat does not show the placeholder.",
+      );
+      assert.equal(errorsFor(lead.id, since).length, 0, "No error shows.");
+      return {
+        real: shown.filter((message) => message.text === real).length,
+        quiet: reportEnds().at(-1)?.quiet === true,
+      };
+    };
+    const continued = await run("ReportContinued", [placeholder, real]);
+    assert.deepEqual(continued, { real: 1, quiet: false }, "The real answer shows and notifies.");
+    const answeredFirst = await run("ReportAnswered", [real, placeholder]);
+    assert.deepEqual(answeredFirst, { real: 1, quiet: false }, "The first answer still notifies.");
+    const nothingNew = await run("ReportNothing", [placeholder, placeholder]);
+    assert.deepEqual(nothingNew, { real: 0, quiet: true }, "Two hidden answers end quietly.");
+    return { continued, answeredFirst, nothingNew };
+  });
+
   await check("a task report does not continue while another task of the request still works", async () => {
     const lead = await createAgent("Splitter");
     const release = join(root, "second-task-turn");
