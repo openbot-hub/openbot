@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Onde o app é executado",
+  "server.mcp.placeLocal": "No computador deste servidor",
+  "server.mcp.placeLocalHint": "Usa um endereço local. Outros computadores não podem se conectar.",
+  "server.mcp.placeRemote": "Em outro computador ou na nuvem",
   "server.mcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
   "server.connection.planEnded": "O plano de {name} terminou",
   "server.connection.wakeFailed": "Não foi possível iniciar {name}",
@@ -513,6 +517,8 @@ export const messages = {
     "Escolha os agentes que os membros podem usar. Um membro tem o maior acesso entre Todos e suas funções. Proprietários e administradores podem usar todos os agentes.",
   "server.settings.remoteOnline": "O anfitrião está online. A publicação é controlada pelo dono dele.",
   "server.settings.remoteOffline": "O anfitrião está offline. A publicação é controlada pelo dono dele.",
+  "server.settings.thisComputerPublication":
+    "O OpenBot publica os servidores deste computador enquanto você estiver conectado.",
   "server.settings.reachable": "Acessível online. Só as pessoas convidadas podem entrar.",
   "server.settings.notReachable": "Inacessível online. Os membros e os convites existentes continuam.",
   "server.settings.notPublished": "Não acessível online.",
@@ -849,6 +855,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "uma transferência de arquivos",
   "server.update.reason.browserControl": "o controle do navegador por um agente",
   "server.update.reason.updateOperation": "outro passo da atualização",
+  "server.update.reason.temporarySpace": "espaço livre para arquivos temporários no servidor",
   "server.update.reason.initialization": "o início do OpenBot",
   "server.update.reason.openQuestion": "uma resposta à pergunta de um agente",
   "server.update.reason.other": "outro trabalho",

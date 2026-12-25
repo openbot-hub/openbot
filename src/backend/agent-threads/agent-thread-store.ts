@@ -68,6 +68,7 @@ export interface AgentThreadBranchInput {
 }
 
 export interface AgentThreadInput {
+  threadId?: string;
   agentId: string;
   origin: AgentThreadOrigin;
   title: string;
@@ -79,6 +80,10 @@ export interface AgentThreadInput {
 }
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
+
+export function newAgentThreadId(): string {
+  return `openbot-thread-${randomUUID()}`;
+}
 
 export function agentThreadCreationKey(threadId: string): string {
   return `agent-thread:${threadId}`;
@@ -282,7 +287,8 @@ export class AgentThreadStore {
     return thread?.agentId === agentId ? thread : null;
   }
 
-  branchSource(threadId: string, messageId: string): ConversationMessage[] | null {
+  branchSource(threadId: string, shownMessageId: string): ConversationMessage[] | null {
+    const messageId = this.#database.storedMessageId(threadId, shownMessageId);
     const db = this.#database.connection;
     const chosen = databaseRow(
       db
@@ -306,7 +312,7 @@ export class AgentThreadStore {
         )
         .all(messageId, threadId),
     );
-    return rows.map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+    return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 
   branch(input: AgentThreadBranchInput): AgentThreadRecord {
@@ -423,7 +429,7 @@ export class AgentThreadStore {
   }
 
   create(input: AgentThreadInput): AgentThreadRecord {
-    const threadId = `openbot-thread-${randomUUID()}`;
+    const threadId = input.threadId ?? newAgentThreadId();
     this.#database.dispatch(
       agentThreadCreationKey(threadId),
       [

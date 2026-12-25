@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "ทุก{weekday} เวลา {time}",
   "routine.summary.monthly": "วันที่ {day} ของทุกเดือน เวลา {time}",
   "routine.summary.monthlySentence": "ในวันที่ {day} ของทุกเดือน เวลา {time}",
-  "routine.summary.intervalMinutes": "ทุก {amount} นาที",
-  "routine.summary.intervalHours": "ทุก {amount} ชั่วโมง",
-  "routine.summary.intervalDays": "ทุก {amount} วัน",
+  "routine.summary.intervalMinutes": {
+    other: "ทุก {count} นาที",
+  },
+  "routine.summary.intervalHours": {
+    other: "ทุก {count} ชั่วโมง",
+  },
+  "routine.summary.intervalDays": {
+    other: "ทุก {count} วัน",
+  },
   "routine.summary.advanced": "กำหนดการขั้นสูง",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "ครั้งเดียวในวันที่ {date} เวลา {time}",
@@ -109,6 +115,8 @@ export const messages = {
   "routine.history.skippedMore": { other: "ข้ามมากกว่า {count} ครั้ง: ไม่ได้ทำงานตามเวลาที่กำหนด" },
   "routine.history.ranLate": "ทำงานล่าช้าเมื่อ {time}",
   "routine.history.nothingNew": "ไม่มีอะไรใหม่",
+  "routine.history.linkedFailed": "{name} ล้มเหลว: {reason}",
+  "routine.history.linkedUnfinished": "{name} ทำงานไม่เสร็จ",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "โหลดคำขอเว็บฮุกไม่สำเร็จ",
   "routine.card.running": { other: "กำลังเรียกใช้งานประจำ {count} งาน" },

@@ -249,6 +249,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Descartar resposta",
   "mobile.chat.composer.messageAgent": "Enviar mensagem para {name}",
   "mobile.chat.composer.pasteFailed": "Falha ao anexar o texto colado",
+  "mobile.chat.composer.suggestionCount": { one: "{count} sugestão", other: "{count} sugestões" },
   "mobile.chat.composer.suggestionUse": "Espaço para usar",
   "mobile.chat.composer.suggestionHint": "Mensagem sugerida: {text}. Digite um espaço para usá-la.",
   "mobile.chat.voice.listening": "Ouvindo…",
@@ -286,6 +287,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed":
     "Não foi possível iniciar o GPT Live Voice. Ative o microfone para tentar de novo.",
   "mobile.chat.liveVoice.gptEnded": "O GPT Live Voice parou. Ative o microfone para iniciá-lo de novo.",
+  "mobile.chat.liveVoice.wordsKept":
+    "O agente não recebeu suas últimas palavras. Elas estão na caixa de mensagem do chat dele.",
   "mobile.chat.liveVoice.gptFailedTitle": "Não foi possível iniciar o GPT Live Voice",
   "mobile.chat.liveVoice.gptEndedTitle": "O GPT Live Voice parou",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -761,6 +764,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info do canal",
   "mobile.chat.threads.draftNote": "Sua primeira mensagem inicia um novo tópico. O chat principal com {name} não muda.",
   "mobile.chat.threads.draftPlaceholder": "Novo tópico com {name}",
+  "mobile.chat.threads.modelScope": "Apenas este tópico",
   "mobile.chat.threads.rename": "Renomear",
   "mobile.chat.threads.renameTitle": "Renomear tópico",
   "mobile.chat.threads.renameSave": "Salvar",

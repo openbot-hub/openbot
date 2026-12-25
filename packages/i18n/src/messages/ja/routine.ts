@@ -28,9 +28,15 @@ export const messages = {
   "routine.summary.weeklySentence": "毎週{weekday} {time}",
   "routine.summary.monthly": "毎月 {day} 日 {time}",
   "routine.summary.monthlySentence": "毎月 {day} 日 {time}",
-  "routine.summary.intervalMinutes": "{amount} 分ごと",
-  "routine.summary.intervalHours": "{amount} 時間ごと",
-  "routine.summary.intervalDays": "{amount} 日ごと",
+  "routine.summary.intervalMinutes": {
+    other: "{count} 分ごと",
+  },
+  "routine.summary.intervalHours": {
+    other: "{count} 時間ごと",
+  },
+  "routine.summary.intervalDays": {
+    other: "{count} 日ごと",
+  },
   "routine.summary.advanced": "詳細なスケジュール",
   "routine.summary.cron": "Cron {expression}",
 
@@ -122,6 +128,8 @@ export const messages = {
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
   "routine.history.nothingNew": "新しい情報なし",
+  "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
+  "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 

@@ -40,6 +40,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
+import { createWorkingTurns } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -166,7 +167,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     failedModels,
     agentFailedModels,
     agentsWithPoolRoom,
+    agentsWaitingForBackup,
     queues,
+    workingAgentIds,
   } = useTurns();
 
   const {
@@ -242,9 +245,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     };
   };
 
+  const workingTurns = createWorkingTurns();
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
       agentIds: agentList().map((agent) => agent.id),
+      activeTurns: workingTurns(),
+      queues: queues(),
+      workingAgentIds: new Set(workingAgentIds()),
       ...agentThreadAttention({ agents: agentList(), pendingPrompts: pendingPrompts(), approvals: approvals() }),
       usageLimits: usageLimits(),
     }),
@@ -505,6 +512,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const compactContext = compactTaskContext();
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
+      canManage: deletesAnyAgentMessage(agent.id),
       agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
       tasks: agentTasks,
       tabs: agentThreads,
@@ -581,6 +589,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     modelOptions: agents.modelOptions,
     providers: () => agentStatus().providers,
     limited: usageLimited,
+    startsOnBackup: (agentId) => agentsWaitingForBackup().includes(agentId),
     update: updateConversationAgent,
   });
   const usageLimitAsk = createMemo((): UsageLimitAskCardProps | undefined => {
@@ -603,7 +612,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
-        onOpenTable={platform.secondaryWindow ? undefined : (name) => windowPage.openTables(null, name)}
+        onOpenTable={platform.secondaryWindow ? undefined : windowPage.openTables}
         connectors={connectors.active}
         onOpenMarketplaceApp={openMarketplaceApp}
         appSettingOpener={appSettingRowOpener(

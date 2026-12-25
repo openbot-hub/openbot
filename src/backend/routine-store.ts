@@ -128,6 +128,7 @@ export interface RoutineUpdateFields {
   name?: string;
   instruction?: string;
   active?: boolean;
+  timezone?: string;
   schedule?: RoutineSchedule;
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
@@ -200,6 +201,11 @@ export interface RoutineHoldWindow {
 export interface ClosedPeriod {
   since: Date;
   until: Date;
+}
+
+export interface RoutineOwnerScope {
+  only?: string;
+  excluded?: ReadonlySet<string>;
 }
 
 const SKIPPED_WHILE_CLOSED = sourceText("status.agent.routineSkippedNotRunning");
@@ -352,15 +358,17 @@ export class RoutineStore {
     if (!current) throw new RoutineInputError(sourceText("error.backend.routineGone"));
     const name = input.name ?? current.name;
     const instruction = input.instruction ?? current.instruction;
+    const timezone = input.timezone ?? current.timezone;
+    const rescheduling = input.schedule !== undefined || timezone !== current.timezone;
     const schedule = normalizeRoutineSchedule(input.schedule ?? current.trigger.schedule, now);
     this.#validateFields(name, instruction);
-    this.#validateSchedule(schedule, current.timezone, current.trigger.schedule);
+    this.#validateSchedule(schedule, timezone, current.trigger.schedule);
     this.#validateCheckScript(input.checkScript);
     const active = input.active ?? current.active;
     const limitPolicy = limitPolicyFor(schedule, input.limitPolicy ?? current.limitPolicy);
     const missedPolicy = input.missedPolicy ?? current.missedPolicy ?? "skip";
     const reactivating = !current.active && active;
-    if (active && (input.schedule || reactivating)) assertOnceAhead(schedule, current.timezone, now);
+    if (active && (rescheduling || reactivating)) assertOnceAhead(schedule, timezone, now);
     const endsAt = endTimeForSchedule(schedule, this.#endTimeInput(input.endsAt, now), current.endsAt);
     if (reactivating) this.#assertEndAhead(endsAt === undefined ? current.endsAt : endsAt, now);
     const updatedAt = now.toISOString();
@@ -379,13 +387,14 @@ export class RoutineStore {
         const sequence = sequences[0] ?? 0;
         db.prepare(
           `UPDATE ${routineTable}
-           SET name = ?, instruction = ?, active = ?, limit_policy = ?, missed_policy = ?, updated_at = ?,
+           SET name = ?, instruction = ?, active = ?, timezone = ?, limit_policy = ?, missed_policy = ?, updated_at = ?,
                last_event_sequence = ?
            WHERE routine_id = ? AND ${ownerColumn} = ?`,
         ).run(
           name.trim(),
           instruction.trim(),
           active ? 1 : 0,
+          timezone,
           limitPolicy,
           missedPolicy,
           updatedAt,
@@ -396,16 +405,16 @@ export class RoutineStore {
         if (input.runIn) this.#writeRunIn(db, input.routineId, input.runIn);
         if (input.checkScript !== undefined) this.#writeCheckScript(db, input.routineId, input.checkScript);
         this.#writeEndTime(db, input.routineId, endsAt, reactivating);
-        if (input.schedule) {
+        if (rescheduling) {
           db.prepare(`DELETE FROM ${triggerTable} WHERE routine_id = ?`).run(input.routineId);
-          this.#insertTrigger(db, input.routineId, current.timezone, schedule, updatedAt, sequence, now);
+          this.#insertTrigger(db, input.routineId, timezone, schedule, updatedAt, sequence, now);
         } else if (reactivating) {
           db.prepare(
             `UPDATE ${triggerTable}
              SET next_run_at = ?, updated_at = ?, last_event_sequence = ?
              WHERE trigger_id = ? AND routine_id = ?`,
           ).run(
-            nextRoutineOccurrence(schedule, current.timezone, now).toISOString(),
+            nextRoutineOccurrence(schedule, timezone, now).toISOString(),
             updatedAt,
             sequence,
             current.trigger.id,
@@ -922,10 +931,10 @@ export class RoutineStore {
     });
   }
 
-  recheckAfterClockMovedBack(now: Date): string[] {
+  recheckAfterClockMovedBack(now: Date, owners: RoutineOwnerScope = {}): string[] {
     const missesAhead = this.#missesAhead(now);
-    const changedOwners = new Set(this.#undoPausedMissesAhead(missesAhead, now));
-    for (const stored of this.#scheduledRoutines(true)) {
+    const changedOwners = new Set(this.#undoPausedMissesAhead(missesAhead, now, owners));
+    for (const stored of this.#scheduledRoutines(true, owners)) {
       if (stored.trigger.schedule.kind === "once") continue;
       const firstMissed = missesAhead.get(stored.trigger.id);
       const routine = this.#undoMissAhead(stored, firstMissed, now);
@@ -951,9 +960,9 @@ export class RoutineStore {
     );
   }
 
-  #undoPausedMissesAhead(missesAhead: ReadonlyMap<string, string>, now: Date): string[] {
+  #undoPausedMissesAhead(missesAhead: ReadonlyMap<string, string>, now: Date, owners: RoutineOwnerScope): string[] {
     if (missesAhead.size === 0) return [];
-    return this.#scheduledRoutines(false).flatMap((routine) => {
+    return this.#scheduledRoutines(false, owners).flatMap((routine) => {
       const undone = this.#undoMissAhead(routine, missesAhead.get(routine.trigger.id), now);
       return undone === routine ? [] : [routine.ownerId];
     });
@@ -1012,10 +1021,15 @@ export class RoutineStore {
     return { ...routine, trigger: { ...trigger, nextRunAt } };
   }
 
-  skipMissed(now = new Date(), held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
+  skipMissed(
+    now = new Date(),
+    held?: RoutineHoldWindow,
+    closedPeriod?: ClosedPeriod,
+    owners: RoutineOwnerScope = {},
+  ): void {
     const missesAhead = this.#missesAhead(now);
-    this.#undoPausedMissesAhead(missesAhead, now);
-    for (const stored of this.#scheduledRoutines(true))
+    this.#undoPausedMissesAhead(missesAhead, now, owners);
+    for (const stored of this.#scheduledRoutines(true, owners))
       this.#skipMissedOf(this.#undoMissAhead(stored, missesAhead.get(stored.trigger.id), now), now, held, closedPeriod);
   }
 
@@ -1433,14 +1447,17 @@ export class RoutineStore {
     return isDynamicRecord(row) ? this.#run(row) : null;
   }
 
-  #scheduledRoutines(active: boolean): OwnedRoutine[] {
+  #scheduledRoutines(active: boolean, { only, excluded }: RoutineOwnerScope): OwnedRoutine[] {
+    const owner = only === undefined ? "" : ` AND ${this.tables.ownerColumn} = ?`;
     return databaseRows(
       this.database.connection
         .prepare(
-          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = ? AND ${this.#hasSchedule}`,
+          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = ? AND ${this.#hasSchedule}${owner}`,
         )
-        .all(active ? 1 : 0),
-    ).map((row) => this.#routine(row));
+        .all(active ? 1 : 0, ...(only === undefined ? [] : [only])),
+    )
+      .map((row) => this.#routine(row))
+      .filter((routine) => !excluded?.has(routine.ownerId));
   }
 
   #routine(row: DynamicRecord): OwnedRoutine {
