@@ -347,7 +347,16 @@ function runsOnPiClient(provider: AgentProvider): boolean {
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
   return (
     runsOnPiClient(provider) &&
-    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message) || isCutPiSummary(message))
+    (classifyFailure(message) === "context_too_long" ||
+      isUnreadRequestBody(message) ||
+      isCutPiSummary(message) ||
+      hasNoRoomForReply(message))
+  );
+}
+
+function hasNoRoomForReply(message: string): boolean {
+  return /\bmax_(?:(?:output|completion)_)?tokens\b.{0,40}\bbelow minimum value\b.{0,40}\bgot (?:\d|1[0-5])\b/iu.test(
+    message,
   );
 }
 
