@@ -1,4 +1,3 @@
-import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createMemo } from "solid-js";
 import { EMPTY_DRAFT, type QueueEditBackup, rowAttachments, type StoredQueueEdit } from "../composer-draft";
@@ -63,10 +62,6 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     return target ? (deps.composerErrors()[composerDraftKey(target)] ?? null) : null;
   });
   const currentChatError = createMemo(() => currentComposerError() ?? currentConversationError());
-  const unreferencedDraftAttachments = createMemo(() => {
-    const referencedIds = attachmentReferenceIds(currentDraft().text);
-    return currentDraft().attachments.filter((attachment) => !referencedIds.has(attachment.id));
-  });
   const rowDraftAttachments = createMemo(() => rowAttachments(currentDraft().text, currentDraft().attachments));
   const currentPastePreviews = createMemo(() => {
     const target = currentTarget();
@@ -203,7 +198,6 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     currentDraft,
     currentComposerError,
     currentChatError,
-    unreferencedDraftAttachments,
     rowDraftAttachments,
     currentPastePreviews,
     composerHasContent,
