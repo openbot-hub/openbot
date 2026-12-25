@@ -97,10 +97,13 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
-function incompleteTyping(tool: string, delivered: number): DynamicRecord {
+const TYPED_WINDOW = { ...APP_WINDOW, session: "memo" };
+const READ_CHANGES = { tool: "get_window_state", arguments: { ...TYPED_WINDOW, since: "latest" } };
+
+function incompleteTyping(tool: string, delivered: number, namesWindow: boolean): DynamicRecord {
   const line = `type_text incomplete: delivered ${delivered} of 651 character(s) via foreground keystrokes (0ms delay); ${RETRY_REST}`;
   const hint = `Only the first ${delivered} characters landed. ${RESEND_REST}`;
-  const code = { code: "type_text_incomplete", hint, next_call: { tool: "get_window_state", arguments: APP_WINDOW } };
+  const code = { code: "type_text_incomplete", hint, ...(namesWindow ? { next_call: READ_CHANGES } : {}) };
   if (tool === "run_steps") {
     const step = { tool: "type_text", ok: false, phase: "action", message: line, ...code };
     return {
@@ -118,7 +121,8 @@ function incompleteTyping(tool: string, delivered: number): DynamicRecord {
 }
 
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
-  if (typeof tool === "string" && typeof args.typed === "number") return incompleteTyping(tool, args.typed);
+  if (typeof tool === "string" && typeof args.typed === "number")
+    return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
@@ -286,26 +290,42 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
 }
 
 async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[]> {
-  const cases: Array<[string, string, number]> = [
-    ["typing with no visible change does not ask to type again", "type_text", 0],
-    ["typing with no visible change in a batch does not ask to type again", "run_steps", 0],
-    ["a partly typed text keeps the driver answer", "type_text", 7],
-    ["a partly typed text in a batch keeps the driver answer", "run_steps", 7],
+  const cases: Array<[string, string, number, boolean]> = [
+    ["typing with no visible change asks for the window list", "type_text", 0, true],
+    ["typing with no visible change in a batch asks for the window list", "run_steps", 0, true],
+    ["typing with no visible change and no window IDs names no next call", "type_text", 0, false],
+    ["typing with no visible change and no window IDs in a batch names no next call", "run_steps", 0, false],
+    ["a partly typed text keeps the driver answer", "type_text", 7, true],
+    ["a partly typed text in a batch keeps the driver answer", "run_steps", 7, true],
   ];
   const results: DynamicRecord[] = [];
-  for (const [name, tool, typed] of cases) {
-    const answer = read(await client.call(tool, { typed }));
+  const listWindows = { tool: "list_windows", arguments: { pid: APP_WINDOW.pid, session: "memo" } };
+  for (const [name, tool, typed, namesWindow] of cases) {
+    const answer = read(await client.call(tool, { typed, unnamed: !namesWindow }));
     const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
     const report = steps.find((item) => item.ok === false) ?? answer.structured;
     const serialized = JSON.stringify(answer);
     const [first = ""] = answer.texts;
     assert.equal(answer.isError, true, `${name}: stays an error`);
-    assert.deepEqual(report.next_call, { tool: "get_window_state", arguments: APP_WINDOW }, `${name}: next call`);
+    const nextCall = typed > 0 ? READ_CHANGES : namesWindow ? listWindows : undefined;
+    assert.deepEqual(report.next_call, nextCall, `${name}: next call`);
     if (typed === 0) {
       assert.equal(report.code, "effect_unconfirmed", `${name}: code`);
       assert.equal(report.retryable, false, `${name}: retryable`);
       assert.ok(String(report.message).includes("sent the keys for 651 character(s)"), `${name}: message`);
-      assert.ok(first.includes("Do not type it again now"), `${name}: text`);
+      const target = namesWindow ? `window_id ${APP_WINDOW.window_id}` : "the window that you typed in";
+      for (const said of [first, String(report.message)])
+        for (const fact of [
+          "Do not type the text again now",
+          `find ${target}`,
+          "is_on_screen",
+          "call bring_to_front",
+          "two separate get_window_state calls",
+          "it can then be there twice",
+          "tell the user",
+        ])
+          assert.ok(said.includes(fact), `${name}: says "${fact}"`);
+      assert.ok(String(report.hint).startsWith("Call list_windows"), `${name}: hint`);
       for (const wrong of [RETRY_REST, RESEND_REST, "delivered_chars", "retry_from_character", "delivered 0"])
         assert.ok(!serialized.includes(wrong), `${name}: no "${wrong}"`);
     } else {

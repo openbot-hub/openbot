@@ -771,8 +771,13 @@ text only when it is visible again (#7238), and an agent that obeys types the te
 0.84.1 also send the whole text a second time by themselves (trycua/cua#9675). So
 `withUnconfirmedTyping` (`src/main/cua-driver-structured-text.ts`) changes such an answer, direct or in a
 failed `run_steps` step. It stays an error, gets `code: "effect_unconfirmed"` and `retryable: false`, and
-loses `delivered_chars` and `retry_from_character`. The text says that the keys were sent, that the text
-can arrive late or twice, and that the agent must read the window before it types again. An answer with
+loses `delivered_chars` and `retry_from_character`. The text says that the keys were sent and that the text
+can arrive late or twice. The driver's own next step, another `get_window_state`, shows an empty field for
+a hidden window, and agents then typed again (7 of 26 Haiku agents). So the text, the `hint` and the
+`next_call` name `list_windows`: when `is_on_screen` is false, the agent calls `bring_to_front` and reads the
+window. When it is true, the app stays where it is, and the agent types only what two reads show as
+missing. When the window does not become visible, the agent asks the user. The `next_call` has only the
+pid and the session, because `list_windows` refuses a `window_id`. An answer with
 1 or more delivered characters does not change. Drivers 0.78.0 to 0.86.0 answer this way. When a driver
 with trycua/cua#9447 is pinned, the rewrite can go. `bun scripts/computer-use-locked-screen-e2e.ts` checks
 the answers.
