@@ -350,8 +350,6 @@ const STEER_READ_UPDATES: ReadonlySet<string> = new Set(["agent_message_chunk", 
 
 const OWN_REPLY_UPDATES: ReadonlySet<string> = new Set([...STEER_READ_UPDATES, "plan"]);
 
-const ACP_MCP_LIST_MARGIN_MS = 1_000;
-
 const ACP_SESSION_DELETE_MS = 3_000;
 
 const ACP_OPEN_WAIT_REPEATS = 3;
@@ -1028,6 +1026,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #models: AcpModel[] = [];
   #firstModelListAt: number | null = null;
   #modelListSettled = false;
+  #openingAgainListsTools = true;
   #lastTurnStartedAt = 0;
   #signedIn = false;
   #withoutModelsReason: string | null = null;
@@ -2702,7 +2701,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread.mcpDropped;
   }
 
-  #listedInTime(mcp: LocalMcpSession, sentAt: number, waitedMs = 0): boolean {
+  #toolsListedSince(mcp: LocalMcpSession, sentAt: number): boolean {
     const limit = this.#flavor.mcpListLimit;
     const version = this.#initialization?.agentInfo?.version;
     if (
@@ -2713,7 +2712,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       compareReleases(version, limit.since) < 0
     )
       return true;
-    return mcp.listedWithin(sentAt, Math.max(limit.ms + ACP_MCP_LIST_MARGIN_MS, waitedMs));
+    return mcp.listedWithin(sentAt, Number.POSITIVE_INFINITY);
   }
 
   get #separatesFolderChats(): boolean {
@@ -2896,12 +2895,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
     return this.#openThread(params, resume).pipe(
       Effect.catchIf(
-        (failure) => failure.cause instanceof SessionModelsNotLoadedError,
-        () => {
-          logger.warn("An agent session opened without its model list. The session opens again.", {
-            provider: this.provider,
-          });
-          return this.#openThread(params, resume);
+        ({ cause }) => cause instanceof SessionModelsNotLoadedError || cause instanceof SessionToolsNotListedError,
+        ({ cause }) => {
+          logger.warn(
+            cause instanceof SessionToolsNotListedError
+              ? "An agent session opened without OpenBot's tools. The session opens again."
+              : "An agent session opened without its model list. The session opens again.",
+            { provider: this.provider },
+          );
+          return this.#openThread(params, resume, true);
         },
       ),
     );
@@ -2911,6 +2913,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     params: unknown,
     resume: boolean,
+    openedAgain = false,
   ): Effect.fn.Return<{ thread: { id: string } }, ProviderClientOperationError> {
     const requestedThreadId = getString(params, "threadId");
     if (resume && requestedThreadId && !this.#supportsSessionResume && !this.#loadsSessions) {
@@ -3154,6 +3157,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 ),
               );
             }
+            const toolsListed = this.#toolsListedSince(mcp, sentAt);
+            if (!toolsListed && sessionTransport && !openedAgain && this.#openingAgainListsTools)
+              return yield* providerFailure(new SessionToolsNotListedError());
+            if (toolsListed || openedAgain) this.#openingAgainListsTools = toolsListed;
             this.#stoppedBusySessions.delete(id);
             const openedAt = Date.now();
             const connectLimit = this.#flavor.mcpConnectLimitMs;
@@ -3212,7 +3219,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               configOptions,
               currentModelId,
               mcp,
-              mcpListed: this.#listedInTime(mcp, sentAt, openedAt - sentAt),
+              mcpListed: toolsListed,
               mcpSentAt,
               mcpDropped,
               toolsMissingWarning,
@@ -4149,6 +4156,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const send = () =>
         Effect.suspend(() => {
           sentAt = Date.now();
+          if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, thread.mcpSentAt);
           return this.#sendPrompt(thread, turn, unread, params);
         });
       let sent = yield* send();
@@ -4392,8 +4400,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           turn.providerError = reported.message;
         }
       }
-      if (!thread.mcpListed)
-        thread.mcpListed = this.#listedInTime(thread.mcp, sentAt) || thread.mcp.calledSince(sentAt);
+      if (!thread.mcpListed) thread.mcpListed = thread.mcp.calledSince(sentAt);
       if (
         !promptedAgain &&
         !turn.wake &&
@@ -4404,7 +4411,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ) {
         turn.failureCause = "unknown";
         turn.providerError = sourceText("error.provider.acpToolsNotLoaded", { provider: this.#label });
-        thread.needsResume = true;
+        if (thread.mcpDropped || !this.#toolsListedSince(thread.mcp, thread.mcpSentAt)) thread.needsResume = true;
         logger.warn("An ACP agent ran a message without OpenBot's tools.", {
           provider: this.provider,
           version: this.#initialization?.agentInfo?.version ?? null,
@@ -5016,7 +5023,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { sessionId: thread.id, ...restore },
       "resume",
     );
-    if (!thread.mcpListed) thread.mcpListed = this.#listedInTime(thread.mcp, resumedAt, Date.now() - resumedAt);
+    if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt);
     thread.restore = restore;
     thread.configOptions = restored.configOptions ?? thread.configOptions;
     thread.currentModelId = currentModelFromSessionSetup(restored) ?? thread.currentModelId;
@@ -8480,6 +8487,13 @@ class SessionModelsNotLoadedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SessionModelsNotLoadedError";
+  }
+}
+
+class SessionToolsNotListedError extends Error {
+  constructor() {
+    super("The agent opened its session before it listed OpenBot's tools.");
+    this.name = "SessionToolsNotListedError";
   }
 }
 
