@@ -26,11 +26,14 @@ struct SpeechPhrases {
   }
 
   private func unclosedText(_ text: String, words: [SpeechWord]) -> String {
-    let mayRepeat = !closedLetters.isEmpty && (open.isEmpty || letters(text).hasPrefix(closedLetters))
-    guard mayRepeat else { return text }
-    if open.isEmpty, closedUntil == 0 { return "" }
-    guard let word = words.first(where: { $0.start >= closedUntil - wordStartTolerance }) else { return "" }
-    return (text as NSString).substring(from: word.location)
+    let heard = letters(text)
+    guard !closedLetters.isEmpty, open.isEmpty || heard.hasPrefix(closedLetters) else { return text }
+    let repeats = closedLetters.hasSuffix(heard)
+    guard closedUntil > 0 else { return repeats && open.isEmpty ? "" : text }
+    if let word = words.first(where: { $0.start >= closedUntil - wordStartTolerance }) {
+      return (text as NSString).substring(from: word.location)
+    }
+    return repeats || open.isEmpty ? "" : text
   }
 
   private func letters(_ text: String) -> String {

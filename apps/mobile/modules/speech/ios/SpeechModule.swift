@@ -493,7 +493,7 @@ private final class SpeechCapture {
       guard let self else { return }
       let text = result?.bestTranscription.formattedString
       let final = result?.isFinal == true
-      let phraseEnds = final || result?.speechRecognitionMetadata != nil
+      let phraseEnds = final || result.map(marksPhraseEnd) == true
       let words = phraseEnds ? result.map { spokenWords($0.bestTranscription) } ?? [] : []
       self.queue.async {
         guard own == self.session, task == self.speechTaskId, self.mode == "speech" else { return }
@@ -521,8 +521,7 @@ private final class SpeechCapture {
       send("onCaptureText", ["text": text, "final": false])
       return
     }
-    let phrase = speechPhrases.close(text, words: words)
-    if !phrase.isEmpty { send("onCaptureText", ["text": phrase, "final": true]) }
+    send("onCaptureText", ["text": speechPhrases.close(text, words: words), "final": true])
   }
 
   private func stopSpeech() {
@@ -921,6 +920,11 @@ private final class SpeechCapture {
     }
     send("onCaptureAudio", ["pcm": data.base64EncodedString()])
   }
+}
+
+private func marksPhraseEnd(_ result: SFSpeechRecognitionResult) -> Bool {
+  guard #available(iOS 18.0, *) else { return false }
+  return result.speechRecognitionMetadata != nil
 }
 
 private func spokenWords(_ transcription: SFTranscription) -> [SpeechWord] {
