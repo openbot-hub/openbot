@@ -509,7 +509,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} kann den MCP-Server {name} nicht verwenden, weil ein anderer MCP-Server für {provider} denselben Namen hat. Öffne {name} unter Marketplace, Apps, wähle Bearbeiten und gib ihm einen anderen Namen.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} kann den MCP-Server {name} nicht starten, weil {provider} keinen Server in einem Arbeitsordner starten kann. Agenten mit anderen Anbietern können {name} weiter verwenden.",
+    "{provider} kann den MCP-Server {name} nicht starten, weil {provider} keinen Server in einem Arbeitsverzeichnis starten kann. Agenten mit anderen Anbietern können {name} weiter verwenden.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil ein Agent mit „Nur Arbeitsbereich“ keinen MCP-Server in einem Arbeitsverzeichnis starten kann. Leere das Arbeitsverzeichnis von {name} oder wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider}-Agenten bekommen den MCP-Server {name} nicht, weil sie nur eine begrenzte Anzahl von MCP-Servern nutzen können. Um {name} zu nutzen, schalte einen MCP-Server aus, den die Agenten nicht brauchen.",
   "error.backend.mcpServerConnectionForProvider":

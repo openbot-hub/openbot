@@ -439,7 +439,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי לשרת MCP אחר יש אותו שם עבור {provider}. יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולתת לו שם אחר.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} לא יכול להפעיל את שרת ה-MCP {name}, כי {provider} לא יכול להפעיל שרת בתיקיית עבודה. סוכנים עם ספקים אחרים עדיין יכולים להשתמש ב-{name}.",
+    "{provider} לא יכול להפעיל את שרת ה-MCP {name}, כי {provider} לא יכול להפעיל שרת בספריית עבודה. סוכנים עם ספקים אחרים עדיין יכולים להשתמש ב-{name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי סוכן במצב סביבת עבודה בלבד לא יכול להפעיל שרת MCP בספריית עבודה. יש לנקות את ספריית העבודה של {name}, או לבחור גישה מלאה בהגדרות הסוכן.",
   "error.backend.mcpServerOverLimitForProvider":
     "הסוכנים של {provider} לא מקבלים את שרת ה-MCP {name}, כי הם יכולים להשתמש רק במספר מוגבל של שרתי MCP. כדי להשתמש ב-{name}, יש לכבות שרת MCP שהסוכנים לא צריכים.",
   "error.backend.mcpServerConnectionForProvider":

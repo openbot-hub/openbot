@@ -444,7 +444,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأن خادم MCP آخر له الاسم نفسه لدى {provider}. افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم أعطه اسمًا مختلفًا.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "لا يمكن لـ {provider} تشغيل خادم MCP {name}، لأن {provider} لا يمكنه تشغيل خادم في مجلد عمل. ولا يزال بإمكان الوكلاء مع مزوّدين آخرين استخدام {name}.",
+    "لا يمكن لـ {provider} تشغيل خادم MCP {name}، لأن {provider} لا يمكنه تشغيل خادم في دليل عمل. ولا يزال بإمكان الوكلاء مع مزوّدين آخرين استخدام {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن وكيل «مساحة العمل فقط» لا يستطيع تشغيل خادم MCP في دليل عمل. امسح دليل العمل للخادم {name}، أو اختر الوصول الكامل في إعدادات الوكيل.",
   "error.backend.mcpServerOverLimitForProvider":
     "لا يحصل وكلاء {provider} على خادم MCP {name}، لأنهم يمكنهم استخدام عدد محدود فقط من خوادم MCP. لاستخدام {name}، أوقف خادم MCP لا يحتاجه الوكلاء.",
   "error.backend.mcpServerConnectionForProvider":

@@ -475,7 +475,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} nie może użyć serwera MCP {name}, ponieważ inny serwer MCP ma tę samą nazwę dla {provider}. Otwórz {name} w Marketplace, Aplikacje, wybierz Edytuj i nadaj mu inną nazwę.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} nie może uruchomić serwera MCP {name}, ponieważ {provider} nie może uruchomić serwera w folderze roboczym. Agenci z innymi dostawcami nadal mogą używać {name}.",
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ {provider} nie może uruchomić serwera w katalogu roboczym. Agenci z innymi dostawcami nadal mogą używać {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ agent w trybie „Tylko obszar roboczy” nie może uruchomić serwera MCP w katalogu roboczym. Wyczyść katalog roboczy serwera {name} albo wybierz pełny dostęp w ustawieniach agenta.",
   "error.backend.mcpServerOverLimitForProvider":
     "Agenci {provider} nie dostają serwera MCP {name}, ponieważ mogą używać tylko ograniczonej liczby serwerów MCP. Aby użyć {name}, wyłącz serwer MCP, którego agenci nie potrzebują.",
   "error.backend.mcpServerConnectionForProvider":

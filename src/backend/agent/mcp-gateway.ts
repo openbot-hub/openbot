@@ -1059,6 +1059,8 @@ function dropText(provider: AgentProvider, drop: McpServerDrop): string {
     if (matchingSourceKeys(drop.detail).includes("error.backend.mcpServerStartAbandoned"))
       return sourceText("error.backend.mcpServerTimedOutInProvider", names);
   }
+  if (matchingSourceKeys(drop.detail).includes("error.backend.mcpWorkingDirectoryConfined"))
+    return sourceText("error.backend.mcpServerWorkingDirectoryConfinedForProvider", names);
   return sourceText(DROP_TEXT[drop.reason], names);
 }
 

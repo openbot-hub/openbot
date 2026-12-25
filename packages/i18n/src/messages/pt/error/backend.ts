@@ -488,6 +488,8 @@ export const messages = {
     "{provider} não pode usar o servidor MCP {name} porque outro servidor MCP tem o mesmo nome para {provider}. Abra {name} na Loja, Apps, escolha Editar e dê outro nome a ele.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider} não pode iniciar o servidor MCP {name} porque {provider} não pode iniciar um servidor em uma pasta de trabalho. Agentes com outros provedores ainda podem usar {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} não conseguiu iniciar o servidor MCP {name} porque um agente com Somente o espaço de trabalho não pode iniciar um servidor MCP em uma pasta de trabalho. Limpe a pasta de trabalho de {name} ou escolha Acesso completo nas configurações do agente.",
   "error.backend.mcpServerOverLimitForProvider":
     "Os agentes de {provider} não recebem o servidor MCP {name} porque só podem usar um número limitado de servidores MCP. Para usar {name}, desative um servidor MCP de que os agentes não precisam.",
   "error.backend.mcpServerConnectionForProvider":

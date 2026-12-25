@@ -492,7 +492,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "別の MCP サーバーが {provider} で同じ名前を使っているため、{provider} は MCP サーバー {name} を使えません。マーケットプレイス、アプリで {name} を開き、「編集」を選択して別の名前を付けてください。",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} は作業フォルダーでサーバーを起動できないため、MCP サーバー {name} を起動できません。ほかのプロバイダーのエージェントは引き続き {name} を使えます。",
+    "{provider} は作業ディレクトリでサーバーを起動できないため、MCP サーバー {name} を起動できません。ほかのプロバイダーのエージェントは引き続き {name} を使えます。",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "「ワークスペースのみ」のエージェントは作業ディレクトリで MCP サーバーを起動できないため、{provider} は MCP サーバー {name} を起動できませんでした。{name} の作業ディレクトリを空にするか、エージェントの設定で「フルアクセス」を選んでください。",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} のエージェントが使える MCP サーバーの数には上限があるため、MCP サーバー {name} は渡されません。{name} を使うには、エージェントに不要な MCP サーバーをオフにしてください。",
   "error.backend.mcpServerConnectionForProvider":

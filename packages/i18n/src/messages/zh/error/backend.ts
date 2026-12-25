@@ -410,6 +410,8 @@ export const messages = {
     "{provider} 无法使用 MCP 服务器 {name}，因为另一个 MCP 服务器在 {provider} 中使用了相同的名称。请在 市场、应用 中打开 {name}，选择“编辑”，然后给它换一个名称。",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider} 无法启动 MCP 服务器 {name}，因为 {provider} 无法在工作文件夹中启动服务器。使用其他提供方的智能体仍可使用 {name}。",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为“仅工作区”智能体无法在工作文件夹中启动 MCP 服务器。请清空 {name} 的工作文件夹，或在智能体设置中选择完全访问。",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} 智能体不会获得 MCP 服务器 {name}，因为它们只能使用有限数量的 MCP 服务器。要使用 {name}，请关闭智能体不需要的 MCP 服务器。",
   "error.backend.mcpServerConnectionForProvider":

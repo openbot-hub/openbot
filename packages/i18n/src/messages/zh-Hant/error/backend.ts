@@ -413,6 +413,8 @@ export const messages = {
     "{provider} 無法使用 MCP 伺服器 {name}，因為另一個 MCP 伺服器在 {provider} 中使用了相同的名稱。請在 市場、應用 中開啟 {name}，選擇「編輯」，然後給它換一個名稱。",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，因為 {provider} 無法在工作資料夾中啟動伺服器。使用其他提供方的智慧體仍可使用 {name}。",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} 無法啟動 MCP 伺服器 {name}，因為「僅工作區」智慧體無法在工作資料夾中啟動 MCP 伺服器。請清空 {name} 的工作資料夾，或在智慧體設定中選擇完全訪問。",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} 智慧體不會獲得 MCP 伺服器 {name}，因為它們只能使用有限數量的 MCP 伺服器。要使用 {name}，請關閉智慧體不需要的 MCP 伺服器。",
   "error.backend.mcpServerConnectionForProvider":

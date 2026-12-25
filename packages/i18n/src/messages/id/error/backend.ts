@@ -473,6 +473,18 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} karena server sedang tidak tersedia. Tunggu beberapa menit, lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} tidak dapat menggunakan server MCP {name} karena server MCP lain memiliki nama yang sama untuk {provider}. Buka {name} di Marketplace > Aplikasi, pilih Edit, lalu beri nama lain.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} tidak dapat memulai server MCP {name} karena {provider} tidak dapat memulai server di direktori kerja. Agen dengan penyedia lain tetap dapat menggunakan {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} gagal memulai server MCP {name} karena agen dengan izin Hanya ruang kerja tidak dapat memulai server MCP di direktori kerja. Kosongkan direktori kerja {name}, atau pilih Akses penuh di pengaturan agen.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "Agen {provider} tidak mendapatkan server MCP {name} karena jumlah server MCP yang dapat digunakannya terbatas. Untuk menggunakan {name}, nonaktifkan server MCP yang tidak dibutuhkan agen.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} gagal menggunakan server MCP {name} karena OpenBot gagal menyiapkan koneksinya. Mulai ulang OpenBot, lalu coba lagi.",
   "error.backend.githubToolsNotStarted":
     "{provider} gagal mendapatkan alat GitHub karena GitHub tidak merespons. Buka GitHub di Marketplace > Aplikasi dan hubungkan kembali jika diminta. Lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.computerUseNotStarted":

@@ -472,7 +472,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} не может использовать MCP-сервер {name}, потому что у другого MCP-сервера такое же имя для {provider}. Откройте {name} в разделе Каталог, Приложения, выберите «Изменить» и дайте ему другое имя.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} не может запустить MCP-сервер {name}, потому что {provider} не может запускать сервер в рабочей папке. Агенты с другими провайдерами могут по-прежнему использовать {name}.",
+    "{provider} не может запустить MCP-сервер {name}, потому что {provider} не может запускать сервер в рабочем каталоге. Агенты с другими провайдерами могут по-прежнему использовать {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} не может запустить MCP-сервер {name}, потому что агент в режиме «Только рабочее пространство» не может запустить MCP-сервер в рабочем каталоге. Очистите рабочий каталог {name} или выберите «Полный доступ» в настройках агента.",
   "error.backend.mcpServerOverLimitForProvider":
     "Агенты {provider} не получают MCP-сервер {name}, потому что они могут использовать только ограниченное число серверов MCP. Чтобы использовать {name}, выключите сервер MCP, который агентам не нужен.",
   "error.backend.mcpServerConnectionForProvider":

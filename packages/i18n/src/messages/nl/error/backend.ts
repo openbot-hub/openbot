@@ -493,6 +493,8 @@ export const messages = {
     "{provider} kan de MCP-server {name} niet gebruiken, omdat een andere MCP-server voor {provider} dezelfde naam heeft. Open {name} in Marktplaats, Apps, kies Bewerken en geef hem een andere naam.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider} kan de MCP-server {name} niet starten, omdat {provider} geen server in een werkmap kan starten. Agenten met andere providers kunnen {name} nog gebruiken.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat een agent met Alleen werkruimte geen MCP-server in een werkmap kan starten. Maak de werkmap van {name} leeg, of kies Volledige toegang in de instellingen van de agent.",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider}-agenten krijgen de MCP-server {name} niet, omdat ze maar een beperkt aantal MCP-servers kunnen gebruiken. Zet een MCP-server uit die de agenten niet nodig hebben om {name} te gebruiken.",
   "error.backend.mcpServerConnectionForProvider":

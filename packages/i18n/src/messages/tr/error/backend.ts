@@ -466,6 +466,8 @@ export const messages = {
     "{provider}, {name} MCP sunucusunu kullanamıyor, çünkü başka bir MCP sunucusu {provider} için aynı ada sahip. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Düzenle'yi seçin ve ona farklı bir ad verin.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider}, {name} MCP sunucusunu başlatamıyor, çünkü {provider} bir çalışma klasöründe sunucu başlatamaz. Diğer sağlayıcılara sahip ajanlar {name} sunucusunu kullanmaya devam edebilir.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider}, {name} MCP sunucusunu başlatamadı, çünkü “Yalnızca çalışma alanı” ajanı bir çalışma klasöründe MCP sunucusu başlatamaz. {name} sunucusunun çalışma klasörünü temizleyin veya ajan ayarlarından Tam erişim'i seçin.",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} ajanları {name} MCP sunucusunu almıyor, çünkü yalnızca sınırlı sayıda MCP sunucusu kullanabilirler. {name} sunucusunu kullanmak için ajanların ihtiyaç duymadığı bir MCP sunucusunu kapatın.",
   "error.backend.mcpServerConnectionForProvider":

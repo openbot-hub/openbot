@@ -416,7 +416,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเซิร์ฟเวอร์ MCP อีกตัวมีชื่อเดียวกันสำหรับ {provider} เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วตั้งชื่ออื่น",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} เริ่มเซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะ {provider} เริ่มเซิร์ฟเวอร์ในโฟลเดอร์ทำงานไม่ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ {name} ได้",
+    "{provider} เริ่มเซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะ {provider} เริ่มเซิร์ฟเวอร์ในไดเรกทอรีทำงานไม่ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ {name} ได้",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะเอเจนต์ที่ใช้ “เฉพาะเวิร์กสเปซ” เริ่มเซิร์ฟเวอร์ MCP ในไดเรกทอรีทำงานไม่ได้ ล้างไดเรกทอรีทำงานของ {name} หรือเลือก “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.backend.mcpServerOverLimitForProvider":
     "เอเจนต์ของ {provider} ไม่ได้รับเซิร์ฟเวอร์ MCP {name} เพราะใช้เซิร์ฟเวอร์ MCP ได้จำนวนจำกัด หากต้องการใช้ {name} ให้ปิดเซิร์ฟเวอร์ MCP ที่เอเจนต์ไม่ต้องใช้",
   "error.backend.mcpServerConnectionForProvider":

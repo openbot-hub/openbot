@@ -458,7 +458,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "다른 MCP 서버가 {provider}에서 같은 이름을 쓰고 있어서 {provider}은(는) MCP 서버 {name}을(를) 사용할 수 없어요. 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 다른 이름을 지정해 주세요.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider}은(는) 작업 폴더에서 서버를 시작할 수 없어서 MCP 서버 {name}을(를) 시작할 수 없어요. 다른 제공자의 에이전트는 계속 {name}을(를) 사용할 수 있어요.",
+    "{provider}은(는) 작업 디렉터리에서 서버를 시작할 수 없어서 MCP 서버 {name}을(를) 시작할 수 없어요. 다른 제공자의 에이전트는 계속 {name}을(를) 사용할 수 있어요.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "워크스페이스 전용 에이전트는 작업 디렉터리에서 MCP 서버를 시작할 수 없어서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. {name}의 작업 디렉터리를 비우거나 에이전트 설정에서 전체 접근 권한을 선택해 주세요.",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} 에이전트는 정해진 수의 MCP 서버만 쓸 수 있어서 MCP 서버 {name}을(를) 받지 못해요. {name}을(를) 쓰려면 에이전트에 필요 없는 MCP 서버를 꺼 주세요.",
   "error.backend.mcpServerConnectionForProvider":

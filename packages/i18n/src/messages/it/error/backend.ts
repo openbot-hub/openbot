@@ -488,7 +488,9 @@ export const messages = {
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} non può usare il server MCP {name} perché un altro server MCP ha lo stesso nome per {provider}. Apri {name} in Marketplace, App, scegli Modifica e dagli un nome diverso.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} non può avviare il server MCP {name} perché {provider} non può avviare un server in una cartella di lavoro. Gli agenti con altri provider possono ancora usare {name}.",
+    "{provider} non può avviare il server MCP {name} perché {provider} non può avviare un server in una directory di lavoro. Gli agenti con altri provider possono ancora usare {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché un agente con Solo workspace non può avviare un server MCP in una directory di lavoro. Svuota la directory di lavoro di {name} o scegli Accesso completo nelle impostazioni dell’agente.",
   "error.backend.mcpServerOverLimitForProvider":
     "Gli agenti {provider} non ricevono il server MCP {name} perché possono usare solo un numero limitato di server MCP. Per usare {name}, disattiva un server MCP che non serve agli agenti.",
   "error.backend.mcpServerConnectionForProvider":

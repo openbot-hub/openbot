@@ -490,11 +490,13 @@ export const messages = {
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} n’a pas pu joindre le serveur MCP {name}. Ouvrez {name} dans Marketplace, Apps, et vérifiez que son adresse est correcte et que le serveur fonctionne. Commencez ensuite une nouvelle discussion pour réessayer.",
   "error.backend.mcpServerProgramNotFoundForProvider":
-    "{provider} n’a pas pu démarrer le serveur MCP {name}, car OpenBot n’a pas trouvé son programme. Démarrez un nouveau chat pour réessayer. S’il ne démarre toujours pas, ouvrez {name} dans Marketplace, Apps, choisissez Modifier et vérifiez sa commande.",
+    "{provider} n’a pas pu démarrer le serveur MCP {name}, car OpenBot n’a pas trouvé son programme. Commencez une nouvelle discussion pour réessayer. S’il ne démarre toujours pas, ouvrez {name} dans Marketplace, Apps, choisissez Modifier et vérifiez sa commande.",
   "error.backend.mcpServerNameConflictForProvider":
     "{provider} ne peut pas utiliser le serveur MCP {name}, car un autre serveur MCP a le même nom pour {provider}. Ouvrez {name} dans Marketplace, Apps, choisissez Modifier et donnez-lui un autre nom.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
-    "{provider} ne peut pas démarrer le serveur MCP {name}, car {provider} ne peut pas démarrer un serveur dans un dossier de travail. Les agents avec d’autres fournisseurs peuvent toujours utiliser {name}.",
+    "{provider} ne peut pas démarrer le serveur MCP {name}, car {provider} ne peut pas démarrer un serveur dans un répertoire de travail. Les agents avec d’autres fournisseurs peuvent toujours utiliser {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} n’a pas pu démarrer le serveur MCP {name}, car un agent en « Espace de travail seul » ne peut pas démarrer un serveur MCP dans un répertoire de travail. Videz le répertoire de travail de {name}, ou choisissez « Accès complet » dans les réglages de l’agent.",
   "error.backend.mcpServerOverLimitForProvider":
     "Les agents {provider} ne reçoivent pas le serveur MCP {name}, car ils ne peuvent utiliser qu’un nombre limité de serveurs MCP. Pour utiliser {name}, désactivez un serveur MCP dont les agents n’ont pas besoin.",
   "error.backend.mcpServerConnectionForProvider":

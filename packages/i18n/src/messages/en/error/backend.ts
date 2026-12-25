@@ -462,6 +462,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} cannot use the MCP server {name}, because another MCP server has the same name for {provider}. Open {name} in Marketplace, Apps, choose Edit, and give it a different name.",
   "error.backend.mcpServerWorkingDirectoryForProvider":
     "{provider} cannot start the MCP server {name}, because {provider} cannot start a server in a working directory. Agents with other providers can still use {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} could not start the MCP server {name}, because a Workspace only agent cannot start an MCP server in a working directory. Clear the working directory of {name}, or choose Full access in the agent settings.",
   "error.backend.mcpServerOverLimitForProvider":
     "{provider} agents do not get the MCP server {name}, because they can use only a limited number of MCP servers. To use {name}, turn off an MCP server that the agents do not need.",
   "error.backend.mcpServerConnectionForProvider":
