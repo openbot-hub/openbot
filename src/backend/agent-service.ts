@@ -366,6 +366,7 @@ import {
   type LiveVoiceRelayed,
   type LiveVoiceReply,
   type LiveVoiceStart,
+  type LiveVoiceStopped,
 } from "./agent/live-voice";
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
@@ -9688,7 +9689,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  stopLiveVoice(sessionId: string, memberId: string | null = null): Effect.Effect<void> {
+  stopLiveVoice(sessionId: string, memberId: string | null = null): Effect.Effect<LiveVoiceStopped> {
     return this.#liveVoice.stop(sessionId, memberId);
   }
 

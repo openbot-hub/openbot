@@ -605,6 +605,18 @@ new capability. Without `model`, Codex uses its own default model. Each client s
 the device (Settings → Voice → Live voice → Model). It leaves out `model` when the user chose
 Automatic or the host does not advertise the capability.
 
+`live-voice-unsent-words-v1` (protocol 10) adds an optional `unsentWords` to the answer of
+`POST /v1/live-voice/stop`: the words of the call that the agent did not get. The voice decides alone when to
+make a handoff, and it can promise work without one (#39102). The client puts the words in the message box of the
+chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
+lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
+goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
+(`promptCallLines`). A request that is not sent yet when the user ends the call is in the words, and does not go to
+the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
+(`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
+and only with chat access to the agent.
+
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
@@ -1827,6 +1839,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-model-v1` | Choose the OpenAI model of a Codex live voice conversation at its start. Protocol 10 and later | Each member who can chat with the agent |
 | `live-voice-threads-v1` | Start Codex or Gemini live voice in a thread of an agent. Protocol 10 only | Each member who can chat with the agent |
 | `live-voice-languages-v1` | Give the languages that the user speaks at the start of Codex live voice. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |

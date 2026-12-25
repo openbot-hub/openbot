@@ -216,6 +216,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     serverId,
     agentName: () => pillAgent()?.name,
     end: () => controller.voiceSessions.stop(chat),
+    keepWords: (words: string) => keepSpokenWords(chat, serverId, words),
   };
   const conversation = controller.voiceSessions.open(chat, kind, (startMuted) => {
     if (kind === "codex-live")
@@ -225,7 +226,6 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     if (kind === "gemini-live")
       return createGeminiLiveConversation({
         ...live,
-        keepWords: (words) => keepSpokenWords(chat, serverId, words),
         ...(ports?.gemini ? { port: ports.gemini } : {}),
       });
     return startVoiceConversation(chat, startMuted);

@@ -197,6 +197,7 @@ let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
 const updateCases: Record<string, string[]> = {};
+const unsentCases: Record<string, string> = {};
 let deliveryTurn = "agent-turn";
 const CALLED_THREAD = "task-1";
 const threadCall: string[] = [];
@@ -1047,6 +1048,81 @@ try {
   threadCall.push(...server.spoken.slice(spokenBeforeThread));
   assert.deepEqual(threadCall, ["Answer from the thread."]);
 
+  async function wordsLeft(name: string, talk: () => void | Promise<void>, lost = false) {
+    const { session: call } = await startAgain();
+    await talk();
+    await setImmediate();
+    if (lost) server.emit("notification", { method: "thread/realtime/closed", params: { threadId: THREAD } });
+    const before = delivered.length;
+    const stopped = await Effect.runPromise(voice.stop(call.sessionId, owner.memberId));
+    assert.equal(stopped.agentId, agent.id);
+    assert.equal(delivered.length, before, name);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, owner.memberId)), stopped);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, "another-member")), {
+      agentId: null,
+      unsentWords: "",
+    });
+    unsentCases[name] = stopped.unsentWords;
+    return stopped.unsentWords;
+  }
+  const promisedTasks = () => {
+    server.userSays("Just listen, and log these when I am done.");
+    server.voiceSays("Okay, I will log them when you are done.");
+    server.userSays("Fix the pricing page.");
+    server.voiceSays("Got it, I will log that.");
+  };
+  const promised = "Just listen, and log these when I am done. Fix the pricing page.";
+  assert.equal(await wordsLeft("a promise with no request", promisedTasks), promised);
+  assert.equal(await wordsLeft("a lost connection", promisedTasks, true), promised);
+  assert.equal(await wordsLeft("a request that the agent has", () => request("sent-request", "Book a table.")), "");
+  assert.equal(
+    await wordsLeft("a goodbye after open tasks", () => {
+      promisedTasks();
+      server.userSays("Goodbye.");
+      server.handoff("goodbye", "Goodbye.");
+    }),
+    promised,
+  );
+  assert.equal(await wordsLeft("only a goodbye", () => server.userSays("Goodbye.")), "");
+  assert.equal(
+    await wordsLeft("the last sentence is still open", () => server.userSays("Call the printer", false)),
+    "Call the printer",
+  );
+  assert.equal(
+    await wordsLeft("a request that is not sent yet", () => {
+      server.userSays("Call the", false);
+      server.handoff("open-request", "Call the printer today.");
+    }),
+    "Call the printer today.",
+  );
+  assert.equal(
+    await wordsLeft("a refused request", async () => {
+      sendError = new Error("The agent is gone.");
+      server.userSays("Write to Tom.");
+      await server.speechAfter(() => server.handoff("refused-request", "Write to Tom."));
+      sendError = null;
+    }),
+    "Write to Tom.",
+  );
+  const longCall = await wordsLeft("a call of 60 lines", () => {
+    for (let line = 1; line <= 30; line += 1) {
+      server.userSays(`Task number ${line}.`);
+      server.voiceSays("Mm-hm.");
+    }
+  });
+  assert.equal(longCall, Array.from({ length: 30 }, (_, line) => `Task number ${line + 1}.`).join(" "));
+  const longTask = `Rewrite the report ${"with every detail ".repeat(70)}today.`;
+  assert.equal(
+    await wordsLeft("a line that is too long for the prompt", async () => {
+      server.userSays(longTask);
+      server.voiceSays("Sure, I will pass that on.");
+      await request("after-long-line", "What time is it?");
+    }),
+    longTask,
+  );
+  const masked = await wordsLeft("a saved secret", () => server.userSays("Use private-value for the login."));
+  assert.ok(!masked.includes("private-value"), masked);
+
   const signedInText = await refusedText();
   assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
   signedOut = true;
@@ -1067,6 +1143,7 @@ const report = {
   spoken: server.spoken,
   cardsSpoken,
   updateCases,
+  unsentCases: Object.fromEntries(Object.entries(unsentCases).map(([name, words]) => [name, words.slice(0, 200)])),
   summaries: summaries.length,
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),
