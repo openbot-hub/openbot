@@ -1951,6 +1951,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       toggleFullScreen: async () => undefined,
       onFullScreen: () => () => {},
     },
+    windowFrame: {
+      getState: async () => ({ buttons: false, maximized: false }),
+      onState: () => () => undefined,
+      minimize: async () => undefined,
+      toggleMaximize: async () => undefined,
+      close: async () => undefined,
+    },
     dynamicIsland: {
       getPreference: async () => clone(dynamicIslandPreference),
       setPreference: async (preference) => {

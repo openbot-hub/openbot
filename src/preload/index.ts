@@ -322,6 +322,7 @@ import {
   decodeVoiceStreamTranscript,
   decodeVoiceTranscriptionResult,
   decodeVoid,
+  decodeWindowFrameState,
   decodeWorkflowNotificationOpenedEvent,
 } from "./app-decoding";
 import { decodeBackgroundProcesses } from "./background-process-decoding";
@@ -1103,6 +1104,13 @@ const openbotApi: OpenBotDesktopApi = {
     windowTargets: decodeChatWindowTargets,
     toggleFullScreen: decodeVoid,
     fullScreen: decodeGameFullScreen,
+  }),
+  windowFrame: bridgeGroup(IPC_ENDPOINTS.windowFrame, {
+    getState: decodeWindowFrameState,
+    state: decodeWindowFrameState,
+    minimize: decodeVoid,
+    toggleMaximize: decodeVoid,
+    close: decodeVoid,
   }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,
