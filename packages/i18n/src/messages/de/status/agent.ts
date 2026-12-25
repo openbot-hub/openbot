@@ -42,9 +42,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Übersprungen: Nutzungslimit erreicht",
   "status.agent.routineSkippedNotRunning": "Übersprungen: OpenBot lief nicht",
   "status.agent.modelSwitchedForError": "Anbieterfehler. Zu {model} gewechselt.",
+  "status.agent.modelSwitchedForErrorReason": "Nach einem Anbieterfehler zu {model} gewechselt: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Die Antwort des Modells war dreimal länger als sein Ausgabelimit.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Dieser Chat hat das Kontextfenster des Modells gefüllt, darum hatte das Modell keinen Platz mehr für eine Antwort.",
+  "status.agent.modelSwitchCauseStalled": "{provider} hat nicht mehr reagiert.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} hat die Verbindung verloren.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google hat dieses Google-Konto für Gemini gesperrt. Zu {model} gewechselt. Hier kannst du Google bitten, das Konto wieder freizugeben: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Laut Google kann dein Konto {previous} nicht nutzen. Zu {model} gewechselt. Um es erneut zu versuchen, wähle es aus.",
   "status.agent.modelReturnedAfterError": "Nach dem Anbieterfehler zurück zu {model} gewechselt.",
@@ -107,6 +115,8 @@ export const messages = {
     "{agents} in das Browser-Profil {profile} verschieben. Sie erhalten seine Anmeldungen und Cookies. Ihre offenen Tabs werden geschlossen.",
   "status.agent.commitCoAuthorOff": "OpenBot nicht mehr als Mitautor in die Commits aller Agenten eintragen.",
   "status.agent.commitCoAuthorOn": "OpenBot wieder als Mitautor in die Commits aller Agenten eintragen.",
+  "status.agent.whatsappReadOnly":
+    "{place} auf der WhatsApp-Nummer {number} auf Nur lesen stellen. OpenBot liest weiter mit, postet und antwortet dort aber nicht mehr.",
   "status.agent.browserProfileNew":
     "Das neue Browser-Profil {profile} erstellen und {agents} dorthin verschieben. Es hat keine Anmeldungen. Ihre offenen Tabs werden geschlossen.",
   "status.agent.browserProfileShared":
@@ -194,7 +204,15 @@ export const messages = {
   "status.agent.agentCoordinating": "Ich stimme mich mit einem anderen Agenten ab…",
   "status.agent.agentResponseReviewing": "Ich prüfe die Antwort des anderen Agenten…",
   "status.agent.commandRunningUnnamed": "Befehl wird ausgeführt…",
+  "status.agent.stepsRunning": {
+    one: "{count} Schritt wird ausgeführt…",
+    other: "{count} Schritte werden ausgeführt…",
+  },
   "status.agent.toolStepWorking": "Ich arbeite den nächsten Tool-Schritt ab…",
+  "status.agent.toolsFinding": "Passendes Tool wird gesucht…",
+  "status.agent.toolsReading": "Anleitung der Tools wird gelesen…",
+  "status.agent.toolUsing": "Tool „{tool}“ wird verwendet…",
+  "status.agent.appToolUsing": "„{tool}“ in {app} wird verwendet…",
   "status.agent.webSearching": "Suche im Web nach „{query}“…",
   "status.agent.urlFetching": "{host} wird geöffnet…",
   "status.agent.fileReading": "{name} wird gelesen…",

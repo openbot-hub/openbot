@@ -669,7 +669,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: MCP_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > MCP access. On the phone app: Server settings > MCP access. For an external app, select New connection. For another OpenBot server, look for Server links (Linked servers on the phone).`,
     about:
-      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, select Use the public HTTPS address for this key. An OpenBot Cloud server has this option; on another server, first set up a public HTTPS address. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
+      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer or in the cloud, select On another computer or in the cloud (on the phone: Use the public HTTPS address for this key). The server must be signed in to OpenBot. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
     words: "incoming inbound connection endpoint external app apps api key keys scopes https origin link",
     matchesQuery: (query) =>
       (query.includes("mcp") && !query.includes("marketplace")) ||
@@ -783,6 +783,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
       query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&
       (query.some((term) => hits(term, ["agent"])) || !query.some((term) => hits(term, PEOPLE_TERMS))),
+    shownBesideOthers: true,
+  },
+  {
+    title: "WhatsApp: Personal number",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the Personal number switch under the linked number. On the phone app: Marketplace > Apps > WhatsApp > Personal number.",
+    about:
+      "Only the owner or an admin. On: only the user's “Message yourself” chat and the people that the user allowed reach the agents; unknown people get no reply and no code, and the waiting code requests are deleted. Off: each unknown person who writes gets a code (“This number answers only people that its owner allowed. Give the owner this code”), and the user approves them in Requests. To stop all replies of the number, also to allowed people: Pause on a computer, or turn off Answer messages on the phone app.",
+    words:
+      "code codes pairing pair unknown stranger strangers sender senders contact contacts reply replies answer automatic auto stop block ignore allow allowed people request requests private personal own",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },
 ];

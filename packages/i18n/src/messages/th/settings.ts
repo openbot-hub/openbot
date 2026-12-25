@@ -642,7 +642,8 @@ export const messages = {
     other: "คุณชำระเงินสำหรับ {count} แพ็กเกจ ยกเลิกแพ็กเกจในการเรียกเก็บเงิน และรอจนกว่าช่วงเวลาที่ชำระแล้วจะสิ้นสุด",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน นำผู้อื่นออก หรือโอนเซิร์ฟเวอร์ให้เจ้าของใหม่",
+    other:
+      "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน ในแต่ละเซิร์ฟเวอร์ ให้นำผู้อื่นออกใน การตั้งค่าเซิร์ฟเวอร์ > สมาชิก หากมี “โอนความเป็นเจ้าของ” แสดงอยู่ที่นั่น คุณโอนเซิร์ฟเวอร์นั้นให้เจ้าของใหม่แทนได้",
   },
   "settings.profile.deletion.openBilling": "เปิดการเรียกเก็บเงิน",
   "settings.profile.deletion.action": "ลบบัญชี",
@@ -1035,6 +1036,7 @@ export const messages = {
   "settings.voice.model.results": "ผลลัพธ์",
   "settings.voice.model.noMatches": "ไม่มีโมเดลที่ตรงกับการค้นหา",
   "settings.voice.model.noSuggested": "ไม่มีโมเดลในที่นี้ที่รู้จักทุกภาษาของคุณดี",
+  "settings.voice.model.noneKnowsWell": "ยังไม่มีโมเดลในที่นี้ที่รู้จักภาษาเหล่านี้ดี: {languages}",
   "settings.voice.model.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",

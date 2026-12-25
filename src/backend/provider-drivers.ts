@@ -18,7 +18,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { resolveAgentCommand } from "./acp-agent-command";
-import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
+import { AcpAgentClient, type AcpHistoryPersistence, type JudgeUnfinishedReply } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
@@ -53,7 +53,7 @@ import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
 import type { SignInFailureText } from "./agent/provider-status";
 import type { TurnContext } from "./agent/turn-context";
-import type { AgentClient } from "./agent-client";
+import { type AgentClient, reportsMissingKimiGitBash } from "./agent-client";
 import {
   antigravityAppDataDir,
   antigravityAppDataName,
@@ -202,6 +202,7 @@ interface ProviderCliCommand {
   readonly timeoutMs: number;
   readonly closeInput?: true;
   readonly acpLogout?: true | AcpExtensionMethod;
+  readonly acpFolder?: () => string;
   readonly pageByOpenBotOn?: readonly NodeJS.Platform[];
   readonly pageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly hostPageFromAppServerOn?: readonly NodeJS.Platform[];
@@ -321,6 +322,7 @@ interface AcpAuthenticateSignIn {
   readonly argv: AcpArgv;
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly folder?: () => string;
   readonly refusal?: (argv: readonly string[]) => () => Promise<string | null>;
 }
 
@@ -452,12 +454,17 @@ export function antigravityTemp(context: Pick<ProviderClientContext, "providerTe
     : undefined;
 }
 
+function antigravityProcessFolder(chatFolder: string | null): string {
+  return chatFolder !== null && existsSync(chatFolder) ? chatFolder : discoveryFolder("antigravity");
+}
+
 const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
   kind: "acp-authenticate",
   methodId: "oauth-personal",
   argv: antigravityArgv,
   env: ANTIGRAVITY_ENV,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
+  folder: () => antigravityProcessFolder(null),
   refusal: antigravitySignInRefusal,
 };
 
@@ -518,7 +525,7 @@ function confineHermesTarget(
   return confineSpawnTarget(target, confinement, hermesStatePaths(env));
 }
 
-const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
+export const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
 
 const KIMI_CODE_LOGIN_ENV: Readonly<Record<string, string>> =
   process.platform === "win32" ? KIMI_ENV : { ...KIMI_ENV, BROWSER: "true" };
@@ -601,6 +608,8 @@ export interface ProviderClientContext {
   readonly launchProcess?: ProcessLaunch;
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
+  readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
+  readonly judgeUnfinishedReply?: JudgeUnfinishedReply;
   readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
@@ -1147,6 +1156,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
+        endsQuietWithCallText: context.endsQuietWithCallText,
+        judgeUnfinishedReply: context.judgeUnfinishedReply,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],
@@ -1311,6 +1322,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       env: () => ({ ...ANTIGRAVITY_ENV }),
       timeoutMs: 30_000,
       acpLogout: true,
+      acpFolder: () => antigravityProcessFolder(null),
     },
     catalog: {
       slowList: true,
@@ -1338,6 +1350,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: ANTIGRAVITY_ENV,
         encodesModelIds: "whole",
         discoveryCwd: () => discoveryFolder("antigravity"),
+        processFolder: antigravityProcessFolder,
         privateTemp: antigravityTemp(context),
         ...(confinement
           ? { confine: (target) => confineSpawnTarget(target, confinement, antigravityAccountStatePaths(context)) }
@@ -1368,6 +1381,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         encodesModelIds: "whole",
         profileGeneration: true,
         discoveryCwd: () => discoveryFolder("antigravity"),
+        processFolder: antigravityProcessFolder,
         privateTemp: antigravityTemp(context),
         ...antigravityKeyOptions(cli, context, false),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
@@ -1531,6 +1545,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         flavor: isPythonKimiCli(cli) ? KIMI_CLI_ACP_FLAVOR : KIMI_ACP_FLAVOR,
         argv: ["acp"],
         env: { ...KIMI_ENV },
+        causeLine: reportsMissingKimiGitBash,
         ...(confinement
           ? {
               confine: (target) =>

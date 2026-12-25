@@ -1666,6 +1666,19 @@ export class MailboxStore {
     });
   }
 
+  waitingAgentMessages(agentId: string, taskId: string | null): number {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId).filter((delivery) => {
+      const message = messages.get(delivery.messageId);
+      return (
+        message?.sender.kind === "agent" &&
+        !isHiddenTrigger(message) &&
+        !waitsForPlanContinuation(delivery) &&
+        this.#laneOf(delivery, messages) === taskId
+      );
+    }).length;
+  }
+
   taskWork(agentId: string): Map<string, TaskWork> {
     const works = new Map<string, TaskWork>();
     const workOf = (taskId: string): TaskWork => {

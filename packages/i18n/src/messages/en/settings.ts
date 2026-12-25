@@ -684,8 +684,9 @@ export const messages = defineMessages("settings", {
     other: "You pay for {count} plans. Cancel them in Billing, and wait until their paid time ends.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "You own {count} server that other people use. Remove the other people, or give the server to a new owner.",
-    other: "You own {count} servers that other people use. Remove the other people, or give the servers to new owners.",
+    one: "You own {count} server that other people use. Remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give the server to a new owner instead.",
+    other:
+      "You own {count} servers that other people use. For each server, remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give that server to a new owner instead.",
   },
   "settings.profile.deletion.openBilling": "Open Billing",
   "settings.profile.deletion.action": "Delete account",
@@ -1092,6 +1093,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.results": "Results",
   "settings.voice.model.noMatches": "No model matches the search.",
   "settings.voice.model.noSuggested": "No model here knows all your languages well.",
+  "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
   "settings.voice.model.parakeetUltra.description":

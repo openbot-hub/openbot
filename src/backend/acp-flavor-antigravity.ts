@@ -9,6 +9,7 @@ import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, show
 import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
+  GEMINI_ACCOUNT_DISABLED,
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_LICENSE_REFUSED,
@@ -16,6 +17,7 @@ import {
   GEMINI_UNREADABLE_HISTORY,
   GOOGLE_RESET_FIELDS,
   GOOGLE_TIMED_QUOTA,
+  geminiAppealLink,
 } from "./agent/provider-diagnostics";
 import { ANTIGRAVITY_CONTEXT_COMPACTION } from "./agent-client";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
@@ -47,6 +49,8 @@ const GEMINI_VERIFICATION_REQUIRED = new RegExp(
   `${GEMINI_VERIFICATION_REQUIRED_ANSWER.source}|${GEMINI_VERIFICATION_PROMPT.source}|\\bVALIDATION_REQUIRED\\b`,
   "u",
 );
+const GEMINI_ACCOUNT_DISABLED_ANSWER =
+  /^\s*(?:PERMISSION_DENIED \(code 403\): )?(?:This service|Gemini) has been disabled in this account for violation of Terms of Service\.(?: Please submit an appeal to continue using this product\.)?\s*Submit Appeal: https:\/\/\S+\s*$/u;
 const GEMINI_WARNING_ANSWER = /^\n\u26A0 /u;
 const GEMINI_RETRY_NOTICE = /^\n?⚠ API error \(attempt (\d+)\): /u;
 const geminiFailurePatterns = [
@@ -55,6 +59,7 @@ const geminiFailurePatterns = [
   GEMINI_VERIFICATION_ANSWER,
   GEMINI_WARNING_ANSWER,
   GEMINI_VERIFICATION_PROMPT_ANSWER,
+  GEMINI_ACCOUNT_DISABLED_ANSWER,
 ];
 const GEMINI_FAILURE_ANSWER = new RegExp(geminiFailurePatterns.map(({ source }) => source).join("|"), "u");
 
@@ -99,6 +104,7 @@ const GEMINI_NETWORK_FAILURE =
 const GEMINI_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
 
 const GEMINI_REQUEST_FAILURES = [
+  ["error.provider.geminiAccountDisabled", GEMINI_ACCOUNT_DISABLED],
   ["error.provider.antigravityLocationUnsupported", /\bUser location is not supported\b/iu],
   ["error.provider.antigravityLicenseRefused", GEMINI_LICENSE_REFUSED],
   [
@@ -146,6 +152,7 @@ function geminiRequestFailureText(key: GeminiRequestFailureKey, text: string, fu
   if (key === "error.provider.antigravityNetwork")
     return sourceText(key, { cause: GEMINI_NETWORK_FAILURE.exec(text)?.[0] ?? "" });
   if (key === "error.provider.antigravityToolFormatRefused") return sourceText(key);
+  if (key === "error.provider.geminiAccountDisabled") return sourceText(key, { link: geminiAppealLink(fullText) });
   const detail = shownFailureDetail(text);
   const resets = Array.from(fullText.matchAll(GOOGLE_RESET_FIELDS), ([field]) => field).filter(
     (field) => !detail.includes(field),
@@ -370,6 +377,8 @@ function geminiModelLoadUnreachable(failure: string): boolean {
   );
 }
 
+const GEMINI_UNREACHABLE = sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" });
+
 function antigravityNoModels(argv: readonly string[], process: { pid: number | null; startedAt: number }): string {
   const logs = process.pid === null ? [] : [...antigravityRecentLogs(argv, process.startedAt, `-${process.pid}.log`)];
   const failures = logs.flatMap((log) => log.match(GEMINI_MODEL_LOAD_FAILURE) ?? []);
@@ -377,8 +386,7 @@ function antigravityNoModels(argv: readonly string[], process: { pid: number | n
     return sourceText("error.provider.geminiModelsVerifyAccount");
   if (failures.some((failure) => GEMINI_MODEL_LOAD_REFUSED.test(failure)))
     return sourceText("error.provider.geminiModelsAccountRefused");
-  if (failures.length > 0 && failures.every(geminiModelLoadUnreachable))
-    return sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" });
+  if (failures.length > 0 && failures.every(geminiModelLoadUnreachable)) return GEMINI_UNREACHABLE;
   return sourceText("error.provider.geminiNoModels");
 }
 
@@ -611,6 +619,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
     fallbackCause: geminiTurnFailureCause,
     accountLink: antigravityAccountLink,
     accountVerification: GEMINI_VERIFICATION_REQUIRED,
+    accountDisabled: GEMINI_ACCOUNT_DISABLED,
     quota: (text) => {
       const detail = geminiQuotaDetail(text);
       if (detail === undefined) return null;
@@ -630,6 +639,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   interruptToolsOnStop: true,
   streamAnswerBeforePromptReturns: true,
   usageUpdatePerResponse: true,
+  backgroundCallsStayOpen: true,
   commandBackgroundWaitMs: antigravityCommandWaitMs,
   resumesAnswerAfterThought: {
     report:
@@ -656,4 +666,6 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   inventedPrompt: matchAntigravityPrompt,
   noModelsAfterRetry: antigravityNoModels,
   accountWithoutModels: geminiAccountWithoutModels,
+  accountRefused: geminiRefusedAccount,
+  unreachableWithoutModels: (reason) => reason === GEMINI_UNREACHABLE,
 };

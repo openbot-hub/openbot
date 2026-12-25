@@ -2026,6 +2026,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     openExternal: async () => undefined,
     getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    fileWindowsWork: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),
@@ -3271,11 +3272,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const existing = mcpServers.findIndex((server) => server.id === normalized.id);
         if (existing < 0) mcpServers = [...mcpServers, { ...normalized, id: normalized.id || createMcpServerId() }];
         else mcpServers = mcpServers.map((server, index) => (index === existing ? normalized : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       removeMcpServer: async ({ mcpServerId }) => {
         mcpServers = mcpServers.filter((server) => server.id !== mcpServerId);
         mcpAccess = Object.fromEntries(Object.entries(mcpAccess).filter(([id]) => id !== mcpServerId));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       getMcpAccess: async () => mcpAccessSnapshot(),
@@ -3293,6 +3296,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       setMcpServerEnabled: async ({ mcpServerId, enabled }) => {
         mcpServers = mcpServers.map((server) => (server.id === mcpServerId ? { ...server, enabled } : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       testMcpServer: async ({ config }) => {
@@ -3393,8 +3397,20 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       duplicateAgent: async (agentId) => {
         const source = agents.find((agent) => agent.id === agentId);
         if (!source) throw new Error("Agent not found");
-        const { id: _sourceId, workspacePath: _sourceWorkspacePath, setupGuide: _setupGuide, ...copied } = source;
+        const {
+          id: _sourceId,
+          workspacePath: _sourceWorkspacePath,
+          setupGuide: _setupGuide,
+          ownBrowserSession: _ownBrowserSession,
+          hiddenAt: _hiddenAt,
+          pendingRuntime: _pendingRuntime,
+          usageLimitReturn: _usageLimitReturn,
+          sessionSettingResets: _sessionSettingResets,
+          allowNewChat: _allowNewChat,
+          ...copied
+        } = source;
         const agent = {
+          ...copied,
           ...createAgentSummary({
             ...copied,
             name: `${source.name} copy`,

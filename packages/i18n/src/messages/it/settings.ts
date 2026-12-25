@@ -717,9 +717,9 @@ export const messages = {
     other: "Paghi {count} piani. Annullali in Fatturazione e attendi la fine dei periodi già pagati.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone o cedi il server a un nuovo proprietario.",
+    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere il server a un nuovo proprietario.",
     other:
-      "Possiedi {count} server usati da altre persone. Rimuovi le altre persone o cedi i server a nuovi proprietari.",
+      "Possiedi {count} server usati da altre persone. Per ogni server, rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere quel server a un nuovo proprietario.",
   },
   "settings.profile.deletion.openBilling": "Apri Fatturazione",
   "settings.profile.deletion.action": "Elimina account",
@@ -1090,6 +1090,7 @@ export const messages = {
   "settings.voice.model.results": "Risultati",
   "settings.voice.model.noMatches": "Nessun modello corrisponde alla ricerca.",
   "settings.voice.model.noSuggested": "Nessun modello qui conosce bene tutte le tue lingue.",
+  "settings.voice.model.noneKnowsWell": "Nessun modello qui conosce ancora bene queste lingue: {languages}.",
   "settings.voice.model.gradeHelp":
     "I voti sono la stima di OpenBot di quanto bene un modello conosce ciascuna delle tue lingue, da A (il migliore) a C. Con 3 o più lingue, la riga mostra il voto più basso. Un trattino significa che il modello non supporta la lingua.",
   "settings.voice.model.parakeetUltra.description":

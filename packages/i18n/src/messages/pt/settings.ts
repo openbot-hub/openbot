@@ -715,9 +715,9 @@ export const messages = {
     other: "Você paga por {count} planos. Cancele-os em Cobrança e aguarde o fim dos períodos pagos.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas ou passe o servidor para um novo dono.",
+    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar o servidor para um novo dono.",
     other:
-      "Você é dono de {count} servidores que outras pessoas usam. Remova as outras pessoas ou passe os servidores para novos donos.",
+      "Você é dono de {count} servidores que outras pessoas usam. Em cada servidor, remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar esse servidor para um novo dono.",
   },
   "settings.profile.deletion.openBilling": "Abrir Cobrança",
   "settings.profile.deletion.action": "Excluir conta",
@@ -1086,6 +1086,7 @@ export const messages = {
   "settings.voice.model.results": "Resultados",
   "settings.voice.model.noMatches": "Nenhum modelo corresponde à pesquisa.",
   "settings.voice.model.noSuggested": "Nenhum modelo aqui conhece bem todos os seus idiomas.",
+  "settings.voice.model.noneKnowsWell": "Nenhum modelo aqui conhece bem estes idiomas ainda: {languages}.",
   "settings.voice.model.gradeHelp":
     "As notas são a estimativa do OpenBot de quão bem um modelo conhece cada um dos seus idiomas, de A (a melhor) a C. Com 3 ou mais idiomas, a linha mostra a nota mais baixa. Um traço significa que o modelo não suporta o idioma.",
   "settings.voice.model.parakeetUltra.description":

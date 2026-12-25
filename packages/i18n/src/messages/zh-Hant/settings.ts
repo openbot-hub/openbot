@@ -646,7 +646,8 @@ export const messages = {
     other: "你正在為 {count} 個方案付費。請在「帳單」中取消，並等待已付費期限結束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你擁有 {count} 台其他人正在使用的伺服器。請移除其他人，或將伺服器轉讓給新的所有者。",
+    other:
+      "你擁有 {count} 台其他人正在使用的伺服器。請在每台伺服器的伺服器選項 > 成員管理中移除其他人。如果那裡顯示「轉移所有權」，你也可以改為將該伺服器轉讓給新的所有者。",
   },
   "settings.profile.deletion.openBilling": "開啟帳單",
   "settings.profile.deletion.action": "刪除帳號",
@@ -989,6 +990,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "沒有與搜尋匹配的模型。",
   "settings.voice.model.noSuggested": "這裡沒有能很好支援你所有語言的模型。",
+  "settings.voice.model.noneKnowsWell": "這裡還沒有能很好支援這些語言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等級是 OpenBot 對模型掌握你每種語言程度的估計，從 A（最好）到 C。有 3 種或更多語言時，該行顯示最低的等級。短橫線表示模型不支援該語言。",
   "settings.voice.model.parakeetUltra.description":

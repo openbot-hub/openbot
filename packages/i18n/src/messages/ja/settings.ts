@@ -679,7 +679,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "ほかの人が使っているサーバーを {count} 台所有しています。ほかの人を削除するか、サーバーを新しいオーナーに譲渡してください。",
+      "ほかの人が使っているサーバーを {count} 台所有しています。各サーバーの「サーバーの設定」>「メンバー」で、ほかの人を削除してください。そこに「所有権を移す」が表示されている場合は、代わりにそのサーバーを新しいオーナーに譲渡できます。",
   },
   "settings.profile.deletion.openBilling": "お支払いを開く",
   "settings.profile.deletion.action": "アカウントを削除",
@@ -1042,6 +1042,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "検索に一致するモデルがありません。",
   "settings.voice.model.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
+  "settings.voice.model.noneKnowsWell": "これらの言語に強いモデルは、まだここにはありません：{languages}",
   "settings.voice.model.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
   "settings.voice.model.parakeetUltra.description":

@@ -682,7 +682,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "Anda memiliki {count} server yang digunakan orang lain. Keluarkan pengguna lain atau alihkan kepemilikan server.",
+      "Anda memiliki {count} server yang digunakan orang lain. Di setiap server, keluarkan pengguna lain di Pengaturan server > Anggota. Jika “Alihkan kepemilikan” muncul di sana, Anda juga dapat mengalihkan server itu ke pemilik baru.",
   },
   "settings.profile.deletion.openBilling": "Buka Tagihan",
   "settings.profile.deletion.action": "Hapus akun",
@@ -1094,6 +1094,8 @@ export const messages = {
   "settings.voice.model.results": "Hasil",
   "settings.voice.model.noMatches": "Tidak ada model yang cocok dengan pencarian.",
   "settings.voice.model.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
+  "settings.voice.model.noneKnowsWell":
+    "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
   "settings.voice.model.parakeetUltra.description":

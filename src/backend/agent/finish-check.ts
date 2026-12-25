@@ -33,6 +33,7 @@ const FOLDER_CHARACTERS = 80;
 const INPUT_CHARACTERS = 200;
 const RESULT_CHARACTERS = 240;
 const MISSING_CHARACTERS = 600;
+const WAIT_CHARACTERS = 300;
 const EARLIER_ANSWERS = 3;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const FORM_LINES = 10;
@@ -91,11 +92,17 @@ export interface FinishCheckInput {
   continuations: number;
   searched?: boolean;
   awaitsTeammate?: boolean;
-  awaitsEvent?: boolean;
+  openWaits?: readonly FinishCheckWait[];
   briefedThread?: boolean;
   decidesOpenPlan?: boolean;
   openStep?: string;
+  turnModel?: string;
   clock?: FinishCheckClock;
+}
+
+interface FinishCheckWait {
+  note: string;
+  request: string;
 }
 
 interface FinishCheckClock {
@@ -129,12 +136,17 @@ function localTime(iso: string, timeZone: string): string | null {
   }
 }
 
-function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
+function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "openWaits">): string {
   const results = [
     ...(input.awaitsTeammate ? ["the results of these teammates, threads, subagents or workflow runs"] : []),
-    ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
+    ...(input.openWaits ? ["the event that the agent waits for"] : []),
   ];
   return results.join(" and ");
+}
+
+function waitLine({ note, request }: FinishCheckWait): string {
+  const part = (text: string) => JSON.stringify(clip(tagSafe(oneLine(text)), WAIT_CHARACTERS));
+  return `- note ${part(note)}, for the request ${part(request)}`;
 }
 
 function clockLines(clock: FinishCheckClock | undefined): string[] {
@@ -446,6 +458,11 @@ function stepLine(step: FinishCheckStep): string {
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
 }
 
+function agentModelLine(turnModel: string | undefined): string {
+  const model = turnModel ? `The agent's last turn ran on the model ${oneLine(turnModel)}. ` : "";
+  return `${model}You are a separate check, not the agent. What your own instructions or environment say about your model, tools or knowledge is only about you: never use it to judge what the agent says about itself.`;
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
@@ -473,6 +490,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
+    agentModelLine(input.turnModel),
     "",
     "The user's request, oldest message first:",
     "<request>",
@@ -605,10 +623,12 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, or it started a workflow run, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
-    ...(input.awaitsEvent
+    ...(input.openWaits
       ? [
           "",
-          'The agent opened a wait for an event, such as the end of a background job, and the wait is still open. OpenBot wakes the agent with the event automatically, with no step of the agent. A part or a plan step that only waits for this event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
+          "The agent opened a wait for an event, such as the end of a background job, and the wait is still open. What each open wait is for:",
+          ...input.openWaits.map(waitLine),
+          'A wait covers only its event. Work of this request that no wait covers does not wake the agent. OpenBot wakes the agent with the event of a wait automatically, with no step of the agent. A part or a plan step that only waits for such an event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
         ]
       : []),
     "",
@@ -624,11 +644,13 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
     'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
-    ...(input.awaitsTeammate || input.awaitsEvent
+    ...(input.awaitsTeammate || input.openWaits
       ? [
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
+    "Read what each number counts in the answer. Compare it with the request and tool results only for the same items and scope.",
+    'For example, "3 tests passed, 4 model calls" reports 3 passed tests. The number of calls is no reason to check the tests again.',
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
     'An approval in the request to commit, push, merge, send, post, publish, or delete covers only the work that the request names or describes for that action. Words such as "then start the next step" do not name the work that the agent chooses for that step. When the answer waits for the user\'s go-ahead before such an action on work that the request does not name for that action, choose "user", also when the rule for a part or a batch says "continue". In "missing", do not tell the agent to do such an action on work that the request does not name for it.',
     ...(input.searched
@@ -687,7 +709,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [

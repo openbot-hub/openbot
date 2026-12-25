@@ -112,8 +112,15 @@ function agentMemoryTables(limit: () => number): MemoryTables {
 }
 
 export class AgentMemoryStore extends MemoryStore {
-  constructor(database: OpenBotDatabase, limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT) {
+  readonly #awaitingChange: (agentId: string) => ReadonlySet<string>;
+
+  constructor(
+    database: OpenBotDatabase,
+    limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT,
+    awaitingChange: (agentId: string) => ReadonlySet<string> = () => new Set(),
+  ) {
     super(database, agentMemoryTables(limit));
+    this.#awaitingChange = awaitingChange;
   }
 
   override list(agentId: string): AgentMemory[] {
@@ -240,9 +247,12 @@ export class AgentMemoryStore extends MemoryStore {
   #makeRoom(agentId: string, keep: ReadonlySet<string>): boolean {
     const excess = this.count(agentId) - this.limit() + 1;
     if (excess <= 0) return true;
-    const victims = this.#archiveCandidates(agentId)
-      .filter((memoryId) => !keep.has(memoryId))
-      .slice(0, excess);
+    const awaitingChange = this.#awaitingChange(agentId);
+    const candidates = this.#archiveCandidates(agentId).filter((memoryId) => !keep.has(memoryId));
+    const victims = [
+      ...candidates.filter((memoryId) => !awaitingChange.has(memoryId)),
+      ...candidates.filter((memoryId) => awaitingChange.has(memoryId)),
+    ].slice(0, excess);
     if (victims.length < excess) return false;
     const archivedAt = new Date().toISOString();
     for (const memoryId of victims) this.#setArchived(agentId, memoryId, archivedAt);

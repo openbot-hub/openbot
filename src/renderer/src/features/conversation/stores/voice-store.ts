@@ -11,6 +11,7 @@ import {
   type VoiceSettingsState,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
+import { joinTranscriptText } from "@openbot/contracts/transcript-text";
 import { VOICE_LIMIT_WARNING_SECONDS } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@openbot/ui/text";
 import {
@@ -21,12 +22,13 @@ import {
   samplesToWav,
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
-import { joinTranscriptText, liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
+import { liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
 import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
 import { playVoiceLimitStop, playVoiceLimitWarning } from "../../../voice-limit-sound";
 import { forgetDictatedMessage, noteDictatedMessage, stopSpokenReply } from "../../speech/speech-replies";
+import { closeVoiceKeyNotice, showDictationKeyNotice, voiceKeyMissing } from "../../speech/voice-key-notice";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
@@ -66,7 +68,7 @@ function noLiveSegments(): LiveSegments {
   return { samples: 0, text: "", heardText: "", shownText: "" };
 }
 
-function usesUnsavedDefaultModel(settings: VoiceSettingsState, server: VoiceServerSettings | null): boolean {
+export function usesUnsavedDefaultModel(settings: VoiceSettingsState, server: VoiceServerSettings | null): boolean {
   return server?.routes.dictation !== true && !settings.saved && settings.modelId === DEFAULT_VOICE_MODEL_ID;
 }
 
@@ -234,9 +236,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
         deps.setVoiceModelProgress(null);
-        fail(currentText().errorMessage(modelStatus.message, currentText().t("composer.voice.prepareFailed")));
+        if (threadKey !== undefined && voiceKeyMissing(modelStatus.message)) showDictationKeyNotice(modelStatus);
+        else fail(currentText().errorMessage(modelStatus.message, currentText().t("composer.voice.prepareFailed")));
         return;
       }
+      closeVoiceKeyNotice("voice.dictation");
       if (!stillOpen()) {
         deps.setVoicePhase("idle");
         deps.setVoiceModelProgress(null);

@@ -162,6 +162,10 @@ open a database that a newer one migrated. It also refuses a computer that is a 
 | `sudo openbot uninstall` | Sign out and remove OpenBot. The data stays (see [Remove](#remove)). |
 | `openbot version` | Show the installed version. |
 
+When the owner removes the server from the account in the app, it stays removed, also after a restart.
+`openbot status` then says so. To publish the server again, run `openbot mobile-connect`. You do not
+have to scan the QR code. Other members need a new invitation.
+
 An owner or admin can also restart the server from the app: select Restart server in the server
 menu, or in Server settings on the phone. OpenBot closes, and `openbot.service` starts it again after
 about 10 seconds. In Docker, the container must have a restart policy, such as `--restart
@@ -290,7 +294,7 @@ An image costs `⌈width / 28⌉ × ⌈height / 28⌉` visual tokens on Claude. 
 
 ### Screenshots and clicks
 
-The computer use driver (cua-driver, `cua-driver-rs-v0.78.0`) has two screenshots on Linux:
+The computer use driver (cua-driver, `cua-driver-rs-v0.84.1`) has two screenshots on Linux:
 
 - **One window** (`get_window_state`). The driver makes the image 1.15 megapixels or less, with a long
   edge of 1568 px or less, and changes the x and y of each click back to screen pixels. A 1260x780
