@@ -2306,6 +2306,16 @@ When the last copy ends, the waiting answers start in one turn, and the prompt n
 whose copy ended with no answer. A message from the person does not wait: it starts at once and
 takes the answers that are already in. Each end of a copy schedules a drain for the requester.
 
+Messages from one teammate to a busy agent keep their send order (#35642). A message does not steer
+into the running turn while an earlier message from the same teammate waits in the same lane
+(`MailboxStore.waitsBehindEarlierMessage`). A later message from that teammate that is not itself a
+held answer releases the teammate's held answers, so the later message does not wait for the other
+teammates. The answers to one request still start in one turn, with no other message in it. When an
+answering teammate has an earlier queued message, also a held answer to another request, that message
+starts first, in a turn of its own (`MailboxStore.nextQueued`). When two teammates answer two requests in opposite order, both rules
+cannot hold: the answers to one request then stay together, and one answer passes an earlier message
+of its sender.
+
 Nothing else wakes the requester, so a turn of teammate results that ends with no answer and no
 step stopped the whole team (#7225). Codex ends such a turn as completed. `TurnLifecycle` fails it
 with the `empty_answer` cause, as an ACP turn with no answer fails, unless the turn wants no answer

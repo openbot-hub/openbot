@@ -588,7 +588,13 @@ export type FeedbackWithdrawResult =
   | { readonly status: "moved" }
   | { readonly status: "limited"; readonly retryAfterSeconds: number | null };
 
-export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
+export type OwnTurnReason =
+  | "reply-expects-answer"
+  | "group-answer"
+  | "person-turn"
+  | "new-chat"
+  | "behind-earlier-message"
+  | "own-turn";
 
 export interface ProviderWait {
   reason: "sign-in" | "provider-restart";
@@ -6363,6 +6369,7 @@ const OWN_TURN_NOTES = {
   "person-turn": `The recipient works on a message from a person. Your message waits for a turn of its own after the current turn. ${WAITING_MESSAGE_NOTE}`,
   "new-chat":
     "You asked for a new chat for the recipient, so your message waits until its current turn ends. It starts by itself, so do not send it again.",
+  "behind-earlier-message": `An earlier message from you to the recipient still waits, so this message waits behind it. ${WAITING_MESSAGE_NOTE}`,
   "own-turn": `Your message waits for a turn of its own after the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
 } as const satisfies Record<OwnTurnReason, string>;
 

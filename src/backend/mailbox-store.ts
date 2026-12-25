@@ -2785,28 +2785,120 @@ export class MailboxStore {
   nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
     const messages = this.#messagesById();
-    const delivery = this.#queuedFor(agentId).find(
-      (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
-    );
+    const queued = this.#queuedFor(agentId);
+    const first = queued.find((candidate) => this.#startsInLane(candidate, taskId, messages));
+    const delivery = first && this.#nextInSendOrder(first, queued, messages);
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
+  }
+
+  #startsInLane(delivery: StoredDelivery, lane: string | null, messages: ReadonlyMap<string, StoredMessage>): boolean {
+    return this.#laneOf(delivery, messages) === lane && !this.#isHeldReply(delivery, messages);
+  }
+
+  #nextInSendOrder(
+    first: StoredDelivery,
+    queued: readonly StoredDelivery[],
+    messages: ReadonlyMap<string, StoredMessage>,
+  ): StoredDelivery {
+    const visited = new Set([first.id]);
+    let last = first;
+    let earlier = this.#earlierThanTurn(last, queued, messages);
+    while (earlier) {
+      if (visited.has(earlier.id)) return earlier;
+      visited.add(earlier.id);
+      last = earlier;
+      earlier = this.#earlierThanTurn(last, queued, messages);
+    }
+    if (last === first) return first;
+    const lane = this.#laneOf(first, messages);
+    return (
+      queued.find(
+        (candidate) =>
+          this.#mayStart(candidate) &&
+          (visited.has(candidate.id) || this.#startsInLane(candidate, lane, messages)) &&
+          !this.#earlierThanTurn(candidate, queued, messages),
+      ) ?? first
+    );
+  }
+
+  #earlierThanTurn(
+    delivery: StoredDelivery,
+    queued: readonly StoredDelivery[],
+    messages: ReadonlyMap<string, StoredMessage>,
+  ): StoredDelivery | undefined {
+    const turn = [delivery, ...this.#answersToStartWith(delivery, queued, messages)];
+    const turnIds = new Set(turn.map((item) => item.id));
+    return turn
+      .flatMap((item) => this.#earlierFromSameSender(item, queued, messages, turnIds))
+      .filter((item) => this.#mayStart(item))
+      .sort(compareQueueOrder)[0];
+  }
+
+  waitsBehindEarlierMessage(deliveryId: string, passing: ReadonlySet<string>): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    if (delivery?.status !== "queued") return false;
+    const queued = this.#queuedFor(delivery.recipientAgentId);
+    return this.#earlierFromSameSender(delivery, queued, this.#messagesById(), passing).length > 0;
+  }
+
+  #earlierFromSameSender(
+    delivery: StoredDelivery,
+    queued: readonly StoredDelivery[],
+    messages: ReadonlyMap<string, StoredMessage>,
+    passing: ReadonlySet<string>,
+  ): StoredDelivery[] {
+    const sender = this.#teammateSender(delivery, messages);
+    if (sender === null) return [];
+    const lane = this.#laneOf(delivery, messages);
+    return queued.filter(
+      (earlier) =>
+        compareQueueOrder(earlier, delivery) < 0 &&
+        !passing.has(earlier.id) &&
+        !this.#isHeldByEdit(earlier) &&
+        !waitsForPlanContinuation(earlier) &&
+        this.#teammateSender(earlier, messages) === sender &&
+        this.#laneOf(earlier, messages) === lane,
+    );
+  }
+
+  #followedBySameSender(delivery: StoredDelivery, messages?: ReadonlyMap<string, StoredMessage>): boolean {
+    const sender = this.#teammateSender(delivery, messages);
+    if (sender === null) return false;
+    const lane = this.#laneOf(delivery, messages);
+    const nearestLater = this.#queuedFor(delivery.recipientAgentId).find(
+      (later) =>
+        compareQueueOrder(delivery, later) < 0 &&
+        this.#teammateSender(later, messages) === sender &&
+        this.#laneOf(later, messages) === lane,
+    );
+    return nearestLater !== undefined && !this.#isHeldReply(nearestLater, messages);
+  }
+
+  #teammateSender(delivery: StoredDelivery, messages?: ReadonlyMap<string, StoredMessage>): string | null {
+    const { sender } = this.#requireMessage(delivery.messageId, messages);
+    return sender.kind === "agent" && sender.agentId !== delivery.recipientAgentId ? sender.agentId : null;
   }
 
   repliesToStartWith(deliveryId: string): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
-    const message = this.#requireMessage(next.messageId);
-    const requestId = isAnswer(message) ? message.replyToMessageId : null;
-    if (!requestId) return [];
-    const messages = this.#messagesById();
+    return this.#contexts(this.#answersToStartWith(next, this.#queuedFor(next.recipientAgentId), this.#messagesById()));
+  }
+
+  #answersToStartWith(
+    next: StoredDelivery,
+    queued: readonly StoredDelivery[],
+    messages: ReadonlyMap<string, StoredMessage>,
+  ): StoredDelivery[] {
+    const message = this.#requireMessage(next.messageId, messages);
+    if (!isAnswer(message)) return [];
     const lane = this.#laneOf(next, messages);
-    return this.#contexts(
-      this.#queuedFor(next.recipientAgentId).filter((candidate) => {
-        if (candidate.id === next.id || !this.#mayStart(candidate) || this.#laneOf(candidate, messages) !== lane)
-          return false;
-        const reply = this.#requireMessage(candidate.messageId, messages);
-        return isAnswer(reply) && reply.replyToMessageId === requestId;
-      }),
-    );
+    return queued.filter((candidate) => {
+      if (candidate.id === next.id || !this.#mayStart(candidate) || this.#laneOf(candidate, messages) !== lane)
+        return false;
+      const reply = this.#requireMessage(candidate.messageId, messages);
+      return isAnswer(reply) && reply.replyToMessageId === message.replyToMessageId;
+    });
   }
 
   userMessagesToStartWith(deliveryId: string, commandsStartAlone = false): DeliveryContext[] {
@@ -3050,7 +3142,9 @@ export class MailboxStore {
     return (
       this.#deliveriesOfMessage(request.id).some(
         (candidate) => candidate.recipientAgentId !== answeredBy && this.#stillWorksOn(candidate, request.id),
-      ) && !this.#turnAfterRequestEnded(delivery, request, messages)
+      ) &&
+      !this.#turnAfterRequestEnded(delivery, request, messages) &&
+      !this.#followedBySameSender(delivery, messages)
     );
   }
 

@@ -1042,6 +1042,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #unsavedTurnEnds = new Map<string, string>();
   readonly #failedStops = new Map<string, string>();
   readonly #steersAfterTurnStart = new Map<string, { agentId: string; taskId: string | null; threadId: string }>();
+  readonly #steeringDeliveries = new Set<string>();
 
   readonly #requestedNewChats = new Map<
     string,
@@ -11407,7 +11408,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       deliveryId,
       steerTurnId,
       explain,
-    ).pipe(Effect.ensuring(afterSteer));
+    ).pipe(
+      Effect.ensuring(afterSteer),
+      Effect.ensuring(Effect.sync(() => this.#steeringDeliveries.delete(deliveryId))),
+    );
+    this.#steeringDeliveries.add(deliveryId);
     if (wait) return yield* steer;
     yield* steer.pipe(Effect.forkIn(this.#scope));
     return null;
@@ -11554,6 +11559,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (entry !== "joins" && entry !== "own-turn") return entry;
     if (this.#personTurn(agentId, turnId, taskId)) return "person-turn";
     if (entry === "own-turn") return entry;
+    if (this.#mailbox.waitsBehindEarlierMessage(deliveryId, this.#steeringDeliveries)) return "behind-earlier-message";
     const recipientEndsChat = taskId === null && this.#requestedNewChats.get(agentId)?.by === "self";
     return recipientEndsChat || this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "own-turn" : null;
   }

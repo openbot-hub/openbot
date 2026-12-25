@@ -256,11 +256,13 @@ const report: {
   refusedMessage?: { starts: string[]; statuses: Record<string, string> };
   refusedUserMessage?: { starts: string[]; statuses: string[] };
   requestResults?: { asker: string[]; colleague: string[] };
+  groupedAnswers: { earlier: string; earlierRunsFirst: boolean; answersStartTogether: boolean; answersUser: boolean }[];
   passed: boolean;
   error?: string;
 } = {
   cases: [],
   waits: [],
+  groupedAnswers: [],
   newChats: [],
   passed: false,
 };
@@ -593,6 +595,11 @@ try {
     assert.equal(found.queuedBecause, reason, `${name}: wrong reason`);
     assert.equal(Boolean(found.note), Boolean(reason), `${name}: the note does not match the wait`);
     if (name === "request") {
+      const followUp = await sendAs(asker.id, recipient.id, { text: "Follow-up to my request.", expectsReply: false });
+      report.waits.push({ name: "notice behind the sender's own request", ...followUp });
+      assert.equal(followUp.outcome, "queued", "follow-up: it passed the sender's earlier request");
+      assert.equal(followUp.queuedBecause, "behind-earlier-message", "follow-up: wrong reason");
+      assert.ok(followUp.note, "follow-up: the wait has no note");
       await releaseAll();
       report.requestResults = { asker: resultsFor(asker.id), colleague: resultsFor(colleague.id) };
       assert.ok(
@@ -752,6 +759,53 @@ try {
   assert.deepEqual(retriedTurn.requesterResults, ["Teammate answered."], "retried turn: wrong result for the request");
   assert.equal(retriedTurn.laterInputs.length, 1, "retried turn: OpenBot sent a joined message again");
   assert.ok(retriedTurn.laterInputs[0]?.includes(waitingText), "retried turn: the waiting message did not run");
+
+  const answersUserTurnIds: string[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "turn-completed" && event.agentId === recipient.id && event.answersUser)
+      answersUserTurnIds.push(event.turnId);
+  });
+  for (const earlier of [{ text: "GROUP-QUESTION" }, { text: "GROUP-NOTICE", expectsReply: false }]) {
+    await setControl({ mode: "teammate" });
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: "HOLD-TURN and ask both teammates." }));
+    const groupTurnId = await running(recipient.id);
+    const groupRequest = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: recipient.id },
+        recipientAgentIds: [asker.id, colleague.id],
+        text: "Check this together.",
+        idempotencyKey: `${recipient.id}:${groupTurnId}:group-request`,
+      }),
+    );
+    for (const { id } of groupRequest.deliveries) {
+      await runCauseEffect(mailbox.markStarting(id));
+      await runCauseEffect(mailbox.markRunning(id, `${groupTurnId}-${id}`));
+      await runCauseEffect(mailbox.markTerminal(id, "completed"));
+    }
+    const answers = [`${earlier.text}-ANSWER-ONE`, `${earlier.text}-ANSWER-TWO`] as const;
+    const groupAnswer = { replyToMessageId: groupRequest.messageId, expectsReply: false };
+    await sendAs(asker.id, recipient.id, { ...groupAnswer, text: answers[0] });
+    await sendAs(colleague.id, recipient.id, earlier);
+    await sendAs(colleague.id, recipient.id, { ...groupAnswer, text: answers[1] });
+    await releaseAll();
+    const deliveries = agents.listQueue(recipient.id).deliveries;
+    const [earlierTurn, firstTurn, secondTurn] = [earlier.text, ...answers].map(
+      (text) => deliveries.find((delivery) => delivery.text === text)?.turnId ?? "",
+    );
+    const inputs = startedInputs();
+    const found = {
+      earlier: earlier.text,
+      earlierRunsFirst:
+        inputs.findIndex((input) => input.includes(earlier.text) && !input.includes(answers[0])) <
+        inputs.findIndex((input) => input.includes(answers[0])),
+      answersStartTogether: Boolean(firstTurn) && firstTurn === secondTurn && firstTurn !== earlierTurn,
+      answersUser: answersUserTurnIds.includes(firstTurn ?? ""),
+    };
+    report.groupedAnswers.push(found);
+    assert.ok(found.earlierRunsFirst, `${earlier.text}: an answer of the same sender started before it`);
+    assert.ok(found.answersStartTogether, `${earlier.text}: the answers did not start in one turn of their own`);
+    assert.ok(found.answersUser, `${earlier.text}: the turn of the answers does not count as the answer to the person`);
+  }
 
   await sendAs(asker.id, recipient.id, { ...reply, text: "HOLD-TURN for a follow-up request.", expectsReply: true });
   await running(recipient.id);
