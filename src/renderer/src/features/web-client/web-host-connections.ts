@@ -524,7 +524,8 @@ export function createWebHostConnections(options: {
         !host ||
         host.hidden === true ||
         hostId === selected?.hostId ||
-        host.devicePublicKey !== entry.host.devicePublicKey
+        host.devicePublicKey !== entry.host.devicePublicKey ||
+        host.unverifiedPublicKey !== entry.host.unverifiedPublicKey
       )
         void stop(hostId);
     }

@@ -1557,8 +1557,11 @@ export function createWebWorkspace(
     if (!change || !runtime.trustHostIdentity) return;
     const host = await runtime.trustHostIdentity(change.hostId, change.publicKey);
     if (disposed || hostId !== change.hostId) return;
+    const hosts = state.hosts.map((listed) => (listed.hostId === host?.hostId ? host : listed));
+    writeCachedWebHosts(props.accountId, hosts);
     setState((draft) => {
       draft.identityChange = null;
+      draft.hosts = hosts;
     });
     if (host) await connect(host);
     await refreshHosts();
@@ -1599,7 +1602,7 @@ export function createWebWorkspace(
       if (!sameHost) draft.connectionError = null;
       if (!sameHost) draft.hostOffline = false;
       if (!sameHost) draft.otherTab = false;
-      if (!sameHost) draft.identityChange = null;
+      if (!sameHost || !host.unverifiedPublicKey) draft.identityChange = null;
       if (!sameHost) {
         draft.workspaceLoaded = false;
         draft.synced = false;
