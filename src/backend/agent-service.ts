@@ -450,6 +450,9 @@ import {
   teammateRequest,
 } from "./agent/routine-quiet-runs";
 import {
+  type QuietRoutineReportCheckInput,
+  QuietRoutineReportCheckResult,
+  quietRoutineReportCheckPrompt,
   type RoutineReportCheckInput,
   RoutineReportCheckResult,
   routineReportCheckPrompt,
@@ -2368,6 +2371,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return run === null ? !this.#routines.workflowStepFeedsWork(deliveryId) : quietRoutineRun(run);
         },
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
+        quietReportShown: (agentId, turnId) => this.#routines.reportShown(agentId, turnId),
         noUpdateCallTextEndsRun: (deliveryId) => this.#routines.noUpdateCallTextEndsRun(deliveryId),
         retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
         openRoutineRun: (deliveryId) => {
@@ -3158,6 +3162,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
               checkRoutineReport: (agentId: string, input: RoutineReportCheckInput) =>
                 this.#checkRoutineReport(agentId, input),
+              checkQuietRoutineReport: (agentId: string, input: QuietRoutineReportCheckInput) =>
+                this.#checkQuietRoutineReport(agentId, input),
               skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
             }
@@ -3205,6 +3211,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         quietRoutineDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         noUpdateCallTextEndsRun: (deliveryId) => this.#routines.noUpdateCallTextEndsRun(deliveryId),
         routineRunCancelled: (deliveryId) => this.#routines.runForDelivery(deliveryId)?.status === "cancelled",
+        feedsNextAgent: (deliveryId) => this.#routines.feedsNextAgent(deliveryId),
+        quietRoutineReportShown: (agentId, turnId) => this.#routines.rememberShownReport(agentId, turnId),
         routineRunEndedQuiet: (agentId, turnId, nothingNew) => {
           this.#tools.endQuietRoutineRun(turnId);
           if (nothingNew) this.#routines.rememberQuietRuns(agentId, turnId);
@@ -4965,6 +4973,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!answer) return null;
     const result = yield* Schema.decodeUnknownEffect(RoutineReportCheckResult)(answer.json);
     logger.info("A routine report check answered.", { agentId, ...result, model: answer.modelId });
+    return result;
+  }).bind(this);
+
+  readonly #checkQuietRoutineReport = Effect.fn("AgentService.checkQuietRoutineReport")(function* (
+    this: AgentService,
+    agentId: string,
+    input: QuietRoutineReportCheckInput,
+  ) {
+    const prompt = quietRoutineReportCheckPrompt(input);
+    const answer = yield* this.#backgroundJson(agentId, "routine-report-check", prompt, () => true);
+    if (!answer) return null;
+    const result = yield* Schema.decodeUnknownEffect(QuietRoutineReportCheckResult)(answer.json);
+    logger.info("A report check of a quiet routine run answered.", { agentId, ...result, model: answer.modelId });
     return result;
   }).bind(this);
 

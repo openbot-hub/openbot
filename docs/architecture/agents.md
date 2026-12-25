@@ -2466,6 +2466,16 @@ the card, the digest, a workflow step and the recovery after a restart use the s
 always stays, so a wrong choice only adds text. A doubt, a failure, a stop, or no answer in 30 seconds
 leaves the run as it was.
 
+A run can also write its report and then call `routine_no_update`, or call it and then write the report
+(#39321). The call alone hid all text of the run. So when a scheduled, script or webhook run ends quiet with
+text left, for each provider, OpenBot asks the same background check if that text is a report that the user must
+get (`#showQuietRoutineReport`). It checks each written answer that is not a no-update placeholder, and each
+note of 100 bytes or more, so a short progress note starts no model call. When the check finds a report, the run
+is not quiet: the report becomes its answer, with its card and notification, and the other texts become steps.
+The receipt `routine:shown-report:<agent>:<turn>` keeps that choice, so a later history import, which sees the
+`routine_no_update` call, does not fold the report again. A doubt, a failure, a stop, or no answer in 30 seconds
+keeps the run quiet. A run that another agent continues, a channel run and a teammate's message get no such check.
+
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the

@@ -83,6 +83,7 @@ export interface BootRecoveryHooks {
   redact(text: string): string;
   redactModelText(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
+  quietReportShown(agentId: string, turnId: string): boolean;
   noUpdateCallTextEndsRun(deliveryId: string): boolean;
   isRoutineThread(threadId: string): boolean;
   threadAgent(agent: AgentSummary, threadId: string | null | undefined): AgentSummary;
@@ -949,6 +950,7 @@ export class BootRecovery {
       redactModelText: (text) => this.#hooks.redactModelText(text),
       quietRoutineDelivery: (deliveryId) => this.#hooks.quietRoutineDelivery(deliveryId),
       noUpdateCallTextEndsRun: (deliveryId) => this.#hooks.noUpdateCallTextEndsRun(deliveryId),
+      quietReportShown: (turnId) => this.#hooks.quietReportShown(agentId, turnId),
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {

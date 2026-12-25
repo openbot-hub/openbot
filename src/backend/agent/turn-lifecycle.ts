@@ -197,10 +197,15 @@ import {
 import {
   addReportToAnswer,
   chosenReportNotes,
+  chosenTexts,
   notesLongerThanAnswer,
+  type QuietRoutineReportCheckInput,
+  type QuietRoutineReportCheckResult,
+  quietTextsToCheck,
   ROUTINE_REPORT_CHECK_DEADLINE_MS,
   type RoutineReportCheckInput,
   type RoutineReportCheckResult,
+  showQuietReport,
 } from "./routine-report-check";
 import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
@@ -537,6 +542,12 @@ export interface TurnHooks {
     agentId: string,
     input: RoutineReportCheckInput,
   ): Effect.Effect<RoutineReportCheckResult | null, unknown>;
+  checkQuietRoutineReport?(
+    agentId: string,
+    input: QuietRoutineReportCheckInput,
+  ): Effect.Effect<QuietRoutineReportCheckResult | null, unknown>;
+  quietRoutineReportShown?(agentId: string, turnId: string): void;
+  feedsNextAgent(deliveryId: string): boolean;
   skipsFinishCheck?(agentId: string): boolean;
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
@@ -1984,46 +1995,100 @@ export class TurnLifecycle {
     if (!check || !answer || isNoUpdateAnswer(answer.text)) return;
     const notes = notesLongerThanAnswer(snapshot.messages, answer, provider);
     if (notes.length === 0) return;
-    const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
     const input: RoutineReportCheckInput = {
-      task: deliveries.map(({ delivery }) => redact(delivery.text)).join("\n\n"),
+      task: this.#checkedRoutineTask(deliveries),
       answer: this.#hooks.redactMcpKeepingUnscanned(answer.text),
       notes: notes.map((note) => this.#hooks.redactMcpKeepingUnscanned(note.text)),
     };
-    const stopped = () =>
-      this.#reportChecks.get(turnId)?.stopped !== false ||
-      this.#hooks.turnStopped(agentId, taskId, turnId) ||
-      deliveries.some(({ delivery }) => {
-        const status = this.#mailbox.getDelivery(delivery.id)?.delivery.status;
-        return (status !== "starting" && status !== "running") || this.#hooks.routineRunCancelled(delivery.id);
-      });
-    this.#reportChecks.set(turnId, { taskId, stopped: false });
-    const result = yield* Effect.raceFirst(
-      Effect.suspend(() => check(agentId, input)).pipe(
-        Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS),
-        Effect.map(Option.getOrNull),
-      ),
-      Effect.sync(stopped).pipe(
-        Effect.repeat({ until: (stop) => stop, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
-        Effect.as(null),
-      ),
-    ).pipe(
-      Effect.catchCause((cause) =>
-        Effect.sync(() => {
-          logger.warn("The report check of a routine run failed.", { error: Cause.squash(cause) });
-          return null;
-        }),
-      ),
+    const result = yield* this.#reportCheckResult(
+      agentId,
+      taskId,
+      turnId,
+      snapshot,
+      deliveries,
+      Effect.suspend(() => check(agentId, input)),
     );
-    const ended = stopped();
-    this.#reportChecks.delete(turnId);
-    this.#takeMessagesOfReplacedSnapshot(agentId, turnId, snapshot);
-    if (result === null || ended) return;
+    if (result === null) return;
     const chosen = chosenReportNotes(result, notes.length).flatMap((index) => notes[index]?.id ?? []);
     if (!addReportToAnswer(snapshot.messages, answer.id, new Set(chosen))) return;
     this.#conversation.emitConversation(snapshot, "routine.report-added", { turnId });
     logger.info("A routine run's hidden report became part of its answer.", { agentId, turnId, provider });
   }).bind(this);
+
+  readonly #showQuietRoutineReport = Effect.fn("TurnLifecycle.showQuietRoutineReport")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    taskId: string | null,
+    turnId: string,
+    snapshot: ConversationSnapshot,
+    deliveries: readonly DeliveryContext[],
+    textIds: readonly string[],
+  ) {
+    const check = this.#hooks.checkQuietRoutineReport;
+    const texts = snapshot.messages.filter((message) => textIds.includes(message.id));
+    if (!check || texts.length === 0) return false;
+    const input: QuietRoutineReportCheckInput = {
+      task: this.#checkedRoutineTask(deliveries),
+      texts: texts.map((message) => this.#hooks.redactMcpKeepingUnscanned(message.text)),
+    };
+    const result = yield* this.#reportCheckResult(
+      agentId,
+      taskId,
+      turnId,
+      snapshot,
+      deliveries,
+      Effect.suspend(() => check(agentId, input)),
+    );
+    if (result === null) return false;
+    const chosen = chosenTexts(result.reportTexts, texts.length).flatMap((index) => texts[index]?.id ?? []);
+    if (!showQuietReport(snapshot.messages, turnId, new Set(chosen))) return false;
+    this.#conversation.emitConversation(snapshot, "routine.report-added", { turnId });
+    this.#hooks.quietRoutineReportShown?.(agentId, turnId);
+    logger.info("A quiet routine run had a report, so OpenBot shows it.", { agentId, turnId });
+    return true;
+  }).bind(this);
+
+  #checkedRoutineTask(deliveries: readonly DeliveryContext[]): string {
+    return deliveries.map(({ delivery }) => redactText(this.#hooks.redactMcp(delivery.text))).join("\n\n");
+  }
+
+  #reportCheckResult<A>(
+    agentId: string,
+    taskId: string | null,
+    turnId: string,
+    snapshot: ConversationSnapshot,
+    deliveries: readonly DeliveryContext[],
+    check: Effect.Effect<A | null, unknown>,
+  ): Effect.Effect<A | null> {
+    return Effect.gen({ self: this }, function* () {
+      const stopped = () =>
+        this.#reportChecks.get(turnId)?.stopped !== false ||
+        this.#hooks.turnStopped(agentId, taskId, turnId) ||
+        deliveries.some(({ delivery }) => {
+          const status = this.#mailbox.getDelivery(delivery.id)?.delivery.status;
+          return (status !== "starting" && status !== "running") || this.#hooks.routineRunCancelled(delivery.id);
+        });
+      this.#reportChecks.set(turnId, { taskId, stopped: false });
+      const result = yield* Effect.raceFirst(
+        check.pipe(Effect.timeoutOption(ROUTINE_REPORT_CHECK_DEADLINE_MS), Effect.map(Option.getOrNull)),
+        Effect.sync(stopped).pipe(
+          Effect.repeat({ until: (stop) => stop, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
+          Effect.as(null),
+        ),
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            logger.warn("The report check of a routine run failed.", { error: Cause.squash(cause) });
+            return null;
+          }),
+        ),
+      );
+      const ended = stopped();
+      this.#reportChecks.delete(turnId);
+      this.#takeMessagesOfReplacedSnapshot(agentId, turnId, snapshot);
+      return ended ? null : result;
+    });
+  }
 
   checksReport(taskId: string): boolean {
     return [...this.#reportChecks.values()].some((check) => check.taskId === taskId);
@@ -5563,7 +5628,16 @@ export class TurnLifecycle {
       if (silentUpdate) dropEmptyAttempts(snapshot.messages, turnId);
       const includesRoutine = deliveries.some(({ delivery }) => delivery.sender.kind === "routine");
       const heldAnswer = routineRun ? answerBeforeContinuation(snapshot.messages, deliveries, turnId) : undefined;
-      const quiet =
+      const quietTexts =
+        running &&
+        routineRun &&
+        quietTurn &&
+        heldAnswer === undefined &&
+        routineRunTurn(deliveries) &&
+        !deliveries.some(({ delivery }) => this.#hooks.feedsNextAgent(delivery.id))
+          ? quietTextsToCheck(snapshot.messages, turnId, running.client.provider)
+          : [];
+      const settledQuiet =
         silentUpdate ||
         (settles &&
           (quietTurn
@@ -5578,6 +5652,11 @@ export class TurnLifecycle {
             : quietChannelRun
               ? settleQuietChannelTurn(snapshot, turnId)
               : !channelTurn && !includesRoutine && dropNoUpdateAnswers(snapshot, turnId)));
+      const quietReportShown =
+        settledQuiet &&
+        quietTexts.length > 0 &&
+        (yield* this.#showQuietRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, quietTexts));
+      const quiet = settledQuiet && !quietReportShown;
       if (quiet && quietTurn) {
         keepNewest(this.#quietTurns, turnId);
         if (includesRoutine && heldAnswer === undefined)
@@ -5590,7 +5669,7 @@ export class TurnLifecycle {
       if (settles && running?.unprompted && deliveries.length === 0 && running.continues.length > 0)
         keepNewest(this.#followUpTurns, turnId);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
-      if (routineRun && settles && !quiet && running)
+      if (routineRun && settles && !quiet && !quietReportShown && running)
         yield* this.#addHiddenRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, running.client.provider);
       const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
       const hiddenAnswer =
@@ -5629,6 +5708,7 @@ export class TurnLifecycle {
         routineRun &&
         !transientRoutine &&
         !quiet &&
+        !quietReportShown &&
         !markerAnswer &&
         latestAssistant !== undefined &&
         !taskStarted &&

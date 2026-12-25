@@ -35,6 +35,10 @@ function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
 }
 
+function shownReportKey(agentId: string, turnId: string): string {
+  return `routine:shown-report:${agentId}:${turnId}`;
+}
+
 function runWaitsKey(runId: string): string {
   return `routine:run-waits:${runId}`;
 }
@@ -237,6 +241,25 @@ export class AgentRoutineStore extends RoutineStore {
       ],
       () => true,
     );
+  }
+
+  rememberShownReport(routineId: string, agentId: string, turnId: string): void {
+    this.database.dispatch(
+      shownReportKey(agentId, turnId),
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: routineId,
+          eventType: "routine.shown-report",
+          payload: { turnId },
+        },
+      ],
+      () => true,
+    );
+  }
+
+  reportShown(agentId: string, turnId: string): boolean {
+    return this.database.commandResult(shownReportKey(agentId, turnId)) === true;
   }
 
   runWaits(runId: string): RunWaits {

@@ -30,6 +30,9 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const holdReply = join(root, "hold-reply");
+const fakeHistory = join(root, "codex-history.jsonl");
+const recordHistory = join(root, "record-history");
+const serveHistory = join(root, "serve-history");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -99,9 +102,10 @@ const pauseRoutine = (routineId: string): FakeCall => ({
 });
 const replyCalls = (...items: FakeCall[]) => `<<REPLY${JSON.stringify(items)}REPLY>>`;
 const finalAnswer = (text: string) => `<<ANSWER${text}ANSWER>>`;
+const noteBefore = (text: string) => `<<NOTE${text}NOTE>>`;
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
@@ -123,6 +127,10 @@ process.stdout.on("error", (error) => {
 });
 const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const HISTORY = ${JSON.stringify(fakeHistory)};
+const records = () => existsSync(${JSON.stringify(recordHistory)});
+const keep = (threadId, turnId, item) => records() && appendFileSync(HISTORY, JSON.stringify({ threadId, turnId, item }) + "\\n");
+const kept = (threadId) => existsSync(${JSON.stringify(serveHistory)}) ? readFileSync(HISTORY, "utf8").split("\\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.threadId === threadId) : [];
 const finish = (turn) => {
   const { threadId, turnId } = turn;
   if (turn.holdReply && existsSync(${JSON.stringify(holdReply)})) return setTimeout(() => finish(turn), 10);
@@ -144,6 +152,7 @@ const finish = (turn) => {
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed" } } });
   }
   const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply, phase: "final_answer" };
+  keep(threadId, turnId, item);
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
@@ -158,6 +167,7 @@ const callNext = (turn) => {
   if (!call) return setTimeout(() => finish(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, { turn, tool: call.tool });
+  keep(turn.threadId, turn.turnId, { type: "dynamicToolCall", id, namespace: "openbot", tool: call.tool, arguments: call.arguments || {}, status: "completed", success: true, contentItems: [] });
   write({
     id,
     method: "item/tool/call",
@@ -178,11 +188,11 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
+    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (records() ? process.pid + "-" : "") + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/turns/list": return write({ id: message.id, result: { data: [...new Set(kept(params.threadId).map((entry) => entry.turnId))].reverse().map((id) => ({ id, status: "completed" })), nextCursor: null } });
+    case "thread/items/list": return write({ id: message.id, result: { data: kept(params.threadId).filter((entry) => entry.turnId === params.turnId).map(({ turnId, item }) => ({ turnId, item })), nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const input = (params.input || []).map((item) => item.text || "").join("\\n");
@@ -191,11 +201,19 @@ const answer = (message) => {
         refusedThread = null;
         return write({ id: message.id, error: { code: -32000, message: ${JSON.stringify(HANDOFF_START_ERROR)} } });
       }
-      const turnId = "turn-" + (++turns);
+      const turnId = "turn-" + (records() ? process.pid + "-" : "") + (++turns);
       const text = input;
+      keep(params.threadId, turnId, { type: "userMessage", id: "user-" + turnId, clientId: params.clientUserMessageId, content: [{ type: "text", text }] });
       log({ method: "turn/start", threadId: params.threadId, turnId, text });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (text.includes("it told OpenBot that it has nothing to report")) {
+        const found = [...text.matchAll(/<earlier-text number="(\\d+)">\\n([\\s\\S]*?)\\n<\\/earlier-text>/g)];
+        log({ method: "quiet-check", turnId, text });
+        if (text.includes("CHECK-SLOW")) return;
+        const reply = text.includes("CHECK-BROKEN") ? "No idea." : JSON.stringify({ reportTexts: found.filter((entry) => entry[2].includes("REPORT:")).map((entry) => Number(entry[1])) });
+        return finish({ threadId: params.threadId, turnId, reply });
+      }
       const start = text.lastIndexOf("--- routine task ---");
       const task = start >= 0 ? text.slice(start) : text;
       const answered = text.includes("This replies to message:") ? /<<REPLY([\\s\\S]*?)REPLY>>/.exec(task) : null;
@@ -206,6 +224,12 @@ const answer = (message) => {
       const textOnly = task.includes("TEAMMATE-REQUEST-TEXT") || task.includes("TEAMMATE-REQUEST-FILLER");
       const filler = task.includes("FILLER") ? "(empty)" : null;
       const turnCalls = named ? JSON.parse(named[1]) : task.includes("TEAMMATE-REQUEST-NOREPLY") ? [] : textOnly ? [requestReply] : requestReply ? [{ tool: "routine_no_update", arguments: {} }, requestReply, { tool: "routine_no_update", arguments: {} }] : task.includes("TEAMMATE-QUIET") ? [{ tool: "routine_no_update", arguments: {} }] : [];
+      const note = /<<NOTE([\\s\\S]*?)NOTE>>/.exec(task);
+      if (note) {
+        const item = { type: "agentMessage", id: "msg_" + (0xb000 + turns).toString(16), text: note[1], phase: "commentary" };
+        keep(params.threadId, turnId, item);
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+      }
       if (task.includes("NOTICE")) {
         const hex = (0xa000 + turns).toString(16);
         for (const [id, noteText] of [["msg_" + hex, ${JSON.stringify(NOTICE_TEXT)}], ["rs_" + hex, "Thinking about the check."]])
@@ -2745,6 +2769,214 @@ try {
     stepTasks().every((task) => task.state === "closed"),
     stepTasks(),
   );
+  const openChecked = () => {
+    const checkedData = join(root, "checked-data");
+    const checkedDatabase = new OpenBotDatabase(checkedData);
+    const checkedStore = new AgentStore(checkedData, home, checkedDatabase);
+    const checkedMailbox = new MailboxStore(checkedData, checkedStore.sharedRoot, checkedDatabase);
+    const service = new AgentService({
+      store: checkedStore,
+      mailbox: checkedMailbox,
+      browser,
+      preferredProvider: "codex",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+      finishCheck: true,
+    });
+    const checkedEvents: AgentEvent[] = [];
+    service.on("event", (event) => checkedEvents.push(event));
+    return { service, database: checkedDatabase, store: checkedStore, mailbox: checkedMailbox, events: checkedEvents };
+  };
+  writeFileSync(recordHistory, "");
+  let checked = openChecked();
+  const closeChecked = async () => {
+    await runCauseEffect(checked.service.stop());
+    checked.database.close();
+  };
+  try {
+    await runCauseEffect(checked.service.initialize());
+    const quietReport = "REPORT: invoice 17 is overdue. Pay it today.";
+    const longReport = `${quietReport} The late fee is 40 EUR, and it grows by 5 EUR for each day after the end of this month.`;
+    const longNote =
+      "I read the invoice list and compare it with the state of the last run. Then I decide if the user needs a message.";
+    const noFinal = `NO-FINAL ${calls(noUpdate)}`;
+    const quietCases = {
+      after: `${calls(noUpdate)} ${finalAnswer(quietReport)}`,
+      before: `${noteBefore(longReport)} ${noFinal}`,
+      noteAndReport: `${noteBefore(longNote)} ${calls(noUpdate)} ${finalAnswer(quietReport)}`,
+      filler: `${calls(noUpdate)} ${finalAnswer("Nothing changed in the list today.")}`,
+      placeholder: `${calls(noUpdate)} ${finalAnswer("(empty)")}`,
+      shortNote: `${noteBefore("I check the invoices.")} ${noFinal}`,
+      broken: `CHECK-BROKEN ${calls(noUpdate)} ${finalAnswer(quietReport)}`,
+      nextAgent: `${calls(passOn("Invoice 17."))} ${finalAnswer(quietReport)}`,
+      slow: `CHECK-SLOW ${calls(noUpdate)} ${finalAnswer(quietReport)}`,
+      stopped: `CHECK-SLOW ${calls(noUpdate)} ${finalAnswer(quietReport)}`,
+    };
+    const createChecked = (name: string) =>
+      runCauseEffect(
+        checked.service.createAgent({
+          name,
+          description: "Checks invoices.",
+          avatarSeed: name.toLowerCase(),
+          avatarHue: null,
+          initialMessage: "Hello.",
+        }),
+      );
+    const nextAgentId = (await createChecked("Next")).id;
+    const startQuietCase = async (name: string, script: string) => {
+      const agent = await createChecked(name);
+      await waitFor(`${name}'s first turn`, () => {
+        const { deliveries } = checked.service.listQueue(agent.id);
+        return deliveries.length > 0 && deliveries.every((delivery) => ended(delivery.status));
+      });
+      await runCauseEffect(checked.service.updateAgent({ agentId: agent.id, allowAutomation: true }));
+      const routine = checked.service.createRoutine({
+        agentId: agent.id,
+        name,
+        instruction: `Case ${name}. Check the invoices. ${script}`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        runIn: "chat",
+      });
+      if (name === "nextAgent")
+        new RoutineFlowStore({ database: checked.database }).createLink(agent.id, {
+          routineId: routine.id,
+          fromAgentId: agent.id,
+          toAgentId: nextAgentId,
+        });
+      const run = await runCauseEffect(
+        checked.service.runRoutineFromAutomation({ agentId: agent.id, routineId: routine.id, payload: "" }),
+      );
+      assert.ok(run.deliveryId);
+      return { name, agentId: agent.id, routineId: routine.id, runId: run.id, deliveryId: run.deliveryId };
+    };
+    type QuietCase = Awaited<ReturnType<typeof startQuietCase>>;
+    const quietOutcome = ({ name, agentId, routineId, runId, deliveryId }: QuietCase) => {
+      const { turnId, status } = checked.mailbox.getDelivery(deliveryId)?.delivery ?? {};
+      const run = checked.service.listRoutineRuns({ agentId, routineId }).find((entry) => entry.id === runId);
+      const rows = turnId ? checked.database.readTurnAssistantMessages(agentId, turnId) : [];
+      const chat = checked.store.list().find((agent) => agent.id === agentId)?.threadId ?? "";
+      const cards = checked.database.readConversationMessages(agentId, chat, [routineReportMessageId(runId)]);
+      return {
+        name,
+        status: run?.status,
+        quiet: run?.quiet === true,
+        delivery: status,
+        answer: turnId ? (latestTurnAnswer(rows, turnId)?.text ?? null) : null,
+        folded: rows.filter((row) => row.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE).map((row) => row.text),
+        card: cards[0]?.text ?? null,
+        notified: checked.events.filter(
+          (event) =>
+            (event.type === "thread-turn-completed" && event.turn.turnId === turnId && !event.turn.quiet) ||
+            (event.type === "turn-completed" && event.turnId === turnId && !event.quiet),
+        ).length,
+        checks: fakeEntries().filter((entry) => entry.method === "quiet-check" && entry.text?.includes(`Case ${name}.`))
+          .length,
+      };
+    };
+    const endedQuietCase = async (entry: QuietCase) => {
+      await waitFor(
+        `${entry.name} to end`,
+        () => ended(checked.mailbox.getDelivery(entry.deliveryId)?.delivery.status),
+        50_000,
+      );
+      await waitFor(`${entry.name}'s run`, () => !["queued", "running"].includes(quietOutcome(entry).status ?? ""));
+      return quietOutcome(entry);
+    };
+    const quietRuns = new Map(
+      await Promise.all(
+        Object.entries(quietCases).map(async ([name, script]) => [name, await startQuietCase(name, script)] as const),
+      ),
+    );
+    const caseOf = (name: keyof typeof quietCases) => {
+      const found = quietRuns.get(name);
+      assert.ok(found);
+      return found;
+    };
+    const stoppedCase = caseOf("stopped");
+    await waitFor("the check of the stopped run", () => quietOutcome(stoppedCase).checks === 1);
+    pass(
+      "A quiet run stays running while OpenBot checks its text (#39321)",
+      quietOutcome(stoppedCase).status === "running",
+    );
+    const stoppedAt = Date.now();
+    await runCauseEffect(checked.service.stopRoutineRun(stoppedCase));
+    const stoppedOutcome = await endedQuietCase(stoppedCase);
+    pass(
+      "A stop during the check of a quiet run ends it at once and shows no report (#39321)",
+      stoppedOutcome.status === "cancelled" && stoppedOutcome.card === null && Date.now() - stoppedAt < 5_000,
+      stoppedOutcome,
+    );
+    for (const [name, text] of [
+      ["after", quietReport],
+      ["before", longReport],
+      ["noteAndReport", quietReport],
+    ] as const) {
+      const outcome = await endedQuietCase(caseOf(name));
+      await waitFor(`${name}'s card and notification`, () => {
+        const { card, notified } = quietOutcome(caseOf(name));
+        return card !== null && notified > 0;
+      });
+      const shown = quietOutcome(caseOf(name));
+      pass(
+        `A quiet run that wrote a report shows it one time and is not quiet: ${name} (#39321)`,
+        outcome.status === "succeeded" &&
+          !shown.quiet &&
+          shown.answer === text &&
+          shown.card === text &&
+          shown.folded.length === 0 &&
+          shown.notified === 1 &&
+          shown.checks === 1,
+        shown,
+      );
+    }
+    for (const [name, checks, folded] of [
+      ["filler", 1, 1],
+      ["placeholder", 0, 1],
+      ["shortNote", 0, 1],
+      ["broken", 1, 1],
+      ["nextAgent", 0, 1],
+      ["slow", 1, 1],
+    ] as const) {
+      const outcome = await endedQuietCase(caseOf(name));
+      pass(
+        `A quiet run with no confirmed report stays quiet: ${name} (#39321)`,
+        outcome.status === "succeeded" &&
+          outcome.quiet &&
+          outcome.answer === null &&
+          outcome.card === null &&
+          outcome.notified === 0 &&
+          outcome.folded.length === folded &&
+          outcome.checks === checks,
+        outcome,
+      );
+    }
+    await closeChecked();
+    writeFileSync(serveHistory, "");
+    checked = openChecked();
+    await runCauseEffect(checked.service.initialize());
+    await waitFor("the import of the quiet runs", () =>
+      (["after", "before", "noteAndReport", "filler"] as const).every((name) =>
+        checked.database.connection
+          .prepare("SELECT 1 FROM provider_history_turns WHERE turn_id = ? AND imported = 1")
+          .get(checked.mailbox.getDelivery(caseOf(name).deliveryId)?.delivery.turnId ?? ""),
+      ),
+    );
+    const imported = (["after", "before", "noteAndReport", "filler"] as const).map((name) =>
+      quietOutcome(caseOf(name)),
+    );
+    pass(
+      "A restart that imports the provider history keeps the shown report, and filler stays folded (#39321)",
+      imported
+        .slice(0, 3)
+        .every((entry) => entry.answer === entry.card && entry.answer !== null && !entry.folded.length) &&
+        imported[3]?.answer === null &&
+        imported[3].folded.length === 1,
+      imported,
+    );
+  } finally {
+    await closeChecked().catch(() => {});
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

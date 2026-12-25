@@ -97,6 +97,7 @@ export interface ProviderHistoryImportInput {
   redactModelText(text: string): string;
   quietRoutineDelivery(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
+  quietReportShown?(turnId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
   skippableTaskReport?(deliveryId: string): boolean;
@@ -301,6 +302,12 @@ function importCompletedTurn(
   fragment: ProviderHistoryFragment,
 ): Effect.Effect<number, ProviderClientOperationError> {
   return Effect.gen(function* () {
+    const liveTurnId =
+      fragment.liveTurnId ??
+      (input.provider === "claude"
+        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
+        : null) ??
+      fragment.turnId;
     const answers = yield* routineTurnAnswers(input, fragment.turnId);
     const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
     const routineKeep =
@@ -309,16 +316,12 @@ function importCompletedTurn(
     const hidesNoResponse =
       answers.teammateUpdatesOnly || routineRun || (yield* providerSync(() => selfStartedClaudeTurn(input, fragment)));
     const withoutPlaceholder = withoutAnswer(routineRun ? isRoutinePlaceholderAnswer : isNoResponseRequestedAnswer);
-    const keep = hidesNoResponse
+    const keepsStoredReport = yield* providerSync(() => input.quietReportShown?.(liveTurnId) === true);
+    const keepProviderMessage = hidesNoResponse
       ? (message: ConversationMessage) =>
           (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutPlaceholder)
       : routineKeep;
-    const liveTurnId =
-      fragment.liveTurnId ??
-      (input.provider === "claude"
-        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
-        : null) ??
-      fragment.turnId;
+    const keep = keepsStoredReport ? withoutAssistantMessages : keepProviderMessage;
     const toLiveTurn = (message: ConversationMessage): ConversationMessage =>
       liveTurnId !== fragment.turnId && message.turnId === fragment.turnId
         ? { ...message, turnId: liveTurnId }
@@ -585,6 +588,10 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
     )
     .get(input.publicThreadId, fragment.liveTurnId);
   return row === undefined;
+}
+
+function withoutAssistantMessages(message: ConversationMessage): ConversationMessage[] {
+  return message.author === "assistant" ? [] : [message];
 }
 
 function withoutAnswer(hidden: (text: string) => boolean) {
