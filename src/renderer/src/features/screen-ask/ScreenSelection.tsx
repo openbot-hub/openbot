@@ -18,6 +18,7 @@ interface Drag {
 const MIN_SIDE = 6;
 const GRAB = 10;
 const CORNER_INSET = 6;
+const OUTLINE = 3;
 const NAME_OFFSET = 18;
 const EDGE_GAP = 6;
 
@@ -72,14 +73,15 @@ function handle(rect: ScreenAskRect | null, point: ScreenPoint) {
   const insetY = y === 0 ? dy : rect.height - dy;
   if (insetX < -GRAB || insetY < -GRAB) return null;
   const edge = Math.min(GRAB, Math.floor(Math.min(rect.width, rect.height) / 4));
-  const corner = Math.max(edge, CORNER_INSET);
+  const corner = covers(rect, point) ? Math.max(edge, CORNER_INSET) : GRAB;
   if (insetX <= corner && insetY <= corner) {
     return {
       cursor: (x === 0) === (y === 0) ? "nwse-resize" : "nesw-resize",
       anchor: { x: rect.x + rect.width - x, y: rect.y + rect.height - y },
     };
   }
-  return covers(rect, point) && Math.min(insetX, insetY) <= edge ? { cursor: "move", anchor: null } : null;
+  const inset = Math.min(insetX, insetY);
+  return inset >= -OUTLINE && inset <= edge ? { cursor: "move", anchor: null } : null;
 }
 
 function keepsSelection(rect: ScreenAskRect | null, point: ScreenPoint): rect is ScreenAskRect {
