@@ -48,7 +48,7 @@ const START_REASON_LIMIT = 160;
 const UNAUTHORIZED = /\bstatus 401\b|\b401 Unauthorized\b/;
 const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*(?:\/realtime\/calls\b|\brealtime websocket handshake\b)/;
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
-const START_FORBIDDEN = /\bstatus 403\b|\bHTTP error: 403\b/;
+const FORBIDDEN_WITHOUT_REASON = /\bstatus 403\b[^:]*:\s*(?:<|Unknown error\b)/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
 const READ_IN_FULL_LENGTH = 600;
@@ -776,7 +776,7 @@ export class LiveVoice {
 
   #startFailure(failure: LiveVoiceFailed, agentId: string): LiveVoiceFailed {
     const message = failure.cause instanceof Error ? failure.cause.message : String(failure.cause);
-    const text = this.#plainText(message, agentId, START_FORBIDDEN);
+    const text = this.#plainText(message, agentId);
     if (text) return liveFailure(text);
     if (isFixedSourceText(message)) return failure;
     const fullReason = sourceTextValues(message, "error.voice.live.failed")?.reason ?? this.#hooks.redact(message);
@@ -802,11 +802,11 @@ export class LiveVoice {
     return sourceText("error.voice.live.connectionLost");
   }
 
-  #plainText(message: string, agentId: string, forbidden = FORBIDDEN): string | null {
+  #plainText(message: string, agentId: string): string | null {
     if (UNAUTHORIZED.test(message)) return this.#unauthorized(message, agentId);
     const key = CALL_NOT_FOUND.test(message)
       ? "error.voice.live.unavailable"
-      : forbidden.test(message)
+      : FORBIDDEN.test(message) || FORBIDDEN_WITHOUT_REASON.test(message)
         ? "error.voice.live.refused"
         : null;
     if (!key) return null;
