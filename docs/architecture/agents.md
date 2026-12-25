@@ -297,7 +297,7 @@ has the status `not-failed-yet` and asks the agent to compare the reason with it
 call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does
 not call again, the run is a success. So is a run with no text that delivered its result with a tool,
 such as `channel_result` or `messaging_post`, or that waits for a teammate or a channel member
-(`#runDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer or only a no-update
+(`#ownWorkDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer or only a no-update
 marker, the run fails with the first reason. A routine that the run paused is on again when the run
 fails or stops. After the first call, `routine_no_update` answers `shown`. A workflow step that OpenBot
 already refused because its reason says that nothing failed is not asked again. The question works in

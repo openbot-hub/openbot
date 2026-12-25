@@ -2672,6 +2672,20 @@ export class TurnLifecycle {
     deliveries: readonly DeliveryContext[],
     messages: readonly ConversationMessage[],
   ): boolean {
+    return (
+      this.#ownWorkDeliveredOrWaits(agentId, threadId, turnId, deliveries, messages) ||
+      this.#teammateWorksInBackground(agentId, this.#taskForThread(agentId, threadId)) ||
+      this.#waitingThreads.get(threadId)?.agentId === agentId
+    );
+  }
+
+  #ownWorkDeliveredOrWaits(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    messages: readonly ConversationMessage[],
+  ): boolean {
     const taskId = this.#taskForThread(agentId, threadId);
     const turnIds = turnIdsOfRequest(turnId, deliveries);
     return (
@@ -2685,10 +2699,8 @@ export class TurnLifecycle {
           showsResult(message),
       ) ||
       [...turnIds].some((id) => this.#mailbox.sentFromTurn(agentId, id).length > 0) ||
-      this.#teammateWorksInBackground(agentId, taskId) ||
       this.#hooks.awaitsChannelResult(agentId, taskId, turnIds) ||
-      this.#hooks.briefedTaskWorks(agentId, taskId, turnIds) ||
-      this.#waitingThreads.get(threadId)?.agentId === agentId
+      this.#hooks.briefedTaskWorks(agentId, taskId, turnIds)
     );
   }
 
@@ -5467,7 +5479,8 @@ export class TurnLifecycle {
         ) ||
         (questionedFailure !== undefined &&
           (deliveries.some(({ delivery }) => this.#hooks.channelDeliveredOrWaits(delivery.id)) ||
-            this.#runDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages)));
+            running?.startedBackgroundWork === true ||
+            this.#ownWorkDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages)));
       const reportedFailure = confirmedFailure ?? (withdrawsFailure ? undefined : questionedFailure);
       if (outcome === "completed" && confirmedFailure === undefined && reportedFailure !== undefined)
         this.#hooks.routineRunFailed?.(turnId);
