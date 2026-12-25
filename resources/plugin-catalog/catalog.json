@@ -117,6 +117,12 @@
       "detailSha256": "1e2cdabd40b600c6853d645cba552d619ce92ab196a3c52ad6493ed6f506e0a9"
     },
     {
+      "slug": "opennoe",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "57363d302c58de40ad49d6d45edb687d57e85052409a46b812d9c10d56dbf4f4"
+    },
+    {
       "slug": "figma",
       "version": "1.1.0",
       "featured": true,

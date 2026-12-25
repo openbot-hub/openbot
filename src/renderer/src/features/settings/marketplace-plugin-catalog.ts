@@ -856,6 +856,47 @@ const MEM0: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/mem0",
 };
 
+const OPENNOE: MarketplacePluginDetail = {
+  id: "plugin-opennoe",
+  slug: "opennoe",
+  name: "OpenNöe",
+  tagline: "OpenNoe: shared project memory for AI",
+  description:
+    "OpenNöe is a project memory layer shared by multiple AI agents. Each new thread can pick up a project where the last one stopped: its current state, open tasks, decisions, facts, results and the latest handoff note. Agents record decisions, tasks and results as work happens, search a project's records, and leave a handoff for the next session. Claude, ChatGPT and other AI tools that you connect to OpenNöe use the same projects. Each user signs in to their own OpenNöe account through the browser. What agents record goes to your OpenNöe account.",
+  category: "productivity",
+  creatorName: "OpenNöe",
+  iconUrl: "https://opennoe.com/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-resume", text: "Where does my project stand? Show its state, open tasks and recent decisions." },
+    { id: "prompt-decision", text: "Record the decision we just agreed on in my OpenNöe project." },
+    { id: "prompt-handoff", text: "Leave a handoff in OpenNöe for the next session on this project." },
+  ],
+  apps: [
+    {
+      id: "app-opennoe-mcp",
+      name: "OpenNöe",
+      description:
+        "Resume projects and record decisions, tasks, facts, results and handoffs in your OpenNöe account over OpenNöe's MCP server with browser sign-in.",
+      iconUrl: "https://opennoe.com/apple-touch-icon.png",
+      server: {
+        name: "opennoe",
+        transport: "http",
+        url: "https://mcp.opennoe.com/mcp",
+        auth: [{ id: "opennoe-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://opennoe.com",
+  privacyPolicyUrl: "https://opennoe.com/privacy",
+  termsUrl: "https://opennoe.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/opennoe",
+};
+
 const FIGMA: MarketplacePluginDetail = {
   id: "plugin-figma",
   slug: "figma",
@@ -11334,6 +11375,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   HONCHO,
   HINDSIGHT,
   MEM0,
+  OPENNOE,
   FIGMA,
   PAPER,
   PAPER_CLOUD,
