@@ -181,6 +181,7 @@ import {
 } from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
 import {
+  fullDiskError,
   type TransferZipEntry,
   TransferZipWriter,
   transferFileLabel,
@@ -2496,7 +2497,7 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   const limitBytes = limits.bytes?.limit ?? Number.POSITIVE_INFINITY;
   const { freeBytes } = yield* diskSpace(dirname(path));
   const spaceBytes = freeBytes === null ? Number.POSITIVE_INFINITY : Math.max(0, freeBytes - FREE_SPACE_MARGIN_BYTES);
-  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferNoSpace") : limits.expandedTooLarge;
+  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferDiskFull") : limits.expandedTooLarge;
   return yield* archiveCall(async () => {
     let gone = 0;
     const handle = await open(part, "w");
@@ -2509,7 +2510,10 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
     }
     await rename(part, path);
     return gone;
-  }).pipe(Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.mapError((error) => archiveFailure(fullDiskError(error.cause) ?? error)),
+    Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)),
+  );
 });
 
 function afterImport(effect: Effect.Effect<unknown, unknown>, skipped: () => void): Effect.Effect<void> {

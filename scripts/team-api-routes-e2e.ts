@@ -14,9 +14,10 @@ import {
   writeFileSync,
   symlinkSync,
 } from "node:fs";
+import { open as openFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
@@ -23915,6 +23916,50 @@ try {
       ],
     );
 
+    const exportStarts = [
+      [INSTANCE_TRANSFER_ROUTES.export, exportInput],
+      [INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin, exportInput],
+      [INSTANCE_TRANSFER_FULL_COPY_ROUTES.exportBegin, fullCopyInput],
+      [INSTANCE_TRANSFER_LARGE_ROUTES.exportBegin, fullCopyInput],
+    ] as const;
+    const probe = await openFile(join(root, "write-probe"), "w");
+    const fileHandle: { write: (...values: unknown[]) => Promise<unknown> } = Object.getPrototypeOf(probe);
+    await probe.close();
+    const { write } = fileHandle;
+    const exportsWithWriteError = async (code: string, errno: number) => {
+      fileHandle.write = async () => {
+        throw Object.assign(new Error(`${code}: write ${transferUploads}`), { code, errno });
+      };
+      try {
+        const answers = [];
+        for (const [path, json] of exportStarts)
+          answers.push(
+            await call("POST", path, {
+              token: adaToken,
+              json,
+              capabilities: [...fullCopyCapabilities, INSTANCE_TRANSFER_LARGE_CAPABILITY],
+            }),
+          );
+        return answers;
+      } finally {
+        fileHandle.write = write;
+      }
+    };
+    const diskFull = await exportsWithWriteError("ENOSPC", -constants.errno.ENOSPC);
+    const quotaReached = await exportsWithWriteError(
+      `Unknown system error -${constants.errno.EDQUOT}`,
+      -constants.errno.EDQUOT,
+    );
+    const otherWrite = await exportsWithWriteError("EIO", -constants.errno.EIO);
+    check(
+      "each export start names a full disk and a reached storage limit, keeps another write error private and leaves no file",
+      diskFull.every((answer) => errorIs(answer, 400, sourceText("error.import.transferDiskFull"))) &&
+        quotaReached.every((answer) => errorIs(answer, 400, sourceText("error.import.transferQuotaReached"))) &&
+        otherWrite.every((answer) => errorIs(answer, 500, sourceText("error.team.requestFailed"))) &&
+        uploads().length === 0,
+      [diskFull.map(summary), quotaReached.map(summary), otherWrite.map(summary), uploads()],
+    );
+
     const remoteFailure = async (response: Response) => {
       const text = await response.text();
       const message = String((text && field(parseJson(text), "error")) || "failed");
@@ -24022,6 +24067,26 @@ try {
             (index === 0 || progress.sent > (downloadProgress[index - 1]?.sent ?? 0)),
         ),
       { downloadProgress, downloadedSize },
+    );
+    const failedStart = (cause: RemoteRequestError) =>
+      Effect.runPromise(
+        downloadTransferInParts(
+          { ...remote, request: () => Effect.fail(new RemoteWorkflowError({ cause })) },
+          "host",
+          exportInput,
+          destination,
+        ).pipe(
+          Effect.flip,
+          Effect.map(({ cause }) => (cause instanceof Error ? cause.message : "")),
+        ),
+      );
+    const slowStart = await failedStart(new RemoteRequestError(504, "The remote request timed out.", "remote_timeout"));
+    const refusedStart = await failedStart(new RemoteRequestError(400, sourceText("error.import.transferDiskFull")));
+    check(
+      "an export start that reaches the time limit of the desktop says that the server still prepares the file; a refusal keeps its text",
+      slowStart === sourceText("error.import.transferStillPreparing") &&
+        refusedStart === sourceText("error.import.transferDiskFull"),
+      { slowStart, refusedStart },
     );
     let droppedPart = false;
     const restarted: number[] = [];

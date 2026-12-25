@@ -258,6 +258,8 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
+import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   decodeCreditsHoldResponse,
@@ -1129,6 +1131,7 @@ export function createWebWorkspaceRuntime(
       throw new WebHostRequestError(
         hostRefusal(result) ??
           (upload ? uploadFailure(result) : null) ??
+          slowExport(path, result) ??
           currentText().t("webClient.error.requestIncomplete"),
         result.status === undefined ? (result.reference ?? null) : referenceFrom("http", result.status),
       );
@@ -2668,6 +2671,14 @@ function uploadFailure(result: RemoteTeamCommandResult): string | null {
   const keys = matchingSourceKeys(result.error.trim());
   const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
   return key ? currentText().t(key) : null;
+}
+
+function slowExport(path: string, result: RemoteTeamCommandResult): string | null {
+  if (path !== INSTANCE_TRANSFER_FULL_COPY_ROUTES.exportBegin && path !== INSTANCE_TRANSFER_LARGE_ROUTES.exportBegin)
+    return null;
+  if (result.ok || !matchingSourceKeys(result.error?.trim() ?? "").includes("error.remote.desktopRequestTimeout"))
+    return null;
+  return currentText().t("error.import.transferStillPreparing");
 }
 
 function hostRefusal(result: RemoteTeamCommandResult): string | null {
