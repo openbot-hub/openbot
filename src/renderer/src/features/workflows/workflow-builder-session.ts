@@ -199,7 +199,7 @@ export function createWorkflowBuilderSession(options: {
   const failure = createMemo(() => {
     if (working()) return undefined;
     const last = state.conversation?.messages.at(-1);
-    const notStarted = last?.author === "user" && last.delivery?.status === "failed";
+    const notStarted = last?.author === "user" && last.delivery?.status === "failed" && !last.turnId;
     const reason = notStarted ? state.startError : state.task?.outcome === "failed" ? state.task.error : null;
     return reason ? readableAgentError(remoteAgentError(reason)) : undefined;
   });

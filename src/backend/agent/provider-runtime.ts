@@ -2733,9 +2733,10 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   readyPlanAccounts(provider: AgentProvider): string[] {
-    return (this.#providerAccounts?.planAccounts(provider) ?? []).filter(
-      (accountId) => this.accountReady(provider, accountId) && !this.accountRemoving(provider, accountId),
-    );
+    return [
+      ...(this.ownSignInUsesKey(provider) ? [] : [DEFAULT_PROVIDER_ACCOUNT_ID]),
+      ...(this.#providerAccounts?.planAccounts(provider) ?? []),
+    ].filter((accountId) => this.accountReady(provider, accountId) && !this.accountRemoving(provider, accountId));
   }
 
   accountRemoving(provider: AgentProvider, accountId: string): boolean {

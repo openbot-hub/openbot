@@ -6588,7 +6588,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.hasStartedDelivery(agentId) ||
       !this.#hasWaitingWork(agentId)
         ? null
-        : (this.#poolMove(agent) ?? this.#signedOutBuilderMove(agent));
+        : (this.#poolMove(agent) ?? this.#builderAccountMove(agent));
     if (pooled)
       return {
         input: {
@@ -6804,23 +6804,49 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
-  #signedOutBuilderMove(agent: AgentSummary): AgentModelChoice | null {
-    const { provider, model, providerAccountId } = agentModelChoice(agent);
+  #builderAccountMove(agent: AgentSummary): AgentModelChoice | null {
+    const current = agentModelChoice(agent);
+    const { provider, model } = current;
     if (
       !isWorkflowBuilderAgentId(agent.id) ||
       agent.pendingRuntime ||
-      providerAccountId ||
-      !this.#providers.ownSignedOut(provider) ||
       !poolsProviderAccounts(provider) ||
-      this.#providers.accountPool(provider) !== null
+      this.#providers.accountPool(provider) !== null ||
+      !this.#builderAccountEnded(agent)
     )
       return null;
     return (
       this.#providers
         .readyPlanAccounts(provider)
-        .filter((accountId) => this.#providers.accountModels(provider, accountId).some((option) => option.id === model))
-        .map((accountId): AgentModelChoice => ({ provider, model, providerAccountId: accountId }))
-        .find((choice) => this.#usageLimitReady(choice, agent.id)) ?? null
+        .filter((accountId) =>
+          (accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+            ? this.#endpoints.available()
+            : this.#providers.accountModels(provider, accountId)
+          ).some((option) => option.provider === provider && option.id === model),
+        )
+        .map(
+          (accountId): AgentModelChoice => ({
+            provider,
+            model,
+            ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+          }),
+        )
+        .find((choice) => !sameAgentModelChoice(choice, current) && this.#usageLimitReady(choice, agent.id)) ?? null
+    );
+  }
+
+  #builderAccountEnded(agent: AgentSummary): boolean {
+    const choice = agentModelChoice(agent);
+    const { provider, providerAccountId } = choice;
+    if (!providerAccountId) return this.#providers.ownSignedOut(provider);
+    if (provider === "claude" && providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) return false;
+    const state = this.getStatus()
+      .providers?.find((row) => row.id === provider)
+      ?.accounts?.find((account) => account.id === providerAccountId)?.state;
+    return (
+      state === "signed-out" ||
+      state === "error" ||
+      this.#usageLimits.reachedLimit(usageLimitOf(choice), agent.id) !== null
     );
   }
 
@@ -7081,6 +7107,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #poolBackup(agentId: string): boolean {
     const agent = this.#store.get(agentId);
+    if (agent && this.#builderAccountMove(agent)) return true;
     if (!agent || !this.#movesInPool(agent)) return false;
     const choice = agentModelChoice(agent);
     const current = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;

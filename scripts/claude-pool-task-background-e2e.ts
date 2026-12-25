@@ -608,6 +608,18 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   const healthy = await create("Healthy");
   const limited = await create("Limited");
   const spent = await create("Spent");
+  await sendToBuilder("Use the first account.");
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
+  writeFileSync(flag("limit", secondId), "");
+  const returned = await sendToBuilder("Reach the limit of the added account.");
+  step(
+    "Workflow chat returns to the first account when an added account is at its limit",
+    WORKFLOW_BUILDER_AGENT_ID,
+    () => {
+      assert.equal(returned.status, "completed", returned.error ?? undefined);
+      assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
+    },
+  );
   writeFileSync(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID), "");
   await refresh();
   await waitFor("the default account to sign out", () => claudeAccount("default")?.state === "signed-out");
@@ -719,6 +731,9 @@ async function sendToBuilder(text: string) {
 }
 
 async function builderKeySteps(limitedIds: readonly string[]) {
+  const ended = await runCauseEffect(accounts.create("claude"));
+  assert.ok(ended, "The signed-out Claude account was not created.");
+  writeFileSync(flag("signed-out", ended.id), "");
   await runCauseEffect(
     agents.changeProviderCredential("claude", () =>
       Effect.sync(() => {
@@ -752,7 +767,16 @@ async function builderKeySteps(limitedIds: readonly string[]) {
     assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), spare.id);
   });
 
+  await waitFor("the added account to sign out", () => claudeAccount(ended.id)?.state === "signed-out");
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
+  const left = await sendToBuilder("The added account is signed out.");
+  step("Workflow chat leaves an added account that is signed out", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(left.status, "completed", left.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), spare.id);
+  });
+
   await returnToOwnAccount();
+  await runCauseEffect(agents.removeProviderAccount("claude", ended.id));
   await runCauseEffect(agents.removeProviderAccount("claude", spare.id));
   await waitFor("Claude to be ready with the limited accounts", keyWaits);
   const limited = await sendToBuilder("Plan accounts at their limit.");
