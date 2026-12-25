@@ -2014,14 +2014,6 @@ export class InstanceTransferService {
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
                   if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
-                  if (imported.renamedFrom)
-                    warnings.push(
-                      sourceText("error.import.skillRenamed", {
-                        name: source.name,
-                        skill: imported.renamedFrom,
-                        renamed: imported.skill.name,
-                      }),
-                    );
                   yield* this.options.skills
                     .installLocal({
                       agentId: agent.id,
@@ -2030,6 +2022,14 @@ export class InstanceTransferService {
                       pastLimit: true,
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.renamedFrom)
+                    warnings.push(
+                      sourceText("error.import.skillRenamed", {
+                        name: source.name,
+                        skill: imported.renamedFrom,
+                        renamed: imported.skill.name,
+                      }),
+                    );
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );

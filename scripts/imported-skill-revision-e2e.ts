@@ -338,7 +338,11 @@ try {
     assert.equal(await readFile(copy, "utf8"), changed);
     assert.equal((await briefsOf("alpha")).length, 1);
     assert.equal(await skillBySlug("brief-4"), undefined, "The refused copy does not stay in the library.");
-    assert.ok(warnings.some((warning) => warning.startsWith("Alpha:") && warning.includes("brief")));
+    const [refused, ...others] = warnings.filter(
+      (warning) => warning.startsWith("Alpha:") && warning.includes("brief"),
+    );
+    assert.ok(refused, "The summary says that the skill is skipped.");
+    assert.deepEqual(others, [], "The summary names no copy that was not saved.");
   });
 
   await check("a new Hermes skill does not take the agent's own skill with the same name", async () => {
@@ -448,6 +452,59 @@ try {
     assert.equal((await skillBySlug("digest-2"))?.instructions, "Digest 1.");
   });
 
+  const ledgersOf = async (name: string) => {
+    const agentId = agentNamed(name).id;
+    const ledgers = (await run(skills.listInstalled(agentId))).filter((skill) => skill.slug.startsWith("ledger"));
+    return Promise.all(
+      ledgers.map(async ({ skillId, installedVersion, state }) => ({
+        text: (await run(library.get(skillId, installedVersion))).instructions,
+        state,
+      })),
+    );
+  };
+
+  await check("an import clears the wrong update that an earlier version left", async () => {
+    const [alpha, beta] = [agentNamed("alpha"), agentNamed("beta")];
+    const texts = { alpha: "Ledger, all steps.", beta: "Ledger stub." };
+    for (const agent of [alpha, beta]) {
+      const text = skillMarkdown("ledger", agent === alpha ? texts.alpha : texts.beta);
+      await write(join(agent.workspacePath, "ledger-source", "SKILL.md"), text);
+      await write(join(hermesRoot, "profiles", agent.name.toLowerCase(), "skills", "ledger", "SKILL.md"), text);
+    }
+    const first = await run(library.create(alpha.id, "ledger-source"));
+    await run(skills.installLocal({ agentId: alpha.id, skillId: first.id, revision: 1 }));
+    await run(library.revise(beta.id, first.id, 1, "ledger-source"));
+    await run(skills.installLocal({ agentId: beta.id, skillId: first.id, revision: 2 }));
+    assert.deepEqual(await ledgersOf("alpha"), [{ text: texts.alpha, state: "update-available" }]);
+    const linksPath = join(root, "hermes-links.json");
+    const { version, links } = JSON.parse(await readFile(linksPath, "utf8"));
+    await writeFile(linksPath, JSON.stringify({ version, links }));
+    await importProfiles();
+    const warnings = await importProfiles();
+    assert.deepEqual(await ledgersOf("alpha"), [{ text: texts.alpha, state: "installed" }]);
+    assert.deepEqual(await ledgersOf("beta"), [{ text: texts.beta, state: "installed" }]);
+    assert.deepEqual(
+      warnings.filter((warning) => warning.includes("ledger")),
+      [],
+    );
+  });
+
+  await check("a new profile is not offered the text of another agent", async () => {
+    const text = "Ledger, all steps.";
+    await write(
+      join(hermesRoot, "profiles", "alpha", "skills", "ledger", "SKILL.md"),
+      skillMarkdown("ledger", "Ledger, short."),
+    );
+    await importProfiles();
+    await write(join(hermesRoot, "profiles", "gamma", "SOUL.md"), "You are gamma.");
+    await write(join(hermesRoot, "profiles", "gamma", "skills", "ledger", "SKILL.md"), skillMarkdown("ledger", text));
+    for (let round = 1; round <= 2; round += 1) {
+      await importProfiles();
+      assert.deepEqual(await ledgersOf("gamma"), [{ text, state: "installed" }], `Import ${round}`);
+      assert.deepEqual(await ledgersOf("alpha"), [{ text: "Ledger, short.", state: "installed" }]);
+    }
+  });
+
   await check("a skill with an executable script is reused", async () => {
     const owner = agentNamed("alpha");
     const folder = join(owner.workspacePath, "script-source");
@@ -522,6 +579,35 @@ try {
     const renamed = await run(importFolder(other, "loose-source/loose"));
     assert.equal(renamed.skill.slug, "loose-2");
     assert.deepEqual(renamed.skill.files, ["SKILL.md", "skills/loose-2-one/SKILL.md"]);
+  });
+
+  await check("a pack with child skills that are not strict YAML is renamed", async () => {
+    const pack = async (agent: AgentSummary, body: string) => {
+      const folder = join(agent.workspacePath, "hint-source", "hint");
+      const child = (name: string) => join(folder, "skills", name, "SKILL.md");
+      await write(join(folder, "SKILL.md"), skillMarkdown("hint", body));
+      for (const [name, line] of [
+        ["hint-list", "argument-hint: [file] [mode]"],
+        ["hint-star", "globs: *.ts"],
+      ] as const)
+        await write(child(name), `---\nname: ${name}\ndescription: Test.\n${line}\n---\n${body}\n`);
+      await mkdir(dirname(child("hint-latin")), { recursive: true });
+      await writeFile(child("hint-latin"), Buffer.from("---\nname: hint-latin\n---\ncaf\u00e9\n", "latin1"));
+    };
+    const [owner, other] = [agentNamed("alpha"), agentNamed("beta")];
+    await pack(owner, "One.");
+    await pack(other, "Two.");
+    await run(importFolder(owner, "hint-source/hint"));
+    const { skill } = await run(importFolder(other, "hint-source/hint"));
+    assert.equal(skill.slug, "hint-2");
+    await run(skills.installLocal({ agentId: other.id, skillId: skill.id, revision: skill.version }));
+    const installed = (name: string) => readFile(join(other.workspacePath, ".agents", "skills", name, "SKILL.md"));
+    assert.match(
+      String(await installed("hint-2-list")),
+      /^name: "hint-2-list"\n[\s\S]*\[file\] \[mode\]\n---\nTwo\./mu,
+    );
+    assert.match(String(await installed("hint-2-star")), /^name: "hint-2-star"\n[\s\S]*\*\.ts\n---\nTwo\./mu);
+    assert.ok((await installed("hint-2-latin")).includes(0xe9), "The bytes of the unreadable child stay.");
   });
 
   report.status = report.cases.every((item) => item.status === "pass") ? "pass" : "fail";

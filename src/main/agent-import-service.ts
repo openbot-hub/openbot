@@ -786,7 +786,7 @@ export class AgentImportService {
                 () =>
                   Effect.gen({ self: this }, function* () {
                     yield* writeTreeEffect(target, skill.files);
-                    const revision = yield* Effect.gen(function* () {
+                    const { skill: revision, renamedFrom } = yield* Effect.gen(function* () {
                       const imported = yield* library
                         .importSkill(agent.id, folder, {
                           installedRevision,
@@ -794,15 +794,7 @@ export class AgentImportService {
                         .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
                       if (imported.published)
                         published.push({ id: imported.skill.id, revision: imported.skill.version });
-                      if (imported.renamedFrom)
-                        warnings.push(
-                          sourceText("error.import.skillRenamed", {
-                            name: source.name,
-                            skill: imported.renamedFrom,
-                            renamed: imported.skill.name,
-                          }),
-                        );
-                      return imported.skill;
+                      return imported;
                     }).pipe(Effect.uninterruptible);
                     yield* this.skills
                       .installLocal({
@@ -813,6 +805,14 @@ export class AgentImportService {
                       })
                       .pipe(Effect.mapError((error) => archiveFailure(error.cause)))
                       .pipe(Effect.uninterruptible);
+                    if (renamedFrom)
+                      warnings.push(
+                        sourceText("error.import.skillRenamed", {
+                          name: source.name,
+                          skill: renamedFrom,
+                          renamed: revision.name,
+                        }),
+                      );
                   }),
                 () => archiveCall(() => rm(target, { recursive: true, force: true })),
               );

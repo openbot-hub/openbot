@@ -327,17 +327,12 @@ export class HermesImportService {
       () =>
         Effect.gen({ self: this }, function* () {
           yield* writeTreeEffect(target, files);
-          const revision = yield* Effect.gen(function* () {
+          const { skill: revision, renamedFrom } = yield* Effect.gen(function* () {
             const imported = yield* library
-              .importSkill(agent.id, folder, {
-                installedRevision,
-                previous,
-              })
+              .importSkill(agent.id, folder, { installedRevision, previous, newestOnly: true })
               .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
             if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
-            if (imported.renamedFrom && imported.skill.id !== recordedId)
-              onRenamed({ skill: imported.renamedFrom, renamed: imported.skill.name });
-            return imported.skill;
+            return imported;
           }).pipe(Effect.uninterruptible);
           const install = { agentId: agent.id, skillId: revision.id, revision: revision.version };
           yield* (
@@ -353,6 +348,7 @@ export class HermesImportService {
             )
             .pipe(Effect.uninterruptible);
           skillIds[skill.slug] = revision.id;
+          if (renamedFrom && revision.id !== recordedId) onRenamed({ skill: renamedFrom, renamed: revision.name });
         }),
       () => archiveCall(() => rm(target, { recursive: true, force: true })),
     );

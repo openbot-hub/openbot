@@ -295,11 +295,19 @@ function withSkillMarkdownName(skillFile: Uint8Array | undefined, name: string):
   const readable = skillFile && (quotedSkillMarkdown(skillFile) ?? skillFile);
   const text = new TextDecoder("utf-8", { fatal: true }).decode(readable);
   const match = text.match(SKILL_FRONTMATTER);
-  const frontmatter = parseDocument(match?.[1] ?? "");
-  frontmatter.set("name", name);
   return new TextEncoder().encode(
-    `---\n${frontmatter.toString({ lineWidth: 0 })}---\n${text.slice(match?.[0].length ?? 0)}`,
+    `---\n${frontmatterWithName(match?.[1] ?? "", name)}---\n${text.slice(match?.[0].length ?? 0)}`,
   );
+}
+
+function frontmatterWithName(frontmatter: string, name: string): string {
+  try {
+    const document = parseDocument(frontmatter);
+    document.set("name", name);
+    return document.toString({ lineWidth: 0 });
+  } catch {
+    return `${frontmatter.replace(/^name:[^\r\n]*/mu, () => `name: ${JSON.stringify(name)}`)}\n`;
+  }
 }
 
 function numberedSkillName(name: string, number: number): string {
@@ -329,7 +337,7 @@ export function numberedSkillBundle(bytes: Uint8Array, number: number): Uint8Arr
     renamed[target] =
       path === "SKILL.md"
         ? skillFile
-        : folder && rest.join("/") === "SKILL.md" && skillMarkdownName(data) === child
+        : folder && rest.join("/") === "SKILL.md" && strictUtf8(data) !== null && skillMarkdownName(data) === child
           ? withSkillMarkdownName(data, folder)
           : data;
     if (executable.has(path)) renamedExecutable.add(target);
