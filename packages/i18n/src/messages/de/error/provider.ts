@@ -588,6 +588,8 @@ export const messages = {
     "Der Anthropic-API-Schlüssel hat kein API-Guthaben. Ein Claude-Abo bezahlt keine Anfragen mit einem API-Schlüssel. Lade Guthaben in der Anthropic Console auf, oder melde dich in den Einstellungen bei Claude an und wähle das Claude-Konto im Modellmenü des Agenten.",
   "error.provider.claudeAccountNoCredit":
     "Das Guthaben deines Claude-Kontos ist zu niedrig. Manche Anfragen, zum Beispiel im Schnellmodus, nutzen Nutzungsguthaben, auch wenn dein Claude-Abo noch Nutzung übrig hat. Lade Nutzungsguthaben in deinem Claude-Konto auf, oder wähle ein anderes Modell im Modellmenü des Agenten.",
+  "error.provider.claudeSpendLimitReached":
+    "Deine Claude-Organisation hat ein Ausgabenlimit für dein Claude-Konto festgelegt, und du hast es erreicht. Bitte den Admin der Organisation, es zu erhöhen. Um jetzt weiterzumachen, kannst du im Modellmenü des Agenten ein Modell eines anderen Anbieters oder Claude-Kontos wählen.",
   "error.provider.claudeEnvTokenRefused":
     "Claude hat das Anmelde-Token in CLAUDE_CODE_OAUTH_TOKEN abgelehnt. Eine neue Anmeldung ersetzt es nicht. Entferne oder ersetze die Variable in der Umgebung oder den Claude Code-Einstellungen des Computers, auf dem OpenBot läuft, und starte OpenBot neu.",
   "error.provider.claudeEnvTokenRefusedSetting":

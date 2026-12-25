@@ -574,9 +574,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return delivery !== undefined && run !== null && this.#routines.hasNextAgent(run, delivery.recipientAgentId);
   }
 
-  reportToNextAgent(agentId: string, turnId: string, report: string): void {
-    for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
-      const run = this.runForDelivery(delivery.id) ?? this.linkedRunForDelivery(delivery.id);
+  reportToNextAgent(agentId: string, turnId: string, report: string, deliveryBehindTurn?: string): void {
+    const own = this.#mailbox.findDeliveriesByTurn(agentId, turnId).map(({ delivery }) => delivery.id);
+    for (const deliveryId of deliveryBehindTurn ? [...own, deliveryBehindTurn] : own) {
+      const run = this.runForDelivery(deliveryId) ?? this.linkedRunForDelivery(deliveryId);
       if (!run || !this.#routines.hasNextAgent(run, agentId)) continue;
       this.#routines.rememberNextAgentReport(run, agentId, turnId, report);
       return;

@@ -3516,6 +3516,7 @@ export async function createApplicationServices({
         const found = lookupDelivery(deliveryId);
         return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
       },
+      laterTurns: (deliveryId) => service.routineLaterTurns(deliveryId),
       turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
       runAnswer: (agentId, deliveryId) =>
         routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),

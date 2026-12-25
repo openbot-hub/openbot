@@ -3539,6 +3539,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
+        routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
         reportRoutineFailure: (agentId, turnId, reason, channelRun) =>
@@ -4284,6 +4285,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "enqueueRoutineHandoff", cause: failure.cause }),
         ),
       );
+  }
+
+  routineLaterTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null {
+    const found = this.#mailbox.routineRunTurns(deliveryId, (turnIds) => this.#turn.selfStartedAfter(turnIds));
+    if (!found) return null;
+    const openWork = this.#providers.turnsWithOpenWork();
+    const turnIds = new Set([...found.turnIds, ...found.earlierTurnIds, ...found.teammateTurnIds]);
+    for (const { turnId } of this.#turn.selfStartedAfter(turnIds)) turnIds.add(turnId);
+    return {
+      turnIds: found.laterTurnIds.toReversed(),
+      waiting:
+        found.waiting || [...turnIds].some((turnId) => openWork.has(turnId) || this.#turn.selfStartedTurnOpen(turnId)),
+    };
   }
 
   interruptHandoff(agentId: string, deliveryId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed> {

@@ -387,6 +387,7 @@ const flows = await Effect.runPromise(
       const found = mailbox.getDelivery(deliveryId)?.delivery;
       return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
     },
+    laterTurns: (deliveryId) => agents.routineLaterTurns(deliveryId),
     turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
     runAnswer: (agentId, deliveryId) =>
       routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
@@ -1891,6 +1892,47 @@ try {
     "A quiet owner step can give its result to the next agent (#22748)",
     ownerPasses.linked?.status === "succeeded" && ownerPasses.linked.input.includes("Two new mails."),
     ownerPasses,
+  );
+  const askChecker = (text: string): FakeCall => ({
+    tool: "send_message",
+    arguments: { recipientAgentIds: [checker.id], text: `${text} TEAMMATE-REQUEST` },
+  });
+  const askThenReport = (text: string, ...onReply: FakeCall[]) =>
+    `${calls(askChecker(text))} ${finalAnswer("I asked Checker.")} ${replyCalls(...onReply)}`;
+  const waitedOwner = await quietFlow(
+    "Owner waits for a teammate",
+    "Check it.",
+    [],
+    `Check the feed. ${askThenReport("Check the feed build.")}`,
+  );
+  pass(
+    "The next agent gets the answer that the owner writes after a teammate's reply (#11251)",
+    waitedOwner.linked?.status === "succeeded" &&
+      waitedOwner.linked.input.includes("Relay answered:\n\nI asked Checker.\n\nAll good.\n\nCheck it."),
+    waitedOwner,
+  );
+  const waitedStep = await quietFlow(
+    "Linked step waits for a teammate",
+    `${finalAnswer("I asked Checker.")} ${replyCalls()}`,
+    [askChecker("Check the step build.")],
+  );
+  pass(
+    "The next agent gets the answer that a linked step writes after a teammate's reply (#11251)",
+    waitedStep.last?.status === "succeeded" &&
+      waitedStep.last.input.includes("Responder answered:\n\nI asked Checker.\n\nAll good."),
+    waitedStep,
+  );
+  const quietAfterReply = await quietFlow(
+    "Owner stays quiet after a teammate's reply",
+    "Check it.",
+    [],
+    `Check the feed. ${askThenReport("Check the quiet build.", passOn("The late result."))}`,
+  );
+  pass(
+    "The next agent gets the result that a quiet turn after a teammate's reply passes on (#11251)",
+    quietAfterReply.linked?.status === "succeeded" &&
+      quietAfterReply.linked.input.includes("I asked Checker.\n\nThe late result.\n\nCheck it."),
+    quietAfterReply,
   );
   const failedFlow = await quietFlow("Failed linked step", "Check it.", [reportFailure(LINK_REASON)]);
   pass(

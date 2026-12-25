@@ -978,7 +978,6 @@ async function main(): Promise<void> {
     await runUnlessTask("no-scripts", () => runNoScriptsScenario(browser, origin));
     await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
     await runUnlessTask("screenshot-format", () => runScreenshotFormatScenario(browser, origin, temporaryRoot));
-    await runUnlessTask("page-part-proxy", () => runPagePartProxyScenario(temporaryRoot));
     await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];

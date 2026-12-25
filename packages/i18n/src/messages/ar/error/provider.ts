@@ -548,6 +548,8 @@ export const messages = {
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
   "error.provider.claudeAccountNoCredit":
     "رصيد حسابك على Claude منخفض جدًا. بعض الطلبات، مثل الوضع السريع، تستخدم أرصدة الاستخدام حتى إذا بقي استخدام في خطة Claude. أضف أرصدة استخدام في حسابك على Claude، أو اختر نموذجًا آخر في قائمة نموذج الوكيل.",
+  "error.provider.claudeSpendLimitReached":
+    "حددت مؤسستك على Claude حدًا للإنفاق لحسابك على Claude، وقد بلغته. اطلب من مسؤول مؤسستك على Claude رفع الحد. للمتابعة الآن، يمكنك اختيار نموذج من مزوّد آخر أو من حساب Claude آخر في قائمة نموذج الوكيل.",
   "error.provider.claudeEnvTokenRefused":
     "رفض Claude رمز تسجيل الدخول في CLAUDE_CODE_OAUTH_TOKEN. تسجيل الدخول مرة أخرى لا يحل محله. احذف المتغير أو استبدله في البيئة أو في إعدادات Claude Code على الكمبيوتر الذي يشغّل OpenBot، ثم أعد تشغيل OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":

@@ -1296,6 +1296,11 @@ export class ProviderRuntime implements ProviderPort {
     return this.#clients.get(provider)?.runsBackgroundWork?.() === true;
   }
 
+  turnsWithOpenWork(): ReadonlySet<string> {
+    const clients = [...this.#clients.values(), ...Array.from(this.#confined.values(), (entry) => entry.client)];
+    return new Set(clients.flatMap((client) => client.turnsWithOpenWork?.() ?? []));
+  }
+
   readonly releaseIdleThreads = Effect.fn("ProviderRuntime.releaseIdleThreads")(function* (this: ProviderRuntime) {
     for (const client of this.#clients.values()) if (client.releaseIdleThreads) yield* client.releaseIdleThreads();
     for (const { client } of this.#confined.values()) if (client.releaseIdleThreads) yield* client.releaseIdleThreads();

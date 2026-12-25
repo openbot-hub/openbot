@@ -577,6 +577,8 @@ export const messages = {
     "La clave de API de Anthropic no tiene crédito de API. Un plan de Claude no paga las solicitudes con una clave de API. Añade crédito en la Anthropic Console, o inicia sesión en Claude en Ajustes y selecciona la cuenta de Claude en el menú de modelos del agente.",
   "error.provider.claudeAccountNoCredit":
     "El saldo de créditos de tu cuenta de Claude es demasiado bajo. Algunas solicitudes, como el modo rápido, usan créditos de uso aunque tu plan de Claude tenga uso disponible. Añade créditos de uso en tu cuenta de Claude, o selecciona otro modelo en el menú de modelos del agente.",
+  "error.provider.claudeSpendLimitReached":
+    "Tu organización de Claude fijó un límite de gasto para tu cuenta de Claude, y lo alcanzaste. Pide al administrador de la organización que lo suba. Para continuar ahora, puedes seleccionar en el menú de modelos del agente un modelo de otro proveedor o de otra cuenta de Claude.",
   "error.provider.claudeEnvTokenRefused":
     "Claude rechazó el token de inicio de sesión de CLAUDE_CODE_OAUTH_TOKEN. Iniciar sesión de nuevo no lo reemplaza. Quita o cambia la variable en el entorno o en los ajustes de Claude Code del ordenador que ejecuta OpenBot y reinicia OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":

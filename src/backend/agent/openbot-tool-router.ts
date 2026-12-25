@@ -771,6 +771,7 @@ export interface OpenBotToolRouterHooks {
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
+  routineDeliveryBehindTurn(agentId: string, turnId: string): string | undefined;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -3682,6 +3683,7 @@ export class OpenBotToolRouter {
           senderAgentId,
           params.turnId,
           redactSecretsKeepingUnscanned(this.#hooks.redactModelText(forNextAgent.slice(0, INPUT_LIMITS.messageText))),
+          this.#hooks.routineDeliveryBehindTurn(senderAgentId, params.turnId),
         );
       if (
         outcome === "quiet" &&
@@ -4260,7 +4262,7 @@ export class OpenBotToolRouter {
     executionThreadId: string,
   ) {
     const parsed = htmlRenderToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
     const servesExternalChat =
@@ -4311,7 +4313,7 @@ export class OpenBotToolRouter {
       return openBotToolFailure("Set the backdrop from your own chat, not from a task thread.");
     }
     const parsed = setBackdropToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
     const messageId = backdropMessageId(params.threadId, params.turnId, params.callId);
     if (
@@ -4350,7 +4352,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = htmlPreviewToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
     const preview = this.#visualPreview;
     if (!preview) return openBotToolFailure("This OpenBot cannot draw a page. Call html_render without a preview.");
@@ -4381,7 +4383,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readImageToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const fitImage = this.#fitImage;
     if (!fitImage) return openBotToolFailure("This OpenBot cannot open images.");
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, IMAGE_FILE);
@@ -4474,7 +4476,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readDocumentToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
     if (Result.isFailure(file)) return openBotToolFailure(file.failure);
     const { firstPage = 1, offset = 0 } = parsed.data;
@@ -4499,7 +4501,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readVideoToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const reader = this.#videoReader;
     if (!reader) return openBotToolFailure("This OpenBot cannot read videos. Use openbot_browser to read the page.");
     return yield* reader.read({ url: parsed.data.url, frames: parsed.data.frames ?? READ_VIDEO_DEFAULT_FRAMES }).pipe(
@@ -4547,7 +4549,7 @@ export class OpenBotToolRouter {
       return Result.isFailure(sources) ? captureFailure(sources.failure) : openBotToolResult(sources.success);
     }
     const parsed = captureScreenToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const capture = parsed.data;
     const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
     if (this.#conversation.ensureSnapshot(agent.id, threadId).messages.some(({ id }) => id === messageId)) {

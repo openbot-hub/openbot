@@ -8368,6 +8368,8 @@ const DAMAGED_SESSION_STORE =
 
 const UNREADABLE_SESSION_STORE = /^Invalid Unified session store:/u;
 
+const SESSION_TOO_LONG_TO_OPEN = /\bMaximum call stack size exceeded\b/u;
+
 const MODEL_RESTORE_REFUSAL =
   /^(?:could not|couldn't|cannot|can't|unable to|failed to)\s+(?:restore\s+(?:the\s+|saved\s+)?model\s+\S+?|(?:load|find|use)\s+(?:the\s+|saved\s+)?model\s+(?=\S*[\d_/:-])\S+?)\.?$/iu;
 
@@ -8378,6 +8380,7 @@ function isUnloadableSession(error: unknown, method: "load" | "resume", flavor: 
   if (error.code === -32603)
     return (
       DAMAGED_SESSION_STORE.test(failureText(error)) ||
+      SESSION_TOO_LONG_TO_OPEN.test(failureText(error)) ||
       (flavor.unloadableOnBareRestoreError === true && isBareInternalError(error))
     );
   return method === "load" && error.code === -31002 && UNREADABLE_SESSION_STORE.test(error.message);

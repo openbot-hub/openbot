@@ -1466,6 +1466,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Pengguna tidak dapat lagi menghubungi agen Anda melalui {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot. Anda dapat menghapus agen jika tidak lagi membutuhkannya.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",

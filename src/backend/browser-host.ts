@@ -65,6 +65,7 @@ import {
   type WebContentsWillRedirectEventParams,
   webContents,
 } from "electron";
+import { getDomain } from "tldts";
 import { writeJsonFileAtomically } from "./atomic-json-file";
 import type { BrowserCardFillResult } from "./browser-card-fill";
 import {
@@ -613,6 +614,22 @@ function urlOrigin(value: string): string | null {
 function webPageOrigin(value: string): string | null {
   const url = URL.parse(value);
   return url && isWebProtocol(url) ? url.origin : null;
+}
+
+function tabStorageOrigins(tab: BrowserHostTab): Set<string> {
+  const { contents } = tab;
+  if (contents.isDestroyed() || contents.mainFrame.isDestroyed()) return new Set();
+  const page = webPageOrigin(contents.mainFrame.origin);
+  if (page === null) return new Set();
+  const site = originSite(page);
+  return new Set(
+    frameOrigins(contents).filter((origin) => webPageOrigin(origin) !== null && originSite(origin) === site),
+  );
+}
+
+function originSite(origin: string): string {
+  const { protocol, hostname } = new URL(origin);
+  return `${protocol}//${getDomain(hostname, { allowPrivateDomains: true }) ?? hostname}`;
 }
 
 function cookieSentToHost(cookie: Electron.Cookie, host: string): boolean {
@@ -1170,7 +1187,8 @@ export class BrowserHost {
       if (shown && this.#pageRequests.sendsData(tab.contents.id, now - this.#idleTabFreezeMs)) continue;
       this.#throttle(tab);
       const idleSince = shown ? (tab.unseenSince ?? now) : tab.lastUsedAt;
-      if (this.#mayFreeze(tab) && now - idleSince >= this.#idleTabFreezeMs) this.#freeze(tab);
+      if (now - idleSince >= this.#idleTabFreezeMs && this.#mayFreeze(tab, this.#idleTabFreezeMs))
+        this.#freeze(tab, this.#idleTabFreezeMs);
     }
   }
 
@@ -1193,11 +1211,11 @@ export class BrowserHost {
           this.#tabBusy(tab) ||
           tab.activeToolTurns?.size ||
           now - tab.lastUsedAt < this.#turnEndTabFreezeMs ||
-          !this.#mayFreeze(tab)
+          !this.#mayFreeze(tab, this.#turnEndTabFreezeMs)
         )
           continue;
         this.#throttle(tab);
-        this.#freeze(tab);
+        this.#freeze(tab, this.#turnEndTabFreezeMs);
       }
     }, this.#turnEndTabFreezeMs);
     timer.unref();
@@ -1214,7 +1232,7 @@ export class BrowserHost {
     this.#setIdleFocus(tab, false);
   }
 
-  #freeze(tab: BrowserHostTab): void {
+  #freeze(tab: BrowserHostTab, idleMs: number): void {
     if (tab.closing) return;
     if (tab.engine.frozen) {
       this.#setFrozen(tab, true);
@@ -1224,7 +1242,12 @@ export class BrowserHost {
       this.#checkUnsentText(tab).pipe(
         Effect.flatMap((answer) =>
           Effect.sync(() => {
-            if (Option.isNone(answer) || this.#viewSeen(tab.view) || this.#tabBusy(tab) || !this.#mayFreeze(tab))
+            if (
+              Option.isNone(answer) ||
+              this.#viewSeen(tab.view) ||
+              this.#tabBusy(tab) ||
+              !this.#mayFreeze(tab, idleMs)
+            )
               return;
             this.#setFrozen(tab, true);
           }),
@@ -1260,13 +1283,40 @@ export class BrowserHost {
     tab.unseenSince = undefined;
     if (tab.contents.isDestroyed()) return;
     this.#thaw(tab);
+    this.#thawSameOrigin(tab);
     if (!tab.contents.getBackgroundThrottling()) return;
     tab.contents.setBackgroundThrottling(false);
     this.#setIdleFocus(tab, true);
   }
 
-  #mayFreeze(tab: BrowserHostTab): boolean {
-    return !tab.pendingRestore && !tab.engine.dialog && this.#mayRest(tab);
+  #mayFreeze(tab: BrowserHostTab, idleMs: number): boolean {
+    return !tab.pendingRestore && !tab.engine.dialog && this.#mayRest(tab) && !this.#sameOriginTabUsed(tab, idleMs);
+  }
+
+  #sameOriginTabs(tab: BrowserHostTab, candidate: (other: BrowserHostTab) => boolean): BrowserHostTab[] {
+    const origins = tabStorageOrigins(tab);
+    if (origins.size === 0) return [];
+    return this.#sessionTabs(this.#tabSession(tab)).filter(
+      (other) =>
+        other !== tab &&
+        !other.closing &&
+        candidate(other) &&
+        [...tabStorageOrigins(other)].some((origin) => origins.has(origin)),
+    );
+  }
+
+  #thawSameOrigin(tab: BrowserHostTab): void {
+    for (const other of this.#sameOriginTabs(tab, (candidate) => candidate.engine.frozen)) this.#thaw(other);
+  }
+
+  #sameOriginTabUsed(tab: BrowserHostTab, idleMs: number): boolean {
+    return this.#sameOriginTabs(tab, (other) => this.#awakeInUse(other, idleMs)).length > 0;
+  }
+
+  #awakeInUse(tab: BrowserHostTab, idleMs: number): boolean {
+    if (tab.engine.frozen) return false;
+    const usedMs = tab.activeToolTurns?.size ? this.#idleTabFreezeMs : idleMs;
+    return this.#tabInUse(tab) || Date.now() - tab.lastUsedAt < usedMs;
   }
 
   #thaw(tab: BrowserHostTab): void {
@@ -3214,6 +3264,7 @@ export class BrowserHost {
   ) {
     if (tab.previewCapture && showsCurrentPage(tab, tab.previewCapture)) return tab.previewCapture;
     this.#thaw(tab);
+    this.#thawSameOrigin(tab);
     const page = currentPreviewPage(tab);
     const frame = Deferred.makeUnsafe<BrowserPreview, BrowserOperationError>();
     const capture = { ...page, frame };
@@ -5147,6 +5198,7 @@ export class BrowserHost {
     let documentGeneration = 0;
     contents.on("did-frame-navigate", (_event, _url, _code, _status, isMainFrame) => {
       const generation = ++documentGeneration;
+      this.#thawSameOrigin(tab);
       if (!tab.engine.hasUploadDocuments()) {
         if (this.#tabs.get(tab.id) !== tab) return;
         for (const listener of this.#documentListeners) listener(tab.id, new Set());

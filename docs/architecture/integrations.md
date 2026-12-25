@@ -848,6 +848,13 @@ client uses the same WhatsApp page through `hostWhatsAppPort`
 ([`whatsapp-connector.ts`](../../src/renderer/src/features/connectors/whatsapp-connector.ts)). No route
 carries a stored key; the QR code text holds the one-use secret of its link.
 
+The optional protocol 10 capability `whatsapp-unlink-v1`
+([`whatsapp-unlink-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-unlink-v1.ts), host route
+[`route-whatsapp-unlink.ts`](../../src/main/team-api/route-whatsapp-unlink.ts)) disconnects a number and
+keeps the WhatsApp Orchestrator. The released `disconnect` route still deletes the orchestrator of the
+last number, because an older client tells its user so. A client reads the capability into
+`keepsOrchestrator` of its overview, shows the matching text, and sends the route that matches the text.
+
 The optional capability `whatsapp-agent-connector-v1`
 ([`whatsapp-agent-connector-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-agent-connector-v1.ts),
 host route [`route-whatsapp-agent-connector.ts`](../../src/main/team-api/route-whatsapp-agent-connector.ts))

@@ -507,6 +507,8 @@ export const messages = {
     "該 Anthropic API 金鑰沒有 API 額度。Claude 方案不支付使用 API 金鑰的請求。請在 Anthropic Console 中儲值，或在設定中登入 Claude，並在智慧體的模型選單中選擇 Claude 帳號。",
   "error.provider.claudeAccountNoCredit":
     "你的 Claude 帳戶額度餘額不足。部分請求（例如快速模式）即使在 Claude 方案仍有用量時也會使用用量額度。請在你的 Claude 帳戶中新增用量額度，或在智慧體的模型選單中選擇其他模型。",
+  "error.provider.claudeSpendLimitReached":
+    "你的 Claude 組織為你的 Claude 帳戶設定了支出上限，你已達到該上限。請讓你的 Claude 組織管理員提高上限。如需現在繼續，你可以在智慧體的模型選單中選擇其他供應商或其他 Claude 帳戶的模型。",
   "error.provider.claudeEnvTokenRefused":
     "Claude 拒絕了 CLAUDE_CODE_OAUTH_TOKEN 中的登入令牌。重新登入不會替換它。請在執行 OpenBot 的電腦的環境或 Claude Code 設定中刪除或替換該變數，然後重新啟動 OpenBot。",
   "error.provider.claudeEnvTokenRefusedSetting":

@@ -423,6 +423,7 @@ import {
   takeChatLinkRequest,
 } from "../chat-links/chat-link-requests";
 import { createConnectorRegistry, createConnectorSet } from "../connectors/connector-registry";
+import { globalSearchConnectors } from "../connectors/global-search-connectors";
 import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppAgentPort, hostWhatsAppPort } from "../connectors/whatsapp-connector";
 import { Conversation, createConversationController } from "../conversation/Conversation";
@@ -5348,6 +5349,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     routines={searchRoutines()}
                     routinesLoading={searchRoutinesLoading()}
                     onSelectRoutine={selectSearchRoutine}
+                    actions={globalSearchConnectors(connectors, t, (appId) =>
+                      openSuggestedApp({ appId, connect: false }),
+                    )}
                     onOpenChange={searchVisibility.setOpen}
                     onSelectAgent={(id) => {
                       setMobilePane("conversation");

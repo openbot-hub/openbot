@@ -507,6 +507,8 @@ export const messages = {
     "ยอดเครดิตของ Anthropic API key ต่ำเกินไป แพ็กเกจ Claude ไม่ได้จ่ายค่าคำขอที่ใช้ API key เพิ่มเครดิตใน Anthropic Console หรือลงชื่อเข้าใช้ Claude ในการตั้งค่าแล้วเลือกบัญชี Claude ในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeAccountNoCredit":
     "ยอดเครดิตของบัญชี Claude ต่ำเกินไป คำขอบางอย่าง เช่น โหมดเร็ว ใช้เครดิตการใช้งานแม้แพ็กเกจ Claude ของคุณยังมีการใช้งานเหลืออยู่ เพิ่มเครดิตการใช้งานในบัญชี Claude หรือเลือกโมเดลอื่นในเมนูโมเดลของเอเจนต์",
+  "error.provider.claudeSpendLimitReached":
+    "องค์กร Claude ของคุณตั้งขีดจำกัดการใช้จ่ายให้บัญชี Claude ของคุณ และคุณใช้ถึงขีดจำกัดแล้ว ขอให้ผู้ดูแลองค์กร Claude ของคุณเพิ่มขีดจำกัด หากต้องการทำงานต่อตอนนี้ คุณเลือกโมเดลของผู้ให้บริการอื่นหรือของบัญชี Claude อื่นได้ในเมนูโมเดลของเอเจนต์",
   "error.provider.claudeEnvTokenRefused":
     "Claude ปฏิเสธโทเค็นลงชื่อเข้าใช้ใน CLAUDE_CODE_OAUTH_TOKEN การลงชื่อเข้าใช้ใหม่จะไม่แทนที่โทเค็นนี้ นำตัวแปรออกหรือแทนที่ในสภาพแวดล้อมหรือการตั้งค่า Claude Code ของคอมพิวเตอร์ที่เรียกใช้ OpenBot แล้วรีสตาร์ท OpenBot",
   "error.provider.claudeEnvTokenRefusedSetting":

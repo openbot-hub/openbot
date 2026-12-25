@@ -586,6 +586,8 @@ export const messages = {
     "Anthropic API キーに API クレジットがありません。Claude のプランは API キーでのリクエストには使われません。Anthropic Console でクレジットを追加するか、設定で Claude にサインインして、エージェントのモデルメニューで Claude アカウントを選択してください。",
   "error.provider.claudeAccountNoCredit":
     "Claude アカウントのクレジット残高が不足しています。高速モードなど一部のリクエストは、Claude のプランに使用量が残っていても使用クレジットを使います。Claude アカウントで使用クレジットを追加するか、エージェントのモデルメニューで別のモデルを選択してください。",
+  "error.provider.claudeSpendLimitReached":
+    "Claude の組織があなたの Claude アカウントに利用額の上限を設定しており、その上限に達しました。Claude の組織の管理者に上限を引き上げるよう依頼してください。今すぐ続けるには、エージェントのモデルメニューで別のプロバイダーまたは別の Claude アカウントのモデルを選択できます。",
   "error.provider.claudeEnvTokenRefused":
     "Claude は CLAUDE_CODE_OAUTH_TOKEN のサインイントークンを拒否しました。サインインし直してもこのトークンは置き換わりません。OpenBot を実行しているコンピューターの環境または Claude Code の設定で変数を削除するか置き換え、OpenBot を再起動してください。",
   "error.provider.claudeEnvTokenRefusedSetting":

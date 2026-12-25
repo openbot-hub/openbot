@@ -573,6 +573,7 @@ import type {
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
   ConnectWhatsAppAgentResult,
+  DisconnectWhatsAppNumberInput,
   DiscordAccess,
   DiscordRoleList,
   FinishMessagingInstallInput,
@@ -1459,7 +1460,7 @@ export const IPC_ENDPOINTS = {
     startWhatsAppLink: request<StartWhatsAppLinkInput, WhatsAppLinkState>()("messaging:start-whatsapp-link"),
     getWhatsAppLinkState: request<undefined, WhatsAppLinkState>()("messaging:get-whatsapp-link-state"),
     cancelWhatsAppLink: request<undefined, void>()("messaging:cancel-whatsapp-link"),
-    disconnectWhatsAppNumber: request<MessagingWorkspaceInput, void>()("messaging:disconnect-whatsapp-number"),
+    disconnectWhatsAppNumber: request<DisconnectWhatsAppNumberInput, void>()("messaging:disconnect-whatsapp-number"),
     reconnectWhatsAppNumber: request<MessagingWorkspaceInput, void>()("messaging:reconnect-whatsapp-number"),
     setWhatsAppEnabled: request<SetMessagingEnabledInput, void>()("messaging:set-whatsapp-enabled"),
     addWhatsAppOrchestrator: request<AddWhatsAppOrchestratorInput, AddMessagingOrchestratorResult>()(
@@ -1517,7 +1518,7 @@ export const IPC_ENDPOINTS = {
     ),
     hostGetWhatsAppLinkState: scopedQuery<WhatsAppLinkState, "required">()("messaging:host-get-whatsapp-link-state"),
     hostCancelWhatsAppLink: scopedQuery<void, "required">()("messaging:host-cancel-whatsapp-link"),
-    hostDisconnectWhatsAppNumber: scopedRequest<MessagingWorkspaceInput, void, "required">()(
+    hostDisconnectWhatsAppNumber: scopedRequest<DisconnectWhatsAppNumberInput, void, "required">()(
       "messaging:host-disconnect-whatsapp-number",
     ),
     hostReconnectWhatsAppNumber: scopedRequest<MessagingWorkspaceInput, void, "required">()(

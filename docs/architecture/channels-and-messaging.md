@@ -1120,8 +1120,9 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
   scheduler hold for other work. It goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
-  that section collapsed. A disconnect deletes the orchestrator that no other connected place uses
-  (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
+  that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
+  `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
+  that no other connected place uses (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
   assigned to it. It checks first that the agent can be deleted, so a busy orchestrator stops the
   disconnect before the token is revoked or the place unlinked.
 - **Execution threads.** Each Slack thread is a link with its own execution thread in
