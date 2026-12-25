@@ -448,7 +448,7 @@ load, so the first load reads the synced handles and does not send the same HTTP
 - `agents.v1`, `channels.v1`, `hidden-agents.v1`, `notification-levels.v1` and
   `conversation-reads.v1` open on all servers. `sidebar-pins.v1`, `sidebar-layout.v1`,
   `workflows.v1` and `crm-customers.v1` open only for a server that a window shows (the selected
-  server or the server of a chat window), or at the first IPC read of the collection. Thus a
+  server or the server of a chat or game window), or at the first IPC read of the collection. Thus a
   desktop with many joined servers does not sync the large collections of servers that no window
   shows. The synced copy stays in memory only.
 - The main process sorts a list once for each new synced copy and keeps the result until the next
@@ -617,7 +617,7 @@ CI runs `test:remote-sync` (the desktop with a joined server) and `test:remote-s
 same over the WebRTC transport) in the Team API routes E2E job when desktop code changes.
 `test:sync`, `test:sync-log` and `test:mobile-server-sync` (the mobile sync client against a host)
 are manual checks.
-`test:web-sync` and `test:extension-sync` need a dev stack and run only by hand. `test:team-webrtc-wire-parity` decodes valid and invalid sync messages as WebRTC frames
+`test:web-sync` needs a dev stack and runs only by hand. `test:team-webrtc-wire-parity` decodes valid and invalid sync messages as WebRTC frames
 (client messages in `event-control` frames, host messages in `event` frames) and with the
 `sync-v1.ts` decoders, and fails when one is accepted or refused incorrectly. It also decodes valid and
 invalid `auth-complete` and `auth-confirmed` frames with the sign-in fields, and with `--before` it

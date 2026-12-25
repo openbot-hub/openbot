@@ -1,10 +1,10 @@
 {
-  "version": "0.95.0",
+  "version": "0.96.4",
   "highlights": [
-    "Update your joined server to 0.95.0 to use the new server features and fixes.",
-    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
-    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
-    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
-    "Hosted servers no longer restart again and again when agents leave large temporary files."
+    "Update your joined server to 0.96.4 to use the new server features and fixes.",
+    "Choose a model and a reasoning effort for one thread.",
+    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
+    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
+    "A routine no longer stops in the middle of its plan and then shows as succeeded."
   ]
 }
