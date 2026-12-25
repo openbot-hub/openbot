@@ -1,4 +1,8 @@
-import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
+import {
+  itemTypeCountsAsUnread,
+  messageCountsAsUnread,
+  type UnreadCountMessage,
+} from "@openbot/contracts/conversation-read";
 import { CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX } from "@openbot/contracts/custom-widgets";
 import { GOOGLE_APPS_STOP_ITEM_TYPE_PREFIX } from "@openbot/contracts/google-apps-stop-events";
 import type {
@@ -46,11 +50,10 @@ function isIncoming(message: { itemType?: string | undefined }, fromUser: boolea
   return !fromUser && itemTypeCountsAsUnread(message.itemType);
 }
 
-export function isIncomingConversationMessage(message: {
-  author: ConversationMessageAuthor;
-  itemType?: string | undefined;
-}): boolean {
-  return isIncoming(message, message.author === "user");
+export function isIncomingConversationMessage(
+  message: Omit<UnreadCountMessage, "author"> & { author: ConversationMessageAuthor },
+): boolean {
+  return messageCountsAsUnread(message);
 }
 
 export function isIncomingAgentMessage(message: AgentMessage): boolean {
@@ -82,7 +85,7 @@ export function latestVisibleAgentMessageId(messages: readonly AgentMessage[] | 
 
 export function readStateForMessages(
   state: ConversationReadState,
-  messages: readonly { author: ConversationMessageAuthor; id: string; itemType?: string | undefined }[],
+  messages: readonly (Omit<UnreadCountMessage, "author"> & { author: ConversationMessageAuthor; id: string })[],
 ): ConversationReadState {
   const throughIndex = state.throughMessageId
     ? messages.findIndex((message) => message.id === state.throughMessageId)

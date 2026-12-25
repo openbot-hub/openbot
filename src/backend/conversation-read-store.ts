@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  itemTypeCountsAsUnread,
+  messageCountsAsUnread,
   READ_EXCLUDED_ITEM_TYPE_PREFIXES,
   READ_EXCLUDED_ITEM_TYPES,
 } from "@openbot/contracts/conversation-read";
@@ -16,12 +16,39 @@ import {
 } from "./database/conversation-queries";
 import { supersedeAggregateEvents } from "./database/database-core";
 import { cachedStatement } from "./database/statement-cache";
+import { COLLAPSE_WHITESPACE_FUNCTION } from "./database/text-functions";
 import type { OpenBotDatabase } from "./openbot-database";
 
 export type { ConversationMarkerExclusions } from "./database/conversation-queries";
 
+const ORDERED_UNREAD_MESSAGES = `WITH ordered AS (
+  SELECT created_at, ordinal, message_id, author, status, item_type, message_json,
+         group_start, group_first, group_id, turn_rank
+  FROM projection_thread_messages WHERE thread_id = ?
+)`;
+
 const UNREAD_FILTER = [
   "author != 'user'",
+  `NOT (
+    author = 'assistant'
+    AND item_type = 'final_answer'
+    AND status = 'completed'
+    AND TRIM(${COLLAPSE_WHITESPACE_FUNCTION}(COALESCE(json_extract(message_json, '$.text'), ''))) = ''
+    AND COALESCE(json_array_length(message_json, '$.attachments'), 0) = 0
+    AND json_extract(message_json, '$.voiceRecording') IS NULL
+    AND json_extract(message_json, '$.imageGeneration') IS NULL
+    AND json_extract(message_json, '$.videoGeneration') IS NULL
+    AND json_extract(message_json, '$.exchange') IS NULL
+    AND json_extract(message_json, '$.routine') IS NULL
+    AND json_extract(message_json, '$.questionPrompt') IS NULL
+    AND json_extract(message_json, '$.plan') IS NULL
+    AND COALESCE(json_array_length(message_json, '$.subagents'), 0) = 0
+    AND COALESCE(json_array_length(message_json, '$.memoryChanges'), 0) = 0
+    AND json_extract(message_json, '$.instructionsChange') IS NULL
+    AND json_extract(message_json, '$.skillSuggestion') IS NULL
+    AND json_extract(message_json, '$.uiBlock') IS NULL
+    AND json_extract(message_json, '$.nearPayment') IS NULL
+  )`,
   ...READ_EXCLUDED_ITEM_TYPES.map((itemType) => `COALESCE(item_type, '') != '${itemType}'`),
   ...READ_EXCLUDED_ITEM_TYPE_PREFIXES.map((prefix) => `COALESCE(item_type, '') NOT LIKE '${prefix}%'`),
 ].join(" AND ");
@@ -227,7 +254,7 @@ export class ConversationReadStore {
     return Boolean(
       cachedStatement(
         this.database.connection,
-        `${ORDERED_THREAD_MESSAGES}
+        `${ORDERED_UNREAD_MESSAGES}
            SELECT 1 FROM ordered
            WHERE (${ORDER_KEY_COLUMNS}) > (?, ?, ?, ?, ?, ?, ?)
              AND (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
@@ -398,7 +425,7 @@ export class ConversationReadStore {
     const parameters = boundaryKey ? [threadId, ...boundaryKey] : [threadId];
     const firstRow = cachedStatement(
       this.database.connection,
-      `${ORDERED_THREAD_MESSAGES}
+      `${ORDERED_UNREAD_MESSAGES}
        SELECT message_id, COUNT(*) OVER () AS unread_count FROM ordered
        WHERE 1 = 1 ${afterBoundary} AND ${UNREAD_FILTER}
        ORDER BY ${ORDER_KEY_COLUMNS} LIMIT 1`,
@@ -479,9 +506,7 @@ function stateFromSnapshot(snapshot: ConversationSnapshot, throughMessageId: str
   const throughIndex = throughMessageId
     ? snapshot.messages.findIndex((message) => message.id === throughMessageId)
     : -1;
-  const unread = snapshot.messages
-    .slice(throughIndex + 1)
-    .filter((message) => message.author !== "user" && itemTypeCountsAsUnread(message.itemType));
+  const unread = snapshot.messages.slice(throughIndex + 1).filter(messageCountsAsUnread);
   return {
     unreadCount: unread.length,
     firstUnreadMessageId: unread[0]?.id ?? null,
