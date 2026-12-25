@@ -179,6 +179,8 @@ export function createSettingsVoiceStore(active: () => boolean) {
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
 
+  let saveGeneration = 0;
+
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
@@ -188,20 +190,21 @@ export function createSettingsVoiceStore(active: () => boolean) {
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
     };
-    const generation = ++settingsRevision;
+    settingsRevision += 1;
+    const generation = ++saveGeneration;
     setState((draft) => {
       draft.settings = next;
     });
     void voicePort()
       .voice.setSettings(next)
       .then((saved) => {
-        if (generation !== settingsRevision) return;
+        if (generation !== saveGeneration) return;
         setState((draft) => {
           draft.settings = saved;
         });
       })
       .catch((error: unknown) => {
-        if (generation === settingsRevision)
+        if (generation === saveGeneration)
           setState((draft) => {
             draft.settings = current;
           });
