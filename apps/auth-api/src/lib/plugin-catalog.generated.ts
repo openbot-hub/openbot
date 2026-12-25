@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "7176c3ba08ed4d719d09fc9b783fcc8ad7ddbdcfb7c2f413dc128427c09adb1c",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1141,6 +1141,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "be7c9f1d4496d4820bdd4b5cea1472fad4b15266626ff9c509ed1ed0680465a5",
+    },
+    {
+      slug: "studiorouter",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "36a999c98315f67a892d7637a4b70226cf27220079faaed2965c196d8fc617a6",
     },
     {
       slug: "moomoo",
@@ -8516,6 +8522,47 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://monid.ai",
     privacyPolicyUrl: "https://monid.ai/legal/privacy",
     termsUrl: "https://monid.ai/legal/terms",
+    skills: [],
+  },
+  studiorouter: {
+    slug: "studiorouter",
+    name: "Studio Router",
+    tagline: "Videos, images and audio from one account",
+    description:
+      "Studio Router lets your agents make videos, images and audio with models such as Seedance, Muse, Wan and GPT Image. Sign in with your Studio Router account. Price checks are free. Each generation uses your prepaid Studio Router credit, with no subscription and no markup on generations, so ask the agent for the price first. Prompts and input files go through Studio Router to the provider that runs the model.",
+    category: "design",
+    creatorName: "Studio Router",
+    iconUrl: "https://studiorouter.com/icon-512.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-price",
+        text: "What does a 5-second 720p video cost on each Studio Router model? Do not make one yet.",
+      },
+      {
+        id: "prompt-video",
+        text: "Make a 5-second product video from this photo with Studio Router. Tell me the price first.",
+      },
+      { id: "prompt-image", text: "Make a header image for my blog post with Studio Router. Tell me the price first." },
+    ],
+    apps: [
+      {
+        id: "app-studiorouter-mcp",
+        name: "Studio Router",
+        description:
+          "Video, image and audio generation with price checks, over Studio Router's MCP server with browser sign-in.",
+        iconUrl: "https://studiorouter.com/icon-512.png",
+        server: {
+          name: "studiorouter",
+          transport: "http",
+          url: "https://api.studiorouter.com/mcp",
+          auth: [{ id: "studiorouter-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://studiorouter.com",
+    privacyPolicyUrl: "https://studiorouter.com/privacy",
+    termsUrl: "https://studiorouter.com/terms",
     skills: [],
   },
   moomoo: {

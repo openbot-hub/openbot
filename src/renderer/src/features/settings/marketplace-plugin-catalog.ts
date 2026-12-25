@@ -7952,6 +7952,53 @@ const MONID: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/monid",
 };
 
+const STUDIOROUTER: MarketplacePluginDetail = {
+  id: "plugin-studiorouter",
+  slug: "studiorouter",
+  name: "Studio Router",
+  tagline: "Videos, images and audio from one account",
+  description:
+    "Studio Router lets your agents make videos, images and audio with models such as Seedance, Muse, Wan and GPT Image. Sign in with your Studio Router account. Price checks are free. Each generation uses your prepaid Studio Router credit, with no subscription and no markup on generations, so ask the agent for the price first. Prompts and input files go through Studio Router to the provider that runs the model.",
+  category: "design",
+  creatorName: "Studio Router",
+  iconUrl: "https://studiorouter.com/icon-512.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-price",
+      text: "What does a 5-second 720p video cost on each Studio Router model? Do not make one yet.",
+    },
+    {
+      id: "prompt-video",
+      text: "Make a 5-second product video from this photo with Studio Router. Tell me the price first.",
+    },
+    { id: "prompt-image", text: "Make a header image for my blog post with Studio Router. Tell me the price first." },
+  ],
+  apps: [
+    {
+      id: "app-studiorouter-mcp",
+      name: "Studio Router",
+      description:
+        "Video, image and audio generation with price checks, over Studio Router's MCP server with browser sign-in.",
+      iconUrl: "https://studiorouter.com/icon-512.png",
+      server: {
+        name: "studiorouter",
+        transport: "http",
+        url: "https://api.studiorouter.com/mcp",
+        auth: [{ id: "studiorouter-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://studiorouter.com",
+  privacyPolicyUrl: "https://studiorouter.com/privacy",
+  termsUrl: "https://studiorouter.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/studiorouter",
+};
+
 const MOOMOO: MarketplacePluginDetail = {
   id: "plugin-moomoo",
   slug: "moomoo",
@@ -11502,6 +11549,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   MONARCH,
   MONDAY,
   MONID,
+  STUDIOROUTER,
   MOOMOO,
   MURAL,
   NAVAN,

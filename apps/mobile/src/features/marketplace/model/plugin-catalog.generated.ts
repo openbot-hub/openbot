@@ -6488,6 +6488,45 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "studiorouter",
+    name: "Studio Router",
+    tagline: "Videos, images and audio from one account",
+    description:
+      "Studio Router lets your agents make videos, images and audio with models such as Seedance, Muse, Wan and GPT Image. Sign in with your Studio Router account. Price checks are free. Each generation uses your prepaid Studio Router credit, with no subscription and no markup on generations, so ask the agent for the price first. Prompts and input files go through Studio Router to the provider that runs the model.",
+    category: "design",
+    creatorName: "Studio Router",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-price",
+        text: "What does a 5-second 720p video cost on each Studio Router model? Do not make one yet.",
+      },
+      {
+        id: "prompt-video",
+        text: "Make a 5-second product video from this photo with Studio Router. Tell me the price first.",
+      },
+      { id: "prompt-image", text: "Make a header image for my blog post with Studio Router. Tell me the price first." },
+    ],
+    websiteUrl: "https://studiorouter.com",
+    privacyPolicyUrl: "https://studiorouter.com/privacy",
+    termsUrl: "https://studiorouter.com/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-studiorouter-mcp",
+        name: "Studio Router",
+        description:
+          "Video, image and audio generation with price checks, over Studio Router's MCP server with browser sign-in.",
+        server: {
+          name: "studiorouter",
+          transport: "http",
+          url: "https://api.studiorouter.com/mcp",
+          auth: [{ id: "studiorouter-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "moomoo",
     name: "moomoo",
     tagline: "Market quotes and brokerage account",
