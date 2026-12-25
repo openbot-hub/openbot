@@ -5479,7 +5479,7 @@ export class TurnLifecycle {
         ) ||
         (questionedFailure !== undefined &&
           (deliveries.some(({ delivery }) => this.#hooks.channelDeliveredOrWaits(delivery.id)) ||
-            running?.startedBackgroundWork === true ||
+            (running?.startedBackgroundWork === true && this.#waitingThreads.get(threadId)?.agentId === agentId) ||
             this.#ownWorkDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages)));
       const reportedFailure = confirmedFailure ?? (withdrawsFailure ? undefined : questionedFailure);
       if (outcome === "completed" && confirmedFailure === undefined && reportedFailure !== undefined)
