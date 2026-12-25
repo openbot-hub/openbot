@@ -83,7 +83,7 @@ The initial choice is **Parakeet TDT 0.6B v3**. It runs on the host. The choice 
 It does not change dictation, the agent’s reply model or how the agent answers. Replies stay in Meet chat.
 
 - Select an installed local model. On the host, use **Download a local model** for other models. Select the model after the download.
-- To use Groq or ElevenLabs, first configure the provider in Voice settings on the host.
+- To use Groq or ElevenLabs, first configure the provider in Voice settings on the host. For ElevenLabs, a call offers only Scribe v2 Realtime: clients from version 0.93.0 to 0.96.4 refuse the full list when it has a model that they do not know.
   A configured voice server also appears if it has a transcription model and dictation is enabled.
   Selecting a cloud model sends meeting audio to that provider.
 - To change the model for one live call, open the transcript and select the speech model control.

@@ -1,4 +1,10 @@
-import { AUTOMATIC_VOICE_LANGUAGE, VOICE_KEY_PROVIDER_NAMES, type VoiceLanguage } from "@openbot/contracts/ipc";
+import {
+  AUTOMATIC_VOICE_LANGUAGE,
+  type ElevenLabsVoiceModelId,
+  SCRIBE_REALTIME_MODELS,
+  VOICE_KEY_PROVIDER_NAMES,
+  type VoiceLanguage,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -9,7 +15,10 @@ const logger = createOpenBotLogger("voice-cloud-stream");
 
 const SCRIBE_REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 const SCRIBE_BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text";
-const SCRIBE_BATCH_MODEL = "scribe_v2";
+const SCRIBE_BATCH_MODELS: Record<ElevenLabsVoiceModelId, string> = {
+  "elevenlabs-scribe-v2-realtime": "scribe_v2",
+  "elevenlabs-scribe-v3-live": "scribe_v3",
+};
 const SCRIBE_BATCH_REFUSALS = ["quota_exceeded", "insufficient_credits", "unaccepted_terms"] as const;
 const SAMPLE_RATE = 16_000;
 const OPEN_TIMEOUT_MS = 15_000;
@@ -47,9 +56,9 @@ function scribeLanguageCode(language: VoiceLanguage): string | null {
   return language === "jw" ? "jv" : language;
 }
 
-export function scribeRealtimeUrl(language: VoiceLanguage): string {
+export function scribeRealtimeUrl(modelId: ElevenLabsVoiceModelId, language: VoiceLanguage): string {
   const url = new URL(SCRIBE_REALTIME_URL);
-  url.searchParams.set("model_id", "scribe_v2_realtime");
+  url.searchParams.set("model_id", SCRIBE_REALTIME_MODELS[modelId]);
   url.searchParams.set("audio_format", "pcm_16000");
   url.searchParams.set("commit_strategy", "vad");
   const languageCode = scribeLanguageCode(language);
@@ -61,11 +70,12 @@ export async function transcribeScribeRecording(
   fetcher: typeof fetch,
   apiKey: string,
   wav: Uint8Array,
+  modelId: ElevenLabsVoiceModelId,
   language: VoiceLanguage,
   signal: AbortSignal,
 ): Promise<string> {
   const form = new FormData();
-  form.set("model_id", SCRIBE_BATCH_MODEL);
+  form.set("model_id", SCRIBE_BATCH_MODELS[modelId]);
   form.set("tag_audio_events", "false");
   const languageCode = scribeLanguageCode(language);
   if (languageCode) form.set("language_code", languageCode);
