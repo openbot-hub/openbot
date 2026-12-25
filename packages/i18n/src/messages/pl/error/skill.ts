@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Pakiety umiejętności nie mogą zawierać dowiązań symbolicznych.",
-  "error.skill.expandedTooLarge": "Rozpakowana umiejętność musi mieć mniej niż 10 MB.",
+  "error.skill.expandedTooLarge": "Rozpakowana umiejętność musi mieć mniej niż {limit} MB.",
   "error.skill.irregularEntry": "Pakiety umiejętności mogą zawierać tylko zwykłe pliki i foldery.",
-  "error.skill.packageTooLarge": "Pakiet umiejętności musi mieć mniej niż 10 MB.",
+  "error.skill.packageTooLarge": "Pakiet umiejętności musi mieć mniej niż {limit} MB.",
   "error.skill.missingSkillFile": "Pakiet umiejętności musi zawierać plik SKILL.md w katalogu głównym.",
   "error.skill.frontmatterMissing": "SKILL.md musi zaczynać się od nagłówka YAML (frontmatter).",
   "error.skill.metadataInvalid": "Metadane SKILL.md są nieprawidłowe.",
@@ -29,8 +29,12 @@ export const messages = {
   "error.skill.replaceModified": "Ta umiejętność ma lokalne zmiany. Potwierdź zastąpienie, aby kontynuować.",
   "error.skill.removeModified": "Ta umiejętność ma lokalne zmiany. Potwierdź usunięcie, aby je skasować.",
   "error.skill.notFound": "Nie znaleziono umiejętności.",
+  "error.skill.folderSkillToggle":
+    "OpenBot nie zainstalował tej umiejętności, więc nie może jej włączyć ani wyłączyć. Edytuj ją lub usuń w {location}.",
   "error.skill.disableModified":
     "Ta umiejętność ma lokalne zmiany. Zapisz lub uzgodnij obie kopie dostawców, zanim ją wyłączysz.",
+  "error.skill.disableDifferentChanges":
+    "Ta umiejętność została zmieniona na dwa różne sposoby. Poproś agenta, aby zostawił tylko jedną wersję, a potem ponownie wyłącz umiejętność.",
   "error.skill.disableNeedsRepair": "Tę umiejętność trzeba naprawić, zanim będzie można ją wyłączyć.",
   "error.skill.enableNeedsRepair": "Tę umiejętność trzeba naprawić, zanim będzie można ją włączyć.",
   "error.skill.providerFolderOccupied":
@@ -38,6 +42,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Najpierw wybierz lokalnego agenta.",
   "error.skill.localLibraryUnavailable": "Lokalna biblioteka umiejętności jest niedostępna.",
   "error.skill.lockInvalid": "Wpis zainstalowanej umiejętności jest nieprawidłowy. Pozostawiono go bez zmian.",
+  "error.skill.recordDamaged": "Wpis instalacji tej umiejętności jest uszkodzony. Napraw umiejętność lub ją usuń.",
   "error.skill.installPathSymlink": "Ścieżki instalacji umiejętności nie mogą zawierać dowiązań symbolicznych.",
   "error.skill.duplicateSlug": "Dwie umiejętności mają nazwę „{slug}”. Zmień nazwę jednej z nich przed publikacją.",
   "error.skill.publishNeedsRepair": "{name} ma lokalne zmiany lub wymaga naprawy przed publikacją.",
