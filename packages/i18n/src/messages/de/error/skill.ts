@@ -54,7 +54,7 @@ export const messages = {
   "error.skill.ownSkillExists":
     "Dieser Agent hat bereits eine eigene Fähigkeit namens {slug}. Bitte den Agenten, diese Fähigkeit umzubenennen oder zu löschen, und füge diese Fähigkeit dann erneut hinzu.",
   "error.skill.ownCopyOlder":
-    "Die eigene Fähigkeit {slug} dieses Agenten ist eine ältere Revision dieser Fähigkeit. Ersetze ihre Dateien durch diese Revision und füge die Fähigkeit dann erneut hinzu.",
+    "Die eigene Fähigkeit {slug} dieses Agenten ist eine ältere Überarbeitung dieser Fähigkeit. Ersetze ihre Dateien durch diese Überarbeitung und füge die Fähigkeit dann erneut hinzu.",
   "error.skill.managedSlug":
     "OpenBot gibt jedem Agenten eine eigene Fähigkeit {slug}. Gib dieser Fähigkeit einen anderen Namen.",
   "error.skill.templateMarkdownTooLarge":
