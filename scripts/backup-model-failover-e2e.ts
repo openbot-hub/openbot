@@ -890,8 +890,10 @@ function startClockControl() {
 function stopClockControl() {
   clockParks = false;
   for (const [handle, timer] of parkedTimers) {
+    const rearmed = realSetTimeout(timer.run, Math.max(0, timer.due - Date.now()));
+    if (!handle.hasRef()) rearmed.unref();
     realClearTimeout(handle);
-    rearmedTimers.set(handle, realSetTimeout(timer.run, Math.max(0, timer.due - Date.now())));
+    rearmedTimers.set(handle, rearmed);
   }
   parkedTimers.clear();
 }
