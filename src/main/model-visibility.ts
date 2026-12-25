@@ -14,6 +14,7 @@ import type {
 import {
   AGENT_MODEL_INPUTS,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  decodedModelId,
   isCustomProviderContextWindow,
   isCustomProviderMaxOutput,
   OPENCODE_RECOMMENDED_FREE_MODELS,
@@ -376,6 +377,11 @@ export interface ModelVisibilityOptions {
   listAgents(): AgentSummary[];
   customEndpoints(): readonly CustomProviderSummary[];
   modelsChanged(): void;
+  openRouterToolOnlyModels?(): Effect.Effect<ReadonlySet<string>>;
+}
+
+function offeredModels(models: readonly AgentModelOption[], provider: AgentProviderRef): AgentModelOption[] {
+  return models.filter((model) => model.provider === provider && model.listing !== "kept");
 }
 
 export class ModelVisibility {
@@ -465,15 +471,13 @@ export class ModelVisibility {
     );
   }
 
-  #offeredModels(provider: AgentProviderRef): AgentModelOption[] {
-    return this.#options.listModels().filter((model) => model.provider === provider && model.listing !== "kept");
-  }
-
   readonly #settings = Effect.fn("ModelVisibility.settings")(function* (
     this: ModelVisibility,
     provider: AgentProviderRef,
   ) {
-    const models = this.#offeredModels(provider);
+    const listed = this.#options.listModels();
+    const hiddenToolOnly = yield* this.#unusedToolOnly(listed);
+    const models = offeredModels(listed, provider).filter((model) => !hiddenToolOnly(model));
     const hidden = this.#hidden.get(provider);
     const visibility: ProviderModelVisibility = {
       provider,
@@ -488,6 +492,7 @@ export class ModelVisibility {
     this: ModelVisibility,
     change: ProviderModelVisibilityChange,
   ) {
+    const hiddenToolOnly = yield* this.#unusedToolOnly(this.#options.listModels());
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
@@ -495,7 +500,11 @@ export class ModelVisibility {
           const requested = change.shown;
           if (requested === null) next.delete(change.provider);
           else {
-            const listed = new Set(this.#offeredModels(change.provider).map((model) => model.id));
+            const listed = new Set(
+              offeredModels(this.#options.listModels(), change.provider)
+                .filter((model) => !hiddenToolOnly(model))
+                .map((model) => model.id),
+            );
             const on = new Set(requested);
             const hidden = new Set([...(this.#hidden.get(change.provider) ?? [])].filter((id) => !listed.has(id)));
             for (const id of listed) if (!on.has(id)) hidden.add(id);
@@ -527,6 +536,7 @@ export class ModelVisibility {
     for (const [provider, listed] of providers)
       pickers.set(provider, this.#providerPicker(provider, listed, lookup, saved));
     const inUse = modelsInUse(this.#options.listAgents());
+    const hiddenToolOnly = yield* this.#unusedToolOnly(models);
     const now = yield* Clock.currentTimeMillis;
     return models.flatMap((listed): Model[] => {
       const model = withCatalogInputs(listed, lookup);
@@ -534,12 +544,27 @@ export class ModelVisibility {
       if (model.listing === "kept") return used ? [model] : [];
       const picker = pickers.get(model.provider);
       if (!picker) return [model];
+      if (hiddenToolOnly(model)) return [];
       if (picker.hidden.has(model.id)) return used ? [{ ...model, listing: "kept" }] : [];
       if (model.listing === "older" || !picker.byDefault.has(model.id))
         return used ? [{ ...model, listing: undefined }] : [{ ...model, listing: "older" }];
       const released = Date.parse(picker.released.get(model.id) ?? "");
       return now - released < NEW_MODEL_MS ? [{ ...model, listing: "new" }] : [model];
     });
+  });
+
+  readonly #unusedToolOnly = Effect.fn("ModelVisibility.unusedToolOnly")(function* (
+    this: ModelVisibility,
+    models: readonly { provider: string; id: string }[],
+  ) {
+    const read = this.#options.openRouterToolOnlyModels;
+    const ids = read && models.some((model) => model.provider === "openrouter") ? yield* read() : new Set<string>();
+    if (ids.size === 0) return () => false;
+    const inUse = modelsInUse(this.#options.listAgents());
+    return (model: { provider: string; id: string }) =>
+      model.provider === "openrouter" &&
+      ids.has(decodedModelId(model.id)) &&
+      !inUse.has(modelKey(model.provider, model.id));
   });
 
   #providerPicker(

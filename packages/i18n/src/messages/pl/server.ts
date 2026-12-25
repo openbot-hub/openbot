@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Gdzie działa aplikacja",
+  "server.mcp.placeLocal": "Na komputerze tego serwera",
+  "server.mcp.placeLocalHint": "Używa adresu lokalnego. Inne komputery nie mogą się połączyć.",
+  "server.mcp.placeRemote": "Na innym komputerze lub w chmurze",
   "server.mcp.relayHint": "Żądania i odpowiedzi przechodzą przez OpenBot. OpenBot ich nie przechowuje.",
   "server.connection.planEnded": "Plan serwera {name} wygasł",
   "server.connection.wakeFailed": "Nie udało się uruchomić: {name}",
@@ -530,6 +534,8 @@ export const messages = {
     "Wybierz agentów, których mogą używać członkowie. Członek dostaje najwyższy dostęp spośród roli Wszyscy i swoich ról. Właściciele i administratorzy mogą używać wszystkich agentów.",
   "server.settings.remoteOnline": "Host jest online. Publikacją zarządza jego właściciel.",
   "server.settings.remoteOffline": "Host jest offline. Publikacją zarządza jego właściciel.",
+  "server.settings.thisComputerPublication":
+    "OpenBot publikuje serwery na tym komputerze, dopóki konto jest zalogowane.",
   "server.settings.reachable": "Dostępny online. Zalogować się mogą tylko zaproszone osoby.",
   "server.settings.notReachable": "Niedostępny online. Obecni członkowie i zaproszenia pozostają.",
   "server.settings.notPublished": "Niedostępny online.",
@@ -895,6 +901,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "transfer pliku",
   "server.update.reason.browserControl": "sterowanie przeglądarką przez agenta",
   "server.update.reason.updateOperation": "inny krok aktualizacji",
+  "server.update.reason.temporarySpace": "wolne miejsce na pliki tymczasowe na serwerze",
   "server.update.reason.initialization": "uruchomienie OpenBot",
   "server.update.reason.openQuestion": "odpowiedź na pytanie agenta",
   "server.update.reason.other": "inną pracę",

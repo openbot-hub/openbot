@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Где работает приложение",
+  "server.mcp.placeLocal": "На компьютере этого сервера",
+  "server.mcp.placeLocalHint": "Использует локальный адрес. Другие компьютеры не могут подключиться.",
+  "server.mcp.placeRemote": "На другом компьютере или в облаке",
   "server.mcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
   "server.connection.planEnded": "Тариф для {name} закончился",
   "server.connection.wakeFailed": "Не удалось запустить {name}",
@@ -525,6 +529,7 @@ export const messages = {
     "Выберите агентов, которыми могут пользоваться участники. Участник получает наивысший доступ из роли «Все» и своих ролей. Владельцы и администраторы могут пользоваться всеми агентами.",
   "server.settings.remoteOnline": "Хост в сети. Публикацией распоряжается его владелец.",
   "server.settings.remoteOffline": "Хост не в сети. Публикацией распоряжается его владелец.",
+  "server.settings.thisComputerPublication": "OpenBot публикует серверы на этом компьютере, пока вы вошли в аккаунт.",
   "server.settings.reachable": "Доступен через интернет. Войти могут только приглашённые люди.",
   "server.settings.notReachable": "Недоступен из интернета. Текущие участники и приглашения сохраняются.",
   "server.settings.notPublished": "Недоступен из интернета.",
@@ -888,6 +893,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "перенос файла",
   "server.update.reason.browserControl": "управление браузером со стороны агента",
   "server.update.reason.updateOperation": "ещё один шаг обновления",
+  "server.update.reason.temporarySpace": "свободное место для временных файлов на сервере",
   "server.update.reason.initialization": "запуск самого OpenBot",
   "server.update.reason.openQuestion": "ответ на вопрос агента",
   "server.update.reason.other": "прочие задачи",

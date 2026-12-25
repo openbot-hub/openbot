@@ -14,6 +14,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "../src/backend/agent-t
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentThreadModels } from "./agent-thread-models";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "idle-thread-archive-e2e");
@@ -58,6 +59,7 @@ const tasks = new AgentTasks({
   store: threads,
   mailbox,
   conversation,
+  models: agentThreadModels(store),
   hooks: {
     emit: () => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
@@ -195,6 +197,31 @@ try {
     return { open: openOrdinary(agent.id) };
   });
 
+  await step("A thread that a teammate starts keeps a started thread that waits for the user", async () => {
+    const agent = await newAgent("Helper");
+    const open = Array.from({ length: INPUT_LIMITS.agentTasks - 1 }, (_, index) => {
+      const task = tasks.create(agent.id, `Job ${index}`, "agent");
+      lastActivity(task, now - (INPUT_LIMITS.agentTasks - index) * 60_000);
+      return task;
+    });
+    const [oldest, secondOldest] = open;
+    assert.ok(oldest && secondOldest);
+    threadsWaitingForUser.add(oldest.threadId);
+    const started = await Effect.runPromise(
+      tasks.startForTeammate(
+        agent.id,
+        "One more job",
+        () => null,
+        () => Effect.void,
+      ),
+    );
+    assert.equal(started.status, "started");
+    assert.equal(isOpen(oldest), true, "A started thread that waits for the user is not archived.");
+    assert.equal(isOpen(secondOldest), false, "The next oldest finished thread is archived.");
+    threadsWaitingForUser.clear();
+    return { kept: oldest.title, archived: secondOldest.title };
+  });
+
   await step(
     "An agent archives its finished threads after approval, also user and routine threads (#20455)",
     async () => {
@@ -224,6 +251,18 @@ try {
       const card = archiveThreadsCardSpec(shown);
       assert.ok(card?.type === "confirm");
       assert.equal(card.title, "Archive 3 finished threads?");
+      assert.equal(
+        tasks.whyNotArchivable(agent.id, ids),
+        [
+          `${running.taskId}: still works, or has a message that waits to start.`,
+          `${waiting.taskId}: waits for an answer from the user.`,
+          `${background.taskId}: has background work that still runs.`,
+          `${archived.taskId}: already archived.`,
+          `${foreign.taskId}, unknown: not one of your threads, use a taskId from history_search.`,
+          "main: your main chat, which cannot be archived.",
+        ].join(" "),
+        "Each thread that is not on the card has its own reason (#40293).",
+      );
       assert.ok(card.preview?.includes("- Fix the \\*login\\* \\[redirect\\]"), "A title shows as plain text.");
 
       busyThreads.add(byUser.threadId);
@@ -244,6 +283,30 @@ try {
       return { shown: shown.length, archived: done.length };
     },
   );
+
+  await step("A finished routine thread that waits for a teammate says so (#40293)", async () => {
+    const agent = await newAgent("Asker");
+    const teammate = await newAgent("Ann");
+    const routine = tasks.routineThread(agent.id, "ask-ann", "Ask Ann");
+    assert.ok(routine);
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, null);
+    await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        senderTaskId: routine.taskId,
+        recipientAgentIds: [teammate.id],
+        text: "Send me the numbers.",
+        replyToMessageId: null,
+      }),
+    );
+    const openWork = "waits for a reply from Ann";
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, openWork);
+    assert.deepEqual(tasks.idleThreads(agent.id, [routine.taskId]), [], "The thread stays off the card.");
+    assert.equal(tasks.whyNotArchivable(agent.id, [routine.taskId]), `${routine.taskId}: ${openWork}.`);
+    tasks.close(routine);
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, null, "An archived thread has no open work.");
+    return { openWork };
+  });
 
   await step("The user archives finished threads by age, and Undo opens them again (#21328)", async () => {
     archivedByHook.length = 0;

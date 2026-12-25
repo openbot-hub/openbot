@@ -242,8 +242,8 @@ export const acknowledgeRequestToolSchema = z.object({
     )
     .min(1)
     .max(4),
-  startLabel: uiLabelSchema.describe("The start button."),
-  cancelLabel: uiLabelSchema.describe("The cancel button."),
+  startLabel: uiLabelSchema,
+  cancelLabel: uiLabelSchema,
   alternativeLabel: uiLabelSchema
     .optional()
     .describe("A smaller option that the user may prefer, such as Only find the cause."),
@@ -290,7 +290,7 @@ export const requestApiKeyToolSchema = z.strictObject({
     "What the key is for, in the user's language, such as OpenAI API key for the image script.",
   ),
   placeholder: uiLabelSchema.optional().describe("A hint for the field, such as sk-…. Never a real key."),
-  submit: uiLabelSchema.optional().describe("The submit button label."),
+  submit: uiLabelSchema.optional(),
 });
 
 export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
@@ -464,7 +464,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      'Dashboard cards. list with cardId includes chart lines. Only add or remove on request. add needs title, request (user words), refresh and chart (chart lines), number (optional caption, change, progress, trend, sparkline), numbers (2-4 values) or text. By cardId: update title/request/content, move before another card or last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s with no model; never call a model or agent from it (a routine can write a file that it prints). It prints chart lines, number with optional caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or text. refresh null stops.',
+      'Dashboard cards. list with cardId includes chart lines. Add/remove only on request. add needs title, request (user words), refresh and chart (lines), number (optional caption, change, progress, trend, sparkline), 2-4 numbers or text. By cardId: update title/request/content, move before a card/last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s; no model or agent calls in it (a routine can write a file it prints). Print chart lines, number with caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or Markdown text, never empty: with no rows, say so; failed read: exit 1. refresh null stops.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -820,7 +820,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
-      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when the task was done, also when its result is bad news.",
+      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
     shape: routineReportFailureToolSchema.shape,
   },
   {
@@ -844,13 +844,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a task: a thread of yours, with its own context, that the user sees in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start a task.",
+      "Start a task: your thread with its own context, shown in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start one. Set provider, model or reasoningEffort (see list_models) only when asked.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: MESSAGE_TASK_TOOL,
     description:
-      "Send a follow-up to a task you started, such as more work on its topic. It runs after its current turn; its answer shows here. An archived task opens again.",
+      "Send a follow-up to a task you started. It runs after its current turn; its answer shows here. An archived task opens again.",
     shape: messageTaskToolSchema.shape,
   },
   {

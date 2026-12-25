@@ -480,6 +480,7 @@ export const messages = {
   "mobile.server.route.storage": "Almacenamiento",
   "mobile.server.route.storageFiles": "Todos los archivos",
   "mobile.server.storage.group.workspaces": "Espacios de trabajo de los agentes",
+  "mobile.server.storage.group.shared": "Carpeta compartida",
   "mobile.server.storage.group.files": "Archivos de chats",
   "mobile.server.storage.group.chats": "Historial de chats",
   "mobile.server.storage.group.downloads": "Descargas",
@@ -1254,6 +1255,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect": "Nadie podrá contactar con tus agentes a través de {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Las conversaciones y el Orquestador de WhatsApp permanecen en OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Las conversaciones y el Orquestador de WhatsApp permanecen en OpenBot. Puedes eliminar el agente si ya no lo necesitas.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Es el último número, así que el Orquestador de WhatsApp y sus conversaciones se eliminan de OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Mantener vinculado",
@@ -1767,6 +1770,7 @@ export const messages = {
   "mobile.server.update.cancel": "Cancelar actualización",
   "mobile.server.update.scheduledTitle": "{name} se reinicia cuando sus agentes están inactivos",
   "mobile.server.update.scheduledNowTitle": "{name} se reinicia cuando se descarga la actualización",
+  "mobile.server.update.waitingTitle": "Actualización de {name}",
   "mobile.server.update.requestedBy": "{member} solicitó esta actualización.",
   "mobile.server.update.automatic": "{name} instala las actualizaciones automáticamente.",
   "mobile.server.update.autoDownloadTitle": "Descargar actualizaciones automáticamente",
@@ -1809,6 +1813,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "una transferencia de archivos",
   "mobile.server.update.reason.browserControl": "control del navegador por un agente",
   "mobile.server.update.reason.updateOperation": "otro paso de actualización",
+  "mobile.server.update.reason.temporarySpace": "espacio libre para archivos temporales en el servidor",
   "mobile.server.update.reason.initialization": "el inicio de OpenBot",
   "mobile.server.update.reason.other": "otro trabajo",
   "mobile.server.update.actionFailed": "La acción del servidor falló.",

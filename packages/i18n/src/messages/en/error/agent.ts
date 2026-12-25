@@ -98,6 +98,8 @@ export const messages = defineMessages("error.agent", {
     'Model "{model}" does not support reasoning effort "{effort}". Supported efforts: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable":
     'Model "{model}" has no reasoning effort setting, so you cannot change its effort.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot has not read the efforts of model "{model}" yet. Set the model now without an effort, and set the effort again in a few minutes.',
   "error.agent.providerNotConnected": "{provider} is not connected. Connect it in Server settings → Providers.",
   "error.agent.noStartingModelInSettings":
     "{provider} has no model available, and no other signed-in provider has one. Sign in to a provider, or change the default provider in Server settings → Providers.",
@@ -179,6 +181,8 @@ export const messages = defineMessages("error.agent", {
     "Another program still uses this agent's folder, for example a program that the agent started. Close that program or restart the computer that this agent runs on, then delete the agent again.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot does not have permission to remove some files in this agent's folder. Ask the administrator of the computer that this agent runs on to remove them, then delete the agent again.",
+  "error.agent.deletedFolderHeld":
+    "Another program still uses the folder of a deleted agent. Close that program, and OpenBot removes the folder by itself.",
   "error.agent.deleteWhenFolderFree":
     "Other work in OpenBot still uses this agent's folder. OpenBot deletes this agent when that work ends. If OpenBot closes or restarts before then, delete this agent again.",
   "error.agent.duplicationBusy": "This agent is already being duplicated.",
@@ -261,8 +265,13 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureDeclined": "The user did not allow this screen capture. Nothing was captured.",
   "error.agent.creditMediaDeclined": "The user did not allow this generation. No credits were spent.",
   "error.agent.creditMediaNotSaved": "The file was made, but OpenBot could not save it in the chat.",
+  "error.agent.cardDiskFull":
+    "The card did not show, because the disk of the computer that runs OpenBot is full. Nothing was done. Tell the user to free up disk space, then ask again.",
+  "error.agent.cardNotSaved": "The card did not show, because OpenBot could not save it. Nothing was done. Try again.",
   "error.agent.mcpServerDeclined": "The user did not allow this MCP server change. Nothing changed.",
   "error.agent.mcpToolDeclined": "The user did not allow this MCP tool call. The tool did not run.",
+  "error.agent.mcpServerNotForAgent":
+    "The app {name} is not on for this agent. The user can choose the agents that can use it in Marketplace, Apps, {name}, Agents.",
   "error.agent.mcpServerNotSaved": "The MCP server did not answer, so it was not saved. {error}",
   "error.agent.mcpServerKeysMove":
     "The MCP server {name} holds keys for its current server. Ask the user to change its address, command, arguments or transport in Marketplace, Apps, {name}.",

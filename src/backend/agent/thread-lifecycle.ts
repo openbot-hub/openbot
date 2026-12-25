@@ -25,7 +25,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
+import { Clock, Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { shownFailureDetail } from "../acp-flavor";
 import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -62,6 +62,7 @@ import {
   codexMcpServers,
   codexThreadMcpServers,
   type McpEndpointSource,
+  type McpReconnectSource,
   type McpServerDrop,
   type McpServerSource,
   type McpToolRuntimeSource,
@@ -108,6 +109,7 @@ import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
 import {
   isArchivedThreadError,
+  isCodexHistoryLocked,
   isCodexThreadInUse,
   isMissingProviderSessionError,
   providerLabel,
@@ -226,6 +228,8 @@ const CODEX_UNFIT_PLUGINS_OFF = {
 const CODEX_HOSTED_WEB_SEARCH_OFF = { web_search: "disabled" } as const;
 
 const CODEX_ROUTE_READ_TIMEOUT_MS = 5_000;
+const CODEX_HISTORY_LOCK_WAIT_MS = 15_000;
+const CODEX_HISTORY_LOCK_FIRST_RETRY_MS = 1_000;
 
 function codexModelRoute(client: AgentClient): Effect.Effect<CodexModelRoute> {
   return readCodexModelRoute(client, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
@@ -291,6 +295,7 @@ export interface ThreadLifecycleOptions {
   mcpEndpoint?: McpEndpointSource;
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
+  mcpReconnect?: McpReconnectSource;
   releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
   agentEnvironment?: AgentEnvironmentSource;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
@@ -330,6 +335,7 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  readonly #mcpReconnect: McpReconnectSource;
   readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
   readonly #agentEnvironment: (agentId: string) => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
@@ -386,6 +392,7 @@ export class ThreadLifecycle {
     this.#mcpEndpoint = options.mcpEndpoint;
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
+    this.#mcpReconnect = options.mcpReconnect ?? (() => 0);
     this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
     this.#agentEnvironment = (agentId) => options.agentEnvironment?.(undefined, undefined, agentId) ?? {};
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
@@ -734,7 +741,7 @@ export class ThreadLifecycle {
           const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, reason);
           yield* this.#releaseProviderSession(session.externalSessionId, client);
           yield* threadStep(() => {
-            this.retireProviderSession(currentAgent, session.externalSessionId);
+            this.#forgetSession(session.externalSessionId);
             this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
           });
           return replacement;
@@ -748,6 +755,7 @@ export class ThreadLifecycle {
       }
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
+        client.mustResume?.(session.externalSessionId) ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
@@ -1163,6 +1171,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1414,7 +1423,7 @@ export class ThreadLifecycle {
     const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agent.id).pipe(
       toThreadOperationFailed,
     );
-    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports));
+    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports, this.#mcpReconnect));
     this.#hooks.reportMcpDrops(client.provider, dropped);
     const route = yield* codexModelRoute(client);
     const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
@@ -1810,6 +1819,7 @@ export class ThreadLifecycle {
     sharedRoot = this.#store.sharedRoot,
     folders?: readonly string[],
     mcpTask = false,
+    reactionsRefused = false,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
@@ -1819,6 +1829,7 @@ export class ThreadLifecycle {
       computerUseNotReady: agentComputerUseEnabled(agent) && !hasComputerUse(mcpServers),
       mcpTask,
       sideThread,
+      reactionsRefused,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
@@ -1991,6 +2002,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(
@@ -2022,16 +2034,14 @@ export class ThreadLifecycle {
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
     const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;
-    const resumed = yield* Effect.result(
-      client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),
-    );
+    const resumed = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
       if (client.provider !== "codex" || !isArchivedThreadError(resumed.failure.cause)) return yield* resumed.failure;
       yield* client
         .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
         .pipe(toThreadOperationFailed);
-      response = yield* client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed);
+      response = yield* requestResume(client, params).pipe(toThreadOperationFailed);
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
@@ -2179,6 +2189,10 @@ export class ThreadLifecycle {
     const session = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
     if (session?.externalSessionId !== externalThreadId) return;
     this.#store.database.deactivateProviderSessions(publicThreadId);
+    this.#forgetSession(externalThreadId);
+  }
+
+  #forgetSession(externalThreadId: string): void {
     this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
@@ -2492,6 +2506,22 @@ export class ThreadOperationFailed extends Schema.TaggedError<ThreadOperationFai
 }) {}
 
 const { io: threadIo, sync: threadStep, rewrap: toThreadOperationFailed } = causeHelpers(ThreadOperationFailed);
+
+const requestResume = Effect.fn("ThreadLifecycle.requestResume")(function* (client: AgentClient, params: unknown) {
+  const deadline = (yield* Clock.currentTimeMillis) + CODEX_HISTORY_LOCK_WAIT_MS;
+  let delay = CODEX_HISTORY_LOCK_FIRST_RETRY_MS;
+  while (true) {
+    const resumed = yield* Effect.result(client.request("thread/resume", params, decodeRecordResponse));
+    if (Result.isSuccess(resumed)) return resumed.success;
+    const retries =
+      client.provider === "codex" &&
+      isCodexHistoryLocked(resumed.failure.cause) &&
+      (yield* Clock.currentTimeMillis) + delay <= deadline;
+    if (!retries) return yield* resumed.failure;
+    yield* Effect.sleep(delay);
+    delay *= 2;
+  }
+});
 
 function decodeToolApprovals(value: unknown): CodexToolApprovals | null {
   if (!Array.isArray(value)) return null;

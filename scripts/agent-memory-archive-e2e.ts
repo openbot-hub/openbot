@@ -225,6 +225,8 @@ async function send(agentId: string, text: string) {
 }
 
 const remember = (text: string) => calls({ tool: "remember", arguments: { text } });
+const correct = (memoryId: string, text: string, ...after: FakeCall[]) =>
+  calls({ tool: "remember", arguments: { memoryId, text } }, ...after);
 const listAll = () => calls({ tool: "list_memories", arguments: {} });
 const forget = (memoryId: string) => calls({ tool: "forget_memory", arguments: { memoryId } });
 const search = (query: string) => calls({ tool: "search_memories", arguments: { query } });
@@ -327,6 +329,9 @@ const ECHO = "Echo office is in Lisbon.";
 const FOXTROT = "Foxtrot plan ended in November.";
 const GOLF = "Golf club opens at nine.";
 const HOTEL = "Hotel booking is under Miso.";
+const INDIA = "India branch opened in Pune.";
+const JULIET = "Juliet runs the design review.";
+const KILO = "Kilo parser is written in Zig.";
 
 try {
   await runCauseEffect(service.initialize());
@@ -599,6 +604,123 @@ try {
     chooseEveryChat(agentId, memoryId);
     assert.equal(selectionIntegrity(), "ok", "The index is good again.");
     return { damage };
+  });
+
+  await check("the agent corrects an archived memory by its ID, with no copy", async () => {
+    service.clearMemories(agentId);
+    for (const text of [INDIA, JULIET, KILO, DELTA]) await send(agentId, `Remember. ${remember(text)}`);
+    assert.deepEqual(archived(agentId), [INDIA]);
+    const memoryId = idOf(agentId, INDIA);
+    const corrected = "India branch opened in Goa.";
+    await send(agentId, `Correct it. ${correct(memoryId, corrected)}`);
+    const result = lastToolResult("remember");
+    assert.ok(result.success, `The correction is accepted: ${result.body}`);
+    assert.equal(idOf(agentId, corrected), memoryId, "The same memory has the new text.");
+    assert.deepEqual(active(agentId), [corrected, KILO, DELTA].sort());
+    assert.deepEqual(archived(agentId), [JULIET], "The least recently used memory makes room.");
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
+  await check("a search in the same turn does not archive a memory that waits for its correction", async () => {
+    const memoryId = idOf(agentId, KILO);
+    const corrected = "Kilo parser is written in Rust.";
+    await send(
+      agentId,
+      `Correct it. ${correct(memoryId, corrected, { tool: "search_memories", arguments: { query: "Juliet" } })}`,
+    );
+    assert.ok(lastToolResult("search_memories").body.includes(JULIET), "The search restores Juliet.");
+    assert.equal(idOf(agentId, corrected), memoryId, "The correction is saved.");
+    assert.deepEqual(active(agentId), [corrected, JULIET, "India branch opened in Goa."].sort());
+    assert.deepEqual(archived(agentId), [DELTA]);
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
+  await check("a new memory in the same turn does not archive a memory that waits for its correction", async () => {
+    const memoryId = idOf(agentId, "India branch opened in Goa.");
+    const corrected = "India branch opened in Delhi.";
+    const both = calls(
+      { tool: "remember", arguments: { text: ECHO } },
+      { tool: "remember", arguments: { memoryId, text: corrected } },
+    );
+    await send(agentId, `Save both. ${both}`);
+    assert.equal(idOf(agentId, corrected), memoryId, "The correction is saved.");
+    assert.ok(active(agentId).includes(ECHO), "The new memory is saved.");
+    assert.equal(service.listMemories(agentId).length, LIMIT);
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
+  await check("the user's archive action during a turn wins over the agent's correction", async () => {
+    const text = "India branch opened in Delhi.";
+    const memoryId = idOf(agentId, text);
+    await rm(holdEndPath, { force: true });
+    const staged = logged("toolResult").length;
+    const turn = send(agentId, `<<HOLD>> ${correct(memoryId, "India branch closed.")}`);
+    await waitFor("the staged correction", () => logged("toolResult").length > staged);
+    service.archiveMemory({ agentId, memoryId });
+    writeFileSync(holdEndPath, "");
+    await turn;
+    assert.ok(archived(agentId).includes(text), "The memory stays archived with its text.");
+    return { archived: archived(agentId) };
+  });
+
+  await check("a correction with no room for the archived memory gives the true reason", async () => {
+    service.clearMemories(agentId);
+    await send(agentId, `Remember. ${remember(INDIA)}`);
+    const memoryId = idOf(agentId, INDIA);
+    service.archiveMemory({ agentId, memoryId });
+    for (const text of manual) service.createMemory({ agentId, text });
+    await send(agentId, `Correct it. ${correct(memoryId, "India branch closed.")}`);
+    const result = lastToolResult("remember");
+    assert.equal(result.success, false);
+    const refused: string = JSON.parse(result.body).error;
+    assert.ok(refused.startsWith(sourceText("error.backend.agentMemoryArchiveFull", { limit: LIMIT })), refused);
+    assert.deepEqual(archived(agentId), [INDIA], "The archived memory keeps its text.");
+    assert.deepEqual(active(agentId), [...manual].sort(), "No user memory moved to the archive.");
+    service.deleteMemory({ agentId, memoryId: idOf(agentId, manual[2] ?? "") });
+    await send(agentId, `Try again. ${correct(memoryId, "India branch closed.")}`);
+    assert.equal(idOf(agentId, "India branch closed."), memoryId, "With room, the same call works.");
+    await send(agentId, `Correct it. ${correct("no-such-memory", "Nothing.")}`);
+    const gone: string = JSON.parse(lastToolResult("remember").body).error;
+    assert.ok(gone.startsWith(sourceText("error.backend.memoryGone")), "An unknown ID is still refused.");
+    return { refused, gone };
+  });
+
+  await check("a restore does not drop the only other change that waits in the same turn", async () => {
+    for (const next of ["remember", "search_memories"] as const) {
+      service.clearMemories(agentId);
+      for (const text of [INDIA, JULIET]) await send(agentId, `Remember. ${remember(text)}`);
+      const memoryId = idOf(agentId, INDIA);
+      service.archiveMemory({ agentId, memoryId });
+      for (const text of manual.slice(0, 2)) service.createMemory({ agentId, text });
+      const corrected = "India branch opened in Surat.";
+      const second: FakeCall =
+        next === "remember"
+          ? { tool: next, arguments: { memoryId, text: corrected } }
+          : { tool: next, arguments: { query: "India" } };
+      await send(
+        agentId,
+        `Forget one. ${calls({ tool: "forget_memory", arguments: { memoryId: idOf(agentId, JULIET) } }, second)}`,
+      );
+      assert.ok(![...active(agentId), ...archived(agentId)].includes(JULIET), `Juliet is forgotten after ${next}.`);
+      await send(agentId, `Correct it. ${correct(memoryId, corrected)}`);
+      assert.equal(idOf(agentId, corrected), memoryId, "The correction works in the next turn.");
+    }
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
+  await check("a search does not archive the memory that a waiting correction merges into", async () => {
+    service.clearMemories(agentId);
+    for (const text of [JULIET, INDIA, DELTA]) await send(agentId, `Remember. ${remember(text)}`);
+    service.archiveMemory({ agentId, memoryId: idOf(agentId, DELTA) });
+    await send(agentId, `Remember. ${remember(KILO)}`);
+    const merge = correct(idOf(agentId, INDIA), JULIET, {
+      tool: "search_memories",
+      arguments: { query: "Delta" },
+    });
+    await send(agentId, `Merge them. ${merge}`);
+    assert.deepEqual(active(agentId), [DELTA, JULIET].sort(), "India is merged into Juliet.");
+    assert.deepEqual(archived(agentId), [KILO]);
+    return { active: active(agentId), archived: archived(agentId) };
   });
 
   await check("clearing the memories also deletes the archive", async () => {

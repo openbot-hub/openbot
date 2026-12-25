@@ -34,6 +34,7 @@ import {
   Button,
   CalendarClock,
   Download,
+  ErrorReference,
   FlaskConical,
   Globe2,
   HardDrive,
@@ -160,10 +161,11 @@ export interface ServerSettingsModalProps {
   invites: TeamInviteSummary[];
   loading?: boolean;
   loadError?: string | null;
+  loadErrorReference?: string | null;
   restoreFocusTarget?: HTMLElement | null;
   onRetry: () => Promise<void>;
   onSaveIdentity: (input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>;
-  onSaveAppearance?: ((appearance: ServerAppearance | null) => Promise<void>) | undefined;
+  onSaveAppearance?: ((appearance: ServerAppearance | null, serverId: string) => Promise<void>) | undefined;
   onSetPublished: (published: boolean) => Promise<void>;
   onRotateHostKey?: (() => Promise<void>) | undefined;
   onStartNewServer?: (() => Promise<void>) | undefined;
@@ -361,6 +363,12 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
+interface PersonalityPage {
+  serverId: string;
+  personality: boolean;
+  sharedInstructions: boolean;
+}
+
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
   const [section, setSection] = createSignal<Section>("general");
@@ -452,16 +460,22 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!models || !(local() || serverCanAdminister(props.server, DEFAULT_MODEL_CAPABILITY))) return undefined;
     return { serverId: props.server.id, calls: models.calls, onModelsChanged: models.onModelsChanged };
   }
+  const personalityReady = () =>
+    local() || (props.server.state === "online" && props.server.compatibility?.negotiatedProtocol != null);
+  const personalityPage = createMemo<PersonalityPage>((shown) => {
+    const serverId = props.server.id;
+    if (!personalityReady() && shown?.serverId === serverId && serverCanAdminister(props.server)) return shown;
+    return {
+      serverId,
+      personality: actionsAvailable() && serverCanAdminister(props.server, "host-personality-v1"),
+      sharedInstructions: actionsAvailable() && serverCanAdminister(props.server, "host-shared-instructions-v1"),
+    };
+  });
   function personalityOptions(): ServerPersonalityOptions | undefined {
-    const options = props.hostPersonality;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-personality-v1")) return undefined;
-    return options;
+    return personalityPage().personality ? props.hostPersonality : undefined;
   }
   function sharedInstructionsOptions(): ServerSharedInstructionsOptions | undefined {
-    const options = props.hostSharedInstructions;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-shared-instructions-v1"))
-      return undefined;
-    return options;
+    return personalityPage().sharedInstructions ? props.hostSharedInstructions : undefined;
   }
   const personalityTabAvailable = () => Boolean(personalityOptions() || sharedInstructionsOptions());
   function agentsCard(customBehavior?: JSX.Element) {
@@ -473,7 +487,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <ServerPersonalitySetting
                 {...options()}
                 serverId={props.server.id}
-                disabled={Boolean(busy())}
+                online={personalityReady()}
+                disabled={Boolean(busy()) || !actionsAvailable()}
                 menuMount={modalElement()}
                 run={run}
               />
@@ -526,9 +541,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       return true;
     } catch (error) {
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        error,
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
       });
       return false;
@@ -693,14 +707,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       element?.style.setProperty("--settings-modal-floating-space", `${height}px`);
     },
   );
-  function measureToast(element: HTMLElement): void {
-    const observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
-    observer.observe(element);
-    setToastHeight(element.offsetHeight);
+  function measureToast() {
+    let observer: ResizeObserver | undefined;
     onCleanup(() => {
-      observer.disconnect();
+      observer?.disconnect();
       setToastHeight(0);
     });
+    return (element: HTMLElement) => {
+      observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
+      observer.observe(element);
+      setToastHeight(element.offsetHeight);
+    };
   }
   const saveBarDocked = () => section() === "general" && general.identityDirty();
 
@@ -835,7 +852,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         floatingContent={
           <Show when={props.loadError && (section() === "general" || section() === "members")}>
             <Alert
-              ref={measureToast}
+              ref={measureToast()}
               class="server-settings-error-toast"
               data-with-save-bar={saveBarDocked() ? "" : undefined}
               tone="danger"
@@ -847,6 +864,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <AlertContent>
                 <AlertTitle>{t("server.settings.unavailableTitle")}</AlertTitle>
                 <AlertDescription>{props.loadError}</AlertDescription>
+                <ErrorReference reference={props.loadErrorReference} />
               </AlertContent>
               <AlertActions>
                 <Button
@@ -979,7 +997,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 <ServerSharedInstructionsSetting
                   {...options()}
                   serverId={props.server.id}
-                  disabled={Boolean(busy())}
+                  online={personalityReady()}
+                  disabled={Boolean(busy()) || !actionsAvailable()}
                   run={run}
                   agentsCard={agentsCard}
                 />

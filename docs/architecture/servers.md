@@ -81,6 +81,12 @@ surface asks for an update; a change is refused before any request. The desktop 
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
 and the order of both are in `@openbot/team-client/stored-files`.
 
+The `host` scope also measures the Shared folder (`~/OpenBot/Shared`) as the `shared` category. It
+leaves out `Shared/Transfers`, because the sent and generated files there already count as
+`attachments` and `generated`. The row cannot be cleared. A released client refuses an unknown
+category, so the host sends the row only to a peer with the optional `storage-shared-v1` capability
+(`team-protocol/storage-shared-v1.ts`, protocol 10). An older peer gets the breakdown without it.
+
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
 rows of the `channel` scope: the files of that channel's messages, with the message that carries each
@@ -460,7 +466,10 @@ history" in agent settings, and "New conversation", "Compact now" and "Delete hi
 settings. A member with manage access to the agent deletes its history. A member who sees a channel
 starts a new conversation or compacts it; only an owner or admin deletes the channel history, and the
 desktop hides that row from a member. A host without the capability does not show the rows. Protocol
-9 only.
+9 only. "New conversation" and "Delete history" refuse with 409 while a channel task runs, has a
+timed retry, or is queued and can start. A request that waits only for a stopped or failed subtask does
+not block them, and a subtask that is queued behind that subtask does not block them. The tasks stay,
+and "Continue" then uses the task text without the earlier messages.
 
 `channel-compact-availability-v1` adds `POST /v1/channels/context/compact-availability` with
 `{ channelId }`. The host answers `{ available }`: false when no member of the channel can compact on
@@ -508,7 +517,9 @@ sends the request only when the host advertises the capability.
 
 `side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
 `{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. The question and the
+and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
+chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
+no results), so the agent can say how far it is. The question and the
 answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
 questions and answers of the side question. An earlier answer has at most 32,000 characters. A
 failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
@@ -542,8 +553,18 @@ the agent. Each request that the voice sends to the agent goes into the chat as 
 The start needs an open event connection of the same logical session, or it answers 409. A missing
 Codex sign-in, a timeout or a refused call also answers 409 with a sentence for the member. Any other Codex failure
 answers 409 with `error.voice.live.startFailed`: the next step and at most 160 characters of the
-redacted reason. The host log keeps the longer redacted reason. A phone that gets 500 from an older
+redacted reason. A refused sign-in (401) and a limit (429) have their own sentence with no raw reason,
+because the clients replace a text that contains such a status (`packages/user-errors`). The host keeps
+the longer redacted reason of each failure in `logs/providers/providers.log`. A phone that gets 500 from an older
 host shows `error.voice.live.hostFailed`.
+
+Codex joins the call at OpenAI also when its model requests go to a gateway. The gateway can lack a voice
+route or use a different account, and then the call fails. The host thus creates the call directly at
+ChatGPT (`readCodexVoiceChatgptRoute`) in two cases: a custom provider with `requires_openai_auth`, and
+`openai_base_url` with a ChatGPT sign-in. Only the voice thread changes its route. With an API key
+sign-in, `openai_base_url` keeps the gateway, because the key can belong to it. A Codex config with an
+`experimental_realtime_*` address keeps its own route. The host reads the sign-in type with
+`getAuthStatus`: `account/read` also makes a network request, which can fail.
 
 The host starts a temporary voice thread with Codex-managed handoffs. OpenBot supplies the voice
 instructions without the chat history. The voice can answer simple questions and follow-ups about
@@ -599,6 +620,22 @@ new capability. Without `model`, Codex uses its own default model. Each client s
 the device (Settings → Voice → Live voice → Model). It leaves out `model` when the user chose
 Automatic or the host does not advertise the capability.
 
+`live-voice-unsent-words-v1` (protocol 10) adds an optional `unsentWords` to the answer of
+`POST /v1/live-voice/stop`: the words of the call that the agent did not get. The voice decides alone when to
+make a handoff, and it can promise work without one (#39102). The client puts the words in the message box of the
+chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
+lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
+goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
+(`promptCallLines`). When a request reaches the host before
+its transcript, the host removes it from the later transcript only when the line starts with exactly
+these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
+the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
+(`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
+and only with chat access to the agent. The client asks the server of the call, also when the user
+selected another server. At a change of server, the web client clears only the unsent texts of the server that
+the user leaves, so the words are there when the user comes back.
+
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
 short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
@@ -650,6 +687,8 @@ answers `{ sessionId, token, setup }`. The client opens the Live API WebSocket
 microphone and plays the 24 kHz PCM answer. Audio goes between the client and Google, never through
 the host. The desktop CSP allows only `wss://generativelanguage.googleapis.com` for it. The client
 resumes the session with the resumption handle when Google closes the connection, up to 3 times.
+When Google refuses the resume, or the 3 tries end, the client starts one new session through the start
+route. The new session does not know the earlier spoken turns.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
@@ -1450,6 +1489,12 @@ comes back after a reconnect. The WebRTC host peer encodes the events again with
 Compacting the context of a joined server's agent stays local only: the Team API has no route for it.
 The iPhone app advertises the capability through the shared team client, but it shows no meter.
 
+The estimate for a model with an unknown context window (`estimated`, no `autoCompactAt`, not
+`nativeManaged`) goes only to a client with the optional `context-estimate-v1` capability
+(`team-protocol/context-estimate-v1.ts`, protocol 10). A released client hides **Compact now** for a
+state with no `autoCompactAt`, so an older client gets `usage: null` for it, the unknown size that it
+got before.
+
 ### Background work
 
 `agent-background-work-v1` (protocol 10) tells a client that an agent waits for its own background
@@ -1813,6 +1858,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-model-v1` | Choose the OpenAI model of a Codex live voice conversation at its start. Protocol 10 and later | Each member who can chat with the agent |
 | `live-voice-threads-v1` | Start Codex or Gemini live voice in a thread of an agent. Protocol 10 only | Each member who can chat with the agent |
 | `live-voice-languages-v1` | Give the languages that the user speaks at the start of Codex live voice. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
@@ -1824,6 +1870,8 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `openbot-credits-events-v1` | The event `openbot-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
+| `provider-account-speeds-v1` | Read the speeds that each account after the first has for the models that the provider's own sign-in also serves, for the speed menu of an agent on that account. Protocol 10 only | `hostAdmin` |
+| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped, for its notification. A person's Stop gives none. Protocol 10 only | none: the channel list and the thread list read it |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |
@@ -2197,8 +2245,12 @@ host's agents (`openbot-claude-compact-window-v1.json`; `tokens` is a whole numb
 The 200,000 default keeps the chats of agents small: Claude Code's own size on a 1M model is 400,000.
 With `null` (the "Claude Code default" choice) it sets nothing, so Claude Code uses its own size for each model, and the Claude settings
 and the environment of the host still apply. An environment value of the agent still wins. Automatic
-compaction stays on. A change applies to the next Claude process, not to a running one. The Context
-section of the Claude page in Server settings → Providers sets it for this computer, for a joined
+compaction stays on. A change applies to an open chat at its next turn: the host sends the new size to the
+running Claude process (`applyFlagSettings`). A turn that runs keeps the old size. For a change to `null` the
+host closes the idle process and resumes the session in a new one, because Claude Code uses another size when
+the variable is cleared in a running process. While that process has background work, it keeps the old size.
+`scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program.
+The Context section of the Claude page in Server settings → Providers sets it for this computer, for a joined
 server, on the web client and in the mobile app.
 
 `context-compaction-sizes-v1` (protocol 10) reads and sets the context size of each provider that
@@ -2246,6 +2298,9 @@ browser island in the chat show the hold card; after Turn on, the Credits rail i
 `agents` value without a reload. The hold card checks the balance available for the active server.
 
 The Credits badge and menu show the same balance. Buy in the menu selects that account or server.
+When this is the balance of the open server, the menu names the server and shows the credits of the
+personal account in a second line, without the welcome credits that the server balance already has.
+The submenu of the open server shows the same server balance.
 The account service marks a server with `personalCredits` only if the original owner is its
 only active member and has no other active membership. A transfer ends this access because the
 previous computer can still have the host credential. For a personal server the menu shows the personal
@@ -2970,8 +3025,15 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   start on this computer does not wait for the account service. A failed registration is tried
   again after 1 s, doubled each time up to 60 s with ±20 % jitter, or after the `Retry-After` of a
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
-  the retries. A retry that wakes after the child process ended, after the server was published,
-  or while no account is signed in does nothing. The wait does not hold the account step lock.
+  the retries. A retry stops if the child has ended or no account is signed in. For a published
+  server, it only resumes a pending key change. The wait does not hold the account step lock.
+- **Server key.** The child signs the change with both keys. The desktop checks the server ID,
+  the saved key and both signatures. It submits the change with its owner session and the server
+  credential. Only the child holds the private keys. The registry records the pending public key,
+  the owner ID and whether the account service accepted the change. After the child saves the
+  accepted key, the desktop verifies the new identity and updates the saved key and session.
+  If a reply is lost, the desktop asks the running child to resume the same signed change.
+  On restart, the desktop resolves an unfinished change before it registers the server again.
 - **Members and invitations.** The child has no account session, so the desktop app sends the member
   and invitation calls of a registered server to the account service with its own session
   (`RemoteTeamDirectory`, `isRegisteredThisComputer`), as for a WebRTC server. Before the

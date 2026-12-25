@@ -19,7 +19,6 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  isRunningAgentRequest,
   localVoiceModelBytes,
   type QueueSnapshot,
   queueHoldWorker,
@@ -162,6 +161,7 @@ export function ConversationComposer() {
     openTaggedReference,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
     releaseCutAttachments,
     removeAttachment,
@@ -190,7 +190,6 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
-    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase: sharedVoicePhase,
@@ -313,6 +312,10 @@ export function ConversationComposer() {
       !voiceConversationOpen()
       ? reading
       : null;
+  };
+  const awaitingSpeech = () => {
+    const current = speaking();
+    return current !== null && current.waiting && !current.paused;
   };
   const speakingAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const context = () =>
@@ -750,6 +753,7 @@ export function ConversationComposer() {
               agent={agent()}
               caption={speaking()?.part ?? ""}
               levels={speaking()?.levels ?? []}
+              waiting={awaitingSpeech()}
               onStop={stopSpokenReply}
             />
           )}
@@ -809,12 +813,7 @@ export function ConversationComposer() {
                       canSteer={Boolean(props.activeTurnId) && !steerRefused()}
                       onSteer={sendQueued()}
                       sendsNow={!steers()}
-                      routineRuns={props.queue?.deliveries.some(
-                        (delivery) =>
-                          delivery.sender.kind === "routine" &&
-                          (delivery.status === "starting" || delivery.status === "running"),
-                      )}
-                      agentRequestRuns={props.queue?.deliveries.some(isRunningAgentRequest)}
+                      wait={queueWait()}
                       onRunAsTask={props.threads?.onRunQueuedMessage}
                       onCancel={props.onCancelQueuedMessage}
                       onEdit={editQueuedMessage}
@@ -932,12 +931,13 @@ export function ConversationComposer() {
               <ComposerNotice
                 tone="info"
                 body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes(otherVoiceLanguageModelId())),
+                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
                 })}
                 action={
-                  <Button type="button" size="sm" onClick={() => void chooseOtherVoiceLanguage()}>
-                    {t("composer.voice.languageNotice.action")}
-                  </Button>
+                  <VoiceLanguageChoice
+                    disabled={false}
+                    onChoose={(language) => void chooseOtherVoiceLanguage(language)}
+                  />
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();

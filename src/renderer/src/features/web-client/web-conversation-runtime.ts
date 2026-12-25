@@ -56,7 +56,11 @@ import {
   ROUTINE_RUN_COMMAND_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_ROUTES } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_ROUTES,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_ROUTES,
@@ -181,6 +185,7 @@ function webHostAdmin(
   memorySourceSelfHostedEnabled?: () => boolean,
   routineEndTimesEnabled?: () => boolean,
   skillLimitSupported?: () => boolean,
+  routinesOnceTimezoneEnabled?: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
   const eventRoutines = webEventRoutinesApi(
     (...args) => request()(...args),
@@ -193,6 +198,7 @@ function webHostAdmin(
     () => webhookAgentSecretEnabled?.() === true,
     () => webhookDomainEnabled?.() === true,
     () => routineEndTimesEnabled?.() === true,
+    () => routinesOnceTimezoneEnabled?.() === true,
   );
   const memorySource = webMemorySourceApi(
     request,
@@ -620,6 +626,10 @@ export function createWebConversationRuntime(
         return undefined;
       return webLiveVoicePort(
         adminRequest,
+        () => {
+          const server = hostId();
+          return () => remote.followUpRequest?.(server, LIVE_VOICE_CAPABILITY);
+        },
         onHostEvent,
         () => (hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null),
         () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY),
@@ -721,6 +731,7 @@ export function createWebConversationRuntime(
       copyUrl: (image) => attachmentMedia.copyUrl(image.id),
       fullUrl: (image) => attachmentMedia.url(image.id),
       loadFull: (image) => attachmentMedia.load(image, "generated"),
+      loadOriginal: files.original,
     },
     visualPage: files.visualPage,
     async importFiles(files) {
@@ -765,6 +776,7 @@ export function createWebConversationRuntime(
           () => canAdminister?.(AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY) === true,
           routineEndTimesEnabled,
           () => hasCapability?.(AGENT_SKILL_LIMIT_CAPABILITY) === true,
+          () => hasCapability?.(ROUTINES_ONCE_TIMEZONE_CAPABILITY) === true,
         )
       : undefined,
   };
