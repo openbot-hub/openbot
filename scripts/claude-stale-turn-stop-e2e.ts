@@ -21,9 +21,11 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const repeatFile = join(root, "repeat");
+const silentRepeatFile = join(root, "silent-repeat");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const QUEUED_MESSAGE = "Message that waits behind the stale turn.";
 const REPEATED_PROMPT = "Repeat the prompt ID.";
+const SILENT_PROMPT = "Repeat the prompt ID with no answer.";
 const REPEATED_ANSWER = "The answer after the wake.";
 const TURN_EVENTS = ["turn/started", "turn/completed"];
 
@@ -69,17 +71,28 @@ const turn = (message, answer = "Done.") => {
   if (!pendingRepeats.has(message.uuid)) save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
     event: { type: "message_start", message: { id: messageId, type: "message", role: "assistant", content: [] } } }));
+  const text = JSON.stringify(message.message);
+  const silent = text.includes(${JSON.stringify(SILENT_PROMPT)});
   const uuid = randomUUID();
+  const toolId = "toolu_" + randomUUID();
   const reply = { id: messageId, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
-    content: [{ type: "text", text: answer }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+    content: [silent ? { type: "tool_use", id: toolId, name: "Bash", input: { command: "true" } } : { type: "text", text: answer }],
+    stop_reason: silent ? "tool_use" : "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  write(frame({ type: "result", subtype: "success", is_error: false, result: answer, uuid: randomUUID(),
+  if (silent) {
+    const result = { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: "" }] };
+    const resultId = randomUUID();
+    save({ type: "user", uuid: resultId, message: result });
+    write(frame({ type: "user", uuid: resultId, message: result }));
+  }
+  write(frame({ type: "result", subtype: "success", is_error: false, result: silent ? "" : answer, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
-  if (JSON.stringify(message.message).includes(${JSON.stringify(REPEATED_PROMPT)}) && !pendingRepeats.has(message.uuid)) {
+  const repeats = silent ? ${JSON.stringify(silentRepeatFile)} : ${JSON.stringify(repeatFile)};
+  if ((silent || text.includes(${JSON.stringify(REPEATED_PROMPT)})) && !pendingRepeats.has(message.uuid)) {
     pendingRepeats.set(message.uuid, setInterval(() => {
-      if (!fs.existsSync(${JSON.stringify(repeatFile)})) return;
+      if (!fs.existsSync(repeats)) return;
       clearInterval(pendingRepeats.get(message.uuid));
       turn(message, ${JSON.stringify(REPEATED_ANSWER)});
     }, 25));
@@ -325,6 +338,7 @@ const report: {
   forgottenThreadTask?: ForgottenThreadTaskCase;
   ownProcessGone?: OwnProcessCase;
   repeatedPrompt?: RepeatedPromptCase;
+  silentRepeat?: { turnId: string; turnEnds: number; noAnswerNotices: number; repeatedIds: string[] };
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -361,7 +375,19 @@ const agents = new AgentService({
 });
 const turnEnds: string[] = [];
 const turnStarts: string[] = [];
+const repeatedMessageIds = new Set<string>();
 agents.on("event", (event) => {
+  const shown =
+    event.type === "conversation"
+      ? event.snapshot.messages
+      : event.type === "conversation-page"
+        ? event.page.messages
+        : [];
+  const shownIds = new Set<string>();
+  for (const { id } of shown) {
+    if (shownIds.has(id)) repeatedMessageIds.add(id);
+    shownIds.add(id);
+  }
   if (event.type === "turn-completed") turnEnds.push(event.turnId);
   if (event.type === "turn-started") turnStarts.push(event.turnId);
 });
@@ -581,6 +607,23 @@ try {
   assert.ok(report.repeatedPrompt.answers.includes(REPEATED_ANSWER), "The chat shows the answer of the repeated turn.");
   assert.equal(report.repeatedPrompt.repeated, "completed", "The answered message stays completed.");
   assert.equal(report.repeatedPrompt.next, "completed", "The next message runs after the repeated turn.");
+
+  const silent = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: SILENT_PROMPT }));
+  const silentId = silent.deliveries[0]?.id;
+  assert.ok(silentId, "The prompt with no answer has a delivery.");
+  const silentEnds = () => turnEnds.filter((id) => id === silentId).length;
+  await waitFor("the prompt with no answer to end", () => silentEnds() === 1);
+  await writeFile(silentRepeatFile, "");
+  await waitFor("the repeated prompt with no answer to end", () => silentEnds() === 2);
+  const silentIds = (await runCauseEffect(agents.readConversation(agent.id))).messages.map((message) => message.id);
+  report.silentRepeat = {
+    turnId: silentId,
+    turnEnds: silentEnds(),
+    noAnswerNotices: silentIds.filter((id) => id === `${silentId}:no-answer`).length,
+    repeatedIds: [...repeatedMessageIds],
+  };
+  assert.equal(report.silentRepeat.noAnswerNotices, 1, "The chat shows one notice for a turn with no answer.");
+  assert.deepEqual(report.silentRepeat.repeatedIds, [], "Each message ID is in the live chat one time.");
 
   const account = await runCauseEffect(accounts.create("claude"));
   assert.ok(account, "The own-process agent has a Claude account.");

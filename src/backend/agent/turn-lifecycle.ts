@@ -2925,7 +2925,7 @@ export class TurnLifecycle {
       provider: agentProviderDescriptor(provider).displayName,
     }),
   ): string {
-    messages.push({
+    putLine(messages, {
       id: `${turnId}:no-answer`,
       author: "system",
       source: "system",
@@ -6214,7 +6214,7 @@ export class TurnLifecycle {
       if (instructionsChange) putLine(snapshot.messages, instructionsChangeMessage(turnId, instructionsChange));
       if (continuation) {
         if (continuation.kind !== "finishCheck")
-          snapshot.messages.push({
+          putLine(snapshot.messages, {
             id: `${turnId}:plan-continuation`,
             author: "system",
             source: "system",
@@ -6235,7 +6235,7 @@ export class TurnLifecycle {
                     ),
           });
       } else if (planStopped || limitReached) {
-        snapshot.messages.push({
+        putLine(snapshot.messages, {
           id: `${turnId}${PLAN_STOPPED_ID_SUFFIX}`,
           author: "system",
           source: "system",
@@ -6284,7 +6284,7 @@ export class TurnLifecycle {
             : this.#hooks.redactMcp(
                 failover ? shownFailoverMessage(failover) : (compactionFailure?.message ?? failure ?? ""),
               );
-        snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
+        putLine(snapshot.messages, turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
         putLine(snapshot.messages, {
