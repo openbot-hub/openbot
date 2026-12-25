@@ -4,7 +4,7 @@ import { getPriority, setPriority } from "node:os";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Deferred, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
-import type { HostMemory, HostMemoryLevel, HostProcessLimit } from "../backend/host-memory";
+import type { HostMemory, HostMemoryKind, HostMemoryLevel, HostProcessLimit } from "../backend/host-memory";
 
 const SAMPLE_INTERVAL_MS = 5_000;
 const MIB = 1024 * 1024;
@@ -36,7 +36,7 @@ export interface ServerMemoryOptions {
   now?: () => number;
 }
 
-export interface StoppedAgentProcess {
+interface StoppedAgentProcess {
   pid: number;
   name: string;
   rssBytes: number;
@@ -74,11 +74,11 @@ export class ServerMemory implements HostMemory {
   #oomKills: number | null = null;
   #shortAt: number | null = null;
 
-  readonly hostedPlan: boolean;
+  readonly host: Exclude<HostMemoryKind, "computer">;
 
   constructor(options: ServerMemoryOptions) {
     this.#options = options;
-    this.hostedPlan = options.hostedPlan;
+    this.host = options.hostedPlan ? "hosted" : "server";
   }
 
   start(): void {
@@ -118,7 +118,7 @@ export class ServerMemory implements HostMemory {
 
   browserTabLimit(): typeof SMALL_HOSTED_SERVER_BROWSER_TABS | typeof INPUT_LIMITS.browserTabs {
     const total = this.#sample?.total;
-    return this.hostedPlan && total !== undefined && total < SMALL_HOSTED_SERVER_BYTES
+    return this.host === "hosted" && total !== undefined && total < SMALL_HOSTED_SERVER_BYTES
       ? SMALL_HOSTED_SERVER_BROWSER_TABS
       : INPUT_LIMITS.browserTabs;
   }
@@ -241,13 +241,6 @@ interface ProcessLimitReading {
 }
 
 export class CgroupProcessLimit implements HostProcessLimit {
-  readonly #cgroupFs: string;
-  readonly #ownCgroupFile: string;
-  constructor(options: { cgroupFs?: string; ownCgroupFile?: string } = {}) {
-    this.#cgroupFs = options.cgroupFs ?? "/sys/fs/cgroup";
-    this.#ownCgroupFile = options.ownCgroupFile ?? "/proc/self/cgroup";
-  }
-
   limitHits(): number | null {
     return this.#read()?.hits ?? null;
   }
@@ -261,12 +254,12 @@ export class CgroupProcessLimit implements HostProcessLimit {
   }
 
   #read(): ProcessLimitReading | null {
-    const own = /^0::(\/\S*)$/m.exec(readOptionalText(this.#ownCgroupFile) ?? "")?.[1];
+    const own = /^0::(\/\S*)$/m.exec(readOptionalText("/proc/self/cgroup") ?? "")?.[1];
     if (own === undefined) return null;
     let reading: ProcessLimitReading | null = null;
     let hits = 0;
     for (const dir of cgroupAncestors(own)) {
-      const base = `${this.#cgroupFs}${dir}`;
+      const base = `/sys/fs/cgroup${dir}`;
       hits += Number(/^max (\d+)$/m.exec(readOptionalText(`${base}/pids.events`) ?? "")?.[1] ?? 0);
       const limit = Number(readOptionalText(`${base}/pids.max`));
       if (!Number.isInteger(limit) || limit <= 0 || (reading !== null && reading.limit <= limit)) continue;
