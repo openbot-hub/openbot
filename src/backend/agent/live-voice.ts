@@ -132,7 +132,9 @@ const HEARD_LINE_LIMIT = 20;
 const USER_LINE_WAIT_MS = 2_000;
 const MATCH_SETTLE_MS = 500;
 const LAST_WORD_LENGTH = 9;
-const LONG_WORD_LENGTH = 5;
+const SMALL_WORD_LENGTH = 3;
+const NUMBER_WORD_LENGTH = 5;
+const WORDS_PER_DIFFERENCE = 3;
 const SIMILAR_LENGTH = 1.25;
 const ENDED_CALL_KEPT_MS = 60 * 60_000;
 const transcriptKey = (text: string) =>
@@ -240,6 +242,7 @@ interface SpokenWords {
 interface AwaitedRequest {
   readonly afterLines: number;
   readonly text: string;
+  readonly heardOther: boolean;
 }
 
 interface EndedCall {
@@ -609,7 +612,7 @@ export class LiveVoice {
     const heardRequest =
       agentHasWords(session, request) ||
       [...transcripts.map((line) => line.text), said].some((line) => includesWords(line, request)) ||
-      sameSentence(said, request) ||
+      sameLetters(said, request) ||
       (pending !== null && includesWords(request, pending.text));
     const { sender, privileged = true } = session.owner ?? {};
     yield* this.#hooks.send(session.agentId, relayed, sender, privileged, session.taskId).pipe(
@@ -631,7 +634,9 @@ export class LiveVoice {
         },
         onSuccess: (deliveryId) => {
           const { waiting } = withoutRequests(transcripts, session.awaitedRequests);
-          session.awaitedRequests = heardRequest ? waiting : [...waiting, { afterLines: userLines, text: request }];
+          session.awaitedRequests = heardRequest
+            ? waiting
+            : [...waiting, { afterLines: userLines, text: request, heardOther: said !== "" }];
           session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
           keepUnsent(session, request, linesOutsidePrompt(heard));
           if (!session.threadId) return;
@@ -989,17 +994,19 @@ function letterPairs(text: string): Set<string> {
   return new Set(letters.slice(1).map((letter, index) => `${letters[index]}${letter}`));
 }
 
-function sameSentence(spoken: string, request: string): boolean {
-  const [pairs, others] = [letterPairs(spoken), letterPairs(request)];
+function sameLetters(one: string, other: string): boolean {
+  const [pairs, others] = [letterPairs(one), letterPairs(other)];
   const shared = [...pairs].filter((pair) => others.has(pair)).length;
-  const longWords = request
-    .trim()
-    .split(/\s+/u)
-    .filter((word) => requestWords(word).length >= LONG_WORD_LENGTH);
-  return (
-    shared * 2 > Math.max(pairs.size, others.size) &&
-    (!/\s/u.test(request.trim()) || longWords.every((word) => includesWords(spoken, word)))
-  );
+  return shared * 2 > Math.max(pairs.size, others.size);
+}
+
+const isNumber = (word: string) => /^\p{N}+$/u.test(word);
+
+function sameSpokenWord(one: string, other: string, last: boolean): boolean {
+  if (one === other || sameLetters(one, other)) return true;
+  const longer = Math.max(one.length, other.length);
+  if (isNumber(one) !== isNumber(other)) return longer <= NUMBER_WORD_LENGTH;
+  return !last && !isNumber(one) && longer <= SMALL_WORD_LENGTH;
 }
 
 const withoutLeadingMarks = (text: string) => text.replace(/^[^\p{L}\p{N}]+/u, "").trim();
@@ -1010,22 +1017,38 @@ function endOfRequest(text: string, request: string): number {
   return at < 0 ? -1 : at + spoken.length;
 }
 
+const spokenWordsOf = (text: string) =>
+  [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map(({ 0: word, index }) => ({
+    word: word.toLocaleLowerCase(),
+    end: index + word.length,
+  }));
+
 function endOfSimilarRequest(text: string, request: string): number {
-  const lastWord = requestWords(request).split(" ").at(-1) ?? "";
-  const lastLetters = lettersOf(request).slice(-2).join("");
-  const spaced = /\s/u.test(request.trim());
-  const ends = spaced
-    ? [...text.matchAll(/[\p{L}\p{N}]+/gu)].flatMap(({ 0: word, index }) =>
-        word.toLocaleLowerCase() === lastWord ? [index + word.length] : [],
-      )
-    : Array.from(text, (_, index) => index + lastLetters.length).filter((end) =>
-        text.slice(0, end).toLocaleLowerCase().endsWith(lastLetters),
-      );
+  const expected = spokenWordsOf(request);
+  if (expected.length === 1) return endOfSimilarLetters(text, request);
+  const differences = Math.floor(expected.length / WORDS_PER_DIFFERENCE);
+  const spoken = spokenWordsOf(text);
+  for (let start = 0; start + expected.length <= spoken.length; start += 1) {
+    const part = spoken.slice(start, start + expected.length);
+    const same = part.filter(({ word }, index) => word === expected[index]?.word).length;
+    const similar = part.every(({ word }, index) =>
+      sameSpokenWord(word, expected[index]?.word ?? "", index === expected.length - 1),
+    );
+    if (similar && expected.length - same <= differences) return part.at(-1)?.end ?? -1;
+  }
+  return -1;
+}
+
+function endOfSimilarLetters(text: string, request: string): number {
+  const lastLetters = Array.from(request)
+    .filter((letter) => /[\p{L}\p{M}\p{N}]/u.test(letter))
+    .slice(-2)
+    .join("");
   const length = Math.ceil(request.length * SIMILAR_LENGTH);
-  const end = ends.find((at) => sameSentence(text.slice(Math.max(0, at - length), at), request));
-  if (end !== undefined) return end;
-  const sameLength = lettersOf(text).length <= lettersOf(request).length * SIMILAR_LENGTH;
-  return sameLength && sameSentence(text, request) ? text.length : -1;
+  for (let end = lastLetters.length; end <= text.length; end += 1)
+    if (text.slice(0, end).endsWith(lastLetters) && sameLetters(text.slice(Math.max(0, end - length), end), request))
+      return end;
+  return -1;
 }
 
 function wordsAfterTranscript(text: string, request: string): string {
@@ -1043,7 +1066,7 @@ function withoutRequests(
 ) {
   let left = lines.filter(({ text }) => requestWords(text));
   const waiting: AwaitedRequest[] = [];
-  for (const { afterLines, text: request } of requests) {
+  for (const { afterLines, text: request, heardOther } of requests) {
     const isLater = ({ userLines }: SpokenWords) => userLines > afterLines;
     let expected = request;
     let next = left.find(isLater);
@@ -1057,9 +1080,9 @@ function withoutRequests(
     if (!expected) continue;
     const transcript =
       left.find((line) => isLater(line) && includesWords(line.text, expected)) ??
-      (next && endOfSimilarRequest(next.text, expected) >= 0 ? next : undefined);
+      (!heardOther && next && endOfSimilarRequest(next.text, expected) >= 0 ? next : undefined);
     if (!transcript) {
-      waiting.push({ afterLines, text: expected });
+      waiting.push({ afterLines, text: expected, heardOther });
       continue;
     }
     if (unsentRequests.some((text) => includesWords(transcript.text, text) && !includesWords(expected, text))) continue;

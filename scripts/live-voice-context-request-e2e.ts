@@ -1199,6 +1199,12 @@ try {
     ["in two lines", ["Send the invoice", "to Anna."], ""],
     ["with a new task", ["Please send the invoice to Anna, and call Tom."], "and call Tom."],
     ["with other words and a new task", ["Can you send an invoice to Anna and then call Tom?"], "and then call Tom?"],
+    ["with a short new task", ["Send an invoice to Ana, call Tom."], "Send an invoice to Ana, call Tom."],
+    [
+      "with a short task for the same person",
+      ["Send an invoice to Ana, call Anna."],
+      "Send an invoice to Ana, call Anna.",
+    ],
     ["with a similar new task", ["Send an invoice to Anna and a note to Tom."], "and a note to Tom."],
     ["with a repeated name", ["Send an invoice to Anna and a note to Anna."], "and a note to Anna."],
     [
@@ -1228,6 +1234,14 @@ try {
       server.userSays("Send the report to Anna.");
     }),
     "Send the report to Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a short task like an earlier request that the voice said in other words", async () => {
+      server.userSays("Could you shoot Tom the bill?");
+      await handedOver("Send the bill to Tom.");
+      server.userSays("Send the file to Tom.");
+    }),
+    "Send the file to Tom.",
   );
   assert.equal(
     await wordsLeft("a similar task after a request whose transcript never comes", async () => {
