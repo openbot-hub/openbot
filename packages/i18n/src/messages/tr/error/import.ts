@@ -86,8 +86,12 @@ export const messages = {
   "error.import.transferModelMissing":
     '{name}: "{model}" modeli burada henüz kullanılamıyor, bu yüzden ajan varsayılan modeli kullanıyor. Sağlayıcısı hazır olduğunda modeli yeniden seçin.',
   "error.import.transferSettingSkipped": "{name} içe aktarılmadı. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: "{routine}" rutininin "{model}" modeli burada henüz kullanılamıyor, bu yüzden rutin ajanın modelini kullanıyor.',
   "error.import.transferRunsSkipped": '{name}: "{routine}" rutininin çalıştırma geçmişi içe aktarılmadı.',
   "error.import.transferSharedSkillsSkipped": "Paylaşılan beceriler okunamadı, bu yüzden dosyada değiller.",
+  "error.import.transferThreadModelMissing":
+    '{name}: "{thread}" mesaj dizisinin "{model}" modeli burada henüz kullanılamıyor, bu yüzden mesaj dizisi ajanın modelini kullanıyor.',
   "error.import.transferSharedSkillsNotAdded": "Dosyadaki paylaşılan beceriler bu sunucuya eklenemedi.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "{count} üyenin seçimleri kaydedilemedi.",
@@ -129,4 +133,10 @@ export const messages = {
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
   "error.import.transferStalled":
     "Sunucu yanıt vermediği için yükleme durdu. Bağlantıyı kontrol edin, sonra tekrar deneyin.",
+  "error.import.transferDiskFull":
+    "Sunucuda aktarım dosyası için yeterli boş disk alanı yok. Sunucuda yer açın, sonra yeniden deneyin.",
+  "error.import.transferQuotaReached":
+    "Sunucu depolama sınırına ulaştı, bu yüzden aktarım dosyasını kaydedemiyor. Sunucuda yer açın, sonra yeniden deneyin.",
+  "error.import.transferStillPreparing":
+    "Sunucu dosyayı hâlâ hazırlıyor. Birkaç dakika bekleyin, sonra aynı seçimlerle yeniden deneyin.",
 } as const satisfies PartialTranslation<typeof source>;

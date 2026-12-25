@@ -92,7 +92,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "L’arrière-plan n’a pas été enregistré.",
   "settings.chatBackdrop.removeFailed": "L’arrière-plan n’a pas été supprimé.",
   "settings.chatColor.title": "Couleur du chat",
-  "settings.chatColor.description": "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi.",
+  "settings.chatColor.description":
+    "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi. Avec « Aucune », vos bulles peuvent prendre la couleur de l'agent.",
   "settings.chatColor.yours": "Votre couleur de chat",
   "settings.chatColor.agentLabel": "Couleur de chat de {name}",
   "settings.chatColor.none": "Aucune",
@@ -112,7 +113,7 @@ export const messages = {
   "settings.chatColor.blue": "Bleu",
   "settings.bubbleStyle.title": "Vos bulles",
   "settings.bubbleStyle.description":
-    "Dans une discussion avec un agent, vos bulles prennent la couleur de l'agent. Vous seul la voyez.",
+    "Dans une discussion avec un agent, « Plein » et « Teinte » utilisent votre couleur du chat. Si elle est sur « Aucune », ils utilisent la couleur de l'agent. Vous seul voyez ce style.",
   "settings.bubbleStyle.solid": "Plein",
   "settings.bubbleStyle.tint": "Teinte",
   "settings.bubbleStyle.classic": "Classique",
@@ -182,7 +183,7 @@ export const messages = {
     "Affiche Réagir, Répondre et Plus à côté d’un message, et l’heure entre les messages. Désactivé, toutes les actions et l’heure s’affichent sous chaque message.",
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
-    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file.",
+    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -724,9 +725,9 @@ export const messages = {
     other: "Vous payez {count} offres. Résiliez-les dans « Facturation », puis attendez la fin de leur période payée.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Vous possédez {count} serveur que d’autres personnes utilisent. Retirez ces personnes ou transférez le serveur à un nouveau propriétaire.",
+    one: "Vous possédez {count} serveur que d’autres personnes utilisent. Retirez ces personnes dans Réglages du serveur > Membres. Si « Transférer » y est affiché, vous pouvez plutôt transférer le serveur à un nouveau propriétaire.",
     other:
-      "Vous possédez {count} serveurs que d’autres personnes utilisent. Retirez ces personnes ou transférez les serveurs à de nouveaux propriétaires.",
+      "Vous possédez {count} serveurs que d’autres personnes utilisent. Pour chaque serveur, retirez ces personnes dans Réglages du serveur > Membres. Si « Transférer » y est affiché, vous pouvez plutôt transférer ce serveur à un nouveau propriétaire.",
   },
   "settings.profile.deletion.openBilling": "Ouvrir Facturation",
   "settings.profile.deletion.action": "Supprimer le compte",
@@ -1093,6 +1094,7 @@ export const messages = {
   "settings.voice.model.results": "Résultats",
   "settings.voice.model.noMatches": "Aucun modèle ne correspond à la recherche.",
   "settings.voice.model.noSuggested": "Aucun modèle ici ne connaît bien toutes vos langues.",
+  "settings.voice.model.noneKnowsWell": "Aucun modèle ici ne connaît encore bien ces langues : {languages}.",
   "settings.voice.model.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
   "settings.voice.model.parakeetUltra.description":
@@ -1110,7 +1112,7 @@ export const messages = {
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
   "settings.voice.languages.description":
-    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions.",
+    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues.",

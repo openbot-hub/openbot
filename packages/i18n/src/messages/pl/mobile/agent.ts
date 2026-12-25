@@ -381,6 +381,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "Klucz API {number}",
   "mobile.agent.runtime.accountApiKey": "Klucz API",
   "mobile.agent.runtime.accountUnsupported": "Ten host nie może zmieniać konta agenta ze zdalnego urządzenia.",
+  "mobile.agent.record.model.agent": "Jak agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Inny model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Rozumowanie",
   "mobile.agent.runtime.effort.none": "Brak",
@@ -471,7 +473,7 @@ export const messages = {
     "Gdy limit użycia zatrzyma agenta {name} po rozpoczęciu pracy, {name} kontynuuje tę samą pracę na pierwszym dostępnym modelu z kolejności. Wraca do modelu {model}, gdy limit się skończy, lub 10 minut po błędzie dostawcy.",
   "mobile.agent.busyMessage.label": "Podczas pracy",
   "mobile.agent.busyMessage.footer":
-    "Co dzieje się z wiadomością od ciebie lub innego agenta, która przychodzi, gdy agent pracuje. Kolejka trzyma ją do końca tury. Pokieruj przekazuje ją agentowi w trakcie tury.",
+    "Co dzieje się z wiadomością od ciebie lub innego agenta, która przychodzi, gdy agent pracuje. Kolejka trzyma ją do końca tury. Pokieruj przekazuje ją agentowi w trakcie tury. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",
   "mobile.agent.busyMessage.queue": "Kolejka",
   "mobile.agent.busyMessage.steer": "Pokieruj",
   "mobile.agent.busyMessage.hostDefaultQueue": "Domyślne hosta (Kolejka)",

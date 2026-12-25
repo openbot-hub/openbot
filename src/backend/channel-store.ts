@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   CHANNEL_PREVIEW_LIMIT,
   CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX,
@@ -11,6 +12,7 @@ import {
   type ChannelPreview,
   type ChannelRoutingConversationEventAction,
   type ChannelSideThread,
+  type ChannelStoppedWork,
   type ChannelSummary,
   type ChannelTask,
   type ChannelThread,
@@ -28,7 +30,7 @@ import {
   withBrowserMember,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { changesModelContent } from "./channel-history";
@@ -93,7 +95,11 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 
 const TASK_COUNTS_SQL = `SELECT
     COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
-    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open
+    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
+    json_group_array(json_object(
+      'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
+    )) FILTER (WHERE json_extract(task_json, '$.state') = 'paused'
+      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped
   FROM projection_channel_tasks WHERE channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
@@ -102,6 +108,21 @@ const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
 interface TaskCounts {
   running: number;
   open: number;
+  stoppedWork: ChannelStoppedWork[];
+}
+
+function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
+  if (!isString(stopped)) return [];
+  const stops = JSON.parse(stopped);
+  if (!isValueArray(stops)) return [];
+  const newest = new Map<string, string>();
+  for (const stop of stops) {
+    if (!isDynamicRecord(stop) || !isString(stop.agentId) || !isString(stop.at)) continue;
+    if (stop.at > (newest.get(stop.agentId) ?? "")) newest.set(stop.agentId, stop.at);
+  }
+  return Array.from(newest, ([agentId, at]) => ({ agentId, at }))
+    .sort((left, right) => right.at.localeCompare(left.at))
+    .slice(0, INPUT_LIMITS.hostAgents);
 }
 
 const CHANNEL_THREADS_SQL =
@@ -362,7 +383,7 @@ export class ChannelStore {
   #countsDataVersion: unknown = null;
   #workEpoch = 0;
 
-  #memberFolders: { connection: DatabaseSync; folders: ReadonlyMap<string, readonly string[]> } | null = null;
+  #memberFolders: { connection: DatabaseSync; sources: ReadonlyMap<string, MemberFolderSource> } | null = null;
 
   constructor(
     readonly database: OpenBotDatabase,
@@ -370,32 +391,35 @@ export class ChannelStore {
     private readonly agentNames: () => ReadonlyMap<string, string> = () => new Map(),
   ) {}
 
-  memberFolders(agentId: string): readonly string[] {
-    const connection = this.database.connection;
-    if (connection.isTransaction) return this.#readMemberFolders(connection).get(agentId) ?? [];
-    if (this.#memberFolders?.connection !== connection)
-      this.#memberFolders = { connection, folders: this.#readMemberFolders(connection) };
-    return this.#memberFolders.folders.get(agentId) ?? [];
+  memberFolders(agentId: string, channelId?: string): readonly string[] {
+    const sources = this.#memberFolderSources();
+    const channel = channelId === undefined ? undefined : sources.get(this.parentId(channelId));
+    const read = channelId === undefined ? [...sources.values()] : channel ? [channel] : [];
+    return [...new Set(read.filter((source) => source.agentIds.includes(agentId)).flatMap((source) => source.folders))];
   }
 
-  #readMemberFolders(connection: DatabaseSync): ReadonlyMap<string, readonly string[]> {
-    const folders = new Map<string, string[]>();
+  #memberFolderSources(): ReadonlyMap<string, MemberFolderSource> {
+    const connection = this.database.connection;
+    if (connection.isTransaction) return this.#readMemberFolders(connection);
+    if (this.#memberFolders?.connection !== connection)
+      this.#memberFolders = { connection, sources: this.#readMemberFolders(connection) };
+    return this.#memberFolders.sources;
+  }
+
+  #readMemberFolders(connection: DatabaseSync): ReadonlyMap<string, MemberFolderSource> {
+    const sources = new Map<string, MemberFolderSource>();
     const rows = databaseRows(
       connection
         .prepare(
-          `SELECT ${MEMBER_FOLDER_COLUMNS} FROM projection_channels WHERE json_array_length(channel_json, '$.folders') > 0 ORDER BY rowid`,
+          `SELECT channel_id, ${MEMBER_FOLDER_COLUMNS} FROM projection_channels WHERE json_array_length(channel_json, '$.folders') > 0 ORDER BY rowid`,
         )
         .all(),
     );
     for (const row of rows) {
       const source = storedMemberFolderSource(row);
-      if (!source) continue;
-      for (const agentId of source.agentIds) {
-        const known = folders.get(agentId) ?? [];
-        folders.set(agentId, [...known, ...source.folders.filter((path) => !known.includes(path))]);
-      }
+      if (source) sources.set(requiredStringColumn(row, "channel_id"), source);
     }
-    return folders;
+    return sources;
   }
 
   #replaceMemberFolders(db: DatabaseSync, channelId: string, next: MemberFolderSource | null): void {
@@ -494,7 +518,11 @@ export class ChannelStore {
         ? cachedStatement(connection, TASK_COUNTS_SQL).get(channelId)
         : cachedStatement(connection, TASK_COUNTS_WITHOUT_AGENTS_SQL).get(channelId, hiddenAgentIdsJson),
     );
-    const counts = { running: Number(row?.running ?? 0), open: Number(row?.open ?? 0) };
+    const counts = {
+      running: Number(row?.running ?? 0),
+      open: Number(row?.open ?? 0),
+      stoppedWork: stoppedWorkOf(row?.stopped),
+    };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
   }
@@ -613,6 +641,7 @@ export class ChannelStore {
           unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
           activeTasks: tasks.running,
           openTasks: tasks.open,
+          ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
@@ -727,6 +756,7 @@ export class ChannelStore {
         unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
         activeTasks: tasks.running,
         openTasks: tasks.open,
+        ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),

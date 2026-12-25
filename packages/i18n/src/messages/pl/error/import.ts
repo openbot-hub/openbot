@@ -91,8 +91,12 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}: model „{model}” nie jest tu jeszcze dostępny, więc agent używa modelu domyślnego. Wybierz model ponownie, gdy jego dostawca będzie gotowy.",
   "error.import.transferSettingSkipped": "Nie zaimportowano: {name}. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: model „{model}” rutyny „{routine}” nie jest tu jeszcze dostępny, więc rutyna używa modelu agenta.",
   "error.import.transferRunsSkipped": "{name}: nie zaimportowano historii uruchomień rutyny „{routine}”.",
   "error.import.transferSharedSkillsSkipped": "Nie udało się odczytać wspólnych umiejętności, więc nie ma ich w pliku.",
+  "error.import.transferThreadModelMissing":
+    "{name}: model „{model}” wątku „{thread}” nie jest tu jeszcze dostępny, więc wątek używa modelu agenta.",
   "error.import.transferSharedSkillsNotAdded": "Nie udało się dodać do tego serwera wspólnych umiejętności z pliku.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Nie udało się zapisać wyborów {count} członka.",
@@ -138,4 +142,10 @@ export const messages = {
     "Nie udało się zaimportować części pliku. Pozostałe części są na tym serwerze, więc nie importuj pliku ponownie.",
   "error.import.transferStalled":
     "Przesyłanie zatrzymało się, bo serwer nie odpowiedział. Sprawdź połączenie i spróbuj ponownie.",
+  "error.import.transferDiskFull":
+    "Na serwerze nie ma wystarczająco dużo wolnego miejsca na dysku na plik transferu. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "error.import.transferQuotaReached":
+    "Serwer osiągnął limit miejsca i nie może zapisać pliku transferu. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "error.import.transferStillPreparing":
+    "Serwer nadal przygotowuje plik. Poczekaj kilka minut i spróbuj ponownie z tymi samymi ustawieniami.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,10 +1,10 @@
 {
-  "version": "0.96.0",
+  "version": "0.96.4",
   "highlights": [
-    "Update your joined server to 0.96.0 to use the new server features and fixes.",
-    "Make your own app or game in the new App Studio: say what you want, play it, and share it with a link.",
-    "Set a limit per payment and per day on a saved card, so agents can pay on approved sites without asking.",
-    "Let Proactivity check your Google Calendar or Outlook Calendar.",
-    "On a Mac that is low on memory, new messages to agents now wait instead of freezing the Mac."
+    "Update your joined server to 0.96.4 to use the new server features and fixes.",
+    "Choose a model and a reasoning effort for one thread.",
+    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
+    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
+    "A routine no longer stops in the middle of its plan and then shows as succeeded."
   ]
 }

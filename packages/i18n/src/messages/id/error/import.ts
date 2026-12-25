@@ -99,8 +99,12 @@ export const messages = {
   "error.import.transferChannelInstructionsCut":
     "{name}: hanya {limit} karakter pertama instruksi saluran yang ada dalam file karena saluran baru dapat memuat {limit} karakter.",
   "error.import.transferSettingSkipped": "{name} tidak diimpor. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: model “{model}” untuk rutinitas “{routine}” belum tersedia di sini, jadi rutinitas memakai model agen.",
   "error.import.transferRunsSkipped": "{name}: riwayat pelaksanaan rutinitas “{routine}” tidak diimpor.",
   "error.import.transferSharedSkillsSkipped": "Keahlian bersama gagal dibaca sehingga tidak disertakan dalam file.",
+  "error.import.transferThreadModelMissing":
+    "{name}: model “{model}” untuk utas “{thread}” belum tersedia di sini, jadi utas memakai model agen.",
   "error.import.transferSharedSkillsNotAdded": "Gagal menambahkan keahlian bersama dalam file ke server ini.",
   "error.import.transferMemberPreferencesSkipped": { other: "Gagal menyimpan pilihan {count} anggota." },
   "error.import.transferSharedSkillExists":
@@ -166,4 +170,10 @@ export const messages = {
   "error.import.transferStalled": "Unggahan berhenti karena server tidak merespons. Periksa koneksi dan coba lagi.",
   "error.import.transferStepFailed": "Server ini tidak menyimpannya.",
   "error.import.transferNoSpace": "Ruang disk yang tersedia di server tidak cukup untuk file transfer ini.",
+  "error.import.transferDiskFull":
+    "Ruang disk yang tersedia di server tidak cukup untuk file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferQuotaReached":
+    "Server mencapai batas penyimpanannya, jadi tidak dapat menyimpan file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferStillPreparing":
+    "Server masih menyiapkan file. Tunggu beberapa menit, lalu coba lagi dengan pilihan yang sama.",
 } as const satisfies PartialTranslation<typeof source>;

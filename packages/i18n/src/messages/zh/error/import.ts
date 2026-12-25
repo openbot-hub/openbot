@@ -84,8 +84,12 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}：模型“{model}”在这里暂不可用，因此该助手使用默认模型。待其服务商就绪后，请重新选择该模型。",
   "error.import.transferSettingSkipped": "{name} 没有导入。{reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}：自动化任务“{routine}”的模型“{model}”在此处尚不可用，因此该任务使用智能体的模型。",
   "error.import.transferRunsSkipped": "{name}：自动化任务“{routine}”的运行历史未导入。",
   "error.import.transferSharedSkillsSkipped": "无法读取共享技能，因此文件中不包含它们。",
+  "error.import.transferThreadModelMissing":
+    "{name}：话题“{thread}”的模型“{model}”在此处尚不可用，因此该话题使用智能体的模型。",
   "error.import.transferSharedSkillsNotAdded": "无法将文件中的共享技能添加到此服务器。",
   "error.import.transferMemberPreferencesSkipped": {
     one: "无法保存 {count} 位成员的选择。",
@@ -117,4 +121,7 @@ export const messages = {
   "error.import.transferSharedKept": "共享文件夹中有 {number} 个文件在这里已经存在，因此保持原样。",
   "error.import.transferPartSkipped": "文件的部分内容无法导入。其他部分已在此服务器上，请不要再次导入该文件。",
   "error.import.transferStalled": "服务器没有响应，上传已停止。检查网络连接，然后重试。",
+  "error.import.transferDiskFull": "服务器上的可用磁盘空间不足，无法保存传输文件。请释放服务器上的空间，然后重试。",
+  "error.import.transferQuotaReached": "服务器已达到存储上限，无法保存传输文件。请释放服务器上的空间，然后重试。",
+  "error.import.transferStillPreparing": "服务器仍在准备文件。请等待几分钟，然后使用相同的选项重试。",
 } as const satisfies PartialTranslation<typeof source>;

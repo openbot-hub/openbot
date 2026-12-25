@@ -28,6 +28,7 @@ import type {
   RoutineFields,
   ServerSummary,
   TeamPresenceSnapshot,
+  ThreadModelChoice,
   TurnRetryWait,
   UpdateAgentAdminSettingsInput,
   UpdateAgentInput,
@@ -96,7 +97,10 @@ export interface VoiceLiveTranscript extends ConversationTarget {
 
 export type BrowserTakeoverRequest = Extract<AgentEvent, { type: "browser-takeover-requested" }>["request"];
 
-export type PromptAnswerOptions = { onError?: ((cause: unknown) => void) | undefined };
+export type PromptAnswerOptions = {
+  onError?: ((cause: unknown) => void) | undefined;
+  skipped?: boolean | undefined;
+};
 export type PromptAnswer = (answers: Record<string, string[]>, callbacks?: PromptAnswerOptions) => Promise<boolean>;
 
 export interface ApprovalAnswerOptions extends PromptAnswerOptions {
@@ -379,6 +383,7 @@ export interface ConversationThreads {
   newerMessages: AgentThreadOlderMessages | undefined;
   approval: AgentApproval | undefined;
   acceptsFiles: boolean;
+  model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
   onStop: () => void;
@@ -398,6 +403,11 @@ export interface ConversationThreads {
   onOpenRoutineRun: (routineId: string, messageId: string) => Promise<boolean>;
   focusMessage: { taskId: string; messageId: string; nonce: number } | null;
   onOpenMessage: (taskId: string | null, messageId: string) => Promise<boolean>;
+}
+
+export interface ConversationThreadModel {
+  value: ThreadModelChoice | null;
+  onChange?: ((value: ThreadModelChoice | null) => void) | undefined;
 }
 
 interface ThreadQueueActions {
@@ -437,7 +447,9 @@ export interface SideThread {
   newerMessages: AgentThreadOlderMessages | undefined;
   focusMessage: { messageId: string; nonce: number } | undefined;
   approval: AgentApproval | undefined;
+  model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

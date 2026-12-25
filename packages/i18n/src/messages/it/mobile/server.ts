@@ -361,6 +361,16 @@ export const messages = {
   "mobile.server.threads.actions": "Azioni del thread",
   "mobile.server.threads.stop": "Interrompi thread",
   "mobile.server.threads.close": "Archivia",
+  "mobile.server.threads.archiveFinished.title": "Archivia thread terminati",
+  "mobile.server.threads.archiveFinished.day": "Più vecchi di 1 giorno",
+  "mobile.server.threads.archiveFinished.threeDays": "Più vecchi di 3 giorni",
+  "mobile.server.threads.archiveFinished.week": "Più vecchi di 1 settimana",
+  "mobile.server.threads.archiveFinished.all": "Tutti i terminati",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} thread archiviato",
+    other: "{count} thread archiviati",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Annulla",
   "mobile.server.threads.reopen": "Ripristina",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
@@ -436,6 +446,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Prima di crearne un altro, revoca un link di invito permanente.",
   "mobile.server.members.full":
     "Questo server ha il massimo di {limit} membri. Rimuovi un membro per invitare una nuova persona.",
+  "mobile.server.members.planFull": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, cambia il piano in OpenBot sul tuo computer.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, cambia il piano in OpenBot sul tuo computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+  },
   "mobile.server.members.inviteUsed": "Invito accolto. Il membro è entrato in questo server.",
   "mobile.server.members.inviteSent": "Invito mandato a {email}.",
   "mobile.server.members.permanentCreated":
@@ -474,6 +494,7 @@ export const messages = {
   "mobile.server.route.storage": "Archiviazione",
   "mobile.server.route.storageFiles": "Tutti i file",
   "mobile.server.storage.group.workspaces": "Workspace degli agenti",
+  "mobile.server.storage.group.shared": "Cartella condivisa",
   "mobile.server.storage.group.files": "File delle chat",
   "mobile.server.storage.group.chats": "Cronologia delle chat",
   "mobile.server.storage.group.downloads": "Download",
@@ -617,6 +638,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "San Paolo",
   "mobile.server.settings.voiceModelDescription":
     "Gli agenti su questo server usano questo modello per trascrivere l’audio dei video senza sottotitoli.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "La lingua che parli. Questo modello conosce solo queste lingue e non rileva la lingua da solo.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "La lingua che parli. «Automatica» la riconosce dalla registrazione.",
   "mobile.server.settings.voiceModelLoading": "Caricamento del riconoscimento vocale…",
   "mobile.server.settings.voiceModelLoadFailed": "Impossibile caricare il modello di riconoscimento vocale del server.",
   "mobile.server.settings.voiceModelSaveFailed": "Impossibile cambiare il modello di riconoscimento vocale. Riprova.",
@@ -1228,6 +1253,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect": "Nessuno può più raggiungere i tuoi agenti tramite {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Le conversazioni e il WhatsApp Orchestrator restano in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Le conversazioni e il WhatsApp Orchestrator restano in OpenBot. Puoi eliminare l'agente se non ti serve più.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "È l'ultimo numero, quindi il WhatsApp Orchestrator e le sue conversazioni vengono eliminati da OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Resta collegato",
@@ -1742,6 +1769,7 @@ export const messages = {
   "mobile.server.update.cancel": "Annulla aggiornamento",
   "mobile.server.update.scheduledTitle": "{name} si riavvia quando i suoi agenti sono inattivi",
   "mobile.server.update.scheduledNowTitle": "{name} si riavvia quando l'aggiornamento è scaricato",
+  "mobile.server.update.waitingTitle": "Aggiornamento per {name}",
   "mobile.server.update.requestedBy": "{member} ha richiesto questo aggiornamento.",
   "mobile.server.update.automatic": "{name} installa gli aggiornamenti automaticamente.",
   "mobile.server.update.autoDownloadTitle": "Scarica gli aggiornamenti automaticamente",
@@ -1784,6 +1812,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "un trasferimento di file",
   "mobile.server.update.reason.browserControl": "il controllo del browser da parte di un agente",
   "mobile.server.update.reason.updateOperation": "un altro passaggio dell'aggiornamento",
+  "mobile.server.update.reason.temporarySpace": "spazio libero per i file temporanei sul server",
   "mobile.server.update.reason.initialization": "l'avvio di OpenBot",
   "mobile.server.update.reason.other": "altro lavoro",
   "mobile.server.update.actionFailed": "L'azione del server non è riuscita.",

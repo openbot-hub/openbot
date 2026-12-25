@@ -369,6 +369,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Clé API",
   "mobile.agent.runtime.accountUnsupported":
     "Cet hôte ne permet pas de modifier le compte de l’agent depuis un appareil distant.",
+  "mobile.agent.record.model.agent": "Comme l’agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Autre modèle",
   "mobile.agent.runtime.model": "Modèle",
   "mobile.agent.runtime.reasoning": "Raisonnement",
   "mobile.agent.runtime.effort.none": "Aucun",
@@ -455,7 +457,7 @@ export const messages = {
     "Si une limite d’utilisation arrête {name} après le début du travail, {name} poursuit le même travail avec le premier modèle disponible dans l’ordre. Il revient à {model} quand la limite prend fin, ou 10 minutes après une erreur du fournisseur.",
   "mobile.agent.busyMessage.label": "Pendant le travail",
   "mobile.agent.busyMessage.footer":
-    "Ce que devient un message de vous ou d’un autre agent qui arrive pendant que l’agent travaille. « File d’attente » le garde jusqu’à la fin du tour. « Orienter » le donne à l’agent pendant le tour.",
+    "Ce que devient un message de vous ou d’un autre agent qui arrive pendant que l’agent travaille. « File d’attente » le garde jusqu’à la fin du tour. « Orienter » le donne à l’agent pendant le tour. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "mobile.agent.busyMessage.queue": "File d’attente",
   "mobile.agent.busyMessage.steer": "Orienter",
   "mobile.agent.busyMessage.hostDefaultQueue": "Par défaut de l’hôte (File d’attente)",

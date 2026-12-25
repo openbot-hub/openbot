@@ -25,7 +25,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
+import { Clock, Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { shownFailureDetail } from "../acp-flavor";
 import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -62,6 +62,7 @@ import {
   codexMcpServers,
   codexThreadMcpServers,
   type McpEndpointSource,
+  type McpReconnectSource,
   type McpServerDrop,
   type McpServerSource,
   type McpToolRuntimeSource,
@@ -108,6 +109,7 @@ import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
 import {
   isArchivedThreadError,
+  isCodexHistoryLocked,
   isCodexThreadInUse,
   isMissingProviderSessionError,
   providerLabel,
@@ -131,6 +133,7 @@ import {
   providerWorkspace,
   refusedAgentFolders,
   unwritableAgentFolders,
+  withFoldersOfChannel,
   workspaceExcludedFolders,
 } from "./workspace-sandbox";
 
@@ -225,6 +228,8 @@ const CODEX_UNFIT_PLUGINS_OFF = {
 const CODEX_HOSTED_WEB_SEARCH_OFF = { web_search: "disabled" } as const;
 
 const CODEX_ROUTE_READ_TIMEOUT_MS = 5_000;
+const CODEX_HISTORY_LOCK_WAIT_MS = 15_000;
+const CODEX_HISTORY_LOCK_FIRST_RETRY_MS = 1_000;
 
 function codexModelRoute(client: AgentClient): Effect.Effect<CodexModelRoute> {
   return readCodexModelRoute(client, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
@@ -268,6 +273,7 @@ const CAPTURE_READ_TIMEOUT_MS = 10_000;
 
 export interface ThreadLifecycleHooks {
   isRoutineThread(threadId: string): boolean;
+  threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   isArchivedThread(threadId: string): boolean;
   shortRoutineCache(agentId: string): boolean;
   logRecovery(agentId: string, provider: AgentProvider, outcome: "resumed" | "replaced"): void;
@@ -289,6 +295,7 @@ export interface ThreadLifecycleOptions {
   mcpEndpoint?: McpEndpointSource;
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
+  mcpReconnect?: McpReconnectSource;
   releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
   agentEnvironment?: AgentEnvironmentSource;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
@@ -306,7 +313,7 @@ export interface ThreadLifecycleOptions {
   memoryReview?: () => boolean;
   skillRevision?: () => boolean;
   sectionTeammates?: (agentId: string) => SectionTeammates | null;
-  channelThread?: (threadId: string) => boolean;
+  channelForThread?: (threadId: string) => string | null;
   mcpTaskThread?: (threadId: string) => boolean;
   branchThread?: (threadId: string) => boolean;
   importedHistory?: (threadId: string) => boolean;
@@ -328,6 +335,7 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  readonly #mcpReconnect: McpReconnectSource;
   readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
   readonly #agentEnvironment: (agentId: string) => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
@@ -345,13 +353,14 @@ export class ThreadLifecycle {
   readonly #memoryReview: () => boolean;
   readonly #skillRevision: () => boolean;
   readonly #sectionTeammates: (agentId: string) => SectionTeammates | null;
-  readonly #channelThread: (threadId: string) => boolean;
+  readonly #channelForThread: (threadId: string) => string | null;
   readonly #mcpTaskThread: (threadId: string) => boolean;
   readonly #branchThread: (threadId: string) => boolean;
   readonly #importedHistory: (threadId: string) => boolean;
   readonly #asksFirst: (agentId: string) => boolean;
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
+  readonly #codexClientsWithoutNetwork = new WeakSet<AgentClient>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
   readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #givenTurnContext = new Map<string, string | null>();
@@ -383,6 +392,7 @@ export class ThreadLifecycle {
     this.#mcpEndpoint = options.mcpEndpoint;
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
+    this.#mcpReconnect = options.mcpReconnect ?? (() => 0);
     this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
     this.#agentEnvironment = (agentId) => options.agentEnvironment?.(undefined, undefined, agentId) ?? {};
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
@@ -400,7 +410,7 @@ export class ThreadLifecycle {
     this.#memoryReview = options.memoryReview ?? (() => false);
     this.#skillRevision = options.skillRevision ?? (() => false);
     this.#sectionTeammates = options.sectionTeammates ?? (() => null);
-    this.#channelThread = options.channelThread ?? (() => false);
+    this.#channelForThread = options.channelForThread ?? (() => null);
     this.#mcpTaskThread = options.mcpTaskThread ?? (() => false);
     this.#branchThread = options.branchThread ?? (() => false);
     this.#importedHistory = options.importedHistory ?? (() => false);
@@ -716,7 +726,7 @@ export class ThreadLifecycle {
       executionThreadId ?? (yield* this.#store.ensureThreadId(agent.id).pipe(toThreadOperationFailed));
     if (executionThreadId) this.#conversation.registerExecutionThread(agent.id, executionThreadId);
     const { currentAgent, session } = yield* threadStep(() => ({
-      currentAgent: this.#store.list().find((candidate) => candidate.id === agent.id) ?? agent,
+      currentAgent: this.#savedAgentOn(agent.id, publicThreadId) ?? agent,
       session: this.#store.database.activeProviderSession(publicThreadId, agent.provider),
     }));
     if (session) {
@@ -745,6 +755,7 @@ export class ThreadLifecycle {
       }
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
+        client.mustResume?.(session.externalSessionId) ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
@@ -1100,12 +1111,17 @@ export class ThreadLifecycle {
     yield* this.#handoffWrites.withPermit(add);
   }).bind(this);
 
+  withThreadFolders(agent: AgentSummary, publicThreadId: string): AgentSummary {
+    return withFoldersOfChannel(agent, this.#channelForThread(publicThreadId));
+  }
+
   readonly #startParams = Effect.fn("ThreadLifecycle.startParams")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     publicThreadId: string,
   ) {
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
     const mcpServers = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
@@ -1140,6 +1156,7 @@ export class ThreadLifecycle {
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
+      ...this.#withoutMcpServersParam(client, publicThreadId),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
       ...this.#instructions(
@@ -1170,6 +1187,7 @@ export class ThreadLifecycle {
   ) {
     const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
     const givenContext = yield* this.#turnContextKey(owner, client);
+    const givenSharedInstructions = sharedInstructionsFingerprint(this.#sharedInstructions());
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
       yield* this.#startParams(owner, client, publicThreadId);
     const mcpSet = this.#mcpSetFingerprint(mcpServers, toolRuntimes);
@@ -1213,6 +1231,7 @@ export class ThreadLifecycle {
             externalThreadId,
             this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
             approvals,
+            givenSharedInstructions,
           );
         } else if (instructionsFixedAtStart(client)) {
           yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
@@ -1403,7 +1422,7 @@ export class ThreadLifecycle {
     const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agent.id).pipe(
       toThreadOperationFailed,
     );
-    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports));
+    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports, this.#mcpReconnect));
     this.#hooks.reportMcpDrops(client.provider, dropped);
     const route = yield* codexModelRoute(client);
     const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
@@ -1422,9 +1441,13 @@ export class ThreadLifecycle {
           ...CODEX_DIRECT_ONLY_NAMESPACES,
           ...codexDirectMcpNamespaces(servers),
         ],
-        ...(yield* codexSandboxConfig(agent, this.#store.sharedRoot, this.writeAreas(), workspaceRoots).pipe(
-          toThreadOperationFailed,
-        )),
+        ...(yield* codexSandboxConfig(
+          agent,
+          this.#store.sharedRoot,
+          this.writeAreas(),
+          workspaceRoots,
+          this.codexNetworkAccess(client),
+        ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
           Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
             `shell_environment_policy.set.${name}`,
@@ -1545,11 +1568,11 @@ export class ThreadLifecycle {
     sessionId: string,
     fingerprint: string,
     approvals: CodexToolApprovals,
+    sharedInstructions = "",
   ) {
+    const lines = [fingerprint, JSON.stringify(approvals), ...(sharedInstructions ? [sharedInstructions] : [])];
     yield* threadIo(() => mkdir(this.toolManifestDirectory(), { recursive: true, mode: 0o700 }));
-    yield* threadIo(() =>
-      writeFile(this.toolManifestPath(sessionId), `${fingerprint}\n${JSON.stringify(approvals)}`, { mode: 0o600 }),
-    );
+    yield* threadIo(() => writeFile(this.toolManifestPath(sessionId), lines.join("\n"), { mode: 0o600 }));
   });
 
   #proxyFingerprint(configs: readonly McpServerConfig[]): Effect.Effect<string | null, ThreadOperationFailed> {
@@ -1628,12 +1651,24 @@ export class ThreadLifecycle {
     return agentWriteAreas(this.#store.list(), this.#store.sharedRoot);
   }
 
+  codexNetworkAccess(client: AgentClient): boolean {
+    return !this.#codexClientsWithoutNetwork.has(client);
+  }
+
+  turnOffCodexNetwork(client: AgentClient): void {
+    this.#codexClientsWithoutNetwork.add(client);
+  }
+
   #computerUseParam(agent: AgentSummary, client: AgentClient): { computerUse?: false } {
     return client.provider === "codex" || agentComputerUseEnabled(agent) ? {} : { computerUse: false };
   }
 
   #mcpAgentParam(agent: AgentSummary, client: AgentClient): { openbotAgentId?: string } {
     return client.provider === "codex" ? {} : { openbotAgentId: agent.id };
+  }
+
+  #withoutMcpServersParam(client: AgentClient, publicThreadId: string): { withoutMcpServers?: true } {
+    return client.provider !== "codex" && this.#mcpTaskThread(publicThreadId) ? { withoutMcpServers: true } : {};
   }
 
   #channelToolsParam(client: AgentClient, publicThreadId: string): { channelTools?: true } {
@@ -1700,7 +1735,7 @@ export class ThreadLifecycle {
 
   private readonly hasCurrentToolsEffect = Effect.fn("ThreadLifecycle.hasCurrentTools")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     sessionId: string,
   ) {
@@ -1709,8 +1744,10 @@ export class ThreadLifecycle {
       if (missingSessionFile(stored.failure.cause)) return false;
       return yield* stored.failure;
     }
+    const publicThreadId = this.#conversation.publicThreadId(owner.id, sessionId);
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
-    const configs = this.#agentMcpServers(agent, this.#conversation.publicThreadId(agent.id, sessionId));
+    const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
     const proxy = yield* this.#proxyFingerprint(configs);
@@ -1718,8 +1755,7 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const newline = stored.success.indexOf("\n");
-    const storedFingerprint = newline < 0 ? stored.success : stored.success.slice(0, newline);
+    const [storedFingerprint, storedApprovals, givenSharedInstructions = ""] = stored.success.split("\n");
     const matches = (sessionApprovals: CodexToolApprovals, sections: readonly (SectionTeammates | null)[]) =>
       threadStep(() =>
         sections.some(
@@ -1741,19 +1777,33 @@ export class ThreadLifecycle {
     const fingerprint = yield* threadStep(() =>
       this.toolFingerprint(agent, configs, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
     );
-    if (storedFingerprint === fingerprint) return true;
+    if (storedFingerprint === fingerprint)
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     if (section && (yield* matches(approvals, [section]))) {
-      yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-      return true;
+      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     }
-    if (newline < 0) return false;
-    const sessionApprovals = yield* threadStep(() =>
-      decodeToolApprovals(JSON.parse(stored.success.slice(newline + 1))),
-    ).pipe(Effect.orElseSucceed(() => null));
+    if (storedApprovals === undefined) return false;
+    const sessionApprovals = yield* threadStep(() => decodeToolApprovals(JSON.parse(storedApprovals))).pipe(
+      Effect.orElseSucceed(() => null),
+    );
     if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return false;
     if (!(yield* matches(sessionApprovals, section ? [null, section] : [null]))) return false;
-    yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-    return true;
+    yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
+    return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
+  });
+
+  readonly #keepsSharedInstructions = Effect.fn("ThreadLifecycle.keepsSharedInstructions")(function* (
+    this: ThreadLifecycle,
+    client: AgentClient,
+    sessionId: string,
+    given: string,
+  ) {
+    if (given === sharedInstructionsFingerprint(this.#sharedInstructions())) return true;
+    const holder = this.#conversation.openClientFor(sessionId) ?? client;
+    if (!holder.running || !holder.archiveEndsWork) return false;
+    const work = yield* Effect.result(holder.archiveEndsWork(sessionId));
+    return Result.isFailure(work) || work.success;
   });
 
   #instructions(
@@ -1907,11 +1957,12 @@ export class ThreadLifecycle {
 
   readonly #resumeParams = Effect.fn("ThreadLifecycle.resumeParams")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     externalThreadId: string,
   ): Effect.fn.Return<{ mcpServers: readonly McpServerConfig[]; params: DynamicRecord }, ThreadOperationFailed> {
-    const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+    const publicThreadId = this.#conversation.publicThreadId(owner.id, externalThreadId);
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
     const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
@@ -1933,6 +1984,7 @@ export class ThreadLifecycle {
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
+      ...this.#withoutMcpServersParam(client, publicThreadId),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
       ...this.#instructions(
@@ -1978,16 +2030,14 @@ export class ThreadLifecycle {
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
     const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;
-    const resumed = yield* Effect.result(
-      client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),
-    );
+    const resumed = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
       if (client.provider !== "codex" || !isArchivedThreadError(resumed.failure.cause)) return yield* resumed.failure;
       yield* client
         .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
         .pipe(toThreadOperationFailed);
-      response = yield* client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed);
+      response = yield* requestResume(client, params).pipe(toThreadOperationFailed);
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
@@ -2004,9 +2054,9 @@ export class ThreadLifecycle {
     failedTurnImages: readonly string[] = [],
     refusedFiles: readonly string[] = [],
   ) {
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    if (!agent) return;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const agent = this.#savedAgentOn(agentId, publicThreadId);
+    if (!agent) return;
     yield* this.#releaseProviderSession(externalThreadId);
     this.retireProviderSession(agent, externalThreadId);
     if (failedTurnImages.length > 0) this.#failedTurnImages.set(publicThreadId, failedTurnImages);
@@ -2016,18 +2066,23 @@ export class ThreadLifecycle {
     this.#hooks.logRecovery(agentId, agent.provider, "replaced");
   }, Effect.uninterruptible).bind(this);
 
+  #savedAgentOn(agentId: string, publicThreadId: string): AgentSummary | undefined {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    return agent && this.#hooks.threadAgent(agent, publicThreadId);
+  }
+
   #canRotate(agent: AgentSummary, publicThreadId: string): boolean {
     return (
       publicThreadId === agent.threadId ||
-      this.#channelThread(publicThreadId) ||
+      this.#channelForThread(publicThreadId) !== null ||
       this.#hooks.isRoutineThread(publicThreadId)
     );
   }
 
   rotatesSession(agentId: string, externalThreadId: string): boolean {
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    if (!agent) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const agent = this.#savedAgentOn(agentId, publicThreadId);
+    if (!agent) return false;
     if (!this.#canRotate(agent, publicThreadId)) return false;
     return (
       this.#store.database.activeProviderSession(publicThreadId, agent.provider)?.externalSessionId === externalThreadId
@@ -2040,9 +2095,9 @@ export class ThreadLifecycle {
     client: AgentClient,
     externalThreadId: string,
   ) {
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    if (!agent) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const agent = this.#savedAgentOn(agentId, publicThreadId);
+    if (!agent) return false;
     if (!(yield* this.#hasCurrentSessionTools(agent, client, externalThreadId))) return false;
     const resumed = yield* Effect.result(
       Effect.acquireUseRelease(
@@ -2062,9 +2117,9 @@ export class ThreadLifecycle {
     client: AgentClient,
     externalThreadId: string,
   ) {
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    if (!agent) return null;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const agent = this.#savedAgentOn(agentId, publicThreadId);
+    if (!agent) return null;
     if (!this.#canRotate(agent, publicThreadId)) return null;
     const session = this.#store.database.activeProviderSession(publicThreadId, client.provider);
     if (session?.externalSessionId !== externalThreadId) return null;
@@ -2083,9 +2138,9 @@ export class ThreadLifecycle {
     requested: boolean,
   ) {
     const apply = client.applyPreparedCompaction?.bind(client);
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    if (!apply || !agent || agent.provider !== client.provider) return null;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const agent = this.#savedAgentOn(agentId, publicThreadId);
+    if (!apply || !agent || agent.provider !== client.provider) return null;
     const session = this.#store.database.activeProviderSession(publicThreadId, client.provider);
     if (session?.externalSessionId !== externalThreadId) return null;
     const applied = yield* apply(externalThreadId, requested).pipe(toThreadOperationFailed);
@@ -2444,6 +2499,22 @@ export class ThreadOperationFailed extends Schema.TaggedError<ThreadOperationFai
 
 const { io: threadIo, sync: threadStep, rewrap: toThreadOperationFailed } = causeHelpers(ThreadOperationFailed);
 
+const requestResume = Effect.fn("ThreadLifecycle.requestResume")(function* (client: AgentClient, params: unknown) {
+  const deadline = (yield* Clock.currentTimeMillis) + CODEX_HISTORY_LOCK_WAIT_MS;
+  let delay = CODEX_HISTORY_LOCK_FIRST_RETRY_MS;
+  while (true) {
+    const resumed = yield* Effect.result(client.request("thread/resume", params, decodeRecordResponse));
+    if (Result.isSuccess(resumed)) return resumed.success;
+    const retries =
+      client.provider === "codex" &&
+      isCodexHistoryLocked(resumed.failure.cause) &&
+      (yield* Clock.currentTimeMillis) + delay <= deadline;
+    if (!retries) return yield* resumed.failure;
+    yield* Effect.sleep(delay);
+    delay *= 2;
+  }
+});
+
 function decodeToolApprovals(value: unknown): CodexToolApprovals | null {
   if (!Array.isArray(value)) return null;
   const approvals: CodexToolApprovals = [];
@@ -2479,6 +2550,11 @@ function instructionsFingerprint({ found }: InstructionsFileInPrompt): string {
   return createHash("sha256")
     .update(JSON.stringify(found && [found.fileName, found.text, found.truncated]))
     .digest("hex");
+}
+
+function sharedInstructionsFingerprint({ enabled, aboutUser, rules }: HostSharedInstructions): string {
+  const texts = enabled ? [aboutUser.trim(), rules.trim()] : [];
+  return texts.some(Boolean) ? createHash("sha256").update(JSON.stringify(texts)).digest("hex") : "";
 }
 
 function missingSessionFile(error: unknown): boolean {

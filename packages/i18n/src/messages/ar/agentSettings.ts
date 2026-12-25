@@ -225,8 +225,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "إشعاري",
   "agentSettings.notificationLevel.server": "افتراضي الخادم ({level})",
-  "agentSettings.notificationLevel.note":
-    "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك. عندما يكون الخادم مكتومًا أو مضبوطًا على «لا شيء»، يبقى هذا الوكيل صامتًا أيضًا.",
+  "agentSettings.notificationLevel.note": "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك.",
 
   "agentSettings.newChat.title": "دردشة جديدة",
   "agentSettings.newChat.description":
@@ -262,7 +261,14 @@ export const messages = {
 
   "agentSettings.links.usage": "الاستخدام",
   "agentSettings.links.apps": "التطبيقات",
-  "agentSettings.links.appsScope": "كل الوكلاء",
+  "agentSettings.links.appsCount": {
+    zero: "{used} من {count} تطبيق",
+    one: "{used} من تطبيق واحد",
+    two: "{used} من تطبيقين",
+    few: "{used} من {count} تطبيقات",
+    many: "{used} من {count} تطبيقًا",
+    other: "{used} من {count} تطبيق",
+  },
   "agentSettings.links.memories": "الذكريات",
   "agentSettings.links.memoriesCount": {
     zero: "لا ذكريات محفوظة",
@@ -305,6 +311,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "تعذّر تغيير المتابعة. حاول مرة أخرى.",
   "agentSettings.runtime.workspaceNote":
     "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة والشبكة متاحتين.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة متاحة، لكن الأوامر لا تستطيع الاتصال مباشرة بحواسيب أخرى، مثل الاتصال عبر ssh أو بقاعدة بيانات. لهذه الاتصالات، اختر الوصول الكامل.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "الأمر الذي يجب أن يكتب خارجها، أو يحتاج إلى GPU على Mac، يسألك أولًا. إذا وافقت، يعمل هذا الأمر وحده خارج البيئة المعزولة.",
   "agentSettings.runtime.workspaceEnforcedClaude": "تعديل ملف خارجها يسألك أولًا. ولا يستطيع أي أمر الكتابة خارجها.",

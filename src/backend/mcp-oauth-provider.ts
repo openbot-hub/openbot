@@ -32,6 +32,7 @@ import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextpro
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/ipc";
+import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
@@ -83,6 +84,8 @@ const MCP_CLIENT_NAME = "OpenBot";
 
 export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
 
+export const MCP_OAUTH_REDIRECT_PORT = 28_417;
+
 interface BuiltInMcpClient {
   resource: string;
   issuer: string;
@@ -124,6 +127,7 @@ interface McpSignInServer {
 const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
   { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+  { resource: "https://mcp.spacemail.com/mcp", issuer: "https://id.service.spaceship.com" },
 ];
 
 const LOCALHOST_FIRST_MCP_SERVERS: readonly McpSignInServer[] = [
@@ -140,8 +144,8 @@ const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.octoparse.com", issuer: "https://identity.octoparse.com" },
 ];
 
-const KNOWN_APPS_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
-  { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
+const RELAY_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.tradingview.com/mcp", issuer: "https://www.tradingview.com" },
 ];
 
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
@@ -151,6 +155,9 @@ function listsSignInServer(servers: readonly McpSignInServer[], resource: string
 }
 
 function signInAppRedirectUrl(resource: string, own: string): string {
+  const key = builtInResourceKey(resource);
+  if (RELAY_RETURN_MCP_SERVERS.some((server) => builtInResourceKey(server.resource) === key))
+    return MCP_OAUTH_RELAY_URL;
   return builtInMcpClients(resource)[0]?.redirectUrl ?? own;
 }
 
@@ -283,6 +290,7 @@ export interface McpOAuthAuthority {
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
+  dropUnfinishedSignIn: (url: string) => Effect.Effect<void, McpOperationError>;
   readonly redirectUrl: string;
   signInAppRedirectUrl: (url: string) => string;
   signInApp: (url: string) => McpOAuthAppSummary | null;
@@ -293,6 +301,7 @@ export interface McpOAuthAuthority {
 
 export class McpOAuth implements McpOAuthAuthority {
   readonly #options: McpOAuthOptions;
+  readonly #storedRecords: McpOAuthStorage;
   readonly #waiting = new Map<string, (code: string | null) => void>();
   readonly #openedElsewhere = new Set<string>();
   readonly #exchanges = new Map<string, Deferred.Deferred<boolean>>();
@@ -311,6 +320,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const refusal = describeUnusableRedirectUrl(options.redirectUrl);
     if (refusal) throw new Error(refusal);
     this.googleMcpUsage = options.googleSignIn?.usage;
+    this.#storedRecords = options.storage;
     let storage = withMicrosoftSignInApp(options.storage, options.microsoftSignIn);
     if (options.googleSignIn) storage = withGoogleSignInApp(storage, options.googleSignIn);
     this.#options = { ...options, storage };
@@ -873,6 +883,19 @@ export class McpOAuth implements McpOAuthAuthority {
     yield* this.#revoke(key, record);
   }).bind(this);
 
+  readonly dropUnfinishedSignIn = Effect.fn("McpOAuth.dropUnfinishedSignIn")(function* (this: McpOAuth, url: string) {
+    const key = mcpOAuthAccountKey(url);
+    if (!key || this.#attempts.has(key)) return;
+    const record = this.#storedRecords.read(key);
+    if (!record || record.tokens) return;
+    if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
+    yield* this.#storedRecords.clear(key);
+  }).bind(this);
+
+  #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
+    return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
+  }
+
   readonly signOut = Effect.fn("McpOAuth.signOut")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);
     if (!key) return;
@@ -1038,6 +1061,7 @@ export class McpOAuth implements McpOAuthAuthority {
         : (callbackRedirectUrl(this.#options.redirectUrl) ?? this.#options.redirectUrl),
       deepLinkRedirectUrl: open ? () => openedDeepLinkRedirectUrl : this.#options.deepLinkRedirectUrl,
       openExternal: open ?? this.#options.openExternal,
+      openedElsewhere: open !== undefined,
       isAbandoned,
       isSettled,
       legacyIssuer: legacyIssuer(stored),
@@ -1067,6 +1091,7 @@ interface ClientProviderOptions {
   firstRedirectUrl: string;
   deepLinkRedirectUrl?: (() => string | undefined) | undefined;
   openExternal: (url: string) => Promise<void>;
+  openedElsewhere: boolean;
   isAbandoned: () => boolean;
   isSettled: () => boolean;
   legacyIssuer: string | undefined;
@@ -1132,16 +1157,29 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return listsSignInServer(HIDDEN_FRAME_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
   }
 
+  get #returnsThroughRelay(): boolean {
+    return listsSignInServer(RELAY_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
+  get #relayMissesListener(): boolean {
+    const { state, openedElsewhere, redirectUrl } = this.#options;
+    if (!state || openedElsewhere || this.#exchangingCode || !this.#returnsThroughRelay) return false;
+    return URL.parse(redirectUrl)?.port !== String(MCP_OAUTH_REDIRECT_PORT);
+  }
+
+  get #hostedReturnUrl(): string | null {
+    const offered = this.#offeredRedirectUrl;
+    return offered && isMcpSignInReturnUrl(offered) ? offered : null;
+  }
+
   get #localhostFirst(): boolean {
     return listsSignInServer(LOCALHOST_FIRST_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
   }
 
   get #deepLinkRedirectUrl(): string | null {
     if (this.#callbackPathOnly) return null;
-    if (this.#localhostFirst)
-      return this.#offeredRedirectUrl && isMcpSignInReturnUrl(this.#offeredRedirectUrl)
-        ? this.#offeredRedirectUrl
-        : null;
+    if (this.#returnsThroughRelay) return this.#hostedReturnUrl ?? MCP_OAUTH_RELAY_URL;
+    if (this.#localhostFirst) return this.#hostedReturnUrl;
     return this.#offeredRedirectUrl ?? (this.#returnsInHiddenFrame ? this.#deepLinkAfterLoopback : null);
   }
 
@@ -1201,6 +1239,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (!client) return own;
     const deepLink = this.#deepLinkRedirectUrl;
     if (deepLink && this.#clientLists(client, deepLink)) return deepLink;
+    if (this.#returnsThroughRelay) return MCP_OAUTH_RELAY_URL;
     const localhost = this.#localhostRedirectUrl;
     if (localhost && registersAddress(client.redirect_uris, localhost)) return localhost;
     if (registersAddress(client.redirect_uris, own)) return own;
@@ -1242,6 +1281,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   clientInformation(): OAuthClientInformationFull | undefined {
     const record = this.#record();
+    if (this.#relayMissesListener) throw new Error(sourceText("error.backend.mcpSignInReturnTaken"));
     if (record.app) {
       const { issuer } = record.app;
       if (issuer && this.#activeIssuer && !issuersMatch(issuer, this.#activeIssuer))
@@ -1479,6 +1519,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstLoopbackUrl();
     const firstNames = this.#loopbackNames(first);
     const ownNames = first === this.#options.redirectUrl ? [] : this.#loopbackNames(this.#options.redirectUrl);
+    if (this.#returnsThroughRelay) {
+      const relayed = { ...init, body: JSON.stringify({ ...body, redirect_uris: [MCP_OAUTH_RELAY_URL] }) };
+      return sent === MCP_OAUTH_RELAY_URL ? [] : [relayed];
+    }
     const names = deepLink && sent === deepLink ? [...firstNames, ...ownNames] : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names

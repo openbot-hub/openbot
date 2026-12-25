@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "アプリの実行場所",
+  "server.mcp.placeLocal": "このサーバーのコンピューター",
+  "server.mcp.placeLocalHint": "ローカルアドレスを使用します。ほかのコンピューターからは接続できません。",
+  "server.mcp.placeRemote": "別のコンピューターまたはクラウド",
   "server.mcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "server.connection.planEnded": "{name} のプランが終了しました",
   "server.connection.wakeFailed": "{name} を起動できませんでした",
@@ -502,6 +506,8 @@ export const messages = {
     "メンバーが使えるエージェントを選びます。メンバーには、全員と自分のロールのうち最も高いアクセス権が適用されます。オーナーと管理者はすべてのエージェントを使えます。",
   "server.settings.remoteOnline": "ホストはオンラインです。公開設定はオーナーが管理しています。",
   "server.settings.remoteOffline": "ホストはオフラインです。公開設定はオーナーが管理しています。",
+  "server.settings.thisComputerPublication":
+    "サインインしている間、OpenBot はこのコンピューター上のサーバーを公開します。",
   "server.settings.reachable": "オンラインでアクセスできます。招待されたユーザーのみがサインインできます。",
   "server.settings.notReachable": "オンラインでアクセスできません。既存のメンバーと招待はそのまま残ります。",
   "server.settings.notPublished": "オンラインでアクセスできません。",
@@ -639,6 +645,16 @@ export const messages = {
   "server.invite.full": {
     other: "このサーバーのメンバーは上限の {count} 人です。新しい人を招待するには、メンバーを削除してください。",
   },
+  "server.invite.planFull": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、「お支払い」でプランを変更してください。",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
+  },
+  "server.invite.planFullLicense":
+    "ライセンスのユーザーに空きがないため、新しい人を招待するとライセンスにもユーザーが 1 人追加されます。",
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
   "server.invite.accepted": "招待が承諾されました",
@@ -817,6 +833,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "ファイル転送",
   "server.update.reason.browserControl": "エージェントによるブラウザー操作",
   "server.update.reason.updateOperation": "別のアップデート手順",
+  "server.update.reason.temporarySpace": "サーバーの一時ファイル用の空き容量",
   "server.update.reason.initialization": "OpenBot の起動",
   "server.update.reason.openQuestion": "エージェントの質問への回答",
   "server.update.reason.other": "その他の作業",

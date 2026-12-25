@@ -105,6 +105,8 @@ export const messages = {
     "Il modello “{model}” non supporta l’impegno di ragionamento “{effort}”. Impegni supportati: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Il modello «{model}» non ha un'impostazione del livello di impegno, quindi non puoi modificarlo.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot non ha ancora letto i livelli di impegno del modello «{model}». Imposta ora il modello senza livello e imposta di nuovo il livello tra qualche minuto.",
   "error.agent.providerNotConnected": "{provider} non è connesso. Connettilo in Impostazioni server → Provider.",
   "error.agent.noStartingModelInSettings":
     "{provider} non ha modelli disponibili, e nessun altro provider con accesso eseguito ne ha. Accedi a un provider, oppure cambia il provider predefinito in Impostazioni server → Provider.",
@@ -268,6 +270,8 @@ export const messages = {
     "Claude non può usare una sandbox su questo computer, quindi Solo workspace non funziona con Claude. Scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
   "error.agent.claudeSandboxBlocked":
     "Solo workspace richiede la sandbox di Claude, che Claude non riesce ad avviare su questo computer, quindi i comandi dell'agente non riescono. Scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Un comando non è riuscito a connettersi a un altro computer. Con Solo workspace, la sandbox di Claude non permette ai comandi di connettersi direttamente ad altri computer, per esempio con ssh o a un database. Per permettere queste connessioni, scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
   "error.agent.claudeModelRestricted": "La tua organizzazione non consente {requested}, quindi Claude usa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "Le impostazioni di Claude della tua organizzazione non permettono a questo agente di usare le sue skill su questo computer. L'agente può comunque chattare e usare gli altri strumenti.",
@@ -282,6 +286,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "Il file è stato creato, ma OpenBot non è riuscito a salvarlo nella chat.",
   "error.agent.mcpToolDeclined":
     "L'utente non ha permesso questa chiamata allo strumento MCP. Lo strumento non è stato eseguito.",
+  "error.agent.mcpServerNotForAgent":
+    "L'app {name} non è attiva per questo agente. L'utente può scegliere gli agenti che possono usarla in Marketplace, App, {name}, Agenti.",
   "error.agent.screenCaptureWindowMissing":
     "Quella finestra ora non è aperta. Chiama list_capture_sources per ottenere gli id attuali delle finestre.",
   "error.agent.screenCaptureDisplayMissing":

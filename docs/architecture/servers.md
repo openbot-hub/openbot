@@ -81,6 +81,12 @@ surface asks for an update; a change is refused before any request. The desktop 
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
 and the order of both are in `@openbot/team-client/stored-files`.
 
+The `host` scope also measures the Shared folder (`~/OpenBot/Shared`) as the `shared` category. It
+leaves out `Shared/Transfers`, because the sent and generated files there already count as
+`attachments` and `generated`. The row cannot be cleared. A released client refuses an unknown
+category, so the host sends the row only to a peer with the optional `storage-shared-v1` capability
+(`team-protocol/storage-shared-v1.ts`, protocol 10). An older peer gets the breakdown without it.
+
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
 rows of the `channel` scope: the files of that channel's messages, with the message that carries each
@@ -460,7 +466,10 @@ history" in agent settings, and "New conversation", "Compact now" and "Delete hi
 settings. A member with manage access to the agent deletes its history. A member who sees a channel
 starts a new conversation or compacts it; only an owner or admin deletes the channel history, and the
 desktop hides that row from a member. A host without the capability does not show the rows. Protocol
-9 only.
+9 only. "New conversation" and "Delete history" refuse with 409 while a channel task runs, has a
+timed retry, or is queued and can start. A request that waits only for a stopped or failed subtask does
+not block them, and a subtask that is queued behind that subtask does not block them. The tasks stay,
+and "Continue" then uses the task text without the earlier messages.
 
 `channel-compact-availability-v1` adds `POST /v1/channels/context/compact-availability` with
 `{ channelId }`. The host answers `{ available }`: false when no member of the channel can compact on
@@ -508,7 +517,9 @@ sends the request only when the host advertises the capability.
 
 `side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
 `{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. The question and the
+and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
+chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
+no results), so the agent can say how far it is. The question and the
 answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
 questions and answers of the side question. An earlier answer has at most 32,000 characters. A
 failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
@@ -599,6 +610,54 @@ new capability. Without `model`, Codex uses its own default model. Each client s
 the device (Settings → Voice → Live voice → Model). It leaves out `model` when the user chose
 Automatic or the host does not advertise the capability.
 
+`live-voice-unsent-words-v1` (protocol 10) adds an optional `unsentWords` to the answer of
+`POST /v1/live-voice/stop`: the words of the call that the agent did not get. The voice decides alone when to
+make a handoff, and it can promise work without one (#39102). The client puts the words in the message box of the
+chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
+lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
+goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
+(`promptCallLines`). When a request reaches the host before
+its transcript, the host removes it from the later transcript only when the line starts with exactly
+these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
+the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
+(`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
+and only with chat access to the agent. The client asks the server of the call, also when the user
+selected another server. At a change of server, the web client clears only the unsent texts of the server that
+the user leaves, so the words are there when the user comes back.
+
+`live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
+most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
+short or noisy speech, and Thai could show in the chat as Portuguese (#16958). The desktop and the
+phone send the dictation language, if the user chose one and the speech model uses it, and then the
+preferred languages of Settings → Voice. If the user saved no preferred languages, they send all app
+and system languages. The web client sends the app and browser languages. The host adds one sentence
+with the language names to the voice instructions (`spoken-languages.ts`), because Codex has no
+language field and OpenAI ends a call that has one. The user can still speak a different language.
+
+A list without the spoken language makes very short speech worse than no list. Thus the client sends
+an empty list when it knows only English from the app and the system (`liveVoiceLanguages`): that is
+the default of most computers and does not show what the user speaks. Gemini live voice gets no list.
+`gemini-4-live` has `inputAudioTranscription.languageCodes`, but Google describes automatic detection
+only for an empty list, and no test with a real call shows the effect of the codes.
+
+`live-voice-threads-v1` (protocol 10) adds an optional `taskId` to `POST /v1/live-voice/start` and
+`POST /v1/gemini-live-voice/start`. The call then belongs to that thread: the host checks that the
+thread is open and is a thread of the agent, sends each request to the thread, and says only the
+answers of the thread. Reports of other threads stay with calls in the main chat. A start with
+`taskId` from a client that did not declare the capability gets 400. A host without the capability
+drops the field and sends the words to the main chat, so a client sends `taskId` only when the host
+advertises it. Without it, the desktop uses the normal voice conversation in a thread, and the web
+client hides the voice button there.
+
+The normal voice conversation sends each spoken message to the thread like a typed one and follows
+the reply in the messages of the thread (`followDictatedThreadReply` in `speech-replies.ts`),
+because a joined client gets no turn event for a user thread. A call ends when its chat leaves the
+view: a main chat call ends when a thread opens in its place, and a thread call ends when the
+thread closes or another chat takes its place. During a reconnect the client has no thread list for a
+moment, and a member has no known chat access until the client reads the levels again; a thread call
+stays open then. The host checks the access for each request.
+
 ### Gemini live voice
 
 `gemini-live-voice-v1` (`team-protocol/gemini-live-voice-v1.ts`) lets a member talk to an agent of the
@@ -618,6 +677,8 @@ answers `{ sessionId, token, setup }`. The client opens the Live API WebSocket
 microphone and plays the 24 kHz PCM answer. Audio goes between the client and Google, never through
 the host. The desktop CSP allows only `wss://generativelanguage.googleapis.com` for it. The client
 resumes the session with the resumption handle when Google closes the connection, up to 3 times.
+When Google refuses the resume, or the 3 tries end, the client starts one new session through the start
+route. The new session does not know the earlier spoken turns.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
@@ -668,9 +729,10 @@ logical session. The mobile app does not use it.
 `voice-transcription-v1` (`team-protocol/voice-transcription-v1.ts`) lets any member have the host turn
 a short recording into text. `POST /v1/voice/transcribe` takes the raw body (over WebRTC, a file upload):
 a WAV file of 16 kHz mono 16-bit PCM, at most `VOICE_AUDIO_LIMITS.maximumWavBytes` (120 seconds). The
-host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition, as a video
-transcription does (`application-services.ts`): its voice server when it dictates, else the model of
-Settings → Voice when it is ready (a model on the host, or Groq with the host's key). When that model is
+host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition
+(`application-services.ts`): its voice server when it dictates, else the model of Settings → Voice when
+it is ready (a model on the host, or Groq with the host's key). `read_video` does the same and also uses
+ElevenLabs with the host's key, which this route refuses. When the model of this route is
 a local model that is not on the host, the request starts its download and answers 409
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
@@ -998,6 +1060,10 @@ the format number is the protection for older clients. The host refuses a create
 or changes a step value that it does not know (`error.workflow.unknownValue`), and keeps a value that
 is already saved. A server transfer copies saved values as they are. A client shows content of a
 newer format only when `hostFormat` is at least that format.
+
+Format 6 adds `runIn` on an agent step (see [Workflows](agents.md#workflows)). Only a graph with the
+value `thread` has this format. A host before it ignores the field and uses the main chat, so a client
+shows the switch only when `hostFormat` is 6 or higher.
 
 Format 2 adds the output `message` and `{{name}}` in the output title, labels and person. A host of
 format 1 sends the input and keeps `{{...}}` text as it is, so a client shows the message field only
@@ -1413,6 +1479,12 @@ comes back after a reconnect. The WebRTC host peer encodes the events again with
 Compacting the context of a joined server's agent stays local only: the Team API has no route for it.
 The iPhone app advertises the capability through the shared team client, but it shows no meter.
 
+The estimate for a model with an unknown context window (`estimated`, no `autoCompactAt`, not
+`nativeManaged`) goes only to a client with the optional `context-estimate-v1` capability
+(`team-protocol/context-estimate-v1.ts`, protocol 10). A released client hides **Compact now** for a
+state with no `autoCompactAt`, so an older client gets `usage: null` for it, the unknown size that it
+got before.
+
 ### Background work
 
 `agent-background-work-v1` (protocol 10) tells a client that an agent waits for its own background
@@ -1598,7 +1670,8 @@ to choose a reason: a password manager sync would delay the card.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
-`vaultSkipped` text in the tool result.
+`vaultSkipped` text in the tool result. When the named login is in the OpenBot Vault and this agent can use
+it, but it is for another site, that text names the site of the login and the site of the field (#38803).
 
 ### Skill events
 
@@ -1740,12 +1813,14 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-download-v1` | Measure and delete the CLI that the host downloaded for a provider that is off. Protocol 10 only | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
+| `usage-refresh-v1` | Read the plan usage of one provider now, because the user asked for it (`/v1/usage/refresh`). The answer only says if a read failed. See [Usage read pacing](providers.md#usage-read-pacing). Protocol 10 only | `agent` |
 | `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-signal-home-v1` | Read (any member) the Signal servers of the host with the latency that the host measures, and choose (owner or admin) one or automatic. Protocol 10 only | `hostAdmin` |
 | `host-voice-model-v1` | Read the speech recognition model of the host and its downloads, and select, download, stop or remove a model. Owner or admin. Only a server in server mode, a hosted server or a server on a computer advertises it: the desktop app of a person keeps the model in its own Settings > Voice. Protocol 10 only | `hostAdmin` |
+| `host-voice-language-v1` | Read and set the language of the speech recognition model of the host. Owner or admin. The same hosts as `host-voice-model-v1` advertise it. Protocol 10 only | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
 | `host-agent-limit-v1` | Read and set the most agents on the host (1 to 500, or the default 100). Owner or admin. Protocol 10 | `hostAdmin` |
 | `large-agent-lists-v1` | The client decodes agent lists of up to 500 agents. Above 100 agents, the host refuses a client without it. Protocol 10 | none |
@@ -1757,6 +1832,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
 | `agent-skill-limit-v1` | Read and set how many skills each agent can have (32, 64, 128 or 256). Owner or admin. Protocol 10 only | `hostAdmin` |
+| `new-agent-skills-v1` | Read and change the skills that each new agent gets. Owner or admin. Protocol 10 only | `hostAdmin` |
 | `usage-reading-markers-v1` | Show the usage card of `openbot.read_usage` in a chat. The host leaves the card out for a client without it. Protocol 10 only | None |
 | `retention-v1` | Read, preview and set the data retention policy of the host. Protocol 10 only | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
@@ -1770,6 +1846,9 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `sidebar-folder-pins-v1` | Read and save `folderItems` with the pins: the member's own list of agents and channels that stay first in their folder. Protocol 10 only | none: each member, own pins only |
 | `live-voice-v1` | Start and stop Codex live voice with an agent through the host's Codex sign-in. The `live-voice` event goes to the member who started it. Protocol 9 and later | Each member who can chat with the agent |
 | `live-voice-model-v1` | Choose the OpenAI model of a Codex live voice conversation at its start. Protocol 10 and later | Each member who can chat with the agent |
+| `live-voice-threads-v1` | Start Codex or Gemini live voice in a thread of an agent. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-languages-v1` | Give the languages that the user speaks at the start of Codex live voice. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
@@ -1781,6 +1860,8 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `openbot-credits-events-v1` | The event `openbot-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
+| `provider-account-speeds-v1` | Read the speeds that each account after the first has for the models that the provider's own sign-in also serves, for the speed menu of an agent on that account. Protocol 10 only | `hostAdmin` |
+| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped, for its notification. A person's Stop gives none. Protocol 10 only | none: the channel list and the thread list read it |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |
@@ -1853,6 +1934,15 @@ downloads can be selected; a cloud model gets 400. The download route answers wh
 of the download arrives, and the download continues on the host; a client reads the route again each
 second while a model downloads. The desktop and web clients show it in Server settings > Agent
 defaults for a joined server; mobile shows it in Server settings > Agents.
+
+`host-voice-language-v1` adds the saved language to the answers of `host-voice-model-v1` and one route
+that changes it (`POST /v1/admin/host/voice-model/language`). A client without the capability gets the
+answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
+find the language itself: without a saved language that it knows, it uses English, and the clients show
+that English. Each client shows a Language row for a model that takes a language, so a language that was
+set for one model stays visible for the next one. The language applies to member dictation and
+`read_video`. Google Meet does not use it, because a call can be in another language than the dictation:
+its models find the language, and Cohere Transcribe uses English there.
 
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the
@@ -1934,7 +2024,9 @@ switch description says this. `developerInstructionParts` adds them after the ag
 The prompt names the author of About me as the owner or an admin of the server, so the agent does not
 take each member who writes to it for that person.
 The side question prompt adds them too. A change of the text that agents get unloads the agents'
-threads, so the next turn uses the new texts. Instance transfer copies
+threads, so the next turn uses the new texts. Codex keeps the instructions of a session, so there the
+next turn starts a new Codex session
+(see [Prompt-driven agent profiles](agents.md#prompt-driven-agent-profiles)). Instance transfer copies
 them. A host without the capability shows no switch, and its agents get no shared texts.
 
 `host-restart-v1` lets an owner or admin restart a self-hosted server from Restart server in the
@@ -2010,6 +2102,11 @@ older version refuses an agent with more than 32 in `skills`; it imports the fir
 preview sends at most 64 skills. A host without the capability has a fixed limit of 32, and
 clients show that value. Server settings → Memory → Skills per agent sets the limit for this computer
 (`hostAdmin.setAgentSkillLimit`, local handler) and for a joined server.
+
+`new-agent-skills-v1` reads and changes the skills that each new agent of the host gets
+(`openbot-new-agent-skills-v1.json`, a list of skill IDs). An update names one skill and turns it on or
+off, so two clients do not replace each other's choices. See
+[Skills for new agents](skills-and-plugins.md#skills-for-new-agents).
 
 `memory-review-v1` reads and sets how many completed turns of one conversation pass between two
 background memory reviews of the host's agents (`openbot-memory-review-v1.json`; 10, 20 or 40, default
@@ -2187,6 +2284,9 @@ browser island in the chat show the hold card; after Turn on, the Credits rail i
 `agents` value without a reload. The hold card checks the balance available for the active server.
 
 The Credits badge and menu show the same balance. Buy in the menu selects that account or server.
+When this is the balance of the open server, the menu names the server and shows the credits of the
+personal account in a second line, without the welcome credits that the server balance already has.
+The submenu of the open server shows the same server balance.
 The account service marks a server with `personalCredits` only if the original owner is its
 only active member and has no other active membership. A transfer ends this access because the
 previous computer can still have the host credential. For a personal server the menu shows the personal
@@ -2373,9 +2473,11 @@ tries again later; the recap does not run on the main thread. Another year gets 
 `serverRecapUnavailable`, and a client without the capability gets 400 `serverRecapUnsupported`. The
 recap goes only to the member's client. The share card is a PNG that the client draws and downloads,
 and Post on X opens an X draft with the card text in the browser; the person sends it. Download video
-records a 15-second 1080 × 1920 animation of the recap on a canvas with `MediaRecorder`, in real
-time, and downloads it as MP4, or as WebM when the browser cannot record MP4
-(`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
+makes a 15-second 1080 × 1920 animation of the recap on a canvas and downloads it as MP4. It encodes
+each frame with WebCodecs at a fixed time, so the video is complete also when the window is hidden,
+and `wrapped-mp4.ts` writes the file. When the browser cannot encode H.264 with WebCodecs, or cannot
+record MP4, or the encoder fails, the client records the canvas with `MediaRecorder` in real time, as
+MP4 or as WebM (`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
 `MediaRecorder`. A switch on the card removes the agent and Routine names from the card, the video
 and the text.
 
@@ -2909,8 +3011,15 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   start on this computer does not wait for the account service. A failed registration is tried
   again after 1 s, doubled each time up to 60 s with ±20 % jitter, or after the `Retry-After` of a
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
-  the retries. A retry that wakes after the child process ended, after the server was published,
-  or while no account is signed in does nothing. The wait does not hold the account step lock.
+  the retries. A retry stops if the child has ended or no account is signed in. For a published
+  server, it only resumes a pending key change. The wait does not hold the account step lock.
+- **Server key.** The child signs the change with both keys. The desktop checks the server ID,
+  the saved key and both signatures. It submits the change with its owner session and the server
+  credential. Only the child holds the private keys. The registry records the pending public key,
+  the owner ID and whether the account service accepted the change. After the child saves the
+  accepted key, the desktop verifies the new identity and updates the saved key and session.
+  If a reply is lost, the desktop asks the running child to resume the same signed change.
+  On restart, the desktop resolves an unfinished change before it registers the server again.
 - **Members and invitations.** The child has no account session, so the desktop app sends the member
   and invitation calls of a registered server to the account service with its own session
   (`RemoteTeamDirectory`, `isRegisteredThisComputer`), as for a WebRTC server. Before the
@@ -2931,6 +3040,15 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   wait, so a limit or a "not yours" withdrawal keeps its meaning. The desktop app writes
   `{ "type": "account", "signedIn": … }` when the child is ready and at each account change, so the
   feedback tool shows its approval card only while the desktop app is signed in (#19151).
+- **Sites.** The site requests of an extra server take the same way (#38101). `allowedSiteRequest`
+  (`src/main/local-servers/local-server-sites.ts`) permits only the list, publish, replace and delete
+  requests of `/v1/sites`. The desktop app adds the host ID and the machine token of that server itself and
+  drops the ones in the request, so a server reaches only its own sites and never the unlinked ones. It
+  sends the files and the activation of an upload only for an upload that the same child process started. A
+  file crosses the pipe as base64 in one line, up to 10 MB and at most two files at a time. The answer keeps the kind of
+  a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
+  server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
+  Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.

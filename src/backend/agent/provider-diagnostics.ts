@@ -1,4 +1,4 @@
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { getString, isRecord } from "../protocol";
 
@@ -14,6 +14,28 @@ export function isMcpSignInDiagnostic(message: string): boolean {
       message,
     )
   );
+}
+
+const MCP_START_STEP = String.raw`(?:start|spawn|launch|initiali[sz]e|list (?:MCP )?tools|connect to (?:the )?(?:MCP )?server)`;
+
+const MCP_START_FAILURE = [
+  /\bworker quit with (?:fatal|join error|reason):/i,
+  new RegExp(String.raw`\b(?:(?:failed|unable) to|could not|cannot|can't) ${MCP_START_STEP}\b`, "i"),
+  /\bspawn \S+ ENOENT\b/,
+  /\b(?:handshake|initiali[sz]e)(?:[ _](?:request|response))?[ _](?:failed|error|timed out)\b/i,
+  /\bconnection closed:\s*initiali[sz]e\b/i,
+  /\berror connecting to (?:the )?(?:MCP )?server\b/i,
+  /\bMCP server (['"`]).+?\1 (?:connection failed|failed initial (?:connection|authentication))\b/i,
+  /\bMCP connect failed for\b/i,
+  /\bserver (?:was )?(?:not|never) started\b|\bserver did not start\b/i,
+  /\bsetup timed out\b/i,
+];
+
+const TOOL_RESULT_MARKER = /\breturned an error\b/i;
+
+export function isMcpStartFailureDiagnostic(message: string): boolean {
+  const beforeToolResult = message.split(TOOL_RESULT_MARKER, 1)[0] ?? message;
+  return isMcpSignInDiagnostic(message) || MCP_START_FAILURE.some((pattern) => pattern.test(beforeToolResult));
 }
 
 export function isMcpSessionClosingDiagnostic(message: string): boolean {
@@ -302,6 +324,13 @@ export function isWorkspaceCreditsDiagnostic(message: string): boolean {
   return /\bworkspace is out of credits\b/iu.test(message);
 }
 
+export function codexWorkspaceCreditsText(message: string): string | null {
+  if (!isWorkspaceCreditsDiagnostic(message)) return null;
+  return /\bask your workspace owner\b/iu.test(message)
+    ? sourceText("error.provider.codexWorkspaceMemberNoCredit")
+    : sourceText("error.provider.codexWorkspaceNoCredit");
+}
+
 export function isSpentBalanceDiagnostic(message: string): boolean {
   return isBalanceDiagnostic(message) && !isPlanLimitDiagnostic(message);
 }
@@ -336,10 +365,36 @@ export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication 
 
 export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
 
-export function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
+function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
   if (provider !== "antigravity") return false;
   const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
   return GEMINI_LICENSE_REFUSED.test(message) || message.startsWith(shownRefusal);
+}
+
+export const GEMINI_ACCOUNT_DISABLED = /\bhas been disabled in this account for violation of Terms of Service\b/iu;
+
+const GEMINI_APPEAL_LINK =
+  /\bSubmit Appeal: (https:\/\/(?:(?:[\w-]+\.)*google(?:\.com)?|forms\.gle)\/[^\s<>"'`)\]}\\]+)/u;
+const GEMINI_APPEAL_PAGE = "https://antigravity.google.com/appeal";
+
+export function geminiAppealLink(text: string): string {
+  return (
+    sourceTextValues(text, "error.provider.geminiAccountDisabled")?.link ??
+    GEMINI_APPEAL_LINK.exec(text)?.[1]?.replace(/[.,;:]+$/u, "") ??
+    GEMINI_APPEAL_PAGE
+  );
+}
+
+export function isGeminiAccountDisabled(provider: string | undefined, message: string): boolean {
+  return (
+    provider === "antigravity" &&
+    (GEMINI_ACCOUNT_DISABLED.test(message) ||
+      sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
+  );
+}
+
+export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {
+  return isGeminiLicenseRefusal(provider, message) || isGeminiAccountDisabled(provider, message);
 }
 
 const IMAGE_COUNT_LIMIT =

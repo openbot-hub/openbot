@@ -206,12 +206,14 @@ const SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   channelTaskWaitsV2: true,
   channelTaskWaitsV3: true,
   channelTaskStarts: true,
+  channelStoppedWork: true,
   mcpManyServers: true,
   providerManyAccounts: true,
   providerManyAccountsV2: true,
   providerAccountUsage: "receive",
   routineResultsWhatsApp: true,
   storageWorkflowFiles: true,
+  storageShared: true,
 };
 
 export function decodeRemoteBody<T>(

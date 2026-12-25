@@ -45,11 +45,12 @@ import {
   type UiVaultRequestField,
   uiBlockFallbackQuestions,
 } from "@openbot/contracts/ui-blocks";
+import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
-import { isWebProtocol, websiteUrl } from "../password-vault";
+import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
 const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
@@ -194,16 +195,17 @@ function elicitationConsentQuestion(params: unknown, serverName: string | null):
         description: sourceText("status.agent.mcpConsentAllowOnceDetail", { name: subject }),
       },
       ...(persistence.includes("always")
-        ? [
-            {
-              label: MCP_ELICITATION_ALLOW_ALWAYS,
-              description: sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject }),
-            },
-          ]
+        ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: allowAlwaysDetail(params, subject) }]
         : []),
       { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.mcpConsentDeclineDetail") },
     ],
   };
+}
+
+function allowAlwaysDetail(params: unknown, subject: string): string {
+  return mcpToolCallConsent(params)
+    ? sourceText("status.agent.mcpConsentAllowAlwaysToolDetail", { name: subject })
+    : sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject });
 }
 
 function elicitationFieldQuestions(params: unknown, subject: string): AgentPromptQuestion[] {
@@ -628,7 +630,17 @@ const OPEN_QUESTION_NOTE =
 
 const DETACHED_PROMPT_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} End your turn unless other work does not need the answer.`;
 
-export const UNANSWERED_QUESTION_NOTE = `The user did not answer in time and can be away for hours, so do not wait and do not end your turn with the same question. If a wrong choice is easy to undo, choose the best option now, and do the work in this turn. Your final reply must say that you had no answer and what you assumed. This also applies when the user told you to ask first. Do not assume an approval, a payment, a deletion, a message to a person, access, a secret, or a fact that only the user knows: skip that step, do the work that does not need it, and tell the user what still waits. ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
+const UNANSWERED_ASSUMPTION_NOTE =
+  "The user did not answer in time and can be away for hours, so do not wait and do not end your turn with the same question. If a wrong choice is easy to undo, choose the best option now, and do the work in this turn. Your final reply must say that you had no answer and what you assumed. This also applies when the user told you to ask first. Do not assume an approval, a payment, a deletion, a message to a person, access, a secret, or a fact that only the user knows: skip that step, do the work that does not need it, and tell the user what still waits.";
+
+export const UNANSWERED_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
+
+const WORKFLOW_STEP_QUESTION_NOTE =
+  "The question closes when this workflow step ends. An answer does not reach this step: if the user answers before the step ends, the answer arrives later as a separate message in the chat. Do not ask it again in this step.";
+
+export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
+
+export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
 
 export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 
@@ -1244,6 +1256,13 @@ function clearedCodeNote({ submission, password, saved }: ClearedSecretCode): st
   return `OpenBot ${entered}${sent}, but no new page loaded within 5 seconds, so OpenBot removed the code from its field. An empty code field does not mean that nothing was entered. OpenBot cannot tell whether the site accepted the code.${passwordNote}`;
 }
 
+const SECURE_SUBMIT_PAGE_ALERT =
+  "After the submit, the page showed an alert and OpenBot pressed OK. It can say that the sign-in failed: read it, take a fresh snapshot, and tell the user before you try again. Alert text: ";
+
+export function secureSubmitAlertNote(pageAlert: string): string {
+  return `${SECURE_SUBMIT_PAGE_ALERT}${pageAlert}`;
+}
+
 function browserTakeoverNotes(
   vault: string | undefined,
   vaultSkipped: string | undefined,
@@ -1251,6 +1270,7 @@ function browserTakeoverNotes(
   secureInputFailed: string | undefined,
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
+  pageAlert: string | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1265,6 +1285,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
+    ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
 
@@ -1276,8 +1297,17 @@ export function browserTakeoverLateNotes(
   page: TakeoverPageChange,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): string {
-  const notes = browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode);
+  const notes = browserTakeoverNotes(
+    vault,
+    vaultSkipped,
+    signInMissing,
+    secureInputFailed,
+    page,
+    clearedCode,
+    pageAlert,
+  );
   const next =
     signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading"
       ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page)
@@ -1309,6 +1339,7 @@ export function browserTakeoverResult(
   page: TakeoverPageChange = undefined,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): DynamicToolResult {
   return {
     success: true,
@@ -1317,7 +1348,7 @@ export function browserTakeoverResult(
         type: "inputText",
         text: JSON.stringify({
           status: decision === "complete" ? "completed" : "cancelled",
-          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode),
+          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode, pageAlert),
           ...(decision === "complete"
             ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
             : userCancelled
@@ -1352,8 +1383,43 @@ const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
   unreadable: "OpenBot could not read the password manager",
 };
 
+export interface OtherSiteLogin {
+  website: string;
+  fieldSite: string;
+}
+
+function otherSiteLoginReason({ website, fieldSite }: OtherSiteLogin): string {
+  const sites = vaultWebsiteAddresses(website).flatMap((address) => {
+    const url = websiteUrl(address);
+    return url && isWebProtocol(url) ? [url.origin] : [];
+  });
+  return `it is saved for ${sites.join(", ") || "another site"}, and the field is on ${fieldSite}. OpenBot does not fill it there`;
+}
+
+export function otherSiteLoginNote(loginId: string, login: OtherSiteLogin): string {
+  return `the id ${loginId} is correct, but ${otherSiteLoginReason(login)}. Tell the user this reason. With status completed, the user did this step in the password card instead. Use another login only when list_logins shows it for this page and it is the account for the task. Do not save this login for the other site yourself: the user decides that.`;
+}
+
+export function unknownLoginNote(loginId: string, fieldSite: string): string {
+  const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
+  if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
+  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here.`;
+}
+
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
-  return `OpenBot did not fill saved login ${loginId}: ${SAVED_LOGIN_SKIP_REASONS[skip]}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
+  return loginWaitNote(loginId, SAVED_LOGIN_SKIP_REASONS[skip]);
+}
+
+export function unknownLoginWaitNote(loginId: string, fieldSite: string): string {
+  return loginWaitNote(loginId, `${SAVED_LOGIN_SKIP_REASONS.unavailable}. The field is on ${fieldSite}`);
+}
+
+export function otherSiteLoginWaitNote(loginId: string, login: OtherSiteLogin): string {
+  return loginWaitNote(loginId, otherSiteLoginReason(login));
+}
+
+function loginWaitNote(loginId: string, reason: string): string {
+  return `OpenBot did not fill saved login ${loginId}: ${reason}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
 }
 
 export function browserTakeoverWaitingResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
@@ -1369,6 +1435,14 @@ export function ownerCardWaitingResult(tool: string): DynamicToolResult {
   const value = {
     status: "waiting",
     next: `The owner has not answered the card yet. The card stays open. Call ${tool} again now with the same arguments to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
+  };
+  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+}
+
+export function hiddenMcpToolWaitingResult(): DynamicToolResult {
+  const value = {
+    status: "waiting",
+    next: "The user has not answered the approval card yet, and the MCP tool did not run. The card stays open. Call openbot.tool_call again now with the same name and arguments to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.",
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }

@@ -64,6 +64,7 @@ import {
   decodeHostAgentSkillLimit,
   decodeHostBrowsingMemory,
   decodeHostMemoryReview,
+  decodeHostNewAgentSkills,
   decodeHostPersonality,
   decodeHostRemoteChatContent,
   decodeHostSharedInstructions,
@@ -118,6 +119,7 @@ import {
   decodeRegistryInstallResult,
   decodeRegistryOperations,
   decodeRemoteChatContentChange,
+  decodeRemoteControlPolicySettings,
   decodeRemovableRuntimes,
   decodeRetentionPolicy,
   decodeRetentionPreview,
@@ -158,6 +160,7 @@ import {
 import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import { decodeUsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
@@ -257,6 +260,7 @@ import {
   decodeExternalLinkBrowsers,
   decodeExternalLinkFallback,
   decodeExternalLinkPreference,
+  decodeFileWindowsWork,
   decodeFollowUpsOpenedEvent,
   decodeGeminiLiveEvent,
   decodeGeminiLiveSession,
@@ -305,6 +309,7 @@ import {
   decodeSpeechSettings,
   decodeTelemetryPreference,
   decodeUnreadableCustomProviders,
+  decodeUnsentVoiceWords,
   decodeUpdatePreference,
   decodeUpdateStatus,
   decodeVoiceLiveEvent,
@@ -356,6 +361,7 @@ import {
   decodeAgentTaskReadState,
   decodeAgentTaskReadStates,
   decodeAgentTasks,
+  decodeArchivedAgentTaskIds,
   decodeArchivedAgentTasks,
   decodeAttachment,
   decodeAttachmentDownloadProgress,
@@ -433,6 +439,7 @@ import {
   decodeDiscordAccessReply,
   decodeDiscordRolesReply,
   decodeHostStatusMessagesReply,
+  decodeMessagingInstallFinishedReply,
   decodeMessagingOverviewReply,
   decodeTelegramLinkReply,
   decodeTelegramOverviewReply,
@@ -447,6 +454,7 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
+import { decodeRoutineModelChoice, decodeRoutineModelEntries, decodeThreadModelChoice } from "./routine-model-decoding";
 import {
   decodeRoutineResultDeliveries,
   decodeRoutineResultDestination,
@@ -492,7 +500,6 @@ import {
   decodeInviteSummary,
   decodeInviteUrl,
   decodePendingInvite,
-  decodeRemoteControlPolicy,
   decodeRemoteDesktopConnectResult,
   decodeRemoteDesktopSessions,
   decodeScopedDirectMessage,
@@ -679,9 +686,8 @@ async function importFiles(files: File[]): Promise<void> {
     return;
   }
   const imports = fitting.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], true));
-  if (tooLarge.length > 0)
-    imports.push(runAttachmentImport(crypto.randomUUID(), serverId, tooLarge, false, Promise.all(imports)));
-  await Promise.all(imports);
+  const refusals = tooLarge.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], false));
+  await Promise.all([...imports, ...refusals]);
 }
 
 async function runAttachmentImport(
@@ -689,16 +695,18 @@ async function runAttachmentImport(
   serverId: string,
   named: NamedFile[],
   retryable: boolean,
-  reportAfter: Promise<unknown> = Promise.resolve(),
 ): Promise<void> {
   if (retryable) attachmentImportFiles.set(requestId, { serverId, files: named });
   emitAttachmentImport({
     type: "started",
     requestId,
     serverId,
-    files: retryable
-      ? named.map(({ file, name }) => ({ name, size: file.size, preview: composerFilePreview(file, name) }))
-      : [],
+    files: named.map(({ file, name }) => ({
+      name,
+      size: file.size,
+      preview: retryable ? composerFilePreview(file, name) : undefined,
+    })),
+    refused: !retryable,
   });
   try {
     const input: ImportAttachmentsInput = { paths: [], data: [], requestId };
@@ -722,7 +730,6 @@ async function runAttachmentImport(
     attachmentImportFiles.delete(requestId);
     emitAttachmentImport({ type: "completed", requestId, serverId, attachments });
   } catch (error) {
-    await reportAfter;
     emitAttachmentImport({
       type: "error",
       requestId,
@@ -779,6 +786,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   getServerRecap: decodeOptionalServerRecap,
   getAnalytics: decodeAgentAnalyticsFromMain,
   getUsage: decodeAccountUsageFromMain,
+  refreshUsage: decodeUsageRefreshResult,
   listModels: decodeAgentModels,
   listAgents: decodeAgents,
   meetModelSettings: decodeMeetModelSettingsFromMain,
@@ -854,10 +862,12 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   readTaskPage: decodeTaskPage,
   readTaskAround: decodeTaskWindow,
   startTask: decodeAgentTask,
+  setTaskModel: decodeThreadModelChoice,
   runQueuedMessageAsTask: decodeAgentTask,
   branchTask: decodeAgentTask,
   stopTask: decodeVoid,
   closeTask: decodeVoid,
+  archiveTasks: decodeArchivedAgentTaskIds,
   reopenTask: decodeVoid,
   renameTask: decodeVoid,
   deleteTask: decodeVoid,
@@ -989,6 +999,7 @@ const openbotApi: OpenBotDesktopApi = {
     openUpdateSettings: decodeVoid,
     openExternal: decodeVoid,
     getSentMessageStats: decodeSentMessageStats,
+    fileWindowsWork: decodeFileWindowsWork,
     openUrl: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
     setExternalLinkPreference: decodeExternalLinkPreference,
@@ -1008,6 +1019,7 @@ const openbotApi: OpenBotDesktopApi = {
     connectProviderInMainlandChina: decodeAgentStatusFromMain,
     cancelProviderSignIn: decodeAgentStatusFromMain,
     refreshAgentProviders: decodeAgentStatusFromMain,
+    recheckMissingProviders: decodeAgentStatusFromMain,
     setProviderOn: decodeAgentStatusFromMain,
     restartProvider: decodeAgentStatusFromMain,
     cancelProviderRestart: decodeAgentStatusFromMain,
@@ -1239,6 +1251,10 @@ const openbotApi: OpenBotDesktopApi = {
     previewPdf: decodeOptionalFilePreviewPageUrl,
     inlinePicture: decodeEmailInlinePicture,
   }),
+  routineModels: bridgeGroup(IPC_ENDPOINTS.routineModels, {
+    list: decodeRoutineModelEntries,
+    set: decodeRoutineModelChoice,
+  }),
   routineResults: bridgeGroup(IPC_ENDPOINTS.routineResults, {
     options: decodeRoutineResultOptions,
     destination: decodeRoutineResultDestination,
@@ -1280,7 +1296,7 @@ const openbotApi: OpenBotDesktopApi = {
     setServer: decodeVoiceServerSettings,
     serverSettings: decodeVoiceServerSettings,
     startLive: decodeVoiceLiveSession,
-    stopLive: decodeVoid,
+    stopLive: decodeUnsentVoiceWords,
     liveEvent: decodeVoiceLiveEvent,
     getGeminiLiveStatus: decodeGeminiLiveStatus,
     setGeminiLiveKey: decodeGeminiLiveStatus,
@@ -1589,6 +1605,7 @@ const openbotApi: OpenBotDesktopApi = {
     reconnectSlackWorkspace: decodeVoid,
     setSlackEnabled: decodeVoid,
     addSlackOrchestrator: decodeAddOrchestratorReply,
+    finishMessagingInstall: decodeMessagingInstallFinishedReply,
     getDiscordOverview: decodeMessagingOverviewReply,
     connectDiscordGuild: decodeVoid,
     disconnectDiscordGuild: decodeVoid,
@@ -1676,6 +1693,7 @@ const openbotApi: OpenBotDesktopApi = {
     setTimezone: decodeHostTimezoneSettings,
     getVoiceModel: decodeHostVoiceModel,
     changeVoiceModel: decodeHostVoiceModel,
+    setVoiceLanguage: decodeHostVoiceModel,
     getSignalHome: decodeHostSignalHomeSettings,
     setSignalHome: decodeHostSignalHomeSettings,
     getTurnLimits: decodeHostTurnLimits,
@@ -1690,6 +1708,8 @@ const openbotApi: OpenBotDesktopApi = {
     setAgentMemoryLimit: decodeHostAgentMemoryLimit,
     getAgentSkillLimit: decodeHostAgentSkillLimit,
     setAgentSkillLimit: decodeHostAgentSkillLimit,
+    getNewAgentSkills: decodeHostNewAgentSkills,
+    setNewAgentSkill: decodeHostNewAgentSkills,
     getRetention: decodeRetentionPolicy,
     setRetention: decodeRetentionPolicy,
     previewRetention: decodeRetentionPreview,
@@ -2090,8 +2110,8 @@ const openbotApi: OpenBotDesktopApi = {
     removeMember: decodeVoid,
     listSessions: decodeTeamSessions,
     revokeSession: decodeVoid,
-    getRemoteControlPolicy: decodeRemoteControlPolicy,
-    setRemoteControlPolicy: decodeRemoteControlPolicy,
+    getRemoteControlPolicy: decodeRemoteControlPolicySettings,
+    setRemoteControlPolicy: decodeRemoteControlPolicySettings,
     stopRemoteControl: decodeHostStatus,
     listInvites: decodeTeamInvites,
     revokeInvite: decodeVoid,

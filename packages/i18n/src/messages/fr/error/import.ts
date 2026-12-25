@@ -90,10 +90,14 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name} : le modèle « {model} » n’est pas encore disponible ici, donc l’agent utilise le modèle par défaut. Choisissez de nouveau le modèle quand son fournisseur est prêt.",
   "error.import.transferSettingSkipped": "{name} n’est pas importé. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name} : le modèle « {model} » de la routine « {routine} » n’est pas encore disponible ici. La routine utilise le modèle de l’agent.",
   "error.import.transferRunsSkipped":
     "{name} : l’historique des exécutions de la routine « {routine} » n’est pas importé.",
   "error.import.transferSharedSkillsSkipped":
     "Impossible de lire les compétences partagées, elles ne sont donc pas dans le fichier.",
+  "error.import.transferThreadModelMissing":
+    "{name} : le modèle « {model} » du fil « {thread} » n’est pas encore disponible ici. Le fil utilise le modèle de l’agent.",
   "error.import.transferSharedSkillsNotAdded":
     "Les compétences partagées du fichier n’ont pas pu être ajoutées à ce serveur.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -137,4 +141,10 @@ export const messages = {
     "Certaines parties du fichier n’ont pas pu être importées. Les autres parties sont sur ce serveur : n’importez pas le fichier une deuxième fois.",
   "error.import.transferStalled":
     "L’envoi s’est arrêté, car le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.",
+  "error.import.transferDiskFull":
+    "L’espace disque libre sur le serveur est insuffisant pour le fichier de transfert. Libérez de l’espace sur le serveur, puis réessayez.",
+  "error.import.transferQuotaReached":
+    "Le serveur a atteint sa limite de stockage et ne peut pas enregistrer le fichier de transfert. Libérez de l’espace sur le serveur, puis réessayez.",
+  "error.import.transferStillPreparing":
+    "Le serveur prépare encore le fichier. Attendez quelques minutes, puis réessayez avec les mêmes choix.",
 } as const satisfies PartialTranslation<typeof source>;

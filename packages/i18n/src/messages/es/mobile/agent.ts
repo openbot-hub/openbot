@@ -358,6 +358,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Clave de API",
   "mobile.agent.runtime.accountUnsupported":
     "Este host no puede cambiar la cuenta del agente desde un dispositivo remoto.",
+  "mobile.agent.record.model.agent": "Igual que el agente ({model}, {effort})",
+  "mobile.agent.record.model.own": "Otro modelo",
   "mobile.agent.runtime.model": "Modelo",
   "mobile.agent.runtime.reasoning": "Razonamiento",
   "mobile.agent.runtime.effort.none": "Ninguno",
@@ -444,7 +446,7 @@ export const messages = {
     "Si un límite de uso detiene a {name} después de empezar a trabajar, {name} continúa el mismo trabajo con el primer modelo disponible del orden. Vuelve a {model} cuando termina el límite, o 10 minutos después de un error del proveedor.",
   "mobile.agent.busyMessage.label": "Mientras trabaja",
   "mobile.agent.busyMessage.footer":
-    "Qué ocurre con un mensaje tuyo o de otro agente que llega mientras el agente trabaja. En cola lo guarda hasta que termina el turno. Orientar se lo da al agente durante el turno.",
+    "Qué ocurre con un mensaje tuyo o de otro agente que llega mientras el agente trabaja. En cola lo guarda hasta que termina el turno. Orientar se lo da al agente durante el turno. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",
   "mobile.agent.busyMessage.queue": "En cola",
   "mobile.agent.busyMessage.steer": "Orientar",
   "mobile.agent.busyMessage.hostDefaultQueue": "Predeterminado del host (En cola)",

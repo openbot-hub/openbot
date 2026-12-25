@@ -25,7 +25,7 @@ import { readFully, sha256Hex, writeFully } from "./instance-transfer-chunks";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "./remote-server-manager";
 import { RemoteWorkflowError } from "./remote-service-effects";
-import { TeamFileStalledError } from "./team-webrtc-file-transfer";
+import { isUploadStall } from "./team-webrtc-file-transfer";
 
 type Remote = Pick<RemoteServerManager, "request" | "sendInstanceTransferPart" | "readInstanceTransferPart">;
 type TransferError = ArchiveOperationError | RemoteWorkflowError;
@@ -95,11 +95,7 @@ function isRefusal(error: TransferError): boolean {
 }
 
 function isStall(error: TransferError): boolean {
-  if (!(error instanceof RemoteWorkflowError)) return false;
-  const { cause } = error;
-  return (
-    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
-  );
+  return error instanceof RemoteWorkflowError && isUploadStall(error.cause);
 }
 
 function retryPart<A>(
@@ -118,6 +114,10 @@ function retryPart<A>(
 
 function stalledUpload(error: TransferError): TransferError {
   return isStall(error) ? archiveFailure(new Error(sourceText("error.import.transferStalled"))) : error;
+}
+
+function slowExport(error: TransferError): TransferError {
+  return isStall(error) ? archiveFailure(new Error(sourceText("error.import.transferStillPreparing"))) : error;
 }
 
 function invalidPart(): ArchiveOperationError {
@@ -215,11 +215,13 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
   onProgress?: (received: number, total: number) => void,
 ): Effect.fn.Return<{ warnings: string[] }, TransferError> {
   const begin = transferExportBegin(input, route);
-  const file = yield* remote.request(serverId, begin.route, decodeExportState, {
-    method: "POST",
-    body: begin.body,
-    timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
-  });
+  const file = yield* remote
+    .request(serverId, begin.route, decodeExportState, {
+      method: "POST",
+      body: begin.body,
+      timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
+    })
+    .pipe(Effect.mapError(slowExport));
   const part = `${destination}.part`;
   const report = progressReporter(file.size, onProgress);
   yield* Effect.gen(function* () {

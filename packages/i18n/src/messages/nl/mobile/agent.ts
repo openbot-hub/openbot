@@ -361,6 +361,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API-sleutel {number}",
   "mobile.agent.runtime.accountApiKey": "API-sleutel",
   "mobile.agent.runtime.accountUnsupported": "Deze host kan het agentaccount niet wijzigen vanaf een extern apparaat.",
+  "mobile.agent.record.model.agent": "Zelfde als agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Ander model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Redeneren",
   "mobile.agent.runtime.effort.none": "Geen",
@@ -446,7 +448,7 @@ export const messages = {
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
   "mobile.agent.busyMessage.label": "Tijdens werk",
   "mobile.agent.busyMessage.footer":
-    "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent.",
+    "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
   "mobile.agent.busyMessage.queue": "Wachtrij",
   "mobile.agent.busyMessage.steer": "Bijsturen",
   "mobile.agent.busyMessage.hostDefaultQueue": "Hoststandaard (Wachtrij)",

@@ -197,8 +197,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Avvisami",
   "agentSettings.notificationLevel.server": "Predefinita del server ({level})",
-  "agentSettings.notificationLevel.note":
-    "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi. Quando il server è silenziato o impostato su Nessuna, anche questo agente resta in silenzio.",
+  "agentSettings.notificationLevel.note": "Questa scelta vale solo per te e si applica a tutti i tuoi dispositivi.",
   "agentSettings.newChat.title": "Nuova chat",
 
   "agentSettings.newChat.description":
@@ -235,7 +234,7 @@ export const messages = {
   "agentSettings.links.usage": "Consumo",
 
   "agentSettings.links.apps": "App",
-  "agentSettings.links.appsScope": "Tutti gli agenti",
+  "agentSettings.links.appsCount": { one: "{used} di {count} app", other: "{used} di {count} app" },
   "agentSettings.links.memories": "Memorie",
   "agentSettings.links.memoriesCount": {
     one: "{count} salvata",
@@ -266,6 +265,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Impossibile modificare il controllo. Riprova.",
   "agentSettings.runtime.workspaceNote":
     "Solo workspace limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. Lettura e rete restano disponibili.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "«Solo workspace» limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. La lettura resta disponibile, ma i comandi non possono connettersi direttamente ad altri computer, per esempio con ssh o a un database. Per queste connessioni, scegli Accesso completo.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Un comando che deve scrivere all’esterno, o che su un Mac richiede la GPU, te lo chiede prima. Se accetti, solo quel comando viene eseguito fuori dalla sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":

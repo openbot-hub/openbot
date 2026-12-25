@@ -90,8 +90,12 @@ export const messages = {
   "error.import.transferModelMissing":
     '{name}: 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트가 기본 모델을 사용해요. 제공자가 준비되면 모델을 다시 선택해 주세요.',
   "error.import.transferSettingSkipped": "{name}을(를) 가져오지 않았어요. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: 루틴 "{routine}"의 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트의 모델을 사용해요.',
   "error.import.transferRunsSkipped": '{name}: 루틴 "{routine}"의 실행 기록은 가져오지 않아요.',
   "error.import.transferSharedSkillsSkipped": "공유 스킬을 읽을 수 없어서 파일에 포함되지 않았어요.",
+  "error.import.transferThreadModelMissing":
+    '{name}: 스레드 "{thread}"의 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트의 모델을 사용해요.',
   "error.import.transferSharedSkillsNotAdded": "파일의 공유 스킬을 이 서버에 추가할 수 없었어요.",
   "error.import.transferMemberPreferencesSkipped": {
     other: "멤버 {count}명의 선택을 저장할 수 없었어요.",
@@ -127,4 +131,10 @@ export const messages = {
   "error.import.transferPartSkipped":
     "파일의 일부를 가져오지 못했어요. 나머지 부분은 이 서버에 있으니 파일을 다시 가져오지 마세요.",
   "error.import.transferStalled": "서버가 응답하지 않아 업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",
+  "error.import.transferDiskFull":
+    "서버의 디스크 여유 공간이 전송 파일을 저장하기에 부족해요. 서버의 공간을 확보한 다음 다시 시도하세요.",
+  "error.import.transferQuotaReached":
+    "서버가 저장 용량 한도에 도달해서 전송 파일을 저장할 수 없어요. 서버의 공간을 확보한 다음 다시 시도하세요.",
+  "error.import.transferStillPreparing":
+    "서버가 아직 파일을 준비하고 있어요. 몇 분 기다린 다음 같은 선택으로 다시 시도하세요.",
 } as const satisfies PartialTranslation<typeof source>;

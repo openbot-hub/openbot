@@ -96,6 +96,8 @@ export const messages = {
     "Модель «{model}» не поддерживает уровень рассуждений «{effort}». Поддерживаются: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "У модели «{model}» нет настройки уровня усилий, поэтому его нельзя изменить.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot ещё не прочитал уровни усилий модели «{model}». Сейчас задайте модель без уровня, а уровень задайте снова через несколько минут.",
   "error.agent.providerNotConnected":
     "{provider} не подключён. Подключите его в разделе Настройки сервера → Провайдеры.",
   "error.agent.noStartingModelInSettings":
@@ -252,6 +254,8 @@ export const messages = {
     "Claude не может использовать песочницу на этом компьютере, поэтому режим «Только рабочее пространство» с ним не работает. Выберите «Полный доступ» или другого провайдера в настройках агента.",
   "error.agent.claudeSandboxBlocked":
     "Режиму «Только рабочее пространство» нужна песочница Claude, но Claude не может запустить её на этом компьютере, поэтому команды агента не выполняются. Выберите «Полный доступ» или другого провайдера в настройках агента.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Команда не смогла подключиться к другому компьютеру. В режиме «Только рабочее пространство» песочница Claude не даёт командам подключаться к другим компьютерам напрямую, например по ssh или к базе данных. Чтобы разрешить такие подключения, выберите «Полный доступ» или другого провайдера в настройках агента.",
   "error.agent.claudeModelRestricted":
     "Ваша организация не разрешает {requested}, поэтому Claude использует {effective}.",
   "error.agent.claudeSkillsBlocked":
@@ -265,6 +269,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "Пользователь не разрешил эту генерацию. Кредиты не списаны.",
   "error.agent.creditMediaNotSaved": "Файл создан, но OpenBot не смог сохранить его в чате.",
   "error.agent.mcpToolDeclined": "Пользователь не разрешил этот вызов инструмента MCP. Инструмент не был запущен.",
+  "error.agent.mcpServerNotForAgent":
+    "Приложение {name} не включено для этого агента. Пользователь может выбрать агентов, которые могут его использовать, в разделе Маркетплейс, Приложения, {name}, Агенты.",
   "error.agent.screenCaptureWindowMissing":
     "Это окно сейчас не открыто. Вызовите list_capture_sources, чтобы получить текущие ID окон.",
   "error.agent.screenCaptureDisplayMissing":

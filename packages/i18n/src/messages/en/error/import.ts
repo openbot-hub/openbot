@@ -96,8 +96,12 @@ export const messages = defineMessages("error.import", {
   "error.import.transferChannelInstructionsCut":
     "{name}: only the first {limit} characters of the channel instructions are in the file, because a new channel can have {limit}.",
   "error.import.transferSettingSkipped": "{name} is not imported. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: the model "{model}" of routine "{routine}" is not available here yet, so the routine uses the agent\'s model.',
   "error.import.transferRunsSkipped": "{name}: the run history of the routine “{routine}” is not imported.",
   "error.import.transferSharedSkillsSkipped": "The shared skills could not be read, so they are not in the file.",
+  "error.import.transferThreadModelMissing":
+    '{name}: the model "{model}" of thread "{thread}" is not available here yet, so the thread uses the agent\'s model.',
   "error.import.transferSharedSkillsNotAdded": "The shared skills in the file could not be added to this server.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "The choices of {count} member could not be saved.",
@@ -169,4 +173,10 @@ export const messages = defineMessages("error.import", {
     "The upload stopped because the server did not answer. Check the connection and try again.",
   "error.import.transferStepFailed": "This server did not save it.",
   "error.import.transferNoSpace": "There is not enough free disk space on the server for this transfer file.",
+  "error.import.transferDiskFull":
+    "There is not enough free disk space on the server for the transfer file. Free up space on the server, then try again.",
+  "error.import.transferQuotaReached":
+    "The server reached its storage limit, so it cannot save the transfer file. Free up space on the server, then try again.",
+  "error.import.transferStillPreparing":
+    "The server is still preparing the file. Wait a few minutes, then try again with the same choices.",
 });

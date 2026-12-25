@@ -193,8 +193,7 @@ export const messages = {
     "{provider} çalışan bir turu yönlendiremez. Çalışırken gönderilen mesajlar kuyrukta bekler.",
   "agentSettings.notificationLevel.title": "Bana bildir",
   "agentSettings.notificationLevel.server": "Sunucu varsayılanı ({level})",
-  "agentSettings.notificationLevel.note":
-    "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır. Sunucu sessize alınmışsa veya “Hiçbir şey” seçiliyse bu ajan da sessiz kalır.",
+  "agentSettings.notificationLevel.note": "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır.",
   "agentSettings.newChat.title": "Yeni sohbet",
   "agentSettings.newChat.description":
     "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlarda arama yapabilir. Yan konular ve yapılandırması kalır.",
@@ -227,7 +226,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Önce sor",
   "agentSettings.links.usage": "Kullanım",
   "agentSettings.links.apps": "Uygulamalar",
-  "agentSettings.links.appsScope": "Tüm ajanlar",
+  "agentSettings.links.appsCount": { one: "{used}/{count} uygulama", other: "{used}/{count} uygulama" },
   "agentSettings.links.memories": "Anılar",
   "agentSettings.links.memoriesCount": { one: "{count} kayıtlı", other: "{count} kayıtlı" },
   "agentSettings.links.skills": "Beceriler",
@@ -245,6 +244,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Kontrol değiştirilemedi. Tekrar deneyin.",
   "agentSettings.runtime.workspaceNote":
     "Yalnızca çalışma alanı seçeneği, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma ve ağ erişimi açık kalır.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Yalnızca çalışma alanı, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma kullanılabilir kalır, ancak komutlar diğer bilgisayarlara doğrudan bağlanamaz; örneğin ssh ile veya bir veritabanına. Bu bağlantılar için Tam erişim'i seçin.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Dışarıya yazması gereken veya Mac'te GPU'ya ihtiyaç duyan bir komut önce size sorar. Kabul ederseniz yalnızca o komut korumalı alanın dışında çalışır.",
   "agentSettings.runtime.workspaceEnforcedClaude":

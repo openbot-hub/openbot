@@ -38,6 +38,7 @@ import {
   type InstanceTransferPreview,
   type InstanceTransferResult,
   type InstanceTransferSummary,
+  isAgentBackupModelChoice,
   isAgentImportKey,
   isAgentMarketplaceSource,
   isAvatarColor,
@@ -56,6 +57,7 @@ import {
   isServerNotificationLevel,
   isSpeechVoice,
   type ListChannelRoutineRunsInput,
+  type ListRoutineModelsInput,
   type ListRoutineRunsInput,
   type McpServerConfig,
   ROUTINE_LIMIT_POLICIES,
@@ -64,10 +66,13 @@ import {
   type Routine,
   type RoutineFlowLink,
   type RoutineFlowPosition,
+  type RoutineModelChoice,
+  type RoutineModelEntry,
   type RoutineRunFields,
   type SaveCustomProviderInput,
   type SaveRoutineFlowPositionInput,
   type ServerNotificationLevel,
+  type SetRoutineModelInput,
   SIDEBAR_PIN_KINDS,
   SIDEBAR_PIN_LIMIT,
   type SidebarLayoutAction,
@@ -111,7 +116,12 @@ import {
   writeImportedFilesEffect,
   writeTreeEffect,
 } from "./agent-archive";
-import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
+import {
+  type AgentImportSkills,
+  type ChannelActor,
+  installedRevisionOf,
+  withdrawUnusedSkills,
+} from "./agent-import-service";
 import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
@@ -169,8 +179,9 @@ import {
   readPackFolders,
   type SkillMarketplaceFailure,
 } from "./skill-marketplace-service";
-import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
+import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
 import {
+  fullDiskError,
   type TransferZipEntry,
   TransferZipWriter,
   transferFileLabel,
@@ -232,6 +243,8 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   listAgents(): AgentSummary[];
   agentLimit(): number;
   listRoutines(agentId: string): Routine[];
+  listRoutineModels(input: ListRoutineModelsInput): RoutineModelEntry[];
+  setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null;
   listMemories(agentId: string): AgentMemory[];
   listArchivedMemories(agentId: string): AgentMemory[];
   importArchivedMemories(agentId: string, texts: readonly string[]): unknown;
@@ -314,6 +327,7 @@ interface TransferWebhookRoutine {
   missedPolicy?: string;
   runIn?: string;
   endsAt?: string;
+  model?: RoutineModelChoice;
 }
 
 export interface InstanceTransferOptions extends TransferStorage {
@@ -535,8 +549,10 @@ export class InstanceTransferService {
         }
       }
 
+      const routineModels = this.#routineModels(agent.id);
       const routines = this.options.agents.listRoutines(agent.id).map((routine) => ({
         ...transferRoutine(routine),
+        ...modelOf(routineModels, routine.id),
         ...(input.includeHistory
           ? runsOf(() =>
               this.options.agents.listRoutineRuns(
@@ -1020,7 +1036,7 @@ export class InstanceTransferService {
           if (same) {
             const currentBytes = yield* port.bundle(same.id, same.version).pipe(Effect.mapError(archiveFailure));
             const currentFiles = yield* archiveSync(() => normalizedFiles(currentBytes));
-            if (!sameFiles(files, currentFiles))
+            if (!sameSkillFiles(files, currentFiles))
               warnings.push(
                 sourceText("error.import.transferSettingSkipped", {
                   name,
@@ -1637,6 +1653,7 @@ export class InstanceTransferService {
     const port = this.options.webhookRoutines;
     if (!port) return [];
     const routines = yield* port.list(owner).pipe(Effect.orElseSucceed((): EventRoutine[] => []));
+    const models = owner.kind === "agent" ? this.#routineModels(owner.id) : new Map<string, RoutineModelChoice>();
     return routines.flatMap((routine): TransferWebhookRoutine[] =>
       routine.trigger.kind === "webhook"
         ? [
@@ -1652,11 +1669,45 @@ export class InstanceTransferService {
               ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
               ...(routine.runIn ? { runIn: routine.runIn } : {}),
               ...(owner.kind === "agent" && routine.endsAt ? { endsAt: routine.endsAt } : {}),
+              ...modelOf(models, routine.id),
             },
           ]
         : [],
     );
   });
+
+  readonly #importRoutineModel = Effect.fn("InstanceTransfer.importRoutineModel")(function* (
+    this: InstanceTransferService,
+    agentId: string,
+    routineId: string,
+    model: RoutineModelChoice,
+    ownerName: string,
+    routineName: string,
+    warnings: string[],
+  ) {
+    const offered = this.options.agents
+      .listModels()
+      .some((option) => option.provider === model.provider && option.id === model.model);
+    const saved = offered
+      ? yield* archiveSync(() => this.options.agents.setRoutineModel({ agentId, routineId, model })).pipe(Effect.result)
+      : null;
+    if (saved && Result.isSuccess(saved)) return;
+    warnings.push(
+      sourceText("error.import.transferRoutineModelMissing", {
+        name: ownerName,
+        routine: routineName,
+        model: model.model,
+      }),
+    );
+  });
+
+  #routineModels(agentId: string): Map<string, RoutineModelChoice> {
+    return new Map(
+      this.options.agents
+        .listRoutineModels({ agentId })
+        .map(({ routineId, model: { providerAccountId: _account, ...model } }) => [routineId, model] as const),
+    );
+  }
 
   readonly #importWebhookRoutines = Effect.fn("InstanceTransfer.importWebhookRoutines")(function* (
     this: InstanceTransferService,
@@ -1700,6 +1751,15 @@ export class InstanceTransferService {
         continue;
       }
       routineIds.set(routine.key, saved.success.routine.id);
+      if (owner.kind === "agent" && routine.model)
+        yield* this.#importRoutineModel(
+          owner.id,
+          saved.success.routine.id,
+          routine.model,
+          ownerName,
+          routine.name,
+          warnings,
+        );
       warnings.push(sourceText("error.import.transferRoutineWebhook", { name: ownerName, routine: routine.name }));
     }
   });
@@ -1942,9 +2002,6 @@ export class InstanceTransferService {
                 .pipe(Effect.mapError(failure), Effect.uninterruptible);
               continue;
             }
-            const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
-              (candidate) => candidate.slug === skill.slug,
-            );
             const folder = `${SKILL_STAGING}/${skill.slug}`;
             const target = join(agent.workspacePath, ...folder.split("/"));
             yield* Effect.acquireUseRelease(
@@ -1952,20 +2009,28 @@ export class InstanceTransferService {
               () =>
                 Effect.gen({ self: this }, function* () {
                   yield* writeTreeEffect(target, skill.files);
-                  const revision = yield* (
-                    current
-                      ? library.revise(agent.id, current.id, current.version, folder)
-                      : library.create(agent.id, folder)
-                  ).pipe(Effect.mapError(failure), Effect.uninterruptible);
-                  published.push({ id: revision.id, revision: revision.version });
+                  const imported = yield* library
+                    .importSkill(agent.id, folder, {
+                      installedRevision: installedRevisionOf(this.options.skills, agent.id),
+                    })
+                    .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
                   yield* this.options.skills
                     .installLocal({
                       agentId: agent.id,
-                      skillId: revision.id,
-                      revision: revision.version,
+                      skillId: imported.skill.id,
+                      revision: imported.skill.version,
                       pastLimit: true,
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.renamedFrom)
+                    warnings.push(
+                      sourceText("error.import.skillRenamed", {
+                        name: source.name,
+                        skill: imported.renamedFrom,
+                        renamed: imported.skill.name,
+                      }),
+                    );
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );
@@ -2012,6 +2077,9 @@ export class InstanceTransferService {
             if (Result.isSuccess(created)) {
               routineIds.set(routine.key, created.success.id);
               const routineId = created.success.id;
+              const { model } = routine;
+              if (model)
+                yield* this.#importRoutineModel(agent.id, routineId, model, source.name, routine.name, warnings);
               const runs = decodeRuns(routine.runs, false);
               importRuns(
                 () => this.options.agents.importRoutineRuns(agent.id, routineId, runs),
@@ -2111,8 +2179,11 @@ export class InstanceTransferService {
           ? Effect.void
           : Effect.gen({ self: this }, function* () {
               yield* this.options.agents.deleteAgent(agent.id).pipe(Effect.ignore);
-              for (const skill of published.reverse())
-                yield* this.options.skills.library().withdraw(skill.id, skill.revision).pipe(Effect.ignore);
+              yield* withdrawUnusedSkills(
+                this.options.skills,
+                this.options.agents.listAgents().map((item) => item.id),
+                published,
+              );
             }).pipe(Effect.orDie),
     );
   });
@@ -2303,10 +2374,27 @@ function named(name: string): (reason: string) => string {
   return (reason) => sourceText("error.import.transferSettingSkipped", { name, reason });
 }
 
+function modelOf(models: ReadonlyMap<string, RoutineModelChoice>, routineId: string): { model?: RoutineModelChoice } {
+  const model = models.get(routineId);
+  return model ? { model } : {};
+}
+
 function decodeWebhookRoutine(value: unknown) {
   if (!isDynamicRecord(value)) return null;
-  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn, endsAt } =
-    value;
+  const {
+    key,
+    name,
+    instruction,
+    active,
+    timezone,
+    eventType,
+    filters,
+    limitPolicy,
+    missedPolicy,
+    runIn,
+    endsAt,
+    model,
+  } = value;
   const trigger = { kind: "webhook" as const, eventType, filters };
   if (
     typeof key !== "string" ||
@@ -2329,6 +2417,7 @@ function decodeWebhookRoutine(value: unknown) {
     missedPolicy: ROUTINE_MISSED_POLICIES.find((known) => known === missedPolicy),
     runIn: ROUTINE_RUN_PLACES.find((known) => known === runIn),
     endsAt: isRoutineEndTime(endsAt) ? endsAt : undefined,
+    model: isAgentBackupModelChoice(model) ? model : undefined,
   };
 }
 
@@ -2408,7 +2497,7 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   const limitBytes = limits.bytes?.limit ?? Number.POSITIVE_INFINITY;
   const { freeBytes } = yield* diskSpace(dirname(path));
   const spaceBytes = freeBytes === null ? Number.POSITIVE_INFINITY : Math.max(0, freeBytes - FREE_SPACE_MARGIN_BYTES);
-  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferNoSpace") : limits.expandedTooLarge;
+  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferDiskFull") : limits.expandedTooLarge;
   return yield* archiveCall(async () => {
     let gone = 0;
     const handle = await open(part, "w");
@@ -2421,7 +2510,10 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
     }
     await rename(part, path);
     return gone;
-  }).pipe(Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.mapError((error) => archiveFailure(fullDiskError(error.cause) ?? error)),
+    Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)),
+  );
 });
 
 function afterImport(effect: Effect.Effect<unknown, unknown>, skipped: () => void): Effect.Effect<void> {
@@ -2462,15 +2554,6 @@ function transferBrowser(browser: ChannelBrowser, map: (id: string) => string | 
   if (browser.kind !== "member") return browser;
   const agentId = map(browser.agentId);
   return agentId ? { kind: "member", agentId } : { kind: "none" };
-}
-
-function sameFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
-  const names = Object.keys(a);
-  if (names.length !== Object.keys(b).length) return false;
-  return names.every((name) => {
-    const other = b[name];
-    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
-  });
 }
 
 function decodeMemberPreferences(value: unknown): MemberPreferences<string> | null {

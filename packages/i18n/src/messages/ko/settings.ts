@@ -89,7 +89,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "배경을 저장하지 못했습니다.",
   "settings.chatBackdrop.removeFailed": "배경을 제거하지 못했습니다.",
   "settings.chatColor.title": "채팅 색상",
-  "settings.chatColor.description": "내 메시지 말풍선에 색을 입혀요. 내 서버의 사람들에게도 보여요.",
+  "settings.chatColor.description":
+    "내 메시지 말풍선에 색을 입혀요. 내 서버의 사람들에게도 보여요. '없음'이면 내 말풍선이 에이전트의 색이 될 수 있어요.",
   "settings.chatColor.yours": "내 채팅 색상",
   "settings.chatColor.agentLabel": "{name}의 채팅 색상",
   "settings.chatColor.none": "없음",
@@ -108,7 +109,8 @@ export const messages = {
   "settings.chatColor.green": "초록",
   "settings.chatColor.blue": "파랑",
   "settings.bubbleStyle.title": "내 말풍선",
-  "settings.bubbleStyle.description": "에이전트와의 채팅에서 내 말풍선이 에이전트의 색이 돼요. 나에게만 보여요.",
+  "settings.bubbleStyle.description":
+    "에이전트와의 채팅에서 '채우기'와 '옅게'는 내 채팅 색상을 써요. '없음'이면 에이전트의 색을 써요. 이 스타일은 나에게만 보여요.",
   "settings.bubbleStyle.solid": "채우기",
   "settings.bubbleStyle.tint": "옅게",
   "settings.bubbleStyle.classic": "클래식",
@@ -175,7 +177,7 @@ export const messages = {
     "메시지 옆에 반응, 답장, 더 보기를 표시하고 메시지 사이에 시간을 표시합니다. 끄면 모든 작업과 시간이 각 메시지 아래에 표시됩니다.",
   "settings.busyMessage.title": "작업 중인 에이전트에 방향 지시",
   "settings.busyMessage.description":
-    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요.",
+    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "settings.agentDefaults.title": "기본값",
   "settings.agentDefaults.description": "에이전트별로 따로 바꾸지 않으면 이 기본값을 따라요.",
   "settings.agentDefaults.value": "기본값: {value}",
@@ -666,7 +668,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 다른 사람을 제거하거나 서버를 새 소유자에게 넘겨주세요.",
+      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 각 서버의 서버 설정 > 멤버에서 다른 사람을 제거하세요. 그곳에 “소유권 이전”이 표시되면 대신 그 서버를 새 소유자에게 넘겨줄 수 있어요.",
   },
   "settings.profile.deletion.openBilling": "결제 열기",
   "settings.profile.deletion.action": "계정 삭제",
@@ -1022,6 +1024,7 @@ export const messages = {
   "settings.voice.model.results": "결과",
   "settings.voice.model.noMatches": "검색과 일치하는 모델이 없습니다.",
   "settings.voice.model.noSuggested": "여기에는 모든 언어를 잘 아는 모델이 없습니다.",
+  "settings.voice.model.noneKnowsWell": "아직 이 언어를 잘 아는 모델이 여기에 없어요: {languages}",
   "settings.voice.model.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
   "settings.voice.model.parakeetUltra.description":
@@ -1038,7 +1041,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open는 태국어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.languages.title": "선호 언어",
-  "settings.voice.languages.description": "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다.",
+  "settings.voice.languages.description":
+    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
   "settings.voice.languages.dialogDescription": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
   "settings.voice.languages.search": "언어 검색",

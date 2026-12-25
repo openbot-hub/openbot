@@ -99,6 +99,8 @@ export const messages = {
     "O modelo “{model}” não oferece suporte ao esforço de raciocínio “{effort}”. Esforços compatíveis: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     'O modelo "{model}" não tem configuração de esforço de raciocínio, então não é possível alterá-lo.',
+  "error.agent.reasoningEffortsPending":
+    'O OpenBot ainda não leu os níveis de esforço de raciocínio do modelo "{model}". Defina agora o modelo sem esforço e defina o esforço novamente em alguns minutos.',
   "error.agent.providerNotConnected":
     "{provider} não está conectado. Conecte-o em Configurações do servidor → Provedores.",
   "error.agent.noStartingModelInSettings":
@@ -254,6 +256,8 @@ export const messages = {
     "O Claude não consegue usar um sandbox neste computador, por isso o acesso Somente o espaço de trabalho não funciona com ele. Escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeSandboxBlocked":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Claude, que o Claude não consegue iniciar neste computador, então os comandos do agente falham. Escolha Acesso completo ou outro provedor nas configurações do agente.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Um comando não conseguiu se conectar a outro computador. No acesso Somente o espaço de trabalho, o sandbox do Claude não deixa os comandos se conectarem diretamente a outros computadores, por exemplo com ssh ou a um banco de dados. Para permitir essas conexões, escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeModelRestricted": "Sua organização não permite {requested}, então o Claude usa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "As definições do Claude da sua organização não permitem que este agente use as suas habilidades neste computador. O agente ainda pode conversar e usar as outras ferramentas.",
@@ -267,6 +271,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "O arquivo foi criado, mas o OpenBot não conseguiu salvá-lo no chat.",
   "error.agent.mcpToolDeclined":
     "O usuário não permitiu esta chamada da ferramenta MCP. A ferramenta não foi executada.",
+  "error.agent.mcpServerNotForAgent":
+    "O app {name} não está ativado para este agente. O usuário pode escolher os agentes que podem usá-lo em Loja, Apps, {name}, Agentes.",
   "error.agent.screenCaptureWindowMissing":
     "Essa janela não está aberta agora. Chame list_capture_sources para obter os ids atuais das janelas.",
   "error.agent.screenCaptureDisplayMissing":

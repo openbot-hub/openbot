@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "エージェントが長い間進まなかったため、OpenBot はこのリクエストを終了しました。もう一度メッセージを送ってください。",
   "status.messaging.noAnswer": "OpenBot はテキストの回答を返さずに終了しました。",
+  "status.messaging.answerNotPosted":
+    "エージェントは終了しましたが、OpenBot は回答がここに投稿されたことを確認できませんでした。回答が表示されない場合は、もう一度メッセージを送ってください。",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot はこの回答が投稿されたことを確認できませんでした。相手に届いていない可能性があります。",
   "status.messaging.noAgent":
     "ここで回答できるエージェントはまだいません。OpenBot で Slack Orchestrator を追加してください。",
   "status.messaging.delegated": "チームメイトが対応しています。回答はここに届きます。",
@@ -66,6 +70,7 @@ export const messages = {
     "ここで回答できるエージェントはまだいません。OpenBot で WhatsApp Orchestrator を追加してください。",
   "status.messaging.whatsappApprovalMenu": "承認する場合は 1、拒否する場合は 2 と返信してください。",
   "status.messaging.whatsappStopMenu": "停止するには「stop」と返信してください。",
+  "status.messaging.whatsappQuotedMedia": "添付ファイル",
   "status.messaging.whatsappPairingCode":
     "この番号は、所有者が許可した人にだけ回答します。所有者にこのコードを伝えてください: {code}",
   "status.messaging.whatsappPairingApproved": "この番号にリクエストを送れるようになりました。",

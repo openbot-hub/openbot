@@ -127,13 +127,13 @@ interface OpenBotToolDefinition {
 
 const VISUAL_PAGE_RULES = [
   "One HTML document, inline CSS and scripts. With remote content off, scripts and CDN/http(s) loads wait for Run page. No local paths, cookies, storage or popups. Web links open externally.",
-  "Fluid reply width (360px on phones), transparent html/body, no outer card or banner. Use fixed px chart heights and natural page height, never 100vh or 100% height. Edges clip: use borders, not outlines or shadows.",
-  "Theme on :root, body font/color supplied: --background (transparent), --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1 to --chart-8, --radius, --font-sans, --font-mono.",
+  "Fluid reply width (360px on phones), transparent html/body, no outer card or banner. Fixed px chart heights, natural page height, never 100vh or 100%. Edges clip: use borders, not outlines or shadows.",
+  "Theme on :root, body font/color set: --background (transparent), --foreground, --muted-foreground, --muted, --card, --card-foreground, --border, --accent, --destructive, --success, --chart-1 to --chart-8, --radius, --font-sans, --font-mono.",
 ].join(" ");
 
 const VISUAL_PAGE_ACTIONS = [
-  "On click, openbotPage.sendMessage(text) drafts a message for the user to send.",
-  `openbotPage.setContext(text) on click quotes state with the next message (max ${CHAT_VISUAL_CONTEXT_LIMIT} characters, empty clears). Check window.openbotPage first: mobile runs scripts without it. Full screen and image zoom are built in.`,
+  "On click, openbotPage.sendMessage(text) drafts a message for the user to send, openbotPage.copyText(text) copies (navigator.clipboard fails),",
+  `openbotPage.setContext(text) quotes state with the next message (max ${CHAT_VISUAL_CONTEXT_LIMIT} characters, empty clears). Check each exists: mobile and old apps lack it. Full screen and image zoom are built in.`,
 ].join(" ");
 
 const userComputerToolShape = {
@@ -216,7 +216,7 @@ const uiActionSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "The desktop and web apps ask the user again before they send this action. An app that shows only the plain question does not.",
+      "The desktop and web apps ask again before they send this. Apps that show only the plain question do not.",
     ),
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
@@ -242,8 +242,8 @@ export const acknowledgeRequestToolSchema = z.object({
     )
     .min(1)
     .max(4),
-  startLabel: uiLabelSchema.describe("The start button."),
-  cancelLabel: uiLabelSchema.describe("The cancel button."),
+  startLabel: uiLabelSchema,
+  cancelLabel: uiLabelSchema,
   alternativeLabel: uiLabelSchema
     .optional()
     .describe("A smaller option that the user may prefer, such as Only find the cause."),
@@ -263,15 +263,19 @@ const holdDuration = z.number().int().min(UI_BLOCK_LIMITS.holdMinMs).max(UI_BLOC
 const confirmationSchema = z.strictObject({
   type: z.literal("confirm"),
   title: uiTextSchema(UI_BLOCK_LIMITS.title),
-  danger: z.boolean().optional().describe("Show a warning and require the user to hold the primary button."),
+  danger: z.boolean().optional().describe("Warn and make the user hold the primary button."),
   confirmHold: holdDuration.optional(),
   fields: z.array(confirmationField).max(UI_BLOCK_LIMITS.confirmFields).optional(),
-  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown to review before confirmation."),
-  actions: z.array(uiActionSchema).min(1).max(UI_BLOCK_LIMITS.actions),
+  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown to review."),
+  actions: z
+    .array(uiActionSchema)
+    .min(1)
+    .max(UI_BLOCK_LIMITS.actions)
+    .describe("Never Hold, Later or Keep open: the card has Skip."),
 });
 
 export const askUiToolSchema = z.object({
-  blockId: uiBlockIdSchema.optional().describe("OpenBot sets the block ID if you omit it."),
+  blockId: uiBlockIdSchema.optional().describe("Set by OpenBot if omitted."),
   block: confirmationSchema,
 });
 
@@ -286,7 +290,7 @@ export const requestApiKeyToolSchema = z.strictObject({
     "What the key is for, in the user's language, such as OpenAI API key for the image script.",
   ),
   placeholder: uiLabelSchema.optional().describe("A hint for the field, such as sk-…. Never a real key."),
-  submit: uiLabelSchema.optional().describe("The submit button label."),
+  submit: uiLabelSchema.optional(),
 });
 
 export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
@@ -460,7 +464,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "dashboard",
     description:
-      'Dashboard cards. list with cardId includes chart lines. Only add or remove on request. add needs title, request (user words), refresh and chart (chart lines), number (optional caption, change, progress, trend, sparkline), numbers (2-4 values) or text. By cardId: update title/request/content, move before another card or last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s with no model; never call a model or agent from it (a routine can write a file that it prints). It prints chart lines, number with optional caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or text. refresh null stops.',
+      'Dashboard cards. list with cardId includes chart lines. Add/remove only on request. add needs title, request (user words), refresh and chart (lines), number (optional caption, change, progress, trend, sparkline), 2-4 numbers or text. By cardId: update title/request/content, move before a card/last, resize cols/rows 1-4, remove. refresh {command,everySeconds} runs in your workspace now and every 10-86400 s; no model or agent calls in it (a routine can write a file it prints). Print chart lines, number with caption on line 2, JSON like {"number":"7","trend":[3,7]} or numbers fields, or Markdown text, never empty: with no rows, say so; failed read: exit 1. refresh null stops.',
     shape: dashboardToolSchema.shape,
   },
   {
@@ -603,7 +607,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status, queuedMessages, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. Changed files are not tracked.",
+      "List local agents: name, title, description (300 chars; read_agent: all), status, queuedMessages, queuedBecause, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. Changed files are not tracked.",
     shape: {},
   },
   {
@@ -681,7 +685,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "start_new_chat",
     description:
-      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. Channel work keeps its context. For yourself: when this chat is long and its messages no longer matter, or when a routine asks for it. First save what you need with remember or in a file. The user still sees earlier messages; find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. Only from your own chat or routine, if your settings allow it.",
+      "Start a new chat for yourself, or with agentId from list_agents for another agent that allows it, such as before a new task. For yourself: when this chat is long and its messages no longer matter, or when a routine asks for it. First save what you need with remember or in a file. The user still sees earlier messages; find them with history_search. It starts when this turn ends and your queue is empty or holds only routine runs; a queued message that runs first ends the request. In a channel task, it resets your context there after the task. Your settings must allow it.",
     shape: startNewChatToolSchema.shape,
   },
   {
@@ -816,7 +820,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
-      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when the task was done, also when its result is bad news.",
+      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
     shape: routineReportFailureToolSchema.shape,
   },
   {
@@ -840,13 +844,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a task: a thread of yours, with its own context, that the user sees in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start a task.",
+      "Start a task: your thread with its own context, shown in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start one. Set provider, model or reasoningEffort (see list_models) only when asked.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: MESSAGE_TASK_TOOL,
     description:
-      "Send a follow-up to a task you started, such as more work on its topic. It runs after its current turn; its answer shows here. An archived task opens again.",
+      "Send a follow-up to a task you started. It runs after its current turn; its answer shows here. An archived task opens again.",
     shape: messageTaskToolSchema.shape,
   },
   {
@@ -927,12 +931,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "ask_ui",
     description: [
-      "Show a confirm card and stop until the user answers, to approve an action or a draft in its preview, with up to 4 buttons. Information goes in your reply; a question or a choice in ask_user.",
-      'Result JSON: {"status":"answered","blockId","actionId","values"}: actionId is the button id; values has the option of each select field by its select key;',
-      'actionId "_text" with "text" when the user answered in words. Or {"status":"skipped"}, or {"status":"expired"} when the turn ended first.',
-      "Only the server owner or an admin can press a danger button or a button with confirm. A confirmed block is information, not a permission: provider approvals still apply.",
-      "Ids: letters, digits and _ . : -, up to 64 characters, not starting with _. Write every field as plain text. Only members who can see you see it.",
-      'Example: {"block":{"type":"confirm","title":"Send this to Ann?","fields":[{"label":"To","value":"ann@example.com"}],"preview":"Hi Ann, …","actions":[{"id":"send","label":"Send","style":"primary"},{"id":"edit_preview","label":"Edit"}]}}.',
+      "Show a confirm card for an action or a draft in its preview, up to 4 buttons, and wait. Put facts in your reply, questions or choices in ask_user.",
+      'Result: {"status":"answered","actionId","values"}: actionId is the button; values maps select keys to options;',
+      'actionId "_text" with "text" is a typed answer. {"status":"skipped"}: no decision, do not act. {"status":"expired"}: turn ended.',
+      "OpenBot adds Skip (X on phones): never add Hold, Later, Keep open or Cancel. Name a no after the action, like Do not merge, never danger. Keep draft saves edits, Skip drops them.",
+      "Only the server owner or admins press danger or confirm buttons. Provider approvals still apply.",
+      "Ids: 1-64 of A-Z a-z 0-9 _.:-, no _ first. Fields are plain text. Only members who can see you see it.",
+      'Example: {"block":{"type":"confirm","title":"Send to Ann?","fields":[{"label":"To","value":"ann@example.com"}],"preview":"Hi Ann","actions":[{"id":"send","label":"Send","style":"primary"},{"id":"edit_preview","label":"Edit"},{"id":"keep","label":"Keep draft"}]}}.',
     ].join(" "),
     shape: askUiToolSchema.shape,
   },

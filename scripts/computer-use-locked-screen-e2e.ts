@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { connect, createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
+import { CuaDriverFailure } from "../src/main/cua-driver-effects";
+import type { OpenFinderFolders } from "../src/main/cua-driver-finder-folders";
 import { parseAnswerLine } from "../src/main/cua-driver-structured-text";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-locked-screen-e2e");
@@ -66,7 +69,266 @@ function windowRead(args: DynamicRecord): { content: DynamicRecord[]; structured
   };
 }
 
+const DISABLED_REFUSAL =
+  "the target reports AXEnabled=false, so the app would ignore it. Nothing was sent. Snapshot again and act once the element reports enabled";
+const LINUX_REFUSAL = "refusing click: the target reports that it is disabled. Nothing was sent";
+const BACKGROUND_ADVICE =
+  '. If the app is in the background, which disables some controls, retry with delivery_mode:"foreground"';
+const EARLIER_STEP = "run_steps: step 2 of 2 failed; 1 step(s) ran before it, 0 not run";
+const DRIVER_HINT = "Read the window: it usually enables after you select a row or fill a required field.";
+
+function disabledRefusal(tool: string, token: string): DynamicRecord {
+  const action = tool === "set_value" ? "set_value" : token === "context" ? "AXShowMenu" : "AXPress";
+  const refusal = token === "linux" ? LINUX_REFUSAL : `refusing ${action}: ${DISABLED_REFUSAL}`;
+  const line = token === "background" ? `${refusal}${BACKGROUND_ADVICE}` : refusal;
+  const code = { code: "element_disabled", hint: DRIVER_HINT, next_call: { tool: "get_window_state", arguments: {} } };
+  if (tool === "run_steps") {
+    const step = { tool: "click", ok: false, phase: "action", message: line, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${line}`)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  return {
+    content: [text(`${line}\nNext: ${DRIVER_HINT}`)],
+    structuredContent: { ...APP_WINDOW, ...code, effect: "refused", action },
+    isError: true,
+  };
+}
+
+const RETRY_REST = "retry only the remaining suffix";
+const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
+
+const HIDDEN_WINDOW_RULE =
+  "Do not type or set this text again while its window is not on the screen. The text can be there already, and an empty read of a hidden window proves nothing. If the window cannot be made visible, tell the user to look at it.";
+const FINISH_CHECK_ERROR_CHARS = 230;
+const TYPED_WINDOW = { ...APP_WINDOW, session: "memo" };
+const READ_CHANGES = { tool: "get_window_state", arguments: { ...TYPED_WINDOW, since: "latest" } };
+
+function incompleteTyping(tool: string, delivered: number, namesWindow: boolean): DynamicRecord {
+  const line = `type_text incomplete: delivered ${delivered} of 651 character(s) via foreground keystrokes (0ms delay); ${RETRY_REST}`;
+  const hint = `Only the first ${delivered} characters landed. ${RESEND_REST}`;
+  const code = { code: "type_text_incomplete", hint, ...(namesWindow ? { next_call: READ_CHANGES } : {}) };
+  if (tool === "run_steps") {
+    const step = { tool: "type_text", ok: false, phase: "action", message: line, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. type_text ERROR (action): ${line}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const counts = { requested_chars: 651, delivered_chars: delivered, retryable: true, retry_from_character: delivered };
+  return {
+    content: [text(`${line}\nNext: ${hint}`)],
+    structuredContent: { ...code, path: "key_events_fg", effect: "partial", ...counts },
+    isError: true,
+  };
+}
+
+const FINDER_TIMEOUT =
+  "Launch failed: Timed out waiting for Finder folder handoff on the AppKit main queue: timed out waiting on channel";
+const FINDER = { bundle_id: "com.apple.finder" };
+
+function launchResult(args: DynamicRecord): DynamicRecord {
+  const opensFolder = Array.isArray(args.urls) && args.urls.length > 0;
+  if (opensFolder) return { content: [text(FINDER_TIMEOUT)], structuredContent: { ok: false }, isError: true };
+  return { content: [text("Launched Finder")], structuredContent: { pid: 501, args } };
+}
+
+async function checkFinderFolders(
+  client: LineClient,
+  plainClient: LineClient,
+  work: string,
+  opened: string[][],
+  failNextOpen: () => void,
+): Promise<DynamicRecord[]> {
+  const folder = join(work, "Müller & Co #1 100%");
+  const dotted = join(work, "report.v2");
+  const bundle = join(work, "Tool.app");
+  const file = join(work, "notes.txt");
+  await mkdir(folder);
+  await mkdir(dotted);
+  await mkdir(join(bundle, "Contents"), { recursive: true });
+  await writeFile(join(bundle, "Contents", "Info.plist"), "");
+  await writeFile(file, "");
+  const url = pathToFileURL(folder).href;
+  const opens: Array<[string, DynamicRecord, string[]]> = [
+    ["absolute path", { ...FINDER, urls: [folder] }, [folder]],
+    ["file address", { ...FINDER, urls: [url] }, [folder]],
+    ["file address with localhost", { ...FINDER, urls: [url.replace("file://", "file://localhost")] }, [folder]],
+    ["home folder", { ...FINDER, urls: ["~"] }, [homedir()]],
+    ["two folders", { ...FINDER, urls: [folder, dotted] }, [folder, dotted]],
+    ["Finder by name", { name: "Finder", urls: [folder] }, [folder]],
+    ["Finder by app path", { name: "/System/Library/CoreServices/Finder.app", urls: [folder] }, [folder]],
+    ["named session", { ...FINDER, urls: [folder], session: "files" }, [folder]],
+    ["empty options", { ...FINDER, urls: [folder], additional_arguments: [] }, [folder]],
+  ];
+  const results: DynamicRecord[] = [];
+  const before = read(await plainClient.call("launch_app", { ...FINDER, urls: [folder] }));
+  assert.ok(before.isError && before.texts.includes(FINDER_TIMEOUT), "without the repair the folder does not open");
+  assert.equal(opened.length, 0);
+  results.push({ name: "no Finder repair: the folder call times out", isError: true });
+  for (const [name, args, folders] of opens) {
+    opened.length = 0;
+    const answer = read(await client.call("launch_app", args));
+    const { urls, ...rest } = args;
+    assert.ok(urls);
+    assert.equal(answer.isError, false, `Finder folder, ${name}: isError`);
+    assert.deepEqual(opened, [folders], `Finder folder, ${name}: opened once`);
+    assert.deepEqual(answer.structured.args, rest, `Finder folder, ${name}: the driver gets the call with no folder`);
+    results.push({ name: `Finder folder opens: ${name}`, opened: folders.length });
+  }
+  const unchanged: Array<[string, DynamicRecord, boolean]> = [
+    ["missing folder", { ...FINDER, urls: [join(work, "missing")] }, true],
+    ["one missing of two", { ...FINDER, urls: [folder, join(work, "missing")] }, true],
+    ["file", { ...FINDER, urls: [file] }, true],
+    ["app bundle", { ...FINDER, urls: [bundle] }, true],
+    ["web address", { ...FINDER, urls: ["https://example.com"] }, true],
+    ["broken file address", { ...FINDER, urls: ["file:///tmp/%E0%A4%A"] }, true],
+    ["relative path", { ...FINDER, urls: ["src"] }, true],
+    ["option-like path", { ...FINDER, urls: ["-R"] }, true],
+    ["new instance", { ...FINDER, urls: [folder], creates_new_application_instance: true }, true],
+    ["other app", { bundle_id: "com.apple.TextEdit", urls: [folder] }, true],
+    ["bundle ID wins over the name", { bundle_id: "com.apple.TextEdit", name: "Finder", urls: [folder] }, true],
+    ["Finder with no folder", FINDER, false],
+  ];
+  for (const [name, args, isError] of unchanged) {
+    opened.length = 0;
+    const answer = read(await client.call("launch_app", args));
+    assert.equal(answer.isError, isError, `launch left to the driver, ${name}: isError`);
+    assert.deepEqual(opened, [], `launch left to the driver, ${name}: nothing opened`);
+    results.push({ name: `launch left to the driver: ${name}`, isError });
+  }
+  failNextOpen();
+  const failed = read(await client.call("launch_app", { ...FINDER, urls: [folder] }));
+  assert.ok(failed.isError && failed.texts.includes(FINDER_TIMEOUT), "a failed open shows the driver error");
+  results.push({ name: "launch left to the driver: the open fails", isError: true });
+  const [launched, state] = await Promise.all([
+    client.call("launch_app", { ...FINDER, urls: [folder] }),
+    client.call("get_window_state", APP_WINDOW),
+  ]);
+  assert.equal(read(launched).structured.pid, 501, "the launch gets its own answer");
+  assert.equal(read(state).structured.window_id, APP_WINDOW.window_id, "the next call gets its own answer");
+  results.push({ name: "a call after a Finder folder keeps its order" });
+  return results;
+}
+
+const CALENDAR = { pid: 5151, window_id: 501, title: "Calendar" };
+const SAVE_WINDOW = { pid: 5151, window_id: 502, title: "Save As" };
+const UNTITLED = { pid: 5151, window_id: 503, title: "" };
+const CALENDAR_TREE = '- [0] frame "Calendar" [actions=[doDefault]]\n  - [1] push button "New event" [actions=[press]]';
+const NO_CHANGE = "no change since s0000000b. Use snapshot_id s0000000c in element_tokens (s0000000c:N).";
+const CALENDAR_ELEMENTS = [
+  { depth: 0, element_index: 0, element_token: "s0000000b:0", label: "Calendar", role: "frame" },
+  { depth: 1, element_index: 1, element_token: "s0000000b:1", label: "New event", role: "push button" },
+  { depth: 1, element_index: 2, element_token: "s0000000b:2", role: "panel" },
+];
+
+const TREES: Record<string, DynamicRecord> = {
+  tree: { tree_markdown: CALENDAR_TREE },
+  since: { tree_diff: NO_CHANGE, since: "s0000000b", since_status: "no_change" },
+  elements: { elements: CALENDAR_ELEMENTS, observations: [] },
+  gtk: { tree_markdown: '- frame = "Calendar"\n  - [0] push button "New event" [actions=[press]]' },
+  nested: { tree_markdown: `${CALENDAR_TREE}\n  - [2] dialog "Save As" [actions=[doDefault]]` },
+  own: { tree_markdown: '- [0] dialog "Save As" [actions=[doDefault]]\n  - [1] push button "Save" [actions=[press]]' },
+  popup: { tree_markdown: CALENDAR_TREE, popup: true },
+  every: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "Save As (Private)" [actions=[doDefault]]` },
+  unnamed: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "" [actions=[doDefault]]` },
+  unlabeled: { elements: [...CALENDAR_ELEMENTS, { depth: 0, element_index: 3, role: "frame" }] },
+  chooser: { tree_markdown: `${CALENDAR_TREE}\n- color chooser = "Save As"` },
+};
+
+function appWindowRead(tool: unknown, args: DynamicRecord): DynamicRecord {
+  const { title, ...address } = args.window_id === CALENDAR.window_id ? CALENDAR : SAVE_WINDOW;
+  const tree = TREES[String(args.linux_tree)] ?? {};
+  const header = `window_id=${address.window_id} pid=${address.pid} elements=2 walk_ms=9 snapshot_id=s0000000b`;
+  const picture = args.include_screenshot === true ? { screenshot_width: 1280, screenshot_height: 800 } : {};
+  const state = {
+    ...address,
+    window_title: title,
+    element_count: 2,
+    elements_complete: true,
+    snapshot_id: "s0000000b",
+    ...tree,
+    ...picture,
+  };
+  const content = [
+    text(`${header}\n\n${String(tree.tree_markdown ?? tree.tree_diff ?? "(tree is in structuredContent.elements)")}`),
+    ...(args.include_screenshot === true ? [image(APP_PNG)] : []),
+    ...(typeof args.screenshot_out_file === "string"
+      ? [text(`window_id=${address.window_id} pid=${address.pid} size=1280x800 screenshot written to ${FILE}`)]
+      : []),
+  ];
+  if (tool !== "run_steps") return { content, structuredContent: state };
+  return {
+    content: [text("run_steps: 1/1 steps ok"), ...content],
+    structuredContent: { ok: true, observation: { ok: true, state } },
+  };
+}
+
+async function checkWindowControls(client: LineClient, otherClient: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, "removed" | "kept"]> = [
+    ["tree of another window", "get_window_state", { linux_tree: "tree" }, "removed"],
+    ["no change after that read", "get_window_state", { linux_tree: "since" }, "removed"],
+    ["element list of another window", "get_window_state", { linux_tree: "elements" }, "removed"],
+    ["GTK tree of another window", "get_window_state", { linux_tree: "gtk" }, "removed"],
+    ["tree with a picture", "get_window_state", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["read after a batch", "run_steps", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["dialog inside the tree of the main window", "get_window_state", { linux_tree: "nested" }, "kept"],
+    ["no change after a correct read", "get_window_state", { linux_tree: "since" }, "kept"],
+    ["own tree of the dialog", "get_window_state", { linux_tree: "own" }, "kept"],
+    ["trees of all windows, own title with a suffix", "get_window_state", { linux_tree: "every" }, "kept"],
+    ["trees of all windows, own title on another role", "get_window_state", { linux_tree: "chooser" }, "kept"],
+    ["trees of all windows, own title empty", "get_window_state", { linux_tree: "unnamed" }, "kept"],
+    ["elements of all windows, own label missing", "get_window_state", { linux_tree: "unlabeled" }, "kept"],
+    ["tree with a picture file", "get_window_state", { linux_tree: "tree", screenshot_out_file: FILE }, "removed"],
+    ["open menu", "get_window_state", { linux_tree: "popup" }, "kept"],
+    ["main window", "get_window_state", { linux_tree: "tree", window_id: CALENDAR.window_id }, "kept"],
+  ];
+  const { title: _title, ...address } = SAVE_WINDOW;
+  const unlisted = read(await client.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(unlisted.texts.join().includes("New event"), "a title that no known window has changes nothing");
+  await client.call("list_windows", { linux_windows: "untitled" });
+  for (const tap of [client, otherClient]) await tap.call("list_windows", { linux_windows: true });
+  const other = read(await otherClient.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(other.texts.join().includes("New event"), "other platforms keep the driver answer");
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, controls] of cases) {
+    const answer = read(await client.call(tool, { ...address, ...args }));
+    const { observation } = answer.structured;
+    const state =
+      isDynamicRecord(observation) && isDynamicRecord(observation.state) ? observation.state : answer.structured;
+    const removed = controls === "removed";
+    const said = JSON.stringify(answer);
+    assert.equal(/New event|s0000000[bc]/u.test(said), !removed, `${name}: controls`);
+    assert.equal(state.elements_complete, !removed, `${name}: complete`);
+    assert.equal(typeof state.message, removed ? "string" : "undefined", `${name}: note in the structured result`);
+    assert.deepEqual(answer.pictures, args.include_screenshot === true ? [APP_PNG] : [], `${name}: picture`);
+    if (removed)
+      assert.equal(
+        said.includes("Use the picture in this answer"),
+        args.include_screenshot === true,
+        `${name}: advice`,
+      );
+    const captions = answer.texts.filter((value) => value.includes("screenshot written to")).length;
+    assert.equal(captions, args.screenshot_out_file ? 1 : 0, `${name}: picture file`);
+    assert.equal(answer.isError, false, `${name}: isError`);
+    results.push({ name, controls });
+  }
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.linux_windows === "untitled")
+    return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
+  if (args.linux_windows === true)
+    return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW, UNTITLED] } };
+  if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
+  if (typeof tool === "string" && typeof args.typed === "number")
+    return incompleteTyping(tool, args.typed, args.unnamed !== true);
+  if (tool === "launch_app") return launchResult(args);
+  if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -187,6 +449,108 @@ async function checkRecoveryReads(
     ["a read step stays", { steps: [click, { tool: "get_window_state", args: APP_WINDOW }] }],
   ];
   for (const [name, args] of unchanged) await check(name, windowsClient, { ...session(name), ...args }, undefined);
+  return results;
+}
+
+const FRONT_CLICK = "call bring_to_front with its pid and window_id";
+const ELEMENT_CLICK = "call click with its element_token";
+
+async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, string | null]> = [
+    ["a disabled press names the front click", "click", "press", FRONT_CLICK],
+    ["a disabled press in a batch names the front click", "run_steps", "press", FRONT_CLICK],
+    ["a disabled value names no front click", "set_value", "press", ELEMENT_CLICK],
+    ["a control disabled only in the background keeps the driver answer", "click", "background", null],
+    ["a batch step disabled only in the background keeps the driver answer", "run_steps", "background", null],
+    ["another refused action keeps the driver answer", "click", "context", null],
+    ["a refusal of another platform keeps the driver answer", "click", "linux", null],
+    ["another tool keeps the driver answer", "double_click", "press", null],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, disabled, advice] of cases) {
+    const answer = read(await client.call(tool, { disabled }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const step = steps.find((item) => item.ok === false);
+    const { code, hint, next_call: nextCall } = step ?? answer.structured;
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(code, "element_disabled", `${name}: keeps the code`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    assert.equal(first.startsWith("The driver sent nothing to this control."), advice !== null, `${name}: first words`);
+    assert.equal(hint === DRIVER_HINT, advice === null, `${name}: hint`);
+    assert.equal(nextCall === undefined, advice !== null, `${name}: next call`);
+    if (advice !== null) {
+      assert.ok(first.includes(advice), `${name}: advice`);
+      assert.equal(first.split(DRIVER_HINT).length - 1, 1, `${name}: keeps the advice of the driver once`);
+      assert.equal(first.includes(FRONT_CLICK), advice === FRONT_CLICK, `${name}: front click`);
+      assert.ok(first.includes("Driver message: ") && first.includes(DISABLED_REFUSAL), `${name}: driver text`);
+    }
+    if (step) {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, number, boolean]> = [
+    ["typing with no visible change asks for the window list", "type_text", 0, true],
+    ["typing with no visible change in a batch asks for the window list", "run_steps", 0, true],
+    ["typing with no visible change and no window IDs names no next call", "type_text", 0, false],
+    ["typing with no visible change and no window IDs in a batch names no next call", "run_steps", 0, false],
+    ["a partly typed text keeps the driver answer", "type_text", 7, true],
+    ["a partly typed text in a batch keeps the driver answer", "run_steps", 7, true],
+  ];
+  const results: DynamicRecord[] = [];
+  const listWindows = { tool: "list_windows", arguments: { pid: APP_WINDOW.pid, session: "memo" } };
+  for (const [name, tool, typed, namesWindow] of cases) {
+    const answer = read(await client.call(tool, { typed, unnamed: !namesWindow }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const report = steps.find((item) => item.ok === false) ?? answer.structured;
+    const serialized = JSON.stringify(answer);
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    const nextCall = typed > 0 ? READ_CHANGES : namesWindow ? listWindows : undefined;
+    assert.deepEqual(report.next_call, nextCall, `${name}: next call`);
+    if (typed === 0) {
+      assert.equal(report.code, "effect_unconfirmed", `${name}: code`);
+      assert.equal(report.retryable, false, `${name}: retryable`);
+      assert.ok(String(report.message).includes("sent the keys for 651 character(s)"), `${name}: message`);
+      assert.ok(HIDDEN_WINDOW_RULE.length <= FINISH_CHECK_ERROR_CHARS, "the finish check sees the whole rule");
+      for (const said of [first, String(answer.structured.message), String(report.message)])
+        assert.ok(said.startsWith(HIDDEN_WINDOW_RULE), `${name}: starts with the rule`);
+      const target = namesWindow ? `window_id ${APP_WINDOW.window_id}` : "the window that you typed in";
+      for (const said of [first, String(report.message)])
+        for (const fact of [
+          "Do not type the text again now",
+          `find ${target}`,
+          "is_on_screen",
+          "call bring_to_front",
+          "after the result of the first call",
+          "two new reads of the visible window, both made after this answer",
+          "A read from before you typed does not count",
+          "it can then be there twice",
+          "tell the user",
+        ])
+          assert.ok(said.includes(fact), `${name}: says "${fact}"`);
+      assert.ok(String(report.hint).startsWith("Call list_windows"), `${name}: hint`);
+      for (const wrong of [RETRY_REST, RESEND_REST, "delivered_chars", "retry_from_character", "delivered 0"])
+        assert.ok(!serialized.includes(wrong), `${name}: no "${wrong}"`);
+    } else {
+      assert.equal(report.code, "type_text_incomplete", `${name}: code`);
+      assert.ok(first.includes(`delivered ${typed} of 651`) && first.includes(RETRY_REST), `${name}: text`);
+      assert.ok(String(report.hint).includes(RESEND_REST), `${name}: hint`);
+      if (tool === "type_text") assert.equal(report.retry_from_character, typed, `${name}: offset`);
+    }
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
+    }
+    results.push({ name, text: first });
+  }
   return results;
 }
 
@@ -466,6 +830,18 @@ async function main(): Promise<void> {
   const unguarded = new CuaDriverActionTap();
   const windowsTap = new CuaDriverActionTap(Date.now, undefined, null, false, "win32");
   const linuxTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux");
+  const opened: string[][] = [];
+  let openFails = false;
+  const recordOpen: OpenFinderFolders = (folders) => {
+    if (openFails) {
+      openFails = false;
+      return Effect.fail(new CuaDriverFailure({ cause: new Error("open failed") }));
+    }
+    return Effect.sync(() => {
+      opened.push([...folders]);
+    });
+  };
+  const macTap = new CuaDriverActionTap(Date.now, undefined, null, false, "darwin", undefined, recordOpen);
   const clients: LineClient[] = [];
   const results: DynamicRecord[] = [];
   let passed = false;
@@ -481,6 +857,15 @@ async function main(): Promise<void> {
     const linuxClient = new LineClient(address("linux-tap"));
     clients.push(windowsClient, linuxClient);
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    results.push(...(await checkWindowControls(linuxClient, windowsClient)));
+    await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
+    const macClient = new LineClient(address("mac-tap"));
+    clients.push(macClient);
+    results.push(
+      ...(await checkFinderFolders(macClient, linuxClient, work, opened, () => {
+        openFails = true;
+      })),
+    );
     const agentAddress = windowsTap.addressFor(AGENT);
     assert.ok(agentAddress);
     while (!windowsTap.openAddresses().includes(agentAddress)) await new Promise(setImmediate);
@@ -491,6 +876,8 @@ async function main(): Promise<void> {
     const client = new LineClient(address("tap"));
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
+    results.push(...(await checkDisabledControls(plainClient)));
+    results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
     lockAtAnswer = true;
@@ -541,6 +928,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(unguarded.close());
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
+    await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ passed, results }, null, 2)}\n`);

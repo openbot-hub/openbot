@@ -271,7 +271,6 @@ import {
   HERMES_EXPORT_SKILL,
   HERMES_IMPORT_PREVIEW,
 } from "../../stories/agent-import-fixtures";
-import { filePreviewForPath } from "../../stories/file-previews";
 import { INSTANCE_TRANSFER_PREVIEW } from "../../stories/instance-transfer-fixtures";
 import { toggleChannelMember } from "../features/channels/channels-draft";
 import { readStateForMessages } from "../features/conversation/conversation-read-state";
@@ -334,6 +333,7 @@ import { createMockReferral } from "./mock-referral";
 import { mockRetentionPreview } from "./mock-retention";
 import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
+import { type MockRoutineModelsOptions, mockRoutineModels } from "./mock-routine-models";
 import { type MockRoutineResultsOptions, mockRoutineResults } from "./mock-routine-results";
 import { DYNAMIC_DUO_PLAN, mockServerRecap } from "./mock-server-recap";
 import { readMockTable, STORY_SHARED_TABLES } from "./mock-shared-tables";
@@ -354,6 +354,7 @@ export interface MockOpenBotOptions
     MockTeamOptions,
     MockSkillsOptions,
     MockHostUpdateOptions,
+    MockRoutineModelsOptions,
     MockRoutineResultsOptions {
   appInfo?: AppInfo;
   analyticsPreference?: AnalyticsPreference;
@@ -510,7 +511,8 @@ export interface MockOpenBotControls {
   dispose: () => void;
 }
 
-function mockFilePreview(path: string, fallbackName: string): FilePreview {
+async function mockFilePreview(path: string, fallbackName: string): Promise<FilePreview> {
+  const { filePreviewForPath } = await import("../../stories/file-previews");
   return (
     filePreviewForPath(path) ?? {
       name: path.split("/").at(-1) ?? fallbackName,
@@ -627,6 +629,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let retentionPolicy: RetentionPolicy = structuredClone(DEFAULT_RETENTION_POLICY);
   let agentMemoryLimit: AgentMemoryLimitPreference = { limit: DEFAULT_AGENT_MEMORY_LIMIT };
   let agentSkillLimit: AgentSkillLimitPreference = { limit: DEFAULT_AGENT_SKILL_LIMIT };
+  let newAgentSkillIds: string[] = [];
   let memoryReview: MemoryReviewPreference = { interval: DEFAULT_MEMORY_REVIEW_INTERVAL };
   let skillLearning: SkillLearningPreference = { mode: DEFAULT_SKILL_LEARNING_MODE };
   let browsingMemory: BrowsingMemoryPreference = { ...DEFAULT_BROWSING_MEMORY_PREFERENCE };
@@ -2023,9 +2026,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     openExternal: async () => undefined,
     getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    fileWindowsWork: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),
+    recheckMissingProviders: async () => clone(agentStatus),
     setProviderOn: async ({ provider, on }) => {
       if (!on && agents.some((agent) => agent.provider === provider))
         throw new Error(sourceText("error.provider.inUse", { provider }));
@@ -2242,6 +2247,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     })(),
     crm: mockCrm(options.crm ?? {}, () => emitAgentEvent({ type: "crm-changed" })),
     email: mockEmail(options.email ?? mockEmailDemo(), (type) => emitAgentEvent({ type })),
+    routineModels: mockRoutineModels(options, (agentId) => emitAgentEvent({ type: "routines-changed", agentId })),
     routineResults: mockRoutineResults(routines, options, (agentId) =>
       emitAgentEvent({ type: "routines-changed", agentId }),
     ),
@@ -2665,6 +2671,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           limits: agent ? usage.limits.filter((limit) => limit.id === agent.provider) : [],
         });
       },
+      refreshUsage: async () => ({ failed: false }),
       listModels: async (serverId) =>
         clone([
           ...allModels().filter((model) => {
@@ -3265,11 +3272,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const existing = mcpServers.findIndex((server) => server.id === normalized.id);
         if (existing < 0) mcpServers = [...mcpServers, { ...normalized, id: normalized.id || createMcpServerId() }];
         else mcpServers = mcpServers.map((server, index) => (index === existing ? normalized : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       removeMcpServer: async ({ mcpServerId }) => {
         mcpServers = mcpServers.filter((server) => server.id !== mcpServerId);
         mcpAccess = Object.fromEntries(Object.entries(mcpAccess).filter(([id]) => id !== mcpServerId));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       getMcpAccess: async () => mcpAccessSnapshot(),
@@ -3287,6 +3296,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       setMcpServerEnabled: async ({ mcpServerId, enabled }) => {
         mcpServers = mcpServers.map((server) => (server.id === mcpServerId ? { ...server, enabled } : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       testMcpServer: async ({ config }) => {
@@ -4189,9 +4199,17 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       startTask: async (input) => {
         const task = createTask(input.agentId, input.text);
+        if (input.model) task.model = clone(input.model);
         nameTaskLater(task, input.text);
         runTaskTurn(task, input.text);
         return clone(task);
+      },
+      setTaskModel: async ({ agentId, taskId, model }) => {
+        const task = findTask(agentId, taskId);
+        if (model) task.model = clone(model);
+        else delete task.model;
+        emitTasks(agentId);
+        return clone(model);
       },
       runQueuedMessageAsTask: async (input) => {
         const queue = queues.get(input.agentId) ?? emptyQueue(input.agentId);
@@ -4229,6 +4247,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           input.agentId,
           sourceTask ? `${sourceTask.title} #2` : lastUserText?.trim() || sourceText("status.agent.branchTitle"),
         );
+        if (sourceTask?.model) task.model = clone(sourceTask.model);
         const through = messages.at(-1);
         task.branch = {
           sourceTaskId: input.taskId,
@@ -4274,6 +4293,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           updatedAt: now,
         });
         emitTasks(input.agentId);
+      },
+      archiveTasks: async ({ agentId, taskIds }) => {
+        const now = new Date().toISOString();
+        const idle = (tasks.get(agentId) ?? []).filter((task) => taskIds.includes(task.id) && task.state === "idle");
+        for (const task of idle) Object.assign(task, { state: "closed", closedAt: now });
+        emitTasks(agentId);
+        return { taskIds: idle.map((task) => task.id) };
       },
       reopenTask: async (input) => {
         const task = findTask(input.agentId, input.taskId);
@@ -4614,6 +4640,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (!isAgentSkillLimit(limit)) throw new Error("Agent skill limit is required.");
         agentSkillLimit = { limit };
         return hostAgentSkillLimit(agentSkillLimit);
+      },
+      getNewAgentSkills: async () => ({ skillIds: [...newAgentSkillIds] }),
+      setNewAgentSkill: async ({ skillId, enabled }) => {
+        const others = newAgentSkillIds.filter((id) => id !== skillId);
+        newAgentSkillIds = enabled ? [...others, skillId] : others;
+        return { skillIds: [...newAgentSkillIds] };
       },
       getRetention: async () => clone(retentionPolicy),
       setRetention: async (policy) => {

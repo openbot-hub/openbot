@@ -87,6 +87,8 @@ export const messages = {
     "النموذج «{model}» لا يدعم مستوى الاستدلال «{effort}». المستويات المدعومة: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "النموذج «{model}» ليس له إعداد لمستوى الاستدلال، لذلك لا يمكنك تغيير مستواه.",
+  "error.agent.reasoningEffortsPending":
+    "لم يقرأ OpenBot بعد مستويات الاستدلال للنموذج «{model}». اضبط النموذج الآن دون مستوى، ثم اضبط المستوى مرة أخرى بعد بضع دقائق.",
   "error.agent.providerNotConnected": "{provider} غير متصل. اربطه في إعدادات الخادم ← المزوّدون.",
   "error.agent.noStartingModelInSettings":
     "لا يتوفر نموذج لدى {provider}، ولا لدى أي مزوّد آخر مسجّل الدخول. سجّل الدخول إلى مزوّد، أو غيّر المزوّد الافتراضي في إعدادات الخادم ← المزوّدون.",
@@ -234,6 +236,8 @@ export const messages = {
     "لا يستطيع Claude استخدام بيئة معزولة على هذا الحاسوب، لذا لا يعمل معه خيار «مساحة العمل فقط». اختر الوصول الكامل أو مزوّدًا آخر في إعدادات الوكيل.",
   "error.agent.claudeSandboxBlocked":
     "يحتاج خيار «مساحة العمل فقط» إلى بيئة Claude المعزولة، ولا يستطيع Claude تشغيلها على هذا الحاسوب، لذلك تفشل أوامر الوكيل. اختر الوصول الكامل أو مزوّدًا آخر في إعدادات الوكيل.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "تعذّر على أمر الاتصال بحاسوب آخر. في خيار «مساحة العمل فقط»، لا تسمح بيئة Claude المعزولة للأوامر بالاتصال مباشرة بحواسيب أخرى، مثل الاتصال عبر ssh أو بقاعدة بيانات. للسماح بهذه الاتصالات، اختر الوصول الكامل أو مزوّدًا آخر في إعدادات الوكيل.",
   "error.agent.claudeModelRestricted": "لا تسمح مؤسستك بـ {requested}، لذلك يستخدم Claude النموذج {effective}.",
   "error.agent.claudeSkillsBlocked":
     "لا تسمح إعدادات Claude الخاصة بمؤسستك لهذا الوكيل باستخدام مهاراته على هذا الكمبيوتر. لا يزال بإمكان الوكيل الدردشة واستخدام أدواته الأخرى.",
@@ -247,6 +251,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "تم إنشاء الملف، لكن OpenBot لم يتمكن من حفظه في الدردشة.",
   "error.agent.mcpServerDeclined": "لم يسمح المستخدم بتغيير خادم MCP هذا. لم يتغير شيء.",
   "error.agent.mcpToolDeclined": "لم يسمح المستخدم باستدعاء أداة MCP هذه. لم تعمل الأداة.",
+  "error.agent.mcpServerNotForAgent":
+    "التطبيق {name} غير مفعّل لهذا الوكيل. يمكن للمستخدم اختيار الوكلاء الذين يمكنهم استخدامه في المتجر، التطبيقات، {name}، الوكلاء.",
   "error.agent.mcpServerNotSaved": "لم يستجب خادم MCP، لذا لم يُحفظ. {error}",
   "error.agent.mcpServerKeysMove":
     "يحتفظ خادم MCP {name} بمفاتيح لخادمه الحالي. اطلب من المستخدم تغيير عنوانه أو أمره أو وسائطه أو طريقة نقله في المتجر، التطبيقات، {name}.",

@@ -453,6 +453,13 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.actions": "Thread actions",
   "mobile.server.threads.stop": "Stop thread",
   "mobile.server.threads.close": "Archive",
+  "mobile.server.threads.archiveFinished.title": "Archive finished threads",
+  "mobile.server.threads.archiveFinished.day": "Older than 1 day",
+  "mobile.server.threads.archiveFinished.threeDays": "Older than 3 days",
+  "mobile.server.threads.archiveFinished.week": "Older than 1 week",
+  "mobile.server.threads.archiveFinished.all": "All finished",
+  "mobile.server.threads.archiveFinished.done": { one: "{count} thread archived", other: "{count} threads archived" },
+  "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
   "mobile.server.threads.failedTitle": "The thread failed",
@@ -526,6 +533,16 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.permanentLimit": "Revoke a permanent invitation link before creating another one.",
   "mobile.server.members.full":
     "This server has the maximum of {limit} members. Remove a member to invite a new person.",
+  "mobile.server.members.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
   "mobile.server.members.inviteUsed": "Invitation accepted. The member joined this server.",
   "mobile.server.members.inviteSent": "Invitation sent to {email}.",
   "mobile.server.members.permanentCreated":
@@ -562,6 +579,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.route.storage": "Storage",
   "mobile.server.route.storageFiles": "All files",
   "mobile.server.storage.group.workspaces": "Agent workspaces",
+  "mobile.server.storage.group.shared": "Shared folder",
   "mobile.server.storage.group.files": "Chat files",
   "mobile.server.storage.group.chats": "Chat history",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -702,6 +720,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents on this server use this model to transcribe the sound of videos that have no captions.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "The language that you speak. This model knows only these languages and does not find the language itself.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "The language that you speak. Automatic finds it from the recording.",
   "mobile.server.settings.voiceModelLoading": "Loading speech recognition…",
   "mobile.server.settings.voiceModelLoadFailed": "Could not load the speech recognition model of the server.",
   "mobile.server.settings.voiceModelSaveFailed": "Could not change the speech recognition model. Try again.",
@@ -1437,6 +1459,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.disconnectEffect": "People can no longer reach your agents through {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "The conversations and the WhatsApp Orchestrator stay in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
@@ -2114,6 +2138,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.cancel": "Cancel update",
   "mobile.server.update.scheduledTitle": "{name} restarts when its agents are idle",
   "mobile.server.update.scheduledNowTitle": "{name} restarts when the update is downloaded",
+  "mobile.server.update.waitingTitle": "Update for {name}",
   "mobile.server.update.requestedBy": "{member} asked for this update.",
   "mobile.server.update.automatic": "{name} installs updates automatically.",
   "mobile.server.update.autoDownloadTitle": "Download updates automatically",
@@ -2153,6 +2178,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.reason.fileTransfer": "a file transfer",
   "mobile.server.update.reason.browserControl": "browser control by an agent",
   "mobile.server.update.reason.updateOperation": "another update step",
+  "mobile.server.update.reason.temporarySpace": "free space for temporary files on the server",
   "mobile.server.update.reason.initialization": "the start of OpenBot",
   "mobile.server.update.reason.other": "other work",
   "mobile.server.update.actionFailed": "The server action failed.",

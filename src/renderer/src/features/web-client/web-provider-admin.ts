@@ -53,6 +53,7 @@ import {
   type ProviderAccountRelay,
   providerAccountRelay,
 } from "@openbot/contracts/team-protocol/provider-account-relays";
+import { PROVIDER_ACCOUNT_SPEEDS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import {
@@ -210,6 +211,7 @@ function webProviderAdmin(
   listsUnreadableEndpoints: () => boolean,
   accountRelay: () => ProviderAccountRelay | null,
   accountModels: () => boolean,
+  accountSpeeds: () => boolean,
   accountPools: () => boolean,
   accountPoolStrategy: () => boolean,
   liveVoiceAccount: () => boolean,
@@ -312,6 +314,7 @@ function webProviderAdmin(
     accounts: async (reload, serverId) => {
       const loaders = providerAccountPartLoaders(request(serverId), {
         models: accountModels(),
+        speeds: accountSpeeds(),
         pools: accountPools(),
         liveVoice: liveVoiceAccount(),
         poolStrategy: accountPoolStrategy(),
@@ -422,6 +425,7 @@ function webProviderDetectionCalls(send: TeamApiRequest): ProviderDetectionCalls
         apiKey: input.apiKey,
         headers: input.headers.map((header) => ({ name: header.name, value: header.value })),
         ...(input.savedProviderId === undefined ? {} : { savedProviderId: input.savedProviderId }),
+        ...(input.readsBaseUrl === undefined ? {} : { readsBaseUrl: input.readsBaseUrl }),
       }),
     getSettings: () => send("POST", PROVIDER_DETECTION_ROUTES.settings, decodeDetectionSettings, {}),
     setSettings: (settings) =>
@@ -477,6 +481,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     () => serverSupportsCapability(options.server(), CUSTOM_PROVIDER_UNREADABLE_CAPABILITY),
     accountRelayOfServer,
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_MODELS_CAPABILITY),
+    () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_SPEEDS_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY),
     () => serverSupportsCapability(options.server(), LIVE_VOICE_ACCOUNT_CAPABILITY),
@@ -497,6 +502,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
       isLocalServer: () => false,
       managesRuntimes: () => serverId() !== undefined,
       hostConnection: () => hostConnection(options.server()),
+      hostProviders: () => (serverId() ? options.status().providers : undefined),
     },
   );
   const editsCustomProviders = createMemo(() =>
@@ -974,9 +980,11 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     },
     get onShown() {
       const store = detection();
+      const agents = customAgentsStore();
       const readsUse = providerUseServerId() !== undefined;
       return () => {
         refreshEndpoints();
+        if (agents) void agents.refreshCustomAgents().catch(() => undefined);
         if (store) void store.scan();
         if (readsUse) refreshProviderUse();
       };

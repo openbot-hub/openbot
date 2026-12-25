@@ -87,9 +87,13 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}: el modelo «{model}» aún no está disponible aquí, así que el agente usa el modelo predeterminado. Vuelve a elegir el modelo cuando su proveedor esté listo.",
   "error.import.transferSettingSkipped": "{name} no se importa. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: el modelo «{model}» de la rutina «{routine}» aún no está disponible aquí, así que la rutina usa el modelo del agente.",
   "error.import.transferRunsSkipped": "{name}: no se importa el historial de ejecuciones de la rutina «{routine}».",
   "error.import.transferSharedSkillsSkipped":
     "No se pudieron leer las habilidades compartidas, así que no están en el archivo.",
+  "error.import.transferThreadModelMissing":
+    "{name}: el modelo «{model}» del hilo «{thread}» aún no está disponible aquí, así que el hilo usa el modelo del agente.",
   "error.import.transferSharedSkillsNotAdded":
     "No se pudieron añadir a este servidor las habilidades compartidas del archivo.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -133,4 +137,10 @@ export const messages = {
     "Algunas partes del archivo no se pudieron importar. Las demás partes están en este servidor, así que no vuelvas a importar el archivo.",
   "error.import.transferStalled":
     "La subida se detuvo porque el servidor no respondió. Revisa la conexión e inténtalo de nuevo.",
+  "error.import.transferDiskFull":
+    "No hay suficiente espacio libre en el disco del servidor para el archivo de transferencia. Libera espacio en el servidor e inténtalo de nuevo.",
+  "error.import.transferQuotaReached":
+    "El servidor alcanzó su límite de almacenamiento y no puede guardar el archivo de transferencia. Libera espacio en el servidor e inténtalo de nuevo.",
+  "error.import.transferStillPreparing":
+    "El servidor todavía está preparando el archivo. Espera unos minutos e inténtalo de nuevo con las mismas opciones.",
 } as const satisfies PartialTranslation<typeof source>;

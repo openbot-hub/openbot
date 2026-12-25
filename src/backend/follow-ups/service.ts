@@ -28,6 +28,7 @@ import {
   isFollowUpChange,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { ASSISTANCE_CAPABILITY, type AssistanceChange } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
+import { createOpenBotLogger } from "@openbot/logging";
 import { followUpInstant, followUpLocalDate } from "@openbot/team-client/follow-ups";
 import { Effect, Option, Result, Schema } from "effect";
 import type { ReminderReference } from "../mailbox-store";
@@ -79,6 +80,7 @@ import { finishWatches, matchingReply } from "./reply-watch";
 import {
   type Composer,
   continuesPlan,
+  followUpFailureReason,
   mergeReview,
   Review,
   type Reviewer,
@@ -122,6 +124,7 @@ import {
   FollowUpStore,
   initialState,
   mailPairs,
+  type UnreadableFollowUp,
 } from "./store";
 
 export interface FollowUpsOptions {
@@ -144,6 +147,7 @@ export interface FollowUpsOptions {
   redact(text: string): string;
   arm(): void;
   failed(): void;
+  removedUnreadable?(entries: readonly UnreadableFollowUp[]): void;
   now?(): number;
   idleMs?: number | undefined;
 }
@@ -164,6 +168,7 @@ type Listener = (
   posts: readonly FollowUpPost[],
   alertCapability?: string,
 ) => void;
+const logger = createOpenBotLogger("follow-ups");
 const PROACTIVITY_NOTE =
   "OpenBot Proactivity is on. Acknowledge a shared or changed plan in one short line. Handle explicit reminder requests separately.";
 const NO_PROMISE = `${PROACTIVITY_NOTE} Don't promise a check-in or say you saved a reminder.`;
@@ -226,7 +231,7 @@ export class FollowUps implements RoutineDueSource {
   readonly #reviewing = new Set<string>();
 
   constructor(private readonly options: FollowUpsOptions) {
-    this.#store = new FollowUpStore(options.database);
+    this.#store = new FollowUpStore(options.database, (entries) => options.removedUnreadable?.(entries));
     this.#now = options.now ?? Date.now;
     this.#assistance = new Assistance(options, {
       now: this.#now,
@@ -1515,10 +1520,7 @@ export class FollowUps implements RoutineDueSource {
           Effect.catchCause(() =>
             Effect.sync(() => {
               this.options.failed();
-              this.#background(() => {
-                const state = this.#store.read(memberId);
-                if (state) this.#store.write(memberId, state, iso(this.#now() + HOUR));
-              });
+              this.#background(() => this.#store.postpone(memberId, iso(this.#now() + HOUR)));
             }),
           ),
           Effect.ensuring(
@@ -1941,7 +1943,9 @@ export class FollowUps implements RoutineDueSource {
     const store = this.#assistance.store;
     let reservation: Reservation | undefined;
     let hold: FollowUpSignal["sharedHold"];
+    let checkModel: string | null = null;
     const start = (model: string, body: string) => {
+      checkModel = model;
       if (!adapter) return;
       if (reservation || hold || !adapter.available(agent, model)) return null;
       const estimate = estimateMicros({ provider: agent.provider, model }, body, false);
@@ -1962,7 +1966,7 @@ export class FollowUps implements RoutineDueSource {
         ),
       ),
     );
-    return { response, hold };
+    return { response, hold, checkModel };
   });
 
   readonly #discover = Effect.fn("FollowUps.discover")(function* (
@@ -2160,7 +2164,7 @@ export class FollowUps implements RoutineDueSource {
       return this.#save(memberId, deferSignals(state, keys, this.#now(), "capacity"), false);
     const { day, reviews } = reviewActivity(state, now);
     this.#save(memberId, { ...state, day, reviews: reviews + 1, reviewAt: iso(now + HOUR) }, false);
-    const { response, hold } = yield* this.#review(memberId, input);
+    const { response, hold, checkModel } = yield* this.#review(memberId, input);
     let latest = permitted();
     if (!latest) return;
     if (hold) {
@@ -2180,8 +2184,14 @@ export class FollowUps implements RoutineDueSource {
         false,
       );
     }
-    if (Result.isFailure(response))
+    if (Result.isFailure(response)) {
+      logger.warn("A Proactivity check failed.", {
+        provider: agent.provider,
+        model: checkModel,
+        reason: followUpFailureReason(response.failure),
+      });
       return this.#save(memberId, deferSignals(latest, keys, this.#now(), "provider"), false);
+    }
     if (first.mail && mailKey && response.success.items.length) {
       const confirmed = yield* Effect.result(sources.readMail(first.mail));
       latest = permitted();

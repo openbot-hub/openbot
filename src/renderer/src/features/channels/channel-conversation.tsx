@@ -102,13 +102,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   };
 
   const entries = createMemo(() => page()?.messages.filter(channelMessageHasContent) ?? []);
-  const limitWaits = createMemo(() => {
+  const heldByLimit = createMemo(() => {
     const current = page();
-    if (!current) return [];
+    return current ? channelLimitWaits(current, new Map(Object.entries(env.usageLimits?.() ?? {}))) : [];
+  });
+  const limitWaits = createMemo(() => {
     const cardAgentId = env.usageLimitCardAgentId?.();
-    return channelLimitWaits(current, new Map(Object.entries(env.usageLimits?.() ?? {}))).filter(
-      (wait) => wait.agentId !== cardAgentId,
-    );
+    return heldByLimit().filter((wait) => wait.agentId !== cardAgentId);
   });
 
   let rowsById = new Map<string, AgentMessage>();
@@ -299,6 +299,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         tasks: current.tasks,
         agents: channels.agents(),
         name: (id) => (id ? agentName(id) : t("sidebar.section.unassigned")),
+        limitWaits: heldByLimit(),
       });
     },
     stopAwaitingReply: (taskId) => {

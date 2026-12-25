@@ -86,7 +86,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "บันทึกฉากหลังไม่สำเร็จ",
   "settings.chatBackdrop.removeFailed": "ลบฉากหลังไม่สำเร็จ",
   "settings.chatColor.title": "สีแชท",
-  "settings.chatColor.description": "แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย",
+  "settings.chatColor.description":
+    'แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย ถ้าเลือก "ไม่มี" บับเบิลของคุณอาจใช้สีของเอเจนต์',
   "settings.chatColor.yours": "สีแชทของคุณ",
   "settings.chatColor.agentLabel": "สีแชทของ {name}",
   "settings.chatColor.none": "ไม่มี",
@@ -105,7 +106,8 @@ export const messages = {
   "settings.chatColor.green": "เขียว",
   "settings.chatColor.blue": "น้ำเงิน",
   "settings.bubbleStyle.title": "บับเบิลของคุณ",
-  "settings.bubbleStyle.description": "ในแชทกับเอเจนต์ บับเบิลของคุณจะใช้สีของเอเจนต์ มีเพียงคุณที่เห็น",
+  "settings.bubbleStyle.description":
+    'ในแชทกับเอเจนต์ "ทึบ" และ "สีอ่อน" จะใช้สีแชทของคุณ ถ้าเลือก "ไม่มี" จะใช้สีของเอเจนต์ มีเพียงคุณที่เห็นสไตล์นี้',
   "settings.bubbleStyle.solid": "ทึบ",
   "settings.bubbleStyle.tint": "สีอ่อน",
   "settings.bubbleStyle.classic": "คลาสสิก",
@@ -167,7 +169,7 @@ export const messages = {
     "แสดง “แสดงความรู้สึก” “ตอบกลับ” และ “เพิ่มเติม” ข้างข้อความ และแสดงเวลาระหว่างข้อความ เมื่อปิดไว้ การดำเนินการทั้งหมดและเวลาจะแสดงใต้แต่ละข้อความ",
   "settings.busyMessage.title": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "settings.busyMessage.description":
-    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว",
+    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "settings.agentDefaults.title": "ค่าเริ่มต้น",
   "settings.agentDefaults.description": "เอเจนต์จะใช้ค่าเริ่มต้นเหล่านี้ เว้นแต่คุณเปลี่ยนสำหรับเอเจนต์นั้น",
   "settings.agentDefaults.value": "ค่าเริ่มต้น: {value}",
@@ -640,7 +642,8 @@ export const messages = {
     other: "คุณชำระเงินสำหรับ {count} แพ็กเกจ ยกเลิกแพ็กเกจในการเรียกเก็บเงิน และรอจนกว่าช่วงเวลาที่ชำระแล้วจะสิ้นสุด",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน นำผู้อื่นออก หรือโอนเซิร์ฟเวอร์ให้เจ้าของใหม่",
+    other:
+      "คุณเป็นเจ้าของ {count} เซิร์ฟเวอร์ที่ผู้อื่นใช้งาน ในแต่ละเซิร์ฟเวอร์ ให้นำผู้อื่นออกใน การตั้งค่าเซิร์ฟเวอร์ > สมาชิก หากมี “โอนความเป็นเจ้าของ” แสดงอยู่ที่นั่น คุณโอนเซิร์ฟเวอร์นั้นให้เจ้าของใหม่แทนได้",
   },
   "settings.profile.deletion.openBilling": "เปิดการเรียกเก็บเงิน",
   "settings.profile.deletion.action": "ลบบัญชี",
@@ -1033,6 +1036,7 @@ export const messages = {
   "settings.voice.model.results": "ผลลัพธ์",
   "settings.voice.model.noMatches": "ไม่มีโมเดลที่ตรงกับการค้นหา",
   "settings.voice.model.noSuggested": "ไม่มีโมเดลในที่นี้ที่รู้จักทุกภาษาของคุณดี",
+  "settings.voice.model.noneKnowsWell": "ยังไม่มีโมเดลในที่นี้ที่รู้จักภาษาเหล่านี้ดี: {languages}",
   "settings.voice.model.gradeHelp":
     "เกรดตัวอักษรคือการประเมินของ OpenBot ว่าโมเดลรู้จักแต่ละภาษาของคุณดีเพียงใด จาก A (ดีที่สุด) ถึง C เมื่อมี 3 ภาษาขึ้นไป แถวจะแสดงเกรดที่ต่ำที่สุด ขีดหมายความว่าโมเดลไม่รองรับภาษานั้น",
   "settings.voice.model.parakeetUltra.description": "ผิดพลาดน้อยกว่า Parakeet TDT ใน 25 ภาษายุโรปเดียวกัน ตรวจหาภาษาที่พูดเองได้",
@@ -1046,7 +1050,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open รู้จักเฉพาะภาษาไทย หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.languages.title": "ภาษาที่ต้องการ",
-  "settings.voice.languages.description": "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ",
+  "settings.voice.languages.description":
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
   "settings.voice.languages.dialogDescription": "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด",
   "settings.voice.languages.search": "ค้นหาภาษา",

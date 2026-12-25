@@ -44,7 +44,7 @@ import { fn } from "storybook/test";
 import { McpServerControls } from "../src/features/servers/McpServerControls";
 import { McpServerForm } from "../src/features/servers/McpServerForm";
 import type { McpPanelSignInApp } from "../src/features/servers/McpSignInAppSection";
-import type { McpServerTools } from "../src/features/servers/mcp-server-tools";
+import { createMcpSignInChecks, type McpServerTools } from "../src/features/servers/mcp-server-tools";
 import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin-catalog";
 import {
   STORY_AGENT_SUMMARIES,
@@ -606,6 +606,7 @@ export function MarketplaceStory(props: StoryProps) {
     servers: customServers,
     isCatalogServer: () => false,
     signIns,
+    signInChecks: createMcpSignInChecks(() => "story", customServers, signIns),
     save: async (config) => {
       const saved = { ...config, id: config.id || `story-${config.name.toLocaleLowerCase().replace(/\W+/g, "-")}` };
       putServer(saved);
@@ -634,6 +635,7 @@ export function MarketplaceStory(props: StoryProps) {
     signInRequest: () => null,
     endSignInRequest: () => {},
   };
+  const [newAgentSkills, setNewAgentSkills] = createSignal<readonly string[]>([LOCAL_SKILL.skillId]);
   const model: MarketplaceModel = {
     listAgents: async (query) => page<MarketplaceAgentSummary>(agents, query),
     loadAgent: async (id) => (id === X_AGENT_LISTING_ID ? X_LISTING : STORY_MARKETPLACE_AGENT_DETAILS[id]),
@@ -662,6 +664,12 @@ export function MarketplaceStory(props: StoryProps) {
     skillLimit: () => DEFAULT_AGENT_SKILL_LIMIT,
     skillBusy: () => false,
     changeSkill: async (skill, change) => changeSkill(skill.id, change),
+    newAgentSkills: member ? undefined : newAgentSkills,
+    setNewAgentSkill: member
+      ? undefined
+      : async (skill, on) => {
+          setNewAgentSkills((ids) => (on ? [...ids, skill.id] : ids.filter((id) => id !== skill.id)));
+        },
     librarySkills: () =>
       member
         ? undefined

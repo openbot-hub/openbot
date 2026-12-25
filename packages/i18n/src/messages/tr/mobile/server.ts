@@ -353,6 +353,16 @@ export const messages = {
   "mobile.server.threads.actions": "Dizi işlemleri",
   "mobile.server.threads.stop": "Diziyi durdur",
   "mobile.server.threads.close": "Arşivle",
+  "mobile.server.threads.archiveFinished.title": "Biten dizileri arşivle",
+  "mobile.server.threads.archiveFinished.day": "1 günden eski",
+  "mobile.server.threads.archiveFinished.threeDays": "3 günden eski",
+  "mobile.server.threads.archiveFinished.week": "1 haftadan eski",
+  "mobile.server.threads.archiveFinished.all": "Bitenlerin tümü",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} mesaj dizisi arşivlendi",
+    other: "{count} mesaj dizisi arşivlendi",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Geri al",
   "mobile.server.threads.reopen": "Geri yükle",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
@@ -427,6 +437,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Yenisini oluşturmadan önce bir kalıcı davet bağlantısını iptal edin.",
   "mobile.server.members.full":
     "Bu sunucu en fazla {limit} üye sınırında. Yeni bir kişiyi davet etmek için bir üyeyi kaldırın.",
+  "mobile.server.members.planFull": {
+    one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için planı bilgisayarınızdaki OpenBot'ta değiştirin.",
+    other:
+      "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için planı bilgisayarınızdaki OpenBot'ta değiştirin.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
+    other:
+      "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
+  },
   "mobile.server.members.inviteUsed": "Davet onaylandı. Üye sunucuya girdi.",
   "mobile.server.members.inviteSent": "Davet, {email} adresine yollandı.",
   "mobile.server.members.permanentCreated":
@@ -465,6 +485,7 @@ export const messages = {
   "mobile.server.route.storage": "Depolama",
   "mobile.server.route.storageFiles": "Tüm dosyalar",
   "mobile.server.storage.group.workspaces": "Ajan çalışma alanları",
+  "mobile.server.storage.group.shared": "Paylaşılan klasör",
   "mobile.server.storage.group.files": "Sohbet dosyaları",
   "mobile.server.storage.group.chats": "Sohbet geçmişi",
   "mobile.server.storage.group.downloads": "İndirilenler",
@@ -609,6 +630,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Bu sunucudaki ajanlar, altyazısı olmayan videoların sesini yazıya dökmek için bu modeli kullanır.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Konuştuğunuz dil. Otomatik, dili kayıttan bulur.",
   "mobile.server.settings.voiceModelLoading": "Konuşma tanıma yükleniyor…",
   "mobile.server.settings.voiceModelLoadFailed": "Sunucunun konuşma tanıma modeli yüklenemedi.",
   "mobile.server.settings.voiceModelSaveFailed": "Konuşma tanıma modeli değiştirilemedi. Tekrar deneyin.",
@@ -1209,6 +1233,8 @@ export const messages = {
     "OpenBot {number} üzerinde WhatsApp oturumunu kapatır. OpenBot kapalıysa cihazı WhatsApp > Bağlı cihazlar bölümünden de kaldırın.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "Kişiler artık {number} üzerinden ajanlarınıza ulaşamaz.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır. Artık ihtiyacın yoksa ajanı silebilirsin.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "mobile.server.connectors.whatsapp.keep": "Bağlı tut",
@@ -1715,6 +1741,7 @@ export const messages = {
   "mobile.server.update.cancel": "Güncellemeyi iptal et",
   "mobile.server.update.scheduledTitle": "{name}, ajanları boşta olduğunda yeniden başlar",
   "mobile.server.update.scheduledNowTitle": "{name}, güncelleme indirildiğinde yeniden başlar",
+  "mobile.server.update.waitingTitle": "{name} için güncelleme",
   "mobile.server.update.requestedBy": "{member} bu güncellemeyi istedi.",
   "mobile.server.update.automatic": "{name} güncellemeleri otomatik olarak yükler.",
   "mobile.server.update.autoDownloadTitle": "Güncellemeleri otomatik olarak indir",
@@ -1756,6 +1783,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "bir dosya aktarımı",
   "mobile.server.update.reason.browserControl": "bir ajan tarafından tarayıcı kontrolü",
   "mobile.server.update.reason.updateOperation": "başka bir güncelleme adımı",
+  "mobile.server.update.reason.temporarySpace": "sunucudaki geçici dosyalar için boş alan",
   "mobile.server.update.reason.initialization": "OpenBot'un başlatılması",
   "mobile.server.update.reason.other": "diğer çalışmalar",
   "mobile.server.update.actionFailed": "Sunucu eylemi başarısız oldu.",

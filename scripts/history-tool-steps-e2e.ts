@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
+import { type AgentSummary, type ConversationMessage, routineQuietStepsItemId } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { HistoryTools } from "../src/backend/agent/history-tools";
+import { z } from "zod";
+import { HistoryTools, isHistoryBrowse } from "../src/backend/agent/history-tools";
 import { toolProgressText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { claudeBridgedToolName } from "../src/backend/agent/tool-catalog";
 import { TurnTraces } from "../src/backend/agent/turn-traces";
@@ -37,6 +38,7 @@ const agent = {
 } satisfies AgentSummary;
 
 const traces = new TurnTraces();
+const maskAppNames = (value: string) => value.replaceAll("privateName", "•••");
 function reply(turnId: string, createdAt: string, text: string, names: ToolFixture[]): ConversationMessage {
   traces.begin(turnId, createdAt, "claude");
   for (const [index, fixture] of names.entries()) {
@@ -45,8 +47,8 @@ function reply(turnId: string, createdAt: string, text: string, names: ToolFixtu
     const item = typeof fixture === "string" ? { type: "toolCall", name } : { type: "toolCall", ...fixture };
     traces.observe(turnId, id, "tool", {
       completed: false,
-      text: toolProgressText(item, false),
-      ...toolTraceDetail(item, (value) => value.replaceAll("privateName", "•••")),
+      text: toolProgressText(item, false, maskAppNames),
+      ...toolTraceDetail(item, maskAppNames),
     });
     if (name.endsWith("pending")) continue;
     const failed = name.endsWith("quote_generation") || name.endsWith("long_error");
@@ -111,6 +113,7 @@ try {
     tool: "history_search" | "history_read",
     args:
       | { query: string; after?: string; limit?: number; cursor?: string }
+      | { cursor: string; limit?: number }
       | { messageId: string; includeWorkSteps?: boolean },
   ) => {
     const response = await runCauseEffect(history.call(agent.id, threadId, tool, args));
@@ -162,10 +165,109 @@ try {
   assert.ok(typeof recent.cursor === "string" && recent.cursor);
   const earlier = await page("history_search", { query: "completed", limit: 1, cursor: recent.cursor });
   assert.equal(earlier.messages[0]?.messageId, image.id);
+  const searchCursor = recent.cursor;
+  assert.equal(isHistoryBrowse("history_search", { cursor: searchCursor }), false);
+  assert.deepEqual(await page("history_search", { cursor: searchCursor, limit: 1 }), earlier);
+  assert.deepEqual(
+    await page("history_search", { query: '"COMPLETED"', limit: 1, cursor: searchCursor }),
+    earlier,
+    "The same search words in other case and with quote marks continue the search.",
+  );
+  const refusalOf = async (
+    tool: "history_search" | "history_read",
+    args: { cursor?: string; query?: string; before?: string },
+  ) => {
+    const error = await runCauseEffect(history.call(agent.id, threadId, tool, args)).then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+    assert.ok(error instanceof z.ZodError, `${tool} did not refuse the arguments.`);
+    return error.issues[0]?.path.join(".");
+  };
+  const newestRead = await runCauseEffect(history.call(agent.id, threadId, "history_read", { limit: 1 }));
+  const newestReadItem = newestRead.contentItems[0];
+  assert.ok(newestReadItem?.type === "inputText");
+  const { nextCursor: readCursor } = JSON.parse(newestReadItem.text);
+  assert.ok(typeof readCursor === "string");
+  const cursorRefusals = {
+    otherWords: await refusalOf("history_search", { query: "youart", cursor: searchCursor }),
+    readCursorInSearch: await refusalOf("history_search", { cursor: readCursor }),
+    searchCursorInRead: await refusalOf("history_read", { before: searchCursor }),
+    damagedCursor: await refusalOf("history_search", { query: "completed", cursor: searchCursor.slice(0, -6) }),
+  };
+  assert.deepEqual(cursorRefusals, {
+    otherWords: "query",
+    readCursorInSearch: "cursor",
+    searchCursorInRead: "before",
+    damagedCursor: "cursor",
+  });
   assert.equal((await page("history_search", { query: "youart", after: agent.updatedAt })).messages.length, 0);
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
   assert.equal((await page("history_read", { messageId: image.id })).messages[0]?.matchedTools, undefined);
+  const prompt = (id: string, turnId: string, createdAt: string, author: "user" | "agent" = "user") =>
+    ({ id, turnId, author, source: "user", text: "Look at the inbox.", createdAt, status: "completed" }) as const;
+  const inboxReply = (turnId: string, createdAt: string, text: string, tool: string) =>
+    reply(turnId, createdAt, text, [`mcp__mailbox__${tool}`, "mcp__mailbox__quote_generation"]);
+  const hidden = (turnId: string, id: string, createdAt: string, text: string, tool: string): ConversationMessage => ({
+    ...inboxReply(turnId, createdAt, text, tool),
+    id,
+    itemType: "commentary",
+  });
+  const inboxMessages: ConversationMessage[] = [
+    prompt("quiet-ask", "quiet", "2026-12-16T01:00:00.000Z"),
+    hidden("quiet", routineQuietStepsItemId("quiet"), "2026-12-16T01:00:01.000Z", "", "quiet_search"),
+    prompt("thought-ask", "thought", "2026-12-16T02:00:00.000Z", "agent"),
+    hidden("thought", "rs_0a1b", "2026-12-16T02:00:01.000Z", "Hidden parrot plan.", "thought_search"),
+    prompt("first-ask", "steered", "2026-12-16T03:00:00.000Z"),
+    prompt("second-ask", "steered", "2026-12-16T03:00:01.000Z"),
+    hidden("steered", routineQuietStepsItemId("steered"), "2026-12-16T03:00:02.000Z", "", "steered_search"),
+    prompt("note-ask", "note", "2026-12-16T04:00:00.000Z"),
+    hidden("note", "msg_0a1b", "2026-12-16T04:00:01.000Z", "I look now.", "note_search"),
+    prompt("answer-ask", "answer", "2026-12-16T05:00:00.000Z"),
+    inboxReply("answer", "2026-12-16T05:00:01.000Z", "Two new letters.", "answer_search"),
+  ];
+  for (const turnId of ["quiet", "thought", "steered", "note", "answer", null]) {
+    if (turnId)
+      database.bindProviderSession({
+        threadId,
+        provider: "codex",
+        externalSessionId: `native-${turnId}`,
+        model: agent.model,
+        effort: agent.reasoningEffort,
+      });
+    database.persistConversation(
+      { agentId: agent.id, threadId, activeTurnId: turnId, revision: 0, messages: [...inboxMessages, image, profile] },
+      "conversation.seeded",
+    );
+  }
+  const hiddenSteps: Awaited<ReturnType<typeof search>>["messages"] = [];
+  for (const [tool, messageId] of [
+    ["quiet_search", "quiet-ask"],
+    ["thought_search", "thought-ask"],
+    ["steered_search", "second-ask"],
+    ["note_search", "msg_0a1b"],
+    ["answer_search", "answer"],
+  ] as const) {
+    const found = (await search(`mailbox.${tool}`)).messages;
+    assert.deepEqual(
+      found.map((message) => [message.messageId, message.matchedTools]),
+      [[messageId, [`mailbox.${tool} (completed)`]]],
+    );
+    hiddenSteps.push(...found);
+  }
+  assert.doesNotMatch(JSON.stringify(hiddenSteps), /parrot/);
+  assert.deepEqual((await search("parrot")).messages, []);
+  assert.deepEqual(
+    (await search("mailbox missing scope")).messages.map((message) => message.messageId),
+    ["answer", "msg_0a1b", "second-ask", "thought-ask", "quiet-ask"],
+  );
+  const inboxOnly = (await search("inbox")).messages;
+  assert.ok(inboxOnly.length > 0 && inboxOnly.every((message) => message.matchedTools === undefined));
+  const steered = await page("history_search", { query: "steered_search", limit: 1 });
+  assert.equal(steered.messages[0]?.messageId, "second-ask");
+  assert.ok(typeof steered.cursor === "string");
+  assert.deepEqual((await page("history_search", { cursor: steered.cursor })).messages, []);
   let skippedChats: unknown;
   const nextOf = async (query: string, after?: string) => {
     const response = await runCauseEffect(
@@ -220,7 +322,7 @@ try {
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),
-    JSON.stringify({ workflow, avatar, both, oneWord, unread, passed: true }, null, 2),
+    JSON.stringify({ workflow, avatar, both, hiddenSteps, cursorRefusals, oneWord, unread, passed: true }, null, 2),
   );
 } finally {
   database.close();

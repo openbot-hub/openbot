@@ -12,6 +12,7 @@ import type {
 import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  isAgentAnswer,
   MESSAGING_LIMITS,
   NO_ANSWER_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -33,7 +34,7 @@ import {
   REPLY_CHARACTERS,
 } from "./messaging-prompt";
 import type { MessagingOperationFailed } from "./messaging-service";
-import { type MessagingLink, type MessagingPingInput, MessagingStore } from "./messaging-store";
+import { type MessagingLink, type MessagingPing, type MessagingPingInput, MessagingStore } from "./messaging-store";
 import { boundedHistory, parseMessagingOutboundTool, parseMessagingTool } from "./messaging-tools";
 import {
   type ContextEntry,
@@ -44,6 +45,7 @@ import {
   type MessagingPlace,
   type PostChange,
   WhatsAppPostNeedsConfirmation,
+  WhatsAppSentIds,
 } from "./messaging-types";
 
 export interface MessagingAnswerFile {
@@ -154,6 +156,11 @@ export interface MessagingOutbound {
     limit: number,
     filter: HistoryFilter,
   ): Effect.Effect<{ history: MessagingHistory } | { error: string }>;
+  files(
+    connectionId: string,
+    placeId: string,
+    messageId: string,
+  ): Effect.Effect<{ history: MessagingHistory } | { error: string }>;
   post(
     connectionId: string,
     target: MessageTarget,
@@ -191,6 +198,11 @@ export interface MessagingOutbound {
     connectionId: string,
     send: MessagingSlackSend,
   ): Effect.Effect<{ posted: true } | { failure: Exclude<MessagingPostFailure, "gone"> }>;
+  slackFiles(
+    connectionId: string,
+    files: readonly MessagingTriggerFile[],
+    reserved: MessagingFileBudget,
+  ): Effect.Effect<MessagingTriggerFiles | "stopped", never, Scope.Scope>;
   changePost(
     connectionId: string,
     placeId: string,
@@ -221,6 +233,21 @@ export type MessagingSlackSend =
   | { action: "reply"; channelId: string; threadId: string; text: string }
   | { action: "post"; channelId: string; text: string }
   | { action: "react"; channelId: string; messageId: string; emoji: string };
+
+export interface MessagingTriggerFile {
+  id: string;
+  name: string;
+}
+
+export interface MessagingFileBudget {
+  files: number;
+  bytes: number;
+}
+
+export interface MessagingTriggerFiles {
+  paths: string[];
+  missing: string[];
+}
 
 export interface MessagingSlackMention {
   connectionId: string;
@@ -282,6 +309,9 @@ const AUTHOR_QUEUE_LIMIT = 2;
 const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
 const HISTORY_TIMEOUT_MS = 15_000;
+const OUTBOUND_START_WAIT_MS = 60_000;
+const FILES_TIMEOUT_MS = 120_000;
+const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few minutes.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
@@ -368,6 +398,7 @@ export class MessagingThreads {
       ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
     | null = null;
   #outbound: MessagingOutbound | null = null;
+  readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
   #mentionHandler: ((mention: MessagingDiscordMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #telegramMentionHandler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #slackMentionHandler: ((mention: MessagingSlackMention) => Effect.Effect<MessagingMentionResult>) | null = null;
@@ -420,6 +451,18 @@ export class MessagingThreads {
 
   setOutbound(outbound: MessagingOutbound | null): void {
     this.#outbound = outbound;
+    if (outbound) for (const started of this.#outboundWaiters.splice(0)) started(outbound);
+  }
+
+  #nextOutbound(): Effect.Effect<MessagingOutbound | null> {
+    return Effect.callback<MessagingOutbound>((resume) => {
+      const started = (outbound: MessagingOutbound) => resume(Effect.succeed(outbound));
+      this.#outboundWaiters.push(started);
+      return Effect.sync(() => {
+        const index = this.#outboundWaiters.indexOf(started);
+        if (index >= 0) this.#outboundWaiters.splice(index, 1);
+      });
+    }).pipe(Effect.timeoutOrElse({ duration: OUTBOUND_START_WAIT_MS, orElse: () => Effect.succeed(null) }));
   }
 
   keysUnreadable(connectionId: string): boolean {
@@ -496,6 +539,23 @@ export class MessagingThreads {
     return yield* outbound.slack(connectionId, send);
   });
 
+  readonly slackFiles = Effect.fn("MessagingThreads.slackFiles")(function* (
+    this: MessagingThreads,
+    connectionId: string,
+    files: readonly MessagingTriggerFile[],
+    reserved: MessagingFileBudget,
+  ): Effect.fn.Return<MessagingTriggerFiles, never, Scope.Scope> {
+    const record = this.store.connection(connectionId);
+    let outbound =
+      record?.enabled && record.platform === "slack" ? (this.#outbound ?? (yield* this.#nextOutbound())) : null;
+    while (outbound) {
+      const fetched = yield* outbound.slackFiles(connectionId, files, reserved);
+      if (fetched !== "stopped") return fetched;
+      outbound = yield* this.#nextOutbound();
+    }
+    return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
+  });
+
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,
     agentId: string,
@@ -548,6 +608,8 @@ export class MessagingThreads {
       );
       return "error" in changed ? openBotToolFailure(changed.error) : openBotToolResult(changed);
     }
+    if (call.tool === "messaging_history" && call.filesOf !== null)
+      return yield* this.#messageFiles(record.connectionId, call.place, call.filesOf);
     if (call.tool === "messaging_history") {
       const read = yield* outbound.history(record.connectionId, call.place, call.limit, call.filter).pipe(
         Effect.timeout(HISTORY_TIMEOUT_MS),
@@ -556,6 +618,7 @@ export class MessagingThreads {
       if ("error" in read) return openBotToolFailure(read.error);
       return historyResult(read.history, "channel");
     }
+    const sentIds: string[] = [];
     const answer =
       call.tool === "messaging_list_places"
         ? yield* outbound.places(record.connectionId).pipe(
@@ -570,19 +633,25 @@ export class MessagingThreads {
               call.files.length ? yield* openFiles(call.files) : [],
               call.embeds,
             )
-            .pipe(Effect.provideService(WhatsAppPostNeedsConfirmation, true));
+            .pipe(
+              Effect.provideService(WhatsAppPostNeedsConfirmation, true),
+              Effect.provideService(WhatsAppSentIds, sentIds),
+            );
     const ping = "ping" in answer ? answer.ping : undefined;
     const messageId = "posted" in answer ? answer.messageId : undefined;
     const threadKey = call.tool === "messaging_post" && ping ? (ping.threadKey ?? call.replyTo ?? messageId) : null;
     if (call.tool === "messaging_post" && ping && threadKey)
-      yield* this.recordPings({
-        connectionId: record.connectionId,
-        platformChannelId: ping.platformChannelId ?? call.place,
-        threadKey,
-        userIds: ping.userIds,
-        agentId,
-        text: ping.text,
-      });
+      yield* this.recordPings(
+        {
+          connectionId: record.connectionId,
+          platformChannelId: ping.platformChannelId ?? call.place,
+          threadKey,
+          userIds: ping.userIds,
+          agentId,
+          text: ping.text,
+        },
+        sentIds,
+      );
     if ("error" in answer) return openBotToolFailure(answer.error);
     if (call.tool === "messaging_post" && "posted" in answer)
       this.#turnOrigins
@@ -614,19 +683,43 @@ export class MessagingThreads {
   readonly recordPings = Effect.fn("MessagingThreads.recordPings")(function* (
     this: MessagingThreads,
     input: MessagingPingInput,
+    messageIds: readonly string[] = [],
   ) {
     yield* Effect.try(() => {
       const { connectionId, platformChannelId, threadKey } = input;
+      const ping = { ...input, text: input.text.slice(0, REPLY_CHARACTERS) };
+      if (this.store.connection(connectionId)?.platform === "whatsapp") {
+        this.store.saveQuestion(ping, messageIds);
+        return;
+      }
       if (
         this.store.linkByKey(connectionId, platformChannelId, threadKey) &&
         !this.store.pings(connectionId, platformChannelId, threadKey).length
       )
         return;
-      this.store.savePings({ ...input, text: input.text.slice(0, REPLY_CHARACTERS) });
+      this.store.savePings(ping);
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("A ping was not recorded.", {
+            error: failure.cause instanceof Error ? failure.cause.name : "unknown",
+          }),
+        ),
+      ),
+    );
+  });
+
+  readonly forgetQuestion = Effect.fn("MessagingThreads.forgetQuestion")(function* (
+    this: MessagingThreads,
+    connectionId: string,
+    platformChannelId: string,
+    threadKey: string,
+    ping: MessagingPing,
+  ) {
+    yield* Effect.try(() => this.store.deleteQuestion(connectionId, platformChannelId, threadKey, ping)).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("An answered question was not deleted.", {
             error: failure.cause instanceof Error ? failure.cause.name : "unknown",
           }),
         ),
@@ -722,6 +815,8 @@ export class MessagingThreads {
           ? openBotToolResult({ accepted: true })
           : openBotToolResult({ accepted: false, reason: "No saved fact of this workspace has that memoryId." });
       case "messaging_history": {
+        if (call.filesOf !== null)
+          return yield* this.#messageFiles(link.connectionId, link.platformChannelId, call.filesOf);
         const source = this.#historySource;
         const history = source
           ? yield* source(link, call.scope, call.limit, call.filter).pipe(
@@ -735,6 +830,20 @@ export class MessagingThreads {
         return historyResult(history.value, call.scope);
       }
     }
+  });
+
+  readonly #messageFiles = Effect.fn("MessagingThreads.messageFiles")(function* (
+    this: MessagingThreads,
+    connectionId: string,
+    placeId: string,
+    messageId: string,
+  ): Effect.fn.Return<OpenBotToolResponse> {
+    if (!this.#outbound) return openBotToolFailure(MESSAGING_NOT_RUNNING);
+    const read = yield* this.#outbound.files(connectionId, placeId, messageId).pipe(
+      Effect.timeout(FILES_TIMEOUT_MS),
+      Effect.catch(() => Effect.succeed({ error: FILES_NO_ANSWER })),
+    );
+    return "error" in read ? openBotToolFailure(read.error) : historyResult(read.history, "channel");
   });
 
   readonly receive = Effect.fn("MessagingThreads.receive")(function* (
@@ -1128,7 +1237,7 @@ export class MessagingThreads {
     }
     const answer =
       status === "completed" && turnId
-        ? ([...this.#turnMessages(link, turnId)].reverse().find(isAnswer)?.text ?? null)
+        ? ([...this.#turnMessages(link, turnId)].reverse().find(isAgentAnswer)?.text ?? null)
         : null;
     this.#publish({
       type: "finished",
@@ -1235,7 +1344,7 @@ export class MessagingThreads {
     quiet: boolean,
   ): Effect.fn.Return<void, MessagingThreadFailed> {
     const messages = yield* threadsStep(() => this.#turnMessages(link, turnId));
-    const answer = [...messages].reverse().find(isAnswer)?.text ?? null;
+    const answer = [...messages].reverse().find(isAgentAnswer)?.text ?? null;
     const files: MessagingAnswerFile[] = [];
     for (const message of messages) {
       if (message.author === "user") continue;

@@ -13,10 +13,11 @@ import { redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
+import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
-import { stoppedBeforeStart } from "./delivery-content";
+import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
 import { openBotToolResult } from "./routine-tools";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
@@ -90,6 +91,8 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
+const SENT_TO_TEAMMATE_SHOWN =
+  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -198,16 +201,18 @@ function listCursor(after: string | null, last: ThreadListPosition | null): stri
 const searchSchema = z
   .strictObject(searchShape)
   .refine(
-    (value) =>
-      value.cursor === undefined ||
-      (readListCursor(value.cursor) === null
-        ? value.query !== undefined
-        : value.query === undefined && value.taskId === undefined),
+    (value) => value.cursor === undefined || readListCursor(value.cursor) !== null || readCursor(value.cursor) !== null,
     {
       path: ["cursor"],
-      message:
-        "A cursor continues the call that gave it. Send a history_search cursor with the same query, a chat list cursor with no query, and a history_read cursor to history_read as before.",
+      message: "This cursor is damaged. Send nextCursor exactly as the answer gave it, or search again with no cursor.",
     },
+  )
+  .refine(
+    (value) =>
+      value.cursor === undefined ||
+      readListCursor(value.cursor) === null ||
+      (value.query === undefined && value.taskId === undefined),
+    { path: ["cursor"], message: "A chat list cursor takes no query and no taskId." },
   );
 const PROGRESS_NOTE_HINT =
   "A progress note from inside the turn, not its answer. history_read lists leave it out; read it by messageId.";
@@ -269,6 +274,14 @@ function unknownReference(argument: "messageId" | "before", input: string): z.Zo
   return new z.ZodError([{ code: "custom", path: [argument], input, message }]);
 }
 
+function cursorRefused(argument: "cursor" | "before" | "query" | "taskId", message: string): z.ZodError {
+  return new z.ZodError([{ code: "custom", path: [argument], input: undefined, message }]);
+}
+
+function sameSearch(left: string, right: string): boolean {
+  return JSON.stringify(searchTerms(left).sort()) === JSON.stringify(searchTerms(right).sort());
+}
+
 function readContent(message: ConversationMessage | undefined): string {
   if (!message) return JSON.stringify(message);
   const { delivery: _delivery, ...content } = message;
@@ -278,7 +291,12 @@ function readContent(message: ConversationMessage | undefined): string {
 export function isHistoryBrowse(tool: string, args: unknown): boolean {
   if (tool !== "history_search") return false;
   if (args === undefined || args === null) return true;
-  return typeof args === "object" && !("query" in args) && !("taskId" in args);
+  return (
+    typeof args === "object" &&
+    !("query" in args) &&
+    !("taskId" in args) &&
+    historyCursorThread("cursor" in args ? args.cursor : undefined) === null
+  );
 }
 
 export const HISTORY_TOOL_DEFINITIONS = [
@@ -315,8 +333,43 @@ const WAITING_SEARCH_CHARACTERS = 400;
 const WAITING_HINT =
   "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
 
+function stateNote({ state, hold, outcome }: ThreadWork): string {
+  const note =
+    state === "running"
+      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
+      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
+  return outcome ? `${note} The answers here are from earlier turns.` : note;
+}
+
+interface ThreadProgress {
+  running?: true;
+  waitingAgentMessages?: number;
+  outcome?: string | null;
+  previousOutcome?: string | null;
+}
+
+function isUnfinished({ state }: ThreadWork): boolean {
+  return state === "running" || state === "queued";
+}
+
+function threadProgress(work: ThreadWork | null): ThreadProgress {
+  if (!work) return {};
+  const { state, outcome, waitingAgentMessages } = work;
+  const result = isUnfinished(work) ? { previousOutcome: outcome } : { outcome };
+  return {
+    ...(state === "running" ? { running: true as const } : {}),
+    ...(waitingAgentMessages ? { waitingAgentMessages } : {}),
+    ...(outcome ? result : {}),
+  };
+}
+
+interface UnfinishedWork extends ThreadProgress {
+  stateNote?: string;
+}
+
 interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
+  threadWork?(threadId: string): ThreadWork | null;
   store: AgentStore;
   redact(text: string): string;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
@@ -329,13 +382,12 @@ interface HistoryToolOptions {
   ): readonly AgentThreadRecord[];
 }
 
-interface ThreadEntry {
+interface ThreadEntry extends ThreadProgress {
   taskId: string;
   title: string;
   kind?: "chat" | "routine" | "branch";
   archived?: true;
   current?: true;
-  outcome?: string;
   lastActivityAt: string | null;
   lastRequest?: string;
   lastReply?: string;
@@ -371,6 +423,7 @@ interface HistoryEntry {
   messageId: string;
   author: string;
   sentTo?: string[];
+  shown?: string;
   createdAt: string;
   answeredBy?: { id: string; name: string };
   status?: "interrupted" | "failed" | "notStarted";
@@ -434,7 +487,7 @@ export class HistoryTools {
           ...(kind ? { kind } : {}),
           ...(record?.closedAt ? { archived: true as const } : {}),
           ...(threadId === currentThreadId ? { current: true as const } : {}),
-          ...(record?.outcome ? { outcome: record.outcome } : {}),
+          ...(record ? threadProgress(this.#options.threadWork?.(threadId) ?? null) : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
           ...(reply ? { lastReply: excerptText(redact(reply.text), REPLY_EXCERPT) } : {}),
@@ -485,10 +538,33 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null = null,
-  ) => this.#page(agentId, threadId, tool, args, currentThreadId).pipe(Effect.map(openBotToolResult));
+  ) =>
+    Effect.suspend(() =>
+      this.#page(
+        agentId,
+        threadId,
+        tool,
+        args,
+        currentThreadId,
+        SEARCH_SCAN_BUDGET,
+        this.#unfinishedWork(threadId, currentThreadId),
+      ),
+    ).pipe(Effect.map(openBotToolResult));
+
+  #unfinishedWork(threadId: string, currentThreadId: string | null): UnfinishedWork {
+    const work = threadId === currentThreadId ? null : (this.#options.threadWork?.(threadId) ?? null);
+    if (!work || !isUnfinished(work)) return {};
+    return { ...threadProgress(work), stateNote: stateNote(work) };
+  }
 
   #waitingMessages(agentId: string, threadId: string, currentThreadId: string | null): readonly WaitingMessage[] {
     return threadId === currentThreadId ? [] : (this.#options.waitingMessages?.(agentId, threadId) ?? []);
+  }
+
+  #searchedTrace(threadId: string, message: ConversationMessage): ConversationTurnTrace | null {
+    if (message.trace) return message.trace;
+    if (!message.turnId || (message.author !== "user" && message.author !== "agent")) return null;
+    return this.#options.store.database.readHiddenTraceForPrompt(threadId, message.turnId, message.id);
   }
 
   #waitingEntries(
@@ -680,31 +756,44 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null,
-    scanBudget: number = SEARCH_SCAN_BUDGET,
+    scanBudget: number,
+    unfinishedWork: UnfinishedWork = {},
   ) {
     const search = tool === "history_search" ? yield* toolStep(() => searchSchema.parse(args)) : null;
     const read = search ? null : yield* toolStep(() => readSchema.parse(args));
-    const searchQuery = search?.query;
-    if (search && searchQuery === undefined) throw new Error(sourceText("error.agent.historyUnavailable"));
-    const terms = searchQuery === undefined ? [] : searchTerms(searchQuery);
-    const after = search?.after === undefined ? null : windowBound(search.after, Date.now());
-    const store = this.#options.store;
-    const redact = (text: string) => this.#options.redact(redactSecrets(text));
-    const query = search?.query;
-    const limit = search?.limit ?? read?.limit ?? (search ? 5 : 10);
     const searchCursor = search?.cursor;
     const cursor = searchCursor
       ? yield* toolStep(() => decodeCursor(searchCursor))
       : read?.before
         ? readCursor(read.before)
         : null;
+    if (search && cursor?.query === null)
+      throw cursorRefused("cursor", "This cursor came from history_read. Send it to history_read as before.");
+    if (read && cursor && cursor.query !== null)
+      throw cursorRefused("before", "This cursor came from history_search. Send it to history_search as cursor.");
+    const query = search?.query ?? cursor?.query ?? undefined;
+    if (search && query === undefined) throw new Error(sourceText("error.agent.historyUnavailable"));
+    const terms = query === undefined ? [] : searchTerms(query);
+    const after = search?.after === undefined ? null : windowBound(search.after, Date.now());
+    const store = this.#options.store;
+    const redact = (text: string) => this.#options.redact(redactSecrets(text));
+    const limit = search?.limit ?? read?.limit ?? (search ? 5 : 10);
     const beforeMessageId = read?.before !== undefined && cursor === null ? read.before : null;
-    if (cursor && (cursor.threadId !== threadId || cursor.query !== (query ?? null)))
+    if (cursor && cursor.threadId !== threadId) {
+      if ((search ?? read)?.taskId !== undefined)
+        throw cursorRefused("taskId", "This cursor continues another chat. Send it with no taskId.");
       throw new Error(sourceText("error.agent.historyUnavailable"));
+    }
+    if (cursor && cursor.query !== null && query !== undefined && !sameSearch(cursor.query, query))
+      throw cursorRefused(
+        "query",
+        "This cursor continues a search for other words. Send it with no query, or search again with no cursor.",
+      );
     const waitingMessages = cursor || beforeMessageId ? [] : this.#waitingMessages(agentId, threadId, currentThreadId);
     const waitingRead = waitingMessages.filter((message) => message.id === read?.messageId);
     if (waitingRead.length > 0)
       return {
+        ...unfinishedWork,
         messages: [],
         waiting: this.#waitingEntries(waitingRead, [], WAITING_READ_CHARACTERS, read?.offset),
         waitingNote: WAITING_HINT,
@@ -735,7 +824,10 @@ export class HistoryTools {
       }
     });
     if (cursor && cursor.resetMessageId !== page.resetMessageId)
-      throw new Error(sourceText("error.agent.historyUnavailable"));
+      throw cursorRefused(
+        search ? "cursor" : "before",
+        "A new chat started after this cursor was given. Search or read again with no cursor.",
+      );
     const nextCursor = (messageId: string) =>
       Buffer.from(
         JSON.stringify({
@@ -746,7 +838,7 @@ export class HistoryTools {
           query: query ?? null,
         }),
       ).toString("base64url");
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -755,6 +847,7 @@ export class HistoryTools {
       searched?: number;
       next?: string;
     } = {
+      ...unfinishedWork,
       messages: [],
       nextCursor: null,
       order: "newest-first",
@@ -842,8 +935,8 @@ export class HistoryTools {
       }));
       const searchable = [text, ...attachments.map((file) => `${file.name} ${file.mimeType}`)].join("\n");
       const match = searchMatch(searchable, terms);
-      const matchedTools =
-        search && terms.length && message.trace ? matchingTools(message.trace, searchable, terms, redact) : [];
+      const trace = search && terms.length ? yield* toolStep(() => this.#searchedTrace(threadId, message)) : null;
+      const matchedTools = trace ? matchingTools(trace, searchable, terms, redact) : [];
       if (match < 0 && !matchedTools.length) {
         result.nextCursor = nextCursor(message.id);
         continue;
@@ -857,7 +950,7 @@ export class HistoryTools {
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
-        ...(sentTo ? { sentTo } : {}),
+        ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
         createdAt: message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),

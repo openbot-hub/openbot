@@ -198,8 +198,7 @@ export const messages = {
     "{provider} ne peut pas orienter un tour en cours. Les messages envoyés pendant son travail attendent dans la file.",
   "agentSettings.notificationLevel.title": "Me notifier",
   "agentSettings.notificationLevel.server": "Par défaut du serveur ({level})",
-  "agentSettings.notificationLevel.note":
-    "Ce choix ne concerne que vous, sur tous vos appareils. Si le serveur est en sourdine ou réglé sur « Rien », cet agent reste aussi silencieux.",
+  "agentSettings.notificationLevel.note": "Ce choix ne concerne que vous, sur tous vos appareils.",
 
   "agentSettings.newChat.title": "Nouvelle discussion",
   "agentSettings.newChat.description":
@@ -237,7 +236,7 @@ export const messages = {
 
   "agentSettings.links.usage": "Utilisation",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Tous les agents",
+  "agentSettings.links.appsCount": { one: "{used} sur {count} app", other: "{used} sur {count} apps" },
   "agentSettings.links.memories": "Souvenirs",
   "agentSettings.links.memoriesCount": { one: "{count} enregistré", other: "{count} enregistrés" },
   "agentSettings.links.skills": "Compétences",
@@ -252,6 +251,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Impossible de modifier le point régulier. Réessayez.",
   "agentSettings.runtime.workspaceNote":
     "« Espace de travail uniquement » limite les écritures à l’espace de travail de cet agent, au dossier partagé et aux dossiers temporaires. La lecture et le réseau restent disponibles.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "« Espace de travail uniquement » limite les écritures à l’espace de travail de cet agent, au dossier partagé et aux dossiers temporaires. La lecture reste disponible, mais les commandes ne peuvent pas se connecter directement à d’autres ordinateurs, par exemple avec ssh ou à une base de données. Pour ces connexions, choisissez « Accès complet ».",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Une commande qui doit écrire à l’extérieur, ou utiliser le GPU sur un Mac, vous demande d’abord. Si vous acceptez, seule cette commande s’exécute hors du bac à sable.",
   "agentSettings.runtime.workspaceEnforcedClaude":

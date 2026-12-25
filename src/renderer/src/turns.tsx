@@ -31,6 +31,7 @@ import type { ApprovalAnswerOptions, PromptAnswerOptions } from "./features/conv
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
 import { useDynamicIsland } from "./features/dynamic-island/dynamic-island-context";
 import { useServers } from "./features/servers/servers-context";
+import { noteLateCardAnswer } from "./features/speech/speech-replies";
 import { cancelQueueEdit, type QueueEdit, queueWithEdit, reorderQueueEdit, steerQueueEdit } from "./queue-optimistic";
 import { queuedDeliveriesInOrder } from "./queue-reconciliation";
 import { isQuietSteerRefusal } from "./quiet-steer-refusal";
@@ -59,7 +60,15 @@ const Turns = createSimpleContext({
     const [turnProgressStore, setTurnProgress] = createStore<
       Record<
         string,
-        { turnId: string; detail: string; running?: boolean; activity?: string; retry?: TurnRetryWait } | undefined
+        | {
+            turnId: string;
+            detail: string;
+            running?: boolean;
+            activity?: string;
+            retry?: TurnRetryWait;
+            openCount?: number;
+          }
+        | undefined
       >
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
@@ -264,7 +273,7 @@ const Turns = createSimpleContext({
       const prompt = agent ? pendingPrompts()[attentionKey(agent.id, threadId ?? agent.threadId)] : undefined;
       if (!agent || prompt?.type !== "prompt") return false;
       const mark = threadId === undefined ? agent.id : attentionKey(agent.id, threadId);
-      return submitPromptAnswers(agent.id, mark, prompt, answers, options?.onError);
+      return submitPromptAnswers(agent.id, mark, prompt, answers, options);
     }
 
     async function answerPromptRequest(
@@ -284,7 +293,7 @@ const Turns = createSimpleContext({
       mark: string,
       prompt: PromptEvent,
       answers: Record<string, string[]>,
-      onError?: PromptAnswerOptions["onError"],
+      options?: PromptAnswerOptions,
     ): Promise<boolean> {
       const serverId = activeServerId();
       const analytics = desktopAnalytics.scope();
@@ -292,6 +301,7 @@ const Turns = createSimpleContext({
         ...current,
         [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
       }));
+      const forgetLateAnswer = options?.skipped ? () => {} : noteLateCardAnswer({ serverId, agentId }, prompt.turnId);
       try {
         await turnsPort().agent.respondToPrompt({
           requestId: prompt.requestId,
@@ -304,6 +314,7 @@ const Turns = createSimpleContext({
         });
         return true;
       } catch (error) {
+        forgetLateAnswer();
         setSubmittedPromptRequests((current) => ({ ...current, [mark]: undefined }));
         analytics.track("agent_input_action", {
           kind: "prompt",
@@ -311,8 +322,8 @@ const Turns = createSimpleContext({
           result: "failed",
           failure_code: "response_failed",
         });
-        if (!onError) appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
-        else onError(error);
+        if (options?.onError) options.onError(error);
+        else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
         return false;
       }
     }
@@ -427,11 +438,14 @@ const Turns = createSimpleContext({
       if (event?.type !== "browser-takeover-requested" || String(event.request.requestId) !== String(requestId))
         return false;
       const serverId = activeServerId();
+      const forgetLateAnswer =
+        decision === "complete" ? noteLateCardAnswer({ serverId, agentId }, event.request.turnId) : () => {};
       try {
         await turnsPort().agent.respondToBrowserTakeover({ requestId: event.request.requestId, decision });
         setPendingPrompts((current) => ({ ...current, [key]: undefined }));
         return true;
       } catch (error) {
+        forgetLateAnswer();
         if (options?.onError) options.onError(error);
         else appendUiError(agentId, error, currentText().t("app.errorStatus.browserTakeover"), serverId);
         return false;

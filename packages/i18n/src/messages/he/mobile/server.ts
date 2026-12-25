@@ -368,6 +368,17 @@ export const messages = {
   "mobile.server.threads.actions": "פעולות שרשור",
   "mobile.server.threads.stop": "עצירת השרשור",
   "mobile.server.threads.close": "העברה לארכיון",
+  "mobile.server.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
+  "mobile.server.threads.archiveFinished.day": "ישנים מיום אחד",
+  "mobile.server.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
+  "mobile.server.threads.archiveFinished.week": "ישנים משבוע אחד",
+  "mobile.server.threads.archiveFinished.all": "כל אלה שהסתיימו",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "שרשור אחד הועבר לארכיון",
+    two: "שני שרשורים הועברו לארכיון",
+    other: "{count} שרשורים הועברו לארכיון",
+  },
+  "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
   "mobile.server.threads.failedTitle": "השרשור נכשל",
@@ -440,6 +451,18 @@ export const messages = {
   "mobile.server.members.create": "יצירת קישור הזמנה",
   "mobile.server.members.permanentLimit": "יש לבטל קישור הזמנה קבוע לפני שיוצרים קישור נוסף.",
   "mobile.server.members.full": "בשרת הזה יש המספר המרבי של חברים: {limit}. כדי להזמין אדם חדש, יש להסיר חבר.",
+  "mobile.server.members.planFull": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+  },
   "mobile.server.members.inviteUsed": "ההזמנה התקבלה. החבר הצטרף לשרת הזה.",
   "mobile.server.members.inviteSent": "ההזמנה נשלחה אל {email}.",
   "mobile.server.members.permanentCreated":
@@ -479,6 +502,7 @@ export const messages = {
   "mobile.server.route.storage": "אחסון",
   "mobile.server.route.storageFiles": "כל הקבצים",
   "mobile.server.storage.group.workspaces": "סביבות עבודה של סוכנים",
+  "mobile.server.storage.group.shared": "תיקייה משותפת",
   "mobile.server.storage.group.files": "קבצי צ'אט",
   "mobile.server.storage.group.chats": "היסטוריית צ'אטים",
   "mobile.server.storage.group.downloads": "הורדות",
@@ -621,6 +645,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "סאו פאולו",
   "mobile.server.settings.voiceModelDescription":
     "הסוכנים בשרת הזה משתמשים במודל הזה כדי לתמלל את הקול של סרטונים שאין להם כתוביות.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
+  "mobile.server.settings.voiceLanguageAutomatic": "השפה שבה מדברים. אוטומטי מזהה אותה מההקלטה.",
   "mobile.server.settings.voiceModelLoading": "טוען את זיהוי הדיבור…",
   "mobile.server.settings.voiceModelLoadFailed": "לא ניתן לטעון את מודל זיהוי הדיבור של השרת.",
   "mobile.server.settings.voiceModelSaveFailed": "לא ניתן לשנות את מודל זיהוי הדיבור. יש לנסות שוב.",
@@ -1366,6 +1393,8 @@ export const messages = {
     "OpenBot מתנתק מ-WhatsApp ב-{number}. אם OpenBot היה כבוי, יש גם להסיר את המכשיר ב-WhatsApp > Linked devices.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "אנשים לא יוכלו עוד לפנות לסוכנים שלך דרך {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "השיחות ו-WhatsApp Orchestrator נשארים ב-OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "השיחות ו-WhatsApp Orchestrator נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "זה המספר האחרון, ולכן WhatsApp Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "השארה כמקושר",
@@ -2027,6 +2056,7 @@ export const messages = {
   "mobile.server.update.cancel": "ביטול העדכון",
   "mobile.server.update.scheduledTitle": "{name} יופעל מחדש כשהסוכנים שלו לא פעילים",
   "mobile.server.update.scheduledNowTitle": "{name} יופעל מחדש כשהעדכון יורד",
+  "mobile.server.update.waitingTitle": "עדכון עבור {name}",
   "mobile.server.update.requestedBy": "{member} ביקש את העדכון הזה.",
   "mobile.server.update.automatic": "{name} מתקין עדכונים אוטומטית.",
   "mobile.server.update.autoDownloadTitle": "הורדת עדכונים אוטומטית",
@@ -2066,6 +2096,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "העברת קבצים",
   "mobile.server.update.reason.browserControl": "שליטה של סוכן בדפדפן",
   "mobile.server.update.reason.updateOperation": "שלב עדכון אחר",
+  "mobile.server.update.reason.temporarySpace": "מקום פנוי לקבצים זמניים בשרת",
   "mobile.server.update.reason.initialization": "הפעלת OpenBot",
   "mobile.server.update.reason.other": "עבודה אחרת",
   "mobile.server.update.actionFailed": "פעולת השרת נכשלה.",

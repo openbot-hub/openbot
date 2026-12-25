@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "应用运行位置",
+  "server.mcp.placeLocal": "在此服务器的计算机上",
+  "server.mcp.placeLocalHint": "使用本地地址。其他计算机无法连接。",
+  "server.mcp.placeRemote": "在另一台计算机或云端",
   "server.mcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "server.connection.planEnded": "{name} 的套餐已到期",
   "server.connection.wakeFailed": "{name} 启动失败",
@@ -498,6 +502,7 @@ export const messages = {
     "该服务器的成员、角色和智能体访问权限的变更，最新的在前。主机保留最近 500 条变更。",
   "server.settings.remoteOnline": "主机在线。发布状态由其所有者控制。",
   "server.settings.remoteOffline": "主机离线。发布状态由其所有者控制。",
+  "server.settings.thisComputerPublication": "你登录期间，OpenBot 会发布这台电脑上的服务器。",
   "server.settings.reachable": "可通过网络访问。只有受邀的人可以登录。",
   "server.settings.notReachable": "无法通过网络访问。现有成员和邀请仍然保留。",
   "server.settings.notPublished": "无法通过网络访问。",
@@ -660,6 +665,13 @@ export const messages = {
   "server.invite.full": {
     other: "该服务器成员已达上限 {count} 人，请先移除成员再邀请新成员。",
   },
+  "server.invite.planFull": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请在“账单与付款”中更改套餐。",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请让拥有者更改套餐。",
+  },
+  "server.invite.planFullLicense": "你的许可证没有空余用户，因此邀请新成员时还会为许可证增加 1 个用户。",
   "server.invite.qrLabel": "邀请用的二维码",
   "server.invite.qrDescription": "在 OpenBot 手机版中扫描此二维码，即可加入此服务器。",
   "server.invite.accepted": "邀请已接受",
@@ -823,6 +835,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "文件传输结束",
   "server.update.reason.browserControl": "助手对浏览器的控制",
   "server.update.reason.updateOperation": "另一个更新步骤完成",
+  "server.update.reason.temporarySpace": "服务器临时文件空间的释放",
   "server.update.reason.initialization": "OpenBot 的启动",
   "server.update.reason.openQuestion": "助手所提问题的回答",
   "server.update.reason.other": "其他工作结束",

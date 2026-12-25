@@ -24,6 +24,7 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
@@ -47,6 +48,7 @@ import {
 } from "./protocol";
 import { ProviderClientOperationError, toProviderClientOperationError } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryFragment, ProviderHistoryRequest } from "./provider-history";
+import { WindowsBlockedStartError } from "./windows-file-block";
 
 const { sync: customStep } = causeHelpers(ProviderClientOperationError);
 
@@ -339,6 +341,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;
+
+  readonly modelResponseSignal = (externalThreadId: string): ModelResponseSignal | undefined => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.modelResponseSignal?.(held.sessionId);
+  };
 
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
@@ -802,7 +809,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   }
 
   #redactError<E>(error: E): E | Error {
-    if (!(error instanceof Error)) return error;
+    if (!(error instanceof Error) || error instanceof WindowsBlockedStartError) return error;
     const message = this.#redact(error.message);
     return message === error.message ? error : new Error(message);
   }

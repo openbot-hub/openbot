@@ -89,9 +89,13 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}: il modello «{model}» non è ancora disponibile qui, quindi l'agente usa il modello predefinito. Scegli di nuovo il modello quando il suo provider è pronto.",
   "error.import.transferSettingSkipped": "Importazione di {name} saltata. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: il modello «{model}» della routine «{routine}» non è ancora disponibile qui, quindi la routine usa il modello dell’agente.",
   "error.import.transferRunsSkipped":
     "{name}: la cronologia delle esecuzioni della routine «{routine}» non viene importata.",
   "error.import.transferSharedSkillsSkipped": "Impossibile leggere le skill condivise, quindi non sono nel file.",
+  "error.import.transferThreadModelMissing":
+    "{name}: il modello «{model}» del thread «{thread}» non è ancora disponibile qui, quindi il thread usa il modello dell’agente.",
   "error.import.transferSharedSkillsNotAdded": "Impossibile aggiungere a questo server le skill condivise del file.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Impossibile salvare le scelte di {count} membro.",
@@ -134,4 +138,10 @@ export const messages = {
     "Alcune parti del file non sono state importate. Le altre parti sono su questo server, quindi non importare di nuovo il file.",
   "error.import.transferStalled":
     "Il caricamento si è interrotto perché il server non ha risposto. Controlla la connessione e riprova.",
+  "error.import.transferDiskFull":
+    "Sul server non c’è abbastanza spazio libero su disco per il file di trasferimento. Libera spazio sul server, poi riprova.",
+  "error.import.transferQuotaReached":
+    "Il server ha raggiunto il limite di spazio di archiviazione e non può salvare il file di trasferimento. Libera spazio sul server, poi riprova.",
+  "error.import.transferStillPreparing":
+    "Il server sta ancora preparando il file. Attendi qualche minuto, poi riprova con le stesse scelte.",
 } as const satisfies PartialTranslation<typeof source>;

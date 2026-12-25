@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Waar de app draait",
+  "server.mcp.placeLocal": "Op de computer van deze server",
+  "server.mcp.placeLocalHint": "Gebruikt een lokaal adres. Andere computers kunnen geen verbinding maken.",
+  "server.mcp.placeRemote": "Op een andere computer of in de cloud",
   "server.mcp.relayHint": "Verzoeken en antwoorden gaan via OpenBot. OpenBot slaat ze niet op.",
   "server.connection.planEnded": "Het abonnement voor {name} is beëindigd",
   "server.connection.wakeFailed": "Kan {name} niet starten",
@@ -529,6 +533,7 @@ export const messages = {
     "Wijzigingen in de leden, rollen en agenttoegang van deze server, nieuwste eerst. De host bewaart de nieuwste 500 wijzigingen.",
   "server.settings.remoteOnline": "De host is online. De publicatie wordt beheerd door de eigenaar.",
   "server.settings.remoteOffline": "De host is offline. De publicatie wordt beheerd door de eigenaar.",
+  "server.settings.thisComputerPublication": "OpenBot publiceert de servers op deze computer zolang je bent ingelogd.",
   "server.settings.reachable": "Online bereikbaar. Alleen uitgenodigde mensen kunnen inloggen.",
   "server.settings.notReachable": "Niet online bereikbaar. Bestaande leden en uitnodigingen blijven.",
   "server.settings.notPublished": "Niet online bereikbaar.",
@@ -694,6 +699,18 @@ export const messages = {
     one: "Deze server heeft het maximum van {count} lid. Verwijder een lid om een nieuwe persoon uit te nodigen.",
     other: "Deze server heeft het maximum van {count} leden. Verwijder een lid om een nieuwe persoon uit te nodigen.",
   },
+  "server.invite.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullLicense":
+    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",
@@ -871,6 +888,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "een bestandsoverdracht",
   "server.update.reason.browserControl": "browserbesturing door een agent",
   "server.update.reason.updateOperation": "een andere updatestap",
+  "server.update.reason.temporarySpace": "vrije ruimte voor tijdelijke bestanden op de server",
   "server.update.reason.initialization": "het starten van OpenBot",
   "server.update.reason.openQuestion": "een antwoord op de vraag van een agent",
   "server.update.reason.other": "ander werk",

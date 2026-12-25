@@ -84,6 +84,8 @@ export const messages = {
     "你的模型“{model}”当前不在模型列表中，因此新智能体无法使用它启动。请几秒后重试，或将 provider 和 model 设为 list_models 显示的模型。",
   "error.agent.reasoningEffortUnsupported": "模型“{model}”不支持“{effort}”推理强度。可用的强度有：{efforts}。",
   "error.agent.reasoningEffortNotConfigurable": "模型“{model}”没有推理强度设置，因此无法更改其推理强度。",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot 尚未读取模型“{model}”的推理强度。请先只设置模型、不设置推理强度，几分钟后再设置推理强度。",
   "error.agent.providerNotConnected": "{provider} 未连接。请在“服务器设置 > 服务商”中连接。",
   "error.agent.noStartingModelInSettings":
     "{provider} 没有可用的模型，其他已登录的服务商也没有。请登录一个服务商，或在“服务器设置 > 服务商”中更改默认服务商。",
@@ -221,6 +223,8 @@ export const messages = {
     "Claude 无法在这台电脑上使用沙盒，因此“仅工作区”对它不可用。请在助手设置中选择完全访问或其他服务商。",
   "error.agent.claudeSandboxBlocked":
     "“仅工作区”需要 Claude 沙盒，但 Claude 无法在这台电脑上启动它，所以助手的命令会失败。请在助手设置中选择完全访问或其他服务商。",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "有命令无法连接到另一台电脑。在“仅工作区”下，Claude 沙盒不允许命令直接连接其他电脑，例如通过 ssh 或连接数据库。要允许这些连接，请在助手设置中选择完全访问或其他服务商。",
   "error.agent.claudeModelRestricted": "你的组织不允许使用 {requested}，因此 Claude 使用 {effective}。",
   "error.agent.claudeSkillsBlocked":
     "你所在组织的 Claude 设置不允许此智能体在这台电脑上使用其技能。智能体仍可聊天并使用其他工具。",
@@ -232,6 +236,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "文件已生成，但 OpenBot 无法将其保存到聊天中。",
   "error.agent.mcpServerDeclined": "用户没有允许此次 MCP 服务器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "用户未允许这次 MCP 工具调用，工具没有运行。",
+  "error.agent.mcpServerNotForAgent":
+    "应用 {name} 没有为该助手开启。用户可以在“市场 > 应用 > {name} > 智能体”中选择可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 服务器没有响应，因此未保存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 服务器 {name} 保存着其当前服务器的密钥。请让用户在“市场 > 应用 > {name}”中更改它的地址、命令、参数或传输方式。",

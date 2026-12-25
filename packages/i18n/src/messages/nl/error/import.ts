@@ -99,9 +99,13 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}: het model “{model}” is hier nog niet beschikbaar, dus de agent gebruikt het standaardmodel. Kies het model opnieuw als de aanbieder klaar is.",
   "error.import.transferSettingSkipped": "{name} is niet geïmporteerd. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: het model “{model}” van routine “{routine}” is hier nog niet beschikbaar. De routine gebruikt het model van de agent.",
   "error.import.transferRunsSkipped": "{name}: de rungeschiedenis van routine “{routine}” is niet geïmporteerd.",
   "error.import.transferSharedSkillsSkipped":
     "De gedeelde vaardigheden konden niet worden gelezen, dus ze staan niet in het bestand.",
+  "error.import.transferThreadModelMissing":
+    "{name}: het model “{model}” van thread “{thread}” is hier nog niet beschikbaar. De thread gebruikt het model van de agent.",
   "error.import.transferSharedSkillsNotAdded":
     "De gedeelde skills in het bestand konden niet aan deze server worden toegevoegd.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -144,4 +148,10 @@ export const messages = {
     "Sommige delen van het bestand konden niet worden geïmporteerd. De andere delen staan op deze server, dus importeer het bestand niet opnieuw.",
   "error.import.transferStalled":
     "Het uploaden is gestopt omdat de server niet reageerde. Controleer de verbinding en probeer het opnieuw.",
+  "error.import.transferDiskFull":
+    "Er is niet genoeg vrije schijfruimte op de server voor het overdrachtsbestand. Maak ruimte vrij op de server en probeer het opnieuw.",
+  "error.import.transferQuotaReached":
+    "De server heeft de opslaglimiet bereikt en kan het overdrachtsbestand niet opslaan. Maak ruimte vrij op de server en probeer het opnieuw.",
+  "error.import.transferStillPreparing":
+    "De server bereidt het bestand nog voor. Wacht een paar minuten en probeer het dan opnieuw met dezelfde keuzes.",
 } as const satisfies PartialTranslation<typeof source>;
