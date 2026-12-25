@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { RoutineMissedPolicy } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
@@ -55,30 +56,35 @@ async function verify() {
     });
     const routines = new ChannelRoutineStore(database);
     const channelId = randomUUID();
-    const command = (type: "archive" | "restore") =>
-      runCauseEffect(channels.command({ type, operationId: randomUUID(), channelId }, owner));
-    await runCauseEffect(
-      channels.command(
-        {
-          type: "save",
-          operationId: randomUUID(),
-          channelId,
-          draft: {
-            name: "Morning report",
-            title: "Morning report",
-            instructions: "",
-            members: [{ agentId: lead.id }],
-            leadAgentId: lead.id,
+    const clockChannelId = randomUUID();
+    const command = (type: "archive" | "restore", id = channelId) =>
+      runCauseEffect(channels.command({ type, operationId: randomUUID(), channelId: id }, owner));
+    for (const [id, name] of [
+      [channelId, "Morning report"],
+      [clockChannelId, "Clock report"],
+    ] as const)
+      await runCauseEffect(
+        channels.command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId: id,
+            draft: {
+              name,
+              title: name,
+              instructions: "",
+              members: [{ agentId: lead.id }],
+              leadAgentId: lead.id,
+            },
           },
-        },
-        owner,
-      ),
-    );
+          owner,
+        ),
+      );
     const createdAt = new Date(Date.now() - 5 * HOUR);
-    const add = (name: string, missedPolicy: RoutineMissedPolicy) =>
+    const add = (name: string, missedPolicy: RoutineMissedPolicy, id = channelId) =>
       routines.create(
         {
-          channelId,
+          channelId: id,
           name,
           instruction: `Synthetic ${name}`,
           active: true,
@@ -130,11 +136,31 @@ async function verify() {
     await command("restore");
     const again = routines.listRuns(channelId, skip.id, 50, true).length;
     check("a second Restore of an open channel records nothing", { rows: again }, again === 1);
+    const clock = add("Clock ahead", "skip", clockChannelId);
+    channelScheduler.skipMissed(new Date(Date.now() + 3 * HOUR));
+    await command("archive", clockChannelId);
+    const clockState = () => ({
+      rows: routines.listRuns(clockChannelId, clock.id, 50, true).map((run) => run.missed),
+      nextRunAt: routines.get(clockChannelId, clock.id)?.trigger.nextRunAt,
+    });
+    const aheadState = clockState();
+    channelScheduler.clockMovedBack(new Date());
+    const recheckedState = clockState();
+    await command("restore", clockChannelId);
+    const restoredState = clockState();
+    check(
+      "a clock that moves back leaves an archived channel alone until Restore",
+      { aheadState, recheckedState, restoredState },
+      isDeepStrictEqual(aheadState, recheckedState) &&
+        restoredState.rows.length === 1 &&
+        Date.parse(restoredState.rows[0]?.until ?? "") <= Date.now() &&
+        (restoredState.nextRunAt ?? "") < (aheadState.nextRunAt ?? ""),
+    );
     check("no errors", { errors }, errors.length === 0);
   } finally {
     fixture.close();
     await rm(root, { force: true, recursive: true });
-    const passed = checks.length === 5 && checks.every((entry) => entry.passed);
+    const passed = checks.length === 6 && checks.every((entry) => entry.passed);
     await mkdir(OUT, { recursive: true });
     const path = join(OUT, "report.json");
     await writeFile(path, `${JSON.stringify({ passed, checks }, null, 2)}\n`, { mode: 0o600 });
