@@ -79,6 +79,11 @@ export const EMAIL_ERROR_CODES = [
   "missing",
   "too-large",
   "files-gone",
+  "sender-refused",
+  "recipient-refused",
+  "message-refused",
+  "busy",
+  "maybe-sent",
 ] as const;
 export type EmailErrorCode = (typeof EMAIL_ERROR_CODES)[number];
 
@@ -196,6 +201,7 @@ export interface EmailThreadSummary {
   folderPath: string;
   subject: string;
   from: EmailPerson;
+  sentRecipient?: EmailPerson;
   preview: string;
   at: string;
   unread: boolean;
@@ -676,6 +682,16 @@ export function ownsEmailAddress(owner: EmailOwner, address: string): boolean {
   return [owner.address, ...owner.aliases].some((own) => own.toLowerCase() === key);
 }
 
+export function emailSentRecipient(owner: EmailOwner, to: readonly EmailPerson[]): EmailPerson | undefined {
+  let first: EmailPerson | undefined;
+  for (const person of to) {
+    if (!person.address.trim()) continue;
+    if (!ownsEmailAddress(owner, person.address)) return person;
+    first ??= person;
+  }
+  return first;
+}
+
 export function canSendFromEmailAddress(owner: EmailOwner, address: string): boolean {
   if (ownsEmailAddress(owner, address)) return true;
   const key = address.trim().toLowerCase();
@@ -910,6 +926,7 @@ function isThreadSummary(value: unknown): value is EmailThreadSummary {
     isFolderPath(value.folderPath) &&
     isBoundedString(value.subject, EMAIL_LIMITS.subject) &&
     isPerson(value.from) &&
+    isOptional(value.sentRecipient, isPerson) &&
     isBoundedString(value.preview, EMAIL_LIMITS.preview) &&
     isTimestamp(value.at) &&
     isBoolean(value.unread) &&
