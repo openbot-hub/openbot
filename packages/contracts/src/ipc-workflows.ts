@@ -817,7 +817,8 @@ export function workflowStepTries(steps: readonly WorkflowStep[]): ReadonlyMap<s
     (left, right) => (left.startedAt ?? "").localeCompare(right.startedAt ?? "") || left.attempt - right.attempt,
   );
   for (const step of oldestFirst) {
-    const key = `${step.runId ?? ""}\u0000${step.nodeId}`;
+    if (step.runId === null) continue;
+    const key = `${step.runId}\u0000${step.nodeId}`;
     const before = last.get(key);
     const retried = before?.status === "failed" || before?.status === "stopped";
     tries.set(step.id, retried ? (tries.get(before.id) ?? 1) + 1 : 1);

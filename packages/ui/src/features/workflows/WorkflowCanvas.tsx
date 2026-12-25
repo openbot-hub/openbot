@@ -752,11 +752,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       return agentId ? props.agentProgress?.(agentId) : undefined;
     },
     error: (id) => runStateOf(id)?.error,
-    tries: (id) => {
-      const state = runStateOf(id);
-      const isImageTake = kindOf(id) === "image" && state?.step.runId === null;
-      return state && !isImageTake ? state.tries : 1;
-    },
+    tries: (id) => runStateOf(id)?.tries ?? 1,
     resultsOf: (id) => runStateOf(id)?.results ?? [],
     listsResults: (id) => kindOf(id) !== "approval",
     pendingOf: (id) => (kindOf(id) === "image" ? (runStateOf(id)?.pending ?? []) : []),
@@ -834,8 +830,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   };
   const retryStep = (stepId: string) =>
     props.onRetry(stepId, (runId) => {
-      const viewed = untrack(viewedRun);
-      if (viewed && viewed.run.id !== runId && viewed.steps.some((step) => step.id === stepId)) board.showLatestRun();
+      if (untrack(viewedRun)?.run.id !== runId) board.showLatestRun();
     });
 
   const [strokes, setStrokes] = createSignal<readonly Stroke[]>(initial.strokes);
@@ -4393,7 +4388,12 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           }
           onRetryStep={retryStep}
           onRunQueued={
-            !props.readOnly && props.onRunQueued ? (queueId) => void props.onRunQueued?.(openId(), queueId) : undefined
+            !props.readOnly && props.onRunQueued
+              ? (queueId) => {
+                  board.showLatestRun();
+                  void props.onRunQueued?.(openId(), queueId);
+                }
+              : undefined
           }
           onRemoveQueued={
             !props.readOnly && props.onRemoveQueued
