@@ -1,5 +1,5 @@
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@openbot/contracts/chat-visual";
-import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+import { claudeAsideNotesWithLaterNote, isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_WELCOME_ITEM_TYPE,
@@ -90,14 +90,20 @@ function earlierTurns(input: AskSideQuestionInput) {
   return turns.reverse();
 }
 
-function progressNote(agent: Pick<AgentSummary, "provider">, message: ConversationMessage, turnId: string): boolean {
-  return (
-    message.turnId === turnId &&
-    message.author === "assistant" &&
-    message.itemType === "commentary" &&
-    isNarrationItemId(message.id, agent.provider) &&
-    message.text.trim().length > 0
+function progressNotes(
+  agent: Pick<AgentSummary, "provider">,
+  messages: readonly ConversationMessage[],
+  turnId: string,
+): ConversationMessage[] {
+  const commentary = messages.filter(
+    (message) =>
+      message.turnId === turnId &&
+      message.author === "assistant" &&
+      message.itemType === "commentary" &&
+      message.text.trim().length > 0,
   );
+  const asides = claudeAsideNotesWithLaterNote(commentary.map((note) => note.id));
+  return commentary.filter((note) => isNarrationItemId(note.id, agent.provider) || asides.has(note.id));
 }
 
 function commandStart(command: string): string {
@@ -119,7 +125,7 @@ function currentWorkSection(
   running: RunningTurnProgress | null,
 ): string[] {
   if (!running) return [];
-  const notes = messages.filter((message) => progressNote(agent, message, running.turnId));
+  const notes = progressNotes(agent, messages, running.turnId);
   const waiting = messages.filter((message) => message.delivery?.status === "queued" && message.text.trim().length > 0);
   return [
     "You are at work in this chat right now. This is your progress so far, oldest first; it is not a final answer, and older entries can be missing. You did not start the messages in notStartedYet:",
