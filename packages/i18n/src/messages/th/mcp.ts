@@ -21,6 +21,7 @@ export const messages = {
   "mcp.local.address": "ที่อยู่",
   "mcp.local.docs": "คู่มือการตั้งค่า",
   "mcp.signIn.description": "ลงชื่อเข้าใช้บัญชี {name} ของคุณ OpenBot จะได้รับเครื่องมือที่บัญชีนั้นเข้าถึงได้ โดยไม่ได้รับรหัสผ่าน",
+  "mcp.signIn.preparing": "กำลังเตรียมการลงชื่อเข้าใช้…",
   "mcp.signIn.waiting": "กำลังรอเบราว์เซอร์…",
   "mcp.signIn.continue": "ไปที่ {name}",
   "mcp.signIn.pageDescription": "หน้านี้เปิดอยู่ในเบราว์เซอร์บน {host} ลงชื่อเข้าใช้ที่นี่",

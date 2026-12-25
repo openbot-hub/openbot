@@ -283,7 +283,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
             signInHostName={props.pluginSignInRelay ? props.pluginHostName : undefined}
             onCancelSignIn={controller.cancelSignIn}
             signInStepper={pending.steps ? <T3CodeSignInStepper steps={pending.steps} /> : undefined}
-            onCopySignInLink={props.pluginHostName ? undefined : controller.copySignInLink()}
+            signInLink={controller.signInLink()}
             onPasteSignInAddress={props.pluginHostName ? undefined : controller.pasteSignInAddress()}
             signInExtra={
               <>

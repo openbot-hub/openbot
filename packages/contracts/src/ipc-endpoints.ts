@@ -2523,6 +2523,7 @@ export const IPC_ENDPOINTS = {
       "servers:mcp:complete-sign-in-relay",
     ),
     cancelMcpSignIn: scopedRequest<CancelMcpSignInInput, void, "required">()("servers:mcp:cancel-sign-in"),
+    mcpSignInLinkReady: scopedRequest<CancelMcpSignInInput, boolean, "required">()("servers:mcp:sign-in-link-ready"),
     copyMcpSignInLink: scopedRequest<CancelMcpSignInInput, void, "required">()("servers:mcp:copy-sign-in-link"),
     signOutMcpServer: scopedRequest<SignOutMcpServerInput, McpSignInState[], "required">()("servers:mcp:sign-out"),
     listMcpSignIns: scopedQuery<McpSignInState[], "required">()("servers:mcp:list-sign-ins"),

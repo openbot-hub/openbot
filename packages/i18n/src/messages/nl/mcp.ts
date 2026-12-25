@@ -24,6 +24,7 @@ export const messages = {
   "mcp.local.docs": "Installatiegids",
   "mcp.signIn.description":
     "Log in bij je {name}-account. OpenBot krijgt de tools die dat account kan bereiken, en geen wachtwoord.",
+  "mcp.signIn.preparing": "Inloggen voorbereiden…",
   "mcp.signIn.waiting": "Wachten op de browser…",
   "mcp.signIn.continue": "Doorgaan naar {name}",
   "mcp.signIn.pageDescription": "Deze pagina is geopend in de browser op {host}. Log hier in.",

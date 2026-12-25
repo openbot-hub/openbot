@@ -379,15 +379,11 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                 />
               </ItemActions>
             </Item>
-            <Show when={waiting() ? props.tools.signIn()?.copyLink : undefined}>
-              {(copy) => (
+            <Show when={waiting() ? props.tools.signIn()?.link : undefined}>
+              {(link) => (
                 <Item class="settings-modal-row">
                   <ItemContent class="server-mcp-sign-in-link">
-                    <McpSignInLinkCopy
-                      onCopy={copy()}
-                      onPaste={props.tools.signIn()?.pasteAddress}
-                      waitingNote={false}
-                    />
+                    <McpSignInLinkCopy link={link()} onPaste={props.tools.signIn()?.pasteAddress} waitingNote={false} />
                   </ItemContent>
                 </Item>
               )}

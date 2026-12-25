@@ -22,6 +22,7 @@ export const messages = {
   "mcp.local.address": "地址",
   "mcp.local.docs": "設定指南",
   "mcp.signIn.description": "登入你的 {name} 帳號。OpenBot 會獲得該帳號可使用的工具，但不會獲得密碼。",
+  "mcp.signIn.preparing": "正在準備登入…",
   "mcp.signIn.waiting": "等待瀏覽器響應…",
   "mcp.signIn.continue": "繼續前往 {name}",
   "mcp.signIn.pageDescription": "該頁面已在 {host} 的瀏覽器中開啟，請在這裡登入。",

@@ -682,14 +682,10 @@ export function McpServerForm(props: McpServerFormProps) {
                   </div>
                 )}
               </Show>
-              <Show when={signingIn() ? props.tools.signIn()?.copyLink : undefined}>
-                {(copy) => (
+              <Show when={signingIn() ? props.tools.signIn()?.link : undefined}>
+                {(link) => (
                   <div class="server-mcp-sign-in-link">
-                    <McpSignInLinkCopy
-                      onCopy={copy()}
-                      onPaste={props.tools.signIn()?.pasteAddress}
-                      waitingNote={false}
-                    />
+                    <McpSignInLinkCopy link={link()} onPaste={props.tools.signIn()?.pasteAddress} waitingNote={false} />
                   </div>
                 )}
               </Show>

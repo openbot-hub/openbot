@@ -1,6 +1,6 @@
 import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { McpSignInDialog } from "@openbot/ui/features/settings/McpSignInDialog";
+import { McpSignInDialog, type McpSignInLinkStage } from "@openbot/ui/features/settings/McpSignInDialog";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   CONNECT_GLOBALS,
@@ -18,6 +18,7 @@ import { createSignInHost } from "./mcp-sign-in-host";
 interface SignInPlaygroundProps {
   outcome: ConnectOutcome;
   hostName?: string;
+  linkStage?: McpSignInLinkStage;
 }
 
 function SignInPlayground(props: SignInPlaygroundProps) {
@@ -37,6 +38,7 @@ function SignInPlayground(props: SignInPlaygroundProps) {
       host.open(config.url, subject.name, () => finish({ toolCount: 14, error: null }));
     });
   };
+  const link = () => (props.linkStage ? { stage: props.linkStage, copy: async () => undefined } : undefined);
   const page = () => {
     const tabId = host.pages[subject.config.url];
     return tabId ? { runtime: host.runtime, tabId, clipboard: true } : undefined;
@@ -48,6 +50,7 @@ function SignInPlayground(props: SignInPlaygroundProps) {
         subject={subject}
         hostName={props.hostName}
         page={page()}
+        link={link()}
         onCancelSignIn={() => finish({ toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") })}
         onTest={test}
         onConnected={stage.onConnected}
@@ -61,7 +64,10 @@ const meta = {
   title: "Settings/McpSignInDialog",
   component: SignInPlayground,
   args: { outcome: "connects" },
-  argTypes: { outcome: { control: "select", options: CONNECT_OUTCOMES } },
+  argTypes: {
+    outcome: { control: "select", options: CONNECT_OUTCOMES },
+    linkStage: { control: "select", options: ["preparing", "ready", "finishing"] },
+  },
   parameters: CONNECT_PARAMETERS,
   globals: CONNECT_GLOBALS,
 } satisfies Meta<typeof SignInPlayground>;
@@ -70,6 +76,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Playground: Story = {};
+
+export const LinkInPreparation: Story = {
+  args: { outcome: "never answers", linkStage: "preparing" },
+};
 
 export const RemoteHost: Story = {
   args: { hostName: "OpenBot team" },

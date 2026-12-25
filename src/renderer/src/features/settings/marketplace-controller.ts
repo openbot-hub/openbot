@@ -68,6 +68,7 @@ import { pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marke
 import { serverAddress } from "@openbot/ui/features/marketplace/marketplace-view";
 import type { T3CodeFound } from "@openbot/ui/features/marketplace/T3CodeConnect";
 import type { McpConnectSubject } from "@openbot/ui/features/settings/McpConnectShell";
+import type { McpSignInLinkSource, McpSignInLinkStage } from "@openbot/ui/features/settings/McpSignInDialog";
 import {
   currentPluginAppConfig,
   type MarketplacePluginApp,
@@ -1292,6 +1293,7 @@ export function createMarketplaceController(
   const signInRelay = () => (props.pluginSignInRelay ? calls().signInRelay : undefined);
   const [relayed, setRelayed] = createSignal<MarketplaceSignInRelayState | null>(null);
   const [hostTabbed, setHostTabbed] = createSignal<{ url: string; tabId: string } | null>(null);
+  const [signInLinkStage, setSignInLinkStage] = createSignal<McpSignInLinkStage>("preparing");
   let stopSignIn: (() => void) | undefined;
   let copySignIn: (() => Promise<void>) | undefined;
   let pasteSignIn: ((address: string) => Promise<void>) | undefined;
@@ -1304,13 +1306,18 @@ export function createMarketplaceController(
     const { mcp } = calls();
     const signIn = mcp.signInMcpServer({ config }, serverId);
     const stop = () => void mcp.cancelMcpSignIn({ url: config.url }, serverId).catch(() => undefined);
-    const copyLink = calls().copySignInLink;
-    const copy = copyLink ? () => copyLink(config.url, serverId) : undefined;
+    const link = props.pluginHostName ? undefined : calls().signInLink;
+    const copy = link ? () => link.copy(config.url, serverId) : undefined;
     const pasteAddress = calls().signInRelay?.paste;
     const paste = pasteAddress ? (address: string) => pasteAddress(config.url, address, serverId) : undefined;
     stopSignIn = stop;
     copySignIn = copy;
     pasteSignIn = paste;
+    if (link)
+      void followSignInLink(
+        () => link.ready(config.url, serverId),
+        () => waiting && copySignIn === copy,
+      );
     if (relay) void followSignInRelay(relay, config.url, serverId, () => waiting);
     if (relay?.hostTab && props.pluginHostView)
       void followSignInHostTab(relay.hostTab, config.url, serverId, () => waiting);
@@ -1320,6 +1327,19 @@ export function createMarketplaceController(
       if (copy && copySignIn === copy) copySignIn = undefined;
       if (paste && pasteSignIn === paste) pasteSignIn = undefined;
     });
+  }
+
+  async function followSignInLink(ready: () => Promise<boolean>, current: () => boolean): Promise<void> {
+    setSignInLinkStage("preparing");
+    while (current()) {
+      const linkReady = await ready().catch(() => false);
+      if (!current()) return;
+      setSignInLinkStage((stage) => {
+        if (linkReady) return "ready";
+        return stage === "preparing" ? "preparing" : "finishing";
+      });
+      await new Promise((resolve) => setTimeout(resolve, SIGN_IN_RELAY_POLL_MS));
+    }
   }
 
   async function followSignInRelay(
@@ -1385,6 +1405,9 @@ export function createMarketplaceController(
     if (!copySignIn) throw new Error(t("error.mcp.relayEnded"));
     await copySignIn();
   }
+
+  const signInLink = (): McpSignInLinkSource | undefined =>
+    props.pluginHostName || !calls().signInLink ? undefined : { stage: signInLinkStage(), copy: copySignInLink };
 
   async function pasteSignInAddress(address: string): Promise<void> {
     if (!pasteSignIn) throw new Error(t("error.mcp.relayEnded"));
@@ -1495,8 +1518,8 @@ export function createMarketplaceController(
         setSignIns(mcpSignInRecord(states));
       }
     },
-    get copyLink() {
-      return props.pluginHostName || !calls().copySignInLink ? undefined : copySignInLink;
+    get link() {
+      return signInLink();
     },
     get pasteAddress() {
       return props.pluginHostName || !calls().signInRelay ? undefined : pasteSignInAddress;
@@ -2221,7 +2244,7 @@ export function createMarketplaceController(
     openSignInRelay,
     pasteSignInRelay,
     cancelSignIn,
-    copySignInLink: () => (calls().copySignInLink ? copySignInLink : undefined),
+    signInLink,
     pasteSignInAddress: () => (calls().signInRelay ? pasteSignInAddress : undefined),
     openPluginUrl,
     mcpServerApp,
