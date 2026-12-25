@@ -10,9 +10,11 @@ import {
   decodeAssistanceResponse,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
+import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { AssistanceRequest } from "../src/backend/follow-ups/assistance-review";
@@ -58,6 +60,7 @@ const answer = {
   receivedAt: "2027-01-06T09:00:00.000Z",
 };
 const checks: { name: string; starts: number; posts: number; bytes: number }[] = [];
+const prompts: string[] = [];
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
 const alerts: string[] = [];
@@ -79,6 +82,7 @@ let allowed = true;
 let usage = true;
 let interrupted = false;
 let suspend = false;
+let unfinished: string | ProfileGenerationFailed | null = null;
 let charge: number | null = null;
 let partial = false;
 let legacy = 0;
@@ -203,6 +207,7 @@ function open() {
               assert.ok(!request.prompt.includes("maya@example.test"));
               const sessionId = request.start();
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
+              prompts.push(request.prompt);
               starts.push({
                 id: sessionId,
                 bytes: Buffer.byteLength(request.prompt),
@@ -212,6 +217,7 @@ function open() {
               hook(request);
               return JSON.stringify(reply(request));
             }).pipe(
+              Effect.tap(() => (unfinished ? Effect.fail(unfinished) : Effect.void)),
               Effect.flatMap((result) =>
                 suspend
                   ? Effect.never.pipe(
@@ -3170,6 +3176,91 @@ try {
   assert.deepEqual(undone.settings, { ...beforePrimary.settings, reservePercent: reserve });
   assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
   pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
+
+  const goals = (term: string) => service.list(owner).items.filter((item) => item.evidence.includes(term)).length;
+  const reviewedText = () => prompts.at(-1) ?? "";
+  reply = (request) => {
+    const { sources }: { sources: { source: number; text: string }[] } = JSON.parse(
+      request.prompt.split("\n").at(-1) ?? "",
+    );
+    const items = sources
+      .filter(({ text }) => text.startsWith("I need"))
+      .flatMap(({ source, text }) => nextStep(text).items.map((item) => ({ ...item, source })));
+    return { ...none, items };
+  };
+
+  const slow = starts.length;
+  unfinished = "time limit";
+  say("I need a specification for project P-371.");
+  await fire();
+  assert.equal((await snapshot()).issue, "provider");
+  assert.equal((await snapshot()).pending, 1);
+  await fire(30 * MINUTE);
+  assert.equal(starts.length, slow + 1);
+  service = open();
+  unfinished = null;
+  await fire(30 * MINUTE);
+  assert.equal(starts.length, slow + 2);
+  assert.equal((await snapshot()).issue, null);
+  assert.equal((await snapshot()).pending, 0);
+  assert.equal(goals("P-371"), 1);
+  pass("A review that the provider did not finish runs again after an hour, also after a restart");
+
+  const limited = starts.length;
+  unfinished = "provider error";
+  say("I need a specification for project P-372.");
+  await fire();
+  await fire(HOUR);
+  assert.equal(starts.length, limited + 2);
+  await fire(3 * HOUR);
+  assert.equal(starts.length, limited + 2);
+  await fire(HOUR);
+  assert.equal(starts.length, limited + 3);
+  assert.equal((await snapshot()).pending, 0);
+  assert.equal((await snapshot()).issue, "provider");
+  await fire(DAY);
+  assert.equal(starts.length, limited + 3);
+  pass("A review that never finishes stops after three tries");
+
+  const joined = starts.length;
+  say("I need a specification for project P-373.");
+  await fire();
+  unfinished = null;
+  now += 5 * MINUTE;
+  say("I need a specification for project P-374.");
+  await fire(15 * MINUTE);
+  assert.equal(starts.length, joined + 2);
+  assert.ok(reviewedText().includes("P-373") && reviewedText().includes("P-374"));
+  assert.equal((await snapshot()).pending, 0);
+  assert.equal(goals("P-373"), 1);
+  assert.equal(goals("P-374"), 1);
+  pass("A new message keeps its usual time while an earlier review waits, and brings that message along");
+
+  unfinished = "time limit";
+  say("I need a specification for project P-375.");
+  await fire();
+  unfinished = null;
+  say("Cancel the request for project P-375.");
+  await fire(15 * MINUTE);
+  await fire(DAY);
+  assert.equal(goals("P-375"), 0);
+  assert.equal((await snapshot()).pending, 0);
+  pass("A plan that the user cancels during the wait does not come back");
+
+  for (const [term, key] of [
+    ["P-376", "error.agent.profileToolUse"],
+    ["P-377", "error.agent.profileTooLarge"],
+  ] as const) {
+    const unusable: number = starts.length;
+    unfinished = new ProfileGenerationFailed({ cause: new Error(sourceText(key)) });
+    say(`I need a specification for project ${term}.`);
+    await fire();
+    assert.equal((await snapshot()).pending, 0);
+    await fire(DAY);
+    assert.equal(starts.length, unusable + 1);
+  }
+  unfinished = null;
+  pass("A refused tool call or an answer that is too long does not run again");
 
   writeFileSync(
     join(output, "report.json"),

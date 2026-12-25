@@ -5,6 +5,7 @@ import {
   reserveBlocksReview,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Result } from "effect";
+import { isUnusableAnswer } from "../agent/profile-generation";
 import type { Assistance } from "./assistance";
 import { confirmedPlans, conflictSource } from "./assistance-events";
 import {
@@ -35,7 +36,7 @@ import {
 import { type AssistanceState, fingerprint, remember, resetAt } from "./assistance-store";
 import { HOUR, iso, MINUTE } from "./policy";
 import { mergeReview, prompt, type ReviewInput, resolveReviewIds } from "./review";
-import { deferMailCheck, type MailCheck, recordReview, reviewSchedule, signalKey } from "./sources";
+import { deferMailCheck, type MailCheck, recordReview, retryReview, reviewSchedule, signalKey } from "./sources";
 import type { FollowUpState } from "./store";
 
 type Incoming = Extract<MailCheck, { kind: "pending" }>;
@@ -207,7 +208,10 @@ const runReview = Effect.fn("Assistance.review")(function* (
         current: input.current,
       })
       .pipe(
-        Effect.flatMap((answer) => decodeAssistanceReview(answer, pair?.quotes ?? null)),
+        Effect.mapError((error) => (isUnusableAnswer(error) ? ("failed" as const) : ("unfinished" as const))),
+        Effect.flatMap((answer) =>
+          decodeAssistanceReview(answer, pair?.quotes ?? null).pipe(Effect.mapError(() => "failed" as const)),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             if (reservation && typeof reservation !== "string") assistance.settle(reservation, model);
@@ -220,7 +224,7 @@ const runReview = Effect.fn("Assistance.review")(function* (
     return options.spare(input.agent.id) ? ("provider" as const) : ("capacity" as const);
   }
   if (!reservation || typeof reservation === "string") return reservation;
-  return Result.isSuccess(response) ? response.success : ("failed" as const);
+  return Result.isSuccess(response) ? response.success : response.failure;
 });
 
 export const discoverAssistance = Effect.fn("Assistance.discover")(function* (assistance: Assistance, task: Discovery) {
@@ -308,6 +312,24 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     local.open.map((item) => [item.id, item.updatedAt]),
     conflict ? [conflict.previous.fact.hash, conflict.current.fact.id] : opportunity?.earlier,
   );
+  const investigation = fingerprint("investigation", work);
+  const retryUnfinished = () => {
+    const active = fresh();
+    const state = active && retryReview(active.state, task.keys, known, host.now());
+    if (!state) return false;
+    const { record } = active;
+    store.transaction(() => {
+      store.write(memberId, {
+        ...record,
+        issue: "provider",
+        lastCheckedAt: iso(host.now()),
+        offers: record.offers.filter((row) => !local.withdrawn.has(row.id)),
+        processed: record.processed.filter(({ hash }) => hash !== work && hash !== investigation),
+      });
+      host.save(memberId, state, false);
+    });
+    return true;
+  };
   const unrelated = conflict && local.sources.some(({ signal }) => !conflictSource(conflict, signal.messageId));
   const mailReview = mail && input.sources[0]?.signal.mailReview;
   const mailKey = mail && fingerprint(work, mailVersion(mail, options.redact), input.settings);
@@ -328,23 +350,16 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
       const refreshed = options.assistance && assistanceChoice(agent, options.assistance);
       answer =
         excerpt && refreshed?.selection === choice.selection
-          ? yield* runReview(
-              assistance,
-              request,
-              active,
-              opportunity,
-              refreshed,
-              fingerprint("investigation", work),
-              excerpt,
-            )
+          ? yield* runReview(assistance, request, active, opportunity, refreshed, investigation, excerpt)
           : null;
       if (answer && typeof answer !== "string" && answer.need) answer = null;
-      if (typeof answer === "string" && answer !== "failed") {
+      if (typeof answer === "string" && answer !== "failed" && answer !== "unfinished") {
         issue = answer;
         answer = null;
       }
     }
-    if (answer === "failed") issue = "provider";
+    if (answer === "unfinished" && retryUnfinished()) return;
+    if (answer === "failed" || answer === "unfinished") issue = "provider";
     else if (typeof answer === "string") return defer(answer);
     else result = answer;
   }
