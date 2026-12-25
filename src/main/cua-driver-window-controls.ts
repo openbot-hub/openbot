@@ -1,7 +1,8 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 
 const MAX_WINDOWS = 256;
-const TREE_ROW = /^( *)- (?:\[\d+\] )?([a-z][a-z ]*?) (?:= )?"(.*?)"(?=$| \[| \(| value="| @)/gmu;
+const TREE_ROW = /^( *)- (\[\d+\] .*|[a-z][a-z ]* = .*)$/gmu;
+const NAMED_ROW = /^(?:\[\d+\] )?([a-z][a-z ]*?) (?:= )?"(.*?)"(?=$| \[| \(| value="| @)/u;
 const CONTAINER_ROLES = new Set(["frame", "window", "dialog", "alert", "file chooser", "panel", "internal frame"]);
 
 const CONTROL_FIELDS = new Set([
@@ -66,7 +67,7 @@ export class WindowControls {
       result: {
         ...result,
         ...(Array.isArray(result.content)
-          ? { content: withNote(result.content, `window_id=${windowId} pid=${pid} `, note) }
+          ? { content: withNote(result.content, `window_id=${windowId} pid=${pid} elements=`, note) }
           : {}),
         structuredContent:
           observed && isDynamicRecord(observation)
@@ -119,7 +120,7 @@ export class WindowControls {
   }
 
   #otherTitles(windowId: number, pid: number): Set<string> {
-    const others = [...this.#windows].filter(([id, other]) => id !== windowId && other.pid === pid);
+    const others = [...this.#windows].filter(([id, other]) => id !== windowId && other.pid === pid && other.title);
     return new Set(others.map(([, other]) => other.title));
   }
 }
@@ -132,17 +133,21 @@ function isWindowRow(row: TreeRow, window: KnownWindow): boolean {
 function treeRows(state: DynamicRecord): TreeRow[] {
   if (typeof state.tree_markdown === "string") {
     const rows = state.tree_markdown.matchAll(TREE_ROW);
-    return Array.from(rows, ([, indent = "", role = "", name = ""]) => ({ depth: indent.length / 2, role, name }));
+    return Array.from(rows, ([, indent = "", text = ""]) => {
+      const [, role = "", name = ""] = NAMED_ROW.exec(text) ?? [];
+      return { depth: indent.length / 2, role, name };
+    });
   }
   const rows = [state.elements, state.observations].flatMap((list) => (Array.isArray(list) ? list : []));
   return rows.flatMap((row: unknown) =>
-    isDynamicRecord(row) &&
-    typeof row.depth === "number" &&
-    typeof row.role === "string" &&
-    typeof row.label === "string"
-      ? [{ depth: row.depth, role: row.role, name: row.label }]
+    isDynamicRecord(row) && typeof row.depth === "number"
+      ? [{ depth: row.depth, role: textIn(row.role), name: textIn(row.label) }]
       : [],
   );
+}
+
+function textIn(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 function hasControls(state: DynamicRecord): boolean {

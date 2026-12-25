@@ -216,6 +216,7 @@ async function checkFinderFolders(
 
 const CALENDAR = { pid: 5151, window_id: 501, title: "Calendar" };
 const SAVE_WINDOW = { pid: 5151, window_id: 502, title: "Save As" };
+const UNTITLED = { pid: 5151, window_id: 503, title: "" };
 const CALENDAR_TREE = '- [0] frame "Calendar" [actions=[doDefault]]\n  - [1] push button "New event" [actions=[press]]';
 const NO_CHANGE = "no change since s0000000b. Use snapshot_id s0000000c in element_tokens (s0000000c:N).";
 const CALENDAR_ELEMENTS = [
@@ -232,6 +233,8 @@ const TREES: Record<string, DynamicRecord> = {
   own: { tree_markdown: '- [0] dialog "Save As" [actions=[doDefault]]\n  - [1] push button "Save" [actions=[press]]' },
   popup: { tree_markdown: CALENDAR_TREE, popup: true },
   every: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "Save As (Private)" [actions=[doDefault]]` },
+  unnamed: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "" [actions=[doDefault]]` },
+  unlabeled: { elements: [...CALENDAR_ELEMENTS, { depth: 0, element_index: 2, role: "frame" }] },
   chooser: { tree_markdown: `${CALENDAR_TREE}\n- color chooser = "Save As"` },
 };
 
@@ -252,6 +255,9 @@ function appWindowRead(tool: unknown, args: DynamicRecord): DynamicRecord {
   const content = [
     text(`${header}\n\n${String(tree.tree_markdown ?? tree.tree_diff ?? "(tree is in structuredContent.elements)")}`),
     ...(args.include_screenshot === true ? [image(APP_PNG)] : []),
+    ...(typeof args.screenshot_out_file === "string"
+      ? [text(`window_id=${address.window_id} pid=${address.pid} size=1280x800 screenshot written to ${FILE}`)]
+      : []),
   ];
   if (tool !== "run_steps") return { content, structuredContent: state };
   return {
@@ -273,6 +279,9 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
     ["own tree of the dialog", "get_window_state", { linux_tree: "own" }, "kept"],
     ["trees of all windows, own title with a suffix", "get_window_state", { linux_tree: "every" }, "kept"],
     ["trees of all windows, own title on another role", "get_window_state", { linux_tree: "chooser" }, "kept"],
+    ["trees of all windows, own title empty", "get_window_state", { linux_tree: "unnamed" }, "kept"],
+    ["elements of all windows, own label missing", "get_window_state", { linux_tree: "unlabeled" }, "kept"],
+    ["tree with a picture file", "get_window_state", { linux_tree: "tree", screenshot_out_file: FILE }, "removed"],
     ["open menu", "get_window_state", { linux_tree: "popup" }, "kept"],
     ["main window", "get_window_state", { linux_tree: "tree", window_id: CALENDAR.window_id }, "kept"],
   ];
@@ -300,6 +309,8 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
         args.include_screenshot === true,
         `${name}: advice`,
       );
+    const captions = answer.texts.filter((value) => value.includes("screenshot written to")).length;
+    assert.equal(captions, args.screenshot_out_file ? 1 : 0, `${name}: picture file`);
     assert.equal(answer.isError, false, `${name}: isError`);
     results.push({ name, controls });
   }
@@ -308,7 +319,7 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
 
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (args.linux_windows === true)
-    return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW] } };
+    return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW, UNTITLED] } };
   if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
