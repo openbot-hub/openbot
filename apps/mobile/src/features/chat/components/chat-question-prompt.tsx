@@ -12,6 +12,7 @@ import {
   ChatChoicePrompt,
   ChatConfirmPrompt,
   ConfirmBody,
+  ConfirmPreview,
   choiceBlockOf,
   confirmBlockOf,
   formTitleOf,
@@ -235,7 +236,7 @@ export function ChatQuestionPrompt({
     togglePick,
   } = controller;
 
-  const described = question.options?.filter((option) => option.description) ?? [];
+  const described = question.options?.filter((option) => option.description || option.preview) ?? [];
   const pageTitle = formTitleOf(uiBlock, question.question);
   const givenResolution = answeredPromptResolution(questions, answers);
   const givenQuestions = questions.slice(0, index).filter((item) => Object.hasOwn(answers, item.id));
@@ -271,9 +272,19 @@ export function ChatQuestionPrompt({
                 <Typography type="body-sm" weight="medium">
                   {promptOptionText(question, option.label, sourceText)}
                 </Typography>
-                <Typography type="body-sm" className="text-text-secondary">
-                  {promptOptionText(question, option.description, sourceText)}
-                </Typography>
+                {option.description ? (
+                  <Typography type="body-sm" className="text-text-secondary">
+                    {promptOptionText(question, option.description, sourceText)}
+                  </Typography>
+                ) : null}
+                {option.preview ? (
+                  <ConfirmPreview
+                    markdown={option.preview}
+                    title={option.label}
+                    remoteContent={remoteContent}
+                    math={false}
+                  />
+                ) : null}
               </View>
             ))}
           </View>

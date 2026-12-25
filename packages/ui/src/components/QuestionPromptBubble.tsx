@@ -40,6 +40,7 @@ import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../featu
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
+import { UiConfirmPreview } from "../features/conversation/ui-blocks/UiConfirmBlock";
 import { optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
@@ -124,6 +125,25 @@ function QuestionBody(props: { question: string; onOpenLink: (url: string) => vo
   return (
     <div class="question-prompt-body">
       <MarkdownMessageText body={props.question} agents={[]} onSelectAgent={() => {}} onOpenLink={props.onOpenLink} />
+    </div>
+  );
+}
+
+function OptionPreview(props: { label: string; preview: string; onOpenLink: (url: string) => void }) {
+  return (
+    <div class="question-prompt-option-preview">
+      <UiConfirmPreview label={props.label}>
+        <div class="message-markdown">
+          <MarkdownMessageText
+            imagesAsLinks
+            math={false}
+            body={props.preview}
+            agents={[]}
+            onSelectAgent={() => {}}
+            onOpenLink={props.onOpenLink}
+          />
+        </div>
+      </UiConfirmPreview>
     </div>
   );
 }
@@ -585,41 +605,48 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
           >
             <For each={question().options ?? []}>
               {(option, optionIndex) => (
-                <Questionnaire.Choice
-                  class={["question-prompt-option", { "ui-block-option": !props.optionIcon }]}
-                  title={props.optionHint?.(option.label)}
-                  name={question().id}
-                  value={option.label}
-                  multiple={question().multiSelect === true}
-                  showCheckbox={Boolean(props.optionIcon)}
-                  data-avatar-hover={props.optionIcon ? "" : undefined}
-                  checked={isPicked(question(), option.label)}
-                  disabled={locked()}
-                  onChange={(value) => choose(question(), pageProps.page, value)}
-                >
-                  <Show
-                    when={props.optionIcon}
-                    fallback={
-                      <OptionMark
-                        number={optionIndex() + 1}
-                        checked={isPicked(question(), option.label)}
-                        multiple={question().multiSelect === true}
-                      />
-                    }
+                <>
+                  <Questionnaire.Choice
+                    class={["question-prompt-option", { "ui-block-option": !props.optionIcon }]}
+                    title={props.optionHint?.(option.label)}
+                    name={question().id}
+                    value={option.label}
+                    multiple={question().multiSelect === true}
+                    showCheckbox={Boolean(props.optionIcon)}
+                    data-avatar-hover={props.optionIcon ? "" : undefined}
+                    checked={isPicked(question(), option.label)}
+                    disabled={locked()}
+                    onChange={(value) => choose(question(), pageProps.page, value)}
                   >
-                    {(icon) => <OptionIcon>{icon()(option.label)}</OptionIcon>}
-                  </Show>
-                  <span class="ui-block-option-text">
-                    <span class="ui-block-option-label question-prompt-option-label">
-                      {optionText(question(), option.label)}
-                    </span>
-                    <Show when={option.description}>
-                      <span class="ui-block-option-meta question-prompt-option-description">
-                        {optionText(question(), option.description)}
-                      </span>
+                    <Show
+                      when={props.optionIcon}
+                      fallback={
+                        <OptionMark
+                          number={optionIndex() + 1}
+                          checked={isPicked(question(), option.label)}
+                          multiple={question().multiSelect === true}
+                        />
+                      }
+                    >
+                      {(icon) => <OptionIcon>{icon()(option.label)}</OptionIcon>}
                     </Show>
-                  </span>
-                </Questionnaire.Choice>
+                    <span class="ui-block-option-text">
+                      <span class="ui-block-option-label question-prompt-option-label">
+                        {optionText(question(), option.label)}
+                      </span>
+                      <Show when={option.description}>
+                        <span class="ui-block-option-meta question-prompt-option-description">
+                          {optionText(question(), option.description)}
+                        </span>
+                      </Show>
+                    </span>
+                  </Questionnaire.Choice>
+                  <Show when={option.preview}>
+                    {(preview) => (
+                      <OptionPreview label={option.label} preview={preview()} onOpenLink={props.onOpenLink} />
+                    )}
+                  </Show>
+                </>
               )}
             </For>
             <Show when={customRow()}>
@@ -953,7 +980,7 @@ function moveChoiceFocus(event: KeyboardEvent, last: HTMLInputElement | undefine
   const step = CHOICE_FOCUS_STEP[event.key];
   const target = event.target;
   if (!step || !(event.currentTarget instanceof HTMLElement)) return false;
-  const choices = [...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input")];
+  const choices = [...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-option input")];
   if (target !== event.currentTarget && !(target instanceof HTMLInputElement)) return false;
   const next =
     target instanceof HTMLInputElement

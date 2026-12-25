@@ -45,6 +45,7 @@ const QUESTION = [
 const THIRD_ITEM = '3. "Fish" needs a clean tank';
 const DOG_DESCRIPTION =
   `Choose Dog, ${"and plan a long walk in the morning and a short walk in the evening ".repeat(3)}`.trim();
+const DOG_PREVIEW = ["+-------+", "|  Dog  |", "+-------+", "", "Walk plan:", "- morning", "- evening"].join("\n");
 const MESSAGE = "Please list three launch risks.";
 const ANSWER = "Here are three launch risks.";
 const ANSWER_WINDOW_MS = 500;
@@ -104,7 +105,7 @@ setInterval(() => {
   fs.rmSync(${JSON.stringify(askTrigger)});
   const toolUseId = "toolu_" + randomUUID().replaceAll("-", "");
   const input = { questions: [{ question: ${JSON.stringify(QUESTION)}, header: "Pet", multiSelect: false,
-    options: [{ label: "Cat", description: "Choose Cat" }, { label: "Dog", description: ${JSON.stringify(DOG_DESCRIPTION)} }] }] };
+    options: [{ label: "Cat", description: "Choose Cat" }, { label: "Dog", description: ${JSON.stringify(DOG_DESCRIPTION)}, preview: ${JSON.stringify(DOG_PREVIEW)} }] }] };
   assistant([{ type: "tool_use", id: toolUseId, name: "AskUserQuestion", input }]);
   question = "req_" + randomUUID();
   write({ type: "control_request", request_id: question,
@@ -233,6 +234,7 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 interface ShownText {
   question: number;
   description: number;
+  preview: string | null;
   hasThirdItem: boolean;
 }
 
@@ -311,13 +313,20 @@ const agents = new AgentService({
 const shownText = (questions: readonly AgentPromptQuestion[]): ShownText => {
   const question = questions[0];
   assert.ok(question, "The prompt has a question.");
+  const dog = question.options?.find((option) => option.label === "Dog");
   return {
     question: question.question.length,
-    description: question.options?.find((option) => option.label === "Dog")?.description.length ?? 0,
+    description: dog?.description.length ?? 0,
+    preview: dog?.preview ?? null,
     hasThirdItem: question.question.includes(THIRD_ITEM),
   };
 };
-const whole: ShownText = { question: QUESTION.length, description: DOG_DESCRIPTION.length, hasThirdItem: true };
+const whole: ShownText = {
+  question: QUESTION.length,
+  description: DOG_DESCRIPTION.length,
+  preview: `\`\`\`\n${DOG_PREVIEW}\n\`\`\``,
+  hasThirdItem: true,
+};
 let liveEvent: PromptEvent | undefined;
 agents.on("event", (event) => {
   if (event.type === "prompt") liveEvent = event;

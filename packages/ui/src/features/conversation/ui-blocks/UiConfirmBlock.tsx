@@ -89,7 +89,7 @@ function createConfirmationFields(props: UiConfirmBlockProps) {
   return { response, display, stacking, changed: () => choices().size > 0 };
 }
 
-function UiConfirmPreview(props: { children: JSX.Element }) {
+export function UiConfirmPreview(props: { label?: string; children: JSX.Element }) {
   const { t } = useText();
   const previewId = createUniqueId();
   const [expanded, setExpanded] = createSignal(false);
@@ -128,7 +128,7 @@ function UiConfirmPreview(props: { children: JSX.Element }) {
         class="ui-block-preview"
         data-expanded={expanded() ? "true" : undefined}
         data-clamped={clamped() && !expanded() ? "true" : undefined}
-        aria-label={t("uiBlock.confirm.previewLabel")}
+        aria-label={props.label ?? t("uiBlock.confirm.previewLabel")}
         tabindex={clamped() && !expanded() ? undefined : "0"}
         onFocusIn={revealFocus}
       >

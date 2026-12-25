@@ -7,7 +7,7 @@ export const TEAM_PROMPT_DETAIL_CAPABILITY = "prompt-detail-v1";
 
 const MAXIMUM_DEPTH = 12;
 
-type QuestionVisitor = (key: string, question: DynamicRecord) => void;
+export type QuestionVisitor = (key: string, question: DynamicRecord) => void;
 
 function isPromptQuestionDetail(value: unknown): value is string {
   return isBoundedString(value, INPUT_LIMITS.promptQuestion) && value.length > 0;
@@ -26,10 +26,10 @@ function promptPrefix(prompt: DynamicRecord): readonly unknown[] | undefined {
   return ["prompt", agentId, prompt.threadId ?? null, prompt.turnId ?? null, prompt.requestId];
 }
 
-function eachQuestion(value: unknown, visit: QuestionVisitor, depth: number): void {
+export function eachPromptQuestion(value: unknown, visit: QuestionVisitor, depth = 0): void {
   if (depth > MAXIMUM_DEPTH) return;
   if (Array.isArray(value)) {
-    for (const item of value) eachQuestion(item, visit, depth + 1);
+    for (const item of value) eachPromptQuestion(item, visit, depth + 1);
     return;
   }
   if (!isDynamicRecord(value)) return;
@@ -40,31 +40,23 @@ function eachQuestion(value: unknown, visit: QuestionVisitor, depth: number): vo
     if (prefix) visitQuestions(prefix, value.questions, visit);
   }
   for (const child of Object.values(value)) {
-    if (child !== messagePrompt) eachQuestion(child, visit, depth + 1);
+    if (child !== messagePrompt) eachPromptQuestion(child, visit, depth + 1);
   }
 }
 
 function collect(source: unknown): Map<string, string> {
   const details = new Map<string, string>();
-  eachQuestion(
-    source,
-    (key, question) => {
-      if (isPromptQuestionDetail(question.detail)) details.set(key, question.detail);
-    },
-    0,
-  );
+  eachPromptQuestion(source, (key, question) => {
+    if (isPromptQuestionDetail(question.detail)) details.set(key, question.detail);
+  });
   return details;
 }
 
 function apply(target: unknown, details: ReadonlyMap<string, string>): void {
-  eachQuestion(
-    target,
-    (key, question) => {
-      const detail = details.get(key);
-      if (detail !== undefined) Object.assign(question, { detail });
-    },
-    0,
-  );
+  eachPromptQuestion(target, (key, question) => {
+    const detail = details.get(key);
+    if (detail !== undefined) Object.assign(question, { detail });
+  });
 }
 
 export function addPromptQuestionDetails(target: unknown, source: unknown): void {

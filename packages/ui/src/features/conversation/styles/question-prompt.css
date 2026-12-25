@@ -4,6 +4,10 @@
   scroll-margin-top: var(--openbot-space-2);
 }
 
+.question-prompt-bubble.ui-bubble:has(.question-prompt-option-preview) {
+  --ui-card-width: 640px;
+}
+
 .question-prompt-bubble.ui-bubble[data-state="done"]:has(> .ui-bubble-content .question-prompt-summary) {
   width: fit-content;
   max-width: min(var(--ui-card-width), 100%);
@@ -199,6 +203,21 @@
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
+}
+
+.question-prompt-option-preview {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  padding-inline-start: var(--ui-card-indent);
+  padding-block-end: var(--openbot-space-1-5);
+}
+
+.question-prompt-option-preview .ui-block-preview {
+  width: 100%;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .question-prompt-icon {

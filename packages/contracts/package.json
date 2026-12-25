@@ -194,6 +194,7 @@
     "./team-protocol/prompt-close-reason-v1": "./src/team-protocol/prompt-close-reason-v1.ts",
     "./team-protocol/retention-v1": "./src/team-protocol/retention-v1.ts",
     "./team-protocol/prompt-detail-v1": "./src/team-protocol/prompt-detail-v1.ts",
+    "./team-protocol/prompt-option-preview-v1": "./src/team-protocol/prompt-option-preview-v1.ts",
     "./team-protocol/phone-feedback-v1": "./src/team-protocol/phone-feedback-v1.ts",
     "./team-protocol/current": "./src/team-protocol/current.ts",
     "./team-protocol/current-agent-keys": "./src/team-protocol/current-agent-keys.ts",

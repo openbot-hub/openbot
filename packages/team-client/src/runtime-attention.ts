@@ -68,7 +68,9 @@ function withWholeQuestion(cut: AgentPromptQuestion, whole: AgentPromptQuestion 
       const wholeOption = whole.options?.[index];
       if (wholeOption?.label !== option.label) return option;
       const description = longerText(option.description, wholeOption.description);
-      return description === option.description ? option : { ...option, description };
+      const preview = option.preview ?? wholeOption.preview;
+      if (description === option.description && preview === option.preview) return option;
+      return { ...option, description, ...(preview === undefined ? {} : { preview }) };
     }) ?? null;
   const unchanged =
     header === cut.header &&

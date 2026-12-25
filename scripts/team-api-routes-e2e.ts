@@ -757,6 +757,11 @@ import {
   withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import {
+  addPromptOptionPreviews,
+  TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY,
+  withPromptOptionPreviews,
+} from "@openbot/contracts/team-protocol/prompt-option-preview-v1";
+import {
   PROMPT_SUGGESTION_CAPABILITY,
   PROMPT_SUGGESTION_CODECS,
   PROMPT_SUGGESTION_ROUTES,
@@ -1251,6 +1256,17 @@ const TEAMMATE_THREAD_EXCHANGE_E2E = {
   recipientThread: RECIPIENT_THREAD_E2E,
 };
 const PROMPT_DETAIL_E2E_TEXT = "Run:\n```sh\necho hello\n```";
+const OPTION_PREVIEW_E2E_TEXT = "## Plan A\n\n1. Copy the files.\n2. Check the copy.";
+const OPTION_PREVIEW_E2E_QUESTION = {
+  id: "plan",
+  header: "Plan",
+  question: "Which plan do you want?",
+  isSecret: false,
+  options: [
+    { label: "Plan A", description: "Copy first.", preview: OPTION_PREVIEW_E2E_TEXT },
+    { label: "Plan B", description: "Move at once." },
+  ],
+};
 const MIB = 1024 * 1024;
 const SLOW_SEARCH_QUERY = "slow search words";
 const EMAIL_SEND_STATE = { enabled: true, senders: new Set<string>() };
@@ -2849,6 +2865,15 @@ const fakeAgents: TeamApiAgents = {
                             options: null,
                           },
                         ],
+                        resolution: null,
+                      },
+                    }
+                  : {}),
+                ...(anchor.messageId === "preview-question"
+                  ? {
+                      questionPrompt: {
+                        requestId: "request-preview",
+                        questions: [OPTION_PREVIEW_E2E_QUESTION],
                         resolution: null,
                       },
                     }
@@ -12887,6 +12912,75 @@ try {
         restoredEvent?.questions[0]?.options?.length === 2 &&
         !JSON.stringify(otherAgentEvent).includes("echo hello"),
       { plainEvent, restored: restoredEvent?.questions[0] ?? null },
+    );
+  }
+
+  {
+    check(
+      "prompt-option-preview-v1 is a protocol 10 capability only",
+      !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY) &&
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY),
+    );
+    const previewPagePath = `${TEAM_API_ROUTES.agent.conversationPage("agent-ada")}?around=preview-question`;
+    const readPage = (capabilities: string[]) =>
+      call("GET", previewPagePath, { token: bobToken, protocol: TEAM_PROTOCOL_V10, capabilities });
+    const pageOptions = (body: Json | undefined) =>
+      field(
+        list(field(list(field(body, "messages"))[0], "questionPrompt", "questions"))[0],
+        "options",
+      );
+    const withoutPreviews = OPTION_PREVIEW_E2E_QUESTION.options.map(({ label, description }) => ({
+      label,
+      description,
+    }));
+    const withPreview = await readPage([TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY]);
+    const olderClient = await readPage([]);
+    check(
+      "a conversation page carries the preview of a question option only with prompt-option-preview-v1",
+      isDeepStrictEqual(pageOptions(withPreview.body), OPTION_PREVIEW_E2E_QUESTION.options) &&
+        isDeepStrictEqual(pageOptions(olderClient.body), withoutPreviews),
+      [summary(withPreview), summary(olderClient)],
+    );
+    const decoded = teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", previewPagePath, 200, withPreview.body);
+    const frozenOptions = pageOptions(parseJson(JSON.stringify(decoded)));
+    addPromptOptionPreviews(decoded, withPreview.body);
+    check(
+      "a client copies the option preview back after the frozen codec decodes the page",
+      isDeepStrictEqual(frozenOptions, withoutPreviews) &&
+        isDeepStrictEqual(pageOptions(parseJson(JSON.stringify(decoded))), OPTION_PREVIEW_E2E_QUESTION.options),
+      { frozenOptions: frozenOptions ?? null },
+    );
+
+    const promptEvent = {
+      type: "prompt" as const,
+      requestId: 8,
+      agentId: "agent-ada",
+      threadId: "thread-agent-ada",
+      turnId: "turn-1",
+      questions: [OPTION_PREVIEW_E2E_QUESTION],
+    };
+    const plainEvent = encodeTeamProtocolV8BaseCurrentEvent(promptEvent, {}) ?? "";
+    const previewEvent = JSON.parse(withPromptOptionPreviews(plainEvent, promptEvent));
+    const readEvent = decodeTeamProtocolV8BaseCurrentEvent(previewEvent);
+    if (readEvent.kind === "known") addPromptOptionPreviews(readEvent.event, previewEvent);
+    const restored = readEvent.kind === "known" && readEvent.event.type === "prompt" ? readEvent.event : null;
+    const otherAgentEvent = withPromptOptionPreviews(plainEvent, { ...promptEvent, agentId: "agent-pi" });
+    const tooLong = withPromptOptionPreviews(plainEvent, {
+      ...promptEvent,
+      questions: [
+        {
+          ...OPTION_PREVIEW_E2E_QUESTION,
+          options: [{ label: "Plan A", description: "", preview: "x".repeat(INPUT_LIMITS.promptOptionPreview + 1) }],
+        },
+      ],
+    });
+    check(
+      "a prompt event carries the option preview with prompt-option-preview-v1, only for the same prompt and in the limit",
+      !plainEvent.includes("Copy the files") &&
+        isDeepStrictEqual(restored?.questions[0]?.options, OPTION_PREVIEW_E2E_QUESTION.options) &&
+        !otherAgentEvent.includes("Copy the files") &&
+        !tooLong.includes("preview"),
+      { plainEvent, restored: restored?.questions[0]?.options ?? null },
     );
   }
 

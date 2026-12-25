@@ -63,6 +63,7 @@ import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contract
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import { addPromptOptionPreviews } from "@openbot/contracts/team-protocol/prompt-option-preview-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -2361,6 +2362,7 @@ export function createRemoteTeamPeer(
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
+          addPromptOptionPreviews(decoded.event, frame.payload);
           addPromptCloseReasons(decoded.event, frame.payload);
           addPromptAnsweringAgents(decoded.event, frame.payload);
           addRecipientThreads(decoded.event, frame.payload);
@@ -3498,6 +3500,7 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
+    addPromptOptionPreviews(decoded, wire);
     addPromptCloseReasons(decoded, wire);
     addPromptAnsweringAgents(decoded, wire);
     addRecipientThreads(decoded, wire);

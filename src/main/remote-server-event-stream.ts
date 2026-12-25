@@ -35,6 +35,10 @@ import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import {
+  addPromptOptionPreviews,
+  TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-option-preview-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
@@ -750,6 +754,8 @@ export class RemoteEventStream {
             const event = queueWelcome ? withQueueEventWelcome(decoded.event, value) : decoded.event;
             if (this.#advertises(serverId, SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(event, value);
+            if (this.#advertises(serverId, TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY))
+              addPromptOptionPreviews(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(event, value);
             if (this.#advertises(serverId, TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(event, value);

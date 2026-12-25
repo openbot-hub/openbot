@@ -148,7 +148,7 @@ const PREVIEW_CLIP = { maxHeight: PREVIEW_MAX_HEIGHT };
 const MAX_KNOWN_CUT_OFF = 100;
 const knownCutOff = new Map<string, boolean>();
 
-function ConfirmPreview({
+export function ConfirmPreview({
   markdown,
   title,
   remoteContent = false,

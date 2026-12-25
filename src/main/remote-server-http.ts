@@ -20,6 +20,10 @@ import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import {
+  addPromptOptionPreviews,
+  TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-option-preview-v1";
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { type TeamSideRouteOptions, teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
@@ -231,6 +235,7 @@ export function decodeRemoteBody<T>(
     : teamHttpCodec(protocol).decodeResponse(method, path, status, input, queueWelcome);
   if (capabilities?.includes(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(decoded, input);
+  if (capabilities?.includes(TEAM_PROMPT_OPTION_PREVIEW_CAPABILITY)) addPromptOptionPreviews(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(decoded, input);
   if (capabilities?.includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(decoded, input);
   if (capabilities?.includes(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(decoded, input);

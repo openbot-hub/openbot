@@ -173,10 +173,41 @@ export function promptQuestions(params: unknown): AgentPromptQuestion[] {
         ? question.options.filter(isRecord).map((option) => ({
             label: getString(option, "label") ?? "Option",
             description: getString(option, "description") ?? "",
+            ...promptOptionPreview(option),
           }))
         : null,
       ...(question.multiSelect === true ? { multiSelect: true } : {}),
     }));
+}
+
+const CODE_FENCE = "```";
+const CODE_FENCE_LINE = /^[ \t]*(?:`{3}|~{3})/u;
+const DRAWING_LINE = /[\u2500-\u257f]|^[ \t]*\+[-=]{2}/u;
+const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/u;
+
+function needsFixedLayout(text: string): boolean {
+  let inList = false;
+  let fixed = false;
+  for (const line of text.split("\n")) {
+    if (CODE_FENCE_LINE.test(line)) return false;
+    if (!line.trim()) continue;
+    const listItem = LIST_MARKER.test(line);
+    const indented = !listItem && /^(?: {2}|\t)/u.test(line);
+    const words = line.replace(LIST_MARKER, "").trim();
+    const aligned = !words.startsWith("|") && words.includes("   ");
+    fixed ||= DRAWING_LINE.test(line) || aligned || (indented && !inList);
+    inList = listItem || (inList && indented);
+  }
+  return fixed;
+}
+
+function promptOptionPreview(option: DynamicRecord): { preview?: string } {
+  const sent = getString(option, "preview") ?? "";
+  const limit = INPUT_LIMITS.promptOptionPreview - 2 * (CODE_FENCE.length + 1);
+  const end = splitsSurrogatePair(sent, limit - 1) ? limit - 2 : limit - 1;
+  const text = (sent.length > limit ? `${sent.slice(0, end)}…` : sent).trimEnd().replace(/^\s*\n/u, "");
+  if (!text) return {};
+  return { preview: needsFixedLayout(text) ? [CODE_FENCE, text, CODE_FENCE].join("\n") : text };
 }
 
 function elicitationConsentQuestion(params: unknown, serverName: string | null): AgentPromptQuestion | null {

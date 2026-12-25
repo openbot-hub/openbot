@@ -101,13 +101,19 @@ export function isVideoGenerationInfo(value: unknown): value is VideoGenerationI
 
 export const MCP_ELICITATION_DECISION_QUESTION_ID = "mcp-elicitation-decision";
 
+export interface AgentPromptOption {
+  label: string;
+  description: string;
+  preview?: string;
+}
+
 export interface AgentPromptQuestion {
   id: string;
   header: string;
   question: string;
   detail?: string;
   isSecret: boolean;
-  options: Array<{ label: string; description: string }> | null;
+  options: AgentPromptOption[] | null;
   multiSelect?: boolean;
 }
 
@@ -127,7 +133,8 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
           (option) =>
             isDynamicRecord(option) &&
             isBoundedString(option.label, INPUT_LIMITS.promptOptionLabel) &&
-            isBoundedString(option.description, INPUT_LIMITS.promptOptionDescription),
+            isBoundedString(option.description, INPUT_LIMITS.promptOptionDescription) &&
+            (option.preview === undefined || isBoundedString(option.preview, INPUT_LIMITS.promptOptionPreview)),
         )))
   );
 }

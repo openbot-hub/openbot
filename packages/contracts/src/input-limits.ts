@@ -65,6 +65,7 @@ export const INPUT_LIMITS = {
   promptQuestion: 2_000,
   promptOptionLabel: 120,
   promptOptionDescription: 2_000,
+  promptOptionPreview: 10_000,
   promptAnswersPerQuestion: 32,
   promptAnswerText: 100_000,
   promptAnswersTotalText: 100_000,

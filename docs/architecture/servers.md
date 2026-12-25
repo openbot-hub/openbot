@@ -1402,6 +1402,19 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+### Prompt option preview
+
+`prompt-option-preview-v1` (protocol 10) carries the `preview` text of an option of an agent question,
+such as the plan or the mockup that Claude puts in `AskUserQuestion` (see
+`team-protocol/prompt-option-preview-v1.ts`). The frozen codecs keep only `label` and `description`.
+The host adds `preview` back, and each client copies it, in the same places as `prompt-detail-v1`, for
+the option with the same place and label in the same question. Both sides keep only a nonempty string of
+at most `INPUT_LIMITS.promptOptionPreview` characters; the host cuts a longer preview when the agent
+asks. The text is Markdown. Agents send mockups, folder trees and code without a code fence, so the host
+puts a preview with such a layout in a code block (`promptOptionPreview` in `src/backend/agent/prompts.ts`). The `runtime-snapshot` event leaves previews out to keep its size limit, so a client takes them
+from the `prompt` event or the saved message. The question card shows the preview under its option.
+Without the capability the card shows the label and the description as before.
+
 ### Prompt close reason
 
 `prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an

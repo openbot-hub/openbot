@@ -206,7 +206,7 @@ export class TeammateQuestionRelay {
         sender: { kind: "agent", agentId: question.agentId },
         requesterIds: this.#mailbox.requesterIds(requestMessageId),
         recipientAgentIds: [requesterAgentId],
-        text: this.#hooks.redact(questionText(question.questions)).slice(0, INPUT_LIMITS.messageText),
+        text: this.#hooks.redact(boundedQuestionText(question.questions)).slice(0, INPUT_LIMITS.messageText),
         replyToMessageId: null,
         ...(taskId ? { taskId } : {}),
         ...(senderTaskId ? { senderTaskId } : {}),
@@ -265,14 +265,21 @@ function teammatePairKey(askerAgentId: string, requesterAgentId: string): string
   return `${askerAgentId}\n${requesterAgentId}`;
 }
 
-function questionText(questions: readonly AgentPromptQuestion[]): string {
+function boundedQuestionText(questions: readonly AgentPromptQuestion[]): string {
+  const text = questionText(questions, true);
+  return text.length <= INPUT_LIMITS.messageText ? text : questionText(questions, false);
+}
+
+function questionText(questions: readonly AgentPromptQuestion[], withPreviews: boolean): string {
   return questions
     .map((asked, index) =>
       [
         `${questions.length > 1 ? `${index + 1}. ` : ""}${asked.question}`,
         ...(asked.detail ? [asked.detail] : []),
-        ...(asked.options ?? []).map(({ label, description }) =>
-          description && description !== label ? `- ${label}: ${description}` : `- ${label}`,
+        ...(asked.options ?? []).map(({ label, description, preview }) =>
+          [description && description !== label ? `- ${label}: ${description}` : `- ${label}`, withPreviews && preview]
+            .filter(Boolean)
+            .join("\n"),
         ),
       ].join("\n"),
     )

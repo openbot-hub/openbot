@@ -55,6 +55,52 @@ const multipleQuestions: AgentPromptQuestion[] = [
   },
 ];
 
+const previewQuestion: AgentPromptQuestion[] = [
+  {
+    id: "layout",
+    header: "Settings page",
+    question: "Which plan should I follow for the settings page?",
+    isSecret: false,
+    options: [
+      {
+        label: "Sidebar",
+        description: "Groups on the left, one page at a time.",
+        preview: [
+          "```",
+          "┌──────────┬──────────────────────┐",
+          "│ General  │ Theme      [ Dark v] │",
+          "│ Account  │ Language   [ Auto v] │",
+          "│ Voice    │                      │",
+          "│          │      [Cancel] [Save] │",
+          "└──────────┴──────────────────────┘",
+          "```",
+        ].join("\n"),
+      },
+      {
+        label: "One long page",
+        description: "All groups on one page with a search field.",
+        preview: [
+          "## Plan",
+          "",
+          "1. Move each group into one **scrolling page**.",
+          "2. Add a search field at the top.",
+          "3. Keep the old addresses as anchors, see [the notes](https://example.com/notes).",
+          "",
+          "```ts",
+          'const groups = ["general", "account", "voice"];',
+          "```",
+          "",
+          "- [ ] Check the keyboard order",
+          "- [ ] Check the narrow window",
+          "",
+          ...Array.from({ length: 12 }, (_, index) => `Step ${index + 1}: move one group and check it.`),
+        ].join("\n"),
+      },
+      { label: "Keep the current page", description: "Change nothing now." },
+    ],
+  },
+];
+
 const customQuestion: AgentPromptQuestion[] = [
   {
     id: "outcome",
@@ -190,6 +236,21 @@ export const OptionIcons: Story = {
 
 export const MultiSelect: Story = {
   args: { questions: multiSelectQuestion },
+};
+
+export const OptionPreviews: Story = {
+  args: { questions: previewQuestion },
+};
+
+export const OptionPreviewsNarrow: Story = {
+  ...OptionPreviews,
+  decorators: [
+    (Story) => (
+      <div class="question-prompt-story-narrow">
+        <Story />
+      </div>
+    ),
+  ],
 };
 
 export const SecretAnswer: Story = {
