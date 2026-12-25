@@ -3499,16 +3499,16 @@ Some OpenRouter models only return a tool call and never write text, such as Sca
 tools, so the model refuses it with HTTP 400. `openrouter-tool-only-models.ts` reads the public model
 list (`https://openrouter.ai/api/v1/models`) with no key and no user data, with the same timeout,
 one-hour cache and 5-minute retry as the speed tiers, and keeps the last result when the read fails.
-Only the first read waits; a later read answers from the cache and refreshes it in the background,
-so a picker never waits on the network again.
+Only the first read waits, and each caller waits for it; a later read answers from the cache and refreshes
+it in the background, so a picker never waits on the network again.
 A model is tool-only when its `supported_parameters` has `tools` and nothing else except `tool_choice`
 and `max_tokens`. Each text model with tools in the list also has a sampling, seed or reasoning parameter.
 `ModelVisibility` leaves a tool-only model out of the desktop, web and mobile pickers, the backup
 model choices and the Models settings list, unless an agent uses it as its model, its return model
 or a backup, so no agent changes model. A settings save does not store a hidden tool-only model as
-turned off. A failed read hides nothing. When a Pi summary request gets HTTP 400, in
-a compaction or in a turn, the chat shows `error.provider.piSummaryRefused`, and a compaction logs
-the redacted provider text. The text tells the user to choose another model or start a new chat.
+turned off. A failed read hides nothing. When the summary of a compaction
+that OpenBot asked for gets HTTP 400, the chat shows `error.provider.piSummaryRefused`, and the log
+keeps the redacted provider text. The text tells the user to choose another model or start a new chat.
 `scripts/team-api-routes-e2e.ts` checks the model lists, and `scripts/pi-compaction-no-op-e2e.ts` checks the text.
 
 ## Muse

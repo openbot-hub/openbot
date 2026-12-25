@@ -62,8 +62,9 @@ export function openRouterToolOnlyModels(url = OPENROUTER_MODELS_URL): () => Eff
     Effect.gen(function* () {
       if (Date.now() < freshUntil) return last;
       if (!readOnce) {
+        const ids = yield* oneRead.withPermits(1)(read());
         readOnce = true;
-        return yield* oneRead.withPermits(1)(read());
+        return ids;
       }
       yield* Effect.forkDetach(oneRead.withPermitsIfAvailable(1)(read()));
       return last;
