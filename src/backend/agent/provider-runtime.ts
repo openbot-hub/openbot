@@ -2254,6 +2254,7 @@ export class ProviderRuntime implements ProviderPort {
       )
       .map((row) => row.id);
     if (missing.length === 0) return this.status();
+    forgetLoginPath();
     forgetWindowsLookups();
     const installed = yield* Effect.filter(
       missing,
