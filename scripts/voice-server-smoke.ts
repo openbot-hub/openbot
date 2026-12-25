@@ -528,6 +528,15 @@ try {
         form,
       );
     }
+    const javanese = await transcribeAs("jw");
+    check(
+      "GPT-Transcribe gets the ISO code for Javanese",
+      javanese.form?.language === null &&
+        Array.isArray(javanese.form.languages) &&
+        javanese.form.languages.length === 1 &&
+        javanese.form.languages[0] === "jv",
+      javanese.form,
+    );
     const { form } = await transcribeAs(AUTOMATIC_VOICE_LANGUAGE);
     check(
       "GPT-Transcribe with automatic detection sends no language or prompt",
@@ -535,6 +544,14 @@ try {
       form,
     );
     await selectModel(TRANSCRIPTION_MODEL);
+    const whisperJavanese = await transcribeAs("jw");
+    check(
+      "Whisper keeps its own code for Javanese",
+      whisperJavanese.form?.language === "jw" &&
+        Array.isArray(whisperJavanese.form.languages) &&
+        whisperJavanese.form.languages.length === 0,
+      whisperJavanese.form,
+    );
   } finally {
     transcriptFor = null;
     await page.evaluate((settings) => window.openbot.voice.setSettings(settings), savedVoice);
