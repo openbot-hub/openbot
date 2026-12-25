@@ -993,6 +993,7 @@ try {
   assert.equal(await voiceRules([]), rules);
   assert.equal(await voiceRules(["qqq"]), rules);
   assert.equal(rules.includes("most used first"), false);
+  assert.equal(rules.includes("Portuguese"), false);
   const thaiRules = await voiceRules(["th", "nb", "fil", "qqq", "en"]);
   assert.ok(
     thaiRules.includes("The user's languages, most used first: Thai, Norwegian Bokmål, Filipino, English."),
