@@ -426,10 +426,11 @@ only the owner or an admin can press (a danger button or a button with confirm),
 approval that only the owner can give. These answers return `403`; ask the person to answer in
 OpenBot.
 
-Request bodies have a 32 KiB limit, with these exceptions: 1 MiB to send a message, create a teammate,
-or create or change a routine, and 256 KiB for the instructions route. A larger body gives `413` with
-the limit. A message, a teammate's `initialMessage` and a routine `instruction` can have up to 100,000
-characters; a longer text gives `400`.
+Request bodies have a 32 KiB limit, with these exceptions: 1 MiB to send a message, answer a prompt,
+create a teammate, or create or change a routine, and 256 KiB for the instructions route. A larger
+body gives `413` with the limit. A message, the answers to a prompt together, a teammate's
+`initialMessage` and a routine `instruction` can have up to 100,000 characters; a longer text gives
+`400`.
 
 Messages and routine runs share a limit of accepted requests per agent per hour, including message
 retries. The limit is 30 by default; change it in Server Settings › Agent defaults › Local scripts ›

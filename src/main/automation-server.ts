@@ -618,7 +618,11 @@ function responseValue(value: unknown, key?: string): LogValue {
 function agentBodyLimit(route: string): number {
   if (route === "instructions") return INSTRUCTIONS_BODY_LIMIT_BYTES;
   const takesLongText =
-    route === "messages" || route === "agents" || route === "routines" || route.startsWith("routines/");
+    route === "messages" ||
+    route === "agents" ||
+    route === "routines" ||
+    route.startsWith("routines/") ||
+    route.startsWith("prompts/");
   return takesLongText ? LONG_TEXT_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES;
 }
 

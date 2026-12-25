@@ -917,6 +917,14 @@ try {
     passed: longTeammate === 201 && teammates.at(-1)?.initialMessage === longestText,
     detail: { longTeammate },
   });
+  const longAnswer = await post("/v1/agents/agent-ada/prompts/open-question/answer", {
+    answers: { "question-0": [longestText] },
+  });
+  checks.push({
+    name: "an answer of the longest length is accepted",
+    passed: longAnswer === 200,
+    detail: { longAnswer },
+  });
   const longProfile = await postForText("/v1/agents/agent-ada/profile", { description: "x".repeat(40_000) });
   checks.push({
     name: "a route without a long text keeps its limit and names it",
