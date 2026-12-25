@@ -2351,6 +2351,9 @@ as a provider error (`UsageLimitGate.failed`), puts the message back in the queu
 next ready backup runs it. Before, the message failed and the agent stayed on the model that did not
 answer, so each new message failed too. With no ready backup, the message fails with the error as
 before (#32557).
+An agent that runs a thread cannot move, so a message in its main chat waits for the end of the hold.
+At that time (`UsageLimitHooks.released`), or when the user picks another model of the same provider,
+the agent's queue drains again (#39440).
 The step in which a channel lead routes a message does the same when a request that starts its session
 (`initialize`, `config/read` or `thread/start`) has no answer in time (`routingStartTimeout`): the lead
 moves to its backup, and the message is routed again. With no ready backup, the task stops with
