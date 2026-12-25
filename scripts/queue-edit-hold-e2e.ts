@@ -437,8 +437,8 @@ try {
   await waitFor("the channel request to end", () => requests().length === 0);
   step("a queue edit keeps the open channel request", { began: began.channelRequests, ended: ended.channelRequests });
 
-  const [lead, helper, teammate, chat] = await Promise.all(
-    ["Lead", "Helper", "Teammate", "Chat"].map((name) =>
+  const [lead, helper, teammate, chat, second] = await Promise.all(
+    ["Lead", "Helper", "Teammate", "Chat", "Second"].map((name) =>
       runCauseEffect(
         host.agents.createAgent({
           name: `Slot ${name}`,
@@ -452,8 +452,9 @@ try {
       ),
     ),
   );
-  assert.ok(lead && helper && teammate && chat);
-  const everyQueue = () => [lead, helper, teammate, chat].flatMap(({ id }) => host.agents.listQueue(id).deliveries);
+  assert.ok(lead && helper && teammate && chat && second);
+  const everyQueue = () =>
+    [lead, helper, teammate, chat, second].flatMap(({ id }) => host.agents.listQueue(id).deliveries);
   const everyoneIdle = () =>
     !everyQueue().some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
   await waitFor("the first turns to end", everyoneIdle);
@@ -475,7 +476,12 @@ try {
         { id: "local", name: "You" },
       ),
     );
-  const askInChannel = (channelId: string, recipientAgentId: string, text: string) =>
+  const askInChannel = (
+    channelId: string,
+    recipientAgentId: string,
+    text: string,
+    replyToMessageId: string | null = null,
+  ) =>
     runCauseEffect(
       host.agents.channels.command(
         {
@@ -484,15 +490,21 @@ try {
           channelId,
           text,
           recipientAgentId,
-          replyToMessageId: null,
+          replyToMessageId,
           attachmentDraftIds: [],
         },
         { id: "local", name: "You" },
       ),
     );
-  const work = await makeChannel("slot-work", [lead, helper]);
+  const work = await makeChannel("slot-work", [lead, helper, second]);
   const other = await makeChannel("slot-other", [helper]);
   const handed = await makeChannel("slot-handed", [chat]);
+  await runCauseEffect(
+    host.agents.channels.command(
+      { type: "set-parallel-limit", operationId: "slot-parallel", channelId: work.id, limit: 3 },
+      { id: "local", name: "You" },
+    ),
+  );
   turnLimit = 1;
   await askInChannel(work.id, lead.id, "SLOW-5 lead work.");
   const leadTurn = await waitFor(
@@ -506,21 +518,25 @@ try {
   const waitsInQueue = (count: number) =>
     waitFor(
       `${count} waiting messages`,
-      () => [helper, teammate, chat].flatMap(({ id }) => host.mailbox.queuedDeliveryIds(id)).length === count,
+      () => [helper, teammate, chat, second].flatMap(({ id }) => host.mailbox.queuedDeliveryIds(id)).length === count,
     );
   await fromTeammate("ORDER-teammate-old.");
   await waitsInQueue(1);
   const request = host.agents.channels.store.tasks(work.id)[0]?.requestMessageId;
   assert.ok(request);
-  await runCauseEffect(
-    host.agents.channels.tool(work.id, lead.id, leadTurn, "slot-assign", "channel_assign", {
-      recipientAgentId: helper.id,
-      task: "ORDER-assigned.",
-      expectedResult: "One word.",
-      sourceMessageIds: [request],
-    }),
-  );
+  const assign = (recipientAgentId: string, task: string) =>
+    runCauseEffect(
+      host.agents.channels.tool(work.id, lead.id, leadTurn, task, "channel_assign", {
+        recipientAgentId,
+        task,
+        expectedResult: "One word.",
+        sourceMessageIds: [request],
+      }),
+    );
+  await assign(helper.id, "ORDER-assigned.");
   await waitsInQueue(2);
+  await assign(second.id, "ORDER-continued-by-person.");
+  await waitsInQueue(3);
   await runCauseEffect(
     host.agents.channels.handoff({
       operationId: "slot-handoff",
@@ -531,12 +547,23 @@ try {
       sourcePaths: [],
     }),
   );
-  await waitsInQueue(3);
-  await askInChannel(other.id, helper.id, "ORDER-person-channel.");
   await waitsInQueue(4);
+  const assigned = host.agents.channels
+    .page(work.id)
+    .messages.find((item) => item.message.text.includes("ORDER-continued-by-person."));
+  assert.ok(assigned);
+  await askInChannel(work.id, second.id, "Also check the end.", assigned.id);
+  await waitFor("the person's request on the subtask", () => {
+    const { store } = host.agents.channels;
+    const task = store.tasks(work.id).find((item) => item.ownerAgentId === second.id);
+    return task && store.message(work.id, task.requestMessageId)?.message.text === "Also check the end.";
+  });
+  await waitsInQueue(4);
+  await askInChannel(other.id, helper.id, "ORDER-person-channel.");
+  await waitsInQueue(5);
   await runCauseEffect(host.agents.sendMessage({ agentId: chat.id, text: "ORDER-person-chat." }));
   host.agents.turnLimitsChanged();
-  await waitsInQueue(5);
+  await waitsInQueue(6);
   const turnsBefore = turnTexts().length;
   writeFileSync(join(root, "release-5"), "");
   const started = () => [
@@ -546,12 +573,19 @@ try {
         .flatMap((text) => text.match(/ORDER-[a-z-]+/u)?.[0] ?? []),
     ),
   ];
-  await waitFor("all waiting work to start", () => started().length === 5);
+  await waitFor("all waiting work to start", () => started().length === 6);
   const order = started();
   step("one free turn slot", order);
   assert.deepEqual(
     order,
-    ["ORDER-person-channel", "ORDER-person-chat", "ORDER-teammate-old", "ORDER-assigned", "ORDER-handoff"],
+    [
+      "ORDER-continued-by-person",
+      "ORDER-person-channel",
+      "ORDER-person-chat",
+      "ORDER-teammate-old",
+      "ORDER-assigned",
+      "ORDER-handoff",
+    ],
     "People go first, then the oldest work, also when an agent gave the work in a channel.",
   );
 
