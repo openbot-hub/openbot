@@ -16,6 +16,13 @@ export class ProviderSignInError extends Schema.TaggedError<ProviderSignInError>
   message: Schema.String,
 }) {}
 
+export class ProviderWithoutModelsError extends Schema.TaggedError<ProviderWithoutModelsError>()(
+  "ProviderWithoutModelsError",
+  {
+    message: Schema.String,
+  },
+) {}
+
 export class ProviderUnreachableError extends Schema.TaggedError<ProviderUnreachableError>()(
   "ProviderUnreachableError",
   {
