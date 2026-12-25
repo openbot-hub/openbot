@@ -2059,6 +2059,9 @@ A plan can serve models that the first account's does not, so the account check 
 account's entry, with the models an admin turned off left out, and then these. `updateAgent` accepts a model
 of the agent's account. A failed list keeps the last one. `provider-accounts-v1` does not carry it;
 `provider-account-models-v1` does, so the web client, a joined desktop and mobile show these models for the account.
+For a model that the catalogue also lists, the row carries the account's speeds as `modelSpeeds`
+(`provider-account-speeds-v1` on a joined server), because a plan can have Ultrafast when the first
+account's plan does not (#7775). The speed menu uses them for the agent's account, also in an account pool.
 The account sign-in is the same ACP `authenticate` call as the first account's; a Reconnect calls
 `logout` first. So a Reconnect refuses while an agent on the account runs a turn, and it stops the
 account's idle agent processes, which keep the old token. A saved Gemini API key belongs to the

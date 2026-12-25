@@ -172,6 +172,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS } from "./provider-account-pool-s
 import { PROVIDER_ACCOUNT_POOL_CODECS } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CODECS } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CODECS } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_SPEEDS_CODECS } from "./provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_CODECS } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CODECS } from "./provider-default-v1";
 import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
@@ -409,6 +410,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CREDITS_HOLD_OWN_CODECS,
   ...PROVIDER_ENVIRONMENT_CODECS,
   ...PROVIDER_ACCOUNT_MODELS_CODECS,
+  ...PROVIDER_ACCOUNT_SPEEDS_CODECS,
   ...PROVIDER_ACCOUNT_POOL_CODECS,
   ...PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS,
   ...PROVIDER_ACCOUNT_KEYS_CODECS,

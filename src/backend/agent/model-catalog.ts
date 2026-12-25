@@ -74,7 +74,11 @@ export class ModelCatalog {
   }
 
   lists(provider: AgentProvider, id: string): boolean {
-    return this.#models.some((model) => model.provider === provider && model.id === id);
+    return this.find(provider, id) !== undefined;
+  }
+
+  find(provider: AgentProvider, id: string): Readonly<AgentModelOption> | undefined {
+    return this.#models.find((model) => model.provider === provider && model.id === id);
   }
 
   source(provider: AgentProvider): ProviderModelSource | undefined {
