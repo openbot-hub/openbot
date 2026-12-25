@@ -140,13 +140,16 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
 }
 
 function withClickSentLead(result: unknown): DynamicRecord | null {
-  return withLead(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? CLICK_SENT_LEAD : null));
+  return withDriverText(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? afterLead(CLICK_SENT_LEAD, text) : null));
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {
-  if (tool === undefined || !DISABLED_CONTROL_TOOLS.has(tool)) return null;
-  const led = withLead(result, disabledControlLead);
-  const structured = led?.structuredContent;
+  if (tool === undefined || !DISABLED_CONTROL_TOOLS.has(tool) || !isDynamicRecord(result)) return null;
+  const structured = result.structuredContent;
+  const led = withDriverText(result, (text) => {
+    const lead = disabledControlLead(text);
+    return lead === null ? null : afterLead(lead, withDriverAdvice(text, structured));
+  });
   if (!led || !isDynamicRecord(structured)) return led;
   const steps = Array.isArray(structured.steps) ? { steps: structured.steps.map(withDisabledHint) } : {};
   return { ...led, structuredContent: { ...withDisabledHint(structured), ...steps } };
@@ -158,19 +161,30 @@ function disabledControlLead(driverText: string): string | null {
   return action === SET_VALUE_TOOL ? DISABLED_VALUE_LEAD : DISABLED_PRESS_LEAD;
 }
 
+function withDriverAdvice(driverText: string, structured: unknown): string {
+  const steps = isDynamicRecord(structured) && Array.isArray(structured.steps) ? structured.steps : [];
+  const refused = steps.find((step) => isDynamicRecord(step) && step.code === DISABLED_CODE);
+  const advice = isDynamicRecord(refused) ? refused.hint : undefined;
+  if (typeof advice !== "string" || driverText.includes(advice)) return driverText;
+  return `${driverText}\nNext: ${advice}`;
+}
+
 function withDisabledHint<T>(value: T): T | DynamicRecord {
   if (!isDynamicRecord(value) || value.code !== DISABLED_CODE) return value;
   const { next_call: _driverCall, ...rest } = value;
   return { ...rest, hint: DISABLED_HINT };
 }
 
-function withLead(result: unknown, leadFor: (driverText: string) => string | null): DynamicRecord | null {
+function afterLead(lead: string, driverText: string): string {
+  return `${lead}\nDriver message: ${driverText}`;
+}
+
+function withDriverText(result: unknown, rewrite: (driverText: string) => string | null): DynamicRecord | null {
   if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
   for (const [at, item] of result.content.entries()) {
     if (!isDynamicRecord(item) || item.type !== "text" || typeof item.text !== "string") continue;
-    const lead = leadFor(item.text);
-    if (lead === null) continue;
-    return { ...result, content: result.content.with(at, { ...item, text: `${lead}\nDriver message: ${item.text}` }) };
+    const text = rewrite(item.text);
+    if (text !== null) return { ...result, content: result.content.with(at, { ...item, text }) };
   }
   return null;
 }

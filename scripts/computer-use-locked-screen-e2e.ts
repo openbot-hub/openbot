@@ -248,6 +248,7 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
     assert.equal(nextCall === undefined, advice !== null, `${name}: next call`);
     if (advice !== null) {
       assert.ok(first.includes(advice), `${name}: advice`);
+      assert.equal(first.split(DRIVER_HINT).length - 1, 1, `${name}: keeps the advice of the driver once`);
       assert.equal(first.includes(FRONT_CLICK), advice === FRONT_CLICK, `${name}: front click`);
       assert.ok(first.includes("Driver message: ") && first.includes(DISABLED_REFUSAL), `${name}: driver text`);
     }

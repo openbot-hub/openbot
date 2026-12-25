@@ -740,7 +740,8 @@ answers `element_disabled`. Some apps report this for controls that work: the In
 does, and a press opens its menu (#39154). A button that is really disabled also lists `AXPress`, so no
 attribute separates the two. Drivers 0.78.0 to 0.86.0 have this rule. `withDisabledControlLead`
 (`src/main/cua-driver-structured-text.ts`) puts text before the driver message of a `click`, a
-`set_value` or a `run_steps` answer, and replaces the driver's `hint` and `next_call`. When the control
+`set_value` or a `run_steps` answer, and replaces the driver's `hint` and `next_call`. The driver's advice
+stays in the message, because it is right for a control that is really disabled. When the control
 looks usable in the picture, the agent calls `bring_to_front`, clicks the control once by `x,y` with
 `delivery_mode: "foreground"`, and reads the desktop before another click. A click by position does not
 read `AXEnabled`. `bring_to_front` comes first, because driver 0.78.0 gives the front back 40 ms after a
