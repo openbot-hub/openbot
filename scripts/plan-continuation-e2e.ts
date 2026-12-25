@@ -7935,6 +7935,51 @@ try {
     return { checks: ran.length, laterChecks: later.length };
   });
 
+  await check("a stop between two waiting requests keeps its place in the finish check", async () => {
+    const helper = await createAgent("OvertakenAide");
+    const reply = `The facts. ${plan({ steps: [], commands: ["write summary"], answer: "The summary is ready." })}`;
+    const askHelper = {
+      tool: "send_message",
+      arguments: { recipientAgentIds: [helper.id], text: plan({ steps: [], answer: reply }) },
+    };
+    const requests: string[] = [];
+    for (const { name, calls } of [
+      { name: "Overtaken", calls: [] },
+      { name: "OvertakenLead", calls: [askHelper] },
+    ]) {
+      const agent = await createAgent(name);
+      await runCauseEffect(current.store.updateAgent({ agentId: agent.id, busyMessageMode: "queue" }));
+      const release = join(root, `turn-of-${name}`);
+      const job = await send(
+        agent.id,
+        `Run the job. ${plan({ steps: [], answer: "The job is done.", holdUntil: release, takesSteer: true })}`,
+      );
+      const expectedTurnId = await waitFor("the job turn", () => current.mailbox.getDelivery(job)?.delivery.turnId);
+      await send(agent.id, "Write a poem.");
+      const deliveryId = await send(agent.id, "Cancel my earlier requests.");
+      await runCauseEffect(current.service.steerQueuedMessage({ agentId: agent.id, deliveryId, expectedTurnId }));
+      const work = plan({ steps: [], commands: ["read changelog"], answer: "I read the changelog.", calls });
+      const summary = await send(agent.id, `Write a summary. ${work}`);
+      const checks = loggedChecks().length;
+      await writeFile(release, "");
+      assert.equal(await settled(summary), "completed");
+      requests.push(
+        await waitFor(`the finish check of ${name}`, () =>
+          loggedChecks()
+            .slice(checks)
+            .map(({ text }) => /<request>\n([\s\S]*?)\n<\/request>/.exec(text)?.[1] ?? "")
+            .find((request) => request.startsWith("Write a poem.")),
+        ),
+      );
+    }
+    const [direct = "", afterReply = ""] = requests;
+    const poemThenStop = /^Write a poem\.\n\[Not open work: [^\]]*\] Cancel my earlier requests\./;
+    assert.match(direct, poemThenStop);
+    assert.match(direct, /Cancel my earlier requests\.\nWrite a summary\./);
+    assert.match(afterReply, poemThenStop);
+    return { requests: requests.map((request) => request.split("\n").map((line) => line.slice(0, 40))) };
+  });
+
   await check("an agent with no finish check still continues on a next step in a chat with an open wait", async () => {
     await runCauseEffect(current.service.stop());
     current.database.close();

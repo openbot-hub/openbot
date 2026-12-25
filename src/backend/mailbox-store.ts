@@ -191,6 +191,7 @@ interface StoredMessage {
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
   workflowRunReport?: WorkflowRunReport;
+  editedAt?: string;
   createdAt: string;
 }
 
@@ -250,6 +251,11 @@ interface StoredDelivery extends UsageLimitState {
   planWaits?: true;
   unreadReply?: true | undefined;
   retriedTurn?: RetriedTurn | undefined;
+}
+
+export interface QueuedMessageOrder {
+  sentAt: string;
+  newer: { deliveryId: string; text: string; attachments: { id: string; name: string }[]; sentAt: string }[];
 }
 
 export interface FailedTurnEvidence {
@@ -2851,6 +2857,45 @@ export class MailboxStore {
     return this.#contexts(run);
   }
 
+  queuedMessageOrder(deliveryId: string): QueuedMessageOrder | null {
+    const delivery = this.#deliveryById(deliveryId);
+    if (!delivery) return null;
+    const messages = this.#messagesById();
+    const message = messages.get(delivery.messageId);
+    if (!message || !isChatMessageFromPerson(message)) return null;
+    const lane = this.#laneOf(delivery, messages);
+    const sentAt = lastWrittenAt(message);
+    const newer = this.#state.deliveries.flatMap((candidate) => {
+      if (
+        candidate.steeredAt === undefined ||
+        candidate.id === delivery.id ||
+        candidate.recipientAgentId !== delivery.recipientAgentId ||
+        candidate.turnId === delivery.turnId ||
+        candidate.status === "queued" ||
+        candidate.status === "cancelled"
+      )
+        return [];
+      const steered = messages.get(candidate.messageId);
+      if (
+        steered === undefined ||
+        lastWrittenAt(steered) <= sentAt ||
+        !isChatMessageFromPerson(steered) ||
+        steered.senderMember?.id !== message.senderMember?.id ||
+        this.#laneOf(candidate, messages) !== lane
+      )
+        return [];
+      return [
+        {
+          deliveryId: candidate.id,
+          text: steered.text,
+          attachments: steered.attachments,
+          sentAt: lastWrittenAt(steered),
+        },
+      ];
+    });
+    return { sentAt, newer: newer.sort((a, b) => a.sentAt.localeCompare(b.sentAt)) };
+  }
+
   ownTaskReportsToStartWith(deliveryId: string): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
@@ -4555,6 +4600,7 @@ export class MailboxStore {
                 return attachment ? { attachmentId: attachment.id, name: attachment.name } : null;
               });
               message.attachments = replacementAttachments;
+              message.editedAt = new Date().toISOString();
               this.#keptMessageFiles = undefined;
               if (message.sender.kind === "user") setSenderMember(message, sender);
               if (editId) {
@@ -4586,6 +4632,8 @@ export class MailboxStore {
           const error = updated.failure.cause;
           message.text = previous.text;
           message.attachments = previous.attachments;
+          if (previous.editedAt === undefined) delete message.editedAt;
+          else message.editedAt = previous.editedAt;
           this.#keptMessageFiles = undefined;
           setSenderMember(message, previous.senderMember);
           if (editId) {
@@ -6305,6 +6353,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
+    (value.editedAt === undefined || isString(value.editedAt)) &&
     isString(value.createdAt)
   );
 }
@@ -6423,6 +6472,10 @@ function recordFinishedQueueEdit(delivery: StoredDelivery, editId: string, outco
 
 function isHiddenTrigger(message: StoredMessage): boolean {
   return message.welcome === true || message.reminder === true || message.takeoverAnswer === true;
+}
+
+function lastWrittenAt(message: StoredMessage): string {
+  return message.editedAt ?? message.createdAt;
 }
 
 function isChatMessageFromPerson(message: StoredMessage): boolean {

@@ -94,7 +94,7 @@ import type { BrowserUploadTarget } from "./browser-uploads";
 import { modelAtCapacity, retryCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
-import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
+import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile, NEWER_MESSAGES_IN_NOTE } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
 import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
@@ -272,6 +272,8 @@ import { codexSandboxMode } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("turn-lifecycle");
 const turnMetrics = createOpenBotLogger("provider-turn");
+const ANSWERED_MESSAGE_MARK =
+  "[Not open work: the agent already answered this message in an earlier turn. It is here only because it can change or stop the messages above it.]";
 const RETRY_NOTICE_ATTEMPTS = 3;
 const GAVE_UP_RETRY_LIMIT = 64;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
@@ -1852,6 +1854,21 @@ export class TurnLifecycle {
     return realRoots([path]).pipe(Effect.map((roots) => [path, ...roots]));
   }
 
+  #requestInSentOrder(deliveries: readonly DeliveryContext[], shownElsewhere: ReadonlySet<string>): string[] {
+    const answered = new Map<string, { sentAt: string; text: string }>();
+    const request = deliveries.map(({ delivery }) => {
+      const order = this.#mailbox.queuedMessageOrder(delivery.id);
+      const newer = order?.newer.filter(({ deliveryId, text }) => text.trim() && !shownElsewhere.has(deliveryId)) ?? [];
+      for (const { deliveryId, sentAt, text } of newer.slice(-NEWER_MESSAGES_IN_NOTE))
+        answered.set(deliveryId, { sentAt, text: `${ANSWERED_MESSAGE_MARK} ${text}` });
+      return { sentAt: order?.sentAt ?? delivery.createdAt, text: delivery.text };
+    });
+    if (answered.size === 0) return request.map(({ text }) => text);
+    return [...request, ...answered.values()]
+      .sort((first, second) => first.sentAt.localeCompare(second.sentAt))
+      .map(({ text }) => text);
+  }
+
   #checkFinish(
     agentId: string,
     taskId: string | null,
@@ -1874,13 +1891,12 @@ export class TurnLifecycle {
     if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
     const redactAnswer = (text: string) => this.#hooks.redactMcpKeepingUnscanned(text);
-    const texts = (contexts: readonly DeliveryContext[]) =>
-      contexts.map(({ delivery }) => redact(delivery.text)).filter((text) => text.trim().length > 0);
+    const shown = (values: readonly string[]) => values.map(redact).filter((text) => text.trim().length > 0);
+    const texts = (contexts: readonly DeliveryContext[]) => shown(contexts.map(({ delivery }) => delivery.text));
     const originRequest = origin ? texts([origin]) : [];
     const linked = originRequest.length > 0;
-    const request = linked ? originRequest : texts(deliveries);
-    if (request.length === 0) return Effect.succeed(NO_VERDICT);
     const requestDeliveries = linked && origin ? [origin] : deliveries;
+    if (texts(requestDeliveries).length === 0) return Effect.succeed(NO_VERDICT);
     const requestFromUser = requestDeliveries.every(({ delivery }) => delivery.sender.kind === "user");
     const requestAttachments = requestDeliveries.flatMap(({ delivery, managedAttachments }) =>
       delivery.sender.kind === "user"
@@ -1905,28 +1921,35 @@ export class TurnLifecycle {
       const ids = new Set(contexts.map(({ delivery }) => delivery.id));
       return snapshot.messages.findIndex((message) => message.delivery !== undefined && ids.has(message.delivery.id));
     };
-    const chatLines = (messages: readonly ConversationMessage[]) =>
+    const shownMessages = (messages: readonly ConversationMessage[]) =>
       messages
         .filter(
           (message) =>
             message.text.trim().length > 0 &&
             (message.author === "user" || (message.author === "assistant" && message.itemType !== "commentary")),
         )
-        .slice(-FINISH_CHECK_CONTEXT_MESSAGES)
-        .map((message): FinishCheckChatLine => {
-          const author = lineAuthor(message);
-          return {
-            author,
-            text: redact(message.text),
-            ...(author === "user" && message.senderAgentId === undefined ? { fromPerson: true } : {}),
-          };
-        });
+        .slice(-FINISH_CHECK_CONTEXT_MESSAGES);
+    const chatLines = (messages: readonly ConversationMessage[]) =>
+      shownMessages(messages).map((message): FinishCheckChatLine => {
+        const author = lineAuthor(message);
+        return {
+          author,
+          text: redact(message.text),
+          ...(author === "user" && message.senderAgentId === undefined ? { fromPerson: true } : {}),
+        };
+      });
     const replyIndex = indexOf(deliveries);
     const requestIndex = linked && origin ? indexOf([origin]) : replyIndex;
-    const context = chatLines(requestIndex < 0 ? [] : snapshot.messages.slice(0, requestIndex));
-    const later = linked
-      ? chatLines(snapshot.messages.slice(requestIndex + 1, replyIndex < 0 ? undefined : replyIndex))
+    const laterMessages = linked
+      ? shownMessages(snapshot.messages.slice(requestIndex + 1, replyIndex < 0 ? undefined : replyIndex))
       : [];
+    const later = chatLines(laterMessages);
+    const shownElsewhere = new Set([
+      ...laterMessages.flatMap(({ delivery }) => delivery?.id ?? []),
+      ...deliveries.map(({ delivery }) => delivery.id),
+    ]);
+    const request = shown(this.#requestInSentOrder(requestDeliveries, shownElsewhere));
+    const context = chatLines(requestIndex < 0 ? [] : snapshot.messages.slice(0, requestIndex));
     const earlierTurnIds = new Set(
       deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []).filter((id) => id !== turnId),
     );

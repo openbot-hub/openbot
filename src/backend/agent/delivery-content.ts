@@ -27,7 +27,7 @@ import { CLOSE_WAIT_TOOL, wokenWaitsPromptText } from "../agent-waits/agent-wait
 import { attachmentCall } from "../attachment-effects";
 import type { FollowUps } from "../follow-ups/service";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
-import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
+import type { DeliveryContext, QueuedMessageOrder, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { OPEN_CHROME_PANEL } from "./client-browser-tools";
@@ -187,6 +187,50 @@ export interface DeliveryPromptSources {
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
+  queuedOrder?: QueuedOrder | undefined;
+}
+
+export interface QueuedOrder extends QueuedMessageOrder {
+  waitedLong: boolean;
+}
+
+export const NEWER_MESSAGES_IN_NOTE = 5;
+const NEWER_MESSAGE_LIMIT = 500;
+
+function queuedMessageText(
+  { sentAt, newer, waitedLong }: QueuedOrder,
+  text: string,
+  agentNames: ReadonlyMap<string, string>,
+): string {
+  if (newer.length > 0)
+    return [
+      `OpenBot note, not from the user: the message below is old. The user sent it at ${sentAt}, and it waited in the queue.`,
+      "--- old message ---",
+      text,
+      "--- end of old message ---",
+      "OpenBot note, not from the user: after the old message, the user sent these newer messages, and you already got them:",
+      ...newer
+        .slice(-NEWER_MESSAGES_IN_NOTE)
+        .map((message) => `- Sent at ${message.sentAt}: ${quotedMessage(message, agentNames)}`),
+      "The newer messages decide. If one of them stops, cancels, changes or replaces the old message, or ends the work, do not do the old message: say in one short line that you did not do it. If they do not affect it, do the old message as usual. If you cannot tell, ask the user before you act.",
+    ].join("\n");
+  const sent = `OpenBot note, not from the user: the user sent the message below at ${sentAt}.`;
+  const note = waitedLong
+    ? `${sent} It waited in the queue, so it can be out of date. If a newer user message in this chat changes or stops this request, follow the newer message. Otherwise, do this request as usual.`
+    : sent;
+  return `${note}\n\n${text}`;
+}
+
+function quotedMessage(
+  { text, attachments }: QueuedMessageOrder["newer"][number],
+  agentNames: ReadonlyMap<string, string>,
+): string {
+  const characters = Array.from(requestPreview(text, attachments, agentNames));
+  return JSON.stringify(
+    characters.length <= NEWER_MESSAGE_LIMIT
+      ? characters.join("")
+      : `${characters.slice(0, NEWER_MESSAGE_LIMIT - 1).join("")}…`,
+  );
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -1087,6 +1131,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       }
     }
   }
+  if (delivery.sender.kind === "user" && sources.queuedOrder)
+    text = queuedMessageText(sources.queuedOrder, text, agentNames);
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;

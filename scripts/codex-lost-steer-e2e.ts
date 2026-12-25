@@ -269,6 +269,7 @@ const report: {
   turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
   retriedTurn?: RetriedTurnCase;
+  overtakenCommands?: { alone: string; batched: string };
   refusedMessage?: { starts: string[]; statuses: Record<string, string> };
   refusedUserMessage?: { starts: string[]; statuses: string[] };
   requestResults?: { asker: string[]; colleague: string[] };
@@ -807,6 +808,36 @@ try {
   assert.deepEqual(retriedTurn.requesterResults, ["Teammate answered."], "retried turn: wrong result for the request");
   assert.equal(retriedTurn.laterInputs.length, 1, "retried turn: OpenBot sent a joined message again");
   assert.ok(retriedTurn.laterInputs[0]?.includes(waitingText), "retried turn: the waiting message did not run");
+  assert.match(
+    retriedTurn.laterInputs[0] ?? "",
+    /--- old message ---.*RETRY-WAITING.*--- end of old message ---.*newer messages.*RETRY-STEERED/,
+    "retried turn: the waiting message does not name the newer message",
+  );
+
+  busyMessageMode = "queue";
+  const inputOfOvertaken = async (waiting: string[], newerText: string) => {
+    await setControl({ mode: "teammate" });
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: `HOLD-TURN before ${newerText}` }));
+    const heldTurn = await running(recipient.id);
+    for (const text of waiting) await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text }));
+    const newer = await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: newerText }));
+    const deliveryId = newer.deliveries[0]?.id;
+    assert(deliveryId, `${newerText}: no delivery`);
+    await runCauseEffect(agents.steerQueuedMessage({ agentId: recipient.id, deliveryId, expectedTurnId: heldTurn }));
+    await releaseAll();
+    return startedInputs().find((input) => waiting.every((text) => input.includes(text))) ?? "";
+  };
+  const aloneCommand = "/review RETRY-ALONE";
+  const batch = ["RETRY-BATCH request.", "/review RETRY-BATCH"];
+  report.overtakenCommands = {
+    alone: await inputOfOvertaken([aloneCommand], "RETRY-NEWER-ONE."),
+    batched: await inputOfOvertaken(batch, "RETRY-NEWER-TWO."),
+  };
+  busyMessageMode = "steer";
+  const { alone, batched } = report.overtakenCommands;
+  assert.ok(alone.includes(`"text":"${aloneCommand}`), "command alone: the input does not start with it");
+  assert.ok(!alone.includes("old message"), "command alone: it has a queue note");
+  assert.equal(batched.split("--- old message ---").length, 3, "command in a batch: a message has no queue note");
 
   await sendAs(asker.id, recipient.id, { ...reply, text: "HOLD-TURN for a follow-up request.", expectsReply: true });
   await running(recipient.id);

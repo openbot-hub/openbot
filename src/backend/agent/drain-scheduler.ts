@@ -66,6 +66,7 @@ import {
   joinCompactCommand,
   type OpenThreadNote,
   prependPromptText,
+  type QueuedOrder,
   readPastedTexts,
   restartedResultInput,
   restatedContinuationInput,
@@ -134,6 +135,7 @@ export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
 const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 const STOPPED_TURN_RECHECK_MS = 5_000;
+const LONG_QUEUE_WAIT_MS = 60 * 60_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
 const PROVIDER_RESTART_POLL_MS = 100;
 const REPLY_RETRY_AFTER_RESTART_MS = 60 * 60_000;
@@ -1420,6 +1422,7 @@ export class DrainScheduler {
         (yield* client.runsTypedCommand(threadId, delivery.text));
       deliveryStart.session = this.#threads.takeSessionStart(threadId);
       const pastedTexts = yield* readPastedTexts(batch);
+      const queuedOrders = this.#queuedOrders(batch);
       const snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
       if (snapshot.activeTurnId) {
         for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1543,6 +1546,7 @@ export class DrainScheduler {
               externalChat: this.#messaging?.chatReader(item.delivery.id) ?? null,
               pastedTexts,
               separatesCommand,
+              queuedOrder: queuedOrders.get(item.delivery.id),
               ...(executionText === undefined ? {} : { executionText }),
             });
           }),
@@ -2434,6 +2438,22 @@ export class DrainScheduler {
     const agent = this.#store.get(agentId);
     if (!head || !agent || this.#runsInOwnSession(head)) return false;
     return this.#publicThreadId(head, agent.threadId) === agent.threadId;
+  }
+
+  #queuedOrders(batch: readonly DeliveryContext[]): ReadonlyMap<string, QueuedOrder> {
+    const orders = new Map<string, QueuedOrder>();
+    const [only] = batch;
+    if (batch.length === 1 && only && isSlashCommand(only.delivery.text)) return orders;
+    const now = Date.now();
+    for (const item of batch) {
+      if (item.delivery.sender.kind !== "user") continue;
+      if (item.resumeAfterUsageLimit || item.restartedResult || item.planContinuation) continue;
+      const order = this.#mailbox.queuedMessageOrder(item.delivery.id);
+      if (!order) continue;
+      const waitedLong = now - Date.parse(order.sentAt) >= LONG_QUEUE_WAIT_MS;
+      orders.set(item.delivery.id, { ...order, waitedLong });
+    }
+    return [...orders.values()].some((order) => order.newer.length > 0 || order.waitedLong) ? orders : new Map();
   }
 
   #runsInOwnSession(context: DeliveryContext): boolean {
