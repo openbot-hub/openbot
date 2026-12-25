@@ -125,6 +125,7 @@ import {
   moveAnnouncementsToSteps,
   turnAnswerOrAnnouncement,
 } from "./next-step-note";
+import { isNoUpdateCallText, mayBecomeNoUpdateCallText } from "./no-update-call-text";
 import {
   asksOnlyForAnswer,
   continuationPlan,
@@ -558,6 +559,7 @@ export interface TurnHooks {
     costUsd: number | null,
   ): Effect.Effect<"requeue" | "scheduled" | "stop" | false>;
   quietRoutineDelivery(deliveryId: string): boolean;
+  noUpdateCallTextEndsRun(deliveryId: string): boolean;
   routineRunCancelled(deliveryId: string): boolean;
   taskForThread(threadId: string): string | null;
   inMessagingLane(agentId: string, threadId: string): boolean;
@@ -3165,12 +3167,32 @@ export class TurnLifecycle {
   #mayBecomeQuietAnswer(agentId: string, threadId: string, turnId: string, text: string): boolean {
     const marker = mayBecomeNoUpdateAnswer(text);
     const noResponse = mayBecomeNoResponseRequestedAnswer(text);
-    if (!marker && !noResponse && !mayBecomeRoutineNoUpdateLookalike(text)) return false;
+    const lookalike = mayBecomeRoutineNoUpdateLookalike(text);
+    const callText = mayBecomeNoUpdateCallText(text);
+    if (!marker && !noResponse && !lookalike && !callText) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (noResponse && selfStartedTurn(this.#runningTurns.get(turnId), deliveries)) return true;
+    if (!marker && !noResponse && !lookalike) return this.#callTextEndsRun(agentId, threadId, deliveries);
     return (
       (marker || routineRunTurn(deliveries)) &&
       this.#quietRoutineTurn(agentId, threadId, deliveries, this.#noUpdateTurns.has(turnId))
+    );
+  }
+
+  #callTextEndsRun(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      routineRunTurn(deliveries) &&
+      deliveries.every(({ delivery }) => this.#hooks.noUpdateCallTextEndsRun(delivery.id)) &&
+      this.#quietRoutineTurn(agentId, threadId, deliveries)
+    );
+  }
+
+  endsQuietWithCallText(threadId: string, turnId: string, answer: string): boolean {
+    if (!isNoUpdateCallText(answer) || this.#reportedFailures.has(turnId)) return false;
+    const agentId = this.#conversation.agentForThread(threadId);
+    return (
+      agentId !== undefined &&
+      this.#callTextEndsRun(agentId, threadId, this.#mailbox.findDeliveriesByTurn(agentId, turnId))
     );
   }
 
@@ -5429,6 +5451,7 @@ export class TurnLifecycle {
                 noUpdateCalled || answeredRequestTurn(deliveries, snapshot, turnId, this.#followsUpOwnAnswer),
                 running?.client.provider ?? this.#store.get(agentId)?.provider,
                 routineRunTurn(deliveries),
+                this.#callTextEndsRun(agentId, snapshot.threadId, deliveries),
               )
             : quietChannelRun
               ? settleQuietChannelTurn(snapshot, turnId)

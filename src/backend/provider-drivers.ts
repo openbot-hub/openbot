@@ -601,6 +601,7 @@ export interface ProviderClientContext {
   readonly launchProcess?: ProcessLaunch;
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
+  readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
   readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
@@ -1147,6 +1148,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
+        endsQuietWithCallText: context.endsQuietWithCallText,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],

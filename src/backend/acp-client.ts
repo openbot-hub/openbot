@@ -455,6 +455,7 @@ interface AcpTurn {
   replyFailure: AcpEventReply | null;
   eventRetries: number;
   textToolCallAt: number | null;
+  quietCallText: boolean;
   answerMarkerTail: string;
   answerMarkerMessageId: string | null;
   answerMarkerDropped: boolean;
@@ -808,6 +809,7 @@ interface AcpStoredTurnUsage {
 export interface AcpProviderOptions {
   provider: AgentProvider;
   promptSuggestions?: (() => boolean) | undefined;
+  endsQuietWithCallText?: ((threadId: string, turnId: string, answer: string) => boolean) | undefined;
   history?: AcpHistoryPersistence | undefined;
   label?: string;
   flavor: AcpFlavor;
@@ -3925,6 +3927,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       replyFailure: null,
       eventRetries: 0,
       textToolCallAt: null,
+      quietCallText: false,
       answerMarkerTail: "",
       answerMarkerMessageId: null,
       answerMarkerDropped: false,
@@ -4325,7 +4328,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         !turn.providerError && !turn.stopped && !turn.answerOptional && response.stopReason === "end_turn"
           ? (this.#flavor.textToolCallFailure?.(turn.text, ranTool(turn)) ?? null)
           : null;
-      if (textToolCallFailure !== null) {
+      if (textToolCallFailure !== null && this.options.endsQuietWithCallText?.(thread.id, turn.id, turn.text)) {
+        turn.quietCallText = true;
+      } else if (textToolCallFailure !== null) {
         turn.failureCause = "empty_answer";
         turn.providerError = textToolCallFailure;
         this.#cleanReply(turn, this.#flavor.withoutToolCallEnding);
@@ -6188,7 +6193,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
     this.#settleAnswerMarker(thread, turn);
     this.#settleHeldReplies(thread, turn, phase);
-    if (this.#cleanReply(turn, this.#flavor.withoutLeftoverToolTags)) {
+    if (!turn.quietCallText && this.#cleanReply(turn, this.#flavor.withoutLeftoverToolTags)) {
       this.#endMessage(turn);
       return;
     }
@@ -6196,8 +6201,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (textToolCallAt !== null) {
       const held = turn.text.slice(textToolCallAt);
       if (
-        this.#flavor.sdkHarness?.textToolCall?.whole.test(held) ||
-        (textToolCallAt === 0 && this.#flavor.answerToolCall?.whole(held))
+        !turn.quietCallText &&
+        (this.#flavor.sdkHarness?.textToolCall?.whole.test(held) ||
+          (textToolCallAt === 0 && this.#flavor.answerToolCall?.whole(held)))
       ) {
         turn.text = turn.text.slice(0, textToolCallAt);
         if (!turn.text.trim()) {

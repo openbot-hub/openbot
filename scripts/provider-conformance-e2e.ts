@@ -11,6 +11,7 @@ import {
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { isNoUpdateCallText } from "../src/backend/agent/no-update-call-text";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
@@ -232,6 +233,12 @@ const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
 
 const TOOL_NOTE = "The teammate finished the update.";
 const WHOLE_CALL = "<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>x</arg_value>\n</tool_call>";
+const NO_UPDATE_SCRIPT = "await tools.openbot.routine_no_update({})";
+const NO_UPDATE_CALLS = [
+  `<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>${NO_UPDATE_SCRIPT}</arg_value>\n</tool_call>`,
+  `<execute>\n${NO_UPDATE_SCRIPT}\n</execute>`,
+  JSON.stringify({ name: "execute", arguments: { code: NO_UPDATE_SCRIPT } }),
+];
 const NAMED_TAGS = [
   "The parser now strips these tags:\n\n- </arg_value>\n- </tool_call>",
   "Remove these:\n1. </arg_value>\n2. </tool_call>",
@@ -496,6 +503,7 @@ interface DriverResult {
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
   textToolCalls?: ShownReply[];
+  noUpdateCalls?: ShownReply[];
   thinkTags?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
@@ -554,7 +562,7 @@ async function driverSetup(
   const executable = join(root, name, "bin", command);
   await installFakeAgent(executable, "conformance", env);
   const provider = requireProviderDriver(driver.provider);
-  let context: ProviderClientContext = NO_PROVIDER_CREDENTIALS;
+  let context: ProviderClientContext = { ...NO_PROVIDER_CREDENTIALS, ...mcp };
   let cli: AgentCliInfo = { executable, version: "99.0.0", source: "managed" };
   let agentModel = (raw: string) => raw;
   if (driver.provider === "acp") {
@@ -611,6 +619,37 @@ async function shownReplies(
     turns.push(seen);
   }
   return turns;
+}
+
+async function noUpdateCallTexts(driver: DriverCase): Promise<ShownReply[]> {
+  const quiet = new Set<string>();
+  const setup = await driverSetup(
+    driver,
+    "opencode-quiet-run",
+    { FAKE_MISSING: driver.missing },
+    { endsQuietWithCallText: (thread, _turn, answer) => quiet.has(thread) && isNoUpdateCallText(answer) },
+  );
+  const client = setup.open();
+  const params = { cwd: join(root, "workspace"), model: "fake-beta" };
+  const quietRun = await startThread(client, params);
+  const chat = await startThread(client, params);
+  quiet.add(quietRun);
+  const inQuietRun = NO_UPDATE_CALLS.map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: "",
+    shown: [`final_answer: ${text}`],
+  }));
+  const inChat = NO_UPDATE_CALLS.map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: "",
+    shown: [],
+    status: "failed" as const,
+  }));
+  const otherCall = { steps: inChunks(WHOLE_CALL, 7), streamed: "", shown: [], status: "failed" as const };
+  return [
+    ...(await shownReplies(client, quietRun, "fake-beta", [...inQuietRun, otherCall])),
+    ...(await shownReplies(client, chat, "fake-beta", inChat)),
+  ];
 }
 
 async function stoppedThought(client: AgentClient, thread: string, model: string): Promise<ShownReply> {
@@ -835,6 +874,8 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   const textToolCalls =
     driver.provider === "opencode" ? await shownReplies(client, thread, beta, TEXT_TOOL_CALL_TURNS) : undefined;
 
+  const noUpdateCalls = driver.provider === "opencode" ? await noUpdateCallTexts(driver) : undefined;
+
   const thinkTags =
     driver.provider === "opencode"
       ? [...(await shownReplies(client, thread, beta, THINK_TAG_TURNS)), await stoppedThought(client, thread, beta)]
@@ -917,6 +958,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
     ...(textToolCalls ? { textToolCalls } : {}),
+    ...(noUpdateCalls ? { noUpdateCalls } : {}),
     ...(thinkTags ? { thinkTags } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),

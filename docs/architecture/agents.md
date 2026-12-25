@@ -133,8 +133,11 @@ a marker is a report and stays visible. A Test run is never quiet.
 Some models write their own placeholder. In a quiet routine run, a whole answer that is only a short
 marker-shaped placeholder, such as `[NO_UPDATE]`, `[no output]` or `(empty)`, also ends the run quiet
 (`isRoutineNoUpdateLookalike`). Its text stays readable under the run. The same words with no brackets, such
-as "No output.", are a report and show. An answer of only invisible characters, such as U+200B, is
-removed, because there is nothing to read.
+as "No output.", are a report and show. A whole answer that is only the `routine_no_update` call written as text,
+for example in a code block, also ends the run quiet (`isNoUpdateCallText`). It stays a report when the call has
+input for the next agent, when the run paused its own routine, and in a workflow or channel run. For these answers, the
+OpenCode check for actions written as text does not fail the run. An answer of only invisible characters, such
+as U+200B, is removed, because there is nothing to read.
 
 A Claude model sometimes answers only "No response requested.", the placeholder text of Claude Code. In a
 quiet routine run this answer is the marker. In a turn that ended background work started, with no
