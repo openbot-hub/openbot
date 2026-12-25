@@ -4,6 +4,7 @@ import type {
   InstanceTransferSummary,
   OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
 import type {
   InstanceExportOptions,
@@ -13,6 +14,7 @@ import type {
   TransferUploadState,
 } from "@openbot/ui/features/transfer/InstanceTransferView";
 import { currentText } from "@openbot/ui/text";
+import { isTransferConnectionError } from "@openbot/user-errors";
 import { createEffect, createStore, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
@@ -75,7 +77,17 @@ interface RunningExport {
   settledAt: number | null;
 }
 
+type ApplyOutcome = Pick<ServerTransferState, "importPhase" | "preview" | "result" | "importError">;
+
+interface RunningApply {
+  preview: InstanceTransferPreview;
+  pending: Promise<ApplyOutcome>;
+  outcome: ApplyOutcome | null;
+  settledAt: number | null;
+}
+
 const runningImports = new Map<string, RunningImport>();
+const runningApplies = new Map<string, RunningApply>();
 const runningExports = new Map<string, RunningExport>();
 
 function current<T extends { settledAt: number | null }>(running: Map<string, T>, serverId: string): T | undefined {
@@ -94,13 +106,21 @@ function restoredExport(running: RunningExport | undefined): Partial<ServerTrans
   };
 }
 
+function restoredApply(running: RunningApply | undefined): Partial<ServerTransferState> {
+  if (!running) return {};
+  return { screen: "import", ...(running.outcome ?? { importPhase: "importing", preview: running.preview }) };
+}
+
 export function createServerTransferStore(serverId: string, calls: ServerTransferCalls) {
   const runningImport = current(runningImports, serverId);
   const runningExport = current(runningExports, serverId);
+  const runningApply = current(runningApplies, serverId);
   if (runningExport?.outcome) runningExports.delete(serverId);
+  if (runningApply?.outcome) forgetSettledApply(runningApply.outcome);
   const [state, setState] = createStore<ServerTransferState>({
     ...INITIAL,
     ...restoredExport(runningExport),
+    ...restoredApply(runningApply),
     ...(runningImport ? { screen: "import", importPhase: "reading" } : {}),
   });
   let disposed = false;
@@ -155,8 +175,14 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     loadSummary();
   }
 
+  function forgetSettledApply(outcome: ApplyOutcome): void {
+    if (outcome.importPhase !== "unconfirmed") runningApplies.delete(serverId);
+  }
+
   function setScreen(screen: InstanceTransferScreen): void {
+    if (state.importPhase === "unconfirmed") runningApplies.delete(serverId);
     setState((draft) => {
+      if (draft.importPhase === "unconfirmed") draft.importPhase = "idle";
       draft.screen = screen;
       draft.restoredExportOptions = null;
       draft.exportError = null;
@@ -279,38 +305,59 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   }
 
   function importFile(keys: string[], includeSettings: boolean, includeServerPreferences = false): void {
-    const token = state.preview?.token;
-    if (!token) return;
+    const preview = state.preview;
+    if (!preview) return;
     setState((draft) => {
       draft.importPhase = "importing";
       draft.importError = null;
     });
-    void calls
+    const pending = calls
       .apply(
-        { token, keys, includeSettings, ...(includeServerPreferences ? { includeServerPreferences } : {}) },
+        {
+          token: preview.token,
+          keys,
+          includeSettings,
+          ...(includeServerPreferences ? { includeServerPreferences } : {}),
+        },
         serverId,
       )
-      .then((result) => {
+      .then((result): ApplyOutcome => {
         desktopAnalytics.track("server_transfer_action", { action: "import", result: "succeeded" });
-        setState((draft) => {
-          draft.importPhase = "done";
-          draft.preview = null;
-          draft.result = result;
-        });
+        return { importPhase: "done", preview: null, result, importError: null };
       })
-      .catch((error: unknown) => {
+      .catch((error: unknown): ApplyOutcome => {
+        if (serverId !== LOCAL_SERVER_ID && isTransferConnectionError(error))
+          return { importPhase: "unconfirmed", preview: null, result: null, importError: null };
         desktopAnalytics.track("server_transfer_action", {
           action: "import",
           result: "failed",
           failure_code: "import_failed",
         });
-        setState((draft) => {
-          draft.importPhase = "idle";
-          draft.preview = null;
-          draft.importError = message(error, "settings.transfer.import.failed");
-        });
+        return {
+          importPhase: "idle",
+          preview: null,
+          result: null,
+          importError: message(error, "settings.transfer.import.failed"),
+        };
       });
+    const running: RunningApply = { preview, pending, outcome: null, settledAt: null };
+    runningApplies.set(serverId, running);
+    followApply(running);
   }
+
+  function followApply(running: RunningApply): void {
+    void running.pending.then((outcome) => {
+      running.outcome ??= outcome;
+      if (outcome.importPhase !== "unconfirmed") running.settledAt ??= Date.now();
+      if (disposed) return;
+      forgetSettledApply(outcome);
+      setState((draft) => {
+        Object.assign(draft, outcome);
+      });
+    });
+  }
+
+  if (runningApply && !runningApply.outcome) followApply(runningApply);
 
   function cancelImport(): void {
     const token = state.preview?.token;

@@ -112,6 +112,24 @@ export function classifyUserError(error: unknown): UserErrorKind {
   return "unknown";
 }
 
+export function isTransferConnectionError(error: unknown): boolean {
+  const reference = errorReference(error);
+  if (reference === "transfer/unconfirmed") return true;
+  if (reference?.startsWith("http/4") || reference?.startsWith("host/4")) return false;
+  const kind = classifyUserError(error);
+  if (kind === "network" || kind === "timeout") return true;
+  const message = normalizeMessage(error);
+  return (
+    message === sourceText("error.remote.requestTimeout") ||
+    message === sourceText("error.remote.desktopRequestTimeout") ||
+    message === sourceText("error.remote.hostDisconnected") ||
+    message === sourceText("error.remote.serverDisconnected") ||
+    message === sourceText("error.remote.peerDisconnected") ||
+    message === sourceText("error.remote.iceDisconnected") ||
+    message === sourceText("error.remote.connectionDropped")
+  );
+}
+
 export const USER_ERROR_MESSAGE_LIMIT = 400;
 
 export function qoderSessionWriteError(message: string): string | null {

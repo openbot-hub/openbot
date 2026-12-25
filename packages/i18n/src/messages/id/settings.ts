@@ -1181,6 +1181,10 @@ export const messages = {
   "settings.transfer.export.again": "Ekspor lagi",
   "settings.transfer.import.title": "Impor ke server ini",
   "settings.transfer.import.lede": "Pilih file yang Anda ekspor dari server lain. Nama filenya berakhiran .zip.",
+  "settings.transfer.unconfirmed": "Transfer belum dikonfirmasi",
+  "settings.transfer.checkBeforeRetry":
+    "Server mungkin masih menambahkan agen. Periksa server sebelum mengulangi transfer agar tidak ada agen ganda.",
+  "settings.transfer.checkServer": "Periksa server",
   "settings.transfer.import.choose": "Pilih file…",
   "settings.transfer.import.reading": "Membaca file…",
   "settings.transfer.upload.label": "Unggah ke server",

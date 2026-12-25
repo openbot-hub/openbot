@@ -326,6 +326,15 @@ export function serverRotatesHostKey(server: ServerSummary | undefined): server 
   return server?.role === "owner" && serverSupportsCapability(server, "host-key-rotation-v1");
 }
 
+export function serversWithKnownCapabilities(
+  servers: readonly ServerSummary[],
+  previous: readonly ServerSummary[] = [],
+): readonly ServerSummary[] {
+  return servers.map((server) =>
+    server.capabilitiesPending ? (previous.find((known) => known.id === server.id) ?? server) : server,
+  );
+}
+
 export function serverRoleCanAdminister(server: Pick<ServerSummary, "kind" | "role"> | undefined): boolean {
   return server?.kind === "local" || canAdministerServer(server?.role);
 }

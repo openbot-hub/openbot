@@ -2,7 +2,12 @@ import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { CopyAgentsDialog, type CopyAgentsServer } from "@openbot/ui/features/transfer/CopyAgentsDialog";
 import { InstanceTransferView } from "@openbot/ui/features/transfer/InstanceTransferView";
 import { createSignal, Show, untrack } from "solid-js";
-import { createServerCopyStore, type ServerCopyCalls } from "./server-copy-store";
+import {
+  createServerCopyStore,
+  forgetUnconfirmedCopy,
+  hasUnconfirmedCopy,
+  type ServerCopyCalls,
+} from "./server-copy-store";
 import { createServerTransferStore, type ServerTransferCalls } from "./server-transfer-store";
 
 export interface ServerCopyOptions {
@@ -20,16 +25,22 @@ export interface ServerTransferOptions {
 }
 
 export function ServerTransferPanel(props: ServerTransferOptions & { serverId: string }) {
-  const store = createServerTransferStore(props.serverId, props.calls ?? window.openbot.instanceTransfer);
-  const [copyOpen, setCopyOpen] = createSignal(false);
+  const calls = props.calls ?? window.openbot.instanceTransfer;
+  const store = createServerTransferStore(props.serverId, calls);
+  const [copyOpen, setCopyOpen] = createSignal(untrack(() => hasUnconfirmedCopy(props.serverId)));
   const openCopy = () => (props.copy ? () => setCopyOpen(true) : undefined);
   function openCopyOptions() {
     return copyOpen() ? props.copy : undefined;
+  }
+  function closeCopy() {
+    forgetUnconfirmedCopy(props.serverId);
+    setCopyOpen(false);
   }
   return (
     <>
       <InstanceTransferView
         screen={store.state.screen}
+        onCheckServer={() => calls.summary(props.serverId)}
         onScreenChange={(screen) => store.setScreen(screen)}
         summary={store.state.summary}
         restoredExportOptions={store.state.restoredExportOptions}
@@ -59,7 +70,7 @@ export function ServerTransferPanel(props: ServerTransferOptions & { serverId: s
         onCopy={openCopy()}
       />
       <Show when={openCopyOptions()}>
-        {(copy) => <ServerCopy serverId={props.serverId} options={copy()} onClose={() => setCopyOpen(false)} />}
+        {(copy) => <ServerCopy serverId={props.serverId} options={copy()} onClose={closeCopy} />}
       </Show>
     </>
   );
@@ -92,6 +103,7 @@ function ServerCopy(props: { serverId: string; options: ServerCopyOptions; onClo
       includeFiles={store.state.includeFiles}
       onIncludeFilesChange={(includeFiles) => store.setIncludeFiles(includeFiles)}
       onCopy={(agentIds) => store.copy(agentIds)}
+      onCheckServer={store.checkServer}
       onOpenServer={openServer()}
       onClose={props.onClose}
     />

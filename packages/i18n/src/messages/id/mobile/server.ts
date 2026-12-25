@@ -2437,6 +2437,10 @@ export const messages = {
   "mobile.server.transfer.exportAgain": "Ekspor lagi",
   "mobile.server.transfer.importLede":
     "Pilih file yang Anda ekspor dari server lain. Nama file harus berakhiran .zip dan ukurannya harus kurang dari 100 MB.",
+  "mobile.server.transfer.unconfirmed": "Transfer belum dikonfirmasi",
+  "mobile.server.transfer.checkBeforeRetry":
+    "Server mungkin masih menambahkan agen. Periksa server sebelum mengulangi transfer agar tidak ada agen ganda.",
+  "mobile.server.transfer.checkServer": "Periksa server",
   "mobile.server.transfer.choose": "Pilih file",
   "mobile.server.transfer.reading": "Membaca file…",
   "mobile.server.transfer.sending": "Mengirim file… {percent}%",

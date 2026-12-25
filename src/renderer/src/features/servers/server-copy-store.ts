@@ -6,6 +6,7 @@ import type {
   CopyAgentsServer,
 } from "@openbot/ui/features/transfer/CopyAgentsDialog";
 import { currentText } from "@openbot/ui/text";
+import { errorReference } from "@openbot/user-errors";
 import { createEffect, createStore, onCleanup, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
@@ -32,9 +33,18 @@ interface RunningCopy {
   includeFiles: boolean;
   result: Promise<InstanceTransferResult>;
   progress: CopyAgentsProgress | null;
+  unconfirmed: boolean;
 }
 
 const runningCopies = new Map<string, RunningCopy>();
+
+export function hasUnconfirmedCopy(serverId: string): boolean {
+  return runningCopies.get(serverId)?.unconfirmed === true;
+}
+
+export function forgetUnconfirmedCopy(serverId: string): void {
+  if (hasUnconfirmedCopy(serverId)) runningCopies.delete(serverId);
+}
 
 export function createServerCopyStore(
   serverId: string,
@@ -49,7 +59,7 @@ export function createServerCopyStore(
     toAgents: null,
     fromError: null,
     toError: null,
-    phase: running ? "copying" : "idle",
+    phase: running ? (running.unconfirmed ? "unconfirmed" : "copying") : "idle",
     progress: running?.progress ?? null,
     result: null,
     error: null,
@@ -151,6 +161,16 @@ export function createServerCopyStore(
         load("to", copying.toId);
       },
       (error: unknown) => {
+        if (errorReference(error) === "transfer/unconfirmed") {
+          copying.unconfirmed = true;
+          if (disposed) return;
+          setState((draft) => {
+            draft.phase = "unconfirmed";
+            draft.progress = null;
+          });
+          load("to", copying.toId);
+          return;
+        }
         if (!settled()) return;
         setState((draft) => {
           draft.phase = "idle";
@@ -161,7 +181,7 @@ export function createServerCopyStore(
     );
   }
 
-  if (running) followCopy(running);
+  if (running && !running.unconfirmed) followCopy(running);
 
   function setIncludeFiles(includeFiles: boolean): void {
     setState((draft) => {
@@ -184,6 +204,7 @@ export function createServerCopyStore(
       includeFiles,
       result: calls.copy({ fromServerId: state.fromId, agentIds, includeFiles }, toId),
       progress: null,
+      unconfirmed: false,
     };
     current = copying;
     runningCopies.set(serverId, copying);
@@ -193,17 +214,19 @@ export function createServerCopyStore(
     if (stopKeeping) void copying.result.then(stopKeeping, stopKeeping);
     void copying.result.then(
       () => desktopAnalytics.track("server_transfer_action", { action: "copy", result: "succeeded" }),
-      () =>
+      (error: unknown) => {
+        if (errorReference(error) === "transfer/unconfirmed") return;
         desktopAnalytics.track("server_transfer_action", {
           action: "copy",
           result: "failed",
           failure_code: "copy_failed",
-        }),
+        });
+      },
     );
     followCopy(copying);
   }
 
-  return { state, loadError, setFrom, setTo, setIncludeFiles, copy };
+  return { state, checkServer: () => load("to", state.toId), loadError, setFrom, setTo, setIncludeFiles, copy };
 }
 
 function copyProgress(

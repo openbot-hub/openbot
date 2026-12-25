@@ -78,6 +78,7 @@ import {
   serverCanManageMcp,
   serverRotatesHostKey,
   serverSupportsCapability,
+  serversWithKnownCapabilities,
 } from "./features/servers/server-capabilities";
 import { useServerSelection } from "./features/servers/server-selection";
 import { useServerSettings } from "./features/servers/server-settings";
@@ -788,8 +789,12 @@ function ServerSettings() {
       listAgents: () => listAgentsWithoutGames(serverId),
     };
   });
+  const transferServers = createMemo<readonly ServerSummary[]>((previous) =>
+    serversWithKnownCapabilities(servers(), previous),
+  );
+  const transferServer = (server: ServerSummary) => transferServers().find((known) => known.id === server.id) ?? server;
   const copyOptions = (): ServerCopyOptions | undefined => {
-    const eligible = servers().filter((entry) => serverCanAdminister(entry, "instance-transfer-v1"));
+    const eligible = transferServers().filter((entry) => serverCanAdminister(entry, "instance-transfer-v1"));
     if (eligible.length < 2) return undefined;
     return {
       servers: eligible,
@@ -1186,13 +1191,13 @@ function ServerSettings() {
                   fullCopy: true,
                   copy: copyOptions(),
                 }
-              : serverCanAdminister(server(), "instance-transfer-v1")
+              : serverCanAdminister(transferServer(server()), "instance-transfer-v1")
                 ? // Only the transfer in parts carries the chat history; the full copy chooses each part.
                   {
-                    history: serverCanAdminister(server(), "instance-transfer-chunks-v1"),
+                    history: serverCanAdminister(transferServer(server()), "instance-transfer-chunks-v1"),
                     fullCopy:
-                      serverCanAdminister(server(), "instance-transfer-chunks-v1") &&
-                      serverCanAdminister(server(), "instance-transfer-full-copy-v1"),
+                      serverCanAdminister(transferServer(server()), "instance-transfer-chunks-v1") &&
+                      serverCanAdminister(transferServer(server()), "instance-transfer-full-copy-v1"),
                     copy: copyOptions(),
                   }
                 : undefined
