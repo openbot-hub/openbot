@@ -411,10 +411,19 @@ try {
     const started = events.length;
     const first = await request("Limited", ["ok"]);
     await waitFor("the limit of the new chat", () => shownPoint(first.agent.id, started) === limitPoint);
+    const restart = async () => {
+      await runCauseEffect(service.stop());
+      service = newService();
+      const since = events.length;
+      await runCauseEffect(service.initialize());
+      return since;
+    };
+    const reopened = await restart();
+    await waitFor("the saved limit after a restart", () => shownPoint(first.agent.id, reopened) === limitPoint, 5_000);
     await runCauseEffect(service.stop());
-    service = newService();
-    await runCauseEffect(service.initialize());
-    const restarted = events.length;
+    database.connection.exec("DELETE FROM thread_context_usage");
+    const restarted = await restart();
+    assert.equal(shownPoint(first.agent.id, restarted), null, "A chat with no saved size shows a limit.");
     const resumed = await request("Limited", ["refused"], first.agent);
     assert.equal(resumed.status, "failed", "The refused turn did not fail.");
     assert.equal(resumed.threadIds[0], first.threadIds[0], "The chat did not resume its thread.");

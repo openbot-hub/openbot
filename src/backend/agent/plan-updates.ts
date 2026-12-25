@@ -124,7 +124,8 @@ export function foldClaudePlanCall(
     if (!isString(input.taskId)) return null;
     const current =
       state.steps.get(input.taskId) ?? (isString(input.subject) ? { step: input.subject, status: "pending" } : null);
-    if (!current) return UNTRACKED_CLAUDE_PLAN;
+    const namesChange = Object.keys(input).some((key) => key !== "taskId");
+    if (!current || !namesChange) return UNTRACKED_CLAUDE_PLAN;
     if (input.status === "deleted") {
       state.steps.delete(input.taskId);
       return [...state.steps.values()];

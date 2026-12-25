@@ -254,6 +254,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Annulla la risposta",
   "mobile.chat.composer.messageAgent": "Scrivi un messaggio a {name}",
   "mobile.chat.composer.pasteFailed": "Non è stato possibile allegare il testo incollato",
+  "mobile.chat.composer.suggestionCount": { one: "{count} suggerimento", other: "{count} suggerimenti" },
   "mobile.chat.composer.suggestionUse": "Spazio per usare",
   "mobile.chat.composer.suggestionHint": "Messaggio suggerito: {text}. Digita uno spazio per usarlo.",
   "mobile.chat.voice.listening": "Ascolto in corso…",
@@ -291,6 +292,8 @@ export const messages = {
     "Questo server non supporta GPT Live Voice. Aggiorna OpenBot sul computer che lo esegue.",
   "mobile.chat.liveVoice.gptFailed": "Impossibile avviare GPT Live Voice. Riattiva il microfono per riprovare.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice si è fermato. Riattiva il microfono per avviarlo di nuovo.",
+  "mobile.chat.liveVoice.wordsKept":
+    "L’agente non ha ricevuto le tue ultime parole. Sono nella casella del messaggio della sua chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "Impossibile avviare GPT Live Voice",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice si è fermato",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -775,6 +778,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "Il tuo primo messaggio avvia un nuovo thread. La chat principale con {name} non cambia.",
   "mobile.chat.threads.draftPlaceholder": "Nuovo thread con {name}",
+  "mobile.chat.threads.modelScope": "Solo questo thread",
   "mobile.chat.threads.rename": "Rinomina",
   "mobile.chat.threads.renameTitle": "Rinomina thread",
   "mobile.chat.threads.renameSave": "Salva",

@@ -41,7 +41,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot kon het antwoord niet voorlezen.",
   "error.voice.speech.providerRefused": "{provider} weigerde de audio te maken: {reason}",
   "error.voice.recordingNotKept": "OpenBot kon de spraakopname niet bewaren.",
-  "error.voice.live.timedOut": "Codex live spraak is niet op tijd gestart. Probeer het opnieuw.",
+  "error.voice.live.timedOut":
+    "Codex live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.failed": "Live spraak is gestopt: {reason}",
   "error.voice.live.disconnected": "Live spraak is verbroken.",
   "error.voice.live.connectionLost":
@@ -57,6 +58,10 @@ export const messages = {
     "OpenAI kon live spraak niet starten. Het probleem ligt bij OpenAI. Probeer het later opnieuw.",
   "error.voice.live.refused":
     "OpenAI weigerde live spraak te starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.signInRefused":
+    "Live spraak accepteerde de Codex-aanmelding niet. Meld je opnieuw aan bij Codex en controleer of het ChatGPT-abonnement spraak bevat, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.limited":
+    "Live spraak heeft een limiet bereikt. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.off": "Codex live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.off": "Gemini live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.serverKeyRequired":

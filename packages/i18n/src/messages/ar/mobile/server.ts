@@ -583,6 +583,7 @@ export const messages = {
   "mobile.server.route.storage": "التخزين",
   "mobile.server.route.storageFiles": "كل الملفات",
   "mobile.server.storage.group.workspaces": "مساحات عمل الوكلاء",
+  "mobile.server.storage.group.shared": "المجلد المشترك",
   "mobile.server.storage.group.files": "ملفات الدردشة",
   "mobile.server.storage.group.chats": "سجل الدردشة",
   "mobile.server.storage.group.downloads": "التنزيلات",
@@ -1556,6 +1557,8 @@ export const messages = {
     "يسجّل OpenBot الخروج من WhatsApp على {number}. إذا كان OpenBot متوقفًا، فأزل الجهاز أيضًا من WhatsApp > الأجهزة المرتبطة.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "تبقى المحادثات وWhatsApp Orchestrator في OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "هذا آخر رقم، لذلك يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "إبقاء الربط",
@@ -2260,6 +2263,7 @@ export const messages = {
   "mobile.server.update.cancel": "إلغاء التحديث",
   "mobile.server.update.scheduledTitle": "يُعاد تشغيل {name} عندما يكون وكلاؤه في وضع الخمول",
   "mobile.server.update.scheduledNowTitle": "يُعاد تشغيل {name} عند تنزيل التحديث",
+  "mobile.server.update.waitingTitle": "تحديث لـ {name}",
   "mobile.server.update.requestedBy": "طلب {member} هذا التحديث.",
   "mobile.server.update.automatic": "يثبّت {name} التحديثات تلقائيًا.",
   "mobile.server.update.autoDownloadTitle": "تنزيل التحديثات تلقائيًا",
@@ -2300,6 +2304,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "نقل ملف",
   "mobile.server.update.reason.browserControl": "تحكم وكيل في المتصفح",
   "mobile.server.update.reason.updateOperation": "خطوة تحديث أخرى",
+  "mobile.server.update.reason.temporarySpace": "مساحة خالية للملفات المؤقتة على الخادم",
   "mobile.server.update.reason.initialization": "بدء تشغيل OpenBot",
   "mobile.server.update.reason.other": "عمل آخر",
   "mobile.server.update.actionFailed": "فشل إجراء الخادم.",

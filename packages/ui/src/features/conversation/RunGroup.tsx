@@ -118,6 +118,11 @@ export function useDuration() {
   };
 }
 
+export function useTurnDuration() {
+  const duration = useDuration();
+  return (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
+}
+
 export function StepGlyph(props: { kind: ConversationSubagentStepKind; class: string }): JSX.Element {
   return (
     <Switch>
@@ -307,6 +312,7 @@ export function RunGroup(props: {
   group: RunGroupModel;
   selectedId?: string | null | undefined;
   menu?: RunMenu | undefined;
+  startFolded?: boolean | undefined;
 }) {
   const { t } = useText();
   const listId = createUniqueId();
@@ -317,7 +323,7 @@ export function RunGroup(props: {
   const done = () => finished() - failed() - stopped();
   const [choice, setChoice] = createSignal<boolean>();
   const single = () => props.group.kind === "routines" && total() === 1;
-  const expanded = () => single() || (choice() ?? running() > 0);
+  const expanded = () => single() || (choice() ?? (!props.startFolded && running() > 0));
   const [limit, setLimit] = createSignal(ROUTINE_PREVIEW_ROWS);
   const finishedRoutines = () => props.group.kind === "routines" && running() === 0;
   const shownRows = createMemo(() => (finishedRoutines() ? previewRows(rows(), limit()) : rows()));

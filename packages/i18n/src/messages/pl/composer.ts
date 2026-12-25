@@ -108,6 +108,7 @@ export const messages = {
     "Sugerowana wiadomość: {text}. Naciśnij Tab, aby jej użyć, lub Esc, aby ją usunąć.",
   "composer.add.label": "Dodaj do promptu",
   "composer.add.files": "Załącz pliki",
+  "composer.add.tooltip": "Załącz pliki i nie tylko",
   "composer.add.teach": "Naucz zadania",
   "composer.add.skill": "Użyj umiejętności",
   "composer.upload.cancel": "Anuluj przesyłanie",
@@ -124,7 +125,7 @@ export const messages = {
   "composer.voice.microphoneStopped":
     "Mikrofon przestał działać. To, co zostało powiedziane do tej chwili, jest w wiadomości.",
   "composer.voice.languageNotice":
-    "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, użyj większego modelu ({size}). Tekst pojawi się wtedy po zatrzymaniu.",
+    "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, wybierz swój język. Dyktowanie użyje wtedy większego modelu ({size}), a tekst pojawi się po zatrzymaniu.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
@@ -169,6 +170,7 @@ export const messages = {
     "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Otwórz ustawienia dźwięku komputera i wybierz mikrofon jako urządzenie wejściowe.",
+  "composer.voice.dictationFailed": "Nie udało się rozpocząć dyktowania.",
   "composer.voice.readFailed": "Nie udało się przeczytać odpowiedzi na głos.",
   "composer.voice.languageUnsupported":
     "Nie udało się przeczytać odpowiedzi na głos. Ten język nie jest jeszcze dostępny.",

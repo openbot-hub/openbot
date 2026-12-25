@@ -12,7 +12,7 @@ import {
   uiBlockOutcomeText,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
-import { localizeHostCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source-languages";
 import { ArchiveThreadsCard } from "@openbot/ui/features/conversation/ArchiveThreadsCard";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";

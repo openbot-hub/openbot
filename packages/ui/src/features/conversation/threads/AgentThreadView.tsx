@@ -5,6 +5,7 @@ import type {
   AgentTask,
   AgentTaskHold,
   AttachmentSummary,
+  AvatarColor,
   DraftAttachment,
   InstalledSkill,
   QueueDelivery,
@@ -50,7 +51,7 @@ import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/con
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
-  type ComposerPendingImage,
+  type ComposerPendingFile,
   type ComposerUploadFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
@@ -85,6 +86,7 @@ import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbo
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
   preferredMessageScrollBehavior,
+  revealInChat,
   ScrollToLatestButton,
 } from "@openbot/ui/features/conversation/MessageNavigation";
 import {
@@ -269,7 +271,7 @@ export interface AgentThreadViewProps {
   draft: string;
   draftAttachments?: DraftAttachment[] | undefined;
   rowAttachments?: readonly DraftAttachment[] | undefined;
-  pendingImages?: readonly ComposerPendingImage[] | undefined;
+  pendingImages?: readonly ComposerPendingFile[] | undefined;
   uploads?: readonly ComposerUploadFile[] | undefined;
   uploadFailed?: boolean | undefined;
   onRemoveUpload?: ((uploadId: string) => void) | undefined;
@@ -293,6 +295,7 @@ export interface AgentThreadViewProps {
   voice?: AgentThreadVoice | undefined;
   voiceCall?: AgentThreadVoiceCall | undefined;
   focusRequest?: number | undefined;
+  sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string) => void;
@@ -316,6 +319,7 @@ export interface AgentThreadViewProps {
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
+  modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
@@ -342,6 +346,7 @@ export interface AgentThreadViewProps {
   copiedMessageId?: string | null | undefined;
   compactMessageActions?: boolean | undefined;
   bubbleStyle?: ChatBubbleStyle | undefined;
+  ownChatColor?: AvatarColor | undefined;
   responseStyle?: ResponseStyle | undefined;
   onBranch?: ((messageId: string) => void) | undefined;
   onDeleteMessage?: ((messageId: string) => Promise<void>) | undefined;
@@ -382,7 +387,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
-  const [sending, setSending] = createSignal(false);
+  const [localSending, setSending] = createSignal(false);
+  const sending = () => localSending() || props.sending === true;
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const [selectionScope, setSelectionScope] = createSignal<HTMLElement>();
@@ -672,6 +678,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     row.addEventListener("animationend", end);
     return true;
   }
+  const revealSteps = (steps: HTMLElement) =>
+    revealInChat(steps, {
+      element: scroller,
+      followsLatest: atEnd,
+      leaveLatest: () => {
+        atEnd = false;
+      },
+    });
   let focusedNonce: number | undefined;
   createEffect(
     () => ({
@@ -753,13 +767,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (message.meetSpeaker) return { kind: "member", name: message.meetSpeaker, avatarSeed: message.meetSpeaker };
     const member = props.channel?.member(message);
     if (member) return { kind: "member", name: member.name, avatarSeed: member.id };
-    if (message.author === "you")
+    if (message.author === "you") {
+      const style = props.channel ? "classic" : (props.bubbleStyle ?? "classic");
       return ownMessageAuthor({
         name: t("chat.message.you"),
-        style: props.channel ? "classic" : (props.bubbleStyle ?? "classic"),
+        style,
         agent: props.agent,
-        chatColor: undefined,
+        chatColor: style === "classic" ? undefined : props.ownChatColor,
       });
+    }
     const senderId = message.senderAgentId;
     if (senderId === undefined || senderId === props.agent.id)
       return { kind: "agent", name: props.agent.name, agent: props.agent };
@@ -1226,6 +1242,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     <AgentStepsDisclosure
                       steps={steps()}
                       defaultOpen={props.stepsOpenByDefault ?? false}
+                      onReveal={revealSteps}
                       trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
                       facts={props.factsAbove?.(message().id)}
                     />
@@ -1350,7 +1367,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
                           skills={props.skills}
-                          onSelectAgent={() => undefined}
+                          onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
                           onOpenTag={props.onOpenTag}
                           onOpenLink={props.onOpenLink}
                           mailLinks={props.mailLinks}
@@ -1381,7 +1398,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                                 steps={props.stepsAbove?.(message().id) ?? []}
                                 control={stepsControl}
                                 list={props.stepsAbove?.(message().id) !== undefined}
+                                onReveal={revealSteps}
                                 trace={props.traceAbove?.(message().id)}
+                                facts={props.channel ? undefined : props.factsAbove?.(message().id)}
                               />
                             </Show>
                           }
@@ -1408,6 +1427,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   label={activityLabel()}
                   detail={task().progress}
                   steps={props.activeSteps}
+                  stepProvider={task().model?.provider}
                   latestStepInChat={props.latestStepInChat}
                   stepsOpenByDefault={props.stepsOpenByDefault}
                   plain={plainActivity()}
@@ -1628,6 +1648,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onSideQuestion={props.onSideQuestion}
             />
             <div class="composer-primary-actions">
+              {props.modelPicker}
               <Show when={props.task?.id} keyed>
                 {(_taskId) => (
                   <Show when={props.context}>

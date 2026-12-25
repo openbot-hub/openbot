@@ -61,12 +61,13 @@ interface Report {
   claude: string;
   checks: { name: string; requests: ModelRequest[] }[];
   reactions: Record<string, ReactionTurn>;
+  compactWindows: Record<string, number>;
   imported: string[];
   passed: boolean;
   error?: string;
 }
 
-const report: Report = { claude: CLAUDE, checks: [], reactions: {}, imported: [], passed: false };
+const report: Report = { claude: CLAUDE, checks: [], reactions: {}, compactWindows: {}, imported: [], passed: false };
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-slash-"));
 const home = join(root, "home");
 const config = join(home, ".claude");
@@ -178,6 +179,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { importProviderHistory } = await import("../src/backend/provider-history-import");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const unused = () => Effect.die(new Error("The browser is not part of this check."));
 const browser: AgentBrowserHost = {
@@ -257,7 +259,9 @@ async function importedUserTexts(agentId: string): Promise<string[]> {
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+let compactWindow: number | null = null;
 const agents = new AgentService({
+  credentials: { ...NO_PROVIDER_CREDENTIALS, claudeCompactWindow: () => compactWindow },
   store,
   mailbox,
   browser,
@@ -475,6 +479,27 @@ try {
   assert.deepEqual(stepWithNoAnswer.notices, [NO_ANSWER_AFTER_STEPS], "A step with no answer shows the notice.");
   for (const text of ["Say one.", "Say two."]) await reactionTurn(text, [{ text: "Said." }]);
   assert.ok(reactionToolLoaded, "The agent can react with no tool search first.");
+
+  const shownWindow = () =>
+    agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agent.id)?.usage?.windowTokens ?? null;
+  const windowAfterTurn = async (name: string, expected: number) => {
+    await settled(await send(`Work with ${name}.`));
+    await idle();
+    await waitFor(`${name}: a context size of ${expected}, not ${shownWindow()}`, () => shownWindow() === expected);
+    report.compactWindows[name] = expected;
+  };
+  const defaultWindow = await waitFor("the default size", () => shownWindow());
+  for (const [name, size] of [
+    ["a first size", 200_000],
+    ["a larger size", 400_000],
+    ["a smaller size", 300_000],
+  ] satisfies [string, number][]) {
+    compactWindow = size;
+    await windowAfterTurn(name, size);
+  }
+  assert.notEqual(defaultWindow, 300_000, "The default size differs from the size before it.");
+  compactWindow = null;
+  await windowAfterTurn("the default size", defaultWindow);
 
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages
     .filter((message) => message.author === "user")

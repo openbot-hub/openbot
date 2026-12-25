@@ -252,6 +252,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "返信をキャンセル",
   "mobile.chat.composer.messageAgent": "{name} へのメッセージ",
   "mobile.chat.composer.pasteFailed": "貼り付けたテキストを添付できませんでした",
+  "mobile.chat.composer.suggestionCount": { other: "{count} 件の候補" },
   "mobile.chat.composer.suggestionUse": "スペースで使用",
   "mobile.chat.composer.suggestionHint": "提案メッセージ: {text}。スペースを入力すると使用できます。",
   "mobile.chat.voice.listening": "聞き取り中…",
@@ -289,6 +290,8 @@ export const messages = {
     "このサーバーは GPT Live Voice に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice を開始できませんでした。ミュートを解除して再試行してください。",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice が停止しました。ミュートを解除すると再開します。",
+  "mobile.chat.liveVoice.wordsKept":
+    "最後の言葉はエージェントに届きませんでした。そのチャットのメッセージ欄に残っています。",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice を開始できませんでした",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice が停止しました",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -753,6 +756,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "最初のメッセージで新しいスレッドが始まります。{name} とのメインチャットは変わりません。",
   "mobile.chat.threads.draftPlaceholder": "{name} との新しいスレッド",
+  "mobile.chat.threads.modelScope": "このスレッドのみ",
   "mobile.chat.threads.rename": "名前を変更",
   "mobile.chat.threads.renameTitle": "スレッド名を変更",
   "mobile.chat.threads.renameSave": "保存",

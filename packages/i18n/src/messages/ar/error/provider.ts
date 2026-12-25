@@ -15,9 +15,11 @@ export const messages = {
   "error.provider.acpSignInLost": "فقد {provider} تسجيل دخوله، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpRefusedUntilRestart": "رفض {provider} رسالة، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpServerLost": "فقد {provider} اتصاله. أرسل رسالتك مرة أخرى.",
+  "error.provider.accountCheckFailed": "تعذّر التحقق من {provider}. سيبقى الاتصال الحالي كما هو.",
   "error.provider.acpServerLostEnded": "فقد {provider} اتصاله، لذا أنهى OpenBot عمليته.",
   "error.provider.acpModelLimited":
     "لا يستطيع {provider} تشغيل هذا النموذج الآن. حاول مرة أخرى بعد قليل، أو اختر نموذجًا آخر.",
+  "error.provider.acpProviderFailed": "حدث خطأ لدى {provider}، لذا توقف الرد. أرسل رسالتك مرة أخرى أو اختر نموذجًا آخر.",
   "error.provider.acpStopUnfinished": "لم يُنهِ {provider} دورًا متوقفًا، لذا أنهى OpenBot عمليته.",
   "error.provider.acpSettingsTimedOut": "لم يستجب {provider} في الوقت المحدد. حاول مرة أخرى بعد قليل.",
   "error.provider.acpPlanUsedUp": "يقول {provider} إن خطتك استُنفدت. اختر نموذجًا آخر، أو قم بترقية خطة {provider}.",
@@ -107,10 +109,14 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "تعذّر تثبيت بيئة التشغيل لأن برنامجًا آخر يفتح ملفاتها. أغلقه وأعد المحاولة.",
   "error.provider.runtimeInstallFailed":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات. قد يحظرها برنامج مكافحة الفيروسات أو برنامج آخر. حاول مرة أخرى.",
+  "error.provider.runtimeFilesNotInstalled":
+    "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات على هذا الكمبيوتر. حاول مرة أخرى. إذا استمر الخطأ، فأبلغ OpenBot بالمشكلة.",
   "error.provider.runtimeSetupFailed": "تعذّر على OpenBot إكمال الإعداد. حاول مرة أخرى.",
   "error.provider.metadataHttp": "فشل تنزيل بيانات تعريف بيئة التشغيل برمز HTTP {status}.",
   "error.provider.metadataIntegrity": "فشلت بيانات تعريف بيئة التشغيل في فحص السلامة.",
   "error.provider.diskSpace": "لا توجد مساحة قرص فارغة كافية لهذا المزوّد.",
+  "error.provider.storageLimit":
+    "بلغ OpenBot حد التخزين المخصص له على هذا الكمبيوتر. وفّر بعض المساحة، ثم حاول مرة أخرى.",
   "error.provider.unexpectedVersion": "أرجعت بيئة تشغيل المزوّد إصدارًا غير متوقع.",
   "error.provider.metadataNoData": "لم يُرجع تنزيل بيانات تعريف بيئة التشغيل أي بيانات.",
   "error.provider.metadataTooLarge": "بيانات تعريف بيئة التشغيل كبيرة جدًا.",
@@ -266,6 +272,8 @@ export const messages = {
     "تحتاج نقطة النهاية «{provider}» إلى مفتاح API. أضف المفتاح في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointEffortRefused":
     "رفضت نقطة النهاية «{provider}» جهد التفكير لهذا النموذج. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، أبقِ فقط المستويات التي يقبلها هذا النموذج، أو اختر بدون تفكير. ثم أعد المحاولة.",
+  "error.provider.customEndpointEffortNeeded":
+    "يحتاج هذا النموذج إلى أحد مستويات جهد التفكير هذه: {levels}. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، اختر هذه المستويات فقط. ثم أعد المحاولة.",
   "error.provider.customEndpointNotFound":
     "لا يجد OpenBot العنوان {host} الخاص بنقطة النهاية «{provider}». تحقق من URL الأساسي في إعدادات الخادم ← المزوّدون. إذا كان العنوان صحيحًا، فتحقق من اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -284,6 +292,8 @@ export const messages = {
     "لم يستخدم OpenCode المفتاح الذي حفظته في OpenBot. استخدم مفتاح OpenCode Go آخر يحتفظ به OpenCode بنفسه، ورفض OpenCode Go هذا المفتاح. لإزالة هذا المفتاح، شغّل `opencode auth logout opencode-go` في طرفية على الكمبيوتر الذي يشغّل الوكيل، واختر المفتاح. ثم حاول مرة أخرى.",
   "error.provider.opencodeGoRequestRefused":
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
+  "error.provider.opencodeGoRefusalReason":
+    "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":
@@ -295,6 +305,10 @@ export const messages = {
     "لا يستطيع OpenCode الوصول إلى خدمته المحلية على الكمبيوتر الذي يعمل عليه. قد يمنعه جدار حماية أو تطبيق أمان أو تطبيق وكيل أو VPN. اسمح لـ OpenCode في ذلك التطبيق، ثم أعد المحاولة.",
   "error.provider.opencodeRateLimited":
     "رفض مزوّد النموذج الطلب بسبب حد المعدل. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "رفض مزوّد النموذج الطلب بسبب حد المعدل. يقبل الطلبات مرة أخرى بعد نحو {minutes} دقيقة. انتظر أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "رفض مزوّد النموذج الطلب بسبب حد المعدل. يقبل الطلبات مرة أخرى بعد نحو {hours} ساعة. انتظر أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeBilling":
     "رفض مزوّد النموذج الطلب بسبب فوترة الحساب. الانتظار لا يحل هذه المشكلة. أضف طريقة دفع أو رصيدًا في حساب المزوّد، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -356,16 +370,25 @@ export const messages = {
     "حظر مزوّد النموذج هذه الرسالة بسبب قواعد الأمان الخاصة به. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر رسائلك التالية أيضًا، فابدأ محادثة جديدة أو اختر نموذجًا آخر.",
   "error.provider.opencodeNetwork":
     "تعذّر على OpenCode الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "أغلق مزوّد النموذج الاتصال قبل أن يرد. يحدث هذا أكثر في المحادثات الطويلة جدًا. انتظر بضع دقائق، ثم أرسل رسالتك مرة أخرى. إذا فشل ذلك مرة أخرى، فابدأ محادثة جديدة أو أضف نموذجًا احتياطيًا في إعدادات الوكيل.\n{detail}",
   "error.provider.codexStateBusy": "لا يزال ChatGPT يجهّز سجله المحلي بعد تشغيل سابق. انتظر بضع دقائق، ثم أعد المحاولة.",
   "error.provider.codexWorkspaceMissing":
     "لم يقبل {provider} مساحة العمل التي اخترتها. سجّل الدخول مرة أخرى واختر حسابك الشخصي أو مساحة عمل أخرى.",
   "error.provider.codexThreadInUse":
     "تطبيق Codex آخر يفتح هذه الدردشة، مثل تطبيق Codex لسطح المكتب أو Codex CLI أو إضافة IDE. يمكن لتطبيق واحد فقط في كل مرة أن يكتب في دردشة Codex. أغلق الدردشة في ذلك التطبيق، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.codexHistoryBusy":
+    "كان Codex مشغولًا بحفظ سجل الدردشة، لذلك لم تبدأ هذه الرسالة. انتظر لحظة، ثم أرسل رسالتك مرة أخرى. إذا تكرر ذلك كثيرًا، فقلّل عدد وكلاء Codex الذين يعملون في الوقت نفسه.",
   "error.provider.codexManagedPolicyRefused":
     "لا تسمح سياسة Codex في مؤسستك بالوصول الذي يستخدمه هذا الوكيل. اطلب من المسؤول تغيير السياسة، أو اختر مزودًا آخر لهذا الوكيل.",
   "error.provider.realtimeLimitZero":
     "أوقف Linux المزوّد لأن حد وقت المعالج في الوقت الحقيقي لدى OpenBot هو 0. يأتي هذا الحد من نظامك. ثبّت rtkit وشغّله (`rtkit-daemon`)، ثم نفّذ `systemctl --user restart xdg-desktop-portal`، ثم أعد تشغيل OpenBot. إعادة تشغيل xdg-desktop-portal وحدها لا تكفي ما دام rtkit غير مثبّت.",
   "error.provider.cpuUnsupported": "لا يمكن لمعالج هذا الكمبيوتر تشغيل هذا المزوّد. استخدم مزوّدًا آخر.",
+  "error.provider.programNotAllowed":
+    "لا يسمح هذا الكمبيوتر لـ OpenBot بتشغيل البرامج من مجلد بياناته. اطلب من الشخص الذي يدير هذا الكمبيوتر السماح بذلك.",
+  "error.provider.programRefused": "لا يمكن لنظام تشغيل هذا الكمبيوتر تشغيل هذا المزوّد. استخدم مزوّدًا آخر.",
+  "error.provider.programRefusedUpdate":
+    "لا يمكن لنظام تشغيل هذا الكمبيوتر تشغيل الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.largeMemoryPages":
     "لا يمكن تشغيل هذا المزوّد على نواة Linux هذه، لأن النواة تستخدم صفحات ذاكرة أكبر من 4 KiB، كما في Raspberry Pi 5 أو Asahi Linux. استخدم نواة بصفحات 4 KiB أو مزوّدًا آخر.",
   "error.provider.ipv6Missing":
@@ -498,6 +521,8 @@ export const messages = {
   "error.provider.kimiMissing": "لم يُنزَّل Kimi. نزّله في OpenBot للمتابعة.",
   "error.provider.kimiOutdated": "إصدار Kimi CLI {version} قديم جدًا. يتطلب OpenBot الإصدار 1.52.0 أو أحدث.",
   "error.provider.kimiNotStarted": "تعذّر تشغيل Kimi. شغّل `kimi --version` في نافذة طرفية.",
+  "error.provider.kimiNeedsGit":
+    "لم يبدأ Kimi لأنه يحتاج إلى Git for Windows. ثبّت Git for Windows من gitforwindows.org على الكمبيوتر الذي يشغّل OpenBot، ثم حاول مرة أخرى.",
   "error.provider.kimiVersionUnreadable": "تتعذّر قراءة إصدار Kimi CLI.",
   "error.provider.kimiSignIn": "سجّل الدخول باستخدام Kimi Code لاستخدام Kimi.",
   "error.provider.kimiAccessDenied":
@@ -548,14 +573,22 @@ export const messages = {
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
   "error.provider.claudeAccountNoCredit":
     "رصيد حسابك على Claude منخفض جدًا. بعض الطلبات، مثل الوضع السريع، تستخدم أرصدة الاستخدام حتى إذا بقي استخدام في خطة Claude. أضف أرصدة استخدام في حسابك على Claude، أو اختر نموذجًا آخر في قائمة نموذج الوكيل.",
+  "error.provider.claudeSpendLimitReached":
+    "حددت مؤسستك على Claude حدًا للإنفاق لحسابك على Claude، وقد بلغته. اطلب من مسؤول مؤسستك على Claude رفع الحد. للمتابعة الآن، يمكنك اختيار نموذج من مزوّد آخر أو من حساب Claude آخر في قائمة نموذج الوكيل.",
   "error.provider.claudeEnvTokenRefused":
     "رفض Claude رمز تسجيل الدخول في CLAUDE_CODE_OAUTH_TOKEN. تسجيل الدخول مرة أخرى لا يحل محله. احذف المتغير أو استبدله في البيئة أو في إعدادات Claude Code على الكمبيوتر الذي يشغّل OpenBot، ثم أعد تشغيل OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "رفض Claude رمز تسجيل الدخول في CLAUDE_CODE_OAUTH_TOKEN، في قسم البيئة في إعدادات Claude. تسجيل الدخول مرة أخرى لا يحل محله. احذف المتغير أو استبدله هناك، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.codexWorkspaceNoCredit":
+    "نفدت أرصدة مساحة عمل ChatGPT الخاصة بك. هذه أرصدة ChatGPT وليست أرصدة OpenBot. أضف أرصدة إلى مساحة العمل في حسابك على ChatGPT، أو اختر نموذجًا آخر من قائمة نماذج الوكيل.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "نفدت أرصدة مساحة عمل ChatGPT الخاصة بك. هذه أرصدة ChatGPT وليست أرصدة OpenBot. اطلب من مالك مساحة عمل ChatGPT إضافة أرصدة، أو اختر نموذجًا آخر من قائمة نماذج الوكيل.",
   "error.provider.claudeExternalApiKeyRefused":
     "يستخدم Claude Code مفتاح Anthropic API غير صالح بدلًا من خطة Claude الخاصة بك. أزل المفتاح من إعدادات Claude Code أو من متغيرات البيئة، ثم أعد تشغيل OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
     "يرسل Claude Code الطلبات إلى {host}، لا إلى Anthropic: إعدادات Claude Code أو متغيرات البيئة تحدد عنوان API هذا. رفض {host} الطلب بسبب رصيد الحساب، لا بسبب خطة Claude. أضف رصيدًا إلى حسابك على {host}، أو اختر نموذجًا آخر في قائمة نموذج الوكيل.\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "يستخدم حساب Claude لهذا الوكيل {host}، الذي رفض الطلب بسبب رصيده. أضف رصيدًا هناك، أو اختر حساب Claude آخر في قائمة النموذج. أضف الحسابات في المزوّدون > Claude.\n{detail}",
   "error.provider.claudeServiceBlocked":
     "حظرت خدمة Claude هذا الطلب. عادةً تكون هذه مشكلة قصيرة من جهة Claude، وليست مشكلة في حسابك. أرسل الرسالة مرة أخرى بعد بضع دقائق.",
   "error.provider.foreignReasoning":
@@ -671,6 +704,8 @@ export const messages = {
     "لا يستطيع Gemini فتح ملف إعدادات هذا الحساب، لذا لا يمكنه تسجيل الدخول. أزل هذا الحساب ثم أضفه مرة أخرى.",
   "error.provider.geminiSettingsUnreadable":
     "لا يستطيع Gemini فتح ملف إعداداته على هذا الكمبيوتر، لذا لا يمكنه تسجيل الدخول. أغلق التطبيقات الأخرى التي تستخدم Gemini، ثم أغلق OpenBot وافتحه مرة أخرى.",
+  "error.provider.geminiAccountDisabled":
+    "عطّلت Google حساب Google هذا لاستخدام Gemini. الحظر على الحساب، وليس على رسالتك. اختر نموذجًا من مزوّد آخر، أو اطلب من Google تفعيل الحساب مرة أخرى: {link}",
   "error.provider.geminiVerificationRequired":
     "يجب أن يتحقق Google من حسابك قبل أن يتمكن Gemini من الرد. تحقق من حساب Google في متصفح، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.geminiSignInVerifyAccount":
@@ -728,6 +763,10 @@ export const messages = {
     "لا يحتوي هذا الحاسوب على تخزين آمن، لذا لا يمكن حفظ قيم البيئة. أزلها وأعد المحاولة.",
   "error.provider.customAgentNotSaved": "هذا الوكيل المخصص غير محفوظ. حدّث القائمة وأعد المحاولة.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. وضع «مساحة العمل فقط» يحظر هذا. جرّب «الوصول الكامل».",
+  "error.provider.qoderSessionFolder":
+    "منع وضع «مساحة العمل فقط» Qoder من حفظ هذه المحادثة. في إعدادات الوكيل > المجلدات > إضافة مجلد…، اختر أو أدخل «~/{home}/projects/{folder}» فقط. لا تستخدم «وصول كامل» إلا إذا كنت تثق في Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "منع وضع «مساحة العمل فقط» Qoder من حفظ هذه المحادثة. في إعدادات الوكيل > المجلدات > إضافة مجلد…، اختر أو أدخل مجلد هذا المشروع فقط في «~/{home}/projects». لا تستخدم «وصول كامل» إلا إذا كنت تثق في Qoder.",
   "error.provider.customAgentModelsNotListed": "لم يعرض {agent} نماذجه. {reason}",
   "error.provider.customAgentTooMany": "يمكنك حفظ {count} من الوكلاء المخصصين كحد أقصى.",
   "error.provider.customAgentEnvValueMissing": "أدخل قيمة لـ {name}.",
@@ -781,6 +820,8 @@ export const messages = {
     "الحسابات الأخرى مستبعدة من المجموعة أو بلغت حد الاستخدام. سجّل الدخول مرة أخرى أو أعد حسابًا إلى المجموعة في إعدادات الخادم > المزوّدون.",
   "error.provider.poolNoneReady":
     "لا يوجد حساب آخر جاهز في المجموعة. سجّل الدخول مرة أخرى أو تحقق من الحسابات في إعدادات الخادم > المزوّدون.",
+  "error.provider.workflowChatClaudeKey":
+    "انتهت صلاحية تسجيل دخولك إلى Claude. سجّل الدخول مرة أخرى، أو استخدم مفتاح API: في إعدادات الخادم > المزوّدون، اختر «قطع الاتصال» لحساب Claude الذي سُجّل الخروج منه. عندها يستخدم كل الوكلاء على هذا الحساب المفتاح.",
   "error.provider.sessionSettingUnavailable": "هذا الإعداد غير متاح في جلسة المزوّد الحالية.",
   "error.provider.sessionSettingInvalid": "هذه القيمة غير متاحة لهذا الإعداد.",
   "error.provider.sessionSettingsBusy": "انتظر حتى ينتهي الدور الحالي قبل تغيير إعداد الجلسة.",
@@ -811,6 +852,8 @@ export const messages = {
     "توقف Pi لأنه لم يتمكن من تحميل إضافة. أزل هذه الإضافة أو حدّثها، ثم حاول مرة أخرى. {detail}",
   "error.provider.piWorkspaceOnlyBlocked": "توقف Pi لأن وضع «مساحة العمل فقط» يحظر ملفًا يستخدمه. جرّب «الوصول الكامل».",
   "error.provider.piThreadStopped": "توقف Pi بشكل غير متوقع قبل أن ينهي هذا الدور. أرسل رسالة للمتابعة.",
+  "error.provider.piSummaryRefused":
+    "لم يتمكن النموذج من تلخيص هذه الدردشة، لذا لم تتغير الدردشة. اختر نموذجًا آخر في إعدادات الوكيل، أو ابدأ دردشة جديدة.",
   "error.provider.piModelInvalid": "اختر نموذج Pi يتضمن مزوّده.",
   "error.provider.piNetwork":
     "تعذّر على OpenBot الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",

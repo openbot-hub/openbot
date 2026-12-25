@@ -30,6 +30,7 @@ const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const COPY_TOKENS = 40_000;
 const THRESHOLD = 800_000;
+const COMPACT_BUFFER = 33_000;
 const CACHE_EXPIRY_DELAY_MS = 4_000;
 
 process.env.HOME = home;
@@ -161,10 +162,17 @@ const turn = (message) => {
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
   result(message, "Answer " + tokens + ".");
 };
-const controlResponse = (request) =>
-  request.subtype === "get_context_usage"
-    ? { totalTokens: contextTokens, rawMaxTokens: 1000000, autoCompactThreshold: ${THRESHOLD}, isAutoCompactEnabled: true, categories: [] }
+let threshold = ${THRESHOLD};
+const controlResponse = (request) => {
+  const size = Number(request.settings?.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? 0);
+  if (request.subtype === "apply_flag_settings" && size > 0) {
+    threshold = size - ${COMPACT_BUFFER};
+    log({ event: "new-size", tokens: size });
+  }
+  return request.subtype === "get_context_usage"
+    ? { totalTokens: contextTokens, rawMaxTokens: 1000000, autoCompactThreshold: threshold, isAutoCompactEnabled: true, categories: [] }
     : {};
+};
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -196,6 +204,7 @@ interface Calls {
   prepared: boolean[];
   applied: (string | null)[];
   discardOnApply: boolean;
+  compactWindow: number | null;
 }
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
@@ -210,7 +219,27 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   constructor(cli: ClaudeCliInfo, calls: Calls) {
     super();
     this.#calls = calls;
-    this.#real = new ClaudeAgentClient(cli);
+    this.#real = new ClaudeAgentClient(
+      cli,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => calls.compactWindow,
+    );
     this.readHistory = this.#real.readHistory;
     this.#real.on("notification", (notification) => this.emit("notification", notification));
     this.#real.on("request", (request) => this.emit("request", request));
@@ -408,14 +437,21 @@ type CaseMode =
   | "discard"
   | "parallelTools"
   | "queuedMessage"
-  | "rewound";
+  | "rewound"
+  | "raisedSize"
+  | "loweredSize";
 
 const THIRD_TURN_MARK: Partial<Record<CaseMode, string>> = {
   parallelTools: " PARALLEL",
   queuedMessage: " PARALLEL QUEUED",
   rewound: " REWOUND",
 };
-const THIRD_TURN_ENTRIES: Partial<Record<CaseMode, number>> = { turn: 2, parallelTools: 6, queuedMessage: 7 };
+const THIRD_TURN_ENTRIES: Partial<Record<CaseMode, number>> = {
+  turn: 2,
+  parallelTools: 6,
+  queuedMessage: 7,
+  loweredSize: 2,
+};
 
 interface CaseReport {
   mode: CaseMode;
@@ -456,7 +492,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   const releasePath = join(dir, "release");
   mkdirSync(userData, { recursive: true });
   await writeFile(claudeExecutable, standIn(logPath, releasePath), { mode: 0o755 });
-  const calls: Calls = { prepared: [], applied: [], discardOnApply: mode === "discard" };
+  const calls: Calls = { prepared: [], applied: [], discardOnApply: mode === "discard", compactWindow: null };
+  if (mode === "raisedSize" || mode === "loweredSize") calls.compactWindow = THRESHOLD + COMPACT_BUFFER;
   const result: CaseReport = {
     mode,
     prepared: calls.prepared,
@@ -555,6 +592,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       await writeFile(`${path}.new`, changed);
       await rename(`${path}.new`, path);
     }
+    if (mode === "raisedSize") calls.compactWindow = 1_000_000;
+    if (mode === "loweredSize") calls.compactWindow = 400_000;
     await runTurn("Fourth message TOKENS=150000.");
 
     const log = readLog(logPath);
@@ -613,9 +652,11 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
       .messages.map((message) => `${message.id}|${message.author}|${message.text}`);
 
-    if (mode === "changedCopy" || mode === "discard" || mode === "rewound") {
+    if (mode === "raisedSize" && !log.some((entry) => entry.event === "new-size" && entry.tokens === 1_000_000))
+      failures.push("Claude did not get the larger size.");
+    if (mode === "changedCopy" || mode === "discard" || mode === "rewound" || mode === "raisedSize") {
       if (!calls.applied.includes(null) || calls.applied.some(Boolean) || result.activeSession !== first)
-        failures.push("Claude adopted a changed, discarded or rewound copy.");
+        failures.push(`Claude adopted the copy of the case ${mode}.`);
       if (log.find((entry) => entry.event === "turn" && entry.tokens === 150000)?.session !== first)
         failures.push("The fourth turn did not run on the original session.");
       if (mode !== "changedCopy" && result.copySession && existsSync(join(projectsDir, `${result.copySession}.jsonl`)))
@@ -709,6 +750,8 @@ try {
   report.cases.push(await runCase("parallelTools"));
   report.cases.push(await runCase("queuedMessage"));
   report.cases.push(await runCase("rewound"));
+  report.cases.push(await runCase("raisedSize"));
+  report.cases.push(await runCase("loweredSize"));
   report.passed = report.cases.every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
