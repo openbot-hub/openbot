@@ -28,6 +28,7 @@ import { turnStartedAt } from "./delivery-turn-start";
 import type { DeliveryContext } from "./mailbox-store";
 import { isQuietLine } from "./messaging/messaging-prompt";
 import type { ThreadItem } from "./protocol";
+import { shortMessageId, withShortItemId } from "./short-message-id";
 
 const REALTIME_DELEGATION = "<realtime_delegation>";
 
@@ -48,7 +49,7 @@ export function messagesFromThreadItems(
 ): ConversationMessage[] {
   const baseTime = turn.baseTime ?? threadTurnBaseTime(turn, items, findDelivery);
   const messages: ConversationMessage[] = [];
-  for (const [pageIndex, item] of items.entries()) {
+  for (const [pageIndex, item] of items.map(withShortItemId).entries()) {
     const itemIndex = itemOffset + pageIndex;
     const createdAt = new Date(baseTime + itemIndex).toISOString();
     if (item.type === "userMessage" && isString(item.id)) {
@@ -76,7 +77,7 @@ export function messagesFromThreadItems(
               found
                 ? promptMessage(found, row)
                 : teammateMessage(agentId, teammate, {
-                    id: index === 0 ? item.id : `${item.id}:${teammate.messageId}`,
+                    id: index === 0 ? item.id : shortMessageId(`${items[pageIndex]?.id}:${teammate.messageId}`),
                     turnId: turn.id,
                     createdAt,
                   }),

@@ -76,6 +76,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { shortMessageId, withShortItemId } from "../short-message-id";
 import { isCompactCommand } from "../slash-command";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { realRoots } from "../workspace-paths";
@@ -1108,7 +1109,8 @@ export class TurnLifecycle {
     const turns = [...this.#runningTurns].filter(([, running]) => running.agentId === agentId);
     const exact = turns.filter(
       ([, running]) =>
-        running.threadId === origin.threadId || (origin.itemId !== null && running.openMcpTools.has(origin.itemId)),
+        running.threadId === origin.threadId ||
+        (origin.itemId !== null && running.openMcpTools.has(shortMessageId(origin.itemId))),
     );
     const calling = turns.filter(([, running]) => [...running.openMcpTools.values()].includes(tool));
     const candidates = [exact, calling, turns].find((group) => group.length > 0) ?? [];
@@ -3054,7 +3056,7 @@ export class TurnLifecycle {
     const { threadId, agentId } = this.#noteEvent(params);
     if (!threadId || !agentId) return;
     const turnId = getString(params, "turnId");
-    const itemId = getString(params, "itemId");
+    const itemId = shortMessageId(getString(params, "itemId") ?? "");
     const delta = notification.method === "item/reasoning/summaryPartAdded" ? "\n\n" : getString(params, "delta");
     if (
       !turnId ||
@@ -3363,7 +3365,7 @@ export class TurnLifecycle {
         }
         if (!threadId || !agentId) return;
         const turnId = getString(params, "turnId");
-        const reported = getRecord(params, "item");
+        const reported = withShortItemId(getRecord(params, "item"));
         if (!turnId || !reported) return;
         const item: DynamicRecord =
           reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)

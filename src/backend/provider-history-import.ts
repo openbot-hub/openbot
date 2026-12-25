@@ -31,6 +31,7 @@ import {
 } from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
 import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
+import { storedMessageId } from "./database/stored-message-ids";
 import type { DeliveryContext } from "./mailbox-store";
 import { runIdOrigins } from "./message-run-ids";
 import type { ThreadItem } from "./protocol";
@@ -41,6 +42,7 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import { shortMessageId, withShortItemId } from "./short-message-id";
 
 interface ProviderHistoryImportDatabase {
   readonly connection: DatabaseSync;
@@ -286,7 +288,8 @@ function continuationBaseTime(
     if (item.type !== "agentMessage" && item.type !== "userMessage" && !generatedMediaKind(item)) continue;
     const id = item.type === "userMessage" ? item.clientId : item.id;
     if (typeof id !== "string") continue;
-    const row = databaseRow(storedTime.get(input.publicThreadId, id, turnId));
+    const storedId = storedMessageId(input.database.connection, input.publicThreadId, shortMessageId(id));
+    const row = databaseRow(storedTime.get(input.publicThreadId, storedId, turnId));
     if (!row) continue;
     const time = Date.parse(requiredStringColumn(row, "created_at"));
     if (Number.isFinite(time)) return time - itemIndex;
@@ -381,7 +384,7 @@ function importCompletedTurn(
         !first.item.clientId &&
         first.item.content?.every((part) => part.type === "text") &&
         prompt?.author === "user" &&
-        prompt.id === first.item.id &&
+        prompt.id === withShortItemId(first.item).id &&
         (yield* providerSync(() => matchesStoredWelcome(input, liveTurnId, prompt.text)))
       )
         pageMessages.shift();
@@ -717,7 +720,7 @@ function readStoredTurnMessages(
 function decodeStoredMessageRow(row: unknown): ConversationMessage | null {
   if (!row || typeof row !== "object" || !("message_json" in row) || typeof row.message_json !== "string") return null;
   try {
-    return decodeConversationMessageJson(row.message_json);
+    return decodeConversationMessageJson(row.message_json)[0] ?? null;
   } catch {
     return null;
   }
