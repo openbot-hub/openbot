@@ -132,6 +132,8 @@ const HEARD_LINE_LIMIT = 20;
 const USER_LINE_WAIT_MS = 2_000;
 const MATCH_SETTLE_MS = 500;
 const LAST_WORD_LENGTH = 9;
+const LONG_WORD_LENGTH = 5;
+const SIMILAR_LENGTH = 1.25;
 const ENDED_CALL_KEPT_MS = 60 * 60_000;
 const transcriptKey = (text: string) =>
   text
@@ -987,34 +989,50 @@ function letterPairs(text: string): Set<string> {
   return new Set(letters.slice(1).map((letter, index) => `${letters[index]}${letter}`));
 }
 
-function sameSentence(one: string, other: string): boolean {
-  const [pairs, others] = [letterPairs(one), letterPairs(other)];
+function sameSentence(spoken: string, request: string): boolean {
+  const [pairs, others] = [letterPairs(spoken), letterPairs(request)];
   const shared = [...pairs].filter((pair) => others.has(pair)).length;
-  return shared * 2 > Math.max(pairs.size, others.size);
+  const longWords = request
+    .trim()
+    .split(/\s+/u)
+    .filter((word) => requestWords(word).length >= LONG_WORD_LENGTH);
+  return (
+    shared * 2 > Math.max(pairs.size, others.size) &&
+    (!/\s/u.test(request.trim()) || longWords.every((word) => includesWords(spoken, word)))
+  );
 }
 
 const withoutLeadingMarks = (text: string) => text.replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
 function endOfRequest(text: string, request: string): number {
   const spoken = transcriptKey(request);
-  const at = spoken ? text.toLowerCase().lastIndexOf(spoken) : -1;
+  const at = spoken ? text.toLowerCase().indexOf(spoken) : -1;
   return at < 0 ? -1 : at + spoken.length;
 }
 
 function endOfSimilarRequest(text: string, request: string): number {
-  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
-  for (const word of requestWords(request).split(" ").toReversed()) {
-    const match = words.findLast(([spoken]) => spoken.toLocaleLowerCase() === word);
-    if (match) return match.index + word.length;
-  }
+  const lastWord = requestWords(request).split(" ").at(-1) ?? "";
   const lastLetters = lettersOf(request).slice(-2).join("");
-  const at = text.toLocaleLowerCase().lastIndexOf(lastLetters);
-  return at < 0 ? text.length : at + lastLetters.length;
+  const spaced = /\s/u.test(request.trim());
+  const ends = spaced
+    ? [...text.matchAll(/[\p{L}\p{N}]+/gu)].flatMap(({ 0: word, index }) =>
+        word.toLocaleLowerCase() === lastWord ? [index + word.length] : [],
+      )
+    : Array.from(text, (_, index) => index + lastLetters.length).filter((end) =>
+        text.slice(0, end).toLocaleLowerCase().endsWith(lastLetters),
+      );
+  const length = Math.ceil(request.length * SIMILAR_LENGTH);
+  const end = ends.find((at) => sameSentence(text.slice(Math.max(0, at - length), at), request));
+  if (end !== undefined) return end;
+  const sameLength = lettersOf(text).length <= lettersOf(request).length * SIMILAR_LENGTH;
+  return sameLength && sameSentence(text, request) ? text.length : -1;
 }
 
 function wordsAfterTranscript(text: string, request: string): string {
-  const end = endOfRequest(text, request);
-  const later = withoutLeadingMarks(text.slice(end < 0 ? endOfSimilarRequest(text, request) : end));
+  const exact = endOfRequest(text, request);
+  const end = exact < 0 ? endOfSimilarRequest(text, request) : exact;
+  if (end < 0) return text;
+  const later = withoutLeadingMarks(text.slice(end));
   return !/\s/u.test(later) && spokenLength(later) <= LAST_WORD_LENGTH ? "" : later;
 }
 
@@ -1039,7 +1057,7 @@ function withoutRequests(
     if (!expected) continue;
     const transcript =
       left.find((line) => isLater(line) && includesWords(line.text, expected)) ??
-      (next && sameSentence(next.text, expected) ? next : undefined);
+      (next && endOfSimilarRequest(next.text, expected) >= 0 ? next : undefined);
     if (!transcript) {
       waiting.push({ afterLines, text: expected });
       continue;
@@ -1052,11 +1070,9 @@ function withoutRequests(
 }
 
 function wordsAfterRequest(session: LiveSession, { text, givenLength, request }: OpenUserLine): string {
-  const end = endOfRequest(text, request);
-  const later =
-    end < 0 && request && sameSentence(text, request)
-      ? wordsAfterTranscript(text, request)
-      : withoutLeadingMarks(text.slice(Math.max(givenLength, end)));
+  const exact = endOfRequest(text, request);
+  const end = exact < 0 && request ? endOfSimilarRequest(text, request) : exact;
+  const later = withoutLeadingMarks(text.slice(Math.max(givenLength, end)));
   return agentHasWords(session, later) ? "" : later;
 }
 

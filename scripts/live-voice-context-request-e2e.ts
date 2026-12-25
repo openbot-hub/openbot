@@ -1199,6 +1199,13 @@ try {
     ["in two lines", ["Send the invoice", "to Anna."], ""],
     ["with a new task", ["Please send the invoice to Anna, and call Tom."], "and call Tom."],
     ["with other words and a new task", ["Can you send an invoice to Anna and then call Tom?"], "and then call Tom?"],
+    ["with a similar new task", ["Send an invoice to Anna and a note to Tom."], "and a note to Tom."],
+    ["with a repeated name", ["Send an invoice to Anna and a note to Anna."], "and a note to Anna."],
+    [
+      "with a name that is not clear",
+      ["Send an invoice to Ana and a note to Tom."],
+      "Send an invoice to Ana and a note to Tom.",
+    ],
   ] as const)
     assert.equal(
       await wordsLeft(`a late transcript ${name}`, async () => {
@@ -1213,6 +1220,21 @@ try {
       server.userSays("把发票发给安娜，再打电话给汤姆");
     }),
     "再打电话给汤姆",
+  );
+  assert.equal(
+    await wordsLeft("a task like an earlier request that the voice said in other words", async () => {
+      server.userSays("Could you shoot Anna the bill?");
+      await handedOver(invoice);
+      server.userSays("Send the report to Anna.");
+    }),
+    "Send the report to Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a similar task after a request whose transcript never comes", async () => {
+      await handedOver(invoice);
+      server.userSays("Send the report to Anna.");
+    }),
+    "Send the report to Anna.",
   );
   assert.equal(
     await wordsLeft("two requests before their transcript", async () => {
