@@ -2882,6 +2882,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         apiReference: options.apiReference ?? automaticApiReference,
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        appendStartFailure: (agentId, sideThreadId, notice) =>
+          sideThreadId
+            ? this.#appendSideThreadSystemMessage(agentId, sideThreadId, notice, "thread.start-failed")
+            : this.#appendSystemMessage(agentId, notice, "thread.start-failed"),
         prepareGame: (agent) => {
           if (options.gameBuild)
             Effect.runFork(options.gameBuild.prepare(gameProject(agent)).pipe(Effect.forkIn(this.#scope)));

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type ConversationSnapshot,
+  isTurnFailureNotice,
+  type QueueDeliveryStatus,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -48,6 +53,9 @@ const browser: AgentBrowserHost = {
   unshareThread: () => undefined,
   agentTab: () => null,
 };
+
+const keptReasons = (snapshot: ConversationSnapshot) =>
+  snapshot.messages.filter(isTurnFailureNotice).map((message) => message.text);
 
 async function run(
   scenario:
@@ -151,7 +159,8 @@ async function run(
     const replies = snapshot.messages.filter(
       (message) => message.author === "assistant" && message.text === "Done.",
     ).length;
-    return { status, events: records.map((item) => item.event), errors, replies };
+    const reasons = keptReasons(snapshot);
+    return { status, events: records.map((item) => item.event), errors, replies, reasons };
   } finally {
     await runCauseEffect(agents.stop());
     database.close();
@@ -248,6 +257,80 @@ async function smallContext() {
   });
 }
 
+async function refusedStart() {
+  const home = join(root, "refused-start");
+  const userData = join(home, "user-data");
+  const log = join(home, "requests.jsonl");
+  await mkdir(home);
+  await installFakeAgent(executable, "acp-provider-exit", {
+    FAKE_LOG: log,
+    FAKE_AGENTS_ROOT: join(home, "OpenBot", "Agents"),
+    FAKE_SCENARIO: "refused-start",
+  });
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "opencode",
+    offProviders: AGENT_PROVIDERS.filter((id) => id !== "opencode"),
+  });
+  const settled = async (threadId: string, text: string) => {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const messages = database.readLatestConversation(agentId, threadId).messages;
+      const status = messages.find((message) => message.text === text)?.delivery?.status;
+      if (status === "completed" || status === "failed") return;
+      if (Date.now() > deadline) throw new Error(`"${text}" did not finish: ${status}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+  const rows = (from: InstanceType<typeof OpenBotDatabase>, threadId: string) =>
+    from
+      .readLatestConversation(agentId, threadId)
+      .messages.map((message) => [message.author, message.delivery?.status ?? message.itemType, message.text]);
+  let agentId = "";
+  let mainThreadId = "";
+  let sideThreadId = "";
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Refusal check",
+        description: "Checks a refused session.",
+        avatarSeed: "refusal-check",
+        avatarHue: null,
+        initialMessage: "Check once.",
+      }),
+    );
+    agentId = agent.id;
+    mainThreadId = store.ensureThreadIdNow(agentId);
+    await settled(mainThreadId, "Check once.");
+    await writeFile(`${log}.refused`, "");
+    await runCauseEffect(agents.restartProvider("opencode"));
+    await runCauseEffect(agents.sendMessage({ agentId, text: "Refused in the chat." }));
+    await settled(mainThreadId, "Refused in the chat.");
+    const task = await runCauseEffect(agents.startTask({ agentId, text: "Refused in a thread." }));
+    sideThreadId = task.threadId;
+    await settled(sideThreadId, "Refused in a thread.");
+    await rm(`${log}.refused`);
+    await runCauseEffect(agents.sendMessage({ agentId, text: "Accepted." }));
+    await settled(mainThreadId, "Accepted.");
+  } finally {
+    await runCauseEffect(agents.stop());
+    database.close();
+  }
+  const reopened = new OpenBotDatabase(userData);
+  await runCauseEffect(reopened.initialize());
+  try {
+    return { chat: rows(reopened, mainThreadId), thread: rows(reopened, sideThreadId) };
+  } finally {
+    reopened.close();
+  }
+}
+
 async function openFailure(scenario: "always" | "denied", workspaceOnly: boolean): Promise<Error[]> {
   const home = join(root, `${scenario}-client`);
   await mkdir(home);
@@ -297,17 +380,33 @@ const report: {
   broken?: Result;
   brokenSecond?: Result;
   repaired?: Result;
+  refusedStart?: Awaited<ReturnType<typeof refusedStart>>;
   smallContext?: Awaited<ReturnType<typeof smallContext>>;
   afterExit?: string[];
   workspaceOnly?: string;
 } = { passed: false };
+const stoppedBeforeStart = sourceText("error.provider.stoppedBeforeStart", { provider: "OpenCode" });
 try {
+  report.refusedStart = await refusedStart();
+  const refusal = ["system", "turn-failure-notice", "The endpoint has no model for the key [redacted]"];
+  assert.deepEqual(report.refusedStart, {
+    chat: [
+      ["user", "completed", "Check once."],
+      ["assistant", "final_answer", "Done."],
+      ["user", "failed", "Refused in the chat."],
+      refusal,
+      ["user", "completed", "Accepted."],
+      ["assistant", "final_answer", "Done."],
+    ],
+    thread: [["user", "failed", "Refused in a thread."], refusal],
+  });
   report.once = await run("once");
   assert.deepEqual(report.once, {
     status: "completed",
     events: ["open", "open", "prompt", "models"],
     errors: [],
     replies: 1,
+    reasons: [],
   });
   report.always = await run("always");
   assert.deepEqual(report.always, {
@@ -315,6 +414,7 @@ try {
     events: ["open", "open"],
     errors: ["delivery_start_failed"],
     replies: 0,
+    reasons: [stoppedBeforeStart],
   });
   const sent = await run("sent");
   report.sent = sent;
@@ -327,8 +427,15 @@ try {
     events: ["open", "prompt", "resume", "resume", "prompt"],
     errors: [],
     replies: 2,
+    reasons: [],
   });
-  const retried = { status: "completed", events: ["open", "open", "prompt"], errors: [], replies: 1 };
+  const retried = {
+    status: "completed",
+    events: ["open", "open", "prompt"],
+    errors: [],
+    replies: 1,
+    reasons: [],
+  };
   report.heldErrors = await run("held-errors");
   assert.deepEqual(report.heldErrors, retried);
   report.heldOutput = await run("held-output");
@@ -340,22 +447,34 @@ try {
     errors: ["grok_exited"],
     replies: 2,
   });
-  const stopped = { status: "failed", events: ["open"], errors: ["delivery_start_failed"], replies: 0 };
+  const stopped = {
+    status: "failed",
+    events: ["open"],
+    errors: ["delivery_start_failed"],
+    replies: 0,
+    reasons: [stoppedBeforeStart],
+  };
   report.limit = await run("limit");
   assert.deepEqual(report.limit, {
     ...stopped,
     events: ["open", "open", "open"],
     errors: ["delivery_start_failed", "delivery_start_failed"],
+    reasons: [stoppedBeforeStart, stoppedBeforeStart],
   });
-  report.broken = await run("broken");
-  assert.deepEqual(report.broken, stopped);
-  report.brokenSecond = await run("broken-second");
-  assert.deepEqual(report.brokenSecond, stopped);
+  const didNotStart = sourceText("error.provider.startPaused", { provider: "OpenCode" });
+  for (const scenario of ["broken", "broken-second"] as const) {
+    const result = await run(scenario);
+    if (scenario === "broken") report.broken = result;
+    else report.brokenSecond = result;
+    const reason = result.reasons.includes(didNotStart) ? didNotStart : stoppedBeforeStart;
+    assert.deepEqual(result, { ...stopped, reasons: [reason] });
+  }
   report.repaired = await run("repaired");
   assert.deepEqual(report.repaired, {
     ...retried,
     events: ["open", "open", "open", "open", "prompt"],
     errors: ["delivery_start_failed"],
+    reasons: [stoppedBeforeStart],
   });
   const tooSmall = sourceText("error.provider.hermesContextTooSmall");
   report.smallContext = await smallContext();

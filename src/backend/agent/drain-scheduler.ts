@@ -106,7 +106,14 @@ import {
   providerLabel,
 } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
-import { BLOCKED_BACKUPS_TEXT, type BlockedBackups, type DeliveryStart, turnStoppedNotice } from "./turn-lifecycle";
+import {
+  BLOCKED_BACKUPS_TEXT,
+  type BlockedBackups,
+  type DeliveryStart,
+  signInFailureNotice,
+  turnFailureNotice,
+  turnStoppedNotice,
+} from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
 import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
@@ -147,6 +154,7 @@ interface SessionRetry {
 export interface DrainHooks {
   apiReference: typeof automaticApiReference;
   emitError(code: string, error: unknown, agentId?: string): void;
+  appendStartFailure(agentId: string, sideThreadId: string | null, notice: ConversationMessage): void;
   isStopping(): boolean;
   isDeleting(agentId: string): boolean;
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
@@ -1280,7 +1288,7 @@ export class DrainScheduler {
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       shownThread = this.#showStartingTaskMessages(delivery.recipientAgentId, taskId, batch, channelDelivery);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
-      const failedCompanions = new Set<string>();
+      const failedCompanions = new Map<string, string>();
       for (const { delivery: companion } of companions) {
         const verified = yield* Effect.result(
           this.#mailbox.verifyDeliveryAttachments(companion.id).pipe(toDeliveryStartFailed),
@@ -1290,12 +1298,13 @@ export class DrainScheduler {
           const reason = this.#hooks.redactMcp(error instanceof Error ? error.message : String(error));
           yield* this.#mailbox.markTerminal(companion.id, "failed", reason).pipe(toDeliveryStartFailed);
           if (retriedIds.has(companion.id)) yield* this.#answerFailedRequest(companion.id, delivery.recipientAgentId);
-          failedCompanions.add(companion.id);
+          failedCompanions.set(companion.id, reason);
         }
       }
       if (failedCompanions.size > 0) {
         batch = batch.filter((item) => !failedCompanions.has(item.delivery.id));
         this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+        for (const [companionId, reason] of failedCompanions) this.#keepStartFailure(companionId, reason);
       }
       const savedAgent = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
       const agent = this.#hooks.runAgent(savedAgent, laneTaskId(lane));
@@ -2206,6 +2215,7 @@ export class DrainScheduler {
             reason: detail,
             ...blockLog,
           });
+          this.#keepStartFailure(delivery.id, startReason ?? reason);
           const reported = this.#replyRetry.tried(delivery.id);
           this.#scheduleReplyRetry(delivery, error);
           if (ref) this.#hooks.reminderFailed(ref);
@@ -2267,6 +2277,28 @@ export class DrainScheduler {
       ),
     );
   }, Effect.uninterruptible);
+
+  #keepStartFailure(deliveryId: string, reason: string): void {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.sender.kind !== "user" || this.#mailbox.isReminderDelivery(deliveryId)) return;
+    if (this.#channels?.store.assignmentForDelivery(deliveryId) || this.#messaging?.ownsDelivery(deliveryId)) return;
+    const agentId = delivery.recipientAgentId;
+    const provider = this.#store.providerOf(agentId);
+    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    const sideThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
+    if (!provider || (taskId !== null && (!sideThreadId || this.#tasks.isRoutineThread(taskId)))) return;
+    const signInExpired = reason === sourceText("error.provider.signInExpired", { provider: providerLabel(provider) });
+    const startId = `${deliveryId}:start`;
+    const notice =
+      signInExpired && sideThreadId === null
+        ? signInFailureNotice(startId, reason, provider)
+        : turnFailureNotice(startId, reason, provider);
+    try {
+      this.#hooks.appendStartFailure(agentId, sideThreadId, notice);
+    } catch (error) {
+      logger.warn("The reason of a message that did not start was not saved in the chat.", { agentId, error });
+    }
+  }
 
   #answerFailedRequest(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
     return this.#mailbox

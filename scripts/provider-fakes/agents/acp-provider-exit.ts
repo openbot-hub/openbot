@@ -22,6 +22,7 @@ const models = {
 const ownProcess = process.env.GROK_HOME?.startsWith(process.env.FAKE_ACCOUNTS_ROOT ?? "-") === true;
 const SMALL_CONTEXT =
   "Model qwen2.5-coder:14b has a context window of 32,768 tokens, which is below the minimum 64,000 required by Hermes Agent.  Choose a model with at least 64K context.";
+const REFUSED_KEY = `sk-${"proj"}-${"a1B2c3D4".repeat(5)}`;
 let count = 0;
 
 serveFakeAcpAgent({
@@ -50,6 +51,10 @@ serveFakeAcpAgent({
       return;
     }
     if (request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "")) {
+      if (existsSync(`${log}.refused`)) {
+        peer.fail(request, { code: -32602, message: `The endpoint has no model for the key ${REFUSED_KEY}` });
+        return;
+      }
       const first = !existsSync(log);
       logEntry({ event: "open" });
       if (scenario === "own-process" && ownProcess && !readFileSync(log, "utf8").includes('"own-open"')) {
@@ -76,6 +81,10 @@ serveFakeAcpAgent({
     const first = !readFileSync(log, "utf8").includes('"resume"');
     logEntry({ event: "resume", session: request.params.sessionId });
     if (scenario === "resume" && first) process.exit(1);
+    if (existsSync(`${log}.refused`)) {
+      peer.fail(request, { code: -32602, message: `The endpoint has no model for the key ${REFUSED_KEY}` });
+      return;
+    }
     peer.reply(request, { models });
   },
   "session/prompt": (request, peer) => {

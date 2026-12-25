@@ -1943,6 +1943,11 @@ goes back to the backup at once. A chat message or a teammate's request fails wi
 `error.provider.windowsBlockedStart`, and the note to the asking agent says that the failure can be
 temporary. `UNKNOWN` is a general Windows code, so the text names only a possible cause.
 
+When a message of the user fails before its turn starts, the drain scheduler saves the reason as a
+`turn-failure-notice` row, as a failed turn does (#38706). An expired sign-in in the main chat gets the
+sign-in row. Channel, chat-app, routine, reminder and teammate messages get no row: they report the
+failure in their own place.
+
 A teammate's reply whose turn does not start fails, for any provider, but it keeps `unreadReply` in its
 saved delivery (#37724). OpenBot tries it again after 1, 5 and 15 minutes. It goes back to the queue
 only for the try, so a waiting reply does not block a new chat, a compaction, a provider change or a

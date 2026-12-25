@@ -6070,15 +6070,7 @@ export class TurnLifecycle {
         snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
-        snapshot.messages.push({
-          id: `${turnId}:sign-in-failure`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
-          text: failure,
-        });
+        snapshot.messages.push(signInFailureNotice(turnId, failure, provider));
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
@@ -7754,12 +7746,24 @@ export function turnStoppedNotice(turnId: string): ConversationMessage {
   };
 }
 
-function turnFailureNotice(turnId: string, failure: string, provider: AgentProviderId): ConversationMessage {
+export function signInFailureNotice(workId: string, text: string, provider: AgentProviderId): ConversationMessage {
+  return {
+    id: `${workId}:sign-in-failure`,
+    author: "system",
+    source: "system",
+    status: "completed",
+    createdAt: new Date().toISOString(),
+    itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
+    text,
+  };
+}
+
+export function turnFailureNotice(workId: string, failure: string, provider: AgentProviderId): ConversationMessage {
   const fallback = sourceText("error.provider.acpRefusedNoReason", {
     provider: agentProviderDescriptor(provider).displayName,
   });
   return {
-    id: `${turnId}:turn-failure`,
+    id: `${workId}:turn-failure`,
     author: "system",
     source: "system",
     status: "completed",
