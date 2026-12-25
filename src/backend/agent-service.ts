@@ -520,7 +520,7 @@ import {
   readAgentInstructionsFile,
   saveAgentInstructionsFile,
 } from "./agent/workspace-instructions";
-import { confinedWritesAllowed, effectiveAgentFolders } from "./agent/workspace-sandbox";
+import { confinedReadsAllowed, confinedWritesAllowed, effectiveAgentFolders } from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
 import { type AgentClient, type AgentProvider, fixedContextCompaction } from "./agent-client";
 import type { AgentTables } from "./agent-data/agent-tables";
@@ -2076,12 +2076,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return agent !== undefined && workspaceAccessEnforced(agent);
       },
       confinedWritesAllowed: (agentId, threadId, paths) => {
-        const saved = store.get(agentId);
-        if (!saved) return false;
-        const agent = threadId
-          ? this.#threads.withThreadFolders(saved, this.#conversation.publicThreadId(agentId, threadId))
-          : saved;
-        return confinedWritesAllowed(agent, store.sharedRoot, paths);
+        const agent = this.#agentWithThreadFolders(agentId, threadId);
+        return agent !== undefined && confinedWritesAllowed(agent, store.sharedRoot, paths);
+      },
+      confinedReadsAllowed: (agentId, threadId, paths) => {
+        const agent = this.#agentWithThreadFolders(agentId, threadId);
+        return agent !== undefined && confinedReadsAllowed(agent, store.sharedRoot, paths);
       },
       beforeFileChangeAccepted: (client, threadId, agentId, paths) => {
         const workspace = store.get(agentId)?.workspacePath;
@@ -3974,6 +3974,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const work = this.#activeWork((agentId) => this.#queueWaits(agentId));
     if (this.#turn.holdsRestartForBackgroundWork(Date.now())) work.push("background-work");
     return this.#attention.hasDetachedQuestionHoldingRestart() ? [...work, "open-question"] : work;
+  }
+
+  #agentWithThreadFolders(agentId: string, threadId: string | null) {
+    const saved = this.#store.get(agentId);
+    return saved && threadId
+      ? this.#threads.withThreadFolders(saved, this.#conversation.publicThreadId(agentId, threadId))
+      : saved;
   }
 
   #queueWaits(agentId: string): boolean {

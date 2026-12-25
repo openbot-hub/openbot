@@ -181,8 +181,9 @@ import {
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
+import { insideFoldersOnDisk } from "./path-containment";
 import { PendingServerRequests } from "./pending-server-requests";
-import { type SpawnTarget, writableInSandbox } from "./process-confinement";
+import type { SpawnTarget } from "./process-confinement";
 import {
   type AccountRateLimitsReadResult,
   type AppServerNotification,
@@ -7813,7 +7814,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #sandboxDeniesWrites(paths: readonly string[]): boolean {
     const roots = this.#sandboxWritableRoots;
     return (
-      roots !== null && paths.length > 0 && paths.every((path) => isAbsolute(path) && !writableInSandbox(path, roots))
+      roots !== null && paths.length > 0 && paths.every((path) => isAbsolute(path) && !insideFoldersOnDisk(path, roots))
     );
   }
 
@@ -7875,6 +7876,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const mcpCall = kind === "permissions" && thread ? this.#mcpPermissionCall(thread, namedToolCall) : null;
     const requestedPermissions = kind === "permissions" ? { [params.toolCall.kind ?? "file-system"]: true } : null;
     const filePaths = kind === "file-change" ? permissionFilePaths(toolCall, thread?.cwd) : [];
+    const readPaths =
+      this.options.confine && thread && turn && toolKind === "read"
+        ? (this.#flavor.untrustedReadPaths?.(namedToolCall, thread.cwd) ?? [])
+        : [];
     if (turn && filePaths.length > 0 && !turn.toolLocations.has(toolCallId))
       turn.toolLocations.set(
         toolCallId,
@@ -7907,6 +7912,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 grantRoot: filePaths.length === 1 ? filePaths[0] : null,
                 ...(filePaths.length > 0 ? { filePaths } : {}),
                 ...(this.options.confine && toolKind !== "move" ? { confinedWritePaths: filePaths } : {}),
+                ...(readPaths.length > 0 ? { confinedReadPaths: readPaths } : {}),
               },
           turn ? AbortSignal.any([turn.stop.signal, stoppedWaiting.signal]) : stoppedWaiting.signal,
         )

@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpFlavor,
+  COPILOT_ACP_FLAVOR,
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEFAULT_ACP_FLAVOR,
@@ -15,7 +17,9 @@ import {
   MISTRAL_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
 import { ANTIGRAVITY_ACP_FLAVOR } from "../src/backend/acp-flavor-antigravity";
+import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { openBotTool, toolActivity, toolUsage, toThreadItem } from "../src/backend/agent/thread-items";
+import { checkAgentFolders, confinedReadsAllowed } from "../src/backend/agent/workspace-sandbox";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
@@ -258,6 +262,132 @@ function sandboxCalls(name: string) {
   ];
 }
 
+const UNTRUSTED_PATHS_TITLE = "Access paths outside trusted directories";
+
+function copilotFolders(name: string) {
+  const base = join(root, name);
+  const at = (...parts: string[]) => join(base, ...parts);
+  const agent = {
+    id: "copilot-agent",
+    access: "workspace" as const,
+    workspacePath: at("workspace"),
+    additionalFolders: [at("extra"), at("extra-link")],
+    channelFolders: [at("channel")],
+    excludedFolders: [at("extra", "excluded"), at("extra", "sub", "private"), at("excluded-link")],
+  };
+  return { at, agent, sharedRoot: at("shared") };
+}
+
+async function makeCopilotFolders(name: string) {
+  const { at, agent } = copilotFolders(name);
+  const files = [
+    at("workspace", "own.txt"),
+    at("extra", "notes.txt"),
+    at("extra", "sub", "deep.txt"),
+    at("extra", "sub", "private", "hidden.txt"),
+    at("extra", "excluded", "hidden.txt"),
+    at("extra", "linked-exclusion", "hidden.txt"),
+    at("extra, archive", "old.txt"),
+    at("extra-target", "notes.txt"),
+    at("shared", "plan.txt"),
+    at("channel", "brief.txt"),
+    at("other-channel", "brief.txt"),
+    at("outside", "notes.txt"),
+  ];
+  for (const file of files) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, "text\n");
+  }
+  await symlink(at("extra-target"), at("extra-link"));
+  await symlink(at("extra", "linked-exclusion"), at("excluded-link"));
+  await symlink(at("outside"), at("extra", "outside-link"));
+  await symlink(at("extra", "excluded"), at("extra", "sub", "excluded-link"));
+  await Effect.runPromise(checkAgentFolders({ ...agent, channelFolders: [at("channel"), at("other-channel")] }));
+}
+
+function copilotOwnReads(name: string): Record<string, string> {
+  const { at } = copilotFolders(name);
+  return {
+    "own-workspace": at("workspace", "own.txt"),
+    "own-extra": at("extra", "notes.txt"),
+    "own-extra-after-cd": `${at("extra")}, notes.txt`,
+    "own-extra-current-folder": `${at("extra")}, .`,
+    "own-extra-two-cds": `${at("extra")}, sub, deep.txt`,
+    "own-extra-missing-file": at("extra", "missing", "new.txt"),
+    "own-linked-folder": at("extra-link", "notes.txt"),
+    "own-shared": at("shared", "plan.txt"),
+    "own-channel": at("channel", "brief.txt"),
+    "own-two-folders": `${at("extra", "notes.txt")}, ${at("shared", "plan.txt")}`,
+  };
+}
+
+function copilotOtherReads(name: string): Record<string, string> {
+  const { at } = copilotFolders(name);
+  return {
+    "other-folder": at("outside", "notes.txt"),
+    "other-and-own": `${at("extra", "notes.txt")}, ${at("outside", "notes.txt")}`,
+    "other-channel": at("other-channel", "brief.txt"),
+    "other-parent": `${at("extra")}/../extra/notes.txt`,
+    "other-excluded": at("extra", "excluded", "hidden.txt"),
+    "other-excluded-case": at("extra", "EXCLUDED", "hidden.txt"),
+    "other-excluded-link": at("extra", "sub", "excluded-link", "hidden.txt"),
+    "other-excluded-by-link": at("extra", "linked-exclusion", "hidden.txt"),
+    "other-excluded-two-cds": `${at("extra")}, sub, private`,
+    "other-link": at("extra", "outside-link", "notes.txt"),
+    "other-link-after-cd": `${at("extra")}, outside-link, notes.txt`,
+    "other-name-with-separator": `${at("extra")}, archive/old.txt`,
+    "other-wildcard": at("extra", "*.txt"),
+    "other-home": "~/notes.txt",
+    "other-variable": "$HOME/notes.txt",
+    "other-backslash": `${at("extra")}, archive\\2026`,
+    "other-empty-entry": `${at("extra")}, , notes.txt`,
+    "other-long-list": Array.from({ length: 17 }, (_, index) => at("extra", `${index}.txt`)).join(", "),
+  };
+}
+
+const copilotCalls = (reads: Record<string, string>, title = UNTRUSTED_PATHS_TITLE) =>
+  Object.entries(reads).map(([toolCallId, path]) => ({
+    toolCallId,
+    title,
+    kind: "read",
+    rawInput: { path },
+    locations: [{ path }],
+  }));
+
+type AnswerRequest = (client: AgentClient, request: AppServerRequest) => void;
+
+function copilotApprovals(name: string): AnswerRequest {
+  const { agent, sharedRoot } = copilotFolders(name);
+  let asking: AgentClient | undefined;
+  const registry = new AttentionRegistry({
+    conversation: {
+      agentForThread: () => agent.id,
+      publicThreadId: (_agentId, threadId) => threadId,
+      ensureSnapshot: (agentId, threadId) => ({ agentId, threadId, activeTurnId: null, revision: 0, messages: [] }),
+      emitConversation: () => {},
+    },
+    browser: {
+      listTabs: () => [],
+      toolCanUseTab: () => false,
+      beginTakeover: () => Effect.succeed(false),
+      endTakeover: () => {},
+    },
+    hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+    routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
+    workspaceSandboxed: () => true,
+    confinedReadsAllowed: (_agentId, _threadId, paths) => confinedReadsAllowed(agent, sharedRoot, paths),
+    emit: (event) => {
+      if (event.type === "approval") asking?.respond(event.approval.requestId, { permissions: {}, scope: "turn" });
+    },
+    emitError: () => {},
+    emitRuntimeSnapshot: () => {},
+  });
+  return (client, request) => {
+    asking = client;
+    registry.surfaceApproval(client, request, "permissions");
+  };
+}
+
 const bridgeIds = new Set(BRIDGE_CALLS.map((call) => call.toolCallId));
 
 const DYNAMIC_TOOLS = [
@@ -306,6 +436,7 @@ interface Report {
   cursorWebOtherFlavor?: Run;
   mistral?: Run;
   sandbox?: Run;
+  copilot?: Record<string, Run>;
   failure?: string;
 }
 
@@ -321,6 +452,7 @@ async function run(
   calls: readonly object[] = ALL_CALLS,
   mcpServers: readonly McpServerConfig[] = [],
   sandboxed = false,
+  answer: AnswerRequest = (client, request) => client.respond(request.id, { decision: "decline" }),
 ): Promise<Run> {
   const workspace = join(root, name, "workspace");
   await mkdir(workspace, { recursive: true });
@@ -369,7 +501,7 @@ async function run(
     cards.push(getString(request.params, "reason") ?? request.method);
     requests.push({ method: request.method, confinedWritePaths: getRecord(request, "params")?.confinedWritePaths });
     commands.push(getRecord(request, "params")?.command);
-    client.respond(request.id, { decision: "decline" });
+    answer(client, request);
   });
   client.start();
   const response = await runCauseEffect(
@@ -619,6 +751,39 @@ try {
       "Delete a file",
     ],
     "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case, a path with the accents stored in another form, a request that also names a file inside and a request with no path keep the card.",
+  );
+
+  const copilotRun = async (name: string, flavor: AcpFlavor, confined = true, title?: string) => {
+    await makeCopilotFolders(name);
+    const calls = copilotCalls({ ...copilotOwnReads(name), ...copilotOtherReads(name) }, title);
+    const result = await run(name, confined, flavor, calls, [], false, copilotApprovals(name));
+    assert.equal(result.status, "completed", `The ${name} turn completes.`);
+    report.copilot = { ...report.copilot, [name]: result };
+    return Object.keys(result.outcomes).filter((id) => result.outcomes[id] === "allow");
+  };
+  for (const [name, flavor] of [
+    ["copilot", COPILOT_ACP_FLAVOR],
+    ["copilot-custom-agent", customAgentFlavor("copilot")],
+  ] as const)
+    assert.deepEqual(
+      await copilotRun(name, flavor),
+      Object.keys(copilotOwnReads(name)),
+      `${name} reads the folders of the agent and of this chat without a card, and each other or unclear path keeps its card.`,
+    );
+  assert.deepEqual(
+    await copilotRun("copilot-other-title", COPILOT_ACP_FLAVOR, true, "Read a file"),
+    [],
+    "A read request with another title keeps its card.",
+  );
+  assert.deepEqual(
+    await copilotRun("copilot-unconfined", COPILOT_ACP_FLAVOR, false),
+    [],
+    "Without Workspace only, each Copilot path request goes to the approval policy.",
+  );
+  assert.deepEqual(
+    await copilotRun("copilot-other-flavor", DEFAULT_ACP_FLAVOR),
+    [],
+    "Another agent that sends the same request keeps its card.",
   );
 
   report.passed = true;

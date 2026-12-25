@@ -124,6 +124,10 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   add a folder to itself. Main refuses a disk root, the home folder, and a folder that holds OpenBot data.
   A folder that is not on the disk stays in the list but is not a root. The list is local, like
   `access`: the Team API does not carry it.
+  Copilot does not know the added folders over ACP, so it asks before each command that reads one.
+  `copilotReadPaths` reads the paths of that request and `confinedReadsAllowed` compares them with the
+  roots of the chat, with links resolved. OpenBot answers without a card only when each path is inside
+  and no excluded folder holds it. An unclear path list, such as one with a wildcard, keeps its card.
 - `browser-tabs.json` is the embedded browser's own durable state, outside `openbot.db` and outside the
   migration runner. It is versioned in the file (`v1` predates the per-tab `BrowserEnvironment`, `v2`
   carries it) and always rewritten as the current version. A downgrade that finds a newer version keeps
