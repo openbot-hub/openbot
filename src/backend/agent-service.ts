@@ -5970,6 +5970,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const changed = !sameAgentModelChoice(chosen(before), chosen(after));
     if (changed) this.#usageLimits.chosen(after.id, usageLimitOf(chosen(after)));
     if (changed || confirmed) this.#lowUsage.chosen(after, chosen(after));
+    if (changed) this.#drain.scheduleDrain(after.id);
   }
 
   #accountPin(
@@ -6551,7 +6552,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
         Effect.forkIn(this.#scope),
       );
-    } else if ((providerChanged || (moved && move === null)) && !isHeld) {
+    } else if (providerChanged && !isHeld) {
       this.#drain.scheduleDrain(agent.id);
     } else if (input.backupModels !== undefined && (isHeld || this.#drain.waitsForMissingSignIn(agent.id))) {
       this.#drain.scheduleDrain(agent.id);
