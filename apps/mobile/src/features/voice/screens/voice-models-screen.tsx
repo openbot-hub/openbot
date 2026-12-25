@@ -1,3 +1,4 @@
+import { isElevenLabsVoiceModelId } from "@openbot/contracts/ipc";
 import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
@@ -112,7 +113,9 @@ function useModelRow(model: VoiceModel) {
 
 async function saveChoice(model: VoiceModel): Promise<void> {
   if (model.kind === "listen") {
-    if (isRecognitionEngine(model.id)) await saveVoiceSettings({ recognition: model.id });
+    if (isElevenLabsVoiceModelId(model.id))
+      await saveVoiceSettings({ recognition: "elevenlabs", elevenLabsRecognitionModel: model.id });
+    else if (isRecognitionEngine(model.id)) await saveVoiceSettings({ recognition: model.id });
     return;
   }
   if (!isSpeakModelId(model.id)) return;

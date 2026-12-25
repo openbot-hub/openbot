@@ -462,6 +462,7 @@ export function useModelDictation({
             if (!stillCurrent()) return;
             current.scribe = new ScribeRealtimeSession({
               token,
+              modelId: useVoiceSettings.getState().elevenLabsRecognitionModel,
               language: scribeLanguage(),
               onText: (text) => {
                 if (session.current === current) showText(current, text);

@@ -66,13 +66,24 @@ export const LOCAL_VOICE_MODEL_IDS = [
 export type LocalVoiceModelId = (typeof LOCAL_VOICE_MODEL_IDS)[number];
 
 export const ELEVENLABS_VOICE_MODEL_ID = "elevenlabs-scribe-v2-realtime";
+export const ELEVENLABS_VOICE_MODEL_IDS = [ELEVENLABS_VOICE_MODEL_ID, "elevenlabs-scribe-v3-live"] as const;
+export type ElevenLabsVoiceModelId = (typeof ELEVENLABS_VOICE_MODEL_IDS)[number];
+
+export const SCRIBE_REALTIME_MODELS: Record<ElevenLabsVoiceModelId, string> = {
+  "elevenlabs-scribe-v2-realtime": "scribe_v2_realtime",
+  "elevenlabs-scribe-v3-live": "scribe_v3_live",
+};
 
 export const GROQ_VOICE_MODEL_IDS = ["groq-whisper-large-v3-turbo", "groq-whisper-large-v3"] as const;
 export type GroqVoiceModelId = (typeof GROQ_VOICE_MODEL_IDS)[number];
 
-export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceModelId;
+export type CloudVoiceModelId = ElevenLabsVoiceModelId | GroqVoiceModelId;
 
-export const VOICE_MODEL_IDS = [...LOCAL_VOICE_MODEL_IDS, ELEVENLABS_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS] as const;
+export const VOICE_MODEL_IDS = [
+  ...LOCAL_VOICE_MODEL_IDS,
+  ...ELEVENLABS_VOICE_MODEL_IDS,
+  ...GROQ_VOICE_MODEL_IDS,
+] as const;
 export type VoiceModelId = (typeof VOICE_MODEL_IDS)[number];
 export const DEFAULT_VOICE_MODEL_ID: VoiceModelId = "parakeet-tdt-0.6b-v3";
 
@@ -203,6 +214,14 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     id: ELEVENLABS_VOICE_MODEL_ID,
     provider: "elevenlabs",
     name: "ElevenLabs Scribe v2 Realtime",
+    supportsLanguage: true,
+    livePreview: true,
+  },
+  {
+    kind: "cloud",
+    id: "elevenlabs-scribe-v3-live",
+    provider: "elevenlabs",
+    name: "ElevenLabs Scribe v3 Live",
     supportsLanguage: true,
     livePreview: true,
   },
@@ -417,6 +436,10 @@ export function isVoiceModelId(value: unknown): value is VoiceModelId {
 
 export function isLocalVoiceModelId(value: unknown): value is LocalVoiceModelId {
   return isOneOf(LOCAL_VOICE_MODEL_IDS, value);
+}
+
+export function isElevenLabsVoiceModelId(value: unknown): value is ElevenLabsVoiceModelId {
+  return isOneOf(ELEVENLABS_VOICE_MODEL_IDS, value);
 }
 
 export function isGroqVoiceModelId(value: unknown): value is GroqVoiceModelId {

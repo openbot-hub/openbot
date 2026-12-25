@@ -1,3 +1,4 @@
+import { type ElevenLabsVoiceModelId, SCRIBE_REALTIME_MODELS } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { joinSegments } from "@/features/chat/model/voice-dictation";
 
@@ -34,6 +35,7 @@ export class ScribeRealtimeSession {
 
   constructor(options: {
     token: string;
+    modelId: ElevenLabsVoiceModelId;
     language: string | null;
     onText: (text: string) => void;
     onFailure: (failure: ScribeFailure) => void;
@@ -41,7 +43,7 @@ export class ScribeRealtimeSession {
     this.#onText = options.onText;
     this.#onFailure = options.onFailure;
     const url = new URL(SCRIBE_REALTIME_URL);
-    url.searchParams.set("model_id", "scribe_v2_realtime");
+    url.searchParams.set("model_id", SCRIBE_REALTIME_MODELS[options.modelId]);
     url.searchParams.set("audio_format", "pcm_16000");
     url.searchParams.set("commit_strategy", "vad");
     if (options.language) url.searchParams.set("language_code", options.language);
