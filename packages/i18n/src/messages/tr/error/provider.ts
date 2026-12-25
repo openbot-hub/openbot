@@ -776,9 +776,9 @@ export const messages = {
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. “Yalnızca çalışma alanı” bunu engelliyor. “Tam erişim”i deneyin.",
   "error.provider.qoderSessionFolder":
-    "Sadece çalışma alanı modu Qoder’ın bu sohbeti kaydetmesini engelledi. Ajanın ayarları > Klasörler > Klasör ekle… bölümünde {home} > projects altında yalnızca “{folder}” klasörünü seçin. Tam erişimi yalnızca Qoder’a güveniyorsanız kullanın.",
+    "Sadece çalışma alanı modu Qoder’ın bu sohbeti kaydetmesini engelledi. Ajanın ayarları > Klasörler > Klasör ekle… bölümünde yalnızca “~/{home}/projects/{folder}” klasörünü seçin veya girin. Tam erişimi yalnızca Qoder’a güveniyorsanız kullanın.",
   "error.provider.qoderSessionBlocked":
-    "Sadece çalışma alanı modu Qoder’ın bu sohbeti kaydetmesini engelledi. Ajanın ayarları > Klasörler > Klasör ekle… bölümünde yalnızca bu projenin Qoder oturum klasörünü seçin. Tam erişimi yalnızca Qoder’a güveniyorsanız kullanın.",
+    "Sadece çalışma alanı modu Qoder’ın bu sohbeti kaydetmesini engelledi. Ajanın ayarları > Klasörler > Klasör ekle… bölümünde yalnızca “~/{home}/projects” içindeki bu projenin klasörünü seçin veya girin. Tam erişimi yalnızca Qoder’a güveniyorsanız kullanın.",
   "error.provider.customAgentModelsNotListed": "{agent} modellerini listelemedi. {reason}",
   "error.provider.customAgentTooMany": "{count} özel ajandan fazlasını kaydedemezsiniz.",
   "error.provider.customAgentEnvValueMissing": "{name} değişkenine bir değer girin.",

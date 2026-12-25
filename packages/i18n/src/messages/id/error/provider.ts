@@ -777,9 +777,9 @@ export const messages = {
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. Izin Hanya ruang kerja memblokir tindakan ini. Coba Akses penuh.",
   "error.provider.qoderSessionFolder":
-    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih hanya “{folder}” di {home} > projects. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
+    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih atau masukkan hanya “~/{home}/projects/{folder}”. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
   "error.provider.qoderSessionBlocked":
-    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih hanya folder sesi Qoder untuk proyek ini. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
+    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih atau masukkan hanya folder proyek ini di “~/{home}/projects”. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} tidak menampilkan daftar modelnya. {reason}",
   "error.provider.customAgentTooMany": "Anda dapat menyimpan maksimal {count} agen khusus.",
   "error.provider.customAgentEnvValueMissing": "Masukkan nilai untuk {name}.",

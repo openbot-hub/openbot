@@ -790,9 +790,9 @@ export const messages = {
   "error.provider.customAgentNotSaved": "Questo agente personalizzato non è salvato. Aggiorna l’elenco e riprova.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. «Solo workspace» lo blocca. Prova «Accesso completo».",
   "error.provider.qoderSessionFolder":
-    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli solo «{folder}» in {home} > projects. Usa «Accesso totale» solo se ti fidi di Qoder.",
+    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli o inserisci solo «~/{home}/projects/{folder}». Usa «Accesso totale» solo se ti fidi di Qoder.",
   "error.provider.qoderSessionBlocked":
-    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli solo la cartella delle sessioni di Qoder di questo progetto. Usa «Accesso totale» solo se ti fidi di Qoder.",
+    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli o inserisci solo la cartella di questo progetto in «~/{home}/projects». Usa «Accesso totale» solo se ti fidi di Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} non ha elencato i suoi modelli. {reason}",
   "error.provider.customAgentTooMany": "Il numero massimo di agenti personalizzati che puoi salvare è {count}.",
   "error.provider.customAgentEnvValueMissing": "Indica un valore per {name}.",
