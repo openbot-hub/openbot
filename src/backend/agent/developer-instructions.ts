@@ -837,7 +837,7 @@ export function developerInstructionParts(
         : "You have full local computer, filesystem, command, and network access as requested by the user.",
     ...(readOnlyFolders.length
       ? [
-          `The user also gave you these folders, but this computer does not let OpenBot write directly in them. You can read them. A folder that you can work in stays writable, also inside one of these. Other files and subfolders in them can have their own permissions: before you request approval for a change there, read the owner and mode with ls -ld, because test -w always fails in the sandbox. When OpenBot's user cannot write there, approval does not help: do not request it, and tell the user that OpenBot cannot write there.\n${readOnlyFolders.join("\n")}`,
+          `The user also gave you these folders, but OpenBot's user has no write access to the folders themselves. You can read them. A folder that you can work in stays writable, also inside one of these. A command without administrator rights cannot add, rename or delete entries directly in these folders, also with approval: do not request approval for that, and tell the user that OpenBot cannot write there. An existing file or a subfolder in them can have other permissions, and test -w and ls -ld do not show them correctly in the sandbox. For a change there, request approval for that one command and say why. If the approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,
         ]
       : []),
     ...(excluded.length

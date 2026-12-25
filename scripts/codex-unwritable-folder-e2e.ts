@@ -123,7 +123,7 @@ try {
       name: "the locked folder stays visible as read-only",
       expected: true,
       actual:
-        mixed.includes(`tell the user that OpenBot cannot write there.\n${lockedFolder}\n${lockedParent}`) &&
+        mixed.includes(`do not request it again, and tell the user.\n${lockedFolder}\n${lockedParent}`) &&
         !mixed.includes("the folders the user gave you,"),
     },
     {
@@ -165,7 +165,17 @@ try {
     {
       name: "another folder inside a locked folder needs approval",
       expected: true,
-      actual: unlisted.exitCode !== 0 && !unlisted.written && (await isWritable(nestedUnlisted)),
+      actual: unlisted.exitCode !== 0 && !unlisted.written,
+    },
+    {
+      name: "approval does not let a command add an entry directly in a locked folder",
+      expected: false,
+      actual: await canAddEntry(lockedParent),
+    },
+    {
+      name: "approval lets a command add an entry in another folder inside a locked folder",
+      expected: true,
+      actual: await canAddEntry(nestedUnlisted),
     },
     { name: "unfiltered roots stop the command", expected: false, actual: before.exitCode === 0 },
     { name: "filtered roots run the command", expected: true, actual: after.exitCode === 0 && after.written },
@@ -225,6 +235,13 @@ async function firstUnwritableSystemFolder(): Promise<string | null> {
     return folder;
   }
   return null;
+}
+
+function canAddEntry(folder: string): Promise<boolean> {
+  return writeFile(join(folder, "approved.txt"), "ok").then(
+    () => true,
+    () => false,
+  );
 }
 
 function exists(path: string): Promise<boolean> {
