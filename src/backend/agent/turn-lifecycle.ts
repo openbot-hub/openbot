@@ -140,7 +140,7 @@ import {
   waitsForUser,
 } from "./plan-continuation";
 import { isStepListTool, PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
-import { PromptSuggestions } from "./prompt-suggestions";
+import { PromptSuggestions, recentUserText } from "./prompt-suggestions";
 import {
   codexAppNeedsAutoReview,
   codexToolFormShown,
@@ -436,6 +436,7 @@ const SENT_MESSAGE_NOTE_LIMIT = 10;
 const SENT_MESSAGE_TEXT_LIMIT = 500;
 const POOL_PASS_OVER_CAUSES: ReadonlySet<CauseCode> = new Set([
   "usage_limit",
+  "billing",
   "provider_unavailable",
   "authentication",
   "model_not_found",
@@ -6047,7 +6048,15 @@ export class TurnLifecycle {
           snapshot.messages.filter((message) => ids.has(message.id)),
         );
       }
-      if (directChat && this.#promptSuggestions.offer(threadId, { agentId, publicThreadId, turnId })) {
+      if (
+        directChat &&
+        this.#promptSuggestions.offer(threadId, {
+          agentId,
+          publicThreadId,
+          turnId,
+          userText: recentUserText(snapshot.messages),
+        })
+      ) {
         if (running && this.#promptSuggestions.samples(running.client))
           Effect.runFork(
             this.#promptSuggestions

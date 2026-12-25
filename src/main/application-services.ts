@@ -588,7 +588,7 @@ import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
 import { SelectionSpeech } from "./selection-speech";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
-import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, ServerMemory } from "./server-memory";
+import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, CgroupProcessLimit, ServerMemory } from "./server-memory";
 import { ServerMode, type ServerModeEnvironment } from "./server-mode";
 import { ServerPersonalityPreferenceStore } from "./server-personality-preference-store";
 import { ServerSetupPage } from "./server-setup-page";
@@ -2017,6 +2017,7 @@ export async function createApplicationServices({
     memoryLow: () => (hostMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => hostMemory?.level() === "critical",
     ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : { idleMemoryLow: desktopMemoryLow }),
+    ...(process.platform === "linux" ? { processLimit: new CgroupProcessLimit() } : {}),
     browserProfile: (agentId) => {
       const agent = store.get(agentId);
       return agent ? agentBrowserProfile(agent) : { kind: "shared" };

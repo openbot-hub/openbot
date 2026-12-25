@@ -247,6 +247,8 @@ export const messages = {
     "端點「{provider}」需要 API 金鑰。請在「伺服器設定 → 供應商」中新增金鑰，然後重試。",
   "error.provider.customEndpointEffortRefused":
     "端點「{provider}」拒絕了此模型的推理強度。請在「伺服器設定 → 供應商」中編輯「{provider}」。在「推理強度」中只保留此模型接受的強度，或選擇「不推理」。然後重試。",
+  "error.provider.customEndpointEffortNeeded":
+    "此模型需要以下推理強度之一：{levels}。請在「伺服器設定 → 供應商」中編輯「{provider}」。在「推理強度」中只選擇這些強度。然後重試。",
   "error.provider.customEndpointNotFound":
     "OpenBot 找不到端點「{provider}」的地址 {host}。請在「伺服器設定 → 供應商」中檢查它的基礎 URL。如果地址正確，請檢查執行 OpenBot 的電腦的網路連線。然後重試。\n{detail}",
   "error.provider.customEndpointRefused":
@@ -339,6 +341,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
+  "error.provider.programRefused": "這台電腦的作業系統無法啟動該供應商。請使用其他供應商。",
+  "error.provider.programRefusedUpdate": "這台電腦的作業系統無法啟動 {provider} 的新版本。OpenBot 會繼續使用目前版本。",
   "error.provider.largeMemoryPages":
     "此供應商無法在這個 Linux 核心上執行，因為該核心使用大於 4 KiB 的記憶體頁（例如 Raspberry Pi 5 或 Asahi Linux）。請使用 4 KiB 頁的核心，或使用其他供應商。",
   "error.provider.ipv6Missing":
@@ -464,6 +468,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi 尚未下載。請在 OpenBot 中下載後繼續。",
   "error.provider.kimiOutdated": "Kimi CLI {version} 版本過低。OpenBot 需要 1.52.0 或更高版本。",
   "error.provider.kimiNotStarted": "Kimi 無法啟動。請在終端中執行 `kimi --version`。",
+  "error.provider.kimiNeedsGit":
+    "Kimi 未能啟動，因為它需要 Git for Windows。請在執行 OpenBot 的電腦上從 gitforwindows.org 安裝 Git for Windows，然後重試。",
   "error.provider.kimiVersionUnreadable": "無法讀取 Kimi CLI 版本。",
   "error.provider.kimiSignIn": "請使用 Kimi Code 登入以使用 Kimi。",
   "error.provider.kimiAccessDenied": "Kimi 拒絕訪問（HTTP 403）。請檢查你的方案是否包含 Kimi Code 和所選模型。",

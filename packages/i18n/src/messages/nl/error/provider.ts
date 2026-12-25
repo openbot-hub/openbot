@@ -287,6 +287,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
     "Het endpoint “{provider}” heeft het redeneerniveau van dit model geweigerd. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Houd bij Redeneerniveau alleen de niveaus die dit model accepteert, of kies Geen redenering. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointEffortNeeded":
+    "Dit model heeft een van deze redeneerniveaus nodig: {levels}. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Kies bij Redeneerniveau alleen deze niveaus. Probeer het daarna opnieuw.",
   "error.provider.customEndpointNotFound":
     "OpenBot kan {host}, het adres van het endpoint “{provider}”, niet vinden. Controleer de basis-URL bij Serverinstellingen → Aanbieders. Klopt het adres, controleer dan de netwerkverbinding van de computer waarop OpenBot draait. Probeer het daarna opnieuw.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -384,6 +386,10 @@ export const messages = {
     "Linux heeft de provider gestopt, omdat OpenBot een realtime-CPU-limiet van 0 heeft. De limiet komt van je systeem. Installeer en start rtkit (`rtkit-daemon`), voer `systemctl --user restart xdg-desktop-portal` uit en start OpenBot daarna opnieuw. Alleen xdg-desktop-portal opnieuw starten helpt niet zolang rtkit ontbreekt.",
   "error.provider.cpuUnsupported":
     "De processor van deze computer kan deze aanbieder niet uitvoeren. Gebruik een andere aanbieder.",
+  "error.provider.programRefused":
+    "Het besturingssysteem van deze computer kan deze aanbieder niet starten. Gebruik een andere aanbieder.",
+  "error.provider.programRefusedUpdate":
+    "Het besturingssysteem van deze computer kan de nieuwe versie van {provider} niet starten. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.largeMemoryPages":
     "Deze aanbieder kan niet draaien op deze Linux-kernel, omdat de kernel geheugenpagina’s groter dan 4 KiB gebruikt, zoals op Raspberry Pi 5 of Asahi Linux. Gebruik een kernel met pagina’s van 4 KiB of een andere aanbieder.",
   "error.provider.ipv6Missing":
@@ -523,6 +529,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi is niet gedownload. Download het in OpenBot om door te gaan.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is te oud. OpenBot vereist 1.52.0 of nieuwer.",
   "error.provider.kimiNotStarted": "Kimi kon niet starten. Voer `kimi --version` uit in een terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi is niet gestart omdat het Git for Windows nodig heeft. Installeer Git for Windows via gitforwindows.org op de computer waarop OpenBot draait en probeer het opnieuw.",
   "error.provider.kimiVersionUnreadable": "Kan de versie van Kimi CLI niet lezen.",
   "error.provider.kimiSignIn": "Log in met Kimi Code om Kimi te gebruiken.",
   "error.provider.kimiAccessDenied":

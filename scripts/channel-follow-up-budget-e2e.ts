@@ -16,6 +16,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
+import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
 import { ChannelService } from "../src/backend/channel-service";
 import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -54,6 +55,7 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
+  agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
   passed: boolean;
   failure?: string;
 }
@@ -80,6 +82,7 @@ const lead = agent("agent-lead", "Chief of Staff");
 const writer = agent("agent-writer", "Ana");
 const reviewer = agent("agent-reviewer", "Ben");
 const agents = [lead, writer, reviewer];
+const planner = agent("agent-planner", "Planner");
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-follow-up-budget-"));
 const database = new OpenBotDatabase(directory);
@@ -88,6 +91,7 @@ let routingAnswer = "";
 let routingCalls = 0;
 let interrupted: string[] = [];
 let limitedAgentId: string | null = null;
+let deletedAgentId: string | null = null;
 
 const active = (assignment: ChannelAssignment) =>
   assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
@@ -104,31 +108,27 @@ async function until<T>(read: () => T | undefined, what: string): Promise<T> {
 
 try {
   await Effect.runPromise(database.initialize());
-  const service = new ChannelService(
-    database,
-    new MailboxStore(directory, join(directory, "shared"), database),
-    new ChannelImages(join(directory, "channel-images")),
-    {
-      agents: () => agents,
-      generate: () =>
-        Effect.sync(() => {
-          routingCalls += 1;
-          return routingAnswer;
-        }),
-      schedule: () => {},
-      interrupt: (agentId) =>
-        Effect.sync(() => {
-          interrupted.push(agentId);
-        }),
-      busy: () => false,
-      usageLimited: (agentId) => agentId === limitedAgentId,
-      channelTurnLimit: () => 10,
-      changed: () => {},
-      error: (error) => {
-        throw error;
-      },
+  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
+  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+    agents: () => [...agents, planner].filter((item) => item.id !== deletedAgentId),
+    generate: () =>
+      Effect.sync(() => {
+        routingCalls += 1;
+        return routingAnswer;
+      }),
+    schedule: () => {},
+    interrupt: (agentId) =>
+      Effect.sync(() => {
+        interrupted.push(agentId);
+      }),
+    busy: () => false,
+    usageLimited: (agentId) => agentId === limitedAgentId,
+    channelTurnLimit: () => 10,
+    changed: () => {},
+    error: (error) => {
+      throw error;
     },
-  );
+  });
   channels = service;
 
   const send = (channelId: string, text: string, replyToMessageId: string | null) =>
@@ -1017,6 +1017,163 @@ try {
       whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
       atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
     },
+  });
+
+  const returns = new ChannelRequestReturns(service, mailbox, {
+    agentExists: (agentId) => agentId !== deletedAgentId,
+    taskOpen: () => false,
+    delivered: () => Effect.void,
+    error: (error) => {
+      throw error;
+    },
+  });
+  returns.restore();
+  const agentRequest = async (name: string, recipients: AgentSummary[], owner: AgentSummary) => {
+    const { channelId, root: personRequest } = await startTask(name);
+    settle(channelId);
+    service.store.update(service.store.get(channelId), { tasks: [{ ...personRequest, state: "completed" }] });
+    const handoff = async (sender: AgentSummary, text: string, recipientAgentIds: string[]) => {
+      await runCauseEffect(
+        service.handoff({
+          operationId: randomUUID(),
+          channelId,
+          senderAgentId: sender.id,
+          text,
+          recipientAgentIds,
+          sourcePaths: [],
+        }),
+      );
+      const request = service.store.messages(channelId).find((message) => message.message.text === text);
+      assert.ok(request);
+      return request;
+    };
+    const first = await handoff(
+      planner,
+      "first",
+      recipients.map((item) => item.id),
+    );
+    const taskId = service.store
+      .tasks(channelId)
+      .find((task) => task.requestMessageId === first.id && task.ownerAgentId === owner.id)?.id;
+    assert.ok(taskId);
+    const join = async (sender: AgentSummary, text: string) => {
+      routingAnswer = JSON.stringify({ taskId });
+      const request = await handoff(sender, text, []);
+      await until(
+        () => (taskById(channelId, taskId).requestMessageId === request.id ? true : undefined),
+        `the join of ${text}`,
+      );
+      await Effect.runPromise(returns.reconcile(channelId));
+      return request;
+    };
+    const transfer = async (sourceMessageId: string) => {
+      const answer = await runCauseEffect(
+        service.tool(channelId, owner.id, await startLead(channelId, taskId), randomUUID(), "channel_transfer", {
+          recipientAgentId: writer.id,
+          task: "Finish the request.",
+          expectedResult: "The finished request.",
+          sourceMessageIds: [sourceMessageId],
+        }),
+      );
+      assert.match(JSON.stringify(answer), /"accepted":true/);
+    };
+    const answer = (text: string) => {
+      const message = agentMessage(channelId, taskId, owner, text);
+      service.store.update(service.store.get(channelId), {
+        messages: [{ ...message, message: { ...message.message, author: "assistant" } }],
+      });
+    };
+    const end = async (state: "completed" | "failed") => {
+      settle(channelId);
+      const task = taskById(channelId, taskId);
+      const error = state === "failed" ? "E2E stop" : null;
+      service.store.update(service.store.get(channelId), {
+        tasks: [{ ...task, state, revision: task.revision + 1, error }],
+      });
+      await Effect.runPromise(returns.reconcile(channelId));
+    };
+    const requesters = [...agents, planner];
+    let waiting: string[] = [];
+    const wait = () => {
+      waiting = requesters.filter((item) => returns.awaitsResult(item.id, null, null)).map((item) => item.name);
+    };
+    const outcome = () => {
+      const returned = requesters.flatMap((recipient) =>
+        mailbox.listQueue(recipient.id).deliveries.flatMap((delivery) => {
+          const request = delivery.replyToMessageId && service.store.message(channelId, delivery.replyToMessageId);
+          const kind = /^Status: (\S+)/mu.exec(delivery.text)?.[1] ?? delivery.text.split("\n").at(-1);
+          return request ? [`${recipient.name} ${request.message.text}: ${kind}`] : [];
+        }),
+      );
+      settle(channelId);
+      service.store.update(service.store.get(channelId), {
+        tasks: service.store.tasks(channelId).map((task) => ({ ...task, state: "completed" })),
+      });
+      return { waiting, returned };
+    };
+    return { join, transfer, answer, end, wait, outcome };
+  };
+  report.agentRequests = {};
+  const joined = await agentRequest("Joined", [lead], lead);
+  joined.answer("OLD ANSWER");
+  await joined.join(reviewer, "second");
+  await joined.join(lead, "third");
+  joined.wait();
+  joined.answer("ANSWER");
+  await joined.end("completed");
+  report.agentRequests.joined = joined.outcome();
+  const askedAgain = await agentRequest("Asked again", [lead], lead);
+  await askedAgain.end("failed");
+  await askedAgain.join(planner, "second");
+  askedAgain.wait();
+  await askedAgain.end("failed");
+  report.agentRequests.askedAgain = askedAgain.outcome();
+  const failedAgain = await agentRequest("Failed again", [lead], lead);
+  await failedAgain.end("failed");
+  await failedAgain.join(reviewer, "second");
+  failedAgain.wait();
+  await failedAgain.end("failed");
+  await failedAgain.end("failed");
+  report.agentRequests.failedAgain = failedAgain.outcome();
+  const severalMembers = await agentRequest("Several members", [lead, writer], writer);
+  await severalMembers.join(lead, "second");
+  severalMembers.wait();
+  severalMembers.answer("ANSWER");
+  await severalMembers.end("completed");
+  report.agentRequests.severalMembers = severalMembers.outcome();
+  const severalMembersAgain = await agentRequest("Several members again", [lead, writer], writer);
+  await severalMembersAgain.join(lead, "second");
+  await severalMembersAgain.join(planner, "third");
+  severalMembersAgain.wait();
+  severalMembersAgain.answer("ANSWER");
+  await severalMembersAgain.end("completed");
+  report.agentRequests.severalMembersAgain = severalMembersAgain.outcome();
+  const transferred = await agentRequest("Transferred", [lead], lead);
+  await transferred.transfer((await transferred.join(lead, "second")).id);
+  await transferred.join(reviewer, "third");
+  transferred.wait();
+  transferred.answer("ANSWER");
+  await transferred.end("completed");
+  report.agentRequests.transferred = transferred.outcome();
+  const requesterDeleted = await agentRequest("Requester deleted", [lead], lead);
+  await requesterDeleted.join(reviewer, "second");
+  deletedAgentId = planner.id;
+  requesterDeleted.wait();
+  requesterDeleted.answer("ANSWER");
+  await requesterDeleted.end("completed");
+  deletedAgentId = null;
+  report.agentRequests.requesterDeleted = requesterDeleted.outcome();
+  const waiting = [planner.name];
+  const leadNote = `${lead.name} second: joined`;
+  const reviewerNote = `${reviewer.name} second: joined`;
+  assert.deepEqual(report.agentRequests, {
+    joined: { waiting, returned: [`${lead.name} third: joined`, reviewerNote, "Planner first: ANSWER"] },
+    askedAgain: { waiting, returned: ["Planner first: blocked", "Planner second: blocked"] },
+    failedAgain: { waiting, returned: [reviewerNote, "Planner first: blocked", "Planner first: blocked"] },
+    severalMembers: { waiting, returned: [leadNote, "Planner first: ANSWER"] },
+    severalMembersAgain: { waiting, returned: [leadNote, "Planner third: ANSWER"] },
+    transferred: { waiting, returned: [leadNote, `${reviewer.name} third: joined`, "Planner first: ANSWER"] },
+    requesterDeleted: { waiting: [reviewer.name], returned: [reviewerNote, `${reviewer.name} second: ANSWER`] },
   });
 
   const draft = service.store.get(guarded.channelId);

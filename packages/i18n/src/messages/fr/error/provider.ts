@@ -303,6 +303,8 @@ export const messages = {
     "Le point de terminaison « {provider} » a besoin d’une clé d’API. Ajoutez la clé dans Réglages du serveur → Fournisseurs, puis réessayez.",
   "error.provider.customEndpointEffortRefused":
     "Le point de terminaison « {provider} » a refusé l’effort de raisonnement de ce modèle. Dans Réglages du serveur → Fournisseurs, modifiez « {provider} ». Sous Effort, gardez seulement les niveaux que ce modèle accepte, ou choisissez Sans raisonnement. Puis réessayez.",
+  "error.provider.customEndpointEffortNeeded":
+    "Ce modèle a besoin de l’un de ces efforts de raisonnement : {levels}. Dans Réglages du serveur → Fournisseurs, modifiez « {provider} ». Sous Effort, choisissez seulement ces niveaux. Puis réessayez.",
   "error.provider.customEndpointNotFound":
     "OpenBot ne trouve pas {host}, l’adresse du point de terminaison « {provider} ». Vérifiez son URL de base dans Réglages du serveur → Fournisseurs. Si l’adresse est correcte, vérifiez la connexion réseau de l’ordinateur qui exécute OpenBot. Puis réessayez.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -400,6 +402,10 @@ export const messages = {
     "Linux a arrêté le fournisseur, car OpenBot a une limite de CPU en temps réel de 0. Cette limite vient de votre système. Installez et démarrez rtkit (`rtkit-daemon`), exécutez `systemctl --user restart xdg-desktop-portal`, puis redémarrez OpenBot. Redémarrer seulement xdg-desktop-portal ne suffit pas tant que rtkit est absent.",
   "error.provider.cpuUnsupported":
     "Le processeur de cet ordinateur ne peut pas exécuter ce fournisseur. Utilisez un autre fournisseur.",
+  "error.provider.programRefused":
+    "Le système d’exploitation de cet ordinateur ne peut pas démarrer ce fournisseur. Utilisez un autre fournisseur.",
+  "error.provider.programRefusedUpdate":
+    "Le système d’exploitation de cet ordinateur ne peut pas démarrer la nouvelle version de {provider}. OpenBot continue d'utiliser la version actuelle.",
   "error.provider.largeMemoryPages":
     "Ce fournisseur ne peut pas s’exécuter sur ce noyau Linux, car le noyau utilise des pages mémoire de plus de 4 Kio, comme sur Raspberry Pi 5 ou Asahi Linux. Utilisez un noyau avec des pages de 4 Kio ou un autre fournisseur.",
   "error.provider.ipv6Missing":
@@ -543,6 +549,8 @@ export const messages = {
   "error.provider.kimiOutdated":
     "La CLI Kimi {version} est trop ancienne. OpenBot nécessite la version 1.52.0 ou ultérieure.",
   "error.provider.kimiNotStarted": "Kimi n’a pas pu démarrer. Exécutez `kimi --version` dans un terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi n’a pas démarré, car il a besoin de Git for Windows. Installez Git for Windows depuis gitforwindows.org sur l’ordinateur qui exécute OpenBot, puis réessayez.",
   "error.provider.kimiVersionUnreadable": "Impossible de lire la version de la CLI Kimi.",
   "error.provider.kimiSignIn": "Connectez-vous avec Kimi Code pour utiliser Kimi.",
   "error.provider.kimiAccessDenied":

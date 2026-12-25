@@ -459,6 +459,7 @@ import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
 import { AddServerOverlay, type AddServerResume } from "../servers/AddServerOverlay";
+import { trackConnectionBar } from "../servers/connection-bar";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
@@ -541,7 +542,7 @@ import {
 } from "../window/SettingsPageFrame";
 import { createStartupWindowMemory, startupWindow } from "../window/startup-window";
 import { WindowBackdrop } from "../window/WindowBackdrop";
-import type { SettingsKind, WindowPage } from "../window/window-page-context";
+import { type SettingsKind, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/workspace-shortcuts";
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
@@ -766,24 +767,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         !workspace.conversation()?.page &&
         !workspace.conversation()?.error));
   const hostUpdating = () => workspace.state.hostRestart?.state === "restarting";
-  createServerConnectionToast(() => {
-    const host = workspace.state.host;
-    return host
-      ? {
-          id: host.hostId,
-          name: host.name,
-          ready: workspace.state.status === "online",
-          quiet: Boolean(
-            !workspace.state.workspaceLoaded ||
-              workspace.state.otherTab ||
-              reconnectStopped() ||
-              workspace.state.hostedSleep ||
-              workspace.state.hostRestart?.state === "restarting" ||
-              workspace.state.incompatibility,
-          ),
-        }
-      : null;
-  });
   const errorBanners = createTurnErrorBanners();
   let resetRevocation = workspace.state.revocationRevision;
   createEffect(
@@ -1602,6 +1585,39 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const pageCovered = () => page() !== "agents";
   const narrowPane = (): NarrowPane => (pageCovered() ? "conversation" : mobilePane());
+  const identityChangeKey = () => {
+    const change = workspace.state.identityChange;
+    return change && change.hostId === workspace.state.host?.hostId ? change.publicKey : null;
+  };
+  const workspaceShown = () => !workspace.state.otherTab && identityChangeKey() === null;
+  const connectionBarVisible = () =>
+    connectionShown() &&
+    workspaceShown() &&
+    !fullWindowLoading() &&
+    workspace.state.workspaceLoaded &&
+    !frameFirstLoad() &&
+    windowPageKind(page()) === "agents" &&
+    !(phone() && narrowPane() === "workspace");
+  const setConnectionBar = trackConnectionBar(connectionBarVisible);
+  createServerConnectionToast(() => {
+    const host = workspace.state.host;
+    return host
+      ? {
+          id: host.hostId,
+          name: host.name,
+          ready: workspace.state.status === "online",
+          quiet: Boolean(
+            !workspace.state.workspaceLoaded ||
+              workspace.state.otherTab ||
+              reconnectStopped() ||
+              workspace.state.hostedSleep ||
+              workspace.state.hostRestart?.state === "restarting" ||
+              workspace.state.incompatibility,
+          ),
+          barVisible: connectionBarVisible(),
+        }
+      : null;
+  });
   const conversationHidden = () => pageCovered() || (phone() && mobilePane() === "workspace");
   const tasksOpen = () => page() === "tasks";
   function showAgents() {
@@ -1662,13 +1678,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   const supportsSkillLimit = () => workspace.state.capabilities.includes(AGENT_SKILL_LIMIT_CAPABILITY);
-  const marketplaceCalls = createWebMarketplaceCalls(props.accountFetch, hostRequest, supportsSkillLimit, {
-    canAdminister: () => serverRoleCanAdminister(server()),
-    hostTab: () =>
-      workspace.state.capabilities.includes(MCP_SIGN_IN_CAPABILITY) &&
-      workspace.state.capabilities.includes(TEAM_BROWSER_VIEW_CAPABILITY),
-    hostedReturn: () => workspace.state.capabilities.includes(SIGN_IN_RELAY_RETURN_CAPABILITY),
-  });
+  const marketplaceCalls = {
+    ...createWebMarketplaceCalls(props.accountFetch, hostRequest, supportsSkillLimit, {
+      canAdminister: () => serverRoleCanAdminister(server()),
+      hostTab: () =>
+        workspace.state.capabilities.includes(MCP_SIGN_IN_CAPABILITY) &&
+        workspace.state.capabilities.includes(TEAM_BROWSER_VIEW_CAPABILITY),
+      hostedReturn: () => workspace.state.capabilities.includes(SIGN_IN_RELAY_RETURN_CAPABILITY),
+    }),
+    onMcpServersChanged: (_serverId: string, listener: () => void) =>
+      workspace.onHostEvent((event) => {
+        if (event.type === "mcp-servers-changed") listener();
+      }),
+  };
   const connectorTarget = createMemo(() => remoteAdminServer(server(), CONNECTORS_CAPABILITY));
   const githubPort = webGitHubConnectorPort(() => hostRequest());
   const workflowsSupported = () => workspace.state.capabilities.includes(WORKFLOWS_CAPABILITY);
@@ -4211,14 +4233,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         onManage={() => setBillingOpen(true)}
         upsell={offlineUpsell()}
         otherServer={otherOnlineServer()}
+        barRef={setConnectionBar}
       />
     );
   };
-  const identityChangeKey = () => {
-    const change = workspace.state.identityChange;
-    return change && change.hostId === workspace.state.host?.hostId ? change.publicKey : null;
-  };
-  const workspaceShown = () => !workspace.state.otherTab && identityChangeKey() === null;
   const [trustingIdentity, setTrustingIdentity] = createSignal(false);
   const identityBusy = () => trustingIdentity() || workspace.state.status === "connecting";
   async function trustIdentity(): Promise<void> {

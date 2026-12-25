@@ -288,6 +288,8 @@ export const messages = {
     "Endpoint “{provider}” memerlukan kunci API. Tambahkan kunci di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointEffortRefused":
     "Endpoint “{provider}” menolak tingkat upaya penalaran model ini. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, sisakan hanya tingkat yang diterima model ini atau pilih Tanpa penalaran. Lalu coba lagi.",
+  "error.provider.customEndpointEffortNeeded":
+    "Model ini memerlukan salah satu tingkat upaya penalaran ini: {levels}. Di Pengaturan server → Penyedia, edit “{provider}”. Di bagian Tingkat upaya, pilih hanya tingkat ini. Lalu coba lagi.",
   "error.provider.customEndpointNotFound":
     "OpenBot tidak dapat menemukan {host}, alamat endpoint “{provider}”. Periksa URL dasar di Pengaturan server → Penyedia. Jika alamatnya benar, periksa koneksi jaringan komputer yang menjalankan OpenBot. Lalu coba lagi.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -382,6 +384,10 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux menghentikan penyedia karena sistem Anda menetapkan batas CPU waktu nyata OpenBot sebesar 0. Instal dan mulai rtkit (`rtkit-daemon`), jalankan `systemctl --user restart xdg-desktop-portal`, lalu mulai ulang OpenBot. Memulai ulang xdg-desktop-portal saja tidak akan membantu jika rtkit belum terinstal.",
   "error.provider.cpuUnsupported": "Prosesor komputer ini tidak dapat menjalankan penyedia ini. Gunakan penyedia lain.",
+  "error.provider.programRefused":
+    "Sistem operasi komputer ini tidak dapat memulai penyedia ini. Gunakan penyedia lain.",
+  "error.provider.programRefusedUpdate":
+    "Sistem operasi komputer ini tidak dapat memulai versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.largeMemoryPages":
     "Penyedia ini tidak dapat berjalan di kernel Linux ini karena kernel menggunakan halaman memori lebih besar dari 4 KiB, seperti pada Raspberry Pi 5 atau Asahi Linux. Gunakan kernel dengan halaman 4 KiB atau penyedia lain.",
   "error.provider.ipv6Missing":
@@ -522,6 +528,8 @@ export const messages = {
   "error.provider.kimiOutdated":
     "Versi CLI Kimi {version} terlalu lama. OpenBot memerlukan versi 1.52.0 atau yang lebih baru.",
   "error.provider.kimiNotStarted": "Kimi gagal dimulai. Jalankan `kimi --version` di terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi tidak dimulai karena memerlukan Git for Windows. Instal Git for Windows dari gitforwindows.org di komputer yang menjalankan OpenBot, lalu coba lagi.",
   "error.provider.kimiVersionUnreadable": "Gagal membaca versi CLI Kimi.",
   "error.provider.kimiSignIn": "Masuk dengan Kimi Code untuk menggunakan Kimi.",
   "error.provider.kimiAccessDenied":

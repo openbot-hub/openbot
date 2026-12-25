@@ -291,6 +291,8 @@ export const messages = {
     'O endpoint "{provider}" precisa de uma chave de API. Adicione a chave em Configurações do servidor → Provedores e tente novamente.',
   "error.provider.customEndpointEffortRefused":
     'O endpoint "{provider}" recusou o esforço de raciocínio deste modelo. Em Configurações do servidor → Provedores, edite "{provider}". Em Esforço, mantenha só os níveis que este modelo aceita, ou selecione Sem raciocínio. Depois tente novamente.',
+  "error.provider.customEndpointEffortNeeded":
+    'Este modelo precisa de um destes esforços de raciocínio: {levels}. Em Configurações do servidor → Provedores, edite "{provider}". Em Esforço, selecione só estes níveis. Depois tente novamente.',
   "error.provider.customEndpointNotFound":
     'O OpenBot não encontra {host}, o endereço do endpoint "{provider}". Verifique a URL base dele em Configurações do servidor → Provedores. Se o endereço estiver correto, verifique a conexão de rede do computador que executa o OpenBot. Depois tente novamente.\n{detail}',
   "error.provider.customEndpointRefused":
@@ -388,6 +390,10 @@ export const messages = {
     "O Linux parou o provedor porque o OpenBot tem um limite de CPU em tempo real igual a 0. O limite vem do seu sistema. Instale e inicie o rtkit (`rtkit-daemon`), execute `systemctl --user restart xdg-desktop-portal` e depois reinicie o OpenBot. Reiniciar apenas o xdg-desktop-portal não resolve enquanto o rtkit estiver ausente.",
   "error.provider.cpuUnsupported":
     "O processador deste computador não consegue executar este provedor. Use outro provedor.",
+  "error.provider.programRefused":
+    "O sistema operacional deste computador não consegue iniciar este provedor. Use outro provedor.",
+  "error.provider.programRefusedUpdate":
+    "O sistema operacional deste computador não consegue iniciar a nova versão do {provider}. O OpenBot continua usando a versão atual.",
   "error.provider.largeMemoryPages":
     "Este provedor não pode ser executado neste kernel Linux, porque o kernel usa páginas de memória maiores que 4 KiB, como no Raspberry Pi 5 ou no Asahi Linux. Use um kernel com páginas de 4 KiB ou outro provedor.",
   "error.provider.ipv6Missing":
@@ -527,6 +533,8 @@ export const messages = {
   "error.provider.kimiMissing": "O Kimi não foi baixado. Baixe-o no OpenBot para continuar.",
   "error.provider.kimiOutdated": "A CLI do Kimi {version} é muito antiga. O OpenBot exige 1.52.0 ou posterior.",
   "error.provider.kimiNotStarted": "Não foi possível iniciar o Kimi. Execute `kimi --version` em um terminal.",
+  "error.provider.kimiNeedsGit":
+    "O Kimi não iniciou porque precisa do Git for Windows. Instale o Git for Windows de gitforwindows.org no computador que executa o OpenBot e tente de novo.",
   "error.provider.kimiVersionUnreadable": "Não foi possível ler a versão da CLI do Kimi.",
   "error.provider.kimiSignIn": "Entre com o Kimi Code para usar o Kimi.",
   "error.provider.kimiAccessDenied":

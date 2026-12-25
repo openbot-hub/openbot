@@ -606,6 +606,20 @@ stays an error: the click can land on a window that covers the target, and `type
 `hotkey` can give the same error from their focus click, with nothing typed. The errors that come before
 the input do not change. Remove the text when the pinned driver accepts these windows.
 
+On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
+A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window
+(`exact_window_effect.unobstructed: false`, upstream trycua/cua#8093), but the answer stays a success. In
+this state a foreground click does not raise the window, because the window is already active, so a
+click at a covered point goes to the other app. Drivers 0.78.0 and 0.86.0 both do this
+(`with_foreground_hid_activation`). `withCoveredWindowLead` (`src/main/cua-driver-structured-text.ts`)
+puts these facts before the driver text of such an answer: look at the screen first, do not click a
+covered point in the foreground, and do not tell the user that the window is in front. It also adds
+them as `message` to `structuredContent`: for a success result that has `structuredContent`, Claude Code
+gives the model only that JSON, and so does Codex before 0.180.0. The result stays a success, and the
+driver's own fields do not change. The driver finds the covering window from window bounds only, so
+it can be small or on purpose, and the text does not call the activation a failure. Remove the text
+when the pinned driver raises a covered window before a foreground click.
+
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
 `list_windows` every 33 ms while the placements change, and every 100 ms after 1 s with no change. Each
@@ -742,6 +756,17 @@ to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs 
 the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
 that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
 release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
+
+Some X11 apps, such as RustDesk and Remmina, hold the keyboard (an active grab). While an app does that,
+the driver refuses each key when another app shows an override-redirect window, because that window can be
+an open menu that holds the keyboard (`foreground_unavailable`). It skips only the types tooltip,
+notification and drag, and windows of 1x1 pixel. OpenBot has two such windows, so on Linux their type is
+`notification` (#39273): the highlight overlay, which shows while an agent works, and the browser
+background window, which shows while the main window is hidden or minimized. The second one is 1x1, but it
+is 2x2 pixels on a display scaled to 150% or more. The same script checks both with a window that holds
+the keyboard. Give each new overlay with `focusable: false` on Linux that type too. With no such window, the
+driver still refuses keys for an app that holds the keyboard but is not the active window when the call
+starts: it cannot know which app holds the keyboard.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session

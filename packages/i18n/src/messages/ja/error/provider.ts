@@ -296,6 +296,8 @@ export const messages = {
     "エンドポイント「{provider}」には API キーが必要です。サーバー設定 → プロバイダーでキーを追加してから、もう一度お試しください。",
   "error.provider.customEndpointEffortRefused":
     "エンドポイント「{provider}」がこのモデルの推論の強さを拒否しました。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、このモデルが受け付ける強さだけを残すか、推論なしを選んでください。そのあと、もう一度お試しください。",
+  "error.provider.customEndpointEffortNeeded":
+    "このモデルには、次のいずれかの推論の強さが必要です：{levels}。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、これらの強さだけを選んでください。そのあと、もう一度お試しください。",
   "error.provider.customEndpointNotFound":
     "OpenBot がエンドポイント「{provider}」のアドレス {host} を見つけられません。サーバー設定 → プロバイダーでベース URL を確認してください。アドレスが正しい場合は、OpenBot を実行しているコンピューターのネットワーク接続を確認してください。そのあと、もう一度お試しください。\n{detail}",
   "error.provider.customEndpointRefused":
@@ -392,6 +394,10 @@ export const messages = {
     "OpenBot のリアルタイム CPU 制限が 0 のため、Linux がプロバイダーを停止しました。この制限はシステムから来ています。rtkit をインストールして起動し (`rtkit-daemon`)、`systemctl --user restart xdg-desktop-portal` を実行してから OpenBot を再起動してください。rtkit がない間は、xdg-desktop-portal を再起動するだけでは解決しません。",
   "error.provider.cpuUnsupported":
     "このコンピューターのプロセッサーでは、このプロバイダーを実行できません。別のプロバイダーを使用してください。",
+  "error.provider.programRefused":
+    "このコンピューターのオペレーティングシステムでは、このプロバイダーを起動できません。別のプロバイダーを使用してください。",
+  "error.provider.programRefusedUpdate":
+    "このコンピューターのオペレーティングシステムでは、{provider} の新しいバージョンを起動できません。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.largeMemoryPages":
     "この Linux カーネルは 4 KiB より大きいメモリーページを使用しているため、このプロバイダーを実行できません（Raspberry Pi 5 や Asahi Linux など）。4 KiB ページのカーネルか、別のプロバイダーを使用してください。",
   "error.provider.ipv6Missing":
@@ -533,6 +539,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi はダウンロードされていません。続けるには OpenBot でダウンロードしてください。",
   "error.provider.kimiOutdated": "Kimi CLI {version} は古すぎます。OpenBot には 1.52.0 以降が必要です。",
   "error.provider.kimiNotStarted": "Kimi を起動できませんでした。ターミナルで `kimi --version` を実行してください。",
+  "error.provider.kimiNeedsGit":
+    "Kimi には Git for Windows が必要なため、起動しませんでした。OpenBot を実行しているコンピューターに gitforwindows.org から Git for Windows をインストールしてから、もう一度お試しください。",
   "error.provider.kimiVersionUnreadable": "Kimi CLI のバージョンを読み取れません。",
   "error.provider.kimiSignIn": "Kimi を使うには Kimi Code でサインインしてください。",
   "error.provider.kimiAccessDenied":

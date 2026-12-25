@@ -48,6 +48,7 @@ const START_REASON_LIMIT = 160;
 const UNAUTHORIZED = /\bstatus 401\b|\b401 Unauthorized\b/;
 const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*(?:\/realtime\/calls\b|\brealtime websocket handshake\b)/;
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
+const FORBIDDEN_WITHOUT_REASON = /\bstatus 403\b[^:]*:\s*(?:<|Unknown error\b)/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
 const READ_IN_FULL_LENGTH = 600;
@@ -805,7 +806,7 @@ export class LiveVoice {
     if (UNAUTHORIZED.test(message)) return this.#unauthorized(message, agentId);
     const key = CALL_NOT_FOUND.test(message)
       ? "error.voice.live.unavailable"
-      : FORBIDDEN.test(message)
+      : FORBIDDEN.test(message) || FORBIDDEN_WITHOUT_REASON.test(message)
         ? "error.voice.live.refused"
         : null;
     if (!key) return null;

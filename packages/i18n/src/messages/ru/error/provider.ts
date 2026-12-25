@@ -281,6 +281,8 @@ export const messages = {
     "Эндпоинту «{provider}» нужен API-ключ. Добавьте ключ в разделе «Настройки сервера → Провайдеры», затем повторите попытку.",
   "error.provider.customEndpointEffortRefused":
     "Эндпоинт «{provider}» отклонил уровень усилий этой модели. В разделе «Настройки сервера → Провайдеры» измените «{provider}». В поле «Уровень усилий» оставьте только уровни, которые принимает эта модель, или выберите «Без рассуждений». Затем повторите попытку.",
+  "error.provider.customEndpointEffortNeeded":
+    "Этой модели нужен один из этих уровней усилий: {levels}. В разделе «Настройки сервера → Провайдеры» измените «{provider}». В поле «Уровень усилий» выберите только эти уровни. Затем повторите попытку.",
   "error.provider.customEndpointNotFound":
     "OpenBot не может найти {host} — адрес эндпоинта «{provider}». Проверьте его базовый URL в разделе «Настройки сервера → Провайдеры». Если адрес верный, проверьте сетевое подключение компьютера, на котором работает OpenBot. Затем повторите попытку.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -382,6 +384,10 @@ export const messages = {
     "Linux остановил провайдера, потому что у OpenBot ограничение процессорного времени реального времени равно 0. Это ограничение задаёт ваша система. Установите и запустите rtkit (`rtkit-daemon`), выполните `systemctl --user restart xdg-desktop-portal`, затем перезапустите OpenBot. Один перезапуск xdg-desktop-portal не поможет, пока rtkit не установлен.",
   "error.provider.cpuUnsupported":
     "Процессор этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.programRefused":
+    "Операционная система этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.programRefusedUpdate":
+    "Операционная система этого компьютера не может запустить новую версию {provider}. OpenBot продолжает использовать текущую версию.",
   "error.provider.largeMemoryPages":
     "Этот провайдер не может работать на этом ядре Linux, потому что ядро использует страницы памяти больше 4 КиБ, как на Raspberry Pi 5 или в Asahi Linux. Используйте ядро со страницами 4 КиБ или другого провайдера.",
   "error.provider.ipv6Missing":
@@ -520,6 +526,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi не загружен. Загрузите его в OpenBot, чтобы продолжить.",
   "error.provider.kimiOutdated": "Kimi CLI {version} слишком старый. OpenBot требует версию 1.52.0 или новее.",
   "error.provider.kimiNotStarted": "Kimi не удалось запустить. Выполните `kimi --version` в терминале.",
+  "error.provider.kimiNeedsGit":
+    "Kimi не запустился, потому что ему нужен Git for Windows. Установите Git for Windows с сайта gitforwindows.org на компьютер, где работает OpenBot, и повторите попытку.",
   "error.provider.kimiVersionUnreadable": "Не удалось прочитать версию Kimi CLI.",
   "error.provider.kimiSignIn": "Войдите через Kimi Code, чтобы использовать Kimi.",
   "error.provider.kimiAccessDenied":
