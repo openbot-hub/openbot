@@ -55,7 +55,13 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
-  agentRequests?: { requesterWaits: boolean; joined: string[]; askedAgain: string[]; transferred: string[] };
+  agentRequests?: {
+    requesterWaits: boolean;
+    joined: string[];
+    askedAgain: string[];
+    transferred: string[];
+    personOrigin: boolean;
+  };
   passed: boolean;
   failure?: string;
 }
@@ -1027,6 +1033,17 @@ try {
     },
   });
   returns.restore();
+  const transfer = async (channelId: string, taskId: string, sourceMessageId: string) => {
+    const answer = await runCauseEffect(
+      service.tool(channelId, lead.id, await startLead(channelId, taskId), randomUUID(), "channel_transfer", {
+        recipientAgentId: writer.id,
+        task: "Finish the request.",
+        expectedResult: "The finished request.",
+        sourceMessageIds: [sourceMessageId],
+      }),
+    );
+    assert.match(JSON.stringify(answer), /"accepted":true/);
+  };
   const agentRequest = async (name: string) => {
     const { channelId, root: personRequest } = await startTask(name);
     settle(channelId);
@@ -1060,17 +1077,6 @@ try {
       await until(() => (task().requestMessageId === request.id ? true : undefined), `the join of ${text}`);
       return request;
     };
-    const transfer = async (source: ChannelMessage) => {
-      const answer = await runCauseEffect(
-        service.tool(channelId, lead.id, await startLead(channelId, taskId), randomUUID(), "channel_transfer", {
-          recipientAgentId: writer.id,
-          task: "Finish the request.",
-          expectedResult: "The finished request.",
-          sourceMessageIds: [source.id],
-        }),
-      );
-      assert.match(JSON.stringify(answer), /"accepted":true/);
-    };
     const end = async (state: "completed" | "failed") => {
       settle(channelId);
       service.store.update(service.store.get(channelId), {
@@ -1085,7 +1091,7 @@ try {
           return request ? [`${recipient.name}: ${request.message.text}`] : [];
         }),
       );
-    return { join, transfer, end, returned };
+    return { channelId, taskId, join, end, returned };
   };
   const joined = await agentRequest("Joined");
   await joined.join(reviewer, "Follow-up from another agent");
@@ -1097,16 +1103,38 @@ try {
   await askedAgain.join(planner, "Asked again: second request");
   await askedAgain.end("failed");
   const transferred = await agentRequest("Transferred");
-  await transferred.transfer(await transferred.join(lead, "Follow-up before the transfer"));
+  const beforeTransfer = await transferred.join(lead, "Follow-up before the transfer");
+  await transfer(transferred.channelId, transferred.taskId, beforeTransfer.id);
   await transferred.join(lead, "Follow-up after the transfer");
   await transferred.end("completed");
+  const personTask = await startTask("Person's task");
+  routingAnswer = JSON.stringify({ taskId: personTask.root.id });
+  await runCauseEffect(
+    service.handoff({
+      operationId: randomUUID(),
+      channelId: personTask.channelId,
+      senderAgentId: planner.id,
+      text: "Follow-up from an agent",
+      recipientAgentIds: [],
+      sourcePaths: [],
+    }),
+  );
+  const personRequest = () => taskById(personTask.channelId, personTask.root.id);
+  await until(
+    () => (personRequest().requestMessageId === personTask.root.requestMessageId ? undefined : true),
+    "the join to the person's task",
+  );
+  await transfer(personTask.channelId, personTask.root.id, personTask.root.requestMessageId);
+  const personOrigin = personRequest().sourceMessageIds[0] === personTask.root.requestMessageId;
   report.agentRequests = {
+    personOrigin,
     requesterWaits,
     joined: joined.returned(),
     askedAgain: askedAgain.returned(),
     transferred: transferred.returned(),
   };
   assert.deepEqual(report.agentRequests, {
+    personOrigin: true,
     requesterWaits: true,
     joined: ["Planner: Joined: first request"],
     askedAgain: ["Planner: Asked again: first request", "Planner: Asked again: second request"],
