@@ -94,6 +94,7 @@ const LOAD_ERRORS = [
   ["droid-unknown", BOTH_KEPT],
   ["droid-unknown-internal", BOTH_KEPT],
   ["droid-other-params", BOTH_KEPT],
+  ["history-only", CUSTOM_AGENT_ONLY],
 ] as const satisfies readonly (readonly [string, Readonly<Record<Command, Expected>>])[];
 type LoadError = (typeof LOAD_ERRORS)[number][0];
 
@@ -137,6 +138,19 @@ const {
   trustFolder: _writesCursorTrust,
   ...CURSOR_FAKE_FLAVOR
 } = CURSOR_ACP_FLAVOR;
+
+const PROMPT_ERRORS = [
+  ["history-only", true],
+  ["internal", false],
+] as const;
+
+interface PromptCaseResult {
+  promptError: string;
+  status: string | null;
+  error: string | null;
+  loadedAgain: boolean;
+  missingSession: boolean;
+}
 
 interface CaseResult {
   command: LoadCommand;
@@ -554,6 +568,7 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
 interface Report {
   passed: boolean;
   cases: CaseResult[];
+  promptCases: PromptCaseResult[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
   hermesRefusals: { flavor: string; name: string; start: string; turn: string | null }[];
@@ -832,6 +847,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-acp-flavor-e2e-"));
 const report: Report = {
   passed: false,
   cases: [],
+  promptCases: [],
   hermesEmptyReply: [],
   hermesFailures: [],
   hermesRefusals: [],
@@ -895,6 +911,25 @@ try {
       );
     }
   }
+  for (const [promptError] of PROMPT_ERRORS) {
+    const id = `prompt-${promptError}`;
+    const store = new CustomAgentStore({ path: join(root, `${id}-agents.json`), cipher: xorCipher });
+    await runCauseEffect(store.load());
+    stores.push(store);
+    await runCauseEffect(
+      store.save({
+        id,
+        name: id,
+        command: join(root, "bin", "other-agent"),
+        args: ["acp"],
+        env: [
+          { name: "FAKE_PROMPT_ERROR", value: promptError },
+          { name: "FAKE_LOG", value: join(root, `${id}.jsonl`) },
+        ],
+        usagePrompt: null,
+      }),
+    );
+  }
 
   const driver = requireProviderDriver("acp");
   const context = {
@@ -944,6 +979,33 @@ try {
     if (agent.outcome !== "kept") {
       assert.deepEqual(result.diagnostics, [], `${agent.id}: a recovered load reports no diagnostic.`);
     }
+  }
+
+  for (const [promptError, ended] of PROMPT_ERRORS) {
+    const id = `prompt-${promptError}`;
+    const model = `${id}/default`;
+    const threadId = await startThread(client, { model, cwd: workspace });
+    const turn = await runTurn(client, threadId, { model, text: "Hello", timeoutMs: 30_000 });
+    const resumed = await runCauseEffect(
+      client.request("thread/resume", { threadId, model, cwd: workspace }, (v) => v),
+    ).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const requests = await readJsonl<{ method: string }>(join(root, `${id}.jsonl`));
+    const result: PromptCaseResult = {
+      promptError,
+      status: turn.status,
+      error: turn.error,
+      loadedAgain: requests.some((request) => request.method === "session/load"),
+      missingSession: isMissingProviderSessionError(resumed, "acp"),
+    };
+    report.promptCases.push(result);
+    const sendAgain = sourceText("error.provider.acpTurnStuck", { provider: id });
+    assert.equal(result.status, "failed", `${id}: the refused prompt fails the turn.`);
+    assert.equal(result.error === sendAgain, ended, `${id}: the turn error tells the user to send again.`);
+    assert.equal(result.missingSession, ended, `${id}: the next send ${ended ? "opens a new" : "keeps the"} session.`);
+    if (ended) assert.equal(result.loadedAgain, false, `${id}: OpenBot does not load the ended session again.`);
   }
 
   const hermes = join(root, "hermes", "bin", "hermes");

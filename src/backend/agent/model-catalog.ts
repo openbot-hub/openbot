@@ -169,6 +169,7 @@ export class ModelCatalog {
         (catalog.emptyEffortsAreFixed && server.listsNoReasoningEffort)
           ? { reasoningEffortConfigurable: false }
           : {}),
+        ...(server.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
         ...(isOlderListing(server, serverModels) ? { listing: "older" as const } : {}),
         ...(server.hearsAudio ? { hearsAudio: true } : {}),
         ...catalog.modelFields?.(server),
