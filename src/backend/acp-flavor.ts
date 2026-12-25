@@ -223,6 +223,7 @@ export interface AcpFlavor {
     fallbackCause?(text: string, reachedModel: boolean): CauseCode | null;
     accountLink?(text: string, argv: readonly string[], sessionId: string): string | null;
     accountVerification?: RegExp;
+    accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
     refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
@@ -237,6 +238,7 @@ export interface AcpFlavor {
   interruptToolsOnStop?: true;
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
+  backgroundCallsStayOpen?: true;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -1138,6 +1140,7 @@ export const ANTIGRAVITY_GOAL_MARKERS: readonly string[] = ["<!-- GOAL_COMPLETE 
 
 const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
+  backgroundCallsStayOpen: true,
   toolCallRunsHiddenMcpTools: true,
   promptUsage: antigravityUsageWithCachedInput,
   elicitationQuestionInTitle: true,
