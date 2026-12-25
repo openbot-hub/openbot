@@ -3171,6 +3171,41 @@ try {
   assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
   pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
 
+  await freshDay("2035-03-05T09:00:00Z");
+  const requestText = "I plan to water the plants at 15:00 today. Remind me before then.";
+  const promiseText = "I will send the P-977 quote to Max by 16:00 today.";
+  const waitText = "I am waiting for Maya to approve P-978. Remind me if she does not reply.";
+  const reviewed = (source: number, topic: string, evidence: string, reminder: boolean) => ({
+    source,
+    topic,
+    title: evidence.slice(0, 40),
+    reason: "The user said it.",
+    evidence,
+    due: null,
+    dateQuote: null,
+    draft: null,
+    replaces: null,
+    reminder,
+  });
+  const beforeReminder = starts.length;
+  reply = () => ({
+    ...none,
+    items: [
+      reviewed(0, "commitment", requestText, true),
+      reviewed(1, "commitment", promiseText, false),
+      reviewed(2, "waiting", waitText, true),
+    ],
+  });
+  for (const message of [requestText, promiseText, waitText]) say(message);
+  await fire();
+  assert.equal(starts.length, beforeReminder + 1);
+  const kept = service.list(owner).items.map((item) => item.evidence);
+  assert.ok(!kept.includes(requestText));
+  assert.ok(kept.includes(promiseText) && kept.includes(waitText));
+  const note = service.chatGuidance(agent.id, agent.threadId, owner, requestText);
+  assert.ok(note?.includes("create a routine for it now"));
+  pass("A reminder request goes to a routine. A promise and a wait for a reply in the same review stay in Proactivity");
+
   writeFileSync(
     join(output, "report.json"),
     JSON.stringify(

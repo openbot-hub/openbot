@@ -170,8 +170,8 @@ type Listener = (
 ) => void;
 const logger = createOpenBotLogger("follow-ups");
 const PROACTIVITY_NOTE =
-  "OpenBot Proactivity is on. Acknowledge a shared or changed plan in one short line. Handle explicit reminder requests separately.";
-const NO_PROMISE = `${PROACTIVITY_NOTE} Don't promise a check-in or say you saved a reminder.`;
+  "OpenBot Proactivity is on. Acknowledge a shared or changed plan in one short line. Proactivity skips requests to be reminded: if this message asks for one, create a routine for it now, one-time unless they want repeats. Confirm it only after the tool succeeds, and say so if it fails. If a plan with a reminder routine changes or is cancelled, update or delete that routine.";
+const NO_PROMISE = `${PROACTIVITY_NOTE} Don't promise a check-in or claim a reminder without a routine.`;
 const POST_HISTORY = 20;
 const POST_ITEMS = 4;
 const POST_CONTEXT = 2 * DAY;
@@ -368,7 +368,7 @@ export class FollowUps implements RoutineDueSource {
     )
       return NO_PROMISE;
     if (!this.#assistance.canPromise(memberId, agent, text)) return NO_PROMISE;
-    return `${PROACTIVITY_NOTE} Only if ${time} is the user's own new deadline, you may say "I'll check in before then." Skip this for an event time, a hypothetical, a change, or a completed or cancelled plan. Do not say a reminder was saved, offer to set one or ask for their time zone.`;
+    return `${PROACTIVITY_NOTE} Without a reminder request, do not offer a reminder or say one was saved, and only if ${time} is the user's own new deadline, you may say "I'll check in before then." Skip this for an event time, a hypothetical, a change, or a completed or cancelled plan. Do not ask for their time zone.`;
   }
 
   #canPost(memberId: string, agentId: string): boolean {
