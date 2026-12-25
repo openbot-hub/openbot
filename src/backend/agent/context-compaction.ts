@@ -580,12 +580,15 @@ export class ContextCompaction {
     budget.pending = true;
   }
 
-  forgetBudget(threadId: string, sizeUnknown: boolean): void {
+  showUnknownSize(threadId: string): void {
     const display = this.#display.get(threadId);
-    if (sizeUnknown && display?.usage) {
-      display.usage = null;
-      this.#scheduleUsageChange();
-    }
+    if (!display) return;
+    display.usage = null;
+    if (display.compaction?.status !== "running") display.compaction = null;
+    this.#scheduleUsageChange();
+  }
+
+  forgetBudget(threadId: string): void {
     const budget = this.#budgets.get(threadId);
     if (!budget) return;
     const { phase, compactionTurnId, refusal } = budget;

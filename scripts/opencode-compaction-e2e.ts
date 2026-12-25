@@ -49,6 +49,7 @@ interface NoWindowResult {
   manual: string;
   usedAfterNextTurn: number | null;
   outgrownUsage: AgentContextState["usage"] | undefined;
+  outgrownAfterCompaction: Pick<AgentContextState, "usage" | "compaction"> | null;
 }
 
 interface Report {
@@ -205,6 +206,12 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window." }));
     await waitFor("the unknown size", () => settled() && state() && !state()?.usage);
     const outgrownUsage = state()?.usage;
+    await runCauseEffect(service.compactAgentContext(agent.id));
+    await waitFor("the compaction with an unknown size", () => state()?.compaction?.status === "completed");
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window. Again." }));
+    await waitFor("the next large reply", settled);
+    const unknownAgain = await waitFor("the unknown size again", () => !state()?.compaction && state());
+    const outgrownAfterCompaction = { usage: unknownAgain.usage, compaction: unknownAgain.compaction };
     const compactionsBeforeSwitch = await compactions();
     const switching = await runCauseEffect(
       service.createAgent({
@@ -233,6 +240,7 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
       manual,
       usedAfterNextTurn,
       outgrownUsage,
+      outgrownAfterCompaction,
     };
   } finally {
     await runCauseEffect(service.stop()).catch(() => {});
@@ -321,6 +329,8 @@ try {
     report.failures.push(`An assumed window started ${automaticCompactions} automatic compactions.`);
   if (report.noWindow.outgrownUsage !== null)
     report.failures.push("A chat above the assumed window still shows a size.");
+  if (report.noWindow.outgrownAfterCompaction?.usage !== null)
+    report.failures.push("A chat above the assumed window shows a size after a compaction.");
   if (report.noWindow.compactionsAfterSwitch !== 0)
     report.failures.push("The window of the earlier model started a compaction after a switch to an unknown window.");
   if (manualWithNoWindow !== "completed")
