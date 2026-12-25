@@ -442,6 +442,14 @@ export class TeamWebRtcHostGateway {
     return [...this.#peers.values()].some((peer) => peer.hasActiveTransfers());
   }
 
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return [...this.#peers.values()].some((peer) => peer.hasRequestRunningFor(milliseconds));
+  }
+
+  hasConnectedDevices(): boolean {
+    return this.#peers.size > 0;
+  }
+
   readonly dispose = Effect.fn("HostGateway.dispose")(function* (this: TeamWebRtcHostGateway) {
     if (this.#disposal) return yield* Deferred.await(this.#disposal);
     const disposed = Deferred.makeUnsafe<void, RemoteWorkflowError>();
