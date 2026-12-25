@@ -5,7 +5,7 @@ import { Transform, type TransformCallback } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import {
   type ExecutableLaunch,
@@ -60,7 +60,7 @@ const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
 const APP_READ_SESSION_ID = "openbot-app-launch";
 const APP_READ_TIMEOUT_MS = 5_000;
 
-const defaultLogger = createOpenBotLogger("cua-driver-tap");
+const logger = createOpenBotLogger("cua-driver-tap");
 
 export interface ObservedAction {
   tool: string;
@@ -995,7 +995,6 @@ export class CuaDriverActionTap {
   #announcedSessions = "";
   #sessionExpiry: ReturnType<typeof setTimeout> | null = null;
   #now: () => number;
-  #logger: Logger;
   #onAccessibilityRefused: (() => void) | null = null;
   #onInputAnswered: ((outcome: CuaInputOutcome) => void) | null = null;
   #onCaptureAnswered: ((outcome: CuaCaptureOutcome) => void) | null = null;
@@ -1024,7 +1023,6 @@ export class CuaDriverActionTap {
 
   constructor(
     now: () => number = Date.now,
-    logger: Logger = defaultLogger,
     compact: CompactScreenshot | null = null,
     foregroundInput = false,
     platform: NodeJS.Platform = process.platform,
@@ -1032,7 +1030,6 @@ export class CuaDriverActionTap {
     openFinderFolders: OpenFinderFolders | null = null,
   ) {
     this.#now = now;
-    this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
@@ -1176,7 +1173,7 @@ export class CuaDriverActionTap {
         callDriverSession(upstream, END_SESSION_TOOL, session).pipe(
           Effect.catch((failure) =>
             Effect.sync(() =>
-              this.#logger.info("Computer Use driver did not end a stopped session", {
+              logger.info("Computer Use driver did not end a stopped session", {
                 error: toLogValue(failure.cause),
               }),
             ),
@@ -1287,7 +1284,7 @@ export class CuaDriverActionTap {
       try {
         rmSync(address, { force: true });
       } catch (error) {
-        this.#logger.info("Computer Use tap did not remove an old agent socket", { error: toLogValue(error) });
+        logger.info("Computer Use tap did not remove an old agent socket", { error: toLogValue(error) });
       }
     }
     const server = createServer((client) => this.#join(client, upstream, agent));
@@ -1307,7 +1304,7 @@ export class CuaDriverActionTap {
       stoppedThreadIds,
     };
     server.on("error", (error) =>
-      this.#logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
+      logger.warn("Computer Use tap did not listen for an agent", { error: toLogValue(error) }),
     );
     server.listen(address, () => {
       if (this.#removeStaleAgentAddress)
@@ -1658,7 +1655,7 @@ export class CuaDriverActionTap {
       callDriverSession(upstream, GET_CONFIG_TOOL, { connectionId, label: null }).pipe(
         Effect.catch((failure) =>
           Effect.sync(() =>
-            this.#logger.debug("Computer Use tap did not refresh a session", { error: toLogValue(failure.cause) }),
+            logger.debug("Computer Use tap did not refresh a session", { error: toLogValue(failure.cause) }),
           ),
         ),
       ),
@@ -1701,7 +1698,7 @@ export class CuaDriverActionTap {
       this.#elementReads.elementFrame(snapshot, element.row).pipe(
         Effect.match({
           onFailure: (failure) =>
-            this.#logger.debug("Computer Use tap did not read an element frame", { error: toLogValue(failure.cause) }),
+            logger.debug("Computer Use tap did not read an element frame", { error: toLogValue(failure.cause) }),
           onSuccess: (found) => {
             if (found && roleMatches(snapshot, element.row, found))
               this.#pointAtElement(agent, session, element, snapshot, found);
@@ -1782,7 +1779,7 @@ export class CuaDriverActionTap {
     return this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
       Effect.match({
         onFailure: (failure) => {
-          this.#logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
+          logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
           return null;
         },
         onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
@@ -1794,7 +1791,7 @@ export class CuaDriverActionTap {
     return launchAfterOpeningFolders(launch, open).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {
-          this.#logger.debug("Computer Use tap did not open a Finder folder", { error: toLogValue(failure.cause) });
+          logger.debug("Computer Use tap did not open a Finder folder", { error: toLogValue(failure.cause) });
           return null;
         }),
       ),
@@ -1838,11 +1835,11 @@ export class CuaDriverActionTap {
 
   #logAnswered(tool: string, ms: number): void {
     this.#lastAnswerAt = this.#now();
-    const log = ms >= SLOW_CALL_MS ? this.#logger.info : this.#logger.debug;
+    const log = ms >= SLOW_CALL_MS ? logger.info : logger.debug;
     log("Computer Use driver answered", { tool, ms });
   }
 
   #logUnanswered(tool: string, ms: number): void {
-    this.#logger.info("Computer Use driver did not answer", { tool, ms });
+    logger.info("Computer Use driver did not answer", { tool, ms });
   }
 }
