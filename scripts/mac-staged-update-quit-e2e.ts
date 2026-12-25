@@ -483,7 +483,7 @@ for (const [name, save] of [
     "Restart now when the browser data cannot be saved",
     Effect.fail(new UpdateOperationFailure({ cause: new Error("ENOSPC: no space left on device, write") })),
   ],
-  ["Restart now when the save of the browser data never ends", Effect.never],
+  ["Restart now when the save of the browser data never ends", Effect.uninterruptible(Effect.never)],
 ] as const) {
   const result = await runRestartNowWithoutBrowserSave(name, save);
   assert.deepEqual(result.events, ["routines held", "staged", "shutdown", "quitAndInstall"], name);
