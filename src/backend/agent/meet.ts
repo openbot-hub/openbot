@@ -453,6 +453,10 @@ export class AgentMeet {
     this.#gate.withPermit,
   ).bind(this);
 
+  get inCall() {
+    return this.#active !== undefined;
+  }
+
   taskProgress(taskId: string) {
     return this.#active?.work.taskId === taskId ? this.#active.work.progress : undefined;
   }

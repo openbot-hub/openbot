@@ -3290,6 +3290,18 @@ A client connects to a live host with as few serial round trips as it can.
   (`BUSY_HOST_WAIT_MS`, the same limit as the web and phone clients). It sends an `event-ack` in each
   round, so a live WebRTC link always has new bytes. The encrypted WebSocket relay answers a PING.
   The event reconnect backoff starts at 0.5 s with 20% jitter.
+- Chromium blocks system sleep while a WebRTC connection is open, also with no traffic. From Chromium
+  161 (Electron 47), the disabled feature `WebRtcSuspendInhibition` stops that. Before it, on macOS
+  only, `mac-webrtc-sleep-block.ts` sets the level of that power assertion to off each time a
+  connection opens and each minute, but not while a connection is in use. It does not release the
+  assertion, so Chromium can release it later. The key `AssertionId` is from a private header of Apple; `verify-macos-package.ts` makes the
+  same calls on a real Mac before a release. After the update to Electron 47, delete
+  `macWebRtcSleepBlock`, its check and `hasConnectedDevices`, but keep `preventMacAppNap`: without the
+  assertion, macOS can slow down a hidden app. `connection-sleep-hold.ts` blocks sleep itself while a
+  connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
+  keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of
+  a transfer and between two commands of an agent. Chromium takes one assertion for the whole app, so
+  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

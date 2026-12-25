@@ -302,6 +302,7 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { holdSleepWhileConnectionsAreUsed } from "./connection-sleep-hold";
 import {
   type ContextCompactionSizesControl,
   contextCompactionSizesControl,
@@ -822,6 +823,7 @@ const TEARDOWN_ORDER = {
   providerRuntimes: 50,
   pluginCatalog: 56,
   localServers: 57,
+  connectionSleepHold: 58,
   remoteServers: 60,
   voice: 70,
   speech: 71,
@@ -5811,6 +5813,20 @@ export async function createApplicationServices({
     },
   });
   teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
+  teardown.push(
+    TEARDOWN_ORDER.connectionSleepHold,
+    "the sleep hold of used connections",
+    holdSleepWhileConnectionsAreUsed({
+      agents: service,
+      bridge: teamWebRtcBridge,
+      linkBridge,
+      linkTransport,
+      host,
+      remoteServers,
+      remoteDesktop,
+      clientComputer: clientComputerClient,
+    }),
+  );
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
   const onlyWhisperTurboDownloaded =

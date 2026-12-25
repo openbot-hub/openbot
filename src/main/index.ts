@@ -372,7 +372,9 @@ const developmentRemoteDebuggingPort = !app.isPackaged
   : null;
 const analyticsCaptureUrl = !app.isPackaged ? readAnalyticsCaptureUrl(process.env.OPENBOT_ANALYTICS_CAPTURE_URL) : null;
 const disabledChromiumFeatures =
-  process.platform === "darwin" ? "FedCm,RWHVMacHasFocusReturnsFalseForNonKeyWindow" : "FedCm";
+  process.platform === "darwin"
+    ? "FedCm,RWHVMacHasFocusReturnsFalseForNonKeyWindow,WebRtcSuspendInhibition"
+    : "FedCm,WebRtcSuspendInhibition";
 app.commandLine.appendSwitch("disable-features", disabledChromiumFeatures);
 if (developmentRemoteDebuggingPort) {
   app.commandLine.appendSwitch("remote-debugging-port", developmentRemoteDebuggingPort);

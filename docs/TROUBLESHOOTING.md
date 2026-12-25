@@ -397,9 +397,21 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show an OpenBot entry named `WebRTC has active PeerConnections`. It
-exists only while another device is connected to this computer, so the computer can sleep after that
-device disconnects. With the setting on, the entry is named `Electron`.
+An open connection can also keep the computer awake with the setting off. On a Mac,
+`pmset -g assertions` then shows an OpenBot entry named `WebRTC has active PeerConnections`:
+
+- **You joined a server.** A Mac can sleep when idle while OpenBot stays connected to the server. If
+  the entry stays for more than 6 minutes with no use, look for `Unable to let this Mac sleep` in
+  `logs/main/main.log` and report it. On Windows and Linux, the connection keeps the computer awake
+  until OpenBot uses Electron 47. Quit OpenBot to let the computer sleep.
+- **A phone, a browser or another computer is connected to this computer.** The computer stays awake
+  until the device disconnects, and a Mac 5 minutes longer. This also changes with Electron 47. A
+  computer that must stay reachable then needs the setting on. Linux has no such setting: change the
+  sleep time of the system.
+
+An entry named `Electron` is from the setting, or from a connection in use: a file transfer, a remote
+desktop session, shared browsing, a Google Meet call of an agent, or on a Mac a connected device. It
+goes away 5 minutes after the use.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot

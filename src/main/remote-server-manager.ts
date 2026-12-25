@@ -3301,6 +3301,14 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.#webrtcTransport?.hasActiveTransfers() ?? false;
   }
 
+  hasOpenViewer(): boolean {
+    return this.#remoteViewerProxy?.hasOpenViewer() ?? false;
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return this.#webrtcTransport?.hasRequestRunningFor(milliseconds) ?? false;
+  }
+
   forgetSavedPictures(): Effect.Effect<void> {
     return this.#pictures.clear();
   }
