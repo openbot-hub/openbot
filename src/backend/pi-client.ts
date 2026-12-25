@@ -2101,12 +2101,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     thread: PiThread,
     model: PiStateModel,
   ) {
-    const root = (this.options.confine ? undefined : this.options.providerStateDirectory) ?? tmpdir();
+    const root = this.options.providerStateDirectory ?? tmpdir();
     yield* providerCall(() => mkdir(root, { recursive: true, mode: 0o700 }));
-    const folder = yield* Effect.acquireRelease(
-      providerCall(() => mkdtemp(join(root, "openbot-pi-compaction-"))),
-      (path) => providerCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
-    );
+    const folder = yield* scopedCompactionFolder(root);
+    const sessionFolder = this.options.confine ? yield* scopedCompactionFolder(tmpdir()) : folder;
     const snapshot = yield* snapshotPiSession(thread.id, join(folder, "snapshot.jsonl"));
     if (!snapshot) return null;
     const keyExtension = yield* Effect.acquireRelease(this.#keyExtension(), (extension) =>
@@ -2131,7 +2129,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             "--extension",
             nulText,
             "--session-dir",
-            folder,
+            sessionFolder,
             "--fork",
             snapshot.path,
           ],
@@ -2307,6 +2305,12 @@ function finiteNumber(value: unknown): number | null {
 }
 
 const PiSessionEntryId = Schema.fromJsonString(Schema.Struct({ id: Schema.String }));
+
+const scopedCompactionFolder = (root: string) =>
+  Effect.acquireRelease(
+    providerCall(() => mkdtemp(join(root, "openbot-pi-compaction-"))),
+    (path) => providerCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
+  );
 
 function snapshotPiSession(
   sessionFile: string,
