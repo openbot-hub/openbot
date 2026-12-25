@@ -1063,7 +1063,7 @@ do not all pass the check before their processes grow. A start that fails counts
 | Level | When | What happens |
 | --- | --- | --- |
 | `ok` | Other times. After `low`, only at 256 MB above the `low` limit (10% of the total when that is less). | Turns start. |
-| `low` | Free memory is less than 512 MB or 12% of the total. Below 2.5 GB of total memory, 20% of the total replaces 512 MB, so a small server does not stay `low`. It is always at least 64 MB above the `critical` limit. | No new turn starts; the message stays queued. The agent shows one notice in each low period. The browser opens a new tab only for a chat that has no tab with a loaded page (a tab that unloaded does not count), so the first tab still opens. At each sample, a Claude thread whose background tasks sent nothing for 30 minutes closes; with normal memory, background tasks keep their thread open. |
+| `low` | Free memory is less than 512 MB or 12% of the total. Below 2.5 GB of total memory, 20% of the total replaces 512 MB, so a small server does not stay `low`. It is always at least 64 MB above the `critical` limit. | No new turn starts; the message stays queued. The agent shows one notice in each low period. The browser opens a new tab only for a chat that has no tab with a loaded page (a tab that unloaded does not count), so the first tab still opens. At each sample, a Claude thread whose background tasks sent nothing for 30 minutes closes, and the next message tells the agent which tasks stopped; with normal memory, background tasks keep their thread open. |
 | `critical` | Free memory is less than 256 MB or 6% of the total. | As `low`, but the browser opens no new tab. Also, the provider threads with no turn close one time. They open again from their session at the next turn. Leftover agent processes stop (see below). |
 
 Agent processes (`AgentProcesses` in `src/main/server-memory.ts`):
@@ -1093,6 +1093,15 @@ Agent processes (`AgentProcesses` in `src/main/server-memory.ts`):
   stopped. A provider and its own children are never stopped: the kernel's OOM killer decides for
   them. The log has one warning for each signal, with the pid, the short name and the memory, never
   the command line.
+- The agent hears of each program that main stops. Before SIGTERM, main reads the command, the
+  folder and the listening TCP ports from `/proc`, for at most 1 s. The folder gives the agent, as in
+  the Background processes list; with no agent, only the log has the stop. The next turn that starts in
+  the agent's own chat or a side thread gets one `<openbot_stopped_programs>` note
+  (`src/backend/agent/stopped-programs.ts`) with up to 5 programs, those with a port first. The
+  command is redacted. A channel, a WhatsApp or other messaging chat, a routine with its own session
+  and a slash command do not take the note. It is kept in memory until a turn accepts it, so a restart
+  of OpenBot loses it. Without the note, a browser profile that used a stopped proxy failed on each
+  page and nobody knew why.
 - `NODE_OPTIONS` of each provider process gets `--require=<resources>/agent-runtime/cpu-limit.cjs`.
   In a container or a unit with a CPU limit, `os.cpus()` lists every CPU of the host, and build tools
   such as Next.js start a worker for each (63 on a 64-CPU host). The module makes `os.cpus()` and

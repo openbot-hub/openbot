@@ -213,6 +213,7 @@ import {
 import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
+import { StoppedPrograms } from "./stopped-programs";
 import {
   codexSubagentStatus,
   endCodexChild,
@@ -913,6 +914,7 @@ export class TurnLifecycle {
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
+  readonly stoppedPrograms = new StoppedPrograms();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
   readonly #questionedFailures = new Map<string, string>();
@@ -1055,6 +1057,7 @@ export class TurnLifecycle {
     for (const [childId, parent] of this.#codexChildUsage)
       if (parent.agentId === agentId) this.#codexChildUsage.delete(childId);
     for (const [threadId, stop] of this.#stopNotes) if (stop.agentId === agentId) this.#stopNotes.delete(threadId);
+    this.stoppedPrograms.forget(agentId);
     for (const [deliveryId, stop] of this.#stoppedTaskDeliveries)
       if (stop.agentId === agentId) this.#stoppedTaskDeliveries.delete(deliveryId);
   }
@@ -1371,6 +1374,7 @@ export class TurnLifecycle {
     this.#skippedWelcomes.clear();
     this.#openBotStops.clear();
     this.#stopNotes.clear();
+    this.stoppedPrograms.clear();
     this.#quietRepeats.clear();
     this.#reportedFailures.clear();
     this.#questionedFailures.clear();
