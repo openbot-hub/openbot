@@ -59,7 +59,7 @@ export function withStartMarker(text: string, markers: TaskMarkers): string {
   return markers.start ? text.replace(/^\s*/u, (indent) => indent + markers.start) : text;
 }
 
-function taskMarker(text: Text, item: Element | null): string {
+function taskMarker(text: Text, item: Element | null): "" | "[x] " | "[ ] " {
   if (!item || text.parentElement?.closest("li") !== item) return "";
   const box = item.querySelector<HTMLInputElement>(TASK_BOX);
   if (!box) return "";
