@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
-  process.stdout.write("2.4.5\n");
+  process.stdout.write(`${process.env.FAKE_CLI_VERSION ?? "2.4.5"}\n`);
   process.exit(0);
 }
 
@@ -15,6 +15,7 @@ const exitMode = process.env.FAKE_EXIT ?? "exit";
 const steer = process.env.FAKE_STEER;
 const continuesWell = process.env.FAKE_CONTINUES === "1";
 const restart = process.env.FAKE_RESTART;
+const isCursor = process.env.FAKE_CURSOR === "1";
 const version = process.env.FAKE_VERSION;
 const modelId = process.env.FAKE_MODEL ?? "opencode/big-pickle";
 const models = { currentModelId: modelId, availableModels: [{ modelId, name: "Fake Model" }] };
@@ -31,6 +32,27 @@ function end() {
   process.exit(1);
 }
 
+async function reachMcpServers(request: AcpRequest) {
+  if (!isCursor) return;
+  for (const { url, headers = [] } of request.params.mcpServers ?? []) {
+    if (!url) continue;
+    await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...Object.fromEntries(headers.map(({ name, value }) => [name, value])),
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1" } },
+      }),
+    });
+  }
+}
+
 serveFakeAcpAgent({
   initialize: (request, peer) => {
     if (restart === "hang" && cuts() > 0) return;
@@ -41,16 +63,22 @@ serveFakeAcpAgent({
       agentCapabilities: loadsSessions
         ? {
             loadSession: true,
-            sessionCapabilities: { resume: {} },
+            sessionCapabilities: isCursor ? { list: {} } : { resume: {} },
             ...(steer === "prompt" ? { _meta: { "cognition.ai/midTurnPrompts": true } } : {}),
           }
         : { loadSession: false },
       ...(steer === "read" || steer === "unread" ? { _meta: { steering: { supported: true } } } : {}),
     });
   },
-  "session/new": (request, peer) => peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models }),
+  "session/new": async (request, peer) => {
+    await reachMcpServers(request);
+    peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models });
+  },
   "session/resume": (request, peer) => peer.reply(request, { models }),
-  "session/load": (request, peer) => peer.reply(request, { models }),
+  "session/load": async (request, peer) => {
+    await reachMcpServers(request);
+    peer.reply(request, { models });
+  },
   "session/prompt": (request, peer) => {
     const { sessionId } = request.params;
     const text = (request.params.prompt ?? []).map((part) => part.text ?? "").join("\n");

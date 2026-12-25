@@ -9,7 +9,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { DesktopMemory } from "../src/main/desktop-memory";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-background-command-e2e");
 const WAIT_MS = 60_000;
@@ -45,6 +45,7 @@ interface Report {
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
+  cursorShells?: { finished: string[]; sameProcess: boolean; oneIdleProcess: boolean; endedAfterRoutine: boolean };
   failure?: string;
 }
 
@@ -82,6 +83,63 @@ function record(client: AgentClient, thread: string): Seen[] {
     }
   });
   return seen;
+}
+
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function checkCursorShells(): Promise<NonNullable<Report["cursorShells"]>> {
+  const directory = join(root, "cursor");
+  const executable = join(directory, "bin", "cursor-agent");
+  const log = join(directory, "agent.jsonl");
+  await installFakeAgent(executable, "cursor-background-shell", { FAKE_LOG: log });
+  process.env.CURSOR_DATA_DIR = join(directory, "data");
+  const client = requireProviderDriver("cursor").createClient(
+    { executable, version: "2026.12.15-99da7c2", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  client.start();
+  const entries = () => readJsonl<LogEntry & { pid: number }>(log);
+  const processOf = async (text: string) => (await entries()).find((entry) => entry.text === text)?.pid ?? 0;
+  const finished = async () =>
+    (await entries()).filter((entry) => entry.event === "shell-finished").map((entry) => entry.text ?? "");
+  const answer = async (thread: string, text: string) => {
+    const { error } = await runTurn(client, thread, { text });
+    assert.equal(error, null, `The turn "${text}" succeeds.`);
+  };
+
+  const first = await startThread(client, { cwd: root });
+  const second = await startThread(client, { cwd: root });
+  const routine = await startThread(client, { cwd: root });
+  await answer(routine, "shell routine");
+  assert.ok(client.releaseThread, "The Cursor client can close a chat.");
+  await runCauseEffect(client.releaseThread(routine));
+  assert.equal(client.canReleaseProcess?.(), false, "The provider stays while the shell of a closed chat runs.");
+  await answer(first, "shell first");
+  await answer(second, "plain second");
+  await waitFor(async () => (await finished()).length === 2, "both shells finish after their chats stop working");
+  await answer(first, "plain first");
+  const working = await processOf("shell first");
+  const sameProcess = (await processOf("plain first")) === working;
+  assert.ok(sameProcess, "The chat keeps its process, so the result of the shell reaches its next message.");
+  await answer(second, "plain second again");
+  const other = await processOf("plain second again");
+  await waitFor(
+    () => [working, other].filter(runs).length === 1,
+    "only one of two idle chats keeps its process when no shell runs",
+  );
+  const routineProcess = await processOf("shell routine");
+  await waitFor(() => !runs(routineProcess), "the process of a closed chat ends after its shell");
+  await runCauseEffect(client.stop());
+  return { finished: await finished(), sameProcess, oneIdleProcess: true, endedAfterRoutine: true };
 }
 
 async function open(
@@ -590,6 +648,8 @@ try {
     Date.now = realNow;
     await Effect.runPromise(hold.dispose());
   }
+
+  report.cursorShells = await checkCursorShells();
 
   report.passed = true;
 } catch (error) {

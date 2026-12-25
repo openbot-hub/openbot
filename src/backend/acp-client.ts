@@ -141,6 +141,7 @@ import {
   type ThreadMcpTools,
   type UnsentPrompt,
 } from "./agent-client";
+import { backgroundShells } from "./background-shells";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import {
@@ -374,6 +375,7 @@ const ACP_OWN_REPLY_QUIET_MS = 2 * 60_000;
 const ACP_LATE_REPLY_TEXT_MS = 1_000;
 
 const ACP_WORK_HOLD_POLL_MS = 60_000;
+const ACP_SHELL_POLL_MS = 10_000;
 
 const ACP_SILENT_MCP_CHECK_MS = 20_000;
 
@@ -1001,6 +1003,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     Deferred.Deferred<{ thread: { id: string } }, ProviderClientOperationError>
   >();
   readonly #openingSessionProcesses = new Set<AcpConnection>();
+  readonly #endingSessionProcesses = new Map<AcpConnection, number>();
   readonly #historyReplays = new Map<string, HistoryReplay>();
   readonly #reopeningSessions = new Set<string>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
@@ -1357,7 +1360,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             { concurrency: "unbounded", discard: true },
           );
           yield* Effect.forEach(
-            this.#openingSessionProcesses,
+            [...this.#openingSessionProcesses, ...this.#endingSessionProcesses.keys()],
             (transport) => transport.stop(Effect.void).pipe(Effect.ignore),
             { concurrency: "unbounded", discard: true },
           );
@@ -1526,16 +1529,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         provider: this.provider,
         threadId: thread.id,
       });
+    for (const [transport, since] of this.#endingSessionProcesses)
+      if (now - since >= ACP_WORK_HOLD_QUIET_RELEASE_MS) yield* transport.stop(Effect.void).pipe(Effect.ignore);
   });
 
   canReleaseProcess(): boolean {
-    if (this.#threads.ids().next().done) return true;
     if (this.runsBackgroundWork()) return false;
+    if (this.#threads.ids().next().done) return true;
     return this.#supportsSessionResume || this.#loadsSessions;
   }
 
   runsBackgroundWork(): boolean {
-    return this.backgroundWorkThreads().length > 0;
+    return this.#endingSessionProcesses.size > 0 || this.backgroundWorkThreads().length > 0;
   }
 
   backgroundWorkThreads(): string[] {
@@ -1591,7 +1596,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(sessionId);
     if (thread) {
       this.#showCommandWait(thread, false);
-      yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
+      const transport = this.#flavor.holdsBackgroundShells && thread.workHold !== null ? thread.transport : null;
+      const shells = transport ? yield* backgroundShells(transport.pid) : null;
+      if (transport && shells?.length) yield* this.#closeAfterShells(thread, transport);
+      else yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
     }
     idleStoppedSessions.delete(sessionId);
   });
@@ -1642,15 +1650,43 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  readonly #closeSession = Effect.fn("AcpAgentClient.closeSession")(function* (
-    this: AcpAgentClient,
-    thread: AcpThread,
-  ): Effect.fn.Return<void, ProviderClientOperationError> {
+  #leaveSession(thread: AcpThread): void {
     this.#markSessionClosed(thread.id);
     this.#mcpStarted(thread);
     this.#noteIdleStop(thread);
     this.#stopThreadSubagents(thread.id);
     thread.mcp.close();
+  }
+
+  readonly #closeAfterShells = Effect.fn("AcpAgentClient.closeAfterShells")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    transport: AcpConnection,
+  ) {
+    this.#threads.detach(thread);
+    this.#leaveSession(thread);
+    const since = Date.now();
+    this.#endingSessionProcesses.set(transport, since);
+    const shellsRun = Effect.sleep(ACP_SHELL_POLL_MS).pipe(
+      Effect.andThen(backgroundShells(transport.pid)),
+      Effect.map((shells) => transport.running && shells?.length !== 0 && Date.now() - since < ACP_WORK_HOLD_MAX_MS),
+    );
+    yield* Effect.gen(function* () {
+      while (yield* shellsRun);
+      yield* transport.stop(Effect.void);
+    }).pipe(
+      Effect.ensuring(thread.relays),
+      Effect.ensuring(Effect.sync(() => this.#endingSessionProcesses.delete(transport))),
+      Effect.ignore,
+      Effect.forkIn(this.#scope),
+    );
+  });
+
+  readonly #closeSession = Effect.fn("AcpAgentClient.closeSession")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    this.#leaveSession(thread);
     if (thread.transport) return yield* thread.transport.stop(Effect.void).pipe(Effect.ensuring(thread.relays));
     const closed = Deferred.makeUnsafe<void>();
     this.#closingSessions.set(thread.id, closed);
@@ -4517,7 +4553,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #cutAnswer(thread: AcpThread, turn: AcpTurn): boolean {
     return (
       turn.continuesWhenCut &&
-      (!thread.transport || this.#separatesFolderChats) &&
+      (!thread.transport || this.#separatesFolderChats || this.#flavor.continuesCutAnswerInOwnProcess === true) &&
       !turn.stopped &&
       turn.textToolCallAt === null &&
       turn.sdkFailureAt === null &&
@@ -7590,6 +7626,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       Effect.runFork(this.#watchSelfWake(thread, wake).pipe(Effect.forkIn(this.#scope)));
     } else this.#selfWakes.delete(thread);
     if (workRuns || selfWakes > 0) this.#holdForWork(thread, heldCommands);
+    else if (this.#mayLeaveShells(thread, turn)) this.#holdForShells(thread);
     yield* this.#threads.markIdle(thread);
   }, Effect.uninterruptible);
 
@@ -7601,6 +7638,45 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.workHold = { since: now, changedAt: now, commands: running };
     if (!watching) Effect.runFork(this.#watchHeldWork(thread).pipe(Effect.forkIn(this.#scope)));
   }
+
+  #mayLeaveShells(thread: AcpThread, turn: AcpTurn): boolean {
+    if (!this.#flavor.holdsBackgroundShells || !thread.transport) return false;
+    return (
+      thread.workHold !== null ||
+      turn.messages.some(
+        (item) => item.type === "toolCall" && (item.toolKind === "execute" || subagentFor(this.#subagents, item.id)),
+      )
+    );
+  }
+
+  #holdForShells(thread: AcpThread): void {
+    const now = Date.now();
+    const hold = { since: now, changedAt: now, commands: new Map<string, number>() };
+    thread.workHold = hold;
+    Effect.runFork(this.#watchShells(thread, hold).pipe(Effect.forkIn(this.#scope)));
+  }
+
+  readonly #watchShells = Effect.fn("AcpAgentClient.watchShells")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    hold: NonNullable<AcpThread["workHold"]>,
+  ) {
+    let running: readonly number[] = [];
+    for (let first = true; ; first = false) {
+      const shells = yield* backgroundShells(thread.transport?.pid ?? null);
+      if (thread.workHold !== hold || this.#threads.get(thread.id) !== thread) return;
+      const now = Date.now();
+      if (shells && running.some((pid) => !shells.includes(pid))) hold.changedAt = now;
+      running = shells ?? running;
+      const leftNone = first && shells?.length === 0;
+      const resultMayWait = !leftNone && now - hold.changedAt < ACP_BACKGROUND_WATCH_MS;
+      const holds = running.length > 0 || resultMayWait;
+      if (!holds || !thread.transport?.running || now - hold.since >= ACP_WORK_HOLD_MAX_MS) break;
+      yield* Effect.sleep(ACP_SHELL_POLL_MS);
+    }
+    thread.workHold = null;
+    if (!thread.activeTurn) yield* this.#threads.markIdle(thread);
+  });
 
   readonly #watchHeldWork = Effect.fn("AcpAgentClient.watchHeldWork")(function* (
     this: AcpAgentClient,

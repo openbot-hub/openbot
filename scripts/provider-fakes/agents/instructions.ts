@@ -26,7 +26,12 @@ serveFakeAcpAgent({
       agentInfo: { name: "fake", title: mode, version: "1.0.0" },
       agentCapabilities: {
         loadSession: true,
-        sessionCapabilities: process.env.FAKE_CLOSE === "1" ? { resume: {}, close: {} } : { resume: {} },
+        sessionCapabilities:
+          process.env.FAKE_LOAD_ONLY === "1"
+            ? { list: {} }
+            : process.env.FAKE_CLOSE === "1"
+              ? { resume: {}, close: {} }
+              : { resume: {} },
       },
     }),
   "session/new": session,
@@ -41,7 +46,14 @@ serveFakeAcpAgent({
     const rest = blocks.slice(instructions ? 1 : 0).map((block) => block.text ?? "");
     const context = rest.filter((block) => block.startsWith("<openbot_"));
     const text = rest.filter((block) => !block.startsWith("<openbot_")).join("");
-    logEntry({ sessionId, instructions, instructionsText: instructions ? first : null, context, text });
+    logEntry({
+      pid: process.pid,
+      sessionId,
+      instructions,
+      instructionsText: instructions ? first : null,
+      context,
+      text,
+    });
     if (text.includes("fail-now")) {
       peer.fail(request, { code: -32603, message: "Internal error", data: "the model failed" });
       return;

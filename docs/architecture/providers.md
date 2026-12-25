@@ -2239,6 +2239,36 @@ folder, and earlier CLIs trusted every folder. A custom agent that runs `cursor-
 from the ACP registry, has the same `trustFolder`. The data home comes from the environment of the
 agent process, because a custom agent can set its own `CURSOR_DATA_DIR` or home folder.
 
+Each Cursor session runs in a `cursor-agent` process of its own (`sessionProcesses`), for two
+reasons. The CLI keeps one model for its whole process (`processWideModel`), not one for each
+session: in one shared process, a turn set its model and another agent's turn changed it before the
+first prompt ran, so the first agent ran on the other agent's model (#30362). And the CLI has no
+`session/close`: it keeps each session that it opened or loaded, with the stdio MCP servers of that
+session (the Computer Use driver and the user's servers), until the process stops. In one shared
+process that the agents keep busy, each routine run, task or reloaded session added one set of MCP
+processes, until the computer ran out of memory (#35007). Now an idle session closes with its
+process: after `ACP_SESSION_IDLE_RELEASE_MS`, or at once when another session becomes idle
+(`ACP_IDLE_SESSION_LIMIT` is 1). On macOS and Linux, OpenBot then stops the process group
+(`endProcessGroupOnExit`), so the MCP servers of the session stop too. The session loads again in a
+new process (`session/load`) on its next turn. This costs one process for each open Cursor session
+and a process start on that turn. `AcpConfiguration` remembers the model of each process connection,
+so a turn sends `session/set_config_option` only when the model of its process changes (#3800). When
+the process of a chat stops in the middle of an answer, the answer continues one time, as after the
+exit of a shared process (`continuesCutAnswerInOwnProcess`). The CLI keeps the history of the
+session, so a chat that opens again does not get the OpenBot instructions a second time
+(`reopenKeepsPrompts`).
+
+A command that a Cursor agent starts in the background outlives its turn, and the CLI reports no
+sign of it. The end of the process would stop the command. So after a turn that ran a command or a
+subagent, `backgroundShells` reads the process list (`holdsBackgroundShells`): the CLI starts each
+shell as its own process group, and its MCP servers stay in the group of the CLI, so they never hold
+a session. While a shell runs, `AcpThread.workHold` keeps the session open, for 4 hours at most.
+After the last shell ends, the session stays open for 30 minutes, because the CLI gives the result
+to the next prompt. When memory is low, the rules of `releaseQuietBackgroundThreads` apply. When
+OpenBot closes a session with a running shell, such as the session of a routine run, its process
+ends after the shell, with the same limits. Windows has no process groups, so there a session stays
+open for 30 minutes after a turn that ran a command, and a closed session ends at once.
+
 The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
 Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the
 first is not a home folder but one Cursor API key (`ProviderKeyAccountSupport` in

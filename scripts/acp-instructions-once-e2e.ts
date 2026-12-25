@@ -16,6 +16,7 @@ const INSTRUCTIONS = "You are a teammate in OpenBot. Memory: the user likes shor
 const CHANGED = `${INSTRUCTIONS} Memory: the user works in Kraków.`;
 
 interface Prompt {
+  pid: number;
   sessionId: string;
   instructions: boolean;
   instructionsText: string | null;
@@ -34,6 +35,7 @@ interface Report {
   agents: Partial<Record<Mode, { steps: Step[]; prompts: Prompt[] }>>;
   reopen?: { steps: Step[]; prompts: Prompt[] };
   release?: { steps: Step[]; prompts: Prompt[] };
+  ownProcess?: { steps: Step[]; prompts: Prompt[] };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-instructions-e2e-"));
@@ -321,6 +323,54 @@ try {
       prompts.map((prompt) => `${prompt.text}: ${prompt.instructions}`),
       steps.map((step) => `${step.text}: ${step.instructions}`),
       "release: a Grok session that was released before its process stopped keeps its instructions.",
+    );
+  }
+
+  {
+    const model = "gpt-fake";
+    const steps: Step[] = [];
+    const cursorExecutable = join(root, "cursor-bin", "cursor-agent");
+    const cursorLog = join(root, "cursor.jsonl");
+    await installFakeAgent(cursorExecutable, "instructions", {
+      FAKE_MODE: "silent",
+      FAKE_LOAD_ONLY: "1",
+      FAKE_MODEL: model,
+      FAKE_LOG: cursorLog,
+    });
+    process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
+    const client = requireProviderDriver("cursor").createClient(
+      { executable: cursorExecutable, version: "2026.12.15-99da7c2", source: "managed" },
+      20_000,
+      NO_PROVIDER_CREDENTIALS,
+    );
+    clients.push(client);
+    client.start();
+    const turn = async (thread: string, text: string, instructions: boolean) => {
+      const result = await runTurn(client, thread, { model, text });
+      steps.push({ text, instructions, status: result.status });
+    };
+    const first = await startThread(client, threadParams(model, INSTRUCTIONS));
+    await turn(first, "first one", true);
+    const second = await startThread(client, threadParams(model, INSTRUCTIONS));
+    await turn(second, "second one", true);
+    await turn(first, "first two", false);
+    await turn(second, "second two", false);
+    await turn(first, "fail-now", false);
+    await turn(second, "second three", false);
+    await turn(first, "first three", true);
+    await runCauseEffect(client.stop());
+
+    const prompts = await readJsonl<Prompt>(cursorLog);
+    report.ownProcess = { steps, prompts };
+    assert.deepEqual(
+      prompts.map((prompt) => `${prompt.text}: ${prompt.instructions}`),
+      steps.map((step) => `${step.text}: ${step.instructions}`),
+      "own process: a Cursor chat that opens again keeps its instructions, unless the last prompt failed.",
+    );
+    assert.equal(
+      new Set(prompts.map((prompt) => prompt.pid)).size,
+      prompts.length,
+      "own process: each turn after the other chat runs in a new process.",
     );
   }
 

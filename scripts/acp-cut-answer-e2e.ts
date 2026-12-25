@@ -25,6 +25,7 @@ interface CaseOptions {
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
   devin?: boolean;
+  cursor?: boolean;
   stop?: boolean;
   noRestart?: boolean;
   before?: readonly string[];
@@ -54,6 +55,7 @@ interface CaseResult {
 }
 
 const OWN_PROCESS = { FAKE_VERSION: "1.19.6" };
+const CURSOR = { FAKE_CLI_VERSION: "2026.12.15-99da7c2", FAKE_MODEL: "gpt-fake", FAKE_CURSOR: "1" };
 
 const CASES: Record<string, CaseOptions> = {
   partial: { message: "CUT-PARTIAL please" },
@@ -129,14 +131,24 @@ const CASES: Record<string, CaseOptions> = {
     sharedProcessEnds: true,
   },
   "own-process-shared-ends-silent": { message: "HOLD-SILENT please", env: OWN_PROCESS, sharedProcessEnds: true },
+  cursor: { message: "CUT-PARTIAL please", env: CURSOR, cursor: true },
+  "cursor-shared-ends": {
+    message: "HOLD-PARTIAL please",
+    env: { ...CURSOR, FAKE_CUTS: "0" },
+    cursor: true,
+    sharedProcessEnds: true,
+  },
 };
 
 async function runCase(name: string, options: CaseOptions): Promise<CaseResult> {
   const root = await mkdtemp(join(tmpdir(), `openbot-acp-cut-${name}-`));
   const log = join(root, "requests.jsonl");
-  const executable = join(root, options.devin ? "devin" : "opencode");
+  const executable = join(root, options.cursor ? "cursor-agent" : options.devin ? "devin" : "opencode");
   process.env.HOME = root;
-  if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
+  if (options.cursor) {
+    process.env.OPENBOT_CURSOR_PATH = executable;
+    process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
+  } else if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
   else if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
   const { AgentService } = await import("../src/backend/agent-service");
   const { AgentStore } = await import("../src/backend/agent-store");
@@ -160,7 +172,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       { mode: 0o755 },
     );
   }
-  const provider = options.custom ? "acp" : options.devin ? "devin" : "opencode";
+  const provider = options.custom ? "acp" : options.cursor ? "cursor" : options.devin ? "devin" : "opencode";
   const customAgents = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
   await runCauseEffect(customAgents.load());
   if (options.custom)
@@ -514,6 +526,8 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   "own-process-routine": failedRun,
   "own-process-shared-ends": { ...continued, next: "completed" },
   "own-process-shared-ends-silent": { ...refused, partialShown: 0, next: "completed" },
+  cursor: { ...continued, next: "completed" },
+  "cursor-shared-ends": { ...continued, next: "completed" },
 };
 const results: Record<string, CaseResult | string> = {};
 const failures: string[] = [];
