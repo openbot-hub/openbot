@@ -410,11 +410,9 @@ function shownUpdate(
   progressUpdates: ProgressUpdates | undefined,
   provider: AgentProviderRef | undefined,
   shown: Set<string>,
-  asidesWithLaterNote: ReadonlySet<string> = NO_ASIDE_NOTES,
 ): boolean {
   return (
-    (progressUpdates !== undefined &&
-      shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote)) ||
+    (progressUpdates !== undefined && shownProgressUpdate(message, progressUpdates, provider, shown, NO_ASIDE_NOTES)) ||
     shownVisualUpdate(message, shown)
   );
 }
@@ -467,11 +465,10 @@ function shownAgentChatUpdate(
   shown: Set<string>,
   asidesWithLaterNote: ReadonlySet<string>,
 ): boolean {
-  const provider = progressUpdates?.provider(undefined);
-  if (beforeAnswer(message, answered))
-    return shownUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote);
   return (
-    progressUpdates !== undefined && shownProgressUpdate(message, progressUpdates, provider, shown, asidesWithLaterNote)
+    (progressUpdates !== undefined &&
+      shownProgressUpdate(message, progressUpdates, progressUpdates.provider(undefined), shown, asidesWithLaterNote)) ||
+    (beforeAnswer(message, answered) && shownVisualUpdate(message, shown))
   );
 }
 
