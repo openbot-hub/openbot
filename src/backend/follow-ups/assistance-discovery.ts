@@ -43,6 +43,7 @@ type Incoming = Extract<MailCheck, { kind: "pending" }>;
 interface Discovery {
   memberId: string;
   input: ReviewInput;
+  later: ReviewInput["sources"];
   initial: FollowUpState;
   current(): FollowUpState | null;
   consume(state: FollowUpState): FollowUpState;
@@ -81,7 +82,6 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
     facts: saved.facts,
     withdrawn,
     versions,
-    repeated,
     sources: [],
     open: [],
     ambiguous: false,
@@ -142,7 +142,7 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
     pair && !eligible
       ? checked.sources.filter(({ signal }) => conflictSource(pair, signal.messageId))
       : checked.sources;
-  return { ...selected, versions, repeated, sources, facts: capture ? checked.facts : [], withdrawn, opportunity };
+  return { ...selected, versions, sources, facts: capture ? checked.facts : [], withdrawn, opportunity };
 }
 
 function missingExcerpt(assistance: Assistance, task: Discovery, request: NonNullable<AssistanceReview["need"]>) {
@@ -230,7 +230,7 @@ const runReview = Effect.fn("Assistance.review")(function* (
 
 export const discoverAssistance = Effect.fn("Assistance.discover")(function* (assistance: Assistance, task: Discovery) {
   const { host, store, options } = assistance;
-  const { memberId, initial, input, current, mail, consume } = task;
+  const { memberId, initial, input, later, current, mail, consume } = task;
   const { agent } = input;
   const saved = assistance.current(memberId, initial);
   if (!saved || saved.settings.agentId !== agent.id) return;
@@ -302,7 +302,12 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     const record = assistance.current(memberId, state);
     return record?.settings.selection === choice.selection ? { state, record } : null;
   };
-  const reviewed: ReviewInput = { ...input, sources: local.sources, open: local.open, current: () => !!fresh() };
+  const sources = [...local.sources, ...later].sort((a, b) => a.signal.at.localeCompare(b.signal.at));
+  const reviewed: ReviewInput = { ...input, sources, open: local.open, current: () => !!fresh() };
+  const settled = (source: number) => {
+    const entry = sources[source];
+    return !!entry && later.includes(entry);
+  };
   let result: AssistanceReview | null = null;
   let issue: AssistanceIssue | null = null;
   const conflict = opportunity?.conflict;
@@ -312,28 +317,24 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     local.versions,
     local.open.map((item) => [item.id, item.updatedAt]),
     conflict ? [conflict.previous.fact.hash, conflict.current.fact.id] : opportunity?.earlier,
+    ...later.map(({ signal }) => signal.messageId),
   );
   const investigation = fingerprint("investigation", work);
   const retryUnfinished = () => {
     const active = fresh();
-    const retry = active && retryReview(active.state, task.keys, known, host.now());
-    if (!retry) return false;
+    const state = active && retryReview(active.state, task.keys, host.now());
+    if (!state) return false;
     const { record } = active;
-    const dropped = input.sources.filter(({ signal }) => retry.spent.has(signalKey(signal)));
-    const { timezone } = input.settings;
-    const facts = dropped.length
-      ? chatEvidence(dropped, assistance.events(memberId, agent.id, record), timezone, now, local.repeated).facts
-      : record.facts;
     store.transaction(() => {
       store.write(memberId, {
         ...record,
-        facts,
+        facts: conflict ? record.facts : local.facts,
         issue: "provider",
         lastCheckedAt: iso(host.now()),
         offers: record.offers.filter((row) => !local.withdrawn.has(row.id)),
         processed: record.processed.filter(({ hash }) => hash !== work && hash !== investigation),
       });
-      host.save(memberId, retry.state, false);
+      host.save(memberId, state, false);
     });
     return true;
   };
@@ -401,7 +402,11 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
   let state = done.state;
   if (result && (!mail || opportunity?.replyOwed)) {
     const changes = resolveReviewIds(reviewed, result);
-    const currentFinding = (finding: { source: number }) =>
+    const currentFinding = (finding: { source: number; earlier?: { source: number } | null }) =>
+      (!settled(finding.source) ||
+        (!!finding.earlier &&
+          !settled(finding.earlier.source) &&
+          !done.state.items.some(({ item }) => item.messageId === sources[finding.source]?.signal.messageId))) &&
       !supersededSource(reviewed.sources, finding.source) &&
       reviewed.sources[finding.source]?.signal.messageId !== opportunity?.conflict?.current.fact.id &&
       reviewed.sources[finding.source]?.signal.messageId !== opportunity?.conflict?.previous.fact.id;
@@ -417,7 +422,7 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     state = { ...state, items: mergeReview(reviewed, safe, state, host.now(), options.redact) };
   }
   let offer =
-    result?.offer && opportunity && !local.ambiguous
+    result?.offer && opportunity && !local.ambiguous && !settled(result.offer.source)
       ? supportedOffer(result.offer, opportunity, reviewed, state, record, host.now(), options.redact)
       : null;
   if (offer && mail) {

@@ -3,6 +3,8 @@ import { defaultFollowUpPreferences, type FollowUpPreferences } from "@openbot/c
 import {
   type AgentSummary,
   type ConversationMessage,
+  type ConversationPage,
+  type ConversationPageAnchor,
   isWorkflowBuilderAgentId,
   type Routine,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
@@ -49,7 +51,6 @@ import {
   reviewBatch,
   safeOfferText,
   separateReferences,
-  supersedes,
 } from "./assistance-evidence";
 import { type AssistanceModel, assistanceAccountKey, estimateMicros } from "./assistance-review";
 import { type AssistanceState, fingerprint, type Reservation, resetAt } from "./assistance-store";
@@ -128,7 +129,10 @@ import {
 } from "./store";
 
 export interface FollowUpsOptions {
-  database: Pick<OpenBotDatabase, "connection" | "readLatestConversation" | "readConversationMessages">;
+  database: Pick<
+    OpenBotDatabase,
+    "connection" | "readLatestConversation" | "readConversationMessages" | "readConversationPage"
+  >;
   agent(id: string): AgentSummary | undefined;
   agents(): readonly AgentSummary[];
   timezone?: (() => string | null) | undefined;
@@ -176,6 +180,9 @@ const POST_ITEMS = 4;
 const POST_CONTEXT = 2 * DAY;
 const CONCURRENT_MEMBERS = 2;
 const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
+const LATER_PAGES = 10;
+const LATER_MESSAGES = 40;
+const REVIEW_BYTES = 14000;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -336,9 +343,7 @@ export class FollowUps implements RoutineDueSource {
           pending.set(agentId, texts);
         }
         const text = texts.get(signal.messageId);
-        if (!text) return true;
-        const heldUnread = signal.tries === 0;
-        return (!heldUnread || supersedes(text)) && !separateReferences(item.evidence, text);
+        return !text || !separateReferences(item.evidence, text);
       },
     };
   }
@@ -428,6 +433,35 @@ export class FollowUps implements RoutineDueSource {
     return this.options.database
       .readConversationMessages(agentId, thread, ids)
       .filter((message) => senders.includes(messageOwner(message) ?? ""));
+  }
+
+  #laterMessages(memberId: string, input: ReviewInput, keys: ReadonlySet<string>): ReviewInput["sources"] | null {
+    const { agent, sources } = input;
+    const since = sources[0]?.signal.at;
+    if (!agent.threadId || !since) return null;
+    const senders = this.#senders(memberId);
+    const later: ReviewInput["sources"][number][] = [];
+    let anchor: ConversationPageAnchor = { type: "latest" };
+    for (let page = 0; page < LATER_PAGES; page++) {
+      const { messages, pageInfo }: ConversationPage = this.options.database.readConversationPage(
+        agent.id,
+        agent.threadId,
+        anchor,
+      );
+      for (const message of messages) {
+        const signal = chatSignal(agent, message);
+        if (message.createdAt < since || keys.has(signalKey(signal)) || !senders.includes(messageOwner(message) ?? ""))
+          continue;
+        const text = this.options.redact(message.text);
+        later.push({ signal, text: text.slice(0, 1800), truncated: text.length > 1800 });
+      }
+      if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
+        const bytes = [...sources, ...later].reduce((total, { text }) => total + Buffer.byteLength(text), 0);
+        return later.length <= LATER_MESSAGES && bytes <= REVIEW_BYTES ? later : null;
+      }
+      anchor = { type: "before", cursor: pageInfo.olderCursor };
+    }
+    return null;
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -1977,7 +2011,8 @@ export class FollowUps implements RoutineDueSource {
     current: () => FollowUpState | null,
   ) {
     const now = this.#now();
-    const { available, next } = reviewSchedule(state.pending, iso(now));
+    const { available: ready, next } = reviewSchedule(state.pending, iso(now));
+    const available = [...ready].sort((a, b) => Number(awaitsRetry(a)) - Number(awaitsRetry(b)));
     const primaryId = this.#assistance.store.read(memberId, now)?.settings.agentId;
     const watching = state.items.some(({ wait }) => wait && !wait.settledAt);
     const waitingMail = watching && available.find((signal) => signal.mail);
@@ -1998,7 +2033,13 @@ export class FollowUps implements RoutineDueSource {
     const batch = first.mail
       ? [first]
       : available
-          .filter((signal) => signal.agentId === agentId && !signal.mail && !signal.result === !first.result)
+          .filter(
+            (signal) =>
+              signal.agentId === agentId &&
+              !signal.mail &&
+              !signal.result === !first.result &&
+              signal.tries === first.tries,
+          )
           .sort((a, b) => a.at.localeCompare(b.at));
     const keys = new Set(batch.map(signalKey));
     const known = new Set(state.pending.map(signalKey));
@@ -2120,11 +2161,14 @@ export class FollowUps implements RoutineDueSource {
       }
     }
     if (primary) {
+      const later = !first.mail && awaitsRetry(first) ? this.#laterMessages(memberId, input, keys) : [];
+      if (!later) return this.#save(memberId, consume(state, null), false);
       if (!first.mail) this.#save(memberId, state, false);
       return yield* discoverAssistance(this.#assistance, {
         memberId,
         initial: state,
         input,
+        later,
         keys,
         mail: incoming,
         current: permitted,

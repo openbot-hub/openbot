@@ -3230,11 +3230,37 @@ try {
   say("I need a specification for project P-374.");
   await fire(15 * MINUTE);
   assert.equal(starts.length, joined + 2);
+  assert.ok(!reviewedText().includes("P-373"));
+  assert.equal((await snapshot()).pending, 1);
+  assert.equal(goals("P-374"), 1);
+  await fire(HOUR);
+  assert.equal(starts.length, joined + 3);
   assert.ok(reviewedText().includes("P-373") && reviewedText().includes("P-374"));
   assert.equal((await snapshot()).pending, 0);
   assert.equal(goals("P-373"), 1);
   assert.equal(goals("P-374"), 1);
-  pass("A new message keeps its usual time while an earlier review waits, and brings that message along");
+  pass(
+    "A new message is reviewed without the waiting one. The later try reads the new message but does not add it again",
+  );
+
+  const refused = starts.length;
+  hook = (request) => {
+    unfinished = request.prompt.includes("P-378") ? "refused text" : null;
+  };
+  say("I need a specification for project P-378.");
+  await fire();
+  now += 5 * MINUTE;
+  say("I need a specification for project P-379.");
+  await fire(15 * MINUTE);
+  assert.equal(goals("P-379"), 1);
+  await fire(HOUR);
+  await fire(4 * HOUR);
+  assert.equal(starts.length, refused + 4);
+  assert.equal(goals("P-378"), 0);
+  assert.equal((await snapshot()).pending, 0);
+  hook = () => {};
+  unfinished = null;
+  pass("A message that the provider always refuses does not delay a new message");
 
   unfinished = "time limit";
   say("I need a specification for project P-375.");
@@ -3243,9 +3269,24 @@ try {
   say("Cancel the request for project P-375.");
   await fire(15 * MINUTE);
   await fire(DAY);
+  assert.ok(reviewedText().includes("Cancel the request"));
   assert.equal(goals("P-375"), 0);
   assert.equal((await snapshot()).pending, 0);
   pass("A plan that the user cancels during the wait does not come back");
+
+  unfinished = "time limit";
+  say("I need a specification for project P-380.");
+  await fire();
+  unfinished = null;
+  const crowded = starts.length;
+  for (let i = 0; i < 41; i++) say(`Nice weather number ${i}.`);
+  await fire(15 * MINUTE);
+  for (let i = 0; i < 4; i++) await fire();
+  await fire(DAY);
+  assert.equal(starts.length, crowded);
+  assert.equal(goals("P-380"), 0);
+  assert.equal((await snapshot()).pending, 0);
+  pass("A waiting message is dropped when the later messages do not fit in one review");
 
   for (const [term, key] of [
     ["P-376", "error.agent.profileToolUse"],
@@ -3297,49 +3338,60 @@ try {
   reply = answerGoals;
   await fire(DAY);
   assert.equal((await snapshot()).pending, 0);
-  unfinished = "time limit";
+  hook = (request) => {
+    unfinished = request.prompt.includes("P-381") ? "refused text" : null;
+  };
   say(train);
   say("I need a specification for project P-381.");
   await fire(20 * MINUTE);
-  await fire(HOUR);
-  say("I need a specification for project P-382.");
-  await fire(20 * MINUTE);
-  assert.equal((await snapshot()).pending, 1);
-  unfinished = null;
-  await fire(HOUR);
-  assert.equal((await snapshot()).pending, 0);
-  assert.equal(goals("P-382"), 1);
+  assert.equal((await snapshot()).pending, 2);
   reply = conflict;
   say(meeting);
   await fire(20 * MINUTE);
   assert.ok((await snapshot()).offers.some((offer) => offer.kind === "conflict"));
-  pass("A plan from a message that used all its tries still counts for a later schedule conflict");
+  await fire(HOUR);
+  await fire(4 * HOUR);
+  assert.equal((await snapshot()).pending, 0);
+  pass("A plan in a waiting message counts at once for a schedule conflict with a new message");
 
-  for (const [day, last, reminders] of [
-    ["2038-01-04", "I cancelled the release notes.", 0],
-    ["2038-01-06", "I need a new desk for the office.", 1],
-  ] as const) {
-    now = Date.parse(`${day}T10:00:00.000Z`);
-    unfinished = null;
-    reply = notesDue(`${day}T13:00`);
-    say(deadline);
-    await fire(20 * MINUTE);
-    now = Date.parse(`${day}T11:20:00.000Z`);
-    const beforeBurst: number = posts.length;
-    unfinished = "time limit";
-    for (let i = 0; i < 12; i++) say(`I need a specification for project P-${day.slice(-1)}${10 + i}.`);
-    say(last);
-    await fire(20 * MINUTE);
-    assert.equal((await snapshot()).pending, 13);
-    await fire(25 * MINUTE);
-    assert.equal(posts.length, beforeBurst + reminders);
-    unfinished = null;
-    reply = () => none;
-    await fire(DAY);
-    await fire();
-    assert.equal((await snapshot()).pending, 0);
-  }
-  pass("A long burst that waits holds a reminder only when an unread message changes a plan");
+  now = Date.parse("2038-01-04T09:00:00.000Z");
+  hook = (request) => {
+    unfinished = request.prompt.includes("P-400") ? "refused text" : null;
+  };
+  reply = notesDue("2038-01-04T13:00");
+  say("I need a specification for project P-400.");
+  await fire(5 * MINUTE);
+  const refusedPosts = posts.length;
+  say(deadline);
+  await fire(5 * MINUTE);
+  await fire(2 * HOUR);
+  assert.equal(posts.length, refusedPosts + 1);
+  assert.ok(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text.includes("release notes"));
+  await fire(DAY);
+  assert.equal((await snapshot()).pending, 0);
+  pass("A refused message does not cost the reminder of a plan that the user writes after it");
+
+  now = Date.parse("2039-01-05T10:00:00.000Z");
+  unfinished = null;
+  reply = notesDue("2039-01-05T13:00");
+  say(deadline);
+  await fire(20 * MINUTE);
+  now = Date.parse("2039-01-05T11:20:00.000Z");
+  const postsBeforeBurst = posts.length;
+  const sent = "I sent the release notes to everyone.";
+  reply = () => ({ ...none, resolved: [{ source: 0, id: "t1", evidence: sent, outcome: "done" }] });
+  hook = (request) => {
+    unfinished = request.prompt.includes("P-410") ? "time limit" : null;
+  };
+  for (let i = 10; i < 22; i++) say(`I need a specification for project P-4${i}.`);
+  say(sent);
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 12);
+  await fire(HOUR);
+  assert.equal(posts.length, postsBeforeBurst);
+  hook = () => {};
+  unfinished = null;
+  pass("The unread end of a long burst is reviewed at once, so finished work gets no reminder");
 
   writeFileSync(
     join(output, "report.json"),

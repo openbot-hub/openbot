@@ -378,12 +378,15 @@ export function recordReview(state: FollowUpState, signal: FollowUpSignal, now: 
   return { ...state, quietSources: recent.slice(-(FOLLOW_UP_LIMITS.agents + 1)) };
 }
 
+export const awaitsRetry = (signal: FollowUpSignal) => !!signal.tries;
+
 export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
   const collect = new Map<string, string>();
   const retry = new Map<string, string>();
   const batchKey = ({ agentId, result }: FollowUpSignal) => JSON.stringify([agentId, result === true]);
+  const alone = (signal: FollowUpSignal) => !!signal.mail || awaitsRetry(signal);
   for (const signal of pending) {
-    if (signal.mail) continue;
+    if (alone(signal)) continue;
     const { retryAt } = signal;
     const key = batchKey(signal);
     const until = signal.collectUntil ?? at;
@@ -393,8 +396,8 @@ export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
   }
   let next: string | null = null;
   const available = pending.filter((signal) => {
-    const until = (signal.mail ? signal.collectUntil : collect.get(batchKey(signal))) ?? at;
-    const after = signal.mail ? signal.retryAt : retry.get(batchKey(signal));
+    const until = (alone(signal) ? signal.collectUntil : collect.get(batchKey(signal))) ?? at;
+    const after = alone(signal) ? signal.retryAt : retry.get(batchKey(signal));
     const ready = after && after > until ? after : until;
     if (ready <= at) return true;
     if (!next || ready < next) next = ready;
@@ -420,37 +423,15 @@ export function deferSignals(
 
 const REVIEW_TRIES = 3;
 
-export const awaitsRetry = (signal: FollowUpSignal) => !!signal.tries;
-
-export function retryReview(
-  state: FollowUpState,
-  keys: ReadonlySet<string>,
-  known: ReadonlySet<string>,
-  now: number,
-): { state: FollowUpState; spent: ReadonlySet<string> } | null {
-  const reviewed = state.pending.filter((signal) => keys.has(signalKey(signal)));
-  const waiting = reviewed.filter(({ tries = 0 }) => tries + 1 < REVIEW_TRIES);
-  const chat = waiting.find((signal) => !signal.mail);
-  if (!waiting.length) return null;
-  const spent = new Set(reviewed.filter((signal) => !waiting.includes(signal)).map(signalKey));
-  const collectUntil = iso(now + HOUR * 4 ** Math.min(...waiting.map(({ tries = 0 }) => tries)));
-  const pending = state.pending.flatMap((signal) => {
-    const key = signalKey(signal);
-    if (spent.has(key)) return [];
-    if (keys.has(key)) return [{ ...signal, tries: (signal.tries ?? 0) + 1, collectUntil, retryAt: undefined }];
-    const later = chat && signal.agentId === chat.agentId && !signal.mail && !signal.result && known.has(key);
-    return [later ? { ...signal, tries: signal.tries ?? 0, collectUntil } : signal];
-  });
-  return {
-    state: {
-      ...state,
-      pending,
-      reviewAt: reviewSchedule(pending, iso(now)).next,
-      reviewed: [...state.reviewed, ...spent].slice(-256),
-      lastCheckedAt: iso(now),
-    },
-    spent,
-  };
+export function retryReview(state: FollowUpState, keys: ReadonlySet<string>, now: number): FollowUpState | null {
+  const reviewed = state.pending.find((signal) => keys.has(signalKey(signal)));
+  const tries = (reviewed?.tries ?? 0) + 1;
+  if (!reviewed || tries >= REVIEW_TRIES) return null;
+  const collectUntil = iso(now + HOUR * 4 ** (tries - 1));
+  const pending = state.pending.map((signal) =>
+    keys.has(signalKey(signal)) ? { ...signal, tries, collectUntil, retryAt: undefined } : signal,
+  );
+  return { ...state, pending, reviewAt: reviewSchedule(pending, iso(now)).next, lastCheckedAt: iso(now) };
 }
 
 export function deferMailCheck(
