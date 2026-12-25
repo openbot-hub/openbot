@@ -137,13 +137,16 @@ export class WhatsAppChatState {
   }
 
   forgetNoContentLabel(messageId: string): void {
-    const label = this.#recent.find((entry) => entry.id === messageId && hasNoContent(entry));
-    if (label) this.forgetMessage(label.chatJid, messageId, label.authorId);
+    const index = this.#recent.findIndex((entry) => entry.id === messageId && hasNoContent(entry));
+    const label = this.#recent[index];
+    if (!label) return;
+    this.#recent.splice(index, 1);
+    this.#archive?.forgetLabel(label.chatJid, messageId, label.authorId);
   }
 
   editMessage(chatJid: string, messageId: string, authorId: string, text: string): void {
     const entry = this.#recent.find((candidate) => this.#isMessage(candidate, chatJid, messageId, authorId));
-    if (entry) entry.text = text;
+    if (entry && !hasNoContent(entry)) entry.text = text;
     this.#archive?.edit(chatJid, messageId, authorId, text);
   }
 

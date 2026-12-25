@@ -60,8 +60,16 @@ export const WITHHELD_MESSAGE_TYPES: ReadonlySet<string> = new Set([
 	'bot_unavailable_fanout',
 	'sender_drop'
 ])
-// OPENBOT PATCH: second stub parameter of a failed reaction, edit or vote, which WhatsApp itself does not show.
+// OPENBOT PATCH: last stub parameter of a lost reaction, edit, delete or vote, which WhatsApp itself does not show.
 export const HIDDEN_DECRYPT_FAILURE = 'decrypt-fail-hide'
+
+// OPENBOT PATCH: see HIDDEN_DECRYPT_FAILURE.
+const hiddenMark = (stanza: BinaryNode): string[] => {
+	const { type, edit } = stanza.attrs
+	const marked = ['enc', 'meta'].some(tag => getBinaryNodeChild(stanza, tag)?.attrs['decrypt-fail'] === 'hide')
+	return marked || type === 'reaction' || (edit && edit !== '0') ? [HIDDEN_DECRYPT_FAILURE] : []
+}
+
 export const ACCOUNT_RESTRICTED_TEXT = 'Your account has been restricted'
 
 // Retry configuration for failed decryption
@@ -413,11 +421,8 @@ export const decryptMessageNode = (
 						logger.error(errorContext, 'failed to decrypt message')
 
 						fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-						// OPENBOT PATCH: names a failure that the sender marked as hidden.
-						const hidden = [attrs, getBinaryNodeChild(stanza, 'meta')?.attrs].some(
-							marks => marks?.['decrypt-fail'] === 'hide'
-						)
-						fullMessage.messageStubParameters = [err.message.toString(), ...(hidden ? [HIDDEN_DECRYPT_FAILURE] : [])]
+						// OPENBOT PATCH: see HIDDEN_DECRYPT_FAILURE.
+						fullMessage.messageStubParameters = [err.message.toString(), ...hiddenMark(stanza)]
 					}
 				}
 			}
@@ -428,7 +433,11 @@ export const decryptMessageNode = (
 				const reason = getBinaryNodeChild(stanza, 'unavailable')?.attrs.type
 				const withheld = reason !== undefined && WITHHELD_MESSAGE_TYPES.has(reason)
 				fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-				fullMessage.messageStubParameters = [NO_MESSAGE_FOUND_ERROR_TEXT, ...(withheld ? [reason] : [])]
+				fullMessage.messageStubParameters = [
+					NO_MESSAGE_FOUND_ERROR_TEXT,
+					...(withheld ? [reason] : []),
+					...hiddenMark(stanza)
+				]
 			}
 		}
 	}

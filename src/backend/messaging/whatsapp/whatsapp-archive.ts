@@ -101,12 +101,22 @@ export class WhatsAppArchive {
     for (const path of paths ?? []) this.#delete(path);
   }
 
+  forgetLabel(chatJid: string, messageId: string, authorId: string): void {
+    if (this.#hasLabel(chatJid, messageId)) this.forget(chatJid, messageId, authorId);
+  }
+
   edit(chatJid: string, messageId: string, authorId: string, text: string): void {
+    if (this.#hasLabel(chatJid, messageId)) return;
     this.#write(() => this.#store.editMessage(this.connectionId, chatJid, messageId, authorId, text));
   }
 
   close(): void {
     this.#closed.abort();
+  }
+
+  #hasLabel(chatJid: string, messageId: string): boolean {
+    const saved = this.#write(() => this.#store.message(this.connectionId, chatJid, messageId));
+    return saved !== null && hasNoContent(saved);
   }
 
   #enqueue(chatJid: string, messageId: string, file: InboundFile, media: WAMessage): void {

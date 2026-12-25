@@ -112,7 +112,7 @@ export function arrivedWithoutContent(message: WAMessage): boolean {
 }
 
 function hiddenFromTheUser(message: WAMessage): boolean {
-  return message.category === "peer" || message.messageStubParameters?.[1] === HIDDEN_DECRYPT_FAILURE;
+  return message.category === "peer" || Boolean(message.messageStubParameters?.includes(HIDDEN_DECRYPT_FAILURE));
 }
 
 export async function whatsAppInbound(

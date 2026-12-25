@@ -3266,6 +3266,50 @@ async function run() {
         );
         assert.equal(entries().filter((entry) => entry.id === "IN-RESENT").length, 1, "The label stayed.");
         assert.equal(entries().find((entry) => entry.id === "IN-RESENT")?.authorName, "Ewa");
+        const change = (messageId: string, text: string): WAMessage => ({
+          key: { ...key, id: `${messageId}-EDIT-${text.length}` },
+          messageTimestamp,
+          message: {
+            protocolMessage: {
+              type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT,
+              key: { ...key, id: messageId },
+              editedMessage: { conversation: text },
+            },
+          },
+        });
+        const lost = (messageId: string): WAMessage => ({
+          key: { ...key, id: messageId },
+          messageTimestamp,
+          messageStubType: proto.WebMessageInfo.StubType.CIPHERTEXT,
+          messageStubParameters: ["No SenderKeyRecord found for decryption"],
+        });
+        const textOf = (messageId: string) => entries().find((entry) => entry.id === messageId)?.text;
+        const lateFile = {
+          key: { ...key, id: "IN-LATE-FILE" },
+          messageTimestamp,
+          message: { imageMessage: { mimetype: "image/jpeg", caption: "the menu" } },
+        };
+        phone.current().receive([lost("IN-LATE-FILE"), change("IN-LATE-FILE", "the new menu"), lateFile]);
+        await until(() => textOf("IN-LATE-FILE") === "the menu", "the file that came after its label and an edit");
+        assert.equal(
+          entries().find((entry) => entry.id === "IN-LATE-FILE")?.files?.length,
+          1,
+          "The late file is gone.",
+        );
+        phone.current().receive([change("IN-RESENT", "coupon 20")]);
+        await until(() => textOf("IN-RESENT") === "coupon 20", "the edit of the resent message");
+        agents.messaging.history.save(
+          id,
+          GROUP,
+          "IN-KNOWN",
+          FRIEND,
+          { id: "IN-KNOWN", authorName: "Ewa", text: "coupon 30", sentAt: new Date().toISOString() },
+          new Date().toISOString(),
+        );
+        const known = { key: { ...key, id: "IN-KNOWN" }, messageTimestamp, message: { conversation: "coupon 25" } };
+        phone.current().receive([lost("IN-KNOWN"), known, change("IN-RESENT", "coupon 40")]);
+        await until(() => textOf("IN-RESENT") === "coupon 40", "the messages after a late notice");
+        assert.equal(textOf("IN-KNOWN"), "coupon 30", "A late notice changed a saved message.");
         return { saved: true };
       },
     );
@@ -3688,6 +3732,8 @@ async function run() {
           restrictedChat: await lost("DM-RESTRICTED", notice("sender_drop")),
           undecryptable: await lost("DM-UNDECRYPTABLE", broken()),
           undecryptableEdit: await lost("DM-HIDDEN", broken({ "decrypt-fail": "hide" })),
+          withheldReaction: await lost("DM-LOST-REACTION", notice("sender_drop"), { type: "reaction" }),
+          withheldEdit: await lost("DM-LOST-EDIT", notice("sender_drop"), { edit: "1" }),
           ownDevices: await lost("DM-PEER", broken(), { category: "peer" }),
           stranger: await lost("DM-STRANGER", notice(), { from: `${STRANGER}@s.whatsapp.net` }),
         };
@@ -3697,6 +3743,8 @@ async function run() {
           restrictedChat: PHONE_ONLY_LABEL,
           undecryptable: UNREADABLE_LABEL,
           undecryptableEdit: null,
+          withheldReaction: null,
+          withheldEdit: null,
           ownDevices: null,
           stranger: null,
         });
