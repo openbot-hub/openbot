@@ -28,6 +28,8 @@ import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
 const LOGS = join(OUT, "logs");
+const SPEECH_REFUSED = "The voice refused private-value.";
+const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
 const decodeQuotedAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
 
@@ -130,7 +132,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           this.speechGate = null;
           this.emit("speechWaiting");
           if ((yield* Deferred.await(gate)) === "refuse")
-            return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
+            return yield* new ProviderClientOperationError({ cause: new Error(SPEECH_REFUSED) });
         }
         const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
         const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
@@ -194,6 +196,7 @@ const delivered: LiveVoiceRelayed[] = [];
 const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
 let summaryText = "Summary with private-value.";
+let summaryFails = false;
 const prepared: string[] = [];
 const routes: { provider: unknown; baseUrl: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
@@ -266,9 +269,11 @@ const voice = new LiveVoice({
     return answer?.turnId === turnId ? answer.text : "Already spoken.";
   },
   summarize: (_agentId, prompt) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       summaries.push(prompt);
-      return summaryText;
+      return summaryFails
+        ? Effect.fail({ cause: new ProviderClientOperationError({ cause: new Error(SUMMARY_FAILED) }) })
+        : Effect.succeed(summaryText);
     }),
   emit: (event, memberId) => {
     assert.equal(memberId, owner.memberId);
@@ -798,6 +803,14 @@ try {
   assert.equal(noSummary, "The agent gave a long answer. It is in the chat.");
   assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
   summaryText = "Summary with private-value.";
+
+  summaryFails = true;
+  answer = { success: true, text: `${atLimit} Report with a failed summary.` };
+  server.userSays("Read the last report.");
+  const failedSummary = await server.speechAfter(() => server.handoff("failed-summary", "Read the last report."));
+  assert.equal(failedSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [failedSummary]);
+  summaryFails = false;
 
   const noAnswer = "The agent finished and gave no answer.";
   answer = { success: true, text: noAnswer, note: true };
@@ -1363,7 +1376,14 @@ stopProviderLog();
 const voiceLog = (await readFile(join(LOGS, "providers", "providers.log"), "utf8"))
   .split("\n")
   .filter((line) => line.includes("[live-voice]"));
-for (const logged of [REFUSED, LIMITED, GATEWAY_TIMEOUT, "model stopped for redacted with [redacted]"])
+for (const logged of [
+  REFUSED,
+  LIMITED,
+  GATEWAY_TIMEOUT,
+  "model stopped for redacted with [redacted]",
+  SPEECH_REFUSED.replace("private-value", "redacted"),
+  SUMMARY_FAILED.replace("private-value", "redacted"),
+])
   assert.ok(
     voiceLog.some((line) => line.includes(logged)),
     logged,

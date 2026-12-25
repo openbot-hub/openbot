@@ -790,7 +790,7 @@ export class LiveVoice {
       Effect.map((summary) => (summary.trim() ? final(summary.trim()) : note(LONG_ANSWER_FALLBACK))),
       Effect.catch((failure) =>
         Effect.sync(() => {
-          logger.warn("Could not make a summary of an answer for live voice.", { error: failure.cause });
+          logger.warn("Could not make a summary of an answer for live voice.", { reason: this.#causeReason(failure) });
           return note(LONG_ANSWER_FALLBACK);
         }),
       ),
@@ -820,7 +820,7 @@ export class LiveVoice {
               },
               onFailure: (failure) => {
                 onRefused?.();
-                logger.warn("Live voice could not say an answer.", { error: failure });
+                logger.warn("Live voice could not say an answer.", { reason: this.#causeReason(failure) });
               },
             }),
           );
@@ -864,6 +864,12 @@ export class LiveVoice {
     const reason = this.#logReason(message);
     logger.warn("Codex ended live voice with an error.", { reason });
     return sourceText("error.voice.live.failed", { reason });
+  }
+
+  #causeReason({ cause }: { readonly cause: unknown }): string {
+    if (cause instanceof Error && !cause.message && cause.cause !== undefined)
+      return this.#causeReason({ cause: cause.cause });
+    return this.#logReason(cause instanceof Error ? cause.message : String(cause));
   }
 
   #logReason(message: string): string {
