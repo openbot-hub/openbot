@@ -274,6 +274,7 @@ const oauth: McpOAuthAuthority = {
   dropUnfinishedSignIn: () => Effect.void,
   redirectUrl: "http://127.0.0.1:28417/mcp-auth",
   signInAppRedirectUrl: () => "http://127.0.0.1:28417/mcp-auth",
+  signInAppRedirectHost: () => "127.0.0.1",
   signInApp: () => null,
   saveSignInApp: () => Effect.succeed(false),
   removeSignInApp: () => Effect.succeed(false),

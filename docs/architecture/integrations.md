@@ -665,8 +665,10 @@ from external chats. `bun run test:gmail-attachments` checks the download.
 A server that does not register OpenBot by itself needs a **sign-in app**: an OAuth app that the
 admin registers with the provider. The user enters its client ID in the "Sign-in app" section of the
 MCP server ([`McpSignInAppSection.tsx`](../../src/renderer/src/features/servers/McpSignInAppSection.tsx)).
-The callback URL is `http://127.0.0.1:28417/mcp-auth`. On a joined server, the host keeps the app
-(`mcp-sign-in-app-v1`).
+The callback URL is `http://127.0.0.1:28417/mcp-auth`. The "Use localhost instead of 127.0.0.1" box
+changes its host to `localhost`, for a provider such as Xero that refuses `127.0.0.1` (#33131). On a
+joined server, the host keeps the app (`mcp-sign-in-app-v1`) and this choice
+(`mcp-sign-in-app-redirect-host-v1`).
 
 **Worked example: Linear** (`marketplace/plugin-catalog/plugins/linear/plugin.json`):
 

@@ -47,6 +47,7 @@ interface FakeServer {
   pageRedirectUris: (string | null)[];
   tokenClientIds: (string | null)[];
   tokenRequestsWithSecret: boolean[];
+  tokenRedirectUris: (string | null)[];
   registrations: number;
   toolLists: number;
   offersSignIn: boolean;
@@ -82,9 +83,40 @@ interface TestConnectionCase {
   failures: string[];
 }
 
+interface WaitingSignInCase {
+  name: string;
+  waitsAfterSameSave: boolean;
+  waitsAfterHostChange: boolean;
+  error: string | null;
+  failures: string[];
+}
+
+interface RedirectHostCase {
+  name: string;
+  steps: {
+    saved: "127.0.0.1" | "localhost" | null;
+    shownRedirectUrl: string;
+    shownRedirectHost: string | null;
+    attempt: { toolCount: number; error: string | null } | null;
+    pageRedirectUris: (string | null)[];
+    tokenRedirectUris: (string | null)[];
+    signedIn: boolean;
+  }[];
+  failures: string[];
+}
+
 const report: {
   passed: boolean;
-  cases: (Case | HostMetadataCase | PortChangeCase | TestConnectionCase | UnsignedCase | UnusableAnswerCase)[];
+  cases: (
+    | Case
+    | HostMetadataCase
+    | PortChangeCase
+    | RedirectHostCase
+    | TestConnectionCase
+    | UnsignedCase
+    | UnusableAnswerCase
+    | WaitingSignInCase
+  )[];
   failures: string[];
 } = {
   passed: false,
@@ -117,6 +149,7 @@ async function fakeServer(
     pageRedirectUris: [],
     tokenClientIds: [],
     tokenRequestsWithSecret: [],
+    tokenRedirectUris: [],
     registrations: 0,
     toolLists: 0,
     offersSignIn: true,
@@ -176,6 +209,7 @@ async function fakeServer(
         const form = new URLSearchParams(await body(request));
         state.tokenClientIds.push(form.get("client_id"));
         state.tokenRequestsWithSecret.push(request.headers.authorization !== undefined || form.has("client_secret"));
+        state.tokenRedirectUris.push(form.get("redirect_uri"));
         if (form.get("code") !== ACCEPTED_GRANT) return json(response, 400, { error: "invalid_grant" });
         return json(response, 200, {
           access_token: ACCESS_TOKEN,
@@ -797,6 +831,110 @@ function checkTestConnection(entry: TestConnectionCase, expected: { here: string
   check(entry, entry.registrations === 0, `a test registered ${entry.registrations} times`);
 }
 
+async function runHostChangeDuringSignIn(): Promise<WaitingSignInCase> {
+  const server = await fakeServer(false);
+  const opened = Promise.withResolvers<void>();
+  const oauth = new McpOAuth({
+    storage: mapStorage(new Map()),
+    openExternal: async () => opened.resolve(),
+    redirectUrl: REDIRECT_URL,
+    signInTimeoutMs: 10_000,
+  });
+  const save = (redirectHost: "127.0.0.1" | "localhost") =>
+    runCauseEffect(
+      oauth.saveSignInApp(server.url, { clientId: "e2e-app", clientSecret: null, scope: "", redirectHost }),
+    );
+  const waits = () => oauth.signInLink(server.url) !== null;
+  try {
+    await save("127.0.0.1");
+    const attempt = probe(oauth, server.url);
+    await opened.promise;
+    await save("127.0.0.1");
+    const waitsAfterSameSave = waits();
+    await save("localhost");
+    const waitsAfterHostChange = waits();
+    oauth.cancelSignIn(server.url);
+    const result: WaitingSignInCase = {
+      name: "sign-in-app-host-change-during-sign-in",
+      waitsAfterSameSave,
+      waitsAfterHostChange,
+      error: (await attempt).error,
+      failures: [],
+    };
+    check(result, waitsAfterSameSave, "a save with the same host ended the sign-in");
+    check(result, !waitsAfterHostChange, "a sign-in with the old host still waits");
+    return result;
+  } finally {
+    await runCauseEffect(oauth.close());
+    await server.close();
+  }
+}
+
+async function runSignInAppRedirectHost(): Promise<RedirectHostCase> {
+  const server = await fakeServer(false);
+  const records = new Map<string, McpOAuthRecord>();
+  const oauth = oauthOn(records, server);
+  const steps: RedirectHostCase["steps"] = [];
+  const localhost = REDIRECT_URL.replace("127.0.0.1", "localhost");
+  const result: RedirectHostCase = { name: "sign-in-app-redirect-host", steps, failures: [] };
+  try {
+    for (const saved of ["localhost", null, "127.0.0.1"] as const) {
+      const pages = server.pageRedirectUris.length;
+      const tokens = server.tokenRedirectUris.length;
+      await runCauseEffect(
+        oauth.saveSignInApp(server.url, {
+          clientId: "e2e-app",
+          clientSecret: null,
+          scope: "",
+          ...(saved ? { redirectHost: saved } : {}),
+        }),
+      );
+      await runCauseEffect(oauth.signOut(server.url));
+      const attempt = await probe(oauth, server.url);
+      steps.push({
+        saved,
+        shownRedirectUrl: oauth.signInAppRedirectUrl(server.url),
+        shownRedirectHost: oauth.signInAppRedirectHost(server.url),
+        attempt,
+        pageRedirectUris: server.pageRedirectUris.slice(pages),
+        tokenRedirectUris: server.tokenRedirectUris.slice(tokens),
+        signedIn: oauth.signedIn(server.url),
+      });
+    }
+    const expected = [
+      [localhost, "localhost"],
+      [localhost, "localhost"],
+      [REDIRECT_URL, "127.0.0.1"],
+    ] as const;
+    for (const [index, [url, host]] of expected.entries()) {
+      const step = steps[index];
+      const label = `step ${index + 1} (saved ${String(step?.saved)})`;
+      check(result, step?.shownRedirectUrl === url, `${label} showed ${step?.shownRedirectUrl}`);
+      check(result, step?.shownRedirectHost === host, `${label} named the host ${step?.shownRedirectHost}`);
+      check(result, step?.pageRedirectUris.join() === url, `${label} opened ${step?.pageRedirectUris.join()}`);
+      check(result, step?.tokenRedirectUris.join() === url, `${label} exchanged ${step?.tokenRedirectUris.join()}`);
+      check(result, step?.signedIn === true, `${label} did not sign in: ${step?.attempt?.error}`);
+    }
+    check(result, server.registrations === 0, `the sign-in app registered ${server.registrations} clients`);
+    await runCauseEffect(oauth.removeSignInApp(server.url));
+    check(
+      result,
+      oauth.signInAppRedirectUrl(server.url) === REDIRECT_URL &&
+        oauth.signInAppRedirectHost(server.url) === "127.0.0.1",
+      "a removed sign-in app kept its host",
+    );
+    check(
+      result,
+      oauth.signInAppRedirectHost("https://mcp.tradingview.com/mcp") === null,
+      "a server that returns through openbot.run offered a callback host",
+    );
+    return result;
+  } finally {
+    await runCauseEffect(oauth.close());
+    await server.close();
+  }
+}
+
 function check(entry: { failures: string[] }, condition: boolean, text: string): void {
   if (!condition) entry.failures.push(text);
 }
@@ -1289,6 +1427,8 @@ async function main(): Promise<void> {
     check(fresh, fresh.search.statuses.length === 0, `the tool search said ${fresh.search.statuses}`);
     check(fresh, fresh.appStatus === "ready", `the Marketplace app status said ${fresh.appStatus}`);
     report.cases.push(fresh);
+    report.cases.push(await runSignInAppRedirectHost());
+    report.cases.push(await runHostChangeDuringSignIn());
   } catch (error) {
     report.failures.push(error instanceof Error ? error.message : String(error));
   }

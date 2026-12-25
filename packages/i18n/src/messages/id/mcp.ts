@@ -139,6 +139,7 @@ export const messages = {
     "{host} menggunakan browsernya sendiri untuk masuk, jadi URL ini ada di {host}. Tambahkan URL persis seperti ini ke daftar URL pengalihan yang diizinkan aplikasi.",
   "mcp.panel.callbackUrlUnavailable": "URL callback tidak tersedia.",
   "mcp.panel.copyCallbackUrl": "Salin URL callback",
+  "mcp.panel.callbackLocalhost": "Gunakan localhost, bukan 127.0.0.1",
   "mcp.panel.clientId": "ID klien",
   "mcp.panel.clientSecret": "Rahasia klien",
   "mcp.panel.clientSecretDescription": "Opsional. Hanya untuk aplikasi yang memiliki rahasia.",

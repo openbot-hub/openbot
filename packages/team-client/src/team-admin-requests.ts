@@ -1870,6 +1870,7 @@ export function saveMcpSignInApp(
       clientId: input.clientId,
       clientSecret: input.clientSecret,
       scope: input.scope,
+      ...(input.redirectHost ? { redirectHost: input.redirectHost } : {}),
     }),
   );
 }

@@ -31,7 +31,7 @@ import {
 import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
-import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/ipc";
+import { MCP_SIGN_IN_TIMEOUT_MS, type McpRedirectHost, relayCallbackQuery } from "@openbot/contracts/ipc";
 import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
@@ -154,11 +154,17 @@ function listsSignInServer(servers: readonly McpSignInServer[], resource: string
   return servers.some((server) => builtInResourceKey(server.resource) === key && issuersMatch(server.issuer, issuer));
 }
 
-function signInAppRedirectUrl(resource: string, own: string): string {
+function fixedSignInAppRedirectUrl(resource: string): string | null {
   const key = builtInResourceKey(resource);
   if (RELAY_RETURN_MCP_SERVERS.some((server) => builtInResourceKey(server.resource) === key))
     return MCP_OAUTH_RELAY_URL;
-  return builtInMcpClients(resource)[0]?.redirectUrl ?? own;
+  return builtInMcpClients(resource)[0]?.redirectUrl ?? null;
+}
+
+function signInAppRedirectUrl(resource: string, own: string, app: McpOAuthApp | undefined): string {
+  const fixed = fixedSignInAppRedirectUrl(resource);
+  if (fixed) return fixed;
+  return (app?.redirectHost === "localhost" && localhostRedirectUrl(own)) || own;
 }
 
 export const MCP_OAUTH_CALLBACK_PATH = "/callback";
@@ -170,6 +176,7 @@ export const mcpOAuthRecordSchema = z.object({
       clientSecret: z.string().min(1).optional(),
       scope: z.string().min(1).optional(),
       issuer: z.string().optional(),
+      redirectHost: z.literal("localhost").optional(),
     })
     .optional(),
   client: OAuthClientInformationFullSchema.optional(),
@@ -205,6 +212,7 @@ export interface McpOAuthAppInput {
   clientId: string;
   clientSecret: string | null;
   scope: string;
+  redirectHost?: McpRedirectHost | undefined;
 }
 
 export interface McpOAuthStorage {
@@ -293,6 +301,7 @@ export interface McpOAuthAuthority {
   dropUnfinishedSignIn: (url: string) => Effect.Effect<void, McpOperationError>;
   readonly redirectUrl: string;
   signInAppRedirectUrl: (url: string) => string;
+  signInAppRedirectHost: (url: string) => McpRedirectHost | null;
   signInApp: (url: string) => McpOAuthAppSummary | null;
   saveSignInApp: (url: string, app: McpOAuthAppInput) => Effect.Effect<boolean, McpOperationError>;
   removeSignInApp: (url: string) => Effect.Effect<boolean, McpOperationError>;
@@ -871,7 +880,17 @@ export class McpOAuth implements McpOAuthAuthority {
   }
 
   signInAppRedirectUrl(url: string): string {
-    return signInAppRedirectUrl(url, this.#options.redirectUrl);
+    return signInAppRedirectUrl(url, this.#options.redirectUrl, this.#savedApp(url));
+  }
+
+  signInAppRedirectHost(url: string): McpRedirectHost | null {
+    if (fixedSignInAppRedirectUrl(url) || !localhostRedirectUrl(this.#options.redirectUrl)) return null;
+    return this.#savedApp(url)?.redirectHost ?? "127.0.0.1";
+  }
+
+  #savedApp(url: string): McpOAuthApp | undefined {
+    const key = mcpOAuthAccountKey(url);
+    return key ? this.#options.storage.read(key)?.app : undefined;
   }
 
   readonly forget = Effect.fn("McpOAuth.forget")(function* (this: McpOAuth, url: string) {
@@ -964,10 +983,12 @@ export class McpOAuth implements McpOAuthAuthority {
     const clientId = input.clientId.trim();
     const scope = input.scope.trim();
     const clientSecret = input.clientSecret === null ? record.app?.clientSecret : input.clientSecret || undefined;
+    const redirectHost = input.redirectHost ?? record.app?.redirectHost;
     const app: McpOAuthApp = {
       clientId,
       ...(clientSecret ? { clientSecret } : {}),
       ...(scope ? { scope } : {}),
+      ...(redirectHost === "localhost" ? { redirectHost } : {}),
     };
     const sameClient =
       record.app !== undefined && record.app.clientId === app.clientId && record.app.clientSecret === app.clientSecret;
@@ -980,7 +1001,8 @@ export class McpOAuth implements McpOAuthAuthority {
       const defaultScope = microsoftScopeForResource(mcpOAuthServerUrl(key)) ?? "";
       const savedScope = scope || defaultScope;
       const currentScope = record.app?.scope ?? defaultScope;
-      if (!sameScopes(savedScope, currentScope)) this.#cancelAttempts(key);
+      if (!sameScopes(savedScope, currentScope) || app.redirectHost !== record.app?.redirectHost)
+        this.#cancelAttempts(key);
       const signedInScope = record.replacedAppScope ?? currentScope;
       const replacedAppScope = record.tokens && !sameScopes(savedScope, signedInScope) ? signedInScope : undefined;
       yield* this.#options.storage.write(key, { ...record, app: boundApp, replacedAppScope });
@@ -1232,7 +1254,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (this.#exchangingCode && this.#openedRedirectUrl) return this.#openedRedirectUrl;
     const record = this.#record();
     const own = this.#options.redirectUrl;
-    if (record.app) return signInAppRedirectUrl(this.#options.resource, own);
+    if (record.app) return signInAppRedirectUrl(this.#options.resource, own, record.app);
     const builtIn = builtInMcpClient(this.#options.resource, this.#activeIssuer);
     if (builtIn) return builtIn.redirectUrl;
     const client = this.#registeredClient ?? record.client;
@@ -1291,7 +1313,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       return {
         client_id: record.app.clientId,
         ...(record.app.clientSecret ? { client_secret: record.app.clientSecret } : {}),
-        redirect_uris: [signInAppRedirectUrl(this.#options.resource, this.#options.redirectUrl)],
+        redirect_uris: [signInAppRedirectUrl(this.#options.resource, this.#options.redirectUrl, record.app)],
         ...(issuer ? { issuer } : {}),
       };
     }
