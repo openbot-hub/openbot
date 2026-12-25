@@ -1287,12 +1287,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       void openMessage(agentId, messageId);
       return;
     }
-    agentThreads()?.tabs.open(agentId, taskId);
+    const tabs = agentThreads()?.tabs;
+    tabs?.open(agentId, taskId);
     setMobilePane("conversation");
     void select(agentId);
+    void tabs?.showMessage(agentId, taskId, messageId);
   }
   async function openMessage(agentId: string, messageId: string) {
     const hostId = workspace.state.host?.hostId;
+    agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
     setMobilePane("conversation");
     await workspace.run(async () => {
       await select(agentId);
@@ -4125,7 +4128,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openMessage: async (id, agentId, messageId) => {
       await connectFollowUpHost(id);
       showAgentsPage();
-      agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
       await openMessage(agentId, messageId);
     },
     openSettings: () => {

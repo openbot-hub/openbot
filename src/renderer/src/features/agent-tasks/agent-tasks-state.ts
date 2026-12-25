@@ -1086,6 +1086,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
   async function loadMessage(agentId: string, taskId: string, messageId: string): Promise<boolean> {
     const has = (messages: readonly { id: string }[]) => messages.some((message) => message.id === messageId);
     const loaded = () => has(state.conversations[taskId]?.messages ?? []);
+    const request = (aroundRequests.get(taskId) ?? 0) + 1;
+    aroundRequests.set(taskId, request);
     if (loaded()) return true;
     const read = port().readTaskAround;
     if (!read || !aroundReadable()) {
@@ -1098,8 +1100,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
       }
       return loaded();
     }
-    const request = (aroundRequests.get(taskId) ?? 0) + 1;
-    aroundRequests.set(taskId, request);
     const part = await read({ agentId, taskId, messageId, limit: AROUND_LIMIT });
     if (!scopeIsCurrent() || aroundRequests.get(taskId) !== request || part.conversation.messages.length === 0)
       return false;

@@ -178,13 +178,9 @@ const Navigation = createSimpleContext({
 
     function selectGlobalSearchMessage(agentId: string, messageId: string): void {
       const taskId = searchHitThreads.get(searchHitKey(agentId, messageId));
-      if (taskId) {
-        agentThreads.open(agentId, taskId);
-        selectAgent(agentId);
-        return;
-      }
-      if (!selectAgent(agentId)) return;
-      void openAgentMessage(agentId, messageId);
+      if (!selectAgent(agentId, taskId ?? MAIN_THREAD_ID)) return;
+      if (taskId) void agentThreads.showMessage(agentId, taskId, messageId);
+      else void openAgentMessage(agentId, messageId);
     }
 
     async function openAgentMessage(agentId: string, messageId: string): Promise<boolean> {

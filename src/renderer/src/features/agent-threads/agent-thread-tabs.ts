@@ -554,6 +554,12 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     await restore(agentId, id);
   }
 
+  async function showMessage(agentId: string, id: string, messageId: string): Promise<void> {
+    const found = await tasks.loadMessage(agentId, id, messageId).catch(() => false);
+    if (!found || !scopeIsCurrent() || activeAgentId() !== agentId || storedTabs(agentId).active !== id) return;
+    setMessageFocus((last) => ({ taskId: id, messageId, nonce: (last?.nonce ?? 0) + 1 }));
+  }
+
   function hold(agentId: string, taskId: string): () => void {
     const beside = { agentId, taskId };
     setHeld(beside);
@@ -710,6 +716,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     runQueuedMessage,
     branch,
     openAt,
+    showMessage,
     messageFocus,
     hold,
     forgetAgent,
