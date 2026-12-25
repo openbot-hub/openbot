@@ -20,9 +20,20 @@ const checkFileWindows = Effect.fn("LinuxFileWindow.check")(function* () {
 });
 
 let checked: Promise<boolean> | undefined;
+let confirmed = process.platform !== "linux";
+
+export function fileWindowsConfirmed(): boolean {
+  return confirmed;
+}
 
 export function fileWindowsWork(): Promise<boolean> {
   if (process.platform !== "linux") return Promise.resolve(true);
-  checked ??= app.whenReady().then(() => Effect.runPromise(checkFileWindows()));
+  checked ??= app
+    .whenReady()
+    .then(() => Effect.runPromise(checkFileWindows()))
+    .then((work) => {
+      confirmed = work;
+      return work;
+    });
   return checked;
 }

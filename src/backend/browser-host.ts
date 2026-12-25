@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
-import { basename, extname, join } from "node:path";
+import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -229,6 +229,7 @@ import {
 } from "./browser-tools";
 import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
+import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
 import type { HostProcessLimit } from "./host-memory";
 import {
@@ -316,7 +317,6 @@ const DOWNLOAD_STALL_MS = 5 * 60_000;
 const DOWNLOAD_STALLED =
   "Download stopped: the site sent no data for several minutes. No file was saved. Try again. When it stops again, the user can download it in their own web browser.";
 const MAX_DOWNLOAD_NOTES = 20;
-const MAX_DOWNLOAD_NAME_BYTES = 240;
 
 interface BrowserDownloadNote {
   tab: Pick<BrowserHostTab, "id" | "ownerThreadId" | "ownerAgentId" | "sharedThreadIds">;
@@ -6763,35 +6763,4 @@ function deliveredSnapshot(
   snapshot: BrowserSnapshot | ClosedTabResult | DialogTabResult | null | undefined,
 ) {
   return snapshot && "elements" in snapshot ? deliver(snapshot) : snapshot;
-}
-
-function downloadFileName(suggested: string): string {
-  const name = basename(suggested)
-    .normalize("NFC")
-    .replace(/[^\p{L}\p{M}\p{N}._ -]/gu, "_");
-  if (Buffer.byteLength(name) <= MAX_DOWNLOAD_NAME_BYTES) return name;
-  const extension = extname(name);
-  const keptExtension = Buffer.byteLength(extension) <= MAX_DOWNLOAD_NAME_BYTES / 4 ? extension : "";
-  const stem = name.slice(0, name.length - keptExtension.length);
-  return `${leadingUtf8Bytes(stem, MAX_DOWNLOAD_NAME_BYTES - Buffer.byteLength(keptExtension))}${keptExtension}`;
-}
-
-function leadingUtf8Bytes(value: string, limit: number): string {
-  let kept = "";
-  let size = 0;
-  for (const character of value) {
-    size += Buffer.byteLength(character);
-    if (size > limit) break;
-    kept += character;
-  }
-  return kept;
-}
-
-function uniqueDownloadPath(root: string, name: string, reserved: Set<string>): string {
-  const extension = extname(name);
-  const stem = extension ? name.slice(0, -extension.length) : name;
-  for (let suffix = 1; ; suffix += 1) {
-    const candidate = join(root, suffix === 1 ? name : `${stem} (${suffix})${extension}`);
-    if (!reserved.has(candidate) && !existsSync(candidate)) return candidate;
-  }
 }
