@@ -225,6 +225,7 @@ export function BarChart(props: BarChartProps) {
           thickness,
           from,
           to,
+          positive: segment.to >= segment.from,
           outer: segment.outer,
         };
       }),
@@ -332,13 +333,13 @@ export function BarChart(props: BarChartProps) {
     if (!props.valueLabels) return [];
     const frame = layout();
     const current = shape().bars;
-    const anchors = stacked() ? stackEnds(current, frame.horizontal) : current;
+    const anchors = stacked() ? stackEnds(current) : current;
     return anchors.flatMap((bar) => {
       const row = props.data[bar.band];
       const value = stacked() ? bandTotal(row, series.visible()) : numericCell(row?.[bar.key]);
       if (value === null) return [];
       const cross = bar.crossStart + bar.thickness / 2;
-      const positive = rises(bar, frame.horizontal);
+      const { positive } = bar;
       const offset = positive ? labelGap() : -labelGap();
       const style: JSX.CSSProperties = frame.horizontal
         ? {
@@ -682,16 +683,12 @@ function endValues(props: BarChartProps, stacked: boolean, series: readonly Show
   return props.data.flatMap((row) => series.flatMap((entry) => numericCell(row[entry.key]) ?? []));
 }
 
-function rises(bar: BarGeometry, horizontal: boolean): boolean {
-  return horizontal ? bar.to >= bar.from : bar.to <= bar.from;
-}
-
-function stackEnds(bars: readonly BarGeometry[], horizontal: boolean): BarGeometry[] {
+function stackEnds(bars: readonly BarGeometry[]): BarGeometry[] {
   const ends = new Map<number, BarGeometry>();
   for (const bar of bars) {
     if (!bar.outer) continue;
     const current = ends.get(bar.band);
-    if (!current || (rises(bar, horizontal) && !rises(current, horizontal))) ends.set(bar.band, bar);
+    if (!current || (bar.positive && !current.positive)) ends.set(bar.band, bar);
   }
   return [...ends.values()];
 }

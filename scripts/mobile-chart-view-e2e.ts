@@ -17,6 +17,12 @@ const WAIT_MS = 15_000;
 const PHONE_HEIGHT = 700;
 const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
+const THIN_STACK_ROWS = [
+  ["Mon", 40, 0.1],
+  ["Tue", 1, 0.1],
+  ["Wed", -30, -0.1],
+  ["Thu", 20, 10],
+] as const;
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
 const MESSAGE_SHIM =
   "<script>window.openbotTestMessages=[];window.ReactNativeWebView={postMessage:(message)=>window.openbotTestMessages.push(message)};</script>";
@@ -132,6 +138,28 @@ async function tooltipInside(page: Page): Promise<boolean> {
       () => true,
       () => false,
     );
+}
+
+async function stackTotalGaps(page: Page, horizontal: boolean): Promise<{ text: string; gap: number }[]> {
+  return page.evaluate((sideways) => {
+    const span = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return sideways
+        ? { low: box.left, high: box.right, crossLow: box.top, crossHigh: box.bottom }
+        : { low: -box.bottom, high: -box.top, crossLow: box.left, crossHigh: box.right };
+    };
+    const bars = [...globalThis.document.querySelectorAll(".openbot-chart-bar")].map(span);
+    return [...globalThis.document.querySelectorAll(".openbot-chart-bar-value")].map((element) => {
+      const text = element.textContent ?? "";
+      const label = span(element);
+      const center = (label.crossLow + label.crossHigh) / 2;
+      const stack = bars.filter((bar) => bar.crossLow <= center && bar.crossHigh >= center);
+      const gap = text.startsWith("-")
+        ? Math.min(...stack.map((bar) => bar.low)) - label.high
+        : label.low - Math.max(...stack.map((bar) => bar.high));
+      return { text, gap };
+    });
+  }, horizontal);
 }
 
 async function main(): Promise<void> {
@@ -321,6 +349,45 @@ async function main(): Promise<void> {
           await page.close();
         }
       });
+    }
+
+    for (const horizontal of [false, true]) {
+      await check(
+        `${horizontal ? "horizontal" : "vertical"} stack totals stay outside bars with a thin end`,
+        async () => {
+          const page = await browser.newPage({
+            viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT },
+            reducedMotion: "reduce",
+          });
+          try {
+            await openDocument(page, document);
+            await showChart(page, {
+              source: [
+                "type: bar",
+                "stacked: true",
+                "labels: true",
+                `horizontal: ${horizontal}`,
+                "Day,Large,Small",
+                ...THIN_STACK_ROWS.map((row) => row.join(",")),
+              ].join("\n"),
+              title: "Thin stacks",
+              height: CHART_HEIGHT,
+              scheme: "light",
+              locale: "en",
+              formatLocale: "en-US",
+            });
+            await waitForMessage(page, "shown");
+            await waitForStillChart(page);
+            const totals = await stackTotalGaps(page, horizontal);
+            await page.screenshot({ path: join(OUT, `thin-stack-${horizontal ? "horizontal" : "vertical"}.png`) });
+            assert.equal(totals.length, THIN_STACK_ROWS.length);
+            for (const total of totals) assert.ok(total.gap >= 0, `${total.text} covers its bar by ${-total.gap} px`);
+            return totals;
+          } finally {
+            await page.close();
+          }
+        },
+      );
     }
 
     await check("an invalid chart posts unavailable", async () => {

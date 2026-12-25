@@ -191,6 +191,7 @@ export function ComposedChart(props: ComposedChartProps) {
             thickness,
             from,
             to,
+            positive: segment.to >= segment.from,
             outer: segment.outer,
           };
         }),

@@ -26,6 +26,7 @@ export type BarGeometry = Readonly<{
   thickness: number;
   from: number;
   to: number;
+  positive: boolean;
   outer: boolean;
 }>;
 
