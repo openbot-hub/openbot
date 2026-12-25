@@ -262,7 +262,7 @@ import {
 } from "@openbot/contracts/team-protocol/model-switch-error-v1";
 import type { ProviderAccountsPart } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@openbot/team-client/workflow-decoding";
@@ -2399,9 +2399,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }
           if (!model) {
             if (Result.isFailure(leadStarted)) return yield* Effect.fail(leadStarted.failure);
-            return yield* new ProfileGenerationFailed({
-              cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
-            });
+            const unlisted = sourceText("error.backend.channelLeadModelUnavailable");
+            if (!background && this.#mayFailOver(lead.id)) this.#holdUnavailableLead(lead, unlisted);
+            return yield* new ProfileGenerationFailed({ cause: new Error(unlisted) });
           }
           if (selected !== lead)
             logger.info("A channel used a member's model because the lead's model is unavailable.", {
@@ -2483,6 +2483,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     false,
                     failure instanceof GenerationUsageLimitError && failure.creditsRefused,
                   );
+                const signedOut = providerError ? null : routingSignInRefusal(failure.cause);
+                if (!background && selected === lead && signedOut && this.#mayFailOver(lead.id)) {
+                  this.#holdUnavailableLead(lead, signedOut);
+                  return Effect.void;
+                }
                 const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 if (!background && selected === lead && failed?.failsOver && this.#mayFailOver(lead.id)) {
                   logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
@@ -6730,6 +6735,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }),
       ...this.channels.store.contextThreadsForAgent(agent.id),
     ];
+  }
+
+  #holdUnavailableLead(lead: AgentSummary, reason: string): void {
+    logger.info("Routing cannot use the lead's model, so the lead moves to its backup model.", {
+      provider: lead.provider,
+      model: lead.model,
+      reason: this.#mcp.redact(reason),
+    });
+    this.#usageLimits.failed(
+      lead.id,
+      lead.model,
+      null,
+      false,
+      false,
+      false,
+      reason,
+      false,
+      false,
+      runAccountOf(lead),
+      "provider_unavailable",
+    );
   }
 
   #mayFailOver(agentId: string): boolean {
@@ -12513,6 +12539,12 @@ function routingStartTimeout(error: unknown): RoutingFailure | null {
   for (const method of ROUTING_START_METHODS)
     if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message, failsOver: true };
   return null;
+}
+
+function routingSignInRefusal(error: unknown): string | null {
+  return error instanceof Error && matchingSourceKeys(error.message).includes("error.provider.customAgentSignIn")
+    ? error.message
+    : null;
 }
 
 function routingCertificateFailure(error: DynamicRecord | null, message?: string): boolean {
