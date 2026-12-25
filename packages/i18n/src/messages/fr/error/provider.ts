@@ -798,7 +798,7 @@ export const messages = {
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. « Espace de travail seul » bloque cette action. Essayez « Accès complet ».",
   "error.provider.qoderSessionFolder":
-    "« Espace de travail seul » empêche Qoder d’enregistrer ce chat. Dans Réglages de l’agent > Dossiers > Ajouter un dossier…, choisissez ou saisissez seulement « ~/{home}/projects/{folder} ». N’utilisez « Accès complet » que si vous faites confiance à Qoder.",
+    "« Espace de travail seul » empêche Qoder d’enregistrer ce chat. Dans Réglages de l’agent > Dossiers > Ajouter un dossier…, indiquez seulement « ~/{home}/projects/{folder} ». N’utilisez « Accès complet » que si vous faites confiance à Qoder.",
   "error.provider.qoderSessionBlocked":
     "Le mode « Espace de travail seul » empêche Qoder d’enregistrer ce chat. Dans Réglages de l’agent > Dossiers > Ajouter un dossier…, choisissez ou saisissez seulement le dossier de ce projet dans « ~/{home}/projects ». N’utilisez « Accès complet » que si vous faites confiance à Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} n’a pas listé ses modèles. {reason}",
