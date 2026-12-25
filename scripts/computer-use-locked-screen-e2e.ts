@@ -94,7 +94,31 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const RETRY_REST = "retry only the remaining suffix";
+const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
+
+function incompleteTyping(tool: string, delivered: number): DynamicRecord {
+  const line = `type_text incomplete: delivered ${delivered} of 651 character(s) via foreground keystrokes (0ms delay); ${RETRY_REST}`;
+  const hint = `Only the first ${delivered} characters landed. ${RESEND_REST}`;
+  const code = { code: "type_text_incomplete", hint, next_call: { tool: "get_window_state", arguments: APP_WINDOW } };
+  if (tool === "run_steps") {
+    const step = { tool: "type_text", ok: false, phase: "action", message: line, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. type_text ERROR (action): ${line}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const counts = { requested_chars: 651, delivered_chars: delivered, retryable: true, retry_from_character: delivered };
+  return {
+    content: [text(`${line}\nNext: ${hint}`)],
+    structuredContent: { ...code, path: "key_events_fg", effect: "partial", ...counts },
+    isError: true,
+  };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (typeof tool === "string" && typeof args.typed === "number") return incompleteTyping(tool, args.typed);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
@@ -255,6 +279,45 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
     if (step) {
       assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
       assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, number]> = [
+    ["typing with no visible change does not ask to type again", "type_text", 0],
+    ["typing with no visible change in a batch does not ask to type again", "run_steps", 0],
+    ["a partly typed text keeps the driver answer", "type_text", 7],
+    ["a partly typed text in a batch keeps the driver answer", "run_steps", 7],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, typed] of cases) {
+    const answer = read(await client.call(tool, { typed }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const report = steps.find((item) => item.ok === false) ?? answer.structured;
+    const serialized = JSON.stringify(answer);
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.deepEqual(report.next_call, { tool: "get_window_state", arguments: APP_WINDOW }, `${name}: next call`);
+    if (typed === 0) {
+      assert.equal(report.code, "effect_unconfirmed", `${name}: code`);
+      assert.equal(report.retryable, false, `${name}: retryable`);
+      assert.ok(String(report.message).includes("sent the keys for 651 character(s)"), `${name}: message`);
+      assert.ok(first.includes("Do not type it again now"), `${name}: text`);
+      for (const wrong of [RETRY_REST, RESEND_REST, "delivered_chars", "retry_from_character", "delivered 0"])
+        assert.ok(!serialized.includes(wrong), `${name}: no "${wrong}"`);
+    } else {
+      assert.equal(report.code, "type_text_incomplete", `${name}: code`);
+      assert.ok(first.includes(`delivered ${typed} of 651`) && first.includes(RETRY_REST), `${name}: text`);
+      assert.ok(String(report.hint).includes(RESEND_REST), `${name}: hint`);
+      if (tool === "type_text") assert.equal(report.retry_from_character, typed, `${name}: offset`);
+    }
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     }
     results.push({ name, text: first });
   }
@@ -563,6 +626,7 @@ async function main(): Promise<void> {
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
+    results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
     lockAtAnswer = true;

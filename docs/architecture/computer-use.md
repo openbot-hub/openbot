@@ -764,6 +764,19 @@ background. Windows and Linux answers have other text and do not change. The cli
 Logic Pro. Remove the text when the pinned driver presses such controls.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
+On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
+500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
+remaining suffix". The count is not a fact: a window that is hidden or on another Space can show the
+text only when it is visible again (#7238), and an agent that obeys types the text again. Drivers before
+0.84.1 also send the whole text a second time by themselves (trycua/cua#9675). So
+`withUnconfirmedTyping` (`src/main/cua-driver-structured-text.ts`) changes such an answer, direct or in a
+failed `run_steps` step. It stays an error, gets `code: "effect_unconfirmed"` and `retryable: false`, and
+loses `delivered_chars` and `retry_from_character`. The text says that the keys were sent, that the text
+can arrive late or twice, and that the agent must read the window before it types again. An answer with
+1 or more delivered characters does not change. Drivers 0.78.0 to 0.86.0 answer this way. When a driver
+with trycua/cua#9447 is pinned, the rewrite can go. `bun scripts/computer-use-locked-screen-e2e.ts` checks
+the answers.
+
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that

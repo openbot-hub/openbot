@@ -40,6 +40,15 @@ const DISABLED_VALUE_LEAD = `${DISABLED_CONTROL_FACTS} If it looks usable, do no
 
 const DISABLED_HINT = "Do what the message says before the driver message.";
 
+const INCOMPLETE_TYPING_CODE = "type_text_incomplete";
+const NO_TYPING_PROGRESS =
+  /type_text incomplete: delivered 0 of (\d+) character\(s\)([^;\n]*); retry only the remaining suffix/u;
+const RESEND_HINT =
+  "Only the first 0 characters landed. Read the field to confirm, then type only the missing rest; do not resend it all.";
+const UNCONFIRMED_TYPING_HINT = "Read the window again before you type. Do what the message says.";
+const UNCONFIRMED_TYPING_FACTS =
+  "but the field did not show the text in time. This does not mean that nothing arrived. The app can show the text later, and the text can then be there twice. Do not type it again now: read the window again first. A window that is hidden or on another Space can show the text only when it is visible. Type again only when a read of the visible window shows what is missing.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
@@ -51,6 +60,7 @@ export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string): string 
     withUnconfirmedPress(parsed.result, tool) ??
     withBrowserSetupHint(parsed.result) ??
     withDisabledControlLead(parsed.result, tool) ??
+    withUnconfirmedTyping(parsed.result) ??
     withClickSentLead(parsed.result) ??
     withCoveredWindowLead(parsed.result);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
@@ -173,6 +183,47 @@ function withDisabledHint<T>(value: T): T | DynamicRecord {
   if (!isDynamicRecord(value) || value.code !== DISABLED_CODE) return value;
   const { next_call: _driverCall, ...rest } = value;
   return { ...rest, hint: DISABLED_HINT };
+}
+
+function withUnconfirmedTyping(result: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !isDynamicRecord(result.structuredContent)) return null;
+  const { structuredContent: structured } = result;
+  const steps = Array.isArray(structured.steps) ? structured.steps : [];
+  if (![structured, ...steps].some(isUnconfirmedTyping)) return null;
+  const corrected = withDriverText(result, unconfirmedTypingText);
+  if (!corrected) return null;
+  const reported = steps.length > 0 ? { steps: steps.map(withUnconfirmedTypingReport) } : {};
+  return { ...corrected, structuredContent: { ...withUnconfirmedTypingReport(structured), ...reported } };
+}
+
+function isUnconfirmedTyping(value: unknown): value is DynamicRecord {
+  if (!isDynamicRecord(value) || value.code !== INCOMPLETE_TYPING_CODE) return false;
+  return value.delivered_chars === 0 || (typeof value.message === "string" && NO_TYPING_PROGRESS.test(value.message));
+}
+
+function withUnconfirmedTypingReport<T>(value: T): T | DynamicRecord {
+  if (!isUnconfirmedTyping(value)) return value;
+  const { delivered_chars: _count, retry_from_character: _offset, message, ...rest } = value;
+  const said = typeof message === "string" ? { message: unconfirmedTypingText(message) ?? message } : {};
+  return {
+    ...rest,
+    ...said,
+    code: UNCONFIRMED_CODE,
+    effect: "unverifiable",
+    retryable: false,
+    hint: UNCONFIRMED_TYPING_HINT,
+  };
+}
+
+function unconfirmedTypingText(driverText: string): string | null {
+  if (!NO_TYPING_PROGRESS.test(driverText)) return null;
+  return driverText
+    .replace(
+      NO_TYPING_PROGRESS,
+      (_sentence, requested: string, route: string) =>
+        `type_text sent the keys for ${requested} character(s)${route}, ${UNCONFIRMED_TYPING_FACTS}`,
+    )
+    .replace(RESEND_HINT, () => UNCONFIRMED_TYPING_HINT);
 }
 
 function afterLead(lead: string, driverText: string): string {
