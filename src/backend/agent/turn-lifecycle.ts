@@ -3605,7 +3605,8 @@ export class TurnLifecycle {
         if (this.#conversation.openClientFor(threadId) !== source) return;
         const usage = getRecord(params, "tokenUsage");
         const windowAssumed = usage?.windowAssumed === true;
-        if (!windowAssumed) this.#compaction.updateBudget(threadId, params, agentId, source);
+        if (windowAssumed) this.#compaction.forgetBudget(threadId);
+        else this.#compaction.updateBudget(threadId, params, agentId, source);
         this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
         const last = getRecord(usage, "last");
         if (typeof last?.totalTokens === "number" && typeof usage?.modelContextWindow === "number")

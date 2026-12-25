@@ -4,6 +4,7 @@ const MODEL = "opencode/big-pickle";
 const WINDOW_TOKENS = 200_000;
 const FULL_TOKENS = 180_000;
 const COMPACTED_TOKENS = 20_000;
+const NEARLY_FULL_TOKENS = 150_000;
 
 const VERSION = process.env.FAKE_VERSION ?? "2.4.5";
 
@@ -14,7 +15,13 @@ if (process.argv.includes("--version")) {
 
 const setup = (sessionId: string | undefined) => ({
   sessionId,
-  models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
+  models: {
+    availableModels: [
+      { modelId: MODEL, name: "Big Pickle" },
+      { modelId: "opencode/no-window", name: "No window" },
+    ],
+    currentModelId: MODEL,
+  },
 });
 const failing = new Set<string>();
 const UNMARKED = {
@@ -47,6 +54,7 @@ serveFakeAcpAgent({
     logEntry({ event: "session-load", sessionId: request.params.sessionId });
     peer.reply(request, setup(request.params.sessionId));
   },
+  "session/set_model": (request, peer) => peer.reply(request, {}),
   "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
@@ -101,7 +109,9 @@ serveFakeAcpAgent({
     }
     const used = text.includes("After the summary.")
       ? COMPACTED_TOKENS
-      : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
+      : text.includes("Known window.")
+        ? NEARLY_FULL_TOKENS
+        : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
     peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
     peer.reply(request, { stopReason: "end_turn" });
   },

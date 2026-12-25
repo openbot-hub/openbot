@@ -45,6 +45,7 @@ interface UnmarkedResult {
 interface NoWindowResult {
   usage: AgentContextState["usage"];
   automaticCompactions: number;
+  compactionsAfterSwitch: number;
   manual: string;
   usedAfterNextTurn: number | null;
 }
@@ -199,7 +200,34 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
     });
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "After the summary." }));
     await waitFor("the size after the summary", () => settled() && state()?.usage?.usedTokens === COMPACTED_TOKENS);
-    return { usage, automaticCompactions, manual, usedAfterNextTurn: state()?.usage?.usedTokens ?? null };
+    const compactionsBeforeSwitch = await compactions();
+    const switching = await runCauseEffect(
+      service.createAgent({
+        name: "Known window",
+        description: "Moves to a model with an unknown context window.",
+        avatarSeed: "opencode-compaction-known-window",
+        avatarHue: null,
+        initialMessage: "Known window.",
+      }),
+    );
+    const switchingUsage = () =>
+      service.getRuntimeSnapshot().contextStates?.find(({ agentId }) => agentId === switching.id)?.usage;
+    const switchingSettled = () =>
+      service.listQueue(switching.id).deliveries.every(({ status }) => status === "completed");
+    await waitFor("the real size", () => switchingSettled() && switchingUsage()?.usedTokens === 150_000);
+    await runCauseEffect(service.updateAgent({ agentId: switching.id, model: "opencode/no-window" }));
+    await runCauseEffect(service.sendMessage({ agentId: switching.id, text: "No window." }));
+    await waitFor("the estimate after the switch", () => switchingSettled() && switchingUsage()?.estimated);
+    await runCauseEffect(service.sendMessage({ agentId: switching.id, text: "Long input. ".repeat(6_000) }));
+    await waitFor("the long message", switchingSettled);
+    const compactionsAfterSwitch = (await compactions()) - compactionsBeforeSwitch;
+    return {
+      usage,
+      automaticCompactions,
+      compactionsAfterSwitch,
+      manual,
+      usedAfterNextTurn: state()?.usage?.usedTokens ?? null,
+    };
   } finally {
     await runCauseEffect(service.stop()).catch(() => {});
     oldDatabase.close();
@@ -285,6 +313,8 @@ try {
     report.failures.push(`OpenCode 1 with no window shows ${JSON.stringify(usage)}, not an estimate.`);
   if (usage?.autoCompactAt !== null || automaticCompactions !== 0)
     report.failures.push(`An assumed window started ${automaticCompactions} automatic compactions.`);
+  if (report.noWindow.compactionsAfterSwitch !== 0)
+    report.failures.push("The window of the earlier model started a compaction after a switch to an unknown window.");
   if (manualWithNoWindow !== "completed")
     report.failures.push(`Compact now with an assumed window ${manualWithNoWindow}.`);
   report.passed = report.failures.length === 0;
