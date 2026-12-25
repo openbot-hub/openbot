@@ -810,6 +810,14 @@ switch. The agent, thread, workspace and messages stay. Only the agent's own cha
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
 
+The close of the session also ends a command that runs in the background, so an automatic compaction
+waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
+at the end of a turn and before a queued message. While the chat shows "Waiting for background work…",
+messages run in the same session, and the chat compacts at the end of the turn that reports the
+command. **Compact now** does not wait. `backgroundWorkThreads` is not the signal here: it can stay set
+for 30 minutes after the command ends.
+`scripts/antigravity-background-command-e2e.ts` checks this order.
+
 Codex retains the 80% threshold based on its last reported token usage and context-window size.
 Cumulative account usage is not context occupancy. A missing report is not zero usage. No fixed
 200,000-token context window or per-turn model summary is added. Codex 0.174.0 and later also

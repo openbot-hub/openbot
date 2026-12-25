@@ -5334,7 +5334,7 @@ export class TurnLifecycle {
         !mayContinue &&
         !transientRoutine &&
         !newChatFollows &&
-        this.#compaction.reserve(agentId, threadId, false, turnId);
+        (yield* this.#compaction.reserveAtLimit(agentId, threadId, turnId));
       this.#browser.endControl(publicThreadId, turnId);
       if (status === "completed") this.#loopRestartChats.get(agentId)?.delete(publicThreadId);
       const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);

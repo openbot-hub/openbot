@@ -694,6 +694,25 @@ export class ContextCompaction {
     return budget && budget.contextWindow > 1 ? Math.min(120_000, Math.floor(budget.contextWindow * 2)) : 120_000;
   }
 
+  #clientFor(agentId: string, threadId: string): AgentClient | null {
+    const saved = this.#store.list().find((candidate) => candidate.id === agentId);
+    return saved ? this.#providers.clientForAgent(this.#threadAgent(saved, threadId)) : null;
+  }
+
+  readonly reserveAtLimit = Effect.fn("ContextCompaction.reserveAtLimit")(function* (
+    this: ContextCompaction,
+    agentId: string,
+    threadId: string,
+    turnId: string | null = null,
+  ) {
+    const client = this.#clientFor(agentId, threadId);
+    if (client?.contextCompaction === "handoff" && client.wakesAfterBackgroundWork) {
+      const commandRuns = yield* client.wakesAfterBackgroundWork(threadId).pipe(Effect.orElseSucceed(() => false));
+      if (commandRuns) return false;
+    }
+    return this.reserve(agentId, threadId, false, turnId);
+  });
+
   reserve(
     agentId: string,
     threadId: string,
@@ -701,10 +720,8 @@ export class ContextCompaction {
     turnId: string | null = null,
     reason?: AgentContextCompactionReason,
   ): boolean {
-    const saved = this.#store.list().find((candidate) => candidate.id === agentId);
-    const agent = saved && this.#threadAgent(saved, threadId);
-    const client = agent ? this.#providers.clientForAgent(agent) : null;
-    if (!agent || !client || !compactsWhenAsked(client, reason)) return false;
+    const client = this.#clientFor(agentId, threadId);
+    if (!client || !compactsWhenAsked(client, reason)) return false;
     if (client.contextCompaction === "handoff" && !this.#rotatesSession(agentId, threadId)) return false;
     const budget = this.#budgets.get(threadId) ?? (manual ? unknownBudget() : undefined);
     if (!(budget?.pending || (manual && budget)) || budget.phase !== "idle" || this.#compacting.has(threadId)) {
