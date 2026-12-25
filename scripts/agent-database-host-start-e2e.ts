@@ -493,6 +493,19 @@ async function checkQueryPages(tables: AgentTables) {
   assert.ok(last);
   const schema = await run("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", [last]);
   assert.deepEqual(JSON.parse(schema).rows, [[definition(last)]]);
+  const savedJson = JSON.stringify({
+    items: Array.from({ length: 200 }, (_, index) => ({ id: index, title: `Report ${index}`, tags: ["a", "b"] })),
+  });
+  const readParts = (text: string) =>
+    run(
+      "WITH RECURSIVE part(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM part WHERE (n + 1) * 4000 < length(?1)) SELECT n AS id, substr(?1, n * 4000 + 1, 4000) AS body FROM part ORDER BY n",
+      [text],
+    );
+  const parts = queryPage.parse(JSON.parse(await readParts(savedJson)));
+  assert.ok(parts.rows.length > 1);
+  assert.equal(parts.rows.map(([, part]) => part).join(""), savedJson, "A part of saved JSON came back changed.");
+  const cutHeaders = await readParts(JSON.stringify({ headers: { "X-Tenant": "tenant-secret" } }).slice(0, -1));
+  assert.ok(!cutHeaders.includes("tenant-secret"), "Cut JSON showed a header value.");
   const secret = "5nH2sL7m";
   registerSecretValue(secret);
   const prefix = "example ".repeat(300);
@@ -507,7 +520,13 @@ async function checkQueryPages(tables: AgentTables) {
   const expanded = queryPage.parse(JSON.parse(await run(sql, [`${secret} `.repeat(20), 0])));
   assert.ok(expanded.truncated && expanded.returnedRows === expanded.rows.length && expanded.returnedRows > 0);
   assert.ok(expanded.rows.every(([, value]) => value === "[redacted] ".repeat(20)));
-  return { hostBytes, reads, wideTables: shared.length, maskedRows: expanded.returnedRows };
+  return {
+    hostBytes,
+    reads,
+    wideTables: shared.length,
+    maskedRows: expanded.returnedRows,
+    jsonParts: parts.rows.length,
+  };
 }
 
 function stdioHost(args: string[], readyDelayMs = 0, replyDelayMs = 0): AgentDatabaseHostProcess {

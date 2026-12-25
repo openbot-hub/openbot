@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactDataCell,
   redactPostText,
   redactSecrets,
   redactText,
@@ -679,6 +680,80 @@ describe("redactTextKeepingUnscanned", () => {
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
     }
+  });
+});
+
+describe("redactDataCell", () => {
+  const secret = "Zq7opaqueValue91xk";
+  const everyCut = (text: string) => Array.from({ length: text.length - 2 }, (_, index) => text.slice(0, index + 2));
+
+  it("keeps cut JSON that holds no secret exact at each position", () => {
+    const text = JSON.stringify({
+      points: [
+        { name: 'North "A" {[ \\ é\n', value: 1.5e-7, ok: true, none: null, tags: ["a", "b"] },
+        { name: "South", value: -2, ok: false, none: null, tags: [] },
+      ],
+    });
+    for (const part of everyCut(text)) expect(redactDataCell(part)).toBe(part);
+    expect(redactSecrets(text.slice(0, 40))).toBe("[redacted-unscanned]");
+  });
+
+  it.each([
+    ["a labeled value with spaces", { password: `two, words ${secret}`, end: 1 }],
+    ["a labeled value with a quote", { password: `a" b ${secret}`, end: 1 }],
+    ["a header", { headers: { "X-Tenant": secret }, end: 1 }],
+    ["a nested secret field", { secret: { inner: [secret] }, end: 1 }],
+    ["a value after its secret name", { name: "token", value: secret, end: 1 }],
+    ["a value before its secret name", { value: secret, name: "token", end: 1 }],
+    ["a value before its secret key", { list: [{ value: secret, key: "token" }], end: 1 }],
+    ["a secret in JSON inside a string", { body: JSON.stringify({ headers: { a: secret } }), end: 1 }],
+    ["a password in a note", { note: `password: ${secret}`, end: 1 }],
+    ["a quoted password in a note", { note: `DB_PASSWORD="two words ${secret}"\nPORT=1`, end: 1 }],
+    ["a quoted authorization in a note", { note: `Authorization: "Basic ${secret}=="`, end: 1 }],
+    ["a password that looks like JSON", { list: [{ password: `ab"},${secret}` }], end: 1 }],
+    ["a value between a plain name and a secret key", { name: "Stripe", value: secret, key: "apiKey" }],
+  ])("hides %s at each position of the cut", (_, value) => {
+    for (const part of everyCut(JSON.stringify(value))) expect(redactDataCell(part)).not.toContain(secret);
+  });
+
+  it.each([
+    ["a headers name", `5000},"headers":{"X-Tenant":"${secret}","Accept":"text`],
+    ["a secret name", `"credentials":{"user":"bob","pin":"${secret}","region":"e`],
+    ["a secret list", `"token":[1,{"pin":"${secret}","region":"e`],
+    ["a secret name and value pair", `"name":"api_key","value":{"current":"${secret}","note":"cu`],
+    ["a name that is cut", `aders":{"X-Tenant":"${secret}","Accept":"text`],
+    ["a cut name and a list that starts with a number", `dentials":[1,{"pin":"${secret}","region":"e`],
+    ["a colon with no name", `:{"X-Tenant":"${secret}","Accept":"text`],
+    ["a value list that starts with a number", `"value":[1,[2,{"pin":"${secret}","region":"e`],
+  ])("hides a cut object after %s", (_, part) => {
+    expect(redactDataCell(part)).not.toContain(secret);
+    expect(redactDataCell(part)).toContain("[redacted");
+  });
+
+  it("masks a saved secret and a key format in cut JSON and keeps the rest", () => {
+    replaceSecretValueGroup("test-data-cell", [{ values: ["Zq7-saved-value-91xk"] }]);
+    try {
+      expect(redactDataCell('{"note":"uses Zq7-saved-value-91xk here","city":"Ber')).toBe(
+        '{"note":"uses [redacted] here","city":"Ber',
+      );
+      expect(redactDataCell('{"note":"uses sk-ant-abcdefgh12345678 here","apiKey":"abc def","city":"Ber')).toBe(
+        '{"note":"uses [redacted] here","apiKey":"[redacted]","city":"Ber',
+      );
+    } finally {
+      replaceSecretValueGroup("test-data-cell", []);
+    }
+  });
+
+  it("does not change what logs, exports and other agent text hide", () => {
+    const cut = '{"city":"Berlin","note":"cut he';
+    expect(redactText(cut)).toBe("[redacted-unscanned]");
+    expect(redactValue(cut)).toBe("[redacted-unscanned]");
+    expect(redactSecrets(cut)).toBe("[redacted-unscanned]");
+  });
+
+  it("still hides a payload that is not cut JSON", () => {
+    expect(redactDataCell('before {"city":"Berlin", then words')).toBe("before [redacted-unscanned]");
+    expect(redactDataCell('before {"city":"Berlin",} after')).toBe("before [redacted-unscanned] after");
   });
 });
 

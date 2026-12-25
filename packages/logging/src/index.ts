@@ -1,4 +1,5 @@
 import { dummyLogger, type Logger } from "ts-log";
+import { completeCutJson, findUncertainTail } from "./cut-json";
 
 export { maskIdentifiers } from "./identifiers";
 export type { Logger };
@@ -186,6 +187,10 @@ export function redactSecrets(value: string): string {
   return redact(value, false, "keepPastScanBound");
 }
 
+export function redactDataCell(value: string): string {
+  return redact(value, false, "keepScannedCut");
+}
+
 export function redactSecretsKeepingUnscanned(value: string): string {
   return redact(value, false, "keep");
 }
@@ -275,7 +280,7 @@ function isWholeToken(value: string, start: number, end: number): boolean {
   return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value.slice(end))?.[0] ?? "");
 }
 
-type UnscannedText = "drop" | "keepPastScanBound" | "keep";
+type UnscannedText = "drop" | "keepPastScanBound" | "keepScannedCut" | "keep";
 
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
   const marked = markRegisteredSecrets(value);
@@ -367,6 +372,8 @@ const JSON_ONLY_SECRET_SHAPE = new RegExp(
   "iu",
 );
 
+const UNKNOWN_JSON_KEY = /(?:^(?:(?:[^"\\]|\\.)*")?|"value")\s*:\s*$/su;
+
 const JSON_ESCAPE = /\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))/gu;
 
 const JSON_ESCAPED_CHARACTERS: Record<string, string> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
@@ -399,21 +406,46 @@ function keptOrUnscanned(text: string, emails: boolean): string {
   return hidesSecret(text, emails) ? UNSCANNED : text;
 }
 
+function scannedCutJson(text: string, before: string, emails: boolean): string {
+  if (JSON_ONLY_SECRET_SHAPE.test(jsonUnescaped(before + text.charAt(0)))) return UNSCANNED;
+  let tail: number | null;
+  try {
+    tail = findUncertainTail(text, (cutString) => redact(cutString, emails) !== cutString);
+  } catch {
+    return UNSCANNED;
+  }
+  const known = tail === null ? text : text.slice(0, tail);
+  const end = tail === null ? "" : UNSCANNED;
+  const completed = completeCutJson(known);
+  const scanned = completed && parseRedacted(completed.json, emails);
+  if (!completed || !scanned) return UNSCANNED;
+  if (scanned === completed.json) return known + end;
+  const added = completed.ending + completed.closers;
+  const open = scanned.endsWith(added) ? scanned.slice(0, -added.length) : null;
+  return (open === null || open.endsWith("[redacted]") ? scanned.slice(0, -completed.closers.length) : open) + end;
+}
+
 function redactEmbeddedJson(value: string, emails: boolean, unscanned: UnscannedText): string {
   let result = "";
   let index = 0;
   let scans = 0;
+  let insideUnknownKey = false;
   while (index < value.length) {
     const start = findPayloadStart(value, index);
     if (start < 0) break;
     if (scans >= MAX_EMBEDDED_SCANS) {
-      if (unscanned === "keepPastScanBound") return result + value.slice(index);
+      if (unscanned === "keepPastScanBound" || unscanned === "keepScannedCut") return result + value.slice(index);
       if (unscanned === "keep") return result + value.slice(index, start) + keptOrUnscanned(value.slice(start), emails);
       return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
     scans += 1;
     const end = findBalancedEnd(value, start);
+    if (end < 0 && unscanned === "keepScannedCut") insideUnknownKey ||= UNKNOWN_JSON_KEY.test(value.slice(0, start));
     if (end < 0 && startsLikeJson(value, start)) {
+      if (unscanned === "keepScannedCut") {
+        const cut = insideUnknownKey ? UNSCANNED : scannedCutJson(value.slice(start), value.slice(0, start), emails);
+        return result + value.slice(index, start) + cut;
+      }
       if (unscanned !== "keep" || hidesSecret(value.slice(start), emails))
         return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
