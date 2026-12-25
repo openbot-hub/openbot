@@ -16,8 +16,8 @@ function claimTurn(): boolean {
   return true;
 }
 
-export function startClaudeInTurn<A, E, R>(start: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+export function startInOwnTurn<A, E, R>(start: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
   return Effect.suspend(() =>
-    claimTurn() ? start : yieldToEventLoop.pipe(Effect.andThen(() => startClaudeInTurn(start))),
+    claimTurn() ? start : yieldToEventLoop.pipe(Effect.andThen(() => startInOwnTurn(start))),
   );
 }
