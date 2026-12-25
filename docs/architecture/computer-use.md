@@ -700,9 +700,11 @@ reports such a press as done when the addressed window closes or a sheet opens o
 (trycua/cua#8432, #9582). When the agent addressed the button of a sheet through its parent window,
 that window stays open, and the click still fails with
 `AX action failed: AXUIElementPerformAction(AXPress) returned -25205`. An agent that reads a failure
-can print or send again. So the tap changes a `click` answer with exactly that text for -25204 or
--25205, and a `run_steps` answer whose failed action step has that message. The answer stays an
-error with the driver text, and gets `code: "effect_unconfirmed"`, the `ax_error` and the
+can print or send again. So the tap changes a `click` answer with that text for -25204 or -25205,
+and a `run_steps` answer whose failed action step has a message that ends with it. `run_steps` puts
+a note before the text when it found a stale element again (`…, but: AX action failed: …`) or sent
+the step again in the foreground (`…, and the foreground retry failed: AX action failed: …`). The
+answer stays an error with the driver text, and gets `code: "effect_unconfirmed"`, the `ax_error` and the
 `error.computerUse.pressUnconfirmed` text: the press may have worked, so read the window and check
 the result before you press again. Other errors and tools go to the agent as they are. When a pinned
 driver reports an unconfirmed press itself, the rewrite can go.

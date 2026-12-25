@@ -5,7 +5,7 @@ import { withBrowserSetupHint } from "./cua-driver-browser-setup";
 const CLICK_TOOL = "click";
 const RUN_STEPS_TOOL = "run_steps";
 const UNCONFIRMED_CODE = "effect_unconfirmed";
-const UNCONFIRMED_PRESS = /^AX action failed: AXUIElementPerformAction\(AXPress\) returned (-25204|-25205)$/u;
+const UNCONFIRMED_PRESS = /(?:^|: )AX action failed: AXUIElementPerformAction\(AXPress\) returned (-25204|-25205)$/u;
 const FAILED_ACTION_LINE = "ERROR (action): ";
 
 const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for clients that show only text:";
