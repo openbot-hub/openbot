@@ -1192,6 +1192,37 @@ try {
       }),
       "",
     );
+  const invoice = "Send the invoice to Anna.";
+  for (const [name, transcripts, left] of [
+    ["with a long lead-in", ["Okay so, um, could you please go ahead and send the invoice to Anna?"], ""],
+    ["after a greeting", ["Hi there.", invoice], "Hi there."],
+    ["in two lines", ["Send the invoice", "to Anna."], ""],
+    ["with a new task", ["Please send the invoice to Anna, and call Tom."], "and call Tom."],
+    ["with other words and a new task", ["Can you send an invoice to Anna and then call Tom?"], "and then call Tom?"],
+  ] as const)
+    assert.equal(
+      await wordsLeft(`a late transcript ${name}`, async () => {
+        await handedOver(invoice);
+        for (const transcript of transcripts) server.userSays(transcript);
+      }),
+      left,
+    );
+  assert.equal(
+    await wordsLeft("a late transcript with a new task in Chinese", async () => {
+      await handedOver("把发票发给安娜");
+      server.userSays("把发票发给安娜，再打电话给汤姆");
+    }),
+    "再打电话给汤姆",
+  );
+  assert.equal(
+    await wordsLeft("two requests before their transcript", async () => {
+      await handedOver(invoice);
+      await handedOver("Call Tom.");
+      server.userSays("Send the invoice to Anna and call Tom.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
   assert.equal(
     await wordsLeft("a new task after a request with no transcript", async () => {
       await handedOver("Book a table for two tomorrow.");
