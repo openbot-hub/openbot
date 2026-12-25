@@ -10377,6 +10377,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       case "endpoint-reload":
       case "stopped-turn":
         return { reason: "provider-restart", provider };
+      case "usage-limit": {
+        if (run === agent && this.#usageLimitMove(agentId)) return null;
+        const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
+        return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
+      }
       default:
         return null;
     }
