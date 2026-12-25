@@ -198,7 +198,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   nextDueAt(): string | null {
     const excluded = this.#excluded();
     for (const run of this.#waitingRuns.values()) if (!excluded.has(run.channelId)) return new Date().toISOString();
-    for (const { run } of this.#refusedRuns.values()) if (!excluded.has(run.channelId)) return new Date().toISOString();
+    if (this.#refusedRuns.size > 0) return new Date().toISOString();
     return this.#routines.nextDueAt(excluded);
   }
 
@@ -228,7 +228,6 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
 
   #settleRefusedRuns(): void {
     for (const refused of [...this.#refusedRuns.values()]) {
-      if (this.#excluded().has(refused.run.channelId)) continue;
       this.#refusedRuns.delete(refused.run.id);
       this.#refuseRun(refused);
       if (this.#refusedRuns.has(refused.run.id)) return;

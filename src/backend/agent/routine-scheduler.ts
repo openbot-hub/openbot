@@ -1602,14 +1602,15 @@ export class RoutineScheduler implements RoutineDueSource {
     const saved = this.#mailbox.deliveryForKey(runDeliveryKey(run))?.delivery;
     const current = this.#routines.run(run.id);
     const open = current?.status === "queued" ? current : null;
-    if (saved && saved.status !== "queued") {
+    const waiting = saved?.status === "queued" ? saved : null;
+    if (saved && !waiting && saved.status !== "cancelled") {
       if (open && !open.deliveryId) this.#attachDelivery(open, saved.id, taskId, sideThreadId);
-    } else if (open || saved) {
+    } else if (open || waiting) {
       withDatabaseTransaction(
         this.#store.database,
         () => {
           if (open) this.#failUnstartedRun(open, error, sideThreadId);
-          if (saved) this.#mailbox.cancelNow(run.agentId, saved.id);
+          if (waiting) this.#mailbox.cancelNow(run.agentId, waiting.id);
         },
         () => this.#mailbox.restorePersistedState(),
       );

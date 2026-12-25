@@ -37,6 +37,8 @@ const SCENARIOS = [
   "channel-short-lock",
   "channel-lock-at-request",
   "channel-test-lock",
+  "archived-channel-test-lock",
+  "script-short-lock-before-attach",
   "script-lock-before-delivery",
   "script-lock-before-attach",
   "script-started-before-attach",
@@ -306,6 +308,7 @@ async function runScenario(name: Scenario) {
     }
 
     if (
+      name === "script-short-lock-before-attach" ||
       name === "script-lock-before-delivery" ||
       name === "script-lock-before-attach" ||
       name === "script-started-before-attach"
@@ -313,11 +316,14 @@ async function runScenario(name: Scenario) {
       await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
       const routine = createRoutine();
       const enqueue = mailbox.enqueue;
+      const takeShortLock =
+        name === "script-short-lock-before-attach" ? await lockFromOtherProcess(SHORT_LOCK_MS) : null;
       let pending = true;
       const lockOnce = () => {
         if (!pending) return;
         pending = false;
-        lock(LONG_LOCK_MS);
+        if (takeShortLock) takeShortLock();
+        else lock(LONG_LOCK_MS);
       };
       Object.defineProperty(mailbox, "enqueue", {
         value: (...input: Parameters<typeof enqueue>) =>
@@ -335,7 +341,7 @@ async function runScenario(name: Scenario) {
         );
       const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id });
       assert.equal(userErrorMessage(await callFromScript(), "fallback"), PLAIN_TEXT);
-      assert.equal(runs()[0]?.status, "queued", "The database refused the failed status too.");
+      assert.equal(runs()[0]?.status, takeShortLock ? "failed" : "queued", "The run after the refused call.");
       if (name === "script-started-before-attach") {
         agents.holdRoutines();
         await waitFor("the lock to end", () => other === null, 20_000);
@@ -493,7 +499,8 @@ async function runScenario(name: Scenario) {
       });
     }
 
-    if (name === "channel-short-lock" || name === "channel-lock-at-request" || name === "channel-test-lock") {
+    const testsChannel = name === "channel-test-lock" || name === "archived-channel-test-lock";
+    if (name === "channel-short-lock" || name === "channel-lock-at-request" || testsChannel) {
       const channelId = randomUUID();
       const author = { id: "local", name: "Alex" };
       await runCauseEffect(
@@ -521,7 +528,11 @@ async function runScenario(name: Scenario) {
         timezone: "UTC",
         schedule,
       });
-      if (name !== "channel-test-lock") makeDue("projection_channel_routine_triggers", routine.id);
+      if (name === "archived-channel-test-lock")
+        await runCauseEffect(
+          agents.channels.command({ type: "archive", channelId, operationId: randomUUID() }, author),
+        );
+      if (!testsChannel) makeDue("projection_channel_routine_triggers", routine.id);
       if (name === "channel-short-lock") lock(SHORT_LOCK_MS);
       else {
         const command = agents.channels.command;
@@ -531,14 +542,14 @@ async function runScenario(name: Scenario) {
             Effect.suspend(() => {
               if (pending) {
                 pending = false;
-                lock(name === "channel-test-lock" ? LONG_LOCK_MS : SHORT_LOCK_MS);
+                lock(testsChannel ? LONG_LOCK_MS : SHORT_LOCK_MS);
               }
               return command.apply(agents.channels, input);
             }),
         });
       }
       const runs = () => agents.listChannelRoutineRuns({ channelId, routineId: routine.id });
-      if (name === "channel-test-lock") {
+      if (testsChannel) {
         const failure = await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id })).then(
           () => null,
           (error: unknown) => error,
@@ -556,7 +567,7 @@ async function runScenario(name: Scenario) {
             )
             .get(channelId, `%${INSTRUCTION}%`)?.n,
         );
-      if (name === "channel-test-lock") {
+      if (testsChannel) {
         await waitFor("the restart to be possible", () => agents.workBeforeRestart().length === 0, 30_000);
         assert.equal(requests(), 0, "The refused test did not reach the channel.");
       } else {
