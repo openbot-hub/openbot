@@ -10,6 +10,7 @@ import type {
   AgentTasksSnapshot,
   AttachmentDataInput,
   AttachmentSummary,
+  AvatarColor,
   ConversationSnapshot,
   DraftAttachment,
   ResponseStyle,
@@ -122,6 +123,7 @@ interface TasksViewProps {
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
+  ownChatColor?: AvatarColor | undefined;
   responseStyle?: ResponseStyle | undefined;
   turnStepLines?: TurnStepLines | undefined;
 }
@@ -857,6 +859,7 @@ export function TasksView(props: TasksViewProps) {
               limit={state.snapshots[task()?.agentId ?? ""]?.limit ?? 1}
               agent={agent()}
               bubbleStyle={bubbleStyle()}
+              ownChatColor={props.ownChatColor}
               responseStyle={props.responseStyle}
               agents={props.agents}
               messages={shownMessages()}

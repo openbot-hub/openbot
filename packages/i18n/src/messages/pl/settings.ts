@@ -90,7 +90,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Tło nie zostało zapisane.",
   "settings.chatBackdrop.removeFailed": "Tło nie zostało usunięte.",
   "settings.chatColor.title": "Kolor czatu",
-  "settings.chatColor.description": "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach.",
+  "settings.chatColor.description":
+    "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach. Przy opcji „Brak” twoje dymki mogą mieć kolor agenta.",
   "settings.chatColor.yours": "Twój kolor czatu",
   "settings.chatColor.agentLabel": "Kolor czatu: {name}",
   "settings.chatColor.none": "Brak",
@@ -109,7 +110,8 @@ export const messages = {
   "settings.chatColor.green": "Zielony",
   "settings.chatColor.blue": "Niebieski",
   "settings.bubbleStyle.title": "Twoje dymki",
-  "settings.bubbleStyle.description": "W czacie z agentem twoje dymki mają kolor agenta. Widzisz to tylko ty.",
+  "settings.bubbleStyle.description":
+    "W czacie z agentem „Pełny” i „Odcień” używają twojego koloru czatu. Przy opcji „Brak” używają koloru agenta. Ten styl widzisz tylko ty.",
   "settings.bubbleStyle.solid": "Pełny",
   "settings.bubbleStyle.tint": "Odcień",
   "settings.bubbleStyle.classic": "Klasyczny",

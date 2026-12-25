@@ -87,7 +87,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "لم يتم حفظ الخلفية.",
   "settings.chatBackdrop.removeFailed": "لم تتم إزالة الخلفية.",
   "settings.chatColor.title": "لون الدردشة",
-  "settings.chatColor.description": "يلوّن فقاعات رسائلك. يراه الأشخاص على خوادمك أيضًا.",
+  "settings.chatColor.description":
+    'يلوّن فقاعات رسائلك. يراه الأشخاص على خوادمك أيضًا. مع "بلا"، يمكن أن تأخذ فقاعاتك لون الوكيل.',
   "settings.chatColor.yours": "لون دردشتك",
   "settings.chatColor.agentLabel": "لون دردشة {name}",
   "settings.chatColor.none": "بلا",
@@ -106,7 +107,8 @@ export const messages = {
   "settings.chatColor.green": "أخضر",
   "settings.chatColor.blue": "أزرق",
   "settings.bubbleStyle.title": "فقاعاتك",
-  "settings.bubbleStyle.description": "في الدردشة مع وكيل، تأخذ فقاعاتك لون الوكيل. أنت فقط تراه.",
+  "settings.bubbleStyle.description":
+    'في الدردشة مع وكيل، يستخدم "مصمت" و"خفيف" لون دردشتك. إذا كان "بلا"، يستخدمان لون الوكيل. أنت فقط ترى هذا النمط.',
   "settings.bubbleStyle.solid": "مصمت",
   "settings.bubbleStyle.tint": "خفيف",
   "settings.bubbleStyle.classic": "كلاسيكي",

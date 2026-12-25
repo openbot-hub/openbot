@@ -89,6 +89,81 @@ const paymentRefusals = [
   { id: "sign-in", message: "Authentication required", asksForKey: true },
   { id: "no-key", message: "No API key provided", asksForKey: true },
 ] as const;
+const LIMITED_PATH = "/limited/";
+const QUOTA_REMEDY =
+  "Rate limit reached before sending: 8898 neurons remain until the daily reset at 00:00 UTC, and this call may use up to 11472 neurons. Lower max_tokens or shorten the prompt. No other model can take images and tools.";
+const filled = (start: string, length: number) => start.padEnd(length, " more words");
+const advised = (key: LimitRefusalKey, detail: string) =>
+  sourceText(key, { detail: detail.length > 200 ? `${detail.slice(0, 199)}…` : detail });
+type LimitRefusalKey =
+  | "error.provider.opencodeRateLimited"
+  | "error.provider.opencodeBilling"
+  | "error.provider.opencodeModelUnavailable";
+const limitRefusals: readonly {
+  id: string;
+  message: string;
+  key: LimitRefusalKey;
+  shown: string | null;
+  plainText?: true;
+}[] = [
+  { id: "remedy", message: QUOTA_REMEDY, key: "error.provider.opencodeRateLimited", shown: QUOTA_REMEDY },
+  {
+    id: "rate-fits",
+    message: filled("Rate limit reached.", 139),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+  },
+  ...[
+    filled("Rate limit reached.", 140),
+    filled("This request goes over the rate limits of your workspace.", 220),
+    filled("litellm.RateLimitError: RateLimitError: the workspace is busy.", 220),
+  ].map((message, index) => ({
+    id: `rate-over-${index}`,
+    message,
+    key: "error.provider.opencodeRateLimited" as const,
+    shown: message,
+  })),
+  { id: "billing-fits", message: filled("Payment required.", 71), key: "error.provider.opencodeBilling", shown: null },
+  ...[filled("Insufficient balance.", 140), filled("Payment required: insufficient funds.", 220)].map(
+    (message, index) => ({
+      id: `billing-over-${index}`,
+      message,
+      key: "error.provider.opencodeBilling" as const,
+      shown: message,
+    }),
+  ),
+  {
+    id: "billing-plain-text",
+    message: filled("Payment required.", 60),
+    key: "error.provider.opencodeBilling",
+    shown: advised("error.provider.opencodeBilling", filled("Payment required.", 60)),
+    plainText: true,
+  },
+  {
+    id: "model-fits",
+    message: filled("model_not_supported:", 200),
+    key: "error.provider.opencodeModelUnavailable",
+    shown: null,
+  },
+  {
+    id: "too-long",
+    message: filled("Rate limit reached.", 500),
+    key: "error.provider.opencodeRateLimited",
+    shown: `${filled("Rate limit reached.", 299)}…`,
+  },
+  {
+    id: "saved-key",
+    message: `${QUOTA_REMEDY} Key: ${REFUSED_KEY}`,
+    key: "error.provider.opencodeRateLimited",
+    shown: `${QUOTA_REMEDY} Key: [redacted]`,
+  },
+  {
+    id: "technical",
+    message: filled("Rate limit reached in /home/gateway/limits.ts.", 220),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+  },
+];
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -149,6 +224,7 @@ interface Report {
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
+  limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
   error?: string;
 }
 
@@ -265,6 +341,14 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     if (refusal) {
       response.writeHead(402, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: refusal.message, code: 402 } }));
+      return;
+    }
+    const limited = limitRefusals.find(({ id }) => path.startsWith(`${LIMITED_PATH}${id}/`));
+    if (limited) {
+      response.writeHead(limited.plainText ? 402 : 413, {
+        "content-type": limited.plainText ? "text/plain" : "application/json",
+      });
+      response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -769,6 +853,57 @@ try {
     }),
     "A 402 asks for a key only when the endpoint has none and its message asks for one.",
   );
+
+  const limitedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () =>
+      limitRefusals.map(({ id }) => ({
+        ...endpoint,
+        id,
+        name: id,
+        baseUrl: `${origin}${LIMITED_PATH}${id}/v1`,
+        apiKey: REFUSED_KEY,
+      })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(limitedClient);
+  const limitErrors = new Map<string, { shown: string | null; cause: string | null }>();
+  limitedClient.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId)
+      limitErrors.set(threadId, { shown: getString(params, "shownMessage"), cause: getString(params, "causeCode") });
+  });
+  limitedClient.start();
+  report.limitRefusals = await Promise.all(
+    limitRefusals.map(async ({ id }) => {
+      const limitedThread = await startThread(limitedClient, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+      const { error } = await runTurn(limitedClient, limitedThread, { text: "Say one word.", timeoutMs: 60_000 });
+      return { endpoint: id, error, ...(limitErrors.get(limitedThread) ?? { shown: null, cause: null }) };
+    }),
+  );
+  assert.deepEqual(
+    report.limitRefusals.map(({ endpoint: id, error, shown }) => ({ id, error, shown })),
+    limitRefusals.map(({ id, message, key, plainText, shown }) => ({
+      id,
+      error: advised(
+        key,
+        (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(REFUSED_KEY, "[redacted]"),
+      ),
+      shown,
+    })),
+    "OpenBot decides on the text with its advice, and shows a long reason alone.",
+  );
+  for (const [index, { id, key, shown }] of limitRefusals.entries()) {
+    const refused: { error: string | null; cause: string | null } | undefined = report.limitRefusals[index];
+    if (key === "error.provider.opencodeRateLimited")
+      assert.equal(refused?.cause, "rate_limit", `The failure cause must stay a rate limit: ${id}.`);
+    if (id === "technical") continue;
+    for (const locale of TRANSLATED_LOCALES) {
+      const { length } = userErrorMessage(shown ?? refused?.error, "", locale);
+      assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts ${id} in ${locale}: ${length}.`);
+    }
+  }
 
   const strict = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

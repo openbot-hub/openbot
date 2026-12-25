@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Lo sfondo non è stato salvato.",
   "settings.chatBackdrop.removeFailed": "Lo sfondo non è stato rimosso.",
   "settings.chatColor.title": "Colore della chat",
-  "settings.chatColor.description": "Colora le bolle dei tuoi messaggi. Anche le persone sui tuoi server lo vedono.",
+  "settings.chatColor.description":
+    'Colora le bolle dei tuoi messaggi. Anche le persone sui tuoi server lo vedono. Con "Nessuno", le tue bolle possono prendere il colore dell\'agente.',
   "settings.chatColor.yours": "Il tuo colore della chat",
   "settings.chatColor.agentLabel": "Colore della chat di {name}",
   "settings.chatColor.none": "Nessuno",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blu",
   "settings.bubbleStyle.title": "Le tue bolle",
   "settings.bubbleStyle.description":
-    "In una chat con un agente, le tue bolle prendono il colore dell'agente. Lo vedi solo tu.",
+    'In una chat con un agente, "Pieno" e "Tinta" usano il tuo colore della chat. Se è "Nessuno", usano il colore dell\'agente. Vedi questo stile solo tu.',
   "settings.bubbleStyle.solid": "Pieno",
   "settings.bubbleStyle.tint": "Tinta",
   "settings.bubbleStyle.classic": "Classico",
