@@ -1184,8 +1184,8 @@ try {
     ["with other punctuation", ["send the invoice, to Anna"], ""],
     ["after a greeting", ["Hi there.", invoice], "Hi there."],
     ["in two lines", ["Send the invoice", "to Anna."], ""],
-    ["with a lead-in", ["Um, can you send the invoice to Anna?"], "Um, can you"],
-    ["with a task before it", ["Fix the page, then send the invoice to Anna."], "Fix the page, then"],
+    ["with a lead-in", ["Um, can you send the invoice to Anna?"], "Um, can you send the invoice to Anna?"],
+    ["with the opposite", ["Don't send the invoice to Anna, call Tom."], "Don't send the invoice to Anna, call Tom."],
     ["with a task after it", ["Send the invoice to Anna, and call Tom."], "and call Tom."],
     ["with another person", ["Send the invoice to Ana."], "Send the invoice to Ana."],
     ["with another task", ["Send the report to Anna."], "Send the report to Anna."],
@@ -1211,6 +1211,13 @@ try {
       server.userSays("把发票发给安娜，再打电话给汤姆");
     }),
     "再打电话给汤姆",
+  );
+  assert.equal(
+    await wordsLeft("a part of an earlier request with another meaning", async () => {
+      await handedOver("Don't call Tom.");
+      server.userSays("Call Tom.");
+    }),
+    "Call Tom.",
   );
   assert.equal(
     await wordsLeft("two requests before their transcript", async () => {

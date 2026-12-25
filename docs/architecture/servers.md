@@ -612,7 +612,8 @@ chat or thread of the call, as unsent text, and shows a notice, as Gemini live v
 lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
 goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
 (`promptCallLines`). When a request reaches the host before
-its transcript, the host takes exactly these words out of the later transcript and keeps all other words. A request that is not sent yet when the user ends the call is in the words, and does not go to
+its transcript, the host removes it from the later transcript only when the line starts with exactly
+these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
 the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
 The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
 (`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,

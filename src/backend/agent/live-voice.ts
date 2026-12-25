@@ -977,14 +977,13 @@ const agentHasWords = ({ lastAsk }: LiveSession, text: string) =>
 
 const withoutLeadingMarks = (text: string) => text.replace(/^[^\p{L}\p{N}]+/u, "").trim();
 
-function requestIn(text: string, request: string): { start: number; end: number } | null {
-  const words = request.match(/[\p{L}\p{M}\p{N}]+/gu);
-  if (!words) return null;
-  const spoken = new RegExp(
-    `(?<![\\p{L}\\p{M}\\p{N}])${words.join("[^\\p{L}\\p{M}\\p{N}]+")}(?![\\p{L}\\p{M}\\p{N}])`,
-    "iu",
-  ).exec(text);
-  return spoken && { start: spoken.index, end: spoken.index + spoken[0].length };
+const startsWithWords = (text: string, words: string) => `${requestWords(text)} `.startsWith(`${requestWords(words)} `);
+
+function endOfRequest(text: string, request: string): number {
+  const words = request.match(/[\p{L}\p{N}]+/gu);
+  if (!words) return 0;
+  const spoken = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "iu").exec(text);
+  return spoken ? spoken.index + spoken[0].length : 0;
 }
 
 function withoutRequests(
@@ -998,29 +997,27 @@ function withoutRequests(
     const isLater = ({ userLines }: SpokenWords) => userLines > afterLines;
     let expected = request;
     let next = left.find(isLater);
-    while (next && requestWords(expected) && includesWords(expected, next.text)) {
+    while (next && requestWords(expected) && startsWithWords(expected, next.text)) {
       const part = next;
-      const words = ` ${requestWords(expected)} `;
-      expected = words.slice(words.indexOf(` ${requestWords(part.text)} `) + requestWords(part.text).length + 1).trim();
+      expected = requestWords(expected).slice(requestWords(part.text).length).trim();
       left = left.filter((line) => line !== part);
       next = left.find(isLater);
     }
     if (!expected) continue;
-    const transcript = left.find((line) => isLater(line) && requestIn(line.text, expected));
+    const transcript = left.find((line) => isLater(line) && startsWithWords(line.text, expected));
     if (!transcript) {
       waiting.push({ afterLines, text: expected });
       continue;
     }
     if (unsentRequests.some((text) => includesWords(transcript.text, text) && !includesWords(expected, text))) continue;
-    const { start, end } = requestIn(transcript.text, expected) ?? { start: 0, end: 0 };
-    const text = `${transcript.text.slice(0, start)} ${withoutLeadingMarks(transcript.text.slice(end))}`.trim();
-    left = left.flatMap((line) => (line === transcript ? (requestWords(text) ? [{ ...line, text }] : []) : [line]));
+    const text = withoutLeadingMarks(transcript.text.slice(endOfRequest(transcript.text, expected)));
+    left = left.flatMap((line) => (line === transcript ? (text ? [{ ...line, text }] : []) : [line]));
   }
   return { left, waiting };
 }
 
 function wordsAfterRequest(session: LiveSession, { text, givenLength, request }: OpenUserLine): string {
-  const later = withoutLeadingMarks(text.slice(Math.max(givenLength, requestIn(text, request)?.end ?? 0)));
+  const later = withoutLeadingMarks(text.slice(Math.max(givenLength, endOfRequest(text, request))));
   return agentHasWords(session, later) ? "" : later;
 }
 
