@@ -9,6 +9,7 @@ import type {
   EmailChange,
   EmailDomainRule,
   EmailDraftInput,
+  EmailErrorCode,
   EmailFolder,
   EmailListInput,
   EmailMessage,
@@ -166,8 +167,17 @@ interface Calls {
 }
 
 const calls: Calls = { list: 0, thread: 0, apply: [], sent: [], drafts: [] };
-const live: { enabled: boolean; sendError: "auth" | null; staleTotals: boolean; requestedByAdministrator: boolean } = {
+const live: {
+  enabled: boolean;
+  sendError: "auth" | null;
+  staleTotals: boolean;
+  requestedByAdministrator: boolean;
+  mailboxErrors: Map<string, EmailErrorCode>;
+  listRecovers: boolean;
+} = {
   enabled: true,
+  mailboxErrors: new Map(),
+  listRecovers: false,
   sendError: null,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -210,7 +220,10 @@ const cards: EmailSignatureCardEntry[] = [
 let libraryIds = 0;
 
 const overview = (): EmailOverview => ({
-  accounts: [SUPPORT, BILLING],
+  accounts: [SUPPORT, BILLING].map((entry) => {
+    const errorCode = live.mailboxErrors.get(entry.id);
+    return errorCode ? { ...entry, state: "error", errorCode } : entry;
+  }),
   defaultAccountId: SUPPORT.id,
   folders: setup.folders.map((entry) => {
     const inside = store.filter(
@@ -352,14 +365,18 @@ const mail: AgentEmail = {
   settings: () => Effect.succeed({ enabled: live.enabled }),
   overview: () => Effect.succeed(overview()),
   list: (input) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       calls.list += 1;
+      if (live.listRecovers) live.mailboxErrors.delete(input.accountId);
+      const refusal = live.mailboxErrors.get(input.accountId);
+      if (refusal && input.before !== undefined)
+        return Effect.fail({ code: refusal, message: sourceText("error.email.auth") });
       const all = summaries(input);
       const start =
         input.before === undefined ? 0 : all.findIndex((thread) => thread.refs[0]?.uid === input.before) + 1;
       const threads = all.slice(start, start + PAGE);
       const next = start + PAGE < all.length ? (threads.at(-1)?.refs[0]?.uid ?? null) : null;
-      return { threads, next };
+      return Effect.succeed({ threads, next });
     }),
   thread: (input) => {
     calls.thread += 1;
@@ -654,6 +671,7 @@ function showCard(card: EmailSendCard, letter: EmailSendInput, members: boolean,
       blockId: `block-${id}`,
       spec,
       confirmed: {
+        sendsEmail: true,
         actionId: EMAIL_SEND_ACTION_ID,
         ...(members ? { members: true as const } : {}),
         run: (responder) => (responder?.automatic ? tools.sendWithoutAsking(AGENT, letter) : tools.send(letter)),
@@ -678,6 +696,14 @@ function actionIds(spec: UiBlockSpec): string[] {
 
 function cardState(requestId: number) {
   return snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${requestId}`)?.uiBlock?.state;
+}
+
+const answerSchema = z.object({ contentItems: z.tuple([z.object({ text: z.string() })]) });
+const sentSchema = z.object({ status: z.literal("sent"), sentBy: z.string() });
+
+function sentBy(requestId: number): string {
+  const answer = answerSchema.parse(JSON.parse(client.answers.get(requestId) ?? "null"));
+  return sentSchema.parse(JSON.parse(answer.contentItems[0].text)).sentBy;
 }
 
 async function sendMode(args: unknown, turnId: string) {
@@ -759,6 +785,41 @@ try {
     assert.equal(order.files, true);
     orderId = order.id;
     return { pages, threads: seen.length, listCalls: calls.list };
+  });
+
+  await step("email_find names a mailbox that it can only list from the saved copy", async () => {
+    const problems = (json: unknown) => z.object({ problems: z.array(z.string()).optional() }).parse(json).problems;
+    const one = { mailbox: SUPPORT.address, limit: PAGE };
+    assert.equal(problems((await call("email_find", one)).json), undefined);
+    live.mailboxErrors.set(SUPPORT.id, "auth");
+    try {
+      const saved = await call("email_find", one);
+      assert.equal(found(saved.json).threads.length, PAGE);
+      const refusal = problems(saved.json);
+      assert.equal(refusal?.length, 1);
+      assert.match(refusal?.[0] ?? "", /^support@acme\.test: The mail server refused the sign-in.*without new mail/u);
+      const empty = await call("email_find", { ...one, folder: "archive" });
+      assert.ok(empty.text.includes("No mail matches."), empty.text);
+      assert.equal(problems(empty.json)?.length, 1);
+      const older = await call("email_find", { ...one, cursor: found(saved.json).next });
+      assert.ok(older.text.includes(sourceText("error.email.auth")), older.text);
+      assert.equal(problems((await call("email_find", { mailbox: BILLING.address, limit: PAGE })).json), undefined);
+      const both = await call("email_find", { limit: 1 });
+      assert.equal(problems(both.json)?.length, 1);
+      const pastSaved = await call("email_find", { limit: 50 });
+      assert.ok(pastSaved.text.includes('"failed"'), pastSaved.text);
+      assert.equal(problems(pastSaved.json), undefined);
+      live.mailboxErrors.set(SUPPORT.id, "network");
+      const unreachable = problems((await call("email_find", one)).json)?.[0] ?? "";
+      assert.match(unreachable, /could not refresh this mailbox/u);
+      assert.ok(!unreachable.includes("sign-in"), unreachable);
+      live.listRecovers = true;
+      assert.equal(problems((await call("email_find", one)).json), undefined);
+      return { refusal, unreachable };
+    } finally {
+      live.mailboxErrors.clear();
+      live.listRecovers = false;
+    }
   });
 
   await step("email_find filters by mailbox alias and query, and names the folders of a wrong folder", async () => {
@@ -1161,7 +1222,7 @@ try {
     live.sendError = null;
     await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, MEMBER);
     assert.equal(calls.sent.length, 1);
-    assert.ok(client.answers.get(card.id)?.includes("sent"));
+    assert.equal(sentBy(card.id), "person");
     return message;
   });
 
@@ -1296,6 +1357,7 @@ try {
     assert.equal(calls.sent.length, before + 1);
     assert.ok(sendsWithoutAsking.has(AGENT));
     assert.ok(client.answers.get(card.id)?.includes("automatic"), client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "person");
     return client.answers.get(card.id);
   });
 
@@ -1345,14 +1407,26 @@ try {
     assert.equal(card.spec.title, sourceText("status.agent.gmailSend.automaticTitle"));
     assert.ok(!actionIds(card.spec).includes(EMAIL_SEND_ALWAYS_ACTION_ID));
     assert.equal(cardState(card.id)?.autoAnswer?.actionId, EMAIL_SEND_ACTION_ID);
-    const answer = await waitFor("the automatic send", () => client.answers.get(card.id));
-    assert.ok(answer.includes("sent"), answer);
+    await waitFor("the automatic send", () => client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "countdown");
     assert.equal(calls.sent.length, before + 1);
     const state = cardState(card.id);
     assert.equal(state?.status, "answered");
     assert.equal(state?.autoAnswer?.done, true);
     assert.equal(state?.autoAnswer?.allowed, true);
     return state;
+  });
+
+  await step("a person who presses Send during the countdown is the sender", async () => {
+    const result = await plan({ to: ["dana@client.test"], subject: "Now", text: "Send now." });
+    assert.equal(result.kind, "confirm");
+    if (result.kind !== "confirm") return;
+    const before = calls.sent.length;
+    const card = showCard(result.card, result.letter, true, 60_000);
+    await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, MEMBER);
+    assert.equal(calls.sent.length, before + 1);
+    assert.equal(sentBy(card.id), "person");
+    return client.answers.get(card.id);
   });
 
   await step("a person stops the automatic card with Don't send", async () => {
