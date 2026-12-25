@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@openbot/contracts/runtime-values";
 import { CLIENT_COMPUTER_LIMITS, type ClientComputerResult } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Semaphore } from "effect";
@@ -17,7 +17,8 @@ const SCREENSHOT_SIDE = 1568;
 const SCREENSHOT_TOOLS = new Set(["get_window_state"]);
 const SCREENSHOT_SIZE_ARGUMENTS = ["max_image_dimension", "max_dimension"];
 const DESCRIPTION_LIMIT = 160;
-const READ_TOOLS: ReadonlySet<string> = new Set([
+const EFFECT_FREE_TOOLS: ReadonlySet<string> = new Set([
+  "start_session",
   "list_apps",
   "list_windows",
   "get_window_state",
@@ -82,6 +83,7 @@ interface RemoteSession {
   client: CuaDriverDaemonClient;
   idle: ReturnType<typeof setTimeout> | undefined;
   turn: Semaphore.Semaphore;
+  started: boolean;
 }
 
 export function remoteComputerUseId(serverId: string, agentId: string): string {
@@ -89,7 +91,7 @@ export function remoteComputerUseId(serverId: string, agentId: string): string {
 }
 
 function driverSessionId(tapId: string): string {
-  return `openbot-remote-${createHash("sha256").update(tapId).digest("hex").slice(0, 12)}`;
+  return `openbot-remote-${createHash("sha256").update(tapId).digest("hex").slice(0, 12)}-${randomUUID().slice(0, 8)}`;
 }
 
 function failed(message: string): ClientComputerFailed {
@@ -98,7 +100,7 @@ function failed(message: string): ClientComputerFailed {
 
 function driverFailed(error: CuaDriverFailure, tool: string | null): ClientComputerFailed {
   const reason = error.cause instanceof Error ? error.cause.message : String(error.cause);
-  const outcomeUnknown = tool !== null && !READ_TOOLS.has(tool) && error.cause instanceof CuaDriverNoAnswer;
+  const outcomeUnknown = tool !== null && !EFFECT_FREE_TOOLS.has(tool) && error.cause instanceof CuaDriverNoAnswer;
   return failed(outcomeUnknown ? `${reason} ${OUTCOME_UNKNOWN}` : reason);
 }
 
@@ -270,9 +272,8 @@ export class RemoteComputerUse {
         tool === "browser_prepare"
           ? Math.min(BROWSER_PREPARE_TIMEOUT_MS, CALL_TIMEOUT_MS + Math.max(0, approvalDeadline - Date.now()))
           : CALL_TIMEOUT_MS;
-      return session.client.call(tool, withScreenshotSize(tool, args), timeoutMs).pipe(
-        Effect.mapError((error) => (this.#stopped.has(tapId) ? failed(STOPPED_BY_PERSON) : driverFailed(error, tool))),
-        Effect.flatMap((answer) => this.#result(answer)),
+      return this.#started(session).pipe(
+        Effect.andThen(this.#call(session, tool, withScreenshotSize(tool, args), timeoutMs)),
       );
     });
     return session.turn
@@ -293,11 +294,39 @@ export class RemoteComputerUse {
       maxResponseBytes: MAX_ANSWER_BYTES,
     });
     this.#driver.turnStarted(tapId, REMOTE_TURN_ID);
-    const created: RemoteSession = { agent, client, idle: undefined, turn: Semaphore.makeUnsafe(1) };
+    const created: RemoteSession = { agent, client, idle: undefined, turn: Semaphore.makeUnsafe(1), started: false };
     this.#sessions.set(tapId, created);
     this.#touch(tapId, created);
     this.#changed();
     return created;
+  }
+
+  #call(
+    session: RemoteSession,
+    tool: string,
+    args: DynamicRecord,
+    timeoutMs: number,
+  ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
+    return session.client.call(tool, args, timeoutMs).pipe(
+      Effect.mapError((error) =>
+        this.stopped(session.agent.serverId, session.agent.agentId)
+          ? failed(STOPPED_BY_PERSON)
+          : driverFailed(error, tool),
+      ),
+      Effect.flatMap((answer) => this.#result(answer)),
+    );
+  }
+
+  #started(session: RemoteSession): Effect.Effect<void, ClientComputerFailed> {
+    if (session.started) return Effect.void;
+    return this.#call(session, "start_session", {}, CALL_TIMEOUT_MS).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          session.started = true;
+        }),
+      ),
+      Effect.asVoid,
+    );
   }
 
   #result(answer: CuaDriverAnswer): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
@@ -334,7 +363,7 @@ export class RemoteComputerUse {
     clearTimeout(session.idle);
     this.#sessions.delete(tapId);
     this.#driver.turnEnded(tapId, REMOTE_TURN_ID);
-    Effect.runFork(Effect.ignore(session.client.close()));
+    Effect.runFork(Effect.ignore(session.client.close(true)));
     this.#changed();
   }
 
