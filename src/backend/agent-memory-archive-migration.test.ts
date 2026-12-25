@@ -58,6 +58,8 @@ function withActiveMemories(before: Contents): Contents {
   return {
     ...before,
     proactive_assistance: [],
+    agent_routine_models: [],
+    agent_thread_models: [],
     proactive_assistance_accounts: [],
     projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({
       ...row,
