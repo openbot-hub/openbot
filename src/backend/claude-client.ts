@@ -545,6 +545,7 @@ interface ClaudeTurnEndUsage {
   tokens: number;
   growth: number;
   threshold: number | null;
+  compactWindow: number | null;
 }
 
 interface ClaudePreparedCompaction {
@@ -3461,16 +3462,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return { turn: { id: turnId, status: "inProgress" } };
   });
 
-  #noteTurnEndUsage(threadId: string, contextRequest: number, usage: DynamicRecord): void {
+  #noteTurnEndUsage(runtime: ThreadRuntime, contextRequest: number, usage: DynamicRecord): void {
     const tokens = usage.totalTokens;
     if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) return;
     const threshold = usage.autoCompactThreshold;
-    const before = this.#turnEndUsage.get(threadId);
-    this.#turnEndUsage.set(threadId, {
+    const before = this.#turnEndUsage.get(runtime.id);
+    this.#turnEndUsage.set(runtime.id, {
       contextRequest,
       tokens,
       growth: before ? tokens - before.tokens : 0,
       threshold: typeof threshold === "number" && Number.isFinite(threshold) && threshold > 0 ? threshold : null,
+      compactWindow: runtime.appliedCompactWindow,
     });
   }
 
@@ -3553,7 +3555,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     const usage = this.#turnEndUsage.get(threadId);
     const nextTurnCompacts =
-      usage !== undefined && usage.threshold !== null && usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
+      usage !== undefined &&
+      usage.threshold !== null &&
+      usage.compactWindow === this.#compactWindow() &&
+      usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
     if (!requested && !nextTurnCompacts) return null;
     const contextTokens = preparation.copyTokens + Math.max(0, (usage?.tokens ?? 0) - preparation.sourceTokens);
     const matches = yield* providerCall(() => stat(copyFile)).pipe(
@@ -4783,7 +4788,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 !isRecord(usage)
               )
                 return;
-              this.#noteTurnEndUsage(runtime.id, contextRequest, usage);
+              this.#noteTurnEndUsage(runtime, contextRequest, usage);
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
