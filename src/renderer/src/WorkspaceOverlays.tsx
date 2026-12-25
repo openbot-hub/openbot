@@ -993,6 +993,7 @@ function ServerSettings() {
           refreshEndpoints();
           if (store) void store.scan();
           if (readsUse) refreshHostProviderUse();
+          if (local) void recheckMissingProviders().catch(() => undefined);
         };
       },
       refreshCustomProviders: refreshEndpoints,

@@ -1,5 +1,6 @@
 ### Fixed
 
-- Server settings > Providers now finds a provider that you install while OpenBot is open. When you
-  come back to OpenBot after the install, the provider no longer shows "Not installed" until you
-  restart OpenBot. For example, Hermes Agent that you install on Windows now shows its next step.
+- Server settings > Providers now finds a provider that you install while OpenBot is open. OpenBot
+  checks again when you open this page, and when you come back to OpenBot while the page is open.
+  Before, the provider showed "Not installed" until you restarted OpenBot. For example, Hermes Agent
+  that you install on Windows now shows its next step.
