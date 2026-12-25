@@ -116,7 +116,12 @@ import {
   writeImportedFilesEffect,
   writeTreeEffect,
 } from "./agent-archive";
-import { type AgentImportSkills, type ChannelActor, withdrawUnusedSkills } from "./agent-import-service";
+import {
+  type AgentImportSkills,
+  type ChannelActor,
+  installedRevisionOf,
+  withdrawUnusedSkills,
+} from "./agent-import-service";
 import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
@@ -2004,7 +2009,9 @@ export class InstanceTransferService {
                 Effect.gen({ self: this }, function* () {
                   yield* writeTreeEffect(target, skill.files);
                   const imported = yield* library
-                    .importSkill(agent.id, folder)
+                    .importSkill(agent.id, folder, {
+                      installedRevision: installedRevisionOf(this.options.skills, agent.id),
+                    })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
                   if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
                   if (imported.renamedFrom)

@@ -35,9 +35,9 @@ export interface ImportedLocalSkill {
   renamedFrom: string | null;
 }
 
-interface PreviousImport {
-  id: string;
-  revise: boolean;
+interface ImportSkillOptions {
+  installedRevision: (skillId: string) => Effect.Effect<number | null>;
+  previous?: { id: string; revise: boolean } | undefined;
 }
 
 export class LocalSkillLibrary {
@@ -226,7 +226,7 @@ export class LocalSkillLibrary {
   importSkill(
     agentId: string,
     sourcePath: string,
-    previous?: PreviousImport,
+    { installedRevision, previous }: ImportSkillOptions,
   ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
     return this.serialize(
       Effect.gen({ self: this }, function* () {
@@ -254,7 +254,9 @@ export class LocalSkillLibrary {
           const current = skills.find((skill) => skill.slug === slug);
           if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
           const same = yield* this.sameRevision(current.id, candidate);
-          if (same !== null) return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
+          const installed = yield* installedRevision(current.id);
+          if (same !== null && (installed === null || installed === same))
+            return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
         }
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
       }),

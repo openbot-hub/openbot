@@ -32,6 +32,8 @@ const report: { status: "running" | "pass" | "fail"; cases: CaseReport[]; warnin
 };
 
 const skillMarkdown = (name: string, body: string) => `---\nname: ${name}\ndescription: Test ${name}.\n---\n${body}\n`;
+const renamedCopy = (name: string, body: string) =>
+  skillMarkdown(name, body).replace(`name: ${name}`, `name: ${name} 2`);
 const NOTES = skillMarkdown("notes", "Write short notes.");
 const REPORT_DETAILED = skillMarkdown("report", "1. Collect the numbers.\n2. Check them.\n3. Write three bullets.");
 const REPORT_STUB = skillMarkdown("report", "Write a report.");
@@ -144,6 +146,10 @@ async function importProfiles(): Promise<string[]> {
 }
 
 const skillBySlug = async (slug: string) => (await run(library.list())).find((skill) => skill.slug === slug);
+const importFolder = (agent: AgentSummary, folder: string) =>
+  library.importSkill(agent.id, folder, {
+    installedRevision: (skillId) => skills.installedRevision(agent.id, skillId).pipe(Effect.orElseSucceed(() => null)),
+  });
 const installedSlugs = async (name: string) =>
   (await run(skills.listInstalled(agentNamed(name).id))).map((skill) => skill.slug).sort();
 const agentNamed = (name: string) => {
@@ -397,7 +403,7 @@ try {
     await run(library.create(agentNamed("beta").id, "plan-source"));
     await write(folder("plan"), skillMarkdown("plan", "The Hermes plan."));
     await importProfiles();
-    await write(folder("plan-2"), skillMarkdown("plan 2", "The Hermes plan."));
+    await write(folder("plan-2"), renamedCopy("plan", "The Hermes plan."));
     await importProfiles();
     await write(folder("plan"), skillMarkdown("plan", "The Hermes plan, edited."));
     await importProfiles();
@@ -410,6 +416,38 @@ try {
     assert.deepEqual(texts.sort(), ["The Hermes plan, edited.", "The Hermes plan."]);
   });
 
+  await check("an unchanged re-import of two skills with one library skill repeats no rename notice", async () => {
+    const folder = (name: string) => join(hermesRoot, "profiles", "alpha", "skills", name, "SKILL.md");
+    await write(folder("route"), skillMarkdown("route", "The same route."));
+    await write(join(agentNamed("beta").workspacePath, "route-source", "SKILL.md"), skillMarkdown("route", "Another."));
+    await run(library.create(agentNamed("beta").id, "route-source"));
+    await importProfiles();
+    await write(folder("route-2"), renamedCopy("route", "The same route."));
+    await importProfiles();
+    const warnings = await importProfiles();
+    assert.deepEqual(
+      warnings.filter((warning) => warning.includes('"route"')),
+      [],
+    );
+  });
+
+  await check("a new Hermes skill does not take the agent's own newer revision back", async () => {
+    const alpha = agentNamed("alpha");
+    const source = join(alpha.workspacePath, "digest-source", "SKILL.md");
+    await write(source, skillMarkdown("digest", "Digest 1."));
+    const first = await run(library.create(alpha.id, "digest-source"));
+    await write(source, skillMarkdown("digest", "Digest 2."));
+    const second = await run(library.revise(alpha.id, first.id, 1, "digest-source"));
+    await run(skills.installLocal({ agentId: alpha.id, skillId: first.id, revision: second.version }));
+    await write(
+      join(hermesRoot, "profiles", "alpha", "skills", "digest", "SKILL.md"),
+      skillMarkdown("digest", "Digest 1."),
+    );
+    await importProfiles();
+    assert.equal(await run(skills.installedRevision(alpha.id, first.id)), 2);
+    assert.equal((await skillBySlug("digest-2"))?.instructions, "Digest 1.");
+  });
+
   await check("a skill with an executable script is reused", async () => {
     const owner = agentNamed("alpha");
     const folder = join(owner.workspacePath, "script-source");
@@ -418,7 +456,7 @@ try {
     await chmod(join(folder, "run.sh"), 0o755);
     const saved = await run(library.create(owner.id, "script-source"));
     await chmod(join(folder, "run.sh"), 0o644);
-    const imported = await run(library.importSkill(owner.id, "script-source"));
+    const imported = await run(importFolder(owner, "script-source"));
     assert.equal(imported.skill.id, saved.id);
     assert.equal(imported.published, false);
   });
@@ -429,7 +467,7 @@ try {
     await writeFile(join(root, "local-skills", renamed.id, "1", "bundle.zip"), "damaged");
     const owner = agentNamed("beta");
     await write(join(owner.workspacePath, "damaged-source", "report", "SKILL.md"), skillMarkdown("report", "Other."));
-    const imported = await run(library.importSkill(owner.id, "damaged-source/report"));
+    const imported = await run(importFolder(owner, "damaged-source/report"));
     assert.equal(imported.skill.slug, "report-5");
   });
 
@@ -446,8 +484,8 @@ try {
       ]);
     await pack(owner, "Use kit.");
     await pack(other, "Use kit differently.");
-    const first = await run(library.importSkill(owner.id, "pack-source/kit"));
-    const second = await run(library.importSkill(other.id, "pack-source/kit"));
+    const first = await run(importFolder(owner, "pack-source/kit"));
+    const second = await run(importFolder(other, "pack-source/kit"));
     assert.equal(first.skill.slug, "kit");
     assert.equal(second.skill.slug, "kit-2");
     assert.equal(second.renamedFrom, "kit");
@@ -455,7 +493,7 @@ try {
     await run(skills.installLocal({ agentId: other.id, skillId: second.skill.id, revision: second.skill.version }));
     const child = await readFile(join(other.workspacePath, ".agents", "skills", "kit-2-one", "SKILL.md"), "utf8");
     assert.match(child, /name: kit-2-one/u, "The child skill folder and name follow the new pack name.");
-    const again = await run(library.importSkill(other.id, "pack-source/kit"));
+    const again = await run(importFolder(other, "pack-source/kit"));
     assert.equal(again.skill.id, second.skill.id, "The same copy reuses the renamed pack.");
     assert.equal(again.published, false);
   });
@@ -478,10 +516,10 @@ try {
     };
     await writePack(owner, "Saved.");
     await writePack(other, "Different.");
-    const same = await run(library.importSkill(owner.id, "loose-source/loose"));
+    const same = await run(importFolder(owner, "loose-source/loose"));
     assert.equal(same.skill.id, savedId, "The saved copy with the same text is reused.");
     assert.equal(same.published, false);
-    const renamed = await run(library.importSkill(other.id, "loose-source/loose"));
+    const renamed = await run(importFolder(other, "loose-source/loose"));
     assert.equal(renamed.skill.slug, "loose-2");
     assert.deepEqual(renamed.skill.files, ["SKILL.md", "skills/loose-2-one/SKILL.md"]);
   });

@@ -25,6 +25,7 @@ import { writeTreeEffect } from "./agent-archive";
 import {
   type AgentImportAgents,
   type AgentImportSkills,
+  installedRevisionOf,
   skillUsers,
   withdrawUnusedSkills,
 } from "./agent-import-service";
@@ -317,6 +318,7 @@ export class HermesImportService {
     const previous = previousId
       ? { id: previousId, revise: (yield* skillUsers(this.skills, others, previousId)).length === 0 }
       : undefined;
+    const installedRevision = installedRevisionOf(this.skills, agent.id);
     const publishedBefore = published.length;
     const folder = `${SKILL_STAGING}/${skill.slug}`;
     const target = join(agent.workspacePath, ...folder.split("/"));
@@ -327,10 +329,13 @@ export class HermesImportService {
           yield* writeTreeEffect(target, files);
           const revision = yield* Effect.gen(function* () {
             const imported = yield* library
-              .importSkill(agent.id, folder, previous)
+              .importSkill(agent.id, folder, {
+                installedRevision,
+                previous,
+              })
               .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
             if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
-            if (imported.renamedFrom && imported.skill.id !== previousId)
+            if (imported.renamedFrom && imported.skill.id !== recordedId)
               onRenamed({ skill: imported.renamedFrom, renamed: imported.skill.name });
             return imported.skill;
           }).pipe(Effect.uninterruptible);

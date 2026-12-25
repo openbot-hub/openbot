@@ -104,6 +104,13 @@ export interface AgentImportSkills {
   }): Effect.Effect<unknown, SkillMarketplaceFailure>;
 }
 
+export function installedRevisionOf(skills: AgentImportSkills, agentId: string) {
+  return (skillId: string): Effect.Effect<number | null> =>
+    skills.installedRevision
+      ? skills.installedRevision(agentId, skillId).pipe(Effect.orElseSucceed(() => null))
+      : Effect.succeed(null);
+}
+
 export const skillUsers = Effect.fn("AgentImport.skillUsers")(function* (
   skills: AgentImportSkills,
   agentIds: readonly string[],
@@ -112,9 +119,7 @@ export const skillUsers = Effect.fn("AgentImport.skillUsers")(function* (
 ) {
   const users: string[] = [];
   for (const agentId of agentIds) {
-    const installed = skills.installedRevision
-      ? yield* skills.installedRevision(agentId, skillId).pipe(Effect.orElseSucceed(() => null))
-      : null;
+    const installed = yield* installedRevisionOf(skills, agentId)(skillId);
     if (installed !== null && (revision === undefined || installed === revision)) users.push(agentId);
   }
   return users;
@@ -758,6 +763,7 @@ export class AgentImportService {
                 warnings,
               );
             }
+            const installedRevision = installedRevisionOf(this.skills, agent.id);
             for (const skill of skills) {
               const library = this.skills.library();
               const current = context.keptSkills.has(skill.slug)
@@ -782,7 +788,9 @@ export class AgentImportService {
                     yield* writeTreeEffect(target, skill.files);
                     const revision = yield* Effect.gen(function* () {
                       const imported = yield* library
-                        .importSkill(agent.id, folder)
+                        .importSkill(agent.id, folder, {
+                          installedRevision,
+                        })
                         .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
                       if (imported.published)
                         published.push({ id: imported.skill.id, revision: imported.skill.version });
