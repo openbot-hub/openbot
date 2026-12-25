@@ -626,6 +626,58 @@ try {
     return null;
   });
 
+  await runCase("a routine run whose end cannot be saved for some time", async (details) => {
+    await control({ holdTurns: false, turnMs: 1_000 });
+    const { agentId, deliveryId } = await agentWithRunningTurn(second, "Routine end");
+    await need("the first chat turn to end", () => status(mailbox, deliveryId) === "completed");
+    const routine = second.agents.createRoutine({
+      agentId,
+      name: "Daily checklist",
+      instruction: "Do the daily checklist.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      missedPolicy: "skip",
+    });
+    const runs = () => second.agents.listRoutineRuns({ agentId, routineId: routine.id }, true);
+    const makeDue = () => {
+      second.database.connection
+        .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+        .run(new Date(Date.now() - 1_000).toISOString(), routine.id);
+      second.agents.armRoutines();
+    };
+    let refusedSaves = 0;
+    mailbox.markTerminal = (id, terminal, error = null) => {
+      if (refusedSaves < 3 && mailbox.getDelivery(id)?.delivery.sender.kind === "routine") {
+        refusedSaves += 1;
+        return Effect.fail(new StoredStateFailure({ cause: injected("routine end") }));
+      }
+      return markTerminal(id, terminal, error);
+    };
+    const reportedErrors = () =>
+      second.errors.filter((event) => event.code === "turn_completion_failed" && event.agentId === agentId).length;
+    try {
+      makeDue();
+      await need("the save after the turn end to fail", () => refusedSaves >= 2);
+      details.statusWhileUnsaved = runs()[0]?.status ?? null;
+      const errorsBeforeRetry = reportedErrors();
+      await waitFor(() => runs()[0]?.status === "interrupted");
+      details.refusedSaves = refusedSaves;
+      details.statusAfterRetry = runs()[0]?.status ?? null;
+      details.errorsFromRetries = reportedErrors() - errorsBeforeRetry;
+    } finally {
+      mailbox.markTerminal = markTerminal;
+    }
+    makeDue();
+    await waitFor(() => runs()[0]?.status === "succeeded" || runs()[0]?.status === "cancelled");
+    details.nextRun = runs()[0]?.status ?? null;
+    if (details.statusWhileUnsaved !== "running") return "The injected failure did not leave the run running.";
+    if (details.statusAfterRetry !== "interrupted") return "The run stays running after the save works again.";
+    if (details.errorsFromRetries !== 0) return "A later try reported the same error again.";
+    if (details.nextRun !== "succeeded") return "The next run of the routine did not start.";
+    return null;
+  });
+
   await runCase("e: Stop while the turn end runs", async (details) => {
     await control({ holdTurns: false, turnMs: 1_000, startedFirst: true });
     const target = await agentWithRunningTurn(second, "Stop during end");
@@ -1062,7 +1114,7 @@ try {
     return null;
   });
 
-  report.passed = report.cases.length === 16 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 17 && report.cases.every((entry) => entry.passed);
   if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -311,6 +311,8 @@ function retryStatus(cause: CauseCode, provider: string, retry: TurnRetryWait | 
 }
 
 const ENDED_TURN_LIMIT = 256;
+const TURN_END_FIRST_RETRY_MS = 2_000;
+const TURN_END_LONGEST_RETRY_MS = 60_000;
 const LOOP_RESTART_WINDOW_MS = 60 * 60_000;
 const SELF_STARTED_ORIGIN_LIMIT = 4096;
 const REQUEST_SEARCH_TURN_LIMIT = 64;
@@ -909,6 +911,7 @@ export class TurnLifecycle {
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
   readonly #completingTurns = new Set<string>();
+  readonly #retriedTurnEnds = new Set<string>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
   readonly #codexOwners = new Map<string, CodexChildOwner>();
@@ -6436,15 +6439,47 @@ export class TurnLifecycle {
       }),
   );
 
+  #retryUnsavedTurnEnd(
+    agentId: string,
+    threadId: string | null,
+    turnId: string,
+    terminal: "failed" | "interrupted",
+  ): void {
+    const unsaved = () =>
+      !this.#runningTurns.has(turnId) && this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0;
+    if (this.#retriedTurnEnds.has(turnId) || !unsaved()) return;
+    this.#retriedTurnEnds.add(turnId);
+    const retry = Effect.gen({ self: this }, function* () {
+      let waitMs = TURN_END_FIRST_RETRY_MS;
+      while (true) {
+        yield* Effect.sleep(waitMs);
+        if (!unsaved()) return;
+        if (!this.#completingTurns.has(turnId))
+          yield* this.settleOrphanedTurn(agentId, threadId, turnId, terminal, "retry");
+        waitMs = Math.min(waitMs * 2, TURN_END_LONGEST_RETRY_MS);
+      }
+    });
+    Effect.runFork(
+      retry.pipe(
+        Effect.ensuring(Effect.sync(() => this.#retriedTurnEnds.delete(turnId))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
+
   readonly settleOrphanedTurn = Effect.fn("TurnLifecycle.settleOrphanedTurn")(function* (
     this: TurnLifecycle,
     agentId: string,
     threadId: string | null,
     turnId: string,
     terminal: "failed" | "interrupted",
+    attempt: "first" | "retry" = "first",
   ) {
     const report = (cause: Cause.Cause<TurnOperationFailed>) =>
-      reportOriginalFailure(cause, (failure) => this.#hooks.emitError("turn_completion_failed", failure, agentId));
+      reportOriginalFailure(cause, (failure) => {
+        if (attempt === "first") this.#hooks.emitError("turn_completion_failed", failure, agentId);
+        else logger.warn("Could not save the end of a turn yet.", { agentId, turnId, error: failure });
+      });
     this.#releaseQuietAnswers(turnId);
     const running = this.#runningTurns.get(turnId);
     const runningThreadId = running?.threadId ?? threadId;
@@ -6476,11 +6511,15 @@ export class TurnLifecycle {
     const deliveries = yield* turnStep(() => this.#mailbox.findDeliveriesByTurn(agentId, turnId)).pipe(
       Effect.catchCause((cause) => report(cause).pipe(Effect.as([]))),
     );
-    for (const { delivery } of deliveries) {
-      yield* this.#mailbox
-        .markTerminal(delivery.id, terminal, null)
-        .pipe(toTurnOperationFailed, Effect.catchCause(report));
+    for (const [index, { delivery }] of deliveries.entries()) {
+      const saved = yield* this.#mailbox.markTerminal(delivery.id, terminal, null).pipe(
+        toTurnOperationFailed,
+        Effect.as(true),
+        Effect.catchCause((cause) => report(cause).pipe(Effect.as(false))),
+      );
+      if (!saved && attempt === "retry" && index === 0) return;
     }
+    if (attempt === "first") this.#retryUnsavedTurnEnd(agentId, threadId, turnId, terminal);
     const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
     yield* turnStep(() => {
       if (
