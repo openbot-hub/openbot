@@ -566,6 +566,18 @@ export class UsageLimitGate {
     return endsAt === Number.POSITIVE_INFINITY && this.offersNoMore(limit);
   }
 
+  refusedOnlyBefore(limit: UsageLimitKey, agentId: string, chosenAt: number): boolean {
+    const failure = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model));
+    return (
+      failure !== undefined &&
+      failure.failedAt < chosenAt &&
+      this.refusedWithNoEnd(limit) &&
+      !this.isLimited(limit) &&
+      !this.hasOwnFailure(limit, agentId) &&
+      this.#refusedAccount(limit) === undefined
+    );
+  }
+
   offersNoMore(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     return (

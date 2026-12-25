@@ -1272,7 +1272,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
       offered: (choice) => this.#modelChoiceReady(choice),
-      refusedWithNoEnd: (choice) => this.#usageLimits.refusedWithNoEnd(usageLimitOf(choice)),
+      mayTryRefused: (agent, choice, chosenAt) =>
+        this.#usageLimits.refusedOnlyBefore(usageLimitOf(choice), agent.id, chosenAt) &&
+        !this.#providers.signInRequired(choice.provider),
       held: (agent, choice) =>
         this.#usageLimitHolds(choice, agent.id) ||
         (this.#providers.signInRequired(choice.provider) && !this.#providers.signInRecheckPending(choice.provider)),
@@ -4244,7 +4246,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null {
-    if (input.model) this.#routineModels.tryNext(input.routineId);
+    if (input.model) this.#routineModels.chosenByPerson(input.routineId);
     return this.#routineModels.set(input);
   }
 
@@ -10254,7 +10256,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const firstDraft = input.attachmentDraftIds?.[0];
       const titleText = input.text.trim() || (firstDraft ? (this.#mailbox.draftName(firstDraft) ?? "") : "");
       const threadId = this.#tasks.prepareThread(input.agentId, titleText, input.text, input.model);
-      if (input.model) this.#threadModels.tryNext(threadId);
+      if (input.model) this.#threadModels.chosenByPerson(threadId);
       return threadId;
     });
     yield* this.sendMessage(
@@ -10284,7 +10286,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }).bind(this);
 
   setTaskModel({ agentId, taskId, model }: SetThreadModelInput): ThreadModelChoice | null {
-    if (model) this.#threadModels.tryNext(this.#tasks.require(agentId, taskId).threadId);
+    if (model) this.#threadModels.chosenByPerson(this.#tasks.require(agentId, taskId).threadId);
     return this.#tasks.setModel(agentId, taskId, model);
   }
 

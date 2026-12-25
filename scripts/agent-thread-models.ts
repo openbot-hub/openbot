@@ -9,7 +9,7 @@ export function agentThreadModels(store: AgentStore): ThreadModels {
       allowed: () => true,
       offered: () => true,
       held: () => false,
-      refusedWithNoEnd: () => false,
+      mayTryRefused: () => false,
       ready: () => true,
       account: (_agent, choice) => choice,
       effort: (_choice, wanted) => wanted,

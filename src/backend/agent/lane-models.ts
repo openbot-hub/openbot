@@ -20,7 +20,7 @@ export interface LaneModelHooks {
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   offered(choice: AgentModelChoice): boolean;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
-  refusedWithNoEnd(choice: AgentModelChoice): boolean;
+  mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
   account(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice;
   effort(choice: AgentModelChoice, wanted: AgentReasoningEffort): AgentReasoningEffort;
@@ -45,7 +45,7 @@ export class LaneModels {
   readonly #database: OpenBotDatabase;
   readonly #hooks: LaneModelHooks;
   readonly #tables: LaneModelTables;
-  readonly #tries = new Set<string>();
+  readonly #chosenAt = new Map<string, number>();
   readonly #lastRuns = new Map<string, { model: AgentBackupModelChoice; own: boolean }>();
 
   constructor(options: LaneModelsOptions, tables: LaneModelTables) {
@@ -54,8 +54,8 @@ export class LaneModels {
     this.#tables = tables;
   }
 
-  tryNext(key: string): void {
-    this.#tries.add(key);
+  chosenByPerson(key: string): void {
+    this.#chosenAt.set(key, Date.now());
   }
 
   choose(
@@ -168,7 +168,8 @@ export class LaneModels {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
-    const triesRefused = key !== null && this.#tries.has(key) && this.#hooks.refusedWithNoEnd(target);
+    const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
+    const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
     const chosen =
       agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? (this.#backup(agent, target) ?? { ...own, ...target })
@@ -177,7 +178,6 @@ export class LaneModels {
   }
 
   runStarted(agent: AgentSummary, key: string, run: AgentSummary): void {
-    this.#tries.delete(key);
     this.#lastRuns.set(key, { model: copyRoutineModel(run), own: run !== agent });
   }
 
