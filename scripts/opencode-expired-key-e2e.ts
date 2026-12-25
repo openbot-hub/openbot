@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { sourceText } from "@openbot/i18n/source";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -23,6 +24,7 @@ interface LogEntry {
   imageTool?: boolean | null;
   videoTool?: boolean | null;
   plugins?: string[];
+  providerKeys?: string[];
   sessionId?: string;
   key?: string | null;
 }
@@ -41,6 +43,13 @@ interface Report {
   endpointPlugins?: string[];
   sameGoKey?: { error: string };
   storedImageRefusal?: { error: string; shown: string | null; withoutBody: string; shownWithoutBody: string | null };
+  authFileKeys?: {
+    sent: string[];
+    profile: string[];
+    notSent: Record<string, string[]>;
+    failure: string;
+    outdated: Record<string, boolean>;
+  };
   mediaTools?: {
     goKeyOnly: (boolean | null)[];
     otherProviderEnvKey: (boolean | null)[];
@@ -98,6 +107,11 @@ function open(cli: AgentCliInfo, providerStateDirectory?: string): AgentClient {
   clients.push(client);
   client.start();
   return client;
+}
+
+function goKeyPlugins(entries: readonly LogEntry[]): string[] {
+  const plugins = entries.find((entry) => entry.event === "spawn")?.plugins ?? [];
+  return plugins.filter((address) => address.endsWith("/openbot-go-key"));
 }
 
 try {
@@ -440,7 +454,7 @@ try {
   await rm(log, { force: true });
   const withPlugin = open(secondMajorCli, join(root, "provider-state"));
   const { error: pluginError } = await runTurn(withPlugin, await startThread(withPlugin, { cwd: workspace }));
-  const plugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const plugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.equal(
     plugins.length,
     1,
@@ -466,7 +480,7 @@ try {
   await rm(log, { force: true });
   await startThread(open(secondMajorCli, join(root, "provider-state")), { cwd: workspace });
   endpoints = [];
-  const endpointPlugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const endpointPlugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.deepEqual(endpointPlugins, [], "A custom provider named opencode-go keeps its own key handling.");
   report.endpointPlugins = endpointPlugins;
 
@@ -541,6 +555,7 @@ try {
     turns.close();
     delete process.env.FAKE_INVALID_REQUEST;
   }
+  report.authFileKeys = await checkAuthFileKeys({ ...cli, version: "2.4.5" }, workspace);
   report.passed = true;
 } finally {
   await stopClients(clients);
@@ -549,3 +564,136 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+
+async function checkAuthFileKeys(cli: AgentCliInfo, workspace: string) {
+  storedKey = null;
+  endpoints = [];
+  const stateDirectory = join(root, "provider-state");
+  const authFile = join(openCodeData, "auth.json");
+  const databasePath = join(openCodeData, "opencode.db");
+  const plainKey = (key: string) => ({ type: "api", key });
+  const newKeys = {
+    imported: plainKey("new-imported-key"),
+    "same-key": plainKey("old-key"),
+    "with-metadata": { ...plainKey("new-key"), metadata: { accountId: "a" } },
+    "browser-sign-in": { type: "oauth", refresh: "r", access: "a", expires: 1 },
+    "changed-in-opencode-2": plainKey("new-key"),
+    "two-keys": plainKey("new-key"),
+    "custom-endpoint": plainKey("new-key"),
+    "own-config-key": plainKey("new-key"),
+    "own-native-config-key": plainKey("new-key"),
+    "opencode-go": plainKey("new-key"),
+    opencode: plainKey("new-key"),
+    "not-imported": plainKey("new-key"),
+  };
+  const importedAt = Date.now() - 60_000;
+  const store = new DatabaseSync(databasePath);
+  store.exec("DROP TABLE credential");
+  store.exec(
+    "CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, label TEXT NOT NULL, value TEXT NOT NULL, active INTEGER, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL)",
+  );
+  const insert = store.prepare("INSERT INTO credential VALUES (?, ?, 'API key', ?, ?, ?, ?)");
+  const oldKey = JSON.stringify({ type: "key", key: "old-key" });
+  for (const provider of Object.keys(newKeys)) {
+    if (provider === "not-imported") continue;
+    const active = provider === "changed-in-opencode-2" ? 1 : null;
+    insert.run(`cred_${provider}`, provider, oldKey, active, importedAt, importedAt);
+  }
+  insert.run("cred_second", "two-keys", oldKey, null, importedAt, importedAt);
+  const configFolder = join(root, "config", "opencode");
+  await mkdir(configFolder, { recursive: true });
+  const configFile = join(configFolder, "opencode.json");
+  const userConfig = JSON.stringify({
+    provider: { "own-config-key": { options: { apiKey: "own" } } },
+    providers: { "own-native-config-key": { settings: { apiKey: "own" } } },
+  });
+  await writeFile(configFile, userConfig);
+  await writeFile(authFile, JSON.stringify(newKeys));
+  const driver = requireProviderDriver("opencode");
+  const credentials = {
+    ...NO_PROVIDER_CREDENTIALS,
+    customProviders: () => [
+      {
+        id: "custom-endpoint",
+        name: "Local",
+        baseUrl: "http://127.0.0.1:1234/v1",
+        apiKey: null,
+        models: [{ id: "m", name: "M" }],
+        headers: [],
+      },
+    ],
+    providerStateDirectory: stateDirectory,
+  };
+  const started = async (client: AgentClient) => {
+    clients.push(client);
+    await rm(log, { force: true });
+    client.start();
+    const thread = await startThread(client, { cwd: workspace });
+    const spawn = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn");
+    return { client, thread, keys: spawn?.providerKeys ?? [], plugins: spawn?.plugins ?? [] };
+  };
+  const agent = (info: AgentCliInfo, extra = {}) =>
+    started(driver.createClient(info, 10_000, { ...credentials, ...extra }));
+
+  process.env.FAKE_SHOWN_KEY_PROVIDER = "imported";
+  const current = await agent(cli);
+  assert.deepEqual(
+    current.keys,
+    ["imported=new-imported-key"],
+    "Only a plain key that OpenCode 2 imported once and never changed is replaced (#24766).",
+  );
+  const plugin = current.plugins.find((address) => address.includes("/openbot-auth-file-keys-"));
+  assert.ok(plugin, "The plugin that makes the new key win is loaded.");
+  const pluginSource = await readFile(join(fileURLToPath(plugin), "index.js"), "utf8");
+  assert.ok(!pluginSource.includes("new-imported-key"), "The plugin file has no key in it.");
+  const { error: failure } = await runTurn(current.client, current.thread);
+  delete process.env.FAKE_SHOWN_KEY_PROVIDER;
+  assert.ok(failure, "The refused turn fails.");
+  assert.ok(failure.includes("[redacted]"), "The failure keeps its place for the masked key.");
+  assert.ok(!failure.includes("new-imported-key"), "The key does not show in a failure.");
+
+  const outdated = () => current.client.holdsOutdatedSignIn?.() ?? false;
+  const unchanged = outdated();
+  assert.equal(unchanged, false, "With the same keys, the process stays.");
+  await writeFile(authFile, "{");
+  const unreadableFile = outdated();
+  assert.equal(unreadableFile, false, "A file that OpenBot cannot read stops no process.");
+  await writeFile(authFile, JSON.stringify(newKeys));
+  await writeFile(configFile, "{");
+  const unreadableConfig = outdated();
+  assert.equal(unreadableConfig, false, "An OpenCode config that OpenBot cannot read stops no process.");
+  await writeFile(configFile, userConfig);
+  await writeFile(authFile, JSON.stringify({ ...newKeys, imported: plainKey("newest-key") }));
+  const keyChanged = outdated();
+  assert.equal(keyChanged, true, "A new key in auth.json makes the process outdated.");
+  await writeFile(authFile, JSON.stringify(newKeys));
+  store.prepare("UPDATE credential SET active = 1 WHERE integration_id = 'imported'").run();
+  const changedInOpenCode2 = outdated();
+  assert.equal(changedInOpenCode2, true, "A key change in OpenCode 2 makes the process outdated.");
+  const changedStore = (await agent(cli)).keys;
+  store.prepare("UPDATE credential SET active = NULL WHERE integration_id = 'imported'").run();
+
+  assert.ok(driver.createProfileClient, "OpenCode generates profiles.");
+  const profile = (await started(driver.createProfileClient(cli, 10_000, credentials))).keys;
+  assert.deepEqual(profile, current.keys, "A generated profile uses the same key.");
+
+  const installed = (await agent({ ...cli, source: "system" })).keys;
+  const firstMajor = (await agent({ ...cli, version: "1.18.30" })).keys;
+  const addedAccount = (await agent(cli, { accountEnvironment: {} })).keys;
+  const withoutPlugin = (await agent(cli, { providerStateDirectory: undefined })).keys;
+  process.env.OPENCODE_AUTH_CONTENT = JSON.stringify(newKeys);
+  const inlineAuth = (await agent(cli)).keys;
+  delete process.env.OPENCODE_AUTH_CONTENT;
+  await utimes(authFile, new Date(importedAt - 1_000), new Date(importedAt - 1_000));
+  const olderFile = (await agent(cli)).keys;
+  const notSent = { changedStore, installed, firstMajor, addedAccount, withoutPlugin, inlineAuth, olderFile };
+  for (const [name, keys] of Object.entries(notSent)) assert.deepEqual(keys, [], `No key is sent: ${name}.`);
+  store.close();
+  return {
+    sent: current.keys,
+    profile,
+    notSent,
+    failure,
+    outdated: { unchanged, unreadableFile, unreadableConfig, keyChanged, changedInOpenCode2 },
+  };
+}

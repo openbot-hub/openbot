@@ -95,6 +95,7 @@ export interface AgentClient {
   readonly skillFolders?: (model: string) => readonly string[];
   readonly sessionMcpServerName?: (config: McpServerConfig, cwd: string) => string;
   readonly holdsRetiredMcpServers?: () => boolean;
+  readonly holdsOutdatedSignIn?: () => boolean;
   readonly imageInput?: (externalThreadId: string) => boolean;
   readonly structuredOutput?: boolean;
   readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;

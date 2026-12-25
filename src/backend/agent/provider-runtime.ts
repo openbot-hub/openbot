@@ -1175,7 +1175,7 @@ export class ProviderRuntime implements ProviderPort {
       const limit = assigned
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
-      if (now - lastUsed < limit) continue;
+      if (now - lastUsed < limit && client.holdsOutdatedSignIn?.() !== true) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
     }
@@ -3721,7 +3721,7 @@ export class ProviderRuntime implements ProviderPort {
         current.keys.settings === keys.settings &&
         (current.keys.process === keys.process || otherWorkRuns()) &&
         !(yield* this.#mustReplace(current.client)) &&
-        !this.#confinedHoldsRetiredMcpServers(agent.id, current.client)
+        !this.#confinedIsOutdated(agent.id, current.client)
       ) {
         current.lastUsed = Date.now();
         return current.client;
@@ -3963,8 +3963,9 @@ export class ProviderRuntime implements ProviderPort {
     return this.#confined.get(agentId)?.client.holdsRetiredMcpServers?.() === true;
   }
 
-  #confinedHoldsRetiredMcpServers(agentId: string, client: AgentClient): boolean {
-    return client.holdsRetiredMcpServers?.() === true && !this.#hooks.isAgentBusy(agentId);
+  #confinedIsOutdated(agentId: string, client: AgentClient): boolean {
+    const outdated = client.holdsRetiredMcpServers?.() === true || client.holdsOutdatedSignIn?.() === true;
+    return outdated && !this.#hooks.isAgentBusy(agentId);
   }
 
   readonly #restartWhenIdle = Effect.fn("ProviderRuntime.restartWhenIdle")(function* (

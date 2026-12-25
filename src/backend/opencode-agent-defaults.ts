@@ -237,6 +237,29 @@ export function openCodeUserConfigHasMediaSetup(
   });
 }
 
+const UserProviderSettings = Schema.optional(Schema.Record(Schema.String, Schema.Unknown));
+const UserProviderKeys = Schema.optional(
+  Schema.Record(Schema.String, Schema.Struct({ options: UserProviderSettings, settings: UserProviderSettings })),
+);
+
+const decodeUserProviderKeys = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ provider: UserProviderKeys, providers: UserProviderKeys })),
+);
+
+export function openCodeUserConfigKeyProviders(env: NodeJS.ProcessEnv): ReadonlySet<string> | null {
+  const providers = new Set<string>();
+  for (const file of openCodeUserConfigFiles(env)) {
+    const text = readTextOrNull(file);
+    if (text === null) continue;
+    const config = decodeUserProviderKeys(stripJsonc(text));
+    if (Option.isNone(config)) return null;
+    for (const entries of [config.value.provider, config.value.providers])
+      for (const [id, entry] of Object.entries(entries ?? {}))
+        if (entry.options?.apiKey !== undefined || entry.settings?.apiKey !== undefined) providers.add(id);
+  }
+  return providers;
+}
+
 const UserProviderModels = Schema.optional(
   Schema.Record(
     Schema.String,

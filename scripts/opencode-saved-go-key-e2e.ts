@@ -15,7 +15,15 @@ import { runTurn, startThread, stopClients, writeProviderReport } from "./provid
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-saved-go-key-e2e");
 const MODEL = "opencode-go/deepseek-v4.1-flash";
-const ACCEPTED_KEYS = new Set(["saved-key", "second-saved-key", "account-key", "sign-in-key"]);
+const AUTH_FILE_MODEL = "ollama-cloud/glm-5.3";
+const ACCEPTED_KEYS = new Set([
+  "auth-file-new-key",
+  "opencode-2-key",
+  "saved-key",
+  "second-saved-key",
+  "account-key",
+  "sign-in-key",
+]);
 const ACCOUNT_SERVICE_PATH = "/account-service";
 const ACCOUNT_WORKSPACE = "sign-in-workspace";
 const NUL = String.fromCharCode(0);
@@ -135,10 +143,16 @@ await writeFile(
   join(root, "config", "opencode", "opencode.json"),
   JSON.stringify({
     plugins: [userPlugin],
-    provider: { "opencode-go": { options: { baseURL: `http://127.0.0.1:${address.port}/v1` } } },
+    provider: {
+      "opencode-go": { options: { baseURL: `http://127.0.0.1:${address.port}/v1` } },
+      "ollama-cloud": { options: { baseURL: `http://127.0.0.1:${address.port}/v1` } },
+    },
   }),
 );
 
+const writeAuthFileKey = (key: string) =>
+  writeFile(join(openCodeData, "auth.json"), JSON.stringify({ "ollama-cloud": { type: "api", key } }));
+await writeAuthFileKey("auth-file-old-key");
 const cli = await runCauseEffect(resolveOpencodeCli());
 storeSignIn({
   id: "cred_own_old",
@@ -152,20 +166,24 @@ let savedKey: string | null = null;
 let thread: string | null = null;
 
 function storeSignIn(credential: StoredSignIn): void {
-  execFileSync(cli.executable, ["--standalone", "auth", "import"], {
+  openCodeAuth(["import"], JSON.stringify([credential]));
+}
+
+function openCodeAuth(command: string[], input = ""): void {
+  execFileSync(cli.executable, ["--standalone", "auth", ...command], {
     cwd: workspace,
-    input: JSON.stringify([credential]),
+    input,
     stdio: ["pipe", "ignore", "inherit"],
     timeout: 30_000,
   });
 }
 
-function storedKeys(): string[] {
+function storedKeys(provider = "opencode-go"): string[] {
   const database = new DatabaseSync(join(openCodeData, "opencode.db"), { readOnly: true });
   try {
     return database
-      .prepare("SELECT json_extract(value, '$.key') AS key FROM credential WHERE integration_id = 'opencode-go'")
-      .all()
+      .prepare("SELECT json_extract(value, '$.key') AS key FROM credential WHERE integration_id = ?")
+      .all(provider)
       .map((row) => String(row.key));
   } finally {
     database.close();
@@ -195,6 +213,20 @@ async function turnOfNewProcess(accountEnvironment?: Record<string, string>, tex
   const { reply, error } = await runTurn(client, thread, { timeoutMs: 40_000, ...(text ? { text } : {}) });
   await runCauseEffect(client.stop());
   assert.ok(existsSync(userPluginMark), "The user's own OpenCode plugin still loads.");
+  return { sentKeys: [...new Set(sentKeys)], reply, error };
+}
+
+async function authFileTurn(): Promise<Turn> {
+  sentKeys.length = 0;
+  const client = requireProviderDriver("opencode").createClient({ ...cli, source: "managed" }, 60_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(client);
+  client.start();
+  const authFileThread = await startThread(client, { cwd: workspace, model: AUTH_FILE_MODEL });
+  const { reply, error } = await runTurn(client, authFileThread, { timeoutMs: 40_000 });
+  await runCauseEffect(client.stop());
   return { sentKeys: [...new Set(sentKeys)], reply, error };
 }
 
@@ -286,6 +318,35 @@ try {
   assert.deepEqual(afterNul, { sentKeys: ["saved-key"], reply: "OK", error: null }, "The same session continues.");
   assert.ok(sentBodies.at(-1)?.includes('"NAME"'), "The session keeps the command output.");
   assert.ok(!sentBodies.some((body) => body.includes("\\u0000")), "No request has a NUL character.");
+
+  if (storedKeys("ollama-cloud").length > 0) {
+    await writeAuthFileKey("auth-file-new-key");
+    const authFileKey = await authFileTurn();
+    report.turns.newerAuthFileKey = authFileKey;
+    assert.deepEqual(
+      authFileKey,
+      { sentKeys: ["auth-file-new-key"], reply: "OK", error: null },
+      "A key that OpenCode 1 saved later wins over the copy of OpenCode 2 (#24766).",
+    );
+    assert.deepEqual(storedKeys("ollama-cloud"), ["auth-file-old-key"], "OpenBot does not change OpenCode's copy.");
+
+    storeSignIn({
+      id: "cred_opencode_2",
+      integrationID: "ollama-cloud",
+      label: "API key",
+      active: true,
+      value: { type: "key", key: "opencode-2-key" },
+    });
+    openCodeAuth(["switch", "ollama-cloud", "cred_opencode_2"]);
+    await writeAuthFileKey("auth-file-new-key");
+    const openCode2Key = await authFileTurn();
+    report.turns.keyChangedInOpenCode2 = openCode2Key;
+    assert.deepEqual(
+      openCode2Key,
+      { sentKeys: ["opencode-2-key"], reply: "OK", error: null },
+      "A key that the user changed in OpenCode 2 stays in use, also when auth.json is newer.",
+    );
+  }
 
   report.storedKeys = storedKeys();
   assert.deepEqual(report.storedKeys, ["own-old-key"], "OpenBot does not change OpenCode's own key.");

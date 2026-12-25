@@ -3103,8 +3103,10 @@ uses the `opencode` key in `auth.json`, the key that older OpenCode versions kee
 that key names a self-hosted Console. OpenBot reads
 these from OpenCode's data folder (`$XDG_DATA_HOME/opencode`, or `~/.local/share/opencode`) and sends
 the key only to `opencode.ai/zen/go/v1/usage`. When OpenCode rejects a key, OpenBot tries
-the next one. OpenBot does not store, log, or show these keys. OpenBot does not copy OpenCode credentials or upload its session
-files. OpenCode manages its own login and resume state.
+the next one. OpenBot does not store, log, or show these keys. When you change a provider's API key with an OpenCode 1 that you
+installed, OpenBot reads the new key from `auth.json` and passes it to the OpenCode that OpenBot
+downloaded, on the same computer. OpenBot does not store, log, or show that key. OpenBot does not
+upload OpenCode credentials or session files. OpenCode manages its own login and resume state.
 
 ### Gemini
 

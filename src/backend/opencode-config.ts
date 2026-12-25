@@ -341,6 +341,7 @@ function nativeProviderEntries(
 interface OpenCodePluginAddresses {
   readonly goKey?: string | null;
   readonly nulText?: string | null;
+  readonly authFile?: { readonly keys: Readonly<Record<string, string>>; readonly plugin: string } | null;
 }
 
 function mergeOpenCodeConfig(
@@ -350,13 +351,20 @@ function mergeOpenCodeConfig(
   plugins: OpenCodePluginAddresses,
 ): OpenCodeConfig {
   const customEntries = customProviderEntries(providers);
+  const authFileEntries = Object.entries(plugins.authFile?.keys ?? {}).map(([id, key]): [string, OpenCodeKeyEntry] => [
+    id,
+    { options: { apiKey: key } },
+  ]);
   const entries = {
+    ...Object.fromEntries(authFileEntries),
     ...(apiKey ? { [OPENCODE_GO_PROVIDER]: { options: { apiKey } } } : {}),
     ...customEntries,
   };
   const sendsGoKey = apiKey !== null && customEntries?.[OPENCODE_GO_PROVIDER] === undefined;
   const native = nativeProviderEntries(providers);
-  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.nulText].filter((address) => address != null);
+  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.authFile?.plugin, plugins.nulText].filter(
+    (address) => address != null,
+  );
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,

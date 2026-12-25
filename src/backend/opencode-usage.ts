@@ -180,6 +180,51 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
   }).pipe(Effect.orElseSucceed((): string[] => []));
 });
 
+const UNCHANGED_IMPORTS_QUERY = `SELECT integration_id, value, time_updated FROM credential
+  GROUP BY integration_id HAVING COUNT(*) = 1 AND active IS NULL`;
+const PlainAuthFileKey = Schema.Struct({
+  type: Schema.Literal("api"),
+  key: Schema.String,
+  metadata: Schema.optional(Schema.Null),
+});
+const UnchangedImport = Schema.Struct({
+  integration_id: Schema.String,
+  time_updated: Schema.Finite,
+  value: Schema.fromJsonString(
+    Schema.Struct({ type: Schema.Literal("key"), key: Schema.String, metadata: Schema.optional(Schema.Null) }),
+  ),
+});
+const PROVIDERS_WITH_OWN_KEY_SETTING: ReadonlySet<string> = new Set(["opencode", OPENCODE_GO_PROVIDER]);
+
+export const readNewerOpenCodeAuthFileKeys = Effect.fn("OpenCode.readNewerAuthFileKeys")(function* (
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  const authFile = join(openCodeDataDirectory(env), "auth.json");
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath || !existsSync(databasePath) || !existsSync(authFile)) return {};
+  return yield* Effect.try({
+    try: (): Record<string, string> => {
+      const changedAt = statSync(authFile).mtimeMs;
+      const entries = Schema.decodeUnknownSync(Schema.fromJsonString(AuthFileEntries))(readFileSync(authFile, "utf8"));
+      const imports = readOpenCodeDatabase(databasePath, (database) =>
+        database.prepare(CREDENTIAL_TABLE_QUERY).get() ? database.prepare(UNCHANGED_IMPORTS_QUERY).all() : [],
+      );
+      return Object.fromEntries(
+        imports.flatMap((row) => {
+          const stored = Schema.decodeUnknownOption(UnchangedImport)(row);
+          if (Option.isNone(stored) || changedAt <= stored.value.time_updated) return [];
+          const { integration_id: provider, value } = stored.value;
+          if (PROVIDERS_WITH_OWN_KEY_SETTING.has(provider)) return [];
+          const entry = Schema.decodeUnknownOption(PlainAuthFileKey)(entries[provider]);
+          const key = Option.isSome(entry) ? entry.value.key.trim() : "";
+          return key && key !== value.key.trim() ? [[provider, key]] : [];
+        }),
+      );
+    },
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => null));
+});
+
 const CREDENTIAL_TABLE_QUERY = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'";
 const STORED_SIGN_INS_QUERY = "SELECT id, integration_id, active IS NOT 0 AS active FROM credential ORDER BY id";
 
