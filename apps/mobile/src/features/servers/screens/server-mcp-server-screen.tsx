@@ -265,11 +265,11 @@ function McpServerForm({
     setTest({ status: "testing" });
     testMcpServer(config, serverId)
       .then((result) => {
+        void mcp.signIns.refetch();
         if (run !== testRun.current) return;
         void haptics.notification(result.error ? "error" : "success");
         setTest({ status: "done", result });
         if (atSavedAddress && isSignInAppError(result.error)) setSignInAppNeeded(true);
-        void mcp.signIns.refetch();
       })
       .catch((cause: unknown) => {
         if (run !== testRun.current) return;
