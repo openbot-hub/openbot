@@ -221,6 +221,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #pendingInstallRequests = 0;
   #installHandedOver = false;
   #installedCopyRestart: Deferred.Deferred<boolean> | null = null;
+  #installedCopyRestarted = false;
   #operation: UpdateOperation = "check";
   #history: UpdateDiagnosticEvent[] = [];
   readonly #logLock = Semaphore.makeUnsafe(1);
@@ -360,7 +361,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     this.#scheduleCheck(this.#options.initialCheckDelayMs, true);
   }
 
-  readonly installHandedOff = () => this.#teardownCommitted || this.#installedCopyRestart !== null;
+  readonly installHandedOff = () => this.#teardownCommitted || this.#installedCopyRestarted;
 
   getStatus(): UpdateStatus {
     const status = { ...this.#status };
@@ -775,6 +776,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         Effect.onExit((exit) =>
           Effect.gen({ self: this }, function* () {
             const restarted = Exit.isSuccess(exit) && exit.value;
+            this.#installedCopyRestarted = restarted;
             if (!restarted) this.#installedCopyRestart = null;
             yield* Deferred.succeed(result, restarted);
           }),
