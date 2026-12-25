@@ -2019,7 +2019,11 @@ verification keeps its sign-in. Both texts stay after the start limit (`keepsSta
 
 With the network text, the start fails with `ProviderUnreachableError`, and OpenBot starts Gemini again after
 5, 10 and 20 s, as it does for ChatGPT. The text then says that OpenBot tries again. These failures do not count
-toward the limit of 3 failed starts. After the last retry, the next message or a refresh starts Gemini (#35704).
+toward the limit of 3 failed starts (#35704). After these quick retries, OpenBot starts Gemini or ChatGPT again
+every 5 minutes until its service answers (`UNREACHABLE_RETRY_MS`, #39631). These background retries show no
+error message and do not count as restart activity, so they do not delay an update of the server.
+`restartPending` does not include the wait for one, so OpenBot settles the answers that the lost process left
+open. A message or a refresh starts the provider at once.
 A start retry waits while a sign-in of that provider is open, so it does not end the sign-in.
 `scripts/antigravity-start-e2e.ts` checks this, and that a refused account gets no retry.
 
