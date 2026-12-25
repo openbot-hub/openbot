@@ -692,15 +692,19 @@ try {
       response.writeHead(502, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: GITHUB_TOOL_SERVER_NETWORK_FAILURE }));
     });
+    const restartingServer = createServer((request, response) => {
+      request.resume();
+      response.writeHead(502).end();
+    });
     const sleepingLinkedServer = createServer((request, response) => {
       request.resume();
       setTimeout(() => response.writeHead(502).end(), 1000);
     });
-    const addressOf = async (server: ReturnType<typeof createServer>) => {
+    const addressOf = async (server: ReturnType<typeof createServer>, path = "/mcp") => {
       await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
       const address = server.address();
       assert.ok(address && typeof address === "object");
-      return `http://127.0.0.1:${address.port}/mcp`;
+      return `http://127.0.0.1:${address.port}${path}`;
     };
     try {
       const executable = join(root, `agy-silent-${name}`, "bin", "antigravity");
@@ -712,7 +716,8 @@ try {
         httpServer("silent", "silent", await addressOf(silentServer)),
         httpServer("signed-out", "signed-out", await addressOf(signedOutServer)),
         httpServer(GITHUB_CONNECTOR_MCP_SERVER_ID, "github", await addressOf(unreachableGitHub)),
-        httpServer("linked", "linked", await addressOf(sleepingLinkedServer)),
+        httpServer("linked", "linked", await addressOf(sleepingLinkedServer, "/link/host-1/mcp")),
+        httpServer("restarting", "restarting", await addressOf(restartingServer)),
       ];
       const drops: McpServerDrop[] = [];
       const client = requireProviderDriver("antigravity").createClient(
@@ -739,7 +744,7 @@ try {
       report.silent = { ...report.silent, [name]: { requests, drops } };
       return { requests, drops, prompts: requests.filter((entry) => entry.method === "session/prompt") };
     } finally {
-      for (const server of [silentServer, signedOutServer, unreachableGitHub, sleepingLinkedServer]) {
+      for (const server of [silentServer, signedOutServer, unreachableGitHub, sleepingLinkedServer, restartingServer]) {
         server.closeAllConnections();
         server.close();
       }
@@ -819,8 +824,11 @@ try {
   assert.notEqual(silentResumes[0]?.pid, leftOut.prompts[0]?.pid, "The chat opens again in a new process.");
   assert.deepEqual(
     [leftOut.requests[0]?.names, silentResumes[0]?.names],
-    [["silent", "signed-out", "github", "linked"], ["signed-out"]],
-    "The servers that cannot be reached are left out, not the signed-out server.",
+    [
+      ["silent", "signed-out", "github", "linked", "restarting"],
+      ["signed-out", "restarting"],
+    ],
+    "The servers that cannot be reached are left out, not the signed-out server or another server with a 502.",
   );
   assert.deepEqual(
     leftOut.drops,
