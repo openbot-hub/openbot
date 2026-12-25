@@ -1953,6 +1953,7 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
+    const turnModel = this.#hooks.turnModel(agentId, turnId);
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -1987,6 +1988,7 @@ export class TurnLifecycle {
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
+      ...(turnModel ? { turnModel: redact(turnModel) } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
