@@ -438,14 +438,20 @@ type CaseMode =
   | "parallelTools"
   | "queuedMessage"
   | "rewound"
-  | "raisedSize";
+  | "raisedSize"
+  | "loweredSize";
 
 const THIRD_TURN_MARK: Partial<Record<CaseMode, string>> = {
   parallelTools: " PARALLEL",
   queuedMessage: " PARALLEL QUEUED",
   rewound: " REWOUND",
 };
-const THIRD_TURN_ENTRIES: Partial<Record<CaseMode, number>> = { turn: 2, parallelTools: 6, queuedMessage: 7 };
+const THIRD_TURN_ENTRIES: Partial<Record<CaseMode, number>> = {
+  turn: 2,
+  parallelTools: 6,
+  queuedMessage: 7,
+  loweredSize: 2,
+};
 
 interface CaseReport {
   mode: CaseMode;
@@ -487,7 +493,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   mkdirSync(userData, { recursive: true });
   await writeFile(claudeExecutable, standIn(logPath, releasePath), { mode: 0o755 });
   const calls: Calls = { prepared: [], applied: [], discardOnApply: mode === "discard", compactWindow: null };
-  if (mode === "raisedSize") calls.compactWindow = THRESHOLD + COMPACT_BUFFER;
+  if (mode === "raisedSize" || mode === "loweredSize") calls.compactWindow = THRESHOLD + COMPACT_BUFFER;
   const result: CaseReport = {
     mode,
     prepared: calls.prepared,
@@ -587,6 +593,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       await rename(`${path}.new`, path);
     }
     if (mode === "raisedSize") calls.compactWindow = 1_000_000;
+    if (mode === "loweredSize") calls.compactWindow = 400_000;
     await runTurn("Fourth message TOKENS=150000.");
 
     const log = readLog(logPath);
@@ -744,6 +751,7 @@ try {
   report.cases.push(await runCase("queuedMessage"));
   report.cases.push(await runCase("rewound"));
   report.cases.push(await runCase("raisedSize"));
+  report.cases.push(await runCase("loweredSize"));
   report.passed = report.cases.every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

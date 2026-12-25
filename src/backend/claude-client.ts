@@ -797,6 +797,10 @@ function compactWindowEnvironment(tokens: number): Record<string, string> {
   return { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) };
 }
 
+function compactsAtLeastAsEarly(current: number | null, measured: number | null): boolean {
+  return current === measured || (current !== null && measured !== null && current < measured);
+}
+
 function claudeReleasePolicy(runtime: ThreadRuntime): "keep" | "idle" | "quiet-background" {
   if (!runtime.config.persistSession) return "keep";
   return runtime.backgroundTasks === 0 ? "idle" : "quiet-background";
@@ -3557,7 +3561,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const nextTurnCompacts =
       usage !== undefined &&
       usage.threshold !== null &&
-      usage.compactWindow === this.#compactWindow() &&
+      compactsAtLeastAsEarly(this.#compactWindow(), usage.compactWindow) &&
       usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
     if (!requested && !nextTurnCompacts) return null;
     const contextTokens = preparation.copyTokens + Math.max(0, (usage?.tokens ?? 0) - preparation.sourceTokens);
