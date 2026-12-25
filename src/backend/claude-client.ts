@@ -4928,6 +4928,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (message.task_type !== "local_agent" || message.owned_by_subagent === true || !isString(toolUseId)) return;
     if (launches.has(taskId) || turnOf.has(toolUseId)) return;
     const launch = yield* claudeSubagentLaunch(runtime.id, runtime.config.cwd, taskId, this.#historyOptions).pipe(
+      Effect.tap((found) =>
+        Effect.sync(() => {
+          if (found === null)
+            queryLogger.warn("Could not find which subagent Claude resumed.", { threadId: runtime.id, taskId });
+        }),
+      ),
       Effect.catch((error) =>
         Effect.sync(() => {
           queryLogger.warn("Could not read which subagent Claude resumed.", { error: error.cause });

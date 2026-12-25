@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type ConversationSubagent, defaultProviderModel } from "@openbot/contracts/ipc";
+import { teeLogLines } from "@openbot/logging";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { HostMemory } from "../src/backend/host-memory";
@@ -532,6 +533,28 @@ try {
     checkResumed(newProcess);
     assert.notEqual(starts().at(-1)?.pid, parentProcess.pid);
     assert.equal(subagentRows(parent.id).length, 1);
+  });
+
+  const secondPid = starts().at(-1)?.pid;
+  assert.ok(secondPid, "The resumed subagent has no process.");
+  await sendAndWait(parent.id, "Start a stuck background task.");
+  await waitFor("the row of the second stuck task", () => chatRow(parent.id));
+  await runCauseEffect(agents.stopBackgroundWork(parent.id));
+  await waitFor("the second process to close", () => exited(secondPid));
+  const { sessionId } = parentProcess;
+  assert.ok(sessionId, "The parent has no Claude session.");
+  await rm(join(projectDir, sessionId, "subagents", `agent-subagent-${sessionId}.meta.json`));
+  const rowsBefore = subagentRows(parent.id);
+  const unknownSubagent = "Could not find which subagent Claude resumed.";
+  const warnings: string[] = [];
+  const stopWarnings = teeLogLines(["claude-query"], (line) => {
+    if (line.includes(unknownSubagent)) warnings.push(line);
+  });
+  await sendAndWait(parent.id, "Resume the subagent.");
+  stopWarnings();
+  step("a resumed subagent without its Claude Code file leaves the row and writes one warning", () => {
+    assert.deepEqual(subagentRows(parent.id), rowsBefore);
+    assert.equal(warnings.length, 1, warnings.join("\n"));
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {

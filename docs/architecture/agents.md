@@ -2845,8 +2845,12 @@ run has a new `run_id`, and its messages name the `SendMessage` call in `tool_us
 `subagent-updates.ts` finds the subagent by `task_id`. Only a `task_started` of another run sets the row
 back to running, and an end notice of an earlier run is ignored. After a new Claude process starts,
 `claudeSubagentLaunch` reads the launch call from the subagent's `.meta.json` file beside the transcript.
-`TurnLifecycle` then adds the new run to the stored row. If the file is missing, the row stays as it was.
-`bun run test:claude-background-stop` checks this.
+`TurnLifecycle` then adds the new run to the stored row. `bun run test:claude-background-stop` checks this.
+
+Known limitation: OpenBot does not save the `task_id` of a subagent. After a restart it depends on the
+`.meta.json` file, which is a private format of Claude Code and can change in any version. When the file or its
+`toolUseId` is missing, the row stays as it was, and the `claude-query` log says "Could not find which
+subagent Claude resumed."
 
 Claude Code runs a typed command only when the last text block of the message starts with `/`. For
 `/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
