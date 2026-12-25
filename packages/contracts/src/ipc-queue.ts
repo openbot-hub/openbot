@@ -78,13 +78,7 @@ export function routineRunsTurn(
   deliveries: readonly QueueDelivery[] | undefined,
   turnId: string | null | undefined,
 ): boolean {
-  if (!turnId) return false;
-  return (deliveries ?? []).some(
-    (delivery) =>
-      delivery.sender.kind === "routine" &&
-      (delivery.status === "starting" || delivery.status === "running") &&
-      delivery.turnId === turnId,
-  );
+  return queueWaitCause(deliveries, turnId) === "routine";
 }
 
 export function isRunningAgentRequest({ sender, recipientAgentId, status, expectsReply }: QueueDelivery): boolean {
