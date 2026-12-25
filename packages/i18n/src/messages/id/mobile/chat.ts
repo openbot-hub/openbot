@@ -315,6 +315,9 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "Suara langsung GPT berhenti. Aktifkan mikrofon untuk memulainya lagi.",
   "mobile.chat.liveVoice.gptFailedTitle": "Suara langsung GPT gagal dimulai",
   "mobile.chat.liveVoice.gptEndedTitle": "Suara langsung GPT berhenti",
+  "mobile.chat.liveVoice.wordsKept": "Kata-kata yang belum terkirim ada di kotak pesan.",
+  "mobile.chat.liveVoice.lastWordsKept":
+    "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Izinkan OpenBot menggunakan mikrofon di Pengaturan. Lalu aktifkan mikrofon untuk mencoba lagi.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "Suara langsung GPT tidak tersedia di server ini",

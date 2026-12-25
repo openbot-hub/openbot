@@ -358,6 +358,9 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice zatrzymał się. Wyłącz wyciszenie, aby uruchomić go ponownie.",
   "mobile.chat.liveVoice.gptFailedTitle": "Nie udało się uruchomić GPT Live Voice",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice zatrzymał się",
+  "mobile.chat.liveVoice.wordsKept": "Niewysłane słowa są w polu wiadomości.",
+  "mobile.chat.liveVoice.lastWordsKept":
+    "Agent nie otrzymał Twoich ostatnich słów. Są w polu wiadomości na jego czacie.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Zezwól OpenBot na użycie mikrofonu w Ustawieniach. Potem wyłącz wyciszenie, aby spróbować ponownie.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "Głos na żywo GPT nie działa na tym serwerze",

@@ -370,6 +370,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "توقّف GPT Live Voice. ألغِ كتم الميكروفون لبدئه مرة أخرى.",
   "mobile.chat.liveVoice.gptFailedTitle": "تعذّر بدء GPT Live Voice",
   "mobile.chat.liveVoice.gptEndedTitle": "توقّف GPT Live Voice",
+  "mobile.chat.liveVoice.wordsKept": "كلماتك غير المرسلة في مربع الرسالة.",
+  "mobile.chat.liveVoice.lastWordsKept": "لم يتلقَّ الوكيل كلماتك الأخيرة. ستجدها في مربع الرسالة في محادثته.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "اسمح لـ OpenBot باستخدام الميكروفون في الإعدادات. ثم ألغِ الكتم للمحاولة مرة أخرى.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "صوت GPT المباشر غير متاح على هذا الخادم",

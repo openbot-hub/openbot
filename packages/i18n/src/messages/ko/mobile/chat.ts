@@ -284,6 +284,9 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice가 중지되었습니다. 음소거를 해제하면 다시 시작합니다.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice를 시작할 수 없습니다",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice가 중지되었습니다",
+  "mobile.chat.liveVoice.wordsKept": "보내지 못한 말은 메시지 입력란에 있어요.",
+  "mobile.chat.liveVoice.lastWordsKept":
+    "에이전트가 마지막 말을 받지 못했어요. 그 말은 해당 채팅의 메시지 입력란에 있어요.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "설정에서 OpenBot이 마이크를 사용하도록 허용하세요. 그런 다음 음소거를 해제하여 다시 시도하세요.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "이 서버에는 GPT 라이브 음성이 없습니다",

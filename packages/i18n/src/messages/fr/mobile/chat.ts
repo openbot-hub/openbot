@@ -294,6 +294,9 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice s’est arrêté. Réactivez le micro pour le relancer.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice n’a pas pu démarrer",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice s’est arrêté",
+  "mobile.chat.liveVoice.wordsKept": "Vos mots non envoyés sont dans la zone de message.",
+  "mobile.chat.liveVoice.lastWordsKept":
+    "L’agent n’a pas reçu vos derniers mots. Ils sont dans la zone de message de son chat.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Autorisez OpenBot à utiliser le micro dans Réglages. Puis réactivez le micro pour réessayer.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "La voix en direct GPT n’est pas sur ce serveur",

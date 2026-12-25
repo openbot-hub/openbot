@@ -1,8 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { AgentEvent, ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
+import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
+import { createSpokenWords } from "../apps/mobile/src/features/chat/model/gpt-live-words";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
 import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/stream-reveal-pool";
@@ -826,9 +828,221 @@ async function oldCopyIsNotLive() {
   unsubscribe();
 }
 
+function liveCall(messages: ConversationMessage[] = [userMessage]) {
+  const store = new MobileConversationStore(createFrames().schedule);
+  let revision = 1;
+  const show = (activeTurnId: string | null = null) => store.applyPage({ ...page(revision++, messages), activeTurnId });
+  show();
+  const listeners = new Set<(event: LiveVoiceEvent) => void>();
+  const emit = (event: LiveVoiceEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const kept: string[] = [];
+  let stops = 0;
+  const tracker = createSpokenWords({
+    chat: { read: () => store.get(AGENT), watch: (listener) => store.subscribe(AGENT, listener) },
+    sessionId: "call-1",
+    agentName: () => "Nova",
+    listen: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    keep: (words) => kept.push(words),
+  });
+  const transcript = (role: "user" | "assistant", text: string, final: boolean) =>
+    emit({ type: "live-voice", kind: "transcript", sessionId: "call-1", role, text, final });
+  return {
+    kept,
+    tracker,
+    stops: () => stops,
+    says: (text: string, final = true) => transcript("user", text, final),
+    voiceSays: (text: string) => transcript("assistant", text, true),
+    hostEnds: () => emit({ type: "live-voice", kind: "ended", sessionId: "call-1", error: "Stopped" }),
+    showsInChat: (text: string, activeTurnId: string | null = null) => {
+      messages = [...messages, { ...userMessage, id: `spoken-${revision}`, text }];
+      show(activeTurnId);
+    },
+    loadsOlder: (text: string) => {
+      messages = [{ ...userMessage, id: `older-${revision}`, text }, ...messages];
+      show();
+    },
+    ends: (wait = true) =>
+      tracker.finish(
+        () => {
+          stops += 1;
+        },
+        wait,
+        () => {},
+      ),
+  };
+}
+
+function liveCallKeepsUnsentWords() {
+  const cutOff = liveCall();
+  cutOff.says("I think the first plan ", false);
+  cutOff.says("is better because", false);
+  cutOff.ends();
+  const waited = cutOff.kept.length === 0;
+  cutOff.hostEnds();
+  check(
+    "live voice: a call that stops in a long answer keeps the words",
+    waited && cutOff.kept.join("|") === "I think the first plan is better because" && cutOff.stops() === 0,
+    cutOff.kept,
+  );
+
+  const late = liveCall();
+  late.says("Please call", false);
+  late.ends();
+  late.says("Please call Marta at five.");
+  check(
+    "live voice: the last transcript arrives before the call stops",
+    late.kept.join("|") === "Please call Marta at five." && late.stops() === 1,
+    late.kept,
+  );
+
+  const sent = liveCall();
+  sent.says("Book a table for two.");
+  sent.tracker.requestStarted();
+  sent.ends();
+  const waitsForChat = sent.stops() === 0;
+  sent.showsInChat("Book a table for two.");
+  check(
+    "live voice: a request that shows in the chat is not kept",
+    waitsForChat && sent.kept.length === 0 && sent.stops() === 1,
+    sent.kept,
+  );
+
+  const dropped = liveCall();
+  dropped.says("Send the report to Anna.");
+  dropped.tracker.requestStarted();
+  dropped.ends(false);
+  check(
+    "live voice: a request that does not show in the chat is kept",
+    dropped.kept.join("|") === "Send the report to Anna.",
+    dropped.kept,
+  );
+
+  const partly = liveCall();
+  partly.says("Book a table. Also", false);
+  partly.tracker.requestStarted();
+  partly.showsInChat("Book a table.");
+  partly.says("Book a table. Also book the small room.");
+  partly.says("And tell Marta.");
+  partly.tracker.requestStarted();
+  partly.showsInChat("And tell Marta.");
+  partly.ends();
+  check(
+    "live voice: only the words after a sent request are kept",
+    partly.kept.join("|") === "Also book the small room.",
+    partly.kept,
+  );
+
+  const clarified = liveCall();
+  clarified.says("I need a table on Monday.");
+  clarified.voiceSays("For how many?");
+  clarified.says("Four.");
+  clarified.tracker.requestStarted();
+  clarified.showsInChat("Four.");
+  clarified.ends();
+  check(
+    "live voice: a line before a clarifying question goes to the agent with the request",
+    clarified.kept.length === 0 && clarified.stops() === 1,
+    clarified.kept,
+  );
+
+  const longLine = "The first plan costs less. ".repeat(60).trim();
+  const clipped = liveCall();
+  clipped.says(longLine);
+  clipped.voiceSays("When do you want to start?");
+  clipped.says("On Monday.");
+  clipped.tracker.requestStarted();
+  clipped.showsInChat("On Monday.");
+  clipped.ends();
+  check(
+    "live voice: a long line that the host shortens for the agent is kept",
+    clipped.kept.join("|") === longLine,
+    clipped.kept.length,
+  );
+
+  const limited = liveCall();
+  limited.says("I need a table on Monday.");
+  limited.voiceSays("Tell me more.");
+  const details = Array.from({ length: 5 }, (_, index) => `Detail ${index} ${"and one more thing ".repeat(46).trim()}`);
+  for (const detail of details) limited.says(detail);
+  limited.tracker.requestStarted();
+  limited.showsInChat(details.join("\n"));
+  limited.ends();
+  const chatty = liveCall();
+  chatty.says("I need a table on Monday.");
+  for (let index = 0; index < 20; index += 1) chatty.voiceSays("Mm-hm.");
+  chatty.says("Four.");
+  chatty.tracker.requestStarted();
+  chatty.showsInChat("Four.");
+  chatty.ends();
+  const overlapped = liveCall();
+  overlapped.says("I need a table", false);
+  for (const detail of details) overlapped.voiceSays(detail);
+  overlapped.says("I need a table on Monday.");
+  overlapped.says("Four.");
+  overlapped.tracker.requestStarted();
+  overlapped.showsInChat("Four.");
+  overlapped.ends();
+  check(
+    "live voice: a line that is over the limits of the host is kept",
+    [limited, chatty, overlapped].every(({ kept }) => kept.join("|") === "I need a table on Monday."),
+    { limited: limited.kept, chatty: chatty.kept, overlapped: overlapped.kept },
+  );
+
+  const typed = liveCall();
+  typed.says("I think the first plan is better.");
+  typed.says("Yes.");
+  typed.showsInChat("Yes.");
+  typed.ends();
+  check(
+    "live voice: a typed message does not drop the lines before it",
+    typed.kept.join("|") === "I think the first plan is better.",
+    typed.kept,
+  );
+
+  const older = liveCall();
+  older.says("Book a table for two.");
+  older.loadsOlder("Book a table for two.");
+  older.ends();
+  check(
+    "live voice: an older message with the same words does not count as sent",
+    older.kept.join("|") === "Book a table for two.",
+    older.kept,
+  );
+
+  const answered = liveCall();
+  answered.says("What is two plus two?");
+  answered.voiceSays("Four.");
+  answered.says("I want the blue one, and I will pay on Monday.");
+  answered.voiceSays("Sure.");
+  answered.says("Okay, bye Nova.");
+  answered.ends();
+  check(
+    "live voice: an answered question and a goodbye are left out, a statement stays",
+    answered.kept.join("|") === "I want the blue one, and I will pay on Monday.",
+    answered.kept,
+  );
+
+  const working = liveCall();
+  working.showsInChat("Write the summary.", TURN);
+  working.says("Is the blue one better?");
+  working.voiceSays("I am reading the files.");
+  working.ends();
+  check(
+    "live voice: speech of a working agent is not an answer to the user",
+    working.kept.join("|") === "Is the blue one better?",
+    working.kept,
+  );
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
+  liveCallKeepsUnsentWords();
   await refreshSavedHistory();
   const failed = await failedLoads();
   await failedLoadReadsLiveAfterAJoin();

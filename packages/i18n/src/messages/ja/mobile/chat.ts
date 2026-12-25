@@ -290,6 +290,9 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice が停止しました。ミュートを解除すると再開します。",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice を開始できませんでした",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice が停止しました",
+  "mobile.chat.liveVoice.wordsKept": "未送信の言葉はメッセージ欄にあります。",
+  "mobile.chat.liveVoice.lastWordsKept":
+    "最後の言葉はエージェントに届きませんでした。そのチャットのメッセージ欄に残っています。",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "設定で OpenBot にマイクの使用を許可してから、ミュートを解除して再試行してください。",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "このサーバーでは GPT ライブ音声を使えません",

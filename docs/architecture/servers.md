@@ -697,6 +697,17 @@ long speech at the end of a sentence, so the agent gets all of it when it fits. 
 reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
 
+The phone does the same for a Codex live voice call (`apps/mobile/src/features/chat/model/gpt-live-words.ts`).
+The host drops the words that it did not hand to the agent when the call ends, so the phone collects the
+transcripts of the call and puts the unsent words in the saved draft of that chat. Words count as sent only
+when they show in a new user message of the chat: `delegation.created` alone does not prove it, because the
+host can still drop that request. The chat shows only the lines after the last reply of the voice, but the host
+gives the agent the earlier lines too (`liveVoicePrompt`), so they count as sent when they
+and all that was said after them fit its limits. A line that was left out one time stays unsent. At the end of a call the microphone goes off at once, and the phone waits up
+to 2 seconds for the last transcript and the last request before it stops the session. It does not wait when
+the server is offline or the app is not active. It leaves out a goodbye, and a single question that the voice
+answered while the agent had no work. The desktop app and the web client do not keep the words of a Codex call.
+
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,
 a rate limit and an unreachable Google answer 409 with a sentence for the member. The host stops the

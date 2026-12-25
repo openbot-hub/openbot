@@ -287,6 +287,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice durdu. Yeniden başlatmak için mikrofonun sesini açın.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice başlatılamadı",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice durdu",
+  "mobile.chat.liveVoice.wordsKept": "Gönderilmeyen sözleriniz mesaj kutusunda.",
+  "mobile.chat.liveVoice.lastWordsKept": "Ajan son sözlerinizi almadı. Sözleriniz ajanın sohbetindeki mesaj kutusunda.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Ayarlar'da OpenBot'un mikrofonu kullanmasına izin verin. Sonra yeniden denemek için mikrofonun sesini açın.",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "GPT canlı ses bu sunucuda yok",
