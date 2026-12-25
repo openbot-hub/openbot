@@ -662,6 +662,26 @@ try {
     "The phone offers the same settings link",
     mobile.some((row) => row.id === cards[0]?.id && row.kind === "proactivity-setting"),
   );
+  const notesStart = toolLogs().length;
+  const notesCalls = ["hermes progress messages", "general.agent-steps", "general.acp-notes"].map(
+    (setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`,
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${notesCalls.join(" ")}` }, PERSON));
+  const notesMatch = JSON.parse((await logged("search progress messages", notesStart)).text);
+  const stepsShown = JSON.parse((await logged("show agent steps", notesStart + 1)).text);
+  const notesShown = JSON.parse((await logged("show ACP notes", notesStart + 2)).text);
+  pass(
+    "An agent asked about progress messages finds the switch for the notes of ACP agents",
+    notesMatch.matches?.[0]?.id === "general.acp-notes" &&
+      stepsShown.setting?.about.includes("general.acp-notes") &&
+      notesShown.status === "shown",
+  );
+  const notesConversation = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
+  pass(
+    "The switch for the notes of ACP agents shows one card",
+    notesConversation.messages.filter((message) => settingLinkEvent(message)?.settingId === "general.acp-notes")
+      .length === 1,
+  );
   const idle = () =>
     waitFor("the turn to end", () =>
       agents

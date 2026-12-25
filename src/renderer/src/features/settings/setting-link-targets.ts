@@ -16,6 +16,7 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "general.send-shortcut": { tab: "general", row: "settings.sendShortcut.title" },
   "general.sort-chats": { tab: "general", row: "sidebar.order.title" },
   "general.agent-steps": { tab: "general", row: "settings.showAgentSteps.title" },
+  "general.acp-notes": { tab: "general", row: "settings.showAcpNotes.title" },
   "general.compact-message-actions": { tab: "general", row: "settings.compactMessageActions.title" },
   "general.external-links": { tab: "general", row: "settings.externalLinks.title" },
   "appearance.theme": { tab: "appearance", row: "settings.appearance.theme.title" },

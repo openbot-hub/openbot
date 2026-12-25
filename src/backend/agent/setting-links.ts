@@ -35,8 +35,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     title: "Show agent steps",
     place: `On a computer: ${APP} > General. On the phone app: Settings > Appearance > the Chat tab > Reply details > Show agent thinking, Show subagents and Show saved memories.`,
     about:
-      "Show or hide the steps and tool calls of an agent in the chat. On the phone app, the switches hide the steps row and the thinking, the subagents row and the saved memories row. The progress messages that an agent writes stay in the chat.",
+      "Show or hide the steps and tool calls of an agent in the chat. On the phone app, the switches hide the steps row and the thinking, the subagents row and the saved memories row. The progress messages that an agent writes stay in the chat, except the notes of ACP agents: Show notes from ACP agents (general.acp-notes) controls them.",
     words: "tool calls thinking progress activity details verbose hide",
+  },
+  "general.acp-notes": {
+    title: "Show notes from ACP agents",
+    place: `On a computer: ${APP} > General. On the phone app: Settings > Appearance > the Chat tab.`,
+    about:
+      "Show the progress messages that Gemini, Grok, Hermes and other ACP agents write between steps as separate messages in the agent's chat, not in channels. Off by default: the chat then keeps them in the closed steps, because some contain the agent's reasoning. Each device has its own switch. It has no effect when the server uses the Classic response style.",
+    words: "progress messages commentary between",
   },
   "general.compact-message-actions": {
     title: "Compact message actions",
