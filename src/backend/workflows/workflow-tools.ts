@@ -20,11 +20,8 @@ import {
   WORKFLOW_STEP_NAME_FIELD,
   WORKFLOW_TELEGRAM_EVENTS,
   type WorkflowAnswerProblem,
-  type WorkflowCatalogSource,
   type WorkflowEdge,
-  type WorkflowFields,
   type WorkflowGraph,
-  type WorkflowMediaModel,
   type WorkflowNode,
   type WorkflowNodeKind,
   type WorkflowPoint,
@@ -33,15 +30,12 @@ import {
   type WorkflowStepSettings,
   workflowAnswerProblems,
   workflowAnswerProblemText,
-  workflowCatalogMediaModel,
   workflowCatalogSource,
   workflowGitHubTriggerRepositoryFields,
   workflowGraphProblemAt,
   workflowListField,
   workflowLiteralTemplateText,
   workflowMediaKind,
-  workflowMediaModel,
-  workflowMediaSpecs,
   workflowUnknownFields,
 } from "@openbot/contracts/ipc";
 
@@ -59,11 +53,10 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
-import { nodeTimezone, runtimeFields } from "./workflow-graph";
+import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
-import { usedMediaSettings } from "./workflow-walk";
 import type { WorkflowsHandle } from "./workflows";
 
 export type WorkflowTools = Pick<
@@ -82,7 +75,7 @@ export type WorkflowTools = Pick<
   | "run"
   | "stepSettings"
   | "runGraph"
-  | "mediaCatalog"
+  | "stepRanAs"
   | "giveAnswer"
 >;
 
@@ -268,11 +261,6 @@ class WorkflowEditRefused extends Error {}
 
 function refuse(message: string): never {
   throw new WorkflowEditRefused(message);
-}
-
-function stepNameOf(node: WorkflowNode): string {
-  const name = node.fields[WORKFLOW_STEP_NAME_FIELD];
-  return typeof name === "string" ? name.trim() : "";
 }
 
 function readFields(node: WorkflowNode) {
@@ -822,7 +810,7 @@ function newAnswerProblems(
   };
 }
 
-function stepLabel(node: WorkflowNode | undefined) {
+function stepLabel(node: StepNode | undefined) {
   if (!node) return {};
   const field = LABEL_FIELD[node.kind];
   const value = field === undefined ? undefined : node.fields[field];
@@ -848,32 +836,10 @@ function compactSettings(saved: WorkflowStepSettings | undefined) {
 }
 
 type SavedSettings = ReadonlyMap<string, WorkflowStepSettings>;
-type NodeMap = ReadonlyMap<string, WorkflowNode>;
+type StepNode = Pick<WorkflowNode, "kind" | "fields">;
+type StepNodes = ReadonlyMap<string, StepNode>;
 
-const nodeMap = (graph: WorkflowGraph): NodeMap => new Map(graph.nodes.map((node) => [node.id, node]));
-
-interface RanGraph {
-  nodes: NodeMap;
-  retries: ReadonlySet<string>;
-  mediaModels: readonly WorkflowMediaModel[];
-}
-
-function retriedCatalogSources(
-  steps: readonly WorkflowStep[],
-  retries: ReadonlySet<string>,
-  maps: readonly NodeMap[],
-): ReadonlySet<WorkflowCatalogSource> {
-  return new Set(
-    steps
-      .filter((step) => retries.has(step.id))
-      .flatMap((step) => maps.map((nodes) => nodes.get(step.nodeId)))
-      .flatMap((node) =>
-        node?.kind === "image" && typeof node.fields.model === "string"
-          ? (workflowCatalogSource(node.fields.model) ?? [])
-          : [],
-      ),
-  );
-}
+const nodeMap = (graph: WorkflowGraph): StepNodes => new Map(graph.nodes.map((node) => [node.id, node]));
 
 function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
   const ended = new Set(
@@ -884,61 +850,13 @@ function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
   return new Set(steps.filter((step) => ended.has(`${step.nodeId}:${step.attempt - 1}`)).map((step) => step.id));
 }
 
-const ADJUSTED_MEDIA_FIELDS: ReadonlySet<string> = new Set(["aspect", "background", "resolution", "duration"]);
-
-function resolvedMediaFields({ kind, fields }: WorkflowNode, live: readonly WorkflowMediaModel[]): WorkflowFields {
-  const model = kind === "image" ? workflowMediaModel(fields, live) : null;
-  const media = workflowMediaKind(fields);
-  return model ? usedMediaSettings(media, model, workflowMediaSpecs(fields, media, model)) : {};
-}
-
-function matchedFields(
-  node: WorkflowNode,
-  settings: WorkflowFields,
-  live: readonly WorkflowMediaModel[],
-): { exact: number; media: number } | null {
-  const fields = runtimeFields(node);
-  const exact = Object.entries(fields).filter(
-    ([name]) => name !== WORKFLOW_ANSWER_FIELD && !ADJUSTED_MEDIA_FIELDS.has(name),
-  );
-  if (!exact.every(([name, value]) => settings[name] === value)) return null;
-  const resolved = resolvedMediaFields(node, live);
-  const media = [...ADJUSTED_MEDIA_FIELDS].filter(
-    (name) => settings[name] === fields[name] || settings[name] === resolved[name],
-  );
-  return { exact: exact.length, media: media.length };
-}
-
-function retryUsedNode(
-  now: WorkflowNode,
-  then: WorkflowNode,
-  settings: WorkflowFields,
-  live: readonly WorkflowMediaModel[],
-): boolean {
-  const matchedNow = matchedFields(now, settings, live);
-  const matchedThen = matchedFields(then, settings, live);
-  if (!matchedNow || !matchedThen) return matchedNow !== null;
-  return matchedNow.exact === matchedThen.exact
-    ? matchedNow.media > matchedThen.media
-    : matchedNow.exact > matchedThen.exact;
-}
-
-function nodeOfStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
-  const now = current.get(step.nodeId);
-  const then = ran?.nodes.get(step.nodeId);
-  if (!then) return now;
-  const settings = saved.get(step.id)?.settings;
-  if (!ran?.retries.has(step.id) || now?.kind !== then.kind || !settings) return then;
-  return retryUsedNode(now, then, settings, ran.mediaModels) ? now : then;
-}
-
-function stepOutput(step: WorkflowStep, node: WorkflowNode | undefined) {
+function stepOutput(step: WorkflowStep, node: StepNode | undefined) {
   if (step.output) return { output: cut(step.output) };
   return step.status === "done" && node?.kind === "agent" ? { output: "", noOutput: true } : {};
 }
 
-function compactStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
-  const node = nodeOfStep(step, current, ran, saved);
+function compactStep(step: WorkflowStep, stepNodes: StepNodes, saved: SavedSettings) {
+  const node = stepNodes.get(step.id);
   return {
     stepId: step.id,
     nodeId: step.nodeId,
@@ -953,14 +871,14 @@ function compactStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null,
   };
 }
 
-function compactRun(detail: WorkflowRunDetail, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
+function compactRun(detail: WorkflowRunDetail, stepNodes: StepNodes, saved: SavedSettings) {
   return {
     runId: detail.run.id,
     number: detail.run.number,
     status: detail.run.status,
     ...(detail.run.error ? { error: detail.run.error } : {}),
     startedAt: detail.run.startedAt,
-    steps: detail.steps.map((step) => compactStep(step, current, ran, saved)),
+    steps: detail.steps.map((step) => compactStep(step, stepNodes, saved)),
   };
 }
 
@@ -1144,18 +1062,20 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     }
     const input = yield* toolStep(() => runsSchema.parse(args));
     const nodes = nodeMap((yield* seen(input.workflowId)).graph);
-    const ranGraph = Effect.fn("WorkflowTools.ranGraph")(function* ({ run, steps }: WorkflowRunDetail) {
-      const graph = yield* workflows.runGraph(run.id);
-      if (!graph) return null;
-      const ran = nodeMap(graph);
+    const stepNodesOf = Effect.fn("WorkflowTools.stepNodes")(function* (
+      steps: readonly WorkflowStep[],
+      runId: string | null,
+    ) {
+      const graph = runId === null ? null : yield* workflows.runGraph(runId);
+      const ran = graph ? nodeMap(graph) : nodes;
       const retries = retriedStepIds(steps);
-      const catalogs = yield* Effect.forEach(retriedCatalogSources(steps, retries, [nodes, ran]), (source) =>
-        workflows.mediaCatalog(source),
+      const found = yield* Effect.forEach(steps, (step) =>
+        Effect.map(workflows.stepRanAs(step.id), (ranAs) => {
+          const known = retries.has(step.id) ? (nodes.get(step.nodeId) ?? ran.get(step.nodeId)) : ran.get(step.nodeId);
+          return [step.id, ranAs ?? known] as const;
+        }),
       );
-      const mediaModels = catalogs.flatMap(({ models }) =>
-        models.flatMap((entry) => workflowCatalogMediaModel(entry) ?? []),
-      );
-      return { nodes: ran, retries, mediaModels } satisfies RanGraph;
+      return new Map(found.flatMap(([id, node]) => (node ? [[id, node] as const] : [])));
     });
     const memberSees = (step: WorkflowStep) =>
       !member || step.agentId === null || member.agentLevel(step.agentId) !== "none";
@@ -1168,7 +1088,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       if (run.run.workflowId !== input.workflowId) return openBotToolFailure(`No run ${input.runId} in this workflow.`);
       const detail = { ...run, steps: run.steps.filter(memberSees) };
       const saved = yield* settingsOf(detail.steps);
-      return openBotToolResult(compactRun(detail, nodes, yield* ranGraph(run), saved));
+      return openBotToolResult(compactRun(detail, yield* stepNodesOf(run.steps, run.run.id), saved));
     }
     const all = yield* workflows.runs({ workflowId: input.workflowId, limit: input.limit ?? 1 });
     const page = {
@@ -1176,11 +1096,16 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       soloSteps: all.soloSteps.filter(memberSees),
     };
     const saved = yield* settingsOf([...page.runs.flatMap((detail) => detail.steps), ...page.soloSteps]);
-    const ran = yield* Effect.forEach(all.runs, ranGraph);
+    const runNodes = new Map(
+      yield* Effect.forEach(all.runs, ({ run, steps }) =>
+        Effect.map(stepNodesOf(steps, run.id), (stepNodes) => [run.id, stepNodes] as const),
+      ),
+    );
+    const soloNodes = yield* stepNodesOf(page.soloSteps, null);
     return openBotToolResult({
-      runs: page.runs.map((detail, index) => compactRun(detail, nodes, ran[index] ?? null, saved)),
+      runs: page.runs.map((detail) => compactRun(detail, runNodes.get(detail.run.id) ?? new Map(), saved)),
       ...(page.soloSteps.length > 0
-        ? { steps: page.soloSteps.map((step) => compactStep(step, nodes, null, saved)) }
+        ? { steps: page.soloSteps.map((step) => compactStep(step, soloNodes, saved)) }
         : {}),
     });
   });
