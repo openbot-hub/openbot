@@ -991,6 +991,9 @@
 .studio-subagents .subagents-row-chevron {
   display: none;
 }
+.studio-subagents :is(.subagents-row-title, .subagents-live[data-state="failed"] .subagents-live-text) {
+  -webkit-line-clamp: none;
+}
 .studio-discussion > .subagents-dock {
   position: absolute;
   inset-block-start: var(--openbot-space-1);

@@ -313,6 +313,26 @@ async function checkProblems(page: Page) {
   assert.ok(await row("Rocket Timer").getByText(t("app.gameStudio.working"), { exact: true }).isVisible());
   assert.equal(await studio.locator(".studio-side [data-kind]").count(), 1);
   report.checks.push("The list shows which app the AI works on, also while a different app is open.");
+  await row("Rocket Timer").locator(".studio-row-open").click();
+  const subagents = log.getByRole("region", { name: t("chat.subagents.label"), exact: true });
+  const cardHeader = subagents.getByRole("button", { expanded: false });
+  await cardHeader.waitFor();
+  await cardHeader.click();
+  await subagents.getByText("Drawing the rocket", { exact: true }).waitFor();
+  await subagents.getByRole("button", { expanded: true }).click();
+  await log.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  const bar = studio.locator(".studio-discussion .subagents-dock-bar");
+  await bar.click();
+  await bar.waitFor({ state: "detached" });
+  assert.ok(await cardHeader.evaluate((element) => element === document.activeElement));
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--helpers-finished&viewMode=story`);
+  await row("Rocket Timer").locator(".studio-row-open").click();
+  await cardHeader.waitFor();
+  await log.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  assert.equal(await bar.count(), 0);
+  report.checks.push(
+    "The subagent card starts folded and stays after the work ends. While subagents work, a bar goes back to the card.",
+  );
 }
 
 async function checkFiles(page: Page) {

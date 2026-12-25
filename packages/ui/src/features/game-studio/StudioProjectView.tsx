@@ -338,7 +338,7 @@ export function StudioProjectView(props: {
                   }
                 >
                   {(subagents) => (
-                    <article class="studio-subagents" data-chat-search-message={message().id}>
+                    <article class="studio-subagents" aria-live="off" data-chat-search-message={message().id}>
                       <SubagentGroup subagents={subagents()} startFolded />
                     </article>
                   )}
