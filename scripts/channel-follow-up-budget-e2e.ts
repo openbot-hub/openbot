@@ -372,7 +372,7 @@ try {
     });
     interrupted = [];
     steeringAgentId = steers ? writer.id : null;
-    routingAnswer = JSON.stringify(kind ? { taskId: root.id, message: kind } : { agentIds: [reviewer.id] });
+    routingAnswer = JSON.stringify(kind ? { taskIds: [root.id], message: kind } : { agentIds: [reviewer.id] });
     await send(channelId, text, null);
     const request = service.store.messages(channelId).find((item) => item.message.text === text);
     const tasks = await until(() => {
@@ -402,6 +402,13 @@ try {
   }
   steeringAgentId = null;
 
+  const cancelAll = (channelId: string) => {
+    service.store.update(service.store.get(channelId), {
+      tasks: service.store.tasks(channelId).map((task) => ({ ...task, state: "cancelled" as const })),
+    });
+    settle(channelId);
+  };
+
   for (const [name, kind, rootState, steersAtFirst, steersAfterRouting, owner] of [
     ["noKindInQueueMode", undefined, "waiting", false, false, writer],
     ["stoppedRoot", "stop", "failed", true, true, lead],
@@ -417,7 +424,7 @@ try {
     duringRouting = () => {
       steeringAgentId = steersAfterRouting ? writer.id : null;
     };
-    routingAnswer = JSON.stringify({ taskId: part.id, message: kind });
+    routingAnswer = JSON.stringify(kind ? { taskIds: [part.id], message: kind } : { taskId: part.id });
     await send(refused.channelId, "pausar a prospecção", null);
     const added = await until(
       () => service.store.tasks(refused.channelId).find((task) => !known.has(task.id) && task.ownerAgentId !== null),
@@ -428,13 +435,72 @@ try {
     assert.deepEqual(interrupted, [], `A refused message interrupted the member: ${name}.`);
     assert.equal(kept?.revision, part.revision, `A refused message changed the member's work: ${name}.`);
     assert.equal(added.ownerAgentId, owner.id, `A refused message went to the wrong agent: ${name}.`);
-    service.store.update(service.store.get(refused.channelId), {
-      tasks: service.store.tasks(refused.channelId).map((task) => ({ ...task, state: "cancelled" as const })),
-    });
-    settle(refused.channelId);
+    cancelAll(refused.channelId);
   }
   steeringAgentId = null;
   duringRouting = () => {};
+
+  const group = await startTask("Stop for everyone");
+  const groupWork: ChannelTask[] = [writer, reviewer].map((owner, index) => {
+    const id = index === 0 ? group.root.id : randomUUID();
+    return { ...group.root, id, rootTaskId: id, ownerAgentId: owner.id, state: "running" };
+  });
+  service.store.update(service.store.get(group.channelId), {
+    tasks: groupWork,
+    assignments: groupWork.map((task, index) => ({
+      ...group.leadTurn,
+      id: index === 0 ? group.leadTurn.id : randomUUID(),
+      deliveryId: index === 0 ? group.leadTurn.deliveryId : null,
+      taskId: task.id,
+      agentId: task.ownerAgentId ?? "",
+      state: "running" as const,
+      turnId: randomUUID(),
+    })),
+  });
+  interrupted = [];
+  routingAnswer = JSON.stringify({ taskIds: groupWork.map((task) => task.id), message: "stop" });
+  await send(group.channelId, "parem tudo, todos vocês", null);
+  await until(() => (interrupted.length > 1 ? true : undefined), "both members to stop");
+  const groupRequest = service.store.messages(group.channelId).find((item) => item.message.text.startsWith("parem"));
+  const groupTasks = service.store.tasks(group.channelId);
+  memberWork.stopForEveryone = {
+    interrupted: [...interrupted],
+    tasks: groupTasks.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+  };
+  assert.deepEqual([...interrupted].sort(), [reviewer.id, writer.id].sort(), "A stop for everyone missed a member.");
+  for (const work of groupWork)
+    assert.equal(
+      groupTasks.find((task) => task.id === work.id)?.requestMessageId,
+      groupRequest?.id,
+      "A member did not get the stop for everyone.",
+    );
+  cancelAll(group.channelId);
+
+  const parts = await withSubtasks("Stop of two parts", {});
+  const [runningPart, retryingPart] = parts.subtasks;
+  assert.ok(runningPart && retryingPart);
+  service.store.update(service.store.get(parts.channelId), {
+    tasks: [
+      { ...runningPart, state: "running" },
+      { ...retryingPart, state: "waiting", retry: { attempt: 1, limit: 3, at: Date.now() + 600_000 } },
+    ],
+  });
+  routingAnswer = JSON.stringify({ taskIds: [runningPart.id, retryingPart.id], message: "stop" });
+  await send(parts.channelId, "stop, both of you", null);
+  const stoppedParts = await until(() => {
+    const tasks = service.store.tasks(parts.channelId);
+    return tasks.find((task) => task.id === parts.root.id)?.sourceMessageIds.length === 2 ? tasks : undefined;
+  }, "the parent to get the stop of its two parts");
+  memberWork.stopOfTwoParts = {
+    interrupted: [],
+    tasks: stoppedParts.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+  };
+  for (const { id } of [runningPart, retryingPart]) {
+    const part = stoppedParts.find((task) => task.id === id);
+    assert.equal(part?.state, "paused", "A part of the stopped request still works.");
+    assert.equal(part?.retry, undefined, "A stopped part still shows its next try.");
+  }
+  cancelAll(parts.channelId);
 
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });
   routingAnswer = JSON.stringify({ taskId: routine.root.id });
@@ -460,6 +526,8 @@ try {
       : undefined;
   }, "the lead to route the routine request to the open task");
   assert.ok(!routingPrompt.includes(OPEN_WORK_RULE), "A routine request can interrupt the work of a person.");
+  assert.ok(!routingPrompt.includes("taskIds"), "A routine request can stop the work of a person.");
+  assert.deepEqual(Object.keys(offeredTasks()[0]).sort(), ["id", "instruction", "ownerAgentId", "state"]);
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);
