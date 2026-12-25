@@ -11,6 +11,7 @@ export interface SpeakingBarProps {
   agent: AgentProfile;
   caption: string;
   levels: readonly number[];
+  waiting?: boolean;
   onStop: () => void;
 }
 
@@ -22,7 +23,7 @@ export function SpeakingBar(props: SpeakingBarProps) {
         <AgentAvatar agent={props.agent} mood="responded" motion="always" class="speaking-bar-avatar" />
       </AmbientMotion>
       <VoiceWaveform levels={props.levels} class="speaking-bar-waveform" />
-      <p class="speaking-bar-caption">{props.caption}</p>
+      <p class="speaking-bar-caption">{props.waiting ? t("conversation.speech.preparing") : props.caption}</p>
       <Button
         variant="ghost"
         size="icon-sm"
