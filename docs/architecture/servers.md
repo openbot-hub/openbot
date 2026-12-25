@@ -466,9 +466,10 @@ history" in agent settings, and "New conversation", "Compact now" and "Delete hi
 settings. A member with manage access to the agent deletes its history. A member who sees a channel
 starts a new conversation or compacts it; only an owner or admin deletes the channel history, and the
 desktop hides that row from a member. A host without the capability does not show the rows. Protocol
-9 only. "New conversation" and "Delete history" refuse with 409 while a channel task is queued, runs or
-has a timed retry. A request that waits only for a stopped or failed subtask does not block them. Its
-tasks stay, and "Continue" then uses the task text without the earlier messages.
+9 only. "New conversation" and "Delete history" refuse with 409 while a channel task runs, has a
+timed retry, or is queued and can start. A request that waits only for a stopped or failed subtask does
+not block them, and a subtask that is queued behind that subtask does not block them. The tasks stay,
+and "Continue" then uses the task text without the earlier messages.
 
 `channel-compact-availability-v1` adds `POST /v1/channels/context/compact-availability` with
 `{ channelId }`. The host answers `{ available }`: false when no member of the channel can compact on

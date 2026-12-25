@@ -153,7 +153,7 @@ const answer = (message) => {
         const id = "tool-" + (++calls);
         waiting.set(id, (response) => {
           log({ threadId, turnId, method: "tool/result", text: JSON.stringify(response.result ?? response.error) });
-          then();
+          then(response);
         });
         write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + calls, namespace: "openbot", tool, arguments: args } });
       };
@@ -176,12 +176,15 @@ const answer = (message) => {
         handedOff.add(assignment);
         const [, kind, , ...targets] = assignment.split(" ");
         const source = (text.match(/"requestMessageId":"([^"]+)"/) || [])[1];
-        const next = () => {
+        const chained = assignment.startsWith("HANDOFF CHAIN-");
+        const next = (response) => {
           const target = targets.shift();
           if (!target) return finish();
-          call("channel_assign", { recipientAgentId: target, task: kind + " one part.", expectedResult: "One word.", sourceMessageIds: [source] }, next);
+          const first = (JSON.stringify((response && response.result) || "").match(/taskId[^0-9a-f]+([0-9a-f-]{36})/) || [])[1];
+          const task = chained && first ? "Check the last part." : kind.replace("CHAIN-", "") + " one part.";
+          call("channel_assign", { recipientAgentId: target, task, expectedResult: "One word.", sourceMessageIds: [source], ...(chained && first ? { dependencies: [first] } : {}) }, next);
         };
-        steps.push(next);
+        steps.push(() => next());
       } else if (assignment.startsWith("FAIL") && !existsSync(RELEASE)) {
         steps.push(() => write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { message: "The test turn failed." } } } }));
       } else if (assignment.startsWith("HOLD") || /Current assignment:\\nRequest from [^\\n]*\\n\\nHOLD/.test(text))
@@ -1490,7 +1493,12 @@ try {
             (agent) => !database.readActiveTurnId(agent.id, store.context(heldId, agent.id).threadId),
           ),
       );
-    const handOff = async (text: string, targets: readonly string[], attachmentDraftIds: string[] = []) => {
+    const handOff = async (
+      text: string,
+      targets: readonly string[],
+      attachmentDraftIds: string[] = [],
+      startedCount = targets.length,
+    ) => {
       await rm(release, { force: true });
       const known = new Set(store.tasks(heldId).map((task) => task.id));
       await runCauseEffect(
@@ -1512,8 +1520,9 @@ try {
         added().find((task) => task.parentTaskId === null && task.state === "waiting"),
       );
       const children = await waitFor("the subtasks to start", () => {
-        const started = added().filter((task) => task.parentTaskId === parent.id && task.state !== "queued");
-        return started.length === targets.length && started;
+        const all = added().filter((task) => task.parentTaskId === parent.id);
+        const started = all.filter((task) => task.state !== "queued").length;
+        return all.length === targets.length && started === startedCount && all;
       });
       return { parent, children };
     };
@@ -1577,6 +1586,43 @@ try {
           );
       }
 
+    for (const [kind, firstState] of [
+      ["HOLD", "paused"],
+      ["FAIL", "failed"],
+    ] as const)
+      for (const [name, reset] of Object.entries(resets)) {
+        const label = `${name} with a subtask behind a ${firstState} subtask`;
+        const { parent, children } = await handOff(
+          `HANDOFF CHAIN-${kind} ${name.replace(" ", "-")}`,
+          [tester.id, helper.id],
+          [],
+          1,
+        );
+        const first = children.find((task) => task.ownerAgentId === tester.id) ?? assert.fail("No subtask.");
+        const behind = children.find((task) => task.ownerAgentId === helper.id) ?? assert.fail("No subtask.");
+        assert.deepEqual(behind.dependencies, [first.id]);
+        if (kind === "HOLD") {
+          pass(
+            `${label}: refused while the first one runs`,
+            (await resetRefusal(reset))?.startsWith("Wait until") === true,
+          );
+          await stop(first.id);
+        } else await waitFor("the subtask to fail", () => heldTaskOf(first.id).state === "failed");
+        await noTurnRuns();
+        const refused = await resetRefusal(reset);
+        pass(`${label} works`, refused === null, refused ?? undefined);
+        const states = () => [parent, first, behind].map((task) => heldTaskOf(task.id).state);
+        pass(`${label} keeps the tasks`, states().join() === ["waiting", firstState, "queued"].join(), states().join());
+        writeFileSync(release, "");
+        await taskCommand("resume", first.id);
+        await settled(heldId);
+        pass(
+          `${label}: Continue completes all of them`,
+          states().every((state) => state === "completed"),
+          states().join(),
+        );
+      }
+
     const cancelled = await handOff("HANDOFF HOLD cancel", [tester.id]);
     const [cancelledChild = assert.fail("No subtask.")] = cancelled.children;
     await stop(cancelledChild.id);
@@ -1634,7 +1680,11 @@ try {
     const alphaRoom = await folderRoom("alpha-room", alphaFolder);
     const betaRoom = await folderRoom("beta-room", betaFolder);
     const turnWith = (text: string) =>
-      waitFor(`the turn "${text}"`, () => turnLogs().findLast((entry) => entry.turnId && entry.text.includes(text)));
+      waitFor(`the turn "${text}"`, () =>
+        turnLogs().findLast(
+          (entry) => entry.turnId && entry.text.includes(text) && !entry.text.startsWith("OpenBot thread title."),
+        ),
+      );
     const testerIdle = () =>
       waitFor("the member to finish", () =>
         agents

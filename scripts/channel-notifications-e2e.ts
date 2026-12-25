@@ -1600,68 +1600,85 @@ try {
     return { status: response.status, marker: last?.message.itemType ?? null };
   });
 
-  await step("The Team API resets a channel with a stopped subtask, and refuses while a subtask runs", async () => {
-    const parent: ChannelTask = {
-      id: randomUUID(),
-      channelId: channel.id,
-      parentTaskId: null,
-      rootTaskId: "",
-      ownerAgentId: agent.id,
-      requestMessageId: randomUUID(),
-      instruction: "Write the plan.",
-      attachmentDraftIds: [],
-      expectedResult: "",
-      sourceMessageIds: [],
-      dependencies: [],
-      resources: [],
-      state: "waiting",
-      revision: 1,
-      assignmentCount: 1,
-      error: null,
-    };
-    parent.rootTaskId = parent.id;
-    const child: ChannelTask = {
-      ...parent,
-      id: randomUUID(),
-      parentTaskId: parent.id,
-      instruction: "Check the plan.",
-      state: "running",
-    };
-    const results: Record<string, number> = {};
-    for (const [name, path] of [
-      ["clear", CHAT_HISTORY_ROUTES.channelClear],
-      ["delete", CHAT_HISTORY_ROUTES.channelDelete],
-    ] as const)
-      for (const [state, status] of [
-        ["running", 409],
-        ["paused", 200],
-        ["failed", 200],
-      ] as const) {
-        channels.store.update(channels.store.get(channel.id), {
-          messages: [agentMessage(channel.id, agent, `The plan before ${name} ${state}.`)],
-          tasks: [
-            { ...parent, dependencies: [child.id] },
-            { ...child, state },
-          ],
-        });
-        const response = await historyRequest(path);
-        assert.equal(response.status, status, `${name} with a ${state} subtask: ${JSON.stringify(response.body)}`);
-        const states: string[] = channels.store
-          .tasks(channel.id)
-          .filter((task) => task.rootTaskId === parent.id)
-          .map((task) => task.state);
-        assert.deepEqual(states.sort(), [state, "waiting"].sort(), "The host changed the tasks.");
-        results[`${name} ${state}`] = response.status;
-      }
-    channels.store.update(channels.store.get(channel.id), {
-      messages: [agentMessage(channel.id, agent, "The plan is done.")],
-      tasks: [
-        { ...parent, state: "completed", dependencies: [child.id] },
-        { ...child, state: "completed" },
-      ],
-    });
-    return results;
-  });
+  await step(
+    "The Team API resets a channel with a stopped subtask, and refuses while a subtask runs or can start",
+    async () => {
+      const parent: ChannelTask = {
+        id: randomUUID(),
+        channelId: channel.id,
+        parentTaskId: null,
+        rootTaskId: "",
+        ownerAgentId: agent.id,
+        requestMessageId: randomUUID(),
+        instruction: "Write the plan.",
+        attachmentDraftIds: [],
+        expectedResult: "",
+        sourceMessageIds: [],
+        dependencies: [],
+        resources: [],
+        state: "waiting",
+        revision: 1,
+        assignmentCount: 1,
+        error: null,
+      };
+      parent.rootTaskId = parent.id;
+      const child: ChannelTask = {
+        ...parent,
+        id: randomUUID(),
+        parentTaskId: parent.id,
+        instruction: "Check the plan.",
+        state: "running",
+      };
+      const behind: ChannelTask = {
+        ...child,
+        id: randomUUID(),
+        instruction: "Send the plan.",
+        state: "queued",
+        dependencies: [child.id],
+      };
+      const results: Record<string, number> = {};
+      for (const [name, path] of [
+        ["clear", CHAT_HISTORY_ROUTES.channelClear],
+        ["delete", CHAT_HISTORY_ROUTES.channelDelete],
+      ] as const)
+        for (const [state, status, queued] of [
+          ["running", 409, false],
+          ["paused", 200, false],
+          ["failed", 200, false],
+          ["paused", 200, true],
+          ["failed", 200, true],
+          ["completed", 409, true],
+        ] as const) {
+          const label = `${name} ${state}${queued ? " with a queued subtask behind it" : ""}`;
+          const behindState = queued ? "queued" : "cancelled";
+          channels.store.update(channels.store.get(channel.id), {
+            messages: [agentMessage(channel.id, agent, `The plan before ${label}.`)],
+            tasks: [
+              { ...parent, dependencies: queued ? [child.id, behind.id] : [child.id] },
+              { ...child, state },
+              { ...behind, state: behindState },
+            ],
+          });
+          const response = await historyRequest(path);
+          assert.equal(response.status, status, `${label}: ${JSON.stringify(response.body)}`);
+          const states: string[] = channels.store
+            .tasks(channel.id)
+            .filter((task) => task.rootTaskId === parent.id)
+            .map((task) => task.state);
+          assert.deepEqual(states.sort(), [state, "waiting", behindState].sort(), "The host changed the tasks.");
+          results[label] = response.status;
+        }
+      channels.store.update(channels.store.get(channel.id), {
+        messages: [agentMessage(channel.id, agent, "The plan is done.")],
+        tasks: [
+          { ...parent, state: "completed", dependencies: [child.id] },
+          { ...child, state: "completed" },
+          { ...behind, state: "completed" },
+        ],
+      });
+      return results;
+    },
+  );
 
   await step("A compaction with no member session gets 409 with a sentence", async () => {
     const response = await historyRequest(CHAT_HISTORY_ROUTES.channelCompact);
