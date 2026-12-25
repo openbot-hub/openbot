@@ -100,6 +100,7 @@ interface OpenCodeProviderEntry {
 }
 
 interface OpenCodeNativeModelEntry {
+  readonly package?: string;
   readonly modelID?: string;
   readonly name: string;
   readonly limit?: { readonly context: number; readonly output: number };
@@ -110,7 +111,7 @@ interface OpenCodeNativeModelEntry {
 interface OpenCodeNativeProviderEntry {
   readonly package: string;
   readonly name: string;
-  readonly compatibility: { readonly reasoningField?: "reasoning"; readonly requireReasoning: false };
+  readonly compatibility?: { readonly reasoningField?: "reasoning"; readonly requireReasoning: false };
   readonly settings: Omit<OpenCodeProviderOptions, "headers">;
   readonly headers?: Readonly<Record<string, string>>;
   readonly models: Readonly<Record<string, OpenCodeNativeModelEntry>>;
@@ -283,6 +284,36 @@ function nativeProviderEntry(
   };
 }
 
+const OPENCODE_WORKERS_AI_PACKAGE = "@opencode/ai/providers/cloudflare-workers-ai";
+
+const WORKERS_AI_MODEL_ID = /(?:^|\/)@cf\//u;
+
+function usesWorkersAi(baseUrl: string, modelId: string): boolean {
+  return URL.parse(baseUrl)?.hostname === "api.cloudflare.com" || WORKERS_AI_MODEL_ID.test(modelId);
+}
+
+function workersAiProviderEntry(provider: CustomProviderConfig): OpenCodeNativeProviderEntry | null {
+  const { npm, name, options, models } = providerEntry(provider);
+  if (npm !== OPENCODE_COMPATIBLE_NPM) return null;
+  if (!provider.models.some((model) => usesWorkersAi(provider.baseUrl, model.id))) return null;
+  const { headers, ...settings } = options;
+  return {
+    package: `aisdk:${npm}`,
+    name,
+    settings,
+    ...(headers ? { headers } : {}),
+    models: Object.fromEntries(
+      Object.entries(models).map(([key, model]) => [
+        key,
+        {
+          ...(usesWorkersAi(provider.baseUrl, model.id ?? key) ? { package: OPENCODE_WORKERS_AI_PACKAGE } : {}),
+          ...nativeModelEntry(model),
+        },
+      ]),
+    ),
+  };
+}
+
 function nativeModelEntry({ id, name, limit, modalities, variants }: OpenCodeModelEntry): OpenCodeNativeModelEntry {
   return {
     ...(id ? { modelID: id } : {}),
@@ -293,16 +324,21 @@ function nativeModelEntry({ id, name, limit, modalities, variants }: OpenCodeMod
   };
 }
 
+function nativeEntryFor(provider: CustomProviderConfig): OpenCodeNativeProviderEntry | null {
+  const groq = isGroqApi(provider.baseUrl);
+  return groq || isMistralApi(provider.baseUrl)
+    ? nativeProviderEntry(providerEntry(provider), groq)
+    : workersAiProviderEntry(provider);
+}
+
 function nativeProviderEntries(
   providers: readonly CustomProviderConfig[],
 ): Readonly<Record<string, OpenCodeNativeProviderEntry>> | null {
-  const usable = providers.filter(
-    (provider) => provider.models.length > 0 && (isMistralApi(provider.baseUrl) || isGroqApi(provider.baseUrl)),
-  );
-  if (usable.length === 0) return null;
-  return Object.fromEntries(
-    usable.map((provider) => [provider.id, nativeProviderEntry(providerEntry(provider), isGroqApi(provider.baseUrl))]),
-  );
+  const entries = providers.flatMap((provider) => {
+    const entry = provider.models.length > 0 ? nativeEntryFor(provider) : null;
+    return entry ? [[provider.id, entry] as const] : [];
+  });
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
 }
 
 interface OpenCodePluginAddresses {

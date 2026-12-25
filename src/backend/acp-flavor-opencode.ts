@@ -237,9 +237,12 @@ function isOpenCodeServerLost(error: unknown): boolean {
 const SIGN_IN_REQUIRED =
   /\b(?:authentication|authorization|(?<!\bno )api[ _-]?key)(?: is)? required\b|\brequires an api[ _-]?key\b|\bmissing (?:api[ _-]?key|authentication|authorization)\b|\bno api[ _-]?key (?:found|passed|provided|supplied)\b|\bunauth(?:ori[sz]ed|enticated)\b/iu;
 
+const OPENCODE_REQUEST_FAILURE_CODES: ReadonlySet<number> = new Set([-32603, -32003]);
+
 function isKeylessEndpointRefusal(error: unknown, endpoint: AcpCustomEndpoint | null): boolean {
   if (!endpoint || endpoint.hasCredentials) return false;
-  if (!(error instanceof RequestError) || error.code !== -32603 || !isRecord(error.data)) return false;
+  if (!(error instanceof RequestError) || !OPENCODE_REQUEST_FAILURE_CODES.has(error.code)) return false;
+  if (!isRecord(error.data)) return false;
   const { errorName, status } = error.data;
   if (errorName === "provider.auth") return true;
   return errorName === "provider.quota" && status === 402 && SIGN_IN_REQUIRED.test(error.message);
@@ -452,7 +455,7 @@ function openCodeRequestFailure(
     logger.warn("A model provider's safety rules refused an OpenCode turn.", { detail });
     return sourceText("error.provider.opencodeSafetyBlocked");
   }
-  if (!(error instanceof RequestError) || error.code !== -32603) return detail;
+  if (!(error instanceof RequestError) || !OPENCODE_REQUEST_FAILURE_CODES.has(error.code)) return detail;
   const reason = error.message.replace(/^Internal error:\s*/u, "");
   if (isToolLoopRefusal(error)) {
     logger.warn("An OpenCode model refused the input format of a tool.", { reason: redact(reason) });

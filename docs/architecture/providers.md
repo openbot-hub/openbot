@@ -1559,6 +1559,14 @@ text stays under the 300 characters of the chat in every language. No message, a
 or a message that `@openbot/user-errors` replaces with its own text keeps
 `error.provider.customEndpointAccessRefused`.
 
+Cloudflare Workers AI refuses `content: null`, which OpenCode 2 sends for a reply that holds only tool
+calls (anomalyco/opencode#51661, #23404). OpenCode 2.5.0 and later send `""`, but only through their
+own `@opencode/ai/providers/cloudflare-workers-ai` package. So `opencode-config.ts` adds a `providers`
+entry that sets this package on each model of a custom provider that has an `@cf/` ID, also behind a
+router, or that is on `api.cloudflare.com`. The `provider` entry of the same ID stays as it was:
+OpenCode 1 reads only that one, sends `""` itself, and cannot start with this package.
+`scripts/opencode-workers-ai-content-e2e.ts` drives a real OpenCode, checked with 1.19.6 and 2.6.7.
+
 OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
 `finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the
 prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
