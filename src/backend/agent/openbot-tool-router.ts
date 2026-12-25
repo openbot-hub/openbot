@@ -241,7 +241,7 @@ import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
-import type { AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
+import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -6075,6 +6075,7 @@ export class OpenBotToolRouter {
               delivery,
               steer,
               steer === null ? this.#hooks.providerWait(delivery.recipientAgentId, delivery.id) : null,
+              steer === "provider-unsupported" ? this.#attention.waitsFor(delivery.recipientAgentId) : [],
             );
           }),
         ),
@@ -6363,15 +6364,32 @@ function providerWaitNote({ reason, provider }: ProviderWait): string {
     : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
 }
 
+const PERSON_WAITS = {
+  approval: "a person's approval",
+  answer: "a person's answer",
+  browser: "a person in the browser",
+} as const satisfies Record<AgentPersonWait, string>;
+
+function providerUnsupportedNote(personWaits: readonly AgentPersonWait[]): string {
+  const next =
+    personWaits.length > 0
+      ? `The recipient waits for ${personWaits.map((wait) => PERSON_WAITS[wait]).join(" and ")}: tell the user now.`
+      : "If it is urgent, the user can click Send now on it in the recipient's chat, which stops the current turn.";
+  return `The recipient works on a turn, and its provider cannot take a message during a turn. Your message is saved and starts by itself after that turn, so do not send it again. ${next}`;
+}
+
 function sentDelivery(
   delivery: QueuedMessageReceipt["deliveries"][number],
   steer: AgentMessageSteer,
   providerWait: ProviderWait | null,
+  personWaits: readonly AgentPersonWait[],
 ): SentDelivery {
   if (steer === "steered") return { ...delivery, status: "running", position: null, outcome: "steered" };
   if (delivery.status !== "queued") return delivery;
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
+  if (steer === "provider-unsupported")
+    return { ...delivery, outcome: "queued", queuedBecause: steer, note: providerUnsupportedNote(personWaits) };
   if (isOwnTurnReason(steer))
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: OWN_TURN_NOTES[steer] };
   if (providerWait)
