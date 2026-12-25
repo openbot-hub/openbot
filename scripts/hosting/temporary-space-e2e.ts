@@ -148,8 +148,20 @@ async function check() {
   process.kill(-stopped.pid, "SIGTERM");
   await until(() => stopped.signalCode === "SIGTERM");
   assert.equal(existsSync("/opt/run/openbot.pid"), false);
-  for (const file of inodeFiles) unlinkSync(file);
+  for (const file of inodeFiles.splice(0, 8)) unlinkSync(file);
   const fill = join(mkdtempSync("/tmp/space-"), "fill");
+  writeFileSync(fill, Buffer.alloc(statfsSync("/tmp").bavail * statfsSync("/tmp").bsize - 64 * 1024));
+  assert.equal(await Effect.runPromise(adapter.temporarySpaceBlocker()), "/tmp");
+  const lowSpaceStart = spawnSync(launcher, [], {
+    encoding: "utf8",
+    stdio: ["ignore", "ignore", "pipe"],
+    timeout: 60_000,
+  });
+  assert.equal(lowSpaceStart.status, 0, lowSpaceStart.stderr);
+  assert.doesNotMatch(lowSpaceStart.stderr, /waiting for space/);
+  assert.ok(existsSync("/opt/run/openbot.pid"));
+  unlinkSync("/opt/run/openbot.pid");
+  for (const file of inodeFiles) unlinkSync(file);
   writeFileSync(fill, Buffer.alloc(8 * 1024 * 1024));
   assert.equal(statfsSync("/tmp").bavail, 0);
   const child = spawn(launcher, [], { stdio: ["ignore", "ignore", "pipe"] });
@@ -236,6 +248,19 @@ async function check() {
   await Effect.runPromise(updater.stop());
   writeFileSync(
     join(out, "report.json"),
-    JSON.stringify({ admin, member, legacy, notices, quits, displayExit: child.exitCode, passed: true }, null, 2),
+    JSON.stringify(
+      {
+        admin,
+        member,
+        legacy,
+        notices,
+        quits,
+        lowSpaceStartExit: lowSpaceStart.status,
+        displayExit: child.exitCode,
+        passed: true,
+      },
+      null,
+      2,
+    ),
   );
 }

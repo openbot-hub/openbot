@@ -150,12 +150,23 @@ low_temporary_space() {
   (( (available * size < 2 * 1024 * 1024 && available * 4 < blocks) || (free < 16 && free * 4 < files) ))
 }
 
+display_files_blocked() {
+  local folder=$1 bytes=$2 probe blocked=1
+  low_temporary_space "$folder" || return 1
+  probe=$(mktemp -d "$folder/openbot-space.XXXXXX" 2>/dev/null) || return 0
+  if ! { head -c "$bytes" /dev/zero >"$probe/1" && : >"$probe/2" && : >"$probe/3"; } 2>/dev/null; then
+    blocked=0
+  fi
+  rm -rf "$probe"
+  return "$blocked"
+}
+
 if [ "${1:-}" != --in-session ]; then
   waiting=""
   while true; do
-    if low_temporary_space /tmp; then
+    if display_files_blocked /tmp 24576; then
       folder=/tmp
-    elif [ "${TMPDIR:-/tmp}" != /tmp ] && low_temporary_space "$TMPDIR"; then
+    elif [ "${TMPDIR:-/tmp}" != /tmp ] && display_files_blocked "$TMPDIR" 0; then
       folder=TMPDIR
     else
       break
