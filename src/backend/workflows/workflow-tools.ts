@@ -37,6 +37,8 @@ import {
   workflowListField,
   workflowLiteralTemplateText,
   workflowMediaKind,
+  workflowMediaModel,
+  workflowMediaSpecs,
   workflowUnknownFields,
 } from "@openbot/contracts/ipc";
 
@@ -58,6 +60,7 @@ import { nodeTimezone, runtimeFields } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
+import { usedMediaSettings } from "./workflow-walk";
 import type { WorkflowsHandle } from "./workflows";
 
 export type WorkflowTools = Pick<
@@ -861,12 +864,23 @@ function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
 
 const ADJUSTED_MEDIA_FIELDS: ReadonlySet<string> = new Set(["aspect", "background", "resolution", "duration"]);
 
+function resolvedMediaFields({ kind, fields }: WorkflowNode): WorkflowFields {
+  const model = kind === "image" ? workflowMediaModel(fields) : null;
+  const media = workflowMediaKind(fields);
+  return model ? usedMediaSettings(media, model, workflowMediaSpecs(fields, media, model)) : {};
+}
+
 function matchedFields(node: WorkflowNode, settings: WorkflowFields): { exact: number; media: number } | null {
-  const fields = Object.entries(runtimeFields(node)).filter(([name]) => name !== WORKFLOW_ANSWER_FIELD);
-  const matched = fields.filter(([name, value]) => settings[name] === value);
-  const media = matched.filter(([name]) => ADJUSTED_MEDIA_FIELDS.has(name)).length;
-  const exact = matched.length - media;
-  return exact === fields.filter(([name]) => !ADJUSTED_MEDIA_FIELDS.has(name)).length ? { exact, media } : null;
+  const fields = runtimeFields(node);
+  const exact = Object.entries(fields).filter(
+    ([name]) => name !== WORKFLOW_ANSWER_FIELD && !ADJUSTED_MEDIA_FIELDS.has(name),
+  );
+  if (!exact.every(([name, value]) => settings[name] === value)) return null;
+  const resolved = resolvedMediaFields(node);
+  const media = [...ADJUSTED_MEDIA_FIELDS].filter(
+    (name) => settings[name] === fields[name] || settings[name] === resolved[name],
+  );
+  return { exact: exact.length, media: media.length };
 }
 
 function retryUsedNode(now: WorkflowNode, then: WorkflowNode, settings: WorkflowFields): boolean {

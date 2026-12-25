@@ -1227,6 +1227,28 @@ try {
     retriedLonger?.label === "Clip C" && retriedLonger.settings?.duration === 10,
     longerSteps,
   );
+  const longRunId = runStarted.parse(
+    (await call("clip-run-long", "run_workflow", { workflowId: clip.workflowId })).value,
+  ).runId;
+  const [failedLong] = await endedSteps(1, longRunId, clipStep);
+  assert.ok(failedLong);
+  const clearedClip = await call("clip-clear-duration", "edit_workflow", {
+    workflowId: clip.workflowId,
+    ops: [{ op: "update", node: clipNodeId, fields: { stepName: "Clip D", duration: null } }],
+  });
+  check("edit_workflow renames the video step and clears its duration", clearedClip.ok, clearedClip.value);
+  await runCauseEffect(workflows.retryStep({ stepId: failedLong.stepId, requestId: "clip-retry-cleared" }));
+  const clearedSteps = await endedSteps(2, longRunId, clipStep);
+  const retriedCleared = clearedSteps.find((step) => step.stepId !== failedLong.stepId);
+  const firstLong = clearedSteps.find((step) => step.stepId === failedLong.stepId);
+  check(
+    "a retry of a video step with a cleared duration has the new name",
+    retriedCleared?.label === "Clip D" &&
+      retriedCleared.settings?.duration !== 10 &&
+      firstLong?.label === "Clip C" &&
+      firstLong.settings?.duration === 10,
+    clearedSteps,
+  );
   const loopWorkflow = await call("loop-create", "edit_workflow", {
     title: "Title loop",
     ops: [
