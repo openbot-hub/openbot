@@ -26,6 +26,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-agent-tools
 const WAIT_MS = 5_000;
 const AGENTS = new Set(["agent-research"]);
 const TITLE_ANSWER = "A red bicycle at dawn";
+const DEFAULT_MODEL = "model-default";
 const CALLER = "agent-builder";
 const REQUESTER_TIMEZONE = "Europe/Warsaw";
 
@@ -208,6 +209,9 @@ try {
         request.prompt.includes("Write a title")
           ? Effect.succeed(TITLE_ANSWER)
           : Effect.fail({ message: "Only the title step runs a model in this test." }),
+      chooseTextModel: ({ provider, model, effort }) =>
+        Effect.succeed({ provider: provider ?? "codex", model: model ?? DEFAULT_MODEL, effort: effort ?? "medium" }),
+      generateMedia: () => Effect.fail({ message: "No media step makes a file in this test." }),
       notify: () => {},
       connectionOn: () => false,
       post: () => Effect.die(new Error("No output step runs in this test.")),
@@ -555,7 +559,7 @@ try {
     "a field name that a step does not have is refused with the valid names, and nothing is saved",
     !wrongField.ok &&
       JSON.stringify(wrongField.value).includes("instructions is not a field of agent steps") &&
-      JSON.stringify(wrongField.value).includes("Use: agentId, task, answer, stepName.") &&
+      JSON.stringify(wrongField.value).includes("Use: agentId, task, answer, runIn, stepName.") &&
       (await runCauseEffect(workflows.get(workflowId))).revision === beforeWrongField,
     wrongField.value,
   );
@@ -1071,24 +1075,25 @@ try {
     label: z.string().optional(),
     settings: z.record(z.string(), z.unknown()).optional(),
   });
-  const draftSteps = async (label: string, runId?: string) => {
+  const draftStep = { workflowId: draft.workflowId, nodeId: draftNodeId };
+  const draftSteps = async (label: string, runId?: string, target = draftStep) => {
     const read = await call(label, "read_workflow_runs", {
-      workflowId: draft.workflowId,
+      workflowId: target.workflowId,
       ...(runId ? { runId } : { limit: 1 }),
     });
     const value = runId ? read.value : z.object({ runs: z.array(z.unknown()) }).parse(read.value).runs[0];
     return z
       .object({ steps: z.array(ranStep) })
       .parse(value)
-      .steps.filter((step) => step.nodeId === draftNodeId);
+      .steps.filter((step) => step.nodeId === target.nodeId);
   };
-  const endedSteps = async (count: number, runId = draftRunId) => {
+  const endedSteps = async (count: number, runId = draftRunId, target = draftStep) => {
     const deadline = Date.now() + WAIT_MS;
-    let steps = await draftSteps("renamed-wait", runId);
+    let steps = await draftSteps("renamed-wait", runId, target);
     while (steps.length < count || steps.some((step) => step.status === "running" || step.status === "queued")) {
       if (Date.now() > deadline) throw new Error(`The named model step did not end: ${JSON.stringify(steps)}`);
       await new Promise((done) => setImmediate(done));
-      steps = await draftSteps("renamed-wait", runId);
+      steps = await draftSteps("renamed-wait", runId, target);
     }
     return steps;
   };
@@ -1136,6 +1141,17 @@ try {
   ).runId;
   const [failedDefault] = await endedSteps(1, defaultRunId);
   assert.ok(failedDefault);
+  const pinned = await call("renamed-pin-default", "edit_workflow", {
+    workflowId: draft.workflowId,
+    ops: [{ op: "update", node: draftNodeId, fields: { stepName: "Draft pinned", model: DEFAULT_MODEL } }],
+  });
+  check("edit_workflow pins the default model on the model step", pinned.ok, pinned.value);
+  const [afterPin] = await draftSteps("renamed-read-pinned", defaultRunId);
+  check(
+    "a first attempt keeps its name after a rename that pins the model that it ran with",
+    afterPin?.label === "Draft C" && afterPin.settings?.model === DEFAULT_MODEL,
+    afterPin,
+  );
   const added = await call("renamed-add-model", "edit_workflow", {
     workflowId: draft.workflowId,
     ops: [{ op: "update", node: draftNodeId, fields: { stepName: "Draft D", model: "model-d" } }],
@@ -1150,8 +1166,46 @@ try {
     retriedAdded?.label === "Draft D" &&
       retriedAdded.settings?.model === "model-d" &&
       firstDefault?.label === "Draft C" &&
-      firstDefault.settings?.model === undefined,
+      firstDefault.settings?.model === DEFAULT_MODEL,
     afterAdded,
+  );
+  const clipWorkflow = await call("clip-create", "edit_workflow", {
+    title: "Clip",
+    ops: [
+      {
+        op: "add",
+        ref: "clip",
+        kind: "image",
+        fields: { stepName: "Clip A", media: "video", model: "grok-imagine", prompt: "A red bicycle.", duration: 7 },
+      },
+    ],
+  });
+  check("edit_workflow makes a workflow with a named video step", clipWorkflow.ok, clipWorkflow.value);
+  const clip = created.parse(clipWorkflow.value);
+  const clipNodeId = clip.ids.clip;
+  assert.ok(clipNodeId);
+  const clipStep = { workflowId: clip.workflowId, nodeId: clipNodeId };
+  const clipRunId = runStarted.parse(
+    (await call("clip-run", "run_workflow", { workflowId: clip.workflowId })).value,
+  ).runId;
+  const [failedClip] = await endedSteps(1, clipRunId, clipStep);
+  assert.ok(failedClip);
+  const editedClip = await call("clip-edit", "edit_workflow", {
+    workflowId: clip.workflowId,
+    ops: [{ op: "update", node: clipNodeId, fields: { stepName: "Clip B", prompt: "A blue bicycle." } }],
+  });
+  check("edit_workflow renames the video step and changes its prompt", editedClip.ok, editedClip.value);
+  await runCauseEffect(workflows.retryStep({ stepId: failedClip.stepId, requestId: "clip-retry" }));
+  const clipSteps = await endedSteps(2, clipRunId, clipStep);
+  const retriedClip = clipSteps.find((step) => step.stepId !== failedClip.stepId);
+  const firstClip = clipSteps.find((step) => step.stepId === failedClip.stepId);
+  check(
+    "a retry of an edited video step has the new name when the model changed the duration",
+    retriedClip?.label === "Clip B" &&
+      retriedClip.settings?.prompt === "A blue bicycle." &&
+      retriedClip.settings.duration !== 7 &&
+      firstClip?.label === "Clip A",
+    clipSteps,
   );
 
   report.passed = true;
