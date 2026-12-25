@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import type { WorkflowMediaCatalogModel } from "@openbot/contracts/ipc";
 import { Effect, JsonSchema, Result, Schema, SchemaRepresentation } from "effect";
 import { z } from "zod";
 import {
@@ -27,6 +28,18 @@ const WAIT_MS = 5_000;
 const AGENTS = new Set(["agent-research"]);
 const TITLE_ANSWER = "A red bicycle at dawn";
 const DEFAULT_MODEL = "model-default";
+const CREDIT_VIDEO_MODEL: WorkflowMediaCatalogModel = {
+  id: "openbot-test-video",
+  provider: "openbot",
+  providerModel: "test-video",
+  name: "Test video",
+  maker: "Test",
+  kinds: ["video"],
+  aspects: ["16:9"],
+  durations: [5, 10],
+  resolutions: ["720p"],
+  transparent: false,
+};
 const LOOP_RULE = "The title needs one more pass.";
 const CALLER = "agent-builder";
 const REQUESTER_TIMEZONE = "Europe/Warsaw";
@@ -162,6 +175,7 @@ async function layoutProblems(label: string, workflowId: string) {
 
 let calls = 0;
 let loopChecks = 0;
+let catalogReads = 0;
 
 async function call(
   label: string,
@@ -216,6 +230,11 @@ try {
       chooseTextModel: ({ provider, model, effort }) =>
         Effect.succeed({ provider: provider ?? "codex", model: model ?? DEFAULT_MODEL, effort: effort ?? "medium" }),
       generateMedia: () => Effect.fail({ message: "No media step makes a file in this test." }),
+      mediaCatalog: () =>
+        Effect.sync(() => {
+          catalogReads += 1;
+          return { models: [CREDIT_VIDEO_MODEL] };
+        }),
       notify: () => {},
       connectionOn: () => false,
       post: () => Effect.die(new Error("No output step runs in this test.")),
@@ -1248,6 +1267,38 @@ try {
       firstLong?.label === "Clip C" &&
       firstLong.settings?.duration === 10,
     clearedSteps,
+  );
+  const creditEdit = await call("clip-credit", "edit_workflow", {
+    workflowId: clip.workflowId,
+    ops: [
+      {
+        op: "update",
+        node: clipNodeId,
+        fields: { stepName: "Clip E", model: CREDIT_VIDEO_MODEL.id, aspect: "16:9", duration: 10 },
+      },
+    ],
+  });
+  check("edit_workflow sets a model that only the live catalog has", creditEdit.ok, creditEdit.value);
+  const creditRunId = runStarted.parse(
+    (await call("clip-run-credit", "run_workflow", { workflowId: clip.workflowId })).value,
+  ).runId;
+  const [failedCredit] = await endedSteps(1, creditRunId, clipStep);
+  assert.ok(failedCredit);
+  const readsBefore = catalogReads;
+  await draftSteps("clip-read-credit", creditRunId, clipStep);
+  check("a read of a run with no retry does not read the media catalog", catalogReads === readsBefore);
+  const creditCleared = await call("clip-credit-clear", "edit_workflow", {
+    workflowId: clip.workflowId,
+    ops: [{ op: "update", node: clipNodeId, fields: { stepName: "Clip F", duration: null } }],
+  });
+  check("edit_workflow clears the duration of a catalog model", creditCleared.ok, creditCleared.value);
+  await runCauseEffect(workflows.retryStep({ stepId: failedCredit.stepId, requestId: "clip-retry-credit" }));
+  const creditSteps = await endedSteps(2, creditRunId, clipStep);
+  const retriedCredit = creditSteps.find((step) => step.stepId !== failedCredit.stepId);
+  check(
+    "a retry with a cleared duration on a catalog model has the new name",
+    retriedCredit?.label === "Clip F" && retriedCredit.settings?.duration === 5,
+    creditSteps,
   );
   const loopWorkflow = await call("loop-create", "edit_workflow", {
     title: "Title loop",

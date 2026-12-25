@@ -20,9 +20,11 @@ import {
   WORKFLOW_STEP_NAME_FIELD,
   WORKFLOW_TELEGRAM_EVENTS,
   type WorkflowAnswerProblem,
+  type WorkflowCatalogSource,
   type WorkflowEdge,
   type WorkflowFields,
   type WorkflowGraph,
+  type WorkflowMediaModel,
   type WorkflowNode,
   type WorkflowNodeKind,
   type WorkflowPoint,
@@ -31,6 +33,7 @@ import {
   type WorkflowStepSettings,
   workflowAnswerProblems,
   workflowAnswerProblemText,
+  workflowCatalogMediaModel,
   workflowCatalogSource,
   workflowGitHubTriggerRepositoryFields,
   workflowGraphProblemAt,
@@ -79,6 +82,7 @@ export type WorkflowTools = Pick<
   | "run"
   | "stepSettings"
   | "runGraph"
+  | "mediaCatalog"
   | "giveAnswer"
 >;
 
@@ -851,6 +855,24 @@ const nodeMap = (graph: WorkflowGraph): NodeMap => new Map(graph.nodes.map((node
 interface RanGraph {
   nodes: NodeMap;
   retries: ReadonlySet<string>;
+  mediaModels: readonly WorkflowMediaModel[];
+}
+
+function retriedCatalogSources(
+  steps: readonly WorkflowStep[],
+  retries: ReadonlySet<string>,
+  maps: readonly NodeMap[],
+): ReadonlySet<WorkflowCatalogSource> {
+  return new Set(
+    steps
+      .filter((step) => retries.has(step.id))
+      .flatMap((step) => maps.map((nodes) => nodes.get(step.nodeId)))
+      .flatMap((node) =>
+        node?.kind === "image" && typeof node.fields.model === "string"
+          ? (workflowCatalogSource(node.fields.model) ?? [])
+          : [],
+      ),
+  );
 }
 
 function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
@@ -864,28 +886,37 @@ function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
 
 const ADJUSTED_MEDIA_FIELDS: ReadonlySet<string> = new Set(["aspect", "background", "resolution", "duration"]);
 
-function resolvedMediaFields({ kind, fields }: WorkflowNode): WorkflowFields {
-  const model = kind === "image" ? workflowMediaModel(fields) : null;
+function resolvedMediaFields({ kind, fields }: WorkflowNode, live: readonly WorkflowMediaModel[]): WorkflowFields {
+  const model = kind === "image" ? workflowMediaModel(fields, live) : null;
   const media = workflowMediaKind(fields);
   return model ? usedMediaSettings(media, model, workflowMediaSpecs(fields, media, model)) : {};
 }
 
-function matchedFields(node: WorkflowNode, settings: WorkflowFields): { exact: number; media: number } | null {
+function matchedFields(
+  node: WorkflowNode,
+  settings: WorkflowFields,
+  live: readonly WorkflowMediaModel[],
+): { exact: number; media: number } | null {
   const fields = runtimeFields(node);
   const exact = Object.entries(fields).filter(
     ([name]) => name !== WORKFLOW_ANSWER_FIELD && !ADJUSTED_MEDIA_FIELDS.has(name),
   );
   if (!exact.every(([name, value]) => settings[name] === value)) return null;
-  const resolved = resolvedMediaFields(node);
+  const resolved = resolvedMediaFields(node, live);
   const media = [...ADJUSTED_MEDIA_FIELDS].filter(
     (name) => settings[name] === fields[name] || settings[name] === resolved[name],
   );
   return { exact: exact.length, media: media.length };
 }
 
-function retryUsedNode(now: WorkflowNode, then: WorkflowNode, settings: WorkflowFields): boolean {
-  const matchedNow = matchedFields(now, settings);
-  const matchedThen = matchedFields(then, settings);
+function retryUsedNode(
+  now: WorkflowNode,
+  then: WorkflowNode,
+  settings: WorkflowFields,
+  live: readonly WorkflowMediaModel[],
+): boolean {
+  const matchedNow = matchedFields(now, settings, live);
+  const matchedThen = matchedFields(then, settings, live);
   if (!matchedNow || !matchedThen) return matchedNow !== null;
   return matchedNow.exact === matchedThen.exact
     ? matchedNow.media > matchedThen.media
@@ -898,7 +929,7 @@ function nodeOfStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null, 
   if (!then) return now;
   const settings = saved.get(step.id)?.settings;
   if (!ran?.retries.has(step.id) || now?.kind !== then.kind || !settings) return then;
-  return retryUsedNode(now, then, settings) ? now : then;
+  return retryUsedNode(now, then, settings, ran.mediaModels) ? now : then;
 }
 
 function stepOutput(step: WorkflowStep, node: WorkflowNode | undefined) {
@@ -1113,10 +1144,19 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     }
     const input = yield* toolStep(() => runsSchema.parse(args));
     const nodes = nodeMap((yield* seen(input.workflowId)).graph);
-    const ranGraph = ({ run, steps }: WorkflowRunDetail) =>
-      Effect.map(workflows.runGraph(run.id), (graph): RanGraph | null =>
-        graph ? { nodes: nodeMap(graph), retries: retriedStepIds(steps) } : null,
+    const ranGraph = Effect.fn("WorkflowTools.ranGraph")(function* ({ run, steps }: WorkflowRunDetail) {
+      const graph = yield* workflows.runGraph(run.id);
+      if (!graph) return null;
+      const ran = nodeMap(graph);
+      const retries = retriedStepIds(steps);
+      const catalogs = yield* Effect.forEach(retriedCatalogSources(steps, retries, [nodes, ran]), (source) =>
+        workflows.mediaCatalog(source),
       );
+      const mediaModels = catalogs.flatMap(({ models }) =>
+        models.flatMap((entry) => workflowCatalogMediaModel(entry) ?? []),
+      );
+      return { nodes: ran, retries, mediaModels } satisfies RanGraph;
+    });
     const memberSees = (step: WorkflowStep) =>
       !member || step.agentId === null || member.agentLevel(step.agentId) !== "none";
     const settingsOf = (steps: readonly WorkflowStep[]) =>
