@@ -807,11 +807,18 @@ interface AcpStoredTurnUsage {
   readonly sessionCost: number | null;
 }
 
+export type JudgeUnfinishedReply = (
+  threadId: string,
+  turnId: string,
+  reply: string,
+  notice: string,
+) => "keep" | "check" | "fail";
+
 export interface AcpProviderOptions {
   provider: AgentProvider;
   promptSuggestions?: (() => boolean) | undefined;
   endsQuietWithCallText?: ((threadId: string, turnId: string, answer: string) => boolean) | undefined;
-  checksUnfinishedReply?: ((threadId: string, turnId: string, reply: string, notice: string) => boolean) | undefined;
+  judgeUnfinishedReply?: JudgeUnfinishedReply | undefined;
   history?: AcpHistoryPersistence | undefined;
   label?: string;
   flavor: AcpFlavor;
@@ -4233,14 +4240,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         !thread.mcp.calledSince(sentAt) &&
         !this.#openBotToolsDropped(thread)
       ) {
-        const reply = turn.text.trim();
-        turn.reasoned = true;
-        turn.receivedOutput = false;
-        const item = { id: turn.itemId, type: "agentMessage", phase: "commentary", text: "" } satisfies ThreadItem;
-        this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
-        this.#endMessage(turn);
-        const notice = this.#flavor.emptyAnswerFailure?.(turn, this.#label) ?? null;
-        if (notice !== null && this.options.checksUnfinishedReply?.(thread.id, turn.id, reply, notice)) {
+        const notice = this.#flavor.emptyAnswerFailure?.({ ...turn, reasoned: true }, this.#label) ?? "";
+        const verdict = this.options.judgeUnfinishedReply?.(thread.id, turn.id, turn.text.trim(), notice) ?? "fail";
+        if (verdict !== "keep") {
+          turn.reasoned = true;
+          turn.receivedOutput = false;
+          const item = { id: turn.itemId, type: "agentMessage", phase: "commentary", text: "" } satisfies ThreadItem;
+          this.emit("notification", {
+            method: "item/completed",
+            params: { threadId: thread.id, turnId: turn.id, item },
+          });
+          this.#endMessage(turn);
+        }
+        if (verdict === "check") {
           this.#estimateContext(thread, turn, response);
           yield* this.#completeTurn(thread, turn, "completed", null);
           return;

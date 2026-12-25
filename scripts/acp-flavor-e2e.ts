@@ -788,6 +788,27 @@ async function runRelayPlanContinuation(
       const last = texts.at(-1) ?? "";
       return { requests: texts, ...shownAfter(last), errors: errors.slice(errorsBefore) };
     };
+    const readRepeatedResult = async (): Promise<ShortReplyChat> => {
+      const [lead, helper] = [await createAgent("Lead"), await createAgent("Helper")];
+      const threadId = store.list().find((item) => item.id === lead.id)?.threadId ?? "";
+      const errorsBefore = errors.length;
+      const results = () => agents.listQueue(lead.id).deliveries.filter((delivery) => delivery.sender.kind === "agent");
+      const settled = (count: number) =>
+        results().length === count && results().every(({ status }) => SETTLED.includes(status)) && idle(lead.id);
+      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `DELEGATE ${helper.id} ${lead.id}` }));
+      await waitForProvider("the lead to answer the first result", () => settled(1));
+      await writeFile(release, "");
+      await waitForProvider("the second result to settle", () => settled(2) && idle(helper.id));
+      const saved = database.readConversationPage(lead.id, threadId, { type: "latest" }, 200).messages;
+      return {
+        requests: results().map(({ text }) => text),
+        status: results().at(-1)?.status ?? "",
+        shown: saved.flatMap(({ itemType, text }) =>
+          itemType === "no-answer-notice" || itemType === "turn-failure-notice" ? [`${itemType}: ${text}`] : [],
+        ),
+        errors: errors.slice(errorsBefore),
+      };
+    };
     if (provider === "opencode") {
       const work = { text: "DOT WORK", ends: "The report is ready." };
       const sent = "The report was sent.";
@@ -801,6 +822,7 @@ async function runRelayPlanContinuation(
       ])
         shortReplies.push(await readShortReplies(requests));
       shortReplies.push(await readShortReplies([work, { text: "DOT DONE", ends: noAnswer }], true));
+      shortReplies.push(await readRepeatedResult());
       return { ...NOTHING_CONTINUED, shortReplies };
     }
     const nextSteps: NextStepNotes[] = [];
@@ -1443,8 +1465,14 @@ try {
         shown: [`no-answer-notice: ${noAnswer}`],
         errors: [],
       },
+      {
+        requests: ["The first part is done.", "All parts are done."],
+        status: "completed",
+        shown: [],
+        errors: [],
+      },
     ],
-    "OpenCode: a reply of only punctuation continues through the finish check, or shows the no-answer notice, which a thread does not report to the main chat.",
+    "OpenCode: a reply of only punctuation continues through the finish check, or shows the no-answer notice, which a thread does not report to the main chat. It ends quietly for a second result of a handled request.",
   );
 
   const lateReads = new Map(report.cursorPlanContinuation.nextSteps.map((found) => [found.kind, found]));

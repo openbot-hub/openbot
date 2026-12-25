@@ -18,7 +18,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { resolveAgentCommand } from "./acp-agent-command";
-import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
+import { AcpAgentClient, type AcpHistoryPersistence, type JudgeUnfinishedReply } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
@@ -602,7 +602,7 @@ export interface ProviderClientContext {
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
   readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
-  readonly checksUnfinishedReply?: (threadId: string, turnId: string, reply: string, notice: string) => boolean;
+  readonly judgeUnfinishedReply?: JudgeUnfinishedReply;
   readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
@@ -1150,7 +1150,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
         endsQuietWithCallText: context.endsQuietWithCallText,
-        checksUnfinishedReply: context.checksUnfinishedReply,
+        judgeUnfinishedReply: context.judgeUnfinishedReply,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],

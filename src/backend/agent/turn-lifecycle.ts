@@ -3204,15 +3204,59 @@ export class TurnLifecycle {
     );
   }
 
-  checksUnfinishedReply(threadId: string, turnId: string, reply: string, notice: string): boolean {
+  #hasNothingToAdd(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    snapshot: ConversationSnapshot,
+    deliveries: readonly DeliveryContext[],
+  ): boolean {
+    return (
+      deliveries.length === 0 ||
+      deliveries.every(({ delivery }) => this.#quietTeammateTurnDelivery(delivery)) ||
+      deliveries.every(({ delivery }) => this.#mailbox.answersHandledRequest(delivery.id)) ||
+      deliveries.every(({ delivery }) => this.#mailbox.isAgentSetupDelivery(delivery.id)) ||
+      deliveries.every((delivery) => this.#endsWithoutReply(agentId, delivery)) ||
+      deliveries.every(replaysStartedResult) ||
+      this.#quietResultTurn(snapshot, turnId, deliveries) ||
+      this.#continuesOnlyClosedWaits(deliveries) ||
+      this.#ownTaskReports(deliveries) ||
+      this.#hooks.hasOpenWait(
+        agentId,
+        deliveries.map(({ delivery }) => delivery.id),
+      ) ||
+      (deliveries.every(({ delivery }) => teammateReply(delivery)) &&
+        this.#awaitsTeammateInOwnLane(agentId, threadId, snapshot.threadId))
+    );
+  }
+
+  judgeUnfinishedReply(threadId: string, turnId: string, reply: string, notice: string): "keep" | "check" | "fail" {
     const running = this.#runningTurns.get(turnId);
-    if (!running || this.#hooks.checkFinish === undefined) return false;
-    const { agentId, client } = running;
-    if (this.#hooks.skipsFinishCheck?.(agentId) === true || !this.#noAnswerNoticeThread(agentId, threadId))
-      return false;
+    if (!running) return "fail";
+    const { agentId } = running;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (this.#hasNothingToAdd(agentId, threadId, turnId, this.#threadSnapshot(agentId, threadId), deliveries))
+      return "keep";
+    return this.#holdUnfinishedReply(running, turnId, deliveries, { reply, notice }) ? "check" : "fail";
+  }
+
+  #holdUnfinishedReply(
+    { agentId, client, threadId }: RunningTurn,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    unfinished: { reply: string; notice: string },
+  ): boolean {
+    if (
+      this.#hooks.checkFinish === undefined ||
+      this.#hooks.skipsFinishCheck?.(agentId) === true ||
+      !this.#noAnswerNoticeThread(agentId, threadId)
+    )
+      return false;
     const taskId = this.#taskForThread(agentId, threadId);
-    if (routineRunTurn(deliveries) || this.#planContinues(agentId, taskId, turnId, deliveries, reply) === "no")
+    if (
+      routineRunTurn(deliveries) ||
+      this.#planContinues(agentId, taskId, turnId, deliveries, unfinished.reply) === "no"
+    )
       return false;
     const fromUser = deliveries.every(({ delivery }) => delivery.sender.kind === "user");
     const checked = fromUser
@@ -3224,7 +3268,7 @@ export class TurnLifecycle {
       provider: client.provider,
       model: this.#hooks.turnModel(agentId, turnId),
       afterTeammateReply: !fromUser,
-      unfinished: { reply, notice },
+      unfinished,
     });
     return true;
   }
