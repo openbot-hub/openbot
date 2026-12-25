@@ -44,6 +44,7 @@ const EDGE_STRIP = 4;
 const SHAPED_WINDOW = currentDevicePlatform() === "linux" || currentDevicePlatform() === "win32";
 const FITTED_WINDOW = currentDevicePlatform() === "darwin";
 const POINTER_ZONE_WHILE_MOVING = currentDevicePlatform() === "win32";
+const REST_SHAPE_WHILE_TUCKING = currentDevicePlatform() === "linux";
 const WIDEN_WAIT_MS = 250;
 const EXTENT_SETTLE_MS = 700;
 const EXTENT_SLACK = 4;
@@ -101,6 +102,7 @@ export function AgentDockSurface() {
     if (isTucked === value) return;
     isTucked = value;
     tuckMoving = true;
+    tuckSlide = dockShape === null ? "moving" : "starting";
     setTuckedSignal(value);
     syncShape();
   };
@@ -117,6 +119,8 @@ export function AgentDockSurface() {
   let tuckTimer: ReturnType<typeof setTimeout> | undefined;
   let sent: { interactive: boolean; keyboard: boolean } | null = null;
   let dockShape: readonly AgentDockShapeRect[] | null = null;
+  let restShape: readonly AgentDockShapeRect[] | null = null;
+  let tuckSlide: "starting" | "moving" | null = null;
   let sentShape = "";
   let sentExtent: AgentDockExtent | null | undefined;
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +167,14 @@ export function AgentDockSurface() {
       syncShape();
     },
   );
+  const seatCount = createMemo(() => presentation()?.seats.length);
+  createEffect(seatCount, () => {
+    forgetRestShape();
+  });
+  const layout = createMemo(() => `${presentation()?.edge} ${presentation()?.sizePercent}`);
+  createEffect(layout, () => {
+    renewRestShape();
+  });
   const stripOn = () => (presentation()?.autoHide ?? false) && (presentation()?.edgeStrip ?? false);
   const asks = createMemo(() => (presentation()?.seats ?? []).some((seat) => seat.state?.kind === "waiting"));
 
@@ -230,7 +242,8 @@ export function AgentDockSurface() {
     if (FITTED_WINDOW) syncExtent();
     if (!SHAPED_WINDOW) return;
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
-    const parts = dockShape === null || menuOpen() ? [whole] : [...dockShape];
+    const drawn = dockShape ?? (tuckSlide ? restShape : null);
+    const parts = drawn === null || menuOpen() ? [whole] : [...drawn];
     if (isTucked) {
       const body = edgeStrip ? agentDockBody()?.getBoundingClientRect() : undefined;
       parts.push(tuckedStrip(body, 0));
@@ -242,6 +255,30 @@ export function AgentDockSurface() {
     void agentDockPort()
       .agentDock.setInputRegion(shape)
       .catch(() => undefined);
+  }
+
+  function rememberRestShape(parts: readonly AgentDockShapeRect[] | null) {
+    if (parts === null) {
+      if (tuckSlide === "starting") tuckSlide = "moving";
+      return;
+    }
+    if (tuckSlide === "moving") tuckSlide = null;
+    saveRestShape(parts);
+  }
+
+  function saveRestShape(parts: readonly AgentDockShapeRect[] | null) {
+    if (REST_SHAPE_WHILE_TUCKING && !tuckSlide && !isTucked && !chatOpen && !shelfShown) restShape = parts;
+  }
+
+  function renewRestShape() {
+    forgetRestShape();
+    saveRestShape(dockShape);
+  }
+
+  function forgetRestShape() {
+    if (!REST_SHAPE_WHILE_TUCKING || restShape === null) return;
+    restShape = null;
+    syncShape();
   }
 
   const sync = () => {
@@ -333,6 +370,7 @@ export function AgentDockSurface() {
     document.documentElement.addEventListener("mouseleave", onLeave);
     window.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("resize", renewRestShape);
     return () => {
       unsubscribe();
       stopCloseChat();
@@ -343,6 +381,7 @@ export function AgentDockSurface() {
       document.documentElement.removeEventListener("mouseleave", onLeave);
       window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("resize", renewRestShape);
       stopTuckTimer();
       stopShrink();
     };
@@ -533,6 +572,7 @@ export function AgentDockSurface() {
                     if (parts === null && keepRestShape) return;
                     if (parts !== null) tuckMoving = false;
                     dockShape = parts;
+                    rememberRestShape(parts);
                     syncShape();
                   }
                 : undefined
@@ -547,6 +587,7 @@ export function AgentDockSurface() {
             onOpenChange={(seat) => {
               if (seat?.kind !== "agent" || seat.id !== screenChat()?.id) setScreenChat(null);
               chatOpen = seat !== null;
+              if (chatOpen) forgetRestShape();
               sync();
               void perform({ type: "open-chat", serverId: server, seat: seat && contractSeat(seat) }).catch(
                 () => undefined,
@@ -627,7 +668,9 @@ export function AgentDockSurface() {
             onHide={() => void perform({ type: "hide" }).catch(() => undefined)}
             results={results()}
             onShelfChange={(shown) => {
+              const changed = shown !== shelfShown;
               shelfShown = shown;
+              if (changed) renewRestShape();
               sync();
             }}
           />

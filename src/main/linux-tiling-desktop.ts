@@ -35,6 +35,13 @@ export function onDesktopWithoutAboveApps(environment: NodeJS.ProcessEnv): boole
   return currentDesktopNames(environment).some((desktop) => DESKTOPS_WITHOUT_ABOVE_APPS.has(desktop));
 }
 
+export function onI3Desktop(environment: NodeJS.ProcessEnv): boolean {
+  const swayAlsoSetsI3Socket = Boolean(environment.SWAYSOCK?.trim());
+  return (
+    (Boolean(environment.I3SOCK?.trim()) && !swayAlsoSetsI3Socket) || currentDesktopNames(environment).includes("i3")
+  );
+}
+
 export const onTilingLinuxDesktop = isTilingLinuxDesktop(process.platform, process.env);
 
 const NO_MINIMUM_SIZE = { minWidth: 0, minHeight: 0 } as const;

@@ -59,6 +59,7 @@ import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
   NARROWEST_LAYOUT_WIDTH,
+  onI3Desktop,
   onTilingLinuxDesktop,
   windowMinimumSize,
 } from "./linux-tiling-desktop";
@@ -960,7 +961,7 @@ function attachAppInput(
 }
 
 function x11AboveAppsWindowType(): "splash" | "dock" {
-  return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
+  return process.env.HYPRLAND_INSTANCE_SIGNATURE || onI3Desktop(process.env) ? "splash" : "dock";
 }
 
 export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {

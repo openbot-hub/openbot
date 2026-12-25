@@ -18,6 +18,7 @@ import { Deferred, Effect } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import type { ScreenCaptureFailed } from "../backend/agent/screen-capture";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
+import { onI3Desktop } from "./linux-tiling-desktop";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { sendToRenderer } from "./renderer-ipc";
 
@@ -229,6 +230,7 @@ export class ScreenAskWindowController {
     window.once("show", () => {
       clearTimeout(entry.deadline);
       entry.shown = true;
+      if (onI3Desktop(process.env)) this.#undoI3Centering(entry);
     });
     window.once("closed", () => {
       clearTimeout(entry.deadline);
@@ -244,6 +246,12 @@ export class ScreenAskWindowController {
     });
     void loadWindow(window).catch(() => this.#fail(entry, "capture"));
     return entry;
+  }
+
+  #undoI3Centering(entry: SelectionWindow): void {
+    entry.window.once("move", () => {
+      if (this.#selection === entry && !entry.target) entry.window.setBounds(entry.display.bounds, false);
+    });
   }
 
   #cancelStandby(): void {
