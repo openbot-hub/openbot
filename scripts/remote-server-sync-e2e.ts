@@ -43,7 +43,10 @@ import { CONTEXT_COMPACT_ROUTES } from "@openbot/contracts/team-protocol/context
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
@@ -511,6 +514,23 @@ try {
     for (const path of Object.values(CLIENT_COMPUTER_ROUTES)) {
       assert.equal(classifySyncWriteScope("POST", path), null, `Computer sharing gets a write scope: ${path}.`);
       assert.equal(isClientUse("POST", path), false, `Computer sharing counts as use by a person: ${path}.`);
+    }
+    for (const path of [
+      FOLLOW_UP_ROUTES.list,
+      FOLLOW_UP_CONTROLS_ROUTES.list,
+      ASSISTANCE_ROUTES.list,
+      FOLLOW_UP_ROUTES.status,
+      FOLLOW_UP_ROUTES.server,
+    ]) {
+      assert.equal(
+        classifySyncWriteScope("POST", path),
+        null,
+        `A passive Proactivity route got a write scope: ${path}.`,
+      );
+      assert.equal(isClientUse("POST", path), false, `A passive Proactivity route counted as client use: ${path}.`);
+    }
+    for (const path of [FOLLOW_UP_ROUTES.change, FOLLOW_UP_CONTROLS_ROUTES.change, ASSISTANCE_ROUTES.change]) {
+      assert.equal(isClientUse("POST", path), true, `A Proactivity change did not count as client use: ${path}.`);
     }
     assert.equal(classifySyncWriteScope("POST", AGENT_SESSION_SETTINGS_ROUTES.read), null);
     assert.equal(classifySyncWriteScope("POST", AGENT_THREAD_UNREAD_ROUTE), null, "The unread thread list is a write.");
