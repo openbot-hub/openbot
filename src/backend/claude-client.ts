@@ -143,6 +143,7 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
+import { startClaudeInTurn } from "./claude-start-gate";
 import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
@@ -2883,9 +2884,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
       },
     };
-    const claudeQuery = yield* providerSync(() => this.#createQuery({ prompt: input, options: queryOptions })).pipe(
-      Effect.onError(() => removeQueryFiles),
-    );
+    const claudeQuery = yield* startClaudeInTurn(
+      Effect.suspend(() =>
+        this.#running
+          ? providerSync(() => this.#createQuery({ prompt: input, options: queryOptions }))
+          : this.#stoppedBeforeStart(),
+      ),
+    ).pipe(Effect.onError(() => removeQueryFiles));
     const runtime: ThreadRuntime = {
       id: threadId,
       firstPartyApi,

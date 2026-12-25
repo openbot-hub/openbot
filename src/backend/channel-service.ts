@@ -1840,10 +1840,7 @@ export class ChannelService {
 
   #dispatchOrder(channelId: string, tasks: readonly ChannelTask[]): readonly ChannelTask[] {
     const running = new Set(
-      this.store
-        .assignments(channelId)
-        .filter(activeAssignment)
-        .map((assignment) => assignment.taskId),
+      this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES).map((assignment) => assignment.taskId),
     );
     const first: ChannelTask[] = [];
     const rest: ChannelTask[] = [];
@@ -1858,7 +1855,7 @@ export class ChannelService {
     this: ChannelService,
     channelId: string,
   ): Effect.fn.Return<void, ChannelOperationError> {
-    const listed = yield* channelSync(() => this.store.tasks(channelId));
+    const listed = yield* channelSync(() => this.store.tasksInStates(channelId, UNFINISHED_TASK_STATES));
     for (const candidate of yield* channelSync(() => this.#dispatchOrder(channelId, listed))) {
       if (this.#stopped || this.#deletedChannels.has(channelId)) return;
       const candidateTask = yield* channelSync(() => this.store.task(channelId, candidate.id));
@@ -5421,6 +5418,7 @@ function terminal(task: ChannelTask): boolean {
   return task.state === "completed" || task.state === "cancelled";
 }
 const ACTIVE_ASSIGNMENT_STATES: readonly ChannelAssignment["state"][] = ["starting", "running", "queued"];
+const UNFINISHED_TASK_STATES: readonly ChannelTask["state"][] = ["queued", "running", "waiting", "paused"];
 const STOPPED_TASK_STATES: readonly ChannelTask["state"][] = ["paused", "failed", "cancelled"];
 const FAILED_PART_CHARACTERS = 300;
 const PARENT_REQUEST_CHANGED = "The parent request changed.";
