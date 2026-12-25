@@ -233,7 +233,9 @@ GitHub cannot change the author of an issue later.
      answer. Use the exact label and the sequence of the form.
    - For a dropdown, use the exact text of an option.
    - For checkboxes, write `- [x] <option>` only when it is true.
-   - For an optional field with no answer, write `_No response_`.
+   - For a field with `render: <language>`, put the answer in a fenced code block
+     with that language.
+   - For an optional field with no answer, write only `_No response_`.
 
    Do not guess an answer. When a required answer is missing, or a required
    checkbox is not true, ask the user.
