@@ -1559,6 +1559,16 @@ text stays under the 300 characters of the chat in every language. No message, a
 or a message that `@openbot/user-errors` replaces with its own text keeps
 `error.provider.customEndpointAccessRefused`.
 
+For a rate limit, a billing refusal, an unavailable model or a provider failure, OpenBot adds its own
+advice before the provider's reason. When both do not fit in the 300 characters of the chat in every
+language, the chat shows only the reason, up to 300 characters, because the remedy is often at its
+end (#38671). `REFUSAL_REASON_ROOM` holds the room that the longest translation of each advice
+leaves: change it when a translation gets longer. The advice stays, with the reason cut at 200
+characters, for a web page, raw JSON or a reason that `@openbot/user-errors` replaces with its own
+text. The error notification keeps the text with the advice in `message`, and gives the text for the
+chat in `shownMessage` (`shownFailure` of the flavor). OpenBot reads `message` to find the failure
+cause, an empty account, a reset time and a refused chat, so never decide on `shownMessage`.
+
 OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
 `finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the
 prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
@@ -1815,6 +1825,19 @@ unless `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` is set (pingdotgg/t3code#41982). `ANTI
 it: a sign-in that such a CLI kept in the Keychain is not in the file, so the account would have to
 sign in again. Only the usage command below gets it, and an account with no token file has no reading. On Linux the CLI still opens the sign-in page with `xdg-open` (checked in Docker with
 1.5.4). `SSH_CONNECTION` also selects the file, but then the CLI refuses a browser sign-in. A confined process also cannot write the Keychain (#2988).
+
+Before each `run_command`, the CLI writes `bin/agentapi(.bat)` in its app data folder with the path of its own
+program file, and refuses a path that contains `!`: `failed to format agentapi script: Shell Injection Detected`
+(checked with 1.5.31, 1.6.1 and 1.6.4). The CLI is in the user folder, so on Windows a user name with `!` stopped
+each command (#38880). `!` in the workspace or in `~/.gemini` does no harm. For such a path,
+`prepareAntigravityLaunchPath` (`src/backend/antigravity-launch-path.ts`) makes a hard link to the program file in
+`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder is made empty
+in the user's home folder and then moved, because a move on one volume keeps the permissions of the home folder:
+a folder made in `%ProgramData%` lets other users of the computer add files. It is a hard link and not a junction,
+because a program that starts through a junction can see the target path (it does under Wine). When the link cannot be
+made, for example with the home folder on another volume, OpenBot logs a warning and starts the normal path. The next
+process removes the folders of stopped processes. A `.cmd` or `.bat` launcher in `OPENBOT_ANTIGRAVITY_PATH` keeps
+its normal path.
 
 1.4 kept the token in `acp_token.json`, which 1.5 does not read. Before each start,
 `importAntigravityToken` (`src/backend/antigravity-token-import.ts`) copies the old refresh token into

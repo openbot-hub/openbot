@@ -264,7 +264,7 @@ export interface McpToolSessionOwner {
   readonly owner: string;
 }
 
-function toolSessionFingerprint(server: ResolvedMcpServer): string {
+export function mcpServerFingerprint(server: ResolvedMcpServer): string {
   return createHash("sha256")
     .update(JSON.stringify([server.config, server.url, server.authorization, server.proxied]))
     .digest("base64url");
@@ -350,7 +350,7 @@ export class McpToolSessions {
 
   #open(key: string, server: ResolvedMcpServer): Effect.Effect<KeptMcpToolSession, McpProbeFailure> {
     return Effect.gen({ self: this }, function* () {
-      const fingerprint = toolSessionFingerprint(server);
+      const fingerprint = mcpServerFingerprint(server);
       const current = this.#kept.get(key);
       if (current?.fingerprint === fingerprint) {
         current.active += 1;
@@ -934,6 +934,19 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}, checkTool));
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
+
+export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* (
+  server: ResolvedMcpServer,
+  timeoutMs: number,
+) {
+  const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
+  if (Result.isSuccess(listed)) return false;
+  const { cause } = listed.failure;
+  if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID && isGitHubToolServerUnreachable(cause)) return true;
+  return cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "");
+});
+
+const CONNECT_TIMEOUT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT"]);
 
 const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, checkTool?: McpToolRule) {
   const seen = new Set<string>();

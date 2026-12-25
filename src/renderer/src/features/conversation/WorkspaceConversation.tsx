@@ -40,6 +40,7 @@ import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
+import { createWorkingTurns } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -167,6 +168,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     agentFailedModels,
     agentsWithPoolRoom,
     queues,
+    workingAgentIds,
   } = useTurns();
 
   const {
@@ -242,9 +244,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     };
   };
 
+  const workingTurns = createWorkingTurns();
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
       agentIds: agentList().map((agent) => agent.id),
+      activeTurns: workingTurns(),
+      queues: queues(),
+      workingAgentIds: new Set(workingAgentIds()),
       ...agentThreadAttention({ agents: agentList(), pendingPrompts: pendingPrompts(), approvals: approvals() }),
       usageLimits: usageLimits(),
     }),

@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Der Fensterhintergrund wurde nicht entfernt.",
   "settings.chatColor.title": "Chatfarbe",
   "settings.chatColor.description":
-    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch.",
+    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch. Mit „Keine“ können deine Blasen die Farbe des Agenten haben.",
   "settings.chatColor.yours": "Deine Chatfarbe",
   "settings.chatColor.agentLabel": "Chatfarbe von {name}",
   "settings.chatColor.none": "Keine",
@@ -112,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blau",
   "settings.bubbleStyle.title": "Deine Blasen",
   "settings.bubbleStyle.description":
-    "Im Chat mit einem Agenten haben deine Blasen die Farbe des Agenten. Nur du siehst das.",
+    "Im Chat mit einem Agenten nutzen „Voll“ und „Getönt“ deine Chatfarbe. Steht sie auf „Keine“, nutzen sie die Farbe des Agenten. Nur du siehst diesen Stil.",
   "settings.bubbleStyle.solid": "Voll",
   "settings.bubbleStyle.tint": "Getönt",
   "settings.bubbleStyle.classic": "Klassisch",

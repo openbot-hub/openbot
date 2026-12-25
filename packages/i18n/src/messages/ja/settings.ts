@@ -90,7 +90,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "背景を削除できませんでした。",
   "settings.chatColor.title": "チャットの色",
   "settings.chatColor.description":
-    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。",
+    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。「なし」にすると、吹き出しがエージェントの色になることがあります。",
   "settings.chatColor.yours": "自分のチャットの色",
   "settings.chatColor.agentLabel": "{name}のチャットの色",
   "settings.chatColor.none": "なし",
@@ -110,7 +110,7 @@ export const messages = {
   "settings.chatColor.blue": "青",
   "settings.bubbleStyle.title": "自分の吹き出し",
   "settings.bubbleStyle.description":
-    "エージェントとのチャットでは、自分の吹き出しがエージェントの色になります。表示されるのは自分だけです。",
+    "エージェントとのチャットでは、「塗りつぶし」と「淡色」は自分のチャットの色を使います。「なし」の場合はエージェントの色を使います。このスタイルが表示されるのは自分だけです。",
   "settings.bubbleStyle.solid": "塗りつぶし",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "クラシック",

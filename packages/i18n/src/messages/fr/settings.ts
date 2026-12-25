@@ -92,7 +92,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "L’arrière-plan n’a pas été enregistré.",
   "settings.chatBackdrop.removeFailed": "L’arrière-plan n’a pas été supprimé.",
   "settings.chatColor.title": "Couleur du chat",
-  "settings.chatColor.description": "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi.",
+  "settings.chatColor.description":
+    "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi. Avec « Aucune », vos bulles peuvent prendre la couleur de l'agent.",
   "settings.chatColor.yours": "Votre couleur de chat",
   "settings.chatColor.agentLabel": "Couleur de chat de {name}",
   "settings.chatColor.none": "Aucune",
@@ -112,7 +113,7 @@ export const messages = {
   "settings.chatColor.blue": "Bleu",
   "settings.bubbleStyle.title": "Vos bulles",
   "settings.bubbleStyle.description":
-    "Dans une discussion avec un agent, vos bulles prennent la couleur de l'agent. Vous seul la voyez.",
+    "Dans une discussion avec un agent, « Plein » et « Teinte » utilisent votre couleur du chat. Si elle est sur « Aucune », ils utilisent la couleur de l'agent. Vous seul voyez ce style.",
   "settings.bubbleStyle.solid": "Plein",
   "settings.bubbleStyle.tint": "Teinte",
   "settings.bubbleStyle.classic": "Classique",

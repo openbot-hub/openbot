@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Latar jendela gagal dihapus.",
   "settings.chatColor.title": "Warna obrolan",
   "settings.chatColor.description":
-    "Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya.",
+    'Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya. Dengan "Tidak ada", gelembung pesan Anda dapat menggunakan warna agen.',
   "settings.chatColor.yours": "Warna obrolan Anda",
   "settings.chatColor.agentLabel": "Warna obrolan {name}",
   "settings.chatColor.none": "Tidak ada",
@@ -112,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Biru",
   "settings.bubbleStyle.title": "Gelembung pesan Anda",
   "settings.bubbleStyle.description":
-    "Saat mengobrol dengan agen, gelembung pesan Anda menggunakan warna agen. Hanya Anda yang melihatnya.",
+    'Saat mengobrol dengan agen, "Pekat" dan "Semburat" menggunakan warna obrolan Anda. Jika "Tidak ada", keduanya menggunakan warna agen. Hanya Anda yang melihat gaya ini.',
   "settings.bubbleStyle.solid": "Pekat",
   "settings.bubbleStyle.tint": "Semburat",
   "settings.bubbleStyle.classic": "Klasik",

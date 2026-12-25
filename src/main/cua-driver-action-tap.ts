@@ -769,7 +769,7 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, withoutLockedScreen));
+      this.push(withCopy(line, read, this.#compact, withoutLockedScreen, call?.tool));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
@@ -840,6 +840,7 @@ function withCopy(
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
   withoutLockedScreen: ((answer: DynamicRecord) => DynamicRecord | null) | null,
+  tool: string | undefined,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
@@ -856,7 +857,7 @@ function withCopy(
   const answer = withoutPicture ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? withoutPicture;
-  const rewritten = rewriteCallAnswer(compacted ?? answer);
+  const rewritten = rewriteCallAnswer(compacted ?? answer, tool);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
