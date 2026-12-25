@@ -6864,7 +6864,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (first) return current.providerAccountId ? first : null;
     if (ready.some((choice) => sameAgentModelChoice(choice, current))) return null;
     if (ready[0]) return ready[0];
-    return this.#addedAccount(current)?.state === "signed-out" ? { provider, model } : null;
+    return this.#addedAccount(current)?.state === "signed-out" && this.#providers.ownSignedOut(provider)
+      ? { provider, model }
+      : null;
   }
 
   #addedAccount({ provider, providerAccountId }: AgentModelChoice) {

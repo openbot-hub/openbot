@@ -842,6 +842,17 @@ async function builderKeySteps(limitedIds: readonly string[]) {
     assert.equal(continued.status, "completed", continued.error ?? undefined);
     assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), CLAUDE_API_KEY_ACCOUNT_ID);
   });
+
+  firstAccountType = CLAUDE_CLI_API_KEY_ACCOUNT_TYPE;
+  await rm(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID), { force: true });
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  await waitFor("the first account to run on its own key", () => claudeAccount("default")?.state === "connected");
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
+  const kept = await sendToBuilder("The first account runs on a key and no plan account is ready.");
+  step("Workflow chat does not go back to a first account that runs on an API key", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(kept.status, "failed");
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), ended.id);
+  });
 }
 
 try {
