@@ -4,6 +4,7 @@ import { canSendFromEmailAddress, EMAIL_LIMITS, ownsEmailAddress } from "@openbo
 import { Effect } from "effect";
 import type { FetchMessageObject, FetchQueryObject, MessageStructureObject, SearchObject } from "imapflow";
 import PostalMime, { type Address, type Attachment, type Email } from "postal-mime";
+import { collapseBlankLines, htmlToText } from "../../backend/mail-text";
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
 import type { ImapSession } from "./email-imap";
@@ -19,7 +20,7 @@ import {
   type TextPart,
   textPart,
 } from "./email-structure";
-import { clip, collapseBlankLines, mailHtml, messageIds, parseHeaderBlock, readableBody } from "./email-text";
+import { clip, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
 const FULL_SOURCE_LIMIT = 5 * 1024 * 1024;
 const INLINE_SOURCE_BYTES = 256 * 1024;
@@ -61,9 +62,9 @@ function parsedAttachments(email: Email): EmailAttachment[] {
     }));
 }
 
-function bodyText(email: Email, outgoing: boolean): string {
-  if (outgoing && email.text?.trim()) return collapseBlankLines(email.text);
-  return readableBody(email.text ?? "", email.html);
+function bodyText(email: Email): string {
+  if (email.text?.trim()) return collapseBlankLines(email.text);
+  return email.html ? htmlToText(email.html) : "";
 }
 
 function templateOf(email: Email): Pick<EmailMessage, "template"> {
@@ -137,8 +138,8 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
   const email = yield* Effect.tryPromise({ try: () => PostalMime.parse(raw), catch: () => emailError("server") });
   const base = baseMessage(folderPath, fetched, own);
   const fromParsed = email.from && !email.from.group ? person(email.from) : base.from;
+  const body = clip(bodyText(email), EMAIL_LIMITS.text);
   const outgoing = isOutgoing(own, folderPath, fromParsed.address);
-  const body = clip(bodyText(email, outgoing), EMAIL_LIMITS.text);
   const template = outgoing ? templateOf(email) : {};
   const { replyTo: envelopeReplyTo, ...rest } = base;
   const message: EmailMessage = {
@@ -187,11 +188,11 @@ const readTextOnly = Effect.fn("EmailRead.textOnly")(function* (
   const part = textPart(fetched.bodyStructure);
   const partFetch = part ? yield* fetchPart(session, fetched.uid, part, EMAIL_LIMITS.text * 4) : null;
   const text = part && partFetch ? (partText(partFetch, part) ?? "") : "";
+  const body = clip(collapseBlankLines(text), EMAIL_LIMITS.text);
   const html =
     part?.html && part.size <= ENCODED_HTML_LIMIT && partFetch
       ? mailHtml(partSource(partFetch, part) ?? undefined)
       : yield* readHtmlPart(session, fetched);
-  const body = clip(base.outgoing ? collapseBlankLines(text) : readableBody(text, html), EMAIL_LIMITS.text);
   const message: EmailMessage = {
     ...base,
     text: body.text,

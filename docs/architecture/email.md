@@ -494,17 +494,6 @@ their client sees.
   peer ignores both fields.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
-- `EmailMessage.text` is the `text/plain` part (`readableBody` in `src/main/email/email-text.ts`).
-  The host first removes a block of MIME header lines at its start that has a `text/plain` or
-  `text/html` `Content-Type`, which a malformed message puts in the body. It uses the text of the HTML
-  part when the plain text is empty, or when the HTML part is at most `EMAIL_LIMITS.html` characters,
-  its text is at least 3 times longer, and the plain text is a short stub (500 characters or less,
-  not counting web addresses) or is in the HTML text. The web addresses of the plain text that the
-  HTML text does not show follow it on their own lines. Thus a "view online" stub does not hide the
-  content from the snippet of a collapsed message, reply suggestions, workflows and `email_read`. The
-  list preview still comes from the first text part. Mail that the mailbox sent keeps its plain
-  text. This rule came with format 5 of the files in `email-threads/`, so the saved results of an
-  older version are read again.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
   each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
@@ -757,6 +746,14 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- Some emails have only a short note such as "view this email online" as plain text, and all of
+  their content in the HTML part. `text` is always the plain text. When the HTML text of a received
+  message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
+  `src/backend/mail-text.ts`): it is at least 3 times longer, and the plain text is 500 characters or
+  less, not counting web addresses, or is in the HTML text. `htmlText` has its own size limit, so it
+  never cuts a `text`. Quoted text and signatures are cut as in `text`, and the invisible filler of
+  newsletters is removed. The tool also removes a block of MIME header lines at the start of `text`,
+  which a malformed message puts in the body.
 - `email_read` also gives each conversation a `link`: the web link of its newest message (see
   [Links](#links)). Its note tells the agent to give the link when it tells the user about a specific
   email. This is not a separate tool, so the agent context budget stays the same. A chat shows only
