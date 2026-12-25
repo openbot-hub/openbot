@@ -77,14 +77,16 @@ try {
       id: "sections",
       author: "agent",
       time: "10:00",
-      body: `- See the ${link} now\n  ## Details\n  Read the ${link} after.\n  ***\n  Last words\n- Other step`,
+      body: `- See the ${link} now\n  ## Details\n  Read the ${link} after.\n  ***\n  Open the ${link} last\n  <div>Raw text</div>\n- Other step`,
     },
   });
   const sections = page.getByRole("listitem").filter({ hasText: "See the guide" });
   await sections.waitFor();
   assert.equal(await clickWord(sections, "now", 3), "See the guide now");
   assert.equal(await clickWord(sections, "after", 3), "Read the guide after.");
-  checks.push("The selection stops at a heading and a rule in a list item.");
+  assert.equal(await clickWord(sections, "last", 3), "Open the guide last");
+  assert.equal((await clickWord(sections, "Raw", 3))?.trim(), "<div>Raw text</div>");
+  checks.push("The selection stops at a heading, a rule and raw HTML in a list item.");
   await updateStoryArgs(page, review, {
     message: {
       id: "task",
