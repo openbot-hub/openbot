@@ -23,6 +23,12 @@ const STEPS: AgentStep[] = [
   { id: "p6", kind: "progress", text: "Updating its memories…" },
 ];
 
+const LONG_STEPS: AgentStep[] = Array.from({ length: 240 }, (_, index) => ({
+  id: `long-${index + 1}`,
+  kind: index % 4 === 0 ? "thinking" : "progress",
+  text: `Step ${index + 1}: checking the next part of the plan…`,
+}));
+
 const MEMORY: AgentStep[] = [
   {
     id: "m1",
@@ -73,6 +79,27 @@ export const Running: Story = {
           label="Working on it…"
           detail="Gathering the relevant information…"
           steps={STEPS.slice(0, shown())}
+          stepsOpenByDefault
+        />
+      </div>
+    );
+  },
+};
+
+export const RunningLong: Story = {
+  render: () => {
+    const [shown, setShown] = createSignal(1);
+    onSettled(() => {
+      const timer = window.setInterval(() => setShown((count) => Math.min(count + 1, LONG_STEPS.length)), 250);
+      return () => window.clearInterval(timer);
+    });
+    return (
+      <div style={{ width: "640px" }}>
+        <AgentActivityIndicator
+          agent={STORY_AGENTS[0]}
+          label="Working on it…"
+          detail="Gathering the relevant information…"
+          steps={LONG_STEPS.slice(0, shown())}
           stepsOpenByDefault
         />
       </div>

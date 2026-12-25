@@ -185,11 +185,6 @@
   margin: 0;
   padding: var(--openbot-space-1-5) 0;
   list-style: none;
-  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
-}
-
-.agent-steps-viewport[data-live] .agent-steps-list {
-  transition: none;
 }
 
 .agent-step,
@@ -284,8 +279,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-steps-chevron,
-  .agent-steps-panel,
-  .agent-steps-list {
+  .agent-steps-panel {
     transition: none;
   }
 
