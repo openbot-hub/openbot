@@ -123,6 +123,23 @@ const TRANSIENT_NETWORK_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT",
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
+  "ERR_INTERNET_DISCONNECTED",
+  "ERR_NAME_NOT_RESOLVED",
+  "ERR_NAME_RESOLUTION_FAILED",
+  "ERR_ADDRESS_UNREACHABLE",
+  "ERR_CONNECTION_REFUSED",
+  "ERR_CONNECTION_RESET",
+  "ERR_CONNECTION_CLOSED",
+  "ERR_CONNECTION_ABORTED",
+  "ERR_CONNECTION_FAILED",
+  "ERR_CONNECTION_TIMED_OUT",
+  "ERR_TIMED_OUT",
+  "ERR_NETWORK_CHANGED",
+  "ERR_EMPTY_RESPONSE",
+  "ERR_CONTENT_LENGTH_MISMATCH",
+  "ERR_HTTP2_PROTOCOL_ERROR",
+  "ERR_PROXY_CONNECTION_FAILED",
+  "ERR_TUNNEL_CONNECTION_FAILED",
 ]);
 const HELD_SOURCE_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 const HELD_STAGE_WAIT_MS = 60_000;
@@ -2528,13 +2545,17 @@ function requestFailure(url: string, error: unknown): ProviderRuntimeFailure {
 
 function isTransientRequestError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  if (error.name === "TimeoutError") return true;
+  if (error.name === "TimeoutError" || TRANSIENT_NETWORK_CODES.has(chromiumNetworkCode(error) ?? "")) return true;
   const cause = error.cause;
   return (
     error.name === "TypeError" &&
     cause instanceof Error &&
     (cause.name === "TimeoutError" || TRANSIENT_NETWORK_CODES.has(errorCode(cause) ?? ""))
   );
+}
+
+function chromiumNetworkCode(error: Error): string | null {
+  return /^net::(ERR_[A-Z0-9_]+)$/u.exec(error.message)?.[1] ?? null;
 }
 
 function smallFileTimeout(): DOMException {
