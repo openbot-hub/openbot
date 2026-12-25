@@ -1846,6 +1846,11 @@ export class TurnLifecycle {
     }
   }
 
+  #awaitsSiblingReply(agentId: string, taskId: string | null, deliveries: readonly DeliveryContext[]): boolean {
+    const origin = this.#userRequestOfReplies(agentId, deliveries);
+    return origin !== null && this.#mailbox.awaitsReplyForUserRequest(agentId, taskId, origin.delivery.id);
+  }
+
   #answersUser(agentId: string, outcome: string, deliveries: readonly DeliveryContext[]): boolean {
     return (
       outcome === "completed" &&
@@ -6054,6 +6059,10 @@ export class TurnLifecycle {
           routineDelivery = this.#mailbox.routineDeliveryOfTurns(agentId, running.continues, laneTaskId)?.delivery.id;
       }
       const requestTurns = turnIdsOfRequest(turnId, deliveries);
+      const turnPlan = continuationPlan(
+        snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
+        planMark,
+      );
       const mayContinueTurn =
         outcome === "completed" &&
         !userDeclined &&
@@ -6064,6 +6073,8 @@ export class TurnLifecycle {
         !this.#onlyWelcomed(snapshot, turnId, deliveries, trace) &&
         (!taskTurn || laneTaskId !== null) &&
         !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
+        (turnPlan?.steps.some((step) => step.status !== "completed") ||
+          !this.#awaitsSiblingReply(agentId, laneTaskId, deliveries)) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.workflowRunWorks(agentId, laneTaskId, requestTurns) &&
@@ -6096,10 +6107,6 @@ export class TurnLifecycle {
         continueMode !== "no" &&
         (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
-      const turnPlan = continuationPlan(
-        snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
-        planMark,
-      );
       const toolSteps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
       const origin =
         continueMode === "no"
