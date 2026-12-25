@@ -861,6 +861,8 @@ export const messages = {
     "Pi berhenti karena izin Hanya ruang kerja memblokir file yang digunakannya. Coba Akses penuh.",
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
+  "error.provider.piSummaryRefused":
+    "Model tidak dapat merangkum obrolan ini, jadi obrolan tidak berubah. Pilih model lain di Pengaturan agen, atau mulai obrolan baru.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",
   "error.provider.piNetwork":
     "OpenBot gagal terhubung ke penyedia model. Periksa koneksi jaringan komputer yang menjalankan OpenBot, lalu coba lagi.\n{detail}",

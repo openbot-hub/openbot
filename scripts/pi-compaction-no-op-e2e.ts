@@ -30,6 +30,8 @@ const SUMMED_TOKENS = 1_500_000;
 const FULL_TOKENS = 900_000;
 const TOKENS_BEFORE_COMPACTION = 150_000;
 const TOKENS_AFTER_REPLY = 40_000;
+const REFUSED_SUMMARY =
+  'Turn prefix summarization failed: 400 {"error":{"message":"The toolcall model requires a non-empty \'tools\' array; it can only respond with a tool choice.","code":400,"metadata":{"provider_name":"ScaleDown"}}}';
 
 process.env.HOME = home;
 process.env.OPENBOT_PI_PATH = executable;
@@ -137,6 +139,7 @@ const report: {
     string,
     { status: string | null; beforeTokens: number | null; usedTokens: number | null; errors: number }
   >;
+  refusedSummary?: { status: string; messages: string[] };
   piCompactsItself?: Record<string, { status: string | null; beforeTokens: number | null; usedTokens: number | null }>;
   passed: boolean;
   failures: string[];
@@ -304,6 +307,15 @@ try {
   writeFileSync(join(root, "compact-fails"), "");
   await compactAgain("with a failure", { status: "failed", errors: 1 });
   await rm(join(root, "compact-fails"));
+
+  const { id: refused } = await createAgent("Refused");
+  writeFileSync(join(root, "compact-fails"), REFUSED_SUMMARY);
+  const refusedStatus = await compactByHand(refused, null);
+  await rm(join(root, "compact-fails"));
+  const refusedMessages = errors.filter((error) => error.agentId === refused).map((error) => error.message);
+  report.refusedSummary = { status: refusedStatus, messages: refusedMessages };
+  if (refusedStatus !== "failed" || refusedMessages.join() !== sourceText("error.provider.piSummaryRefused"))
+    report.failures.push(`A refused summary gave ${JSON.stringify(report.refusedSummary)}.`);
 
   report.piCompactsItself = {};
   for (const earlier of ["none", "completed", "failed"]) {

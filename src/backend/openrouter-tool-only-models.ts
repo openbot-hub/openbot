@@ -8,7 +8,7 @@ const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 const FETCH_TIMEOUT_MS = 5_000;
 const FRESH_FOR_MS = 60 * 60 * 1_000;
 const RETRY_AFTER_MS = 5 * 60 * 1_000;
-const TOOL_PARAMETERS: ReadonlySet<string> = new Set(["tools", "tool_choice"]);
+const TOOL_ONLY_PARAMETERS: ReadonlySet<string> = new Set(["tools", "tool_choice", "max_tokens"]);
 
 const ListedModel = Schema.Struct({
   id: Schema.String,
@@ -25,7 +25,7 @@ function toolOnlyIds(entries: readonly unknown[]): ReadonlySet<string> {
     const model = decodeListedModel(entry);
     if (Option.isNone(model)) continue;
     const parameters = model.value.supported_parameters;
-    if (parameters.length > 0 && parameters.every((parameter) => TOOL_PARAMETERS.has(parameter)))
+    if (parameters.includes("tools") && parameters.every((parameter) => TOOL_ONLY_PARAMETERS.has(parameter)))
       ids.add(model.value.id);
   }
   return ids;
