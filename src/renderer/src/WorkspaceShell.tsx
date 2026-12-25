@@ -339,15 +339,24 @@ export function WorkspaceShell(props: {
         : null;
     });
 
+  const firstConnectionFailed = () =>
+    remote() && !scope.connection.synced && activeServer()?.state !== "online" && Boolean(activeServer()?.issue);
   const connectionPhase = () =>
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
       updating: activeServer()?.hostRestart?.state === "restarting",
       blocked: serversLoadFailed(),
-      waiting: scope.connection.failed,
+      waiting: scope.connection.failed || firstConnectionFailed(),
       loading: activeServer()?.state === "online",
       hasContent: scope.connection.synced,
     });
+  const unreachableNextStep = () =>
+    connectionPhase() === "waiting" &&
+    firstConnectionFailed() &&
+    activeServer()?.hosted !== true &&
+    activeServer()?.issue?.reference?.startsWith("transport/")
+      ? t("server.connection.unreachableHint")
+      : null;
   const savedWorkspaceShown = () =>
     remote() && !scope.connection.synced && scope.connection.hasContent && connectionPhase() === "loading";
   const noServers = () => serversLoaded() && !serversLoadFailed() && servers().length === 0;
@@ -443,6 +452,7 @@ export function WorkspaceShell(props: {
       issue={activeServer()?.hostedIssue ?? null}
       start={activeServer()?.hostedStart ?? null}
       detail={connectionFailure()?.message ?? null}
+      nextStep={unreachableNextStep()}
       reference={connectionFailure()?.reference ?? null}
       updateVersion={activeServer()?.hostRestart?.version ?? null}
       phase={connectionPhase()}
