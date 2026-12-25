@@ -14,6 +14,7 @@ import {
   replaceSecretValueGroup,
   resolveLogLevel,
   toLogValue,
+  wholeTokenMask,
 } from "./index";
 
 function run64(length: number): string {
@@ -627,6 +628,49 @@ describe("replaceSecretValueGroup", () => {
     } finally {
       replaceSecretValueGroup("test-multi-line-note", []);
     }
+  });
+});
+
+describe("a value that is too long for one search pattern", () => {
+  const long = (end: string) => `${"'helper=!f() { echo $x; }; f' ".repeat(2_000).slice(0, 40_000)}${end}`;
+
+  it("masks the whole value in logs, posts and agent text, and other saved values with it", () => {
+    const value = long("END");
+    replaceSecretValueGroup("test-group", [{ values: [value, "plain saved words"] }]);
+    const text = `before ${value} between plain saved words after`;
+    const masked = "before [redacted] between [redacted] after";
+    expect(redactText(text)).toBe(masked);
+    expect(redactPostText(text)).toBe(masked);
+    expect(wholeTokenMask([value, "plain saved words"], "[redacted]")(text)).toBe(masked);
+    replaceSecretValueGroup("test-group", []);
+  });
+
+  it("masks the right value when long values have the same start", () => {
+    const first = long("ONE");
+    const longer = `${first}-MORE`;
+    const cut = first.slice(0, 300);
+    replaceSecretValueGroup("test-group", [{ values: [first, longer] }]);
+    expect(redactText(`a ${longer} b ${first} c`)).toBe("a [redacted] b [redacted] c");
+    expect(redactPostText(`a ${longer} b ${first} c`)).toBe("a [redacted] b [redacted] c");
+    expect(redactText(`a ${cut} b`)).toBe(`a ${cut} b`);
+    replaceSecretValueGroup("test-group", []);
+  });
+
+  it("finds a saved value inside text that has only the start of a long value", () => {
+    const value = long("END");
+    const inside = value.slice(20, 60);
+    replaceSecretValueGroup("test-group", [{ values: [value, inside] }]);
+    expect(redactText(`a ${value.slice(0, 300)} b`)).not.toContain(inside);
+    replaceSecretValueGroup("test-group", []);
+  });
+
+  it("masks a long value whose search start ends inside an emoji", () => {
+    const value = `${"ab ".repeat(85)}😀${" cd".repeat(20)}`;
+    expect(value.codePointAt(255)).toBe(0x1f600);
+    replaceSecretValueGroup("test-group", [{ values: [value] }]);
+    expect(redactText(`x: ${value}!`)).toBe("x: [redacted]!");
+    expect(redactPostText(`x: ${value}!`)).toBe("x: [redacted]!");
+    replaceSecretValueGroup("test-group", []);
   });
 });
 

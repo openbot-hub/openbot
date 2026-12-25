@@ -139,7 +139,7 @@ function rebuildRegisteredSecretPattern(): void {
   const secrets = new Set(registeredSecrets);
   for (const forms of secretGroups.values()) for (const form of forms) secrets.add(form);
   registeredSecretValues = longestFirst(secrets);
-  registeredSecretPattern = valuePattern(registeredSecretValues);
+  registeredSecretPattern = valueStartPattern(registeredSecretValues);
   longestSpacedSecret = longestSpacedValue(secrets);
 }
 
@@ -147,8 +147,16 @@ function longestFirst(values: Iterable<string>): string[] {
   return [...values].filter((value) => value.length > 0).sort((left, right) => right.length - left.length);
 }
 
-function valuePattern(longestFirstValues: readonly string[]): RegExp | null {
-  const alternatives = longestFirstValues.map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+const SEARCHED_START_LENGTH = 256;
+const CUT_CHARACTER_AT_END = /[\ud800-\udbff]$/u;
+
+function searchedStart(value: string): string {
+  if (value.length <= SEARCHED_START_LENGTH) return value;
+  return value.slice(0, SEARCHED_START_LENGTH).replace(CUT_CHARACTER_AT_END, "");
+}
+
+function valueStartPattern(longestFirstValues: readonly string[]): RegExp | null {
+  const alternatives = longestFirstValues.map((value) => searchedStart(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
   return alternatives.length === 0 ? null : new RegExp(alternatives.join("|"), "gu");
 }
 
@@ -219,7 +227,7 @@ function maskWholeRegisteredSecrets(value: string): string {
 
 export function wholeTokenMask(values: Iterable<string>, replacement: string): (text: string) => string {
   const longestFirstValues = longestFirst(new Set(values));
-  const pattern = valuePattern(longestFirstValues);
+  const pattern = valueStartPattern(longestFirstValues);
   return (text) => maskWholeMatches(text, pattern, longestFirstValues, replacement);
 }
 
@@ -292,7 +300,13 @@ function markRegisteredSecrets(value: string): string {
   let hosts: Uint8Array | null | undefined;
   for (let match = pattern.exec(value); match !== null; match = pattern.exec(value)) {
     let start = match.index;
-    let end = start + match[0].length;
+    const secret = registeredSecretValues.find((candidate) => value.startsWith(candidate, match.index));
+    if (secret === undefined) {
+      pattern.lastIndex = nextCodePointIndex(value, start);
+      continue;
+    }
+    let end = start + secret.length;
+    pattern.lastIndex = end;
     if (hosts === undefined) hosts = value.includes("://") ? urlHosts(value) : null;
     if (hosts?.subarray(start, end).every((flag) => flag === HOST)) continue;
     const previous = ranges.at(-1);
@@ -300,7 +314,7 @@ function markRegisteredSecrets(value: string): string {
     while (start > floor && !hosts?.[start - 1] && TOKEN_CHARACTER.test(value.charAt(start - 1))) start -= 1;
     if (previous && end <= previous.end) continue;
     while (end < value.length && !hosts?.[end] && TOKEN_CHARACTER.test(value.charAt(end))) end += 1;
-    if (isPublicToken(value.slice(start, end), match[0])) continue;
+    if (isPublicToken(value.slice(start, end), secret)) continue;
     if (previous && start <= previous.end) previous.end = end;
     else ranges.push({ start, end });
   }
