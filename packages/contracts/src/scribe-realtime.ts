@@ -1,3 +1,4 @@
+import { type ElevenLabsVoiceModelId, SCRIBE_REALTIME_MODELS } from "./ipc-voice";
 import { isDynamicRecord } from "./runtime-values";
 
 const SCRIBE_REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
@@ -8,9 +9,9 @@ export interface ScribeMessage {
   text: string | null;
 }
 
-export function scribeRealtimeAddress(languageCode: string | null): URL {
+export function scribeRealtimeAddress(modelId: ElevenLabsVoiceModelId, languageCode: string | null): URL {
   const url = new URL(SCRIBE_REALTIME_URL);
-  url.searchParams.set("model_id", "scribe_v2_realtime");
+  url.searchParams.set("model_id", SCRIBE_REALTIME_MODELS[modelId]);
   url.searchParams.set("audio_format", "pcm_16000");
   url.searchParams.set("commit_strategy", "vad");
   if (languageCode) url.searchParams.set("language_code", languageCode);

@@ -2,8 +2,11 @@ import {
   type CloudSpeechModelId,
   type CodexLiveModel,
   type CodexLiveVoice,
+  ELEVENLABS_VOICE_MODEL_ID,
+  type ElevenLabsVoiceModelId,
   isCodexLiveModel,
   isCodexLiveVoice,
+  isElevenLabsVoiceModelId,
   isSpeechSpeed,
   isSpeechVoice,
   type SpeechSpeed,
@@ -76,6 +79,7 @@ interface VoiceSettings {
   supertonicVoice: SpeechVoice;
   elevenLabsVoice: ElevenLabsVoice | null;
   elevenLabsModel: ElevenLabsSpeechModelId;
+  elevenLabsRecognitionModel: ElevenLabsVoiceModelId;
   speed: SpeechSpeed;
   turnPauseMs: number;
   interruptions: boolean;
@@ -95,6 +99,7 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   supertonicVoice: "F1",
   elevenLabsVoice: null,
   elevenLabsModel: "elevenlabs-flash-v2.5",
+  elevenLabsRecognitionModel: ELEVENLABS_VOICE_MODEL_ID,
   speed: 1,
   turnPauseMs: 1_500,
   interruptions: true,
@@ -146,6 +151,9 @@ function decodeSettings(raw: string | null): VoiceSettings {
     elevenLabsModel: isOneOf(ELEVENLABS_SPEECH_MODEL_IDS, value.elevenLabsModel)
       ? value.elevenLabsModel
       : DEFAULT_SETTINGS.elevenLabsModel,
+    elevenLabsRecognitionModel: isElevenLabsVoiceModelId(value.elevenLabsRecognitionModel)
+      ? value.elevenLabsRecognitionModel
+      : DEFAULT_SETTINGS.elevenLabsRecognitionModel,
     speed: isSpeechSpeed(value.speed) ? value.speed : DEFAULT_SETTINGS.speed,
     turnPauseMs:
       typeof value.turnPauseMs === "number" && Number.isFinite(value.turnPauseMs)
@@ -190,6 +198,7 @@ export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise
     supertonicVoice: next.supertonicVoice,
     elevenLabsVoice: next.elevenLabsVoice,
     elevenLabsModel: next.elevenLabsModel,
+    elevenLabsRecognitionModel: next.elevenLabsRecognitionModel,
     speed: next.speed,
     turnPauseMs: next.turnPauseMs,
     interruptions: next.interruptions,

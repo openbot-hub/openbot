@@ -11,7 +11,9 @@ import {
   DEFAULT_MEET_MODEL_ID,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
+  type ElevenLabsVoiceModelId,
   type GroqVoiceModelId,
+  isElevenLabsVoiceModelId,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   LOCAL_VOICE_MODEL_IDS,
@@ -431,8 +433,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             const recording = meetModel ? encodeVoiceServerWav(audio, VOICE_AUDIO_LIMITS.sampleRate) : audio;
             return yield* this.#transcribeAtGroq(recording, modelId, language);
           }
-          if (meetModel === ELEVENLABS_VOICE_MODEL_ID) return yield* this.#transcribeMeetAtScribe(audio);
-          if (modelId === ELEVENLABS_VOICE_MODEL_ID) return yield* this.#transcribeAtElevenLabs(audio, language);
+          if (isElevenLabsVoiceModelId(modelId))
+            return yield* meetModel
+              ? this.#transcribeMeetAtScribe(audio, modelId)
+              : this.#transcribeAtElevenLabs(audio, modelId, language);
           if (!isLocalVoiceModelId(modelId))
             return yield* new VoiceOperationError({
               cause: new Error(sourceText("error.voice.transcriptionFailed")),
@@ -538,7 +542,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#endStream();
     const { modelId, language } = this.#preferences.get();
     const apiKey = this.#apiKeys.elevenlabs.get();
-    if (modelId !== ELEVENLABS_VOICE_MODEL_ID || !apiKey)
+    if (!isElevenLabsVoiceModelId(modelId) || !apiKey)
       return yield* new VoiceOperationError({
         cause: new Error(
           sourceText("error.voice.cloud.keyRequired", { provider: VOICE_KEY_PROVIDER_NAMES.elevenlabs }),
@@ -546,7 +550,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       });
     const id = randomUUID();
     const session = new ScribeRealtimeSession({
-      url: scribeRealtimeUrl(language),
+      url: scribeRealtimeUrl(modelId, language),
       apiKey,
       open: this.#openStreamSocket,
       onText: (text) => {
@@ -630,6 +634,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #transcribeMeetAtScribe = Effect.fn("VoiceTranscription.transcribeMeetAtScribe")(function* (
     this: VoiceTranscriptionService,
     pcm: Uint8Array,
+    modelId: ElevenLabsVoiceModelId,
   ) {
     const apiKey = this.#apiKeys.elevenlabs.get();
     if (!apiKey)
@@ -644,7 +649,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       Effect.try({
         try: () =>
           new ScribeRealtimeSession({
-            url: scribeRealtimeUrl(AUTOMATIC_VOICE_LANGUAGE),
+            url: scribeRealtimeUrl(modelId, AUTOMATIC_VOICE_LANGUAGE),
             apiKey,
             open: this.#openStreamSocket,
             onText: () => undefined,
@@ -715,6 +720,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #transcribeAtElevenLabs(
     audio: Uint8Array,
+    modelId: ElevenLabsVoiceModelId,
     language: VoiceSettings["language"],
   ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> {
     const apiKey = this.#apiKeys.elevenlabs.get();
@@ -729,7 +735,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     const startedAt = Date.now();
     const seconds = Math.max(0, audio.byteLength - WAV_HEADER_BYTES) / BYTES_PER_SECOND;
     const upload = Effect.tryPromise({
-      try: (signal) => transcribeScribeRecording(this.#fetch, apiKey, audio, language, signal),
+      try: (signal) => transcribeScribeRecording(this.#fetch, apiKey, audio, modelId, language, signal),
       catch: streamError,
     }).pipe(
       Effect.timeoutOrElse({

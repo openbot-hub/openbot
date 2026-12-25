@@ -1,4 +1,9 @@
-import { AUTOMATIC_VOICE_LANGUAGE, VOICE_KEY_PROVIDER_NAMES, type VoiceLanguage } from "@openbot/contracts/ipc";
+import {
+  AUTOMATIC_VOICE_LANGUAGE,
+  type ElevenLabsVoiceModelId,
+  VOICE_KEY_PROVIDER_NAMES,
+  type VoiceLanguage,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { readScribeMessage, scribeAudioChunk, scribeRealtimeAddress } from "@openbot/contracts/scribe-realtime";
 import { joinTranscriptSegments } from "@openbot/contracts/transcript-text";
@@ -10,7 +15,10 @@ import { rawDataText } from "./ws-raw-data";
 const logger = createOpenBotLogger("voice-cloud-stream");
 
 const SCRIBE_BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text";
-const SCRIBE_BATCH_MODEL = "scribe_v2";
+const SCRIBE_BATCH_MODELS: Record<ElevenLabsVoiceModelId, string> = {
+  "elevenlabs-scribe-v2-realtime": "scribe_v2",
+  "elevenlabs-scribe-v3-live": "scribe_v3",
+};
 const SCRIBE_BATCH_REFUSALS = ["quota_exceeded", "insufficient_credits", "unaccepted_terms"] as const;
 const OPEN_TIMEOUT_MS = 15_000;
 const FINAL_SEGMENT_TIMEOUT_MS = 10_000;
@@ -47,19 +55,20 @@ function scribeLanguageCode(language: VoiceLanguage): string | null {
   return language === "jw" ? "jv" : language;
 }
 
-export function scribeRealtimeUrl(language: VoiceLanguage): string {
-  return scribeRealtimeAddress(scribeLanguageCode(language)).toString();
+export function scribeRealtimeUrl(modelId: ElevenLabsVoiceModelId, language: VoiceLanguage): string {
+  return scribeRealtimeAddress(modelId, scribeLanguageCode(language)).toString();
 }
 
 export async function transcribeScribeRecording(
   fetcher: typeof fetch,
   apiKey: string,
   wav: Uint8Array,
+  modelId: ElevenLabsVoiceModelId,
   language: VoiceLanguage,
   signal: AbortSignal,
 ): Promise<string> {
   const form = new FormData();
-  form.set("model_id", SCRIBE_BATCH_MODEL);
+  form.set("model_id", SCRIBE_BATCH_MODELS[modelId]);
   form.set("tag_audio_events", "false");
   const languageCode = scribeLanguageCode(language);
   if (languageCode) form.set("language_code", languageCode);

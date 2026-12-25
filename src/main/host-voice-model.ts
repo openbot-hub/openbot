@@ -11,6 +11,7 @@ import {
   type MeetModelId,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
+  type VoiceModelId,
   type VoiceModelStatus,
   type VoiceSettings,
 } from "@openbot/contracts/ipc";
@@ -21,6 +22,8 @@ import { PreferenceStore } from "./preference-file";
 import { isNotUnderstood } from "./voice-model-service";
 import type { VoiceServerService } from "./voice-server-service";
 import type { VoiceTranscriptionService } from "./voice-transcription-service";
+
+const MODELS_REFUSED_BY_RELEASED_MEET_CLIENTS: readonly VoiceModelId[] = ["elevenlabs-scribe-v3-live"];
 
 type VoiceModelOperation<A> = Effect.Effect<A, { readonly cause: unknown }>;
 type VoiceModelListener = (status: VoiceModelStatus) => void;
@@ -58,6 +61,7 @@ export function createMeetModels(
           Effect.map((statuses) => {
             const available: MeetModelId[] = VOICE_MODELS.filter((model) => {
               if (model.kind === "local" && model.retired) return false;
+              if (MODELS_REFUSED_BY_RELEASED_MEET_CLIENTS.includes(model.id)) return false;
               const phase = statuses.find((status) => status.modelId === model.id)?.phase;
               return phase === "ready" || (model.id === DEFAULT_MEET_MODEL_ID && phase === "missing");
             }).map((model) => model.id);

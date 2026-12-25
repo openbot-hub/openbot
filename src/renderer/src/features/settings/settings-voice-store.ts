@@ -3,7 +3,6 @@ import {
   type CodexLiveModel,
   type CodexLiveVoice,
   type DictationKeyProvider,
-  ELEVENLABS_VOICE_MODEL_ID,
   type ElevenLabsSpeechVoice,
   isSpeechLanguage,
   LOCAL_SERVER_ID,
@@ -57,7 +56,8 @@ const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
   "sense-voice-small": null,
   "zipformer-thai": null,
   "lomasub-open": null,
-  [ELEVENLABS_VOICE_MODEL_ID]: null,
+  "elevenlabs-scribe-v2-realtime": null,
+  "elevenlabs-scribe-v3-live": null,
   "groq-whisper-large-v3-turbo": null,
   "groq-whisper-large-v3": null,
 };

@@ -45,7 +45,7 @@ import { canChangeReplySpeed } from "../model/reply-voice";
 import { conversationAudioSupported, speechNative } from "../model/speech-native";
 import { useCanBeAutomatic } from "../model/spoken-languages";
 import { playVoiceCue } from "../model/voice-cues";
-import { chosenModelId, useChosenLanguages, voiceModel } from "../model/voice-models";
+import { chosenModelId, listenModelId, useChosenLanguages, voiceModel } from "../model/voice-models";
 import {
   loadCarVoiceProfile,
   loadVoiceProfile,
@@ -321,6 +321,7 @@ export function VoiceSettingsScreen() {
   const engine = useVoiceSettings((state) => state.engine);
   const recognition = useVoiceSettings((state) => state.recognition);
   const elevenLabsModel = useVoiceSettings((state) => state.elevenLabsModel);
+  const elevenLabsRecognitionModel = useVoiceSettings((state) => state.elevenLabsRecognitionModel);
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
   const ready = useVoiceSettings((state) => state.ready);
   const canRecognize = modelCaptureAvailable() || layoutPreview;
@@ -354,8 +355,11 @@ export function VoiceSettingsScreen() {
         <SettingsNote>{t("mobile.settings.voice.unavailable")}</SettingsNote>
       </SettingsContent>
     );
-  const listenModel = voiceModel("listen", recognition);
-  const speakModel = voiceModel("speak", chosenModelId("speak", { recognition, engine, elevenLabsModel }));
+  const listenModel = voiceModel("listen", listenModelId(recognition, elevenLabsRecognitionModel));
+  const speakModel = voiceModel(
+    "speak",
+    chosenModelId("speak", { recognition, engine, elevenLabsModel, elevenLabsRecognitionModel }),
+  );
   return (
     <SettingsContent>
       <SettingsSection>
@@ -385,7 +389,7 @@ export function VoiceSettingsScreen() {
       </SettingsSection>
       {showsDictationLanguage ? (
         <DictationLanguageSection
-          title={voiceModel("listen", activeRecognition)?.name(t)}
+          title={voiceModel("listen", listenModelId(activeRecognition, elevenLabsRecognitionModel))?.name(t)}
           footer={
             activeRecognition === "system"
               ? t("mobile.settings.dictation.footer")

@@ -1,4 +1,10 @@
-import { cloudSpeechModel, PARAKEET_TDT_LANGUAGES, SPEECH_LANGUAGES, TINYASR_LANGUAGES } from "@openbot/contracts/ipc";
+import {
+  cloudSpeechModel,
+  type ElevenLabsVoiceModelId,
+  PARAKEET_TDT_LANGUAGES,
+  SPEECH_LANGUAGES,
+  TINYASR_LANGUAGES,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 import { phoneLanguageCodes } from "@/shared/lib/phone-languages";
 import type { ModelDownload } from "./model-download";
@@ -322,9 +328,24 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     ]),
   },
   {
-    id: "elevenlabs",
+    id: "elevenlabs-scribe-v2-realtime",
     kind: "listen",
-    name: (t) => t("mobile.settings.voice.recognition.elevenLabs"),
+    name: (t) => `${t("mobile.settings.voice.recognition.elevenLabs")} v2`,
+    description: "mobile.settings.voice.models.description.scribe",
+    badge: null,
+    place: "cloud",
+    speed: 3,
+    download: null,
+    setup: "elevenlabs",
+    grade: tiers([
+      ["A", MAJOR],
+      ["B+", WIDE],
+    ]),
+  },
+  {
+    id: "elevenlabs-scribe-v3-live",
+    kind: "listen",
+    name: (t) => `${t("mobile.settings.voice.recognition.elevenLabs")} v3`,
     description: "mobile.settings.voice.models.description.scribe",
     badge: "accurate",
     place: "cloud",
@@ -333,7 +354,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     setup: "elevenlabs",
     grade: tiers([
       ["A", MAJOR],
-      ["B+", WIDE],
+      ["A−", WIDE],
     ]),
   },
   {
@@ -469,11 +490,20 @@ export function voiceModel(kind: VoiceModelKind, id: string): VoiceModel | null 
   return voiceModels(kind).find((model) => model.id === id) ?? null;
 }
 
+export function listenModelId(recognition: string, elevenLabsRecognitionModel: ElevenLabsVoiceModelId): string {
+  return recognition === "elevenlabs" ? elevenLabsRecognitionModel : recognition;
+}
+
 export function chosenModelId(
   kind: VoiceModelKind,
-  settings: { recognition: RecognitionEngine; engine: VoiceEngine; elevenLabsModel: ElevenLabsSpeechModelId },
+  settings: {
+    recognition: RecognitionEngine;
+    engine: VoiceEngine;
+    elevenLabsModel: ElevenLabsSpeechModelId;
+    elevenLabsRecognitionModel: ElevenLabsVoiceModelId;
+  },
 ): string {
-  if (kind === "listen") return settings.recognition;
+  if (kind === "listen") return listenModelId(settings.recognition, settings.elevenLabsRecognitionModel);
   return settings.engine === "elevenlabs" ? settings.elevenLabsModel : settings.engine;
 }
 

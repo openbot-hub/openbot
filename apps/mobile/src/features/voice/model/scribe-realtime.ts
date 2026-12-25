@@ -1,3 +1,4 @@
+import type { ElevenLabsVoiceModelId } from "@openbot/contracts/ipc";
 import { readScribeMessage, scribeAudioChunk, scribeRealtimeAddress } from "@openbot/contracts/scribe-realtime";
 import { joinTranscriptSegments } from "@openbot/contracts/transcript-text";
 
@@ -32,13 +33,14 @@ export class ScribeRealtimeSession {
 
   constructor(options: {
     token: string;
+    modelId: ElevenLabsVoiceModelId;
     language: string | null;
     onText: (text: string) => void;
     onFailure: (failure: ScribeFailure) => void;
   }) {
     this.#onText = options.onText;
     this.#onFailure = options.onFailure;
-    const url = scribeRealtimeAddress(options.language);
+    const url = scribeRealtimeAddress(options.modelId, options.language);
     url.searchParams.set("token", options.token);
     this.#socket = new WebSocket(url.toString());
     this.#socket.onmessage = (event) => {

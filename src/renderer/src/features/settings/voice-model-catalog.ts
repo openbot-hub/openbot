@@ -3,7 +3,6 @@ import {
   CLOUD_SPEECH_MODELS,
   COHERE_TRANSCRIBE_LANGUAGES,
   ELEVENLABS_SPEECH_VOICES,
-  ELEVENLABS_VOICE_MODEL_ID,
   type LocalVoiceModelId,
   modelLanguage,
   multilingualVoiceModelId,
@@ -308,14 +307,24 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     speed: 4,
     grade: tiers([["B", ["en"]]]),
   },
-  [ELEVENLABS_VOICE_MODEL_ID]: {
+  "elevenlabs-scribe-v2-realtime": {
     description: "settings.voice.model.elevenlabs.description",
-    badge: "accurate",
+    badge: null,
     isNew: false,
     speed: 3,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
       ["B+", WHISPER_LANGUAGES],
+    ]),
+  },
+  "elevenlabs-scribe-v3-live": {
+    description: "settings.voice.model.elevenlabs.description",
+    badge: "accurate",
+    isNew: true,
+    speed: 3,
+    grade: tiers([
+      ["A", MAJOR_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
   "groq-whisper-large-v3-turbo": {

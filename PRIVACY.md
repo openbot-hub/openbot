@@ -2347,7 +2347,7 @@ Network traffic can also occur when:
   it recognizes speech, and uses the files that it has until then. The request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
-- the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
+- the user selects ElevenLabs Scribe v2 Realtime or Scribe v3 Live in **Settings → Voice** and dictates or talks in
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
   OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
