@@ -1,9 +1,5 @@
-import {
-  localizeSourceText,
-  type SourceMessages,
-  sourceTranslateFor,
-  type TranslatedLocale,
-} from "@openbot/i18n/source";
+import { matchingSourceKeys, type SourceMessages, type TranslatedLocale } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { redactText } from "@openbot/logging";
 import { errnoCode, errorReference, NETWORK_MESSAGE, normalizeMessage } from "./reference";
 
@@ -17,6 +13,7 @@ export type UserErrorKind =
   | "network"
   | "timeout"
   | "storage"
+  | "database-busy"
   | "not-found"
   | "read-only"
   | "conflict"
@@ -30,6 +27,7 @@ const USER_ERROR_COPY = {
   network: "error.kind.network",
   timeout: "error.kind.timeout",
   storage: "error.kind.storage",
+  "database-busy": "error.kind.databaseBusy",
   "file-permission": "error.kind.filePermission",
   "not-found": "error.kind.notFound",
   "read-only": "error.kind.readOnly",
@@ -57,14 +55,25 @@ const AUTH_SIGNALS =
 
 const RATE_LIMIT_SIGNALS = /\b429\s+too many requests\b|\blast status:\s*429\b|"status"\s*:\s*429\b/iu;
 
+const DISK_FULL_SIGNALS = /\bdatabase or disk is full\b|\bSQLITE_FULL\b/iu;
 const CLOCK_SIGNALS = /\bCERT_NOT_YET_VALID\b|\bcertificate is not yet valid\b/iu;
 
+const DATABASE_BUSY = /^database is locked$/u;
 const INTERRUPTED_ANSWER = /\bstream disconnected before completion\b/iu;
 const CONTENT_FILTER_STOP = /\bcontent_filter\b/u;
 const CUT_OFF_ANSWER = /\bIncomplete response returned, reason: (?!content_filter\b)/u;
 
 const TECHNICAL_OUTPUT =
   /(?:\bSQLITE_\w+|\bERR_\w+|^E[A-Z_]+:|^Command failed|^spawn |\n\s*at |\[object Object\]|^\s*[<{[]|\/(?:Users|home|tmp|private|var|etc|usr)\/|[A-Za-z]:\\)/u;
+
+const PATH_MESSAGE_KEYS: readonly string[] = [
+  "error.provider.claudeFolderUnavailable",
+  "error.provider.claudeFolderReadOnly",
+];
+
+function isTechnicalOutput(message: string): boolean {
+  return TECHNICAL_OUTPUT.test(message) && !matchingSourceKeys(message).some((key) => PATH_MESSAGE_KEYS.includes(key));
+}
 
 export function classifyUserError(error: unknown): UserErrorKind {
   const message = normalizeMessage(error);
@@ -79,7 +88,8 @@ export function classifyUserError(error: unknown): UserErrorKind {
   ) {
     return "timeout";
   }
-  if (code === "ENOSPC") return "storage";
+  if (code === "ENOSPC" || DISK_FULL_SIGNALS.test(message)) return "storage";
+  if (DATABASE_BUSY.test(message)) return "database-busy";
   if (code === "EACCES" || code === "EPERM") return "file-permission";
   if (code === "ENOENT") return "not-found";
   if (code === "EROFS") return "read-only";
@@ -96,6 +106,8 @@ export function classifyUserError(error: unknown): UserErrorKind {
   return "unknown";
 }
 
+export const USER_ERROR_MESSAGE_LIMIT = 400;
+
 export function userErrorMessage(error: unknown, fallback: string, locale: TranslatedLocale = "en"): string {
   const kind = classifyUserError(error);
   if (kind !== "unknown") return sourceTranslateFor(locale)(USER_ERROR_COPY[kind]);
@@ -103,17 +115,21 @@ export function userErrorMessage(error: unknown, fallback: string, locale: Trans
   const message = normalizeMessage(error);
   if (
     !message ||
-    message.length > 400 ||
+    message.length > USER_ERROR_MESSAGE_LIMIT ||
     /^(?:TypeError|SyntaxError|ReferenceError|RangeError):/u.test(message) ||
     error instanceof TypeError ||
     error instanceof SyntaxError ||
     error instanceof ReferenceError ||
     error instanceof RangeError ||
-    TECHNICAL_OUTPUT.test(message)
+    isTechnicalOutput(message)
   ) {
     return fallback;
   }
   return redactText(localizeSourceText(message, locale));
+}
+
+export function isBrowserPageKeptOpen(error: unknown): boolean {
+  return matchingSourceKeys(normalizeMessage(error)).includes("error.backend.browserPageKeptOpen");
 }
 
 export function userErrorKeepsDetails(error: unknown): boolean {
