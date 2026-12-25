@@ -31,10 +31,6 @@ export interface CuaDriverDaemonLimits {
 
 export class CuaDriverNoAnswer extends Error {}
 
-function noAnswer(cause: Error): CuaDriverNoAnswer {
-  return cause instanceof CuaDriverNoAnswer ? cause : new CuaDriverNoAnswer(cause.message, { cause });
-}
-
 function refusal(answer: DynamicRecord): string {
   return typeof answer.error === "string" ? answer.error : "the request was refused";
 }
@@ -130,13 +126,14 @@ export class CuaDriverDaemonClient {
     return yield* Effect.callback<DynamicRecord, CuaDriverFailure>((resume) => {
       const pending: PendingRequest = {
         resolve: (result) => resume(Effect.succeed(result)),
-        reject: (cause) => resume(Effect.fail(new CuaDriverFailure({ cause: noAnswer(cause) }))),
+        reject: (cause) =>
+          resume(Effect.fail(new CuaDriverFailure({ cause: new CuaDriverNoAnswer(cause.message, { cause }) }))),
       };
       this.#pending.push(pending);
       try {
         socket.write(`${JSON.stringify(payload)}\n`);
       } catch (error) {
-        this.#drop(error instanceof Error ? error : new Error(String(error)));
+        this.#drop(new Error("The Computer Use driver connection failed.", { cause: error }));
       }
       return Effect.sync(() => {
         if (this.#pending.includes(pending)) this.#drop(new Error("The Computer Use driver did not answer in time."));
@@ -160,7 +157,12 @@ export class CuaDriverDaemonClient {
     return yield* Effect.callback<Socket, CuaDriverFailure>((resume) => {
       const opening = connect(path);
       let connected = false;
-      const fail = (cause: Error) => resume(Effect.fail(new CuaDriverFailure({ cause })));
+      const fail = (cause: Error) =>
+        resume(
+          Effect.fail(
+            new CuaDriverFailure({ cause: new Error("The Computer Use driver could not be reached.", { cause }) }),
+          ),
+        );
       const ready = () => {
         connected = true;
         opening.removeListener("error", fail);
@@ -168,7 +170,7 @@ export class CuaDriverDaemonClient {
         this.#buffer = "";
         opening.setEncoding("utf8");
         opening.on("data", (chunk: string) => this.#read(chunk));
-        opening.on("error", (error) => this.#drop(error));
+        opening.on("error", (cause) => this.#drop(new Error("The Computer Use driver connection failed.", { cause })));
         opening.on("close", () => this.#drop(new Error("The Computer Use driver closed the connection.")));
         resume(Effect.succeed(opening));
       };
