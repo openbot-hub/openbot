@@ -983,11 +983,13 @@ export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* 
   const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
   if (Result.isSuccess(listed)) return false;
   const { cause } = listed.failure;
-  if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID && isGitHubToolServerUnreachable(cause)) return true;
-  return cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "");
+  if (cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "")) return true;
+  if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) return isGitHubToolServerUnreachable(cause);
+  return GATEWAY_FAILURE_STATUSES.has(httpStatus(cause) ?? 0);
 });
 
 const CONNECT_TIMEOUT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT"]);
+const GATEWAY_FAILURE_STATUSES = new Set([502, 504]);
 
 const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, checkTool?: McpToolRule) {
   const seen = new Set<string>();

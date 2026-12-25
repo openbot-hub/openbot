@@ -692,6 +692,10 @@ try {
       response.writeHead(502, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: GITHUB_TOOL_SERVER_NETWORK_FAILURE }));
     });
+    const sleepingLinkedServer = createServer((request, response) => {
+      request.resume();
+      setTimeout(() => response.writeHead(502).end(), 1000);
+    });
     const addressOf = async (server: ReturnType<typeof createServer>) => {
       await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
       const address = server.address();
@@ -708,6 +712,7 @@ try {
         httpServer("silent", "silent", await addressOf(silentServer)),
         httpServer("signed-out", "signed-out", await addressOf(signedOutServer)),
         httpServer(GITHUB_CONNECTOR_MCP_SERVER_ID, "github", await addressOf(unreachableGitHub)),
+        httpServer("linked", "linked", await addressOf(sleepingLinkedServer)),
       ];
       const drops: McpServerDrop[] = [];
       const client = requireProviderDriver("antigravity").createClient(
@@ -734,7 +739,7 @@ try {
       report.silent = { ...report.silent, [name]: { requests, drops } };
       return { requests, drops, prompts: requests.filter((entry) => entry.method === "session/prompt") };
     } finally {
-      for (const server of [silentServer, signedOutServer, unreachableGitHub]) {
+      for (const server of [silentServer, signedOutServer, unreachableGitHub, sleepingLinkedServer]) {
         server.closeAllConnections();
         server.close();
       }
@@ -814,12 +819,12 @@ try {
   assert.notEqual(silentResumes[0]?.pid, leftOut.prompts[0]?.pid, "The chat opens again in a new process.");
   assert.deepEqual(
     [leftOut.requests[0]?.names, silentResumes[0]?.names],
-    [["silent", "signed-out", "github"], ["signed-out"]],
+    [["silent", "signed-out", "github", "linked"], ["signed-out"]],
     "The servers that cannot be reached are left out, not the signed-out server.",
   );
   assert.deepEqual(
     leftOut.drops,
-    ["silent", "github"].map((name) => ({
+    ["silent", "github", "linked"].map((name) => ({
       name,
       reason: "failed_in_provider",
       detail: sourceText("error.backend.mcpServerTimedOutInProvider", { provider: "Gemini", name }),
