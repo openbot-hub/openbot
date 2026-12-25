@@ -19,6 +19,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import WebSocket from "ws";
+import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
@@ -195,7 +196,8 @@ const root = await mkdtemp(join(tmpdir(), "openbot-mcp-public-"));
 
 let descriptionBytes = 20;
 let replyDelayMs = 0;
-let hosted = true;
+let signedIn = true;
+let hostRegistered = false;
 let activeRequests = 0;
 const agent = (index: number) => ({
   id: `agent-${index}`,
@@ -232,8 +234,11 @@ function startHost() {
   const relay = new WebhookRelay({
     account: {
       registerWebhookRoute: (_hostId, routeId) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (!hostRegistered)
+            return Effect.fail(new CentralAuthOperationError({ cause: new Error("The host is not registered.") }));
           if (!linkedRoutes.has(routeId)) linkedRoutes.set(routeId, Date.now());
+          return Effect.void;
         }),
       revokeWebhookRoute: (_hostId, routeId) =>
         Effect.sync(() => {
@@ -243,7 +248,12 @@ function startHost() {
     },
     ingress,
     hostId: () => HOST_ID,
-    ensureHost: () => Effect.succeed("unchanged"),
+    ensureHost: () =>
+      Effect.sync(() => {
+        const registration = hostRegistered ? "unchanged" : "registered";
+        hostRegistered = true;
+        return registration;
+      }),
     connectAgain: () => Effect.void,
     domain: () => null,
   });
@@ -263,7 +273,7 @@ function startHost() {
     checkLink: () => Effect.succeed(null),
     linkRequest: () => Effect.succeed({ status: 502, body: "" }),
     publicAddress: {
-      available: () => hosted,
+      available: () => signedIn,
       register: (routeId) => relay.registerMcpRoute(routeId),
       revoke: (routeId) => relay.revokeRoute(routeId),
       acquire: () => ingress.acquireWebhooks(),
@@ -396,19 +406,23 @@ try {
   await until(() => output.join("").includes("OpenBot Signal is the entry."), "home a is the entry");
   await host.manage({ ...grant("local") });
 
-  await check("The option shows only on a Cloud server", async () => {
-    hosted = false;
-    const local = await host.manage({ action: "list" });
+  await check("The option shows only on a server with an account", async () => {
+    signedIn = false;
+    const signedOut = await host.manage({ action: "list" });
     const refused = await host.manage({ ...grant("refused"), remoteKey: true }).then(
       () => false,
       () => true,
     );
-    hosted = true;
-    const cloud = await host.manage({ action: "list" });
-    expect(local.publicRelay === undefined && refused, "A local server offers the public address.");
-    expect(cloud.publicRelay === true && cloud.publicOrigin === undefined, "A Cloud server hides the public address.");
+    signedIn = true;
+    const available = await host.manage({ action: "list" });
+    expect(signedOut.publicRelay === undefined && refused, "A signed-out server offers the public address.");
+    expect(
+      available.publicRelay === true && available.publicOrigin === undefined,
+      "A signed-in server hides the public address.",
+    );
+    expect(!hostRegistered, "The server registered before a key asked for it.");
     expect(linkedRoutes.size === 0, "A route was linked before a key asked for it.");
-    return "publicRelay is absent and creation is refused off Cloud; present on Cloud; no route is linked before use";
+    return "absent and refused while signed out; present while signed in; no registration and no route before the first key";
   });
 
   const created = await host.manage({ ...grant("muse"), remoteKey: true });
@@ -419,6 +433,11 @@ try {
   const auth = { Authorization: `Bearer ${apiKey}` };
   const routeId = url.split("/").at(-1) ?? "";
   const listed = (await host.manage({ action: "list" })).grants;
+
+  await check("The first key registers a server that was not registered", async () => {
+    expect(hostRegistered && linkedRoutes.has(routeId), "The server or its route is not registered.");
+    return "the server registers, then links the route";
+  });
 
   await check("A new key works at once with the official MCP client", async () => {
     const { tools, result } = await callListAgents(url, apiKey);
@@ -602,6 +621,16 @@ try {
     await Effect.runPromise(host.server.resumePublicAddress());
     await until(async () => (await post(url, auth)).status === 200, "the key after the restart");
     return "503 with Retry-After and a wake request while off; 200 after the restart";
+  });
+
+  await check("Sign-out closes the address, and sign-in opens the same one", async () => {
+    signedIn = false;
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 503, "the address closed at sign-out");
+    signedIn = true;
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 200, "the address open after sign-in");
+    return "503 while signed out; 200 at the same address after sign-in";
   });
 
   await check("Revoking a key stops it, and the last one removes the address", async () => {

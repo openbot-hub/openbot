@@ -366,7 +366,8 @@ export class McpAccess {
   }).bind(this);
 
   readonly resumePublicAddress = Effect.fn("McpAccess.resumePublicAddress")(function* (this: McpAccess) {
-    if (!this.publicAddress?.available()) return;
+    if (!this.publicAddress) return;
+    if (!this.publicAddress.available()) return this.publicAddress.stop();
     if (yield* this.#hasRelayGrant()) yield* this.publicAddress.resume();
     else yield* this.publicAddress.close();
   }).bind(this);

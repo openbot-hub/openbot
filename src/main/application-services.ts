@@ -3399,7 +3399,7 @@ export async function createApplicationServices({
     cli: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"), "cli", "openbot-mcp.mjs"),
     publicOrigin: process.env.OPENBOT_MCP_PUBLIC_ORIGIN,
     publicAddress: {
-      available: () => process.env.OPENBOT_HOSTED_SERVER === "1",
+      available: () => process.env.OPENBOT_HOSTED_SERVER === "1" || webhookPrincipal() !== null,
       register: (routeId) => webhookRelay.registerMcpRoute(routeId),
       revoke: (routeId) => webhookRelay.revokeRoute(routeId),
       acquire: () => signalIngress.acquireWebhooks(),
@@ -5743,6 +5743,7 @@ export async function createApplicationServices({
               signalIngress.reconnect();
               eventsRuntime.setAccountPrincipal(webhookPrincipal());
               eventsRuntime.syncRoutes({ all: true });
+              Effect.runFork(openbotMcp.resumePublicAddress());
               return host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)));
             }),
           unpublish: () =>
@@ -5753,6 +5754,7 @@ export async function createApplicationServices({
                   if (serverId) centralAuth.useHostCredential(serverId, null);
                   eventsRuntime.setAccountPrincipal(webhookPrincipal());
                   signalIngress.reconnect();
+                  Effect.runFork(openbotMcp.resumePublicAddress());
                 }),
               ),
             ),
