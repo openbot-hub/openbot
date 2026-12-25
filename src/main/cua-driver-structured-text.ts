@@ -20,6 +20,11 @@ const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was
 const CLICK_SENT_LEAD =
   "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
 
+const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
+
+const COVERED_WINDOW_LEAD =
+  "The window is active, but another window still covers part or all of it (observed.occluding_window). Do not say that it is in front or that the user can see it. Call get_desktop_state now to see what shows. A click with delivery_mode foreground or scope desktop goes to the other window at a covered point, so do not send one there. An element action, or a background click with this pid and window_id, can still reach this window. When it must be visible, move it to a free place with set_window_frame, or ask the user to move the other window.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
@@ -30,7 +35,8 @@ export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string): string 
   const changed =
     withUnconfirmedPress(parsed.result, tool) ??
     withBrowserSetupHint(parsed.result) ??
-    withClickSentLead(parsed.result);
+    withClickSentLead(parsed.result) ??
+    withCoveredWindowLead(parsed.result);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
@@ -129,6 +135,22 @@ function withClickSentLead(result: unknown): DynamicRecord | null {
   if (refused === -1) return null;
   const content = result.content.map((item, index) =>
     index === refused ? { ...item, text: `${CLICK_SENT_LEAD}\nDriver message: ${item.text}` } : item,
+  );
+  return { ...result, content };
+}
+
+function withCoveredWindowLead(result: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(result) || result.isError === true || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || structured.code !== ACTIVATED_WINDOW_CODE) return null;
+  const effect = structured.exact_window_effect;
+  if (!isDynamicRecord(effect) || effect.unobstructed !== false) return null;
+  const [driverText] = textItems(result.content);
+  if (driverText === undefined) return null;
+  const content = result.content.map((item) =>
+    isDynamicRecord(item) && item.text === driverText
+      ? { ...item, text: `${COVERED_WINDOW_LEAD}\nDriver message: ${driverText}` }
+      : item,
   );
   return { ...result, content };
 }
