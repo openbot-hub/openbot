@@ -1,10 +1,10 @@
 {
-  "version": "0.92.0",
+  "version": "0.96.3",
   "highlights": [
-    "Update your joined server to 0.92.0 to use the new server features.",
-    "OpenBot can check in before a deadline that you mention in a main chat, and you choose the topics in Settings > Proactivity.",
-    "Connect more than one GitHub account, and read the mail of every mailbox in All Inboxes.",
-    "Allow an app tool for a whole request, and set the text weight, spacing and chat text size in Settings > Appearance.",
-    "Long chats and large channels open faster, and Stop ends a turn that stays stuck."
+    "Update your joined server to 0.96.3 to use the new server features and fixes.",
+    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
+    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
+    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
+    "Files that an agent attaches to a reply now show below the text."
   ]
 }
