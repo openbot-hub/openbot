@@ -335,6 +335,81 @@ try {
     assert.ok(warnings.some((warning) => warning.startsWith("Alpha:") && warning.includes("brief")));
   });
 
+  await check("a new Hermes skill does not take the agent's own skill with the same name", async () => {
+    const alpha = agentNamed("alpha");
+    await write(join(alpha.workspacePath, "agenda-source", "SKILL.md"), skillMarkdown("agenda", "My own agenda."));
+    const own = await run(library.create(alpha.id, "agenda-source"));
+    await run(skills.installLocal({ agentId: alpha.id, skillId: own.id, revision: own.version }));
+    await write(
+      join(hermesRoot, "profiles", "alpha", "skills", "agenda", "SKILL.md"),
+      skillMarkdown("agenda", "The Hermes agenda."),
+    );
+    await importProfiles();
+    assert.deepEqual(await run(library.revisions(own.id)), [1]);
+    assert.equal(await run(skills.installedRevision(alpha.id, own.id)), 1, "Alpha keeps its own agenda.");
+    assert.equal((await skillBySlug("agenda-2"))?.instructions, "The Hermes agenda.");
+  });
+
+  await check("a damaged record keeps the off state, and keeps a changed copy", async () => {
+    const [alpha, beta] = [agentNamed("alpha"), agentNamed("beta")];
+    const skill = await skillBySlug("agenda-2");
+    assert.ok(skill);
+    await run(skills.installLocal({ agentId: beta.id, skillId: skill.id, revision: skill.version }));
+    const damageRecord = async (skillId: string) => {
+      const path = join(alpha.workspacePath, ".openbot", "skills-lock.json");
+      const lock = JSON.parse(await readFile(path, "utf8"));
+      lock.skills[skillId].version = "damaged";
+      await writeFile(path, JSON.stringify(lock));
+    };
+    const agendas = async () =>
+      (await run(skills.listInstalled(alpha.id))).filter((item) => item.slug.startsWith("agenda-"));
+    const editHermes = (body: string) =>
+      write(join(hermesRoot, "profiles", "alpha", "skills", "agenda", "SKILL.md"), skillMarkdown("agenda", body));
+
+    await run(skills.setEnabled({ agentId: alpha.id, skillId: skill.id, enabled: false }));
+    await damageRecord(skill.id);
+    await editHermes("The Hermes agenda, edit 1.");
+    await importProfiles();
+    const [moved, ...rest] = await agendas();
+    assert.ok(moved);
+    assert.deepEqual([moved.slug, moved.enabled, rest.length], ["agenda-3", false, 0]);
+
+    await run(skills.setEnabled({ agentId: alpha.id, skillId: moved.skillId, enabled: true }));
+    await run(skills.installLocal({ agentId: beta.id, skillId: moved.skillId, revision: moved.installedVersion }));
+    const copy = join(alpha.workspacePath, ".agents", "skills", "agenda-3", "SKILL.md");
+    const changed = `${await readFile(copy, "utf8")}My own line.\n`;
+    await writeFile(copy, changed);
+    await damageRecord(moved.skillId);
+    await editHermes("The Hermes agenda, edit 2.");
+    await importProfiles();
+    assert.equal(await readFile(copy, "utf8"), changed);
+    assert.deepEqual(
+      (await agendas()).map((item) => item.slug),
+      ["agenda-3"],
+      "No second copy is added.",
+    );
+  });
+
+  await check("two Hermes skills that share one library skill stay apart after an edit", async () => {
+    const folder = (name: string) => join(hermesRoot, "profiles", "alpha", "skills", name, "SKILL.md");
+    const own = skillMarkdown("plan", "The shared server plan.");
+    await write(join(agentNamed("beta").workspacePath, "plan-source", "SKILL.md"), own);
+    await run(library.create(agentNamed("beta").id, "plan-source"));
+    await write(folder("plan"), skillMarkdown("plan", "The Hermes plan."));
+    await importProfiles();
+    await write(folder("plan-2"), skillMarkdown("plan 2", "The Hermes plan."));
+    await importProfiles();
+    await write(folder("plan"), skillMarkdown("plan", "The Hermes plan, edited."));
+    await importProfiles();
+    const plans = (await run(skills.listInstalled(agentNamed("alpha").id))).filter((item) =>
+      item.slug.startsWith("plan"),
+    );
+    const texts = await Promise.all(
+      plans.map(async (item) => (await run(library.get(item.skillId, item.installedVersion))).instructions),
+    );
+    assert.deepEqual(texts.sort(), ["The Hermes plan, edited.", "The Hermes plan."]);
+  });
+
   await check("a skill with an executable script is reused", async () => {
     const owner = agentNamed("alpha");
     const folder = join(owner.workspacePath, "script-source");
