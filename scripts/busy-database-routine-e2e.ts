@@ -36,6 +36,10 @@ const SCENARIOS = [
   "other-error",
   "channel-short-lock",
   "channel-lock-at-request",
+  "channel-test-lock",
+  "script-lock-before-delivery",
+  "script-lock-before-attach",
+  "script-started-before-attach",
   "chat-send",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
@@ -301,6 +305,59 @@ async function runScenario(name: Scenario) {
       assert.deepEqual(errors, []);
     }
 
+    if (
+      name === "script-lock-before-delivery" ||
+      name === "script-lock-before-attach" ||
+      name === "script-started-before-attach"
+    ) {
+      await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
+      const routine = createRoutine();
+      const enqueue = mailbox.enqueue;
+      let pending = true;
+      const lockOnce = () => {
+        if (!pending) return;
+        pending = false;
+        lock(LONG_LOCK_MS);
+      };
+      Object.defineProperty(mailbox, "enqueue", {
+        value: (...input: Parameters<typeof enqueue>) =>
+          name === "script-lock-before-delivery"
+            ? Effect.suspend(() => {
+                lockOnce();
+                return enqueue.apply(mailbox, input);
+              })
+            : enqueue.apply(mailbox, input).pipe(Effect.tap(() => Effect.sync(lockOnce))),
+      });
+      const callFromScript = () =>
+        runCauseEffect(agents.runRoutineFromAutomation({ agentId: agent.id, routineId: routine.id, payload: "" })).then(
+          () => null,
+          (error: unknown) => error,
+        );
+      const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id });
+      assert.equal(userErrorMessage(await callFromScript(), "fallback"), PLAIN_TEXT);
+      assert.equal(runs()[0]?.status, "queued", "The database refused the failed status too.");
+      if (name === "script-started-before-attach") {
+        agents.holdRoutines();
+        await waitFor("the lock to end", () => other === null, 20_000);
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Next message." }));
+        await waitFor("the saved message to run", () => turns(INSTRUCTION) === 1 && idle(), 30_000);
+        agents.releaseRoutines();
+        await oneRunSucceeds(routine.id);
+      } else {
+        await waitFor("the run to fail", () => runs()[0]?.status === "failed", 30_000);
+        assert.equal(runs()[0]?.error, PLAIN_TEXT);
+        assert.equal(await callFromScript(), null);
+        await waitFor("the next run", () => runs()[0]?.status === "succeeded", 30_000);
+        assert.equal(turns(INSTRUCTION), 1, "The refused event did not run.");
+        assert.deepEqual(
+          runs().map((run) => run.status),
+          ["succeeded", "failed"],
+        );
+      }
+      await waitFor("the restart to be possible", () => agents.workBeforeRestart().length === 0, 30_000);
+      assert.deepEqual(errors, []);
+    }
+
     if (name === "lock-at-end-date") {
       const routine = createRoutine();
       endAt(routine.id, -1_000);
@@ -436,7 +493,7 @@ async function runScenario(name: Scenario) {
       });
     }
 
-    if (name === "channel-short-lock" || name === "channel-lock-at-request") {
+    if (name === "channel-short-lock" || name === "channel-lock-at-request" || name === "channel-test-lock") {
       const channelId = randomUUID();
       const author = { id: "local", name: "Alex" };
       await runCauseEffect(
@@ -464,7 +521,7 @@ async function runScenario(name: Scenario) {
         timezone: "UTC",
         schedule,
       });
-      makeDue("projection_channel_routine_triggers", routine.id);
+      if (name !== "channel-test-lock") makeDue("projection_channel_routine_triggers", routine.id);
       if (name === "channel-short-lock") lock(SHORT_LOCK_MS);
       else {
         const command = agents.channels.command;
@@ -474,14 +531,22 @@ async function runScenario(name: Scenario) {
             Effect.suspend(() => {
               if (pending) {
                 pending = false;
-                lock(SHORT_LOCK_MS);
+                lock(name === "channel-test-lock" ? LONG_LOCK_MS : SHORT_LOCK_MS);
               }
               return command.apply(agents.channels, input);
             }),
         });
       }
-      agents.armRoutines();
       const runs = () => agents.listChannelRoutineRuns({ channelId, routineId: routine.id });
+      if (name === "channel-test-lock") {
+        const failure = await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id })).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        assert.equal(userErrorMessage(failure, "fallback"), PLAIN_TEXT);
+        assert.equal(runs()[0]?.status, "queued", "The database refused the failed status too.");
+        await waitFor("the channel run to fail", () => runs()[0]?.status === "failed", 30_000);
+      } else agents.armRoutines();
       const requests = () =>
         agents.channels.store.get(channelId) &&
         Number(
@@ -491,9 +556,18 @@ async function runScenario(name: Scenario) {
             )
             .get(channelId, `%${INSTRUCTION}%`)?.n,
         );
-      await waitFor("the channel run", () => runs().some((run) => run.status !== "queued") && requests() === 1, 45_000);
+      if (name === "channel-test-lock") {
+        await waitFor("the restart to be possible", () => agents.workBeforeRestart().length === 0, 30_000);
+        assert.equal(requests(), 0, "The refused test did not reach the channel.");
+      } else {
+        await waitFor(
+          "the channel run",
+          () => runs().some((run) => run.status !== "queued") && requests() === 1,
+          45_000,
+        );
+        assert.notEqual(runs()[0]?.status, "failed");
+      }
       assert.equal(runs().length, 1);
-      assert.notEqual(runs()[0]?.status, "failed");
       assert.deepEqual(errors, []);
     }
 
