@@ -1180,6 +1180,7 @@ export class TurnLifecycle {
     this.#failedTurns.clear();
     this.#turnAssociations.clear();
     this.#turnErrors.clear();
+    this.#shownTurnErrors.clear();
     this.#turnCauses.clear();
     this.#freshSessionTurns.clear();
     this.#refusedRequestTurns.clear();
