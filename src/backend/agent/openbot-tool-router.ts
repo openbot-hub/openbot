@@ -2549,8 +2549,8 @@ export class OpenBotToolRouter {
     }
     if (sent.success.status === "closed")
       return openBotToolResult({
-        status: "closed",
-        next: "That issue does not accept a comment from this user. Nothing was posted. Do not open a new issue without a fresh user request.",
+        status: "not_accepted",
+        next: "Nothing was posted. OpenBot adds a comment only to an open report that this account sent. That issue is closed, locked or missing, or OpenBot cannot confirm that this account sent it. OpenBot does not know which, so do not name one reason as certain. Tell the user, and offer to send the text as a new report. Only when they agree, call send_feedback again without same_as: a new card asks them.",
       });
     if (sameAs !== null && sent.success.status !== "sent")
       return openBotToolFailure(

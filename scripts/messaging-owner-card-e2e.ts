@@ -241,6 +241,7 @@ const questionReady = Promise.withResolvers<void>();
 const checkedIssues: number[] = [];
 const statuses = new Map<number, FeedbackStatus>();
 let nextIssue = 9001;
+const REFUSED_ISSUE = 9100;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -267,6 +268,7 @@ const agents = new AgentService({
     send: (feedback) =>
       Effect.sync(() => {
         sent.push(feedback);
+        if (feedback.sameAs === REFUSED_ISSUE) return { status: "closed" as const };
         return {
           status: "sent" as const,
           url: feedbackIssueUrl(nextIssue),
@@ -749,6 +751,36 @@ try {
   await runCauseEffect(agents.respondToApproval({ requestId: other.requestId, decision: "decline" }));
   await logged("declined removal", otherIndex);
   pass("The messages sent no report", sent.length === sentBefore);
+  await idle();
+  const refusedIndex = toolLogs().length;
+  const useCase = { __tool: "send_feedback", kind: "idea", title: "Pin a web app", text: "Pin my dashboard." };
+  const comment = { ...useCase, same_as: REFUSED_ISSUE };
+  const commentCard = await nextCard("the comment on a report that this account did not send", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(comment)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: commentCard.requestId, decision: "accept" }));
+  const refused = await logged("refused comment", refusedIndex);
+  pass(
+    "A refused comment gives the possible reasons and offers a new report",
+    refused.success &&
+      refused.text.includes('"not_accepted"') &&
+      refused.text.includes("Nothing was posted") &&
+      refused.text.includes("cannot confirm that this account sent it") &&
+      refused.text.includes("call send_feedback again without same_as"),
+    refused.text,
+  );
+  await idle();
+  const newReportIndex = toolLogs().length;
+  const newReportCard = await nextCard("a new card for the same text as a new report", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(useCase)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: newReportCard.requestId, decision: "accept" }));
+  const newReport = await logged("new report after a refused comment", newReportIndex);
+  pass(
+    "The user can send the refused text as a new report",
+    newReport.text.includes('"sent"') && sent.at(-1)?.sameAs === null,
+    newReport.text,
+  );
   await idle();
   nextIssue = 9002;
   const statusTitle = "Search: no results";
