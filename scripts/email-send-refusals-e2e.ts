@@ -264,6 +264,26 @@ const SMTP_CASES: readonly SmtpCase[] = [
     refusal: { at: "RCPT TO", reply: `550 Mailbox ${FROM} is disabled` },
     expected: "message-refused",
   },
+  {
+    name: "disabled recipient mailbox at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Recipient mailbox is disabled" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "disabled relay at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Relaying disabled" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "suspended sender mailbox at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Sender mailbox is suspended" },
+    expected: "message-refused",
+  },
+  {
+    name: "unknown sender with an address status and no address, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 5.1.1 Sender address unknown" },
+    expected: "message-refused",
+  },
   { name: "554 at DATA", refusal: { at: "DATA", reply: "554 5.7.1 Transaction failed" }, expected: "message-refused" },
   {
     name: "554 after the message data",
