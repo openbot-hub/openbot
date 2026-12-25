@@ -695,11 +695,9 @@ export function requestedRuntime(
     endpoints,
   );
   if (requested) {
-    const nextEffort =
-      target.pendingRuntime?.provider === requested.provider
-        ? target.pendingRuntime.reasoningEffort
-        : target.reasoningEffort;
-    const sameModel = requested.provider === target.provider && requested.id === target.model;
+    const effortOwner = target.pendingRuntime?.provider === requested.provider ? target.pendingRuntime : target;
+    const nextEffort = effortOwner.reasoningEffort;
+    const sameModel = requested.provider === effortOwner.provider && requested.id === effortOwner.model;
     const keptEffort = (
       sameModel
         ? keepsReasoningEffort(requested, nextEffort)
