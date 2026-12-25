@@ -20,6 +20,7 @@ const DRIVER =
   process.env.OPENBOT_CUA_DRIVER_PATH ?? join(ROOT, "build/cua-driver", process.platform, process.arch, "cua-driver");
 const ELECTRON = join(ROOT, "node_modules/electron/dist/electron");
 const WINDOW_MANAGER = join(ROOT, "scripts/cua-driver-foreground-input-e2e-wm.py");
+const HIGHLIGHT = join(ROOT, "scripts/computer-use-highlight-electron.ts");
 const WINDOW_TITLE = "OpenBot foreground input e2e";
 const DEADLINE_MS = 20_000;
 
@@ -61,6 +62,7 @@ interface Report {
   masterDevices: string[];
   hovers: { sent: DynamicRecord; refused: boolean; typed: string }[];
   scripts: ScriptReport | null;
+  heldKeyboard: { highlight: string; sent: string; typed: string; answer: string }[];
   passed: boolean;
 }
 
@@ -201,6 +203,74 @@ async function scriptsCase(
   }
 }
 
+function buildHighlight(directory: string): string {
+  const bundle = join(directory, "highlight.cjs");
+  execFileSync(process.execPath, [
+    "build",
+    HIGHLIGHT,
+    "--target=node",
+    "--format=cjs",
+    "--external=electron",
+    "--external=x11",
+    "--define=__dirname=__bundleDirectory",
+    '--banner=var __bundleDirectory = require("node:path").dirname(__filename);',
+    `--outfile=${bundle}`,
+  ]);
+  return bundle;
+}
+
+async function heldKeyboardCase(
+  directory: string,
+  env: NodeJS.ProcessEnv,
+  children: ChildProcess[],
+  client: LineClient,
+): Promise<Report["heldKeyboard"]> {
+  const holder = spawn("python3", ["-I", WINDOW_MANAGER, "hold-keyboard"], {
+    env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  children.push(holder);
+  let windowId: number | null = null;
+  let typed = "";
+  onLines(holder.stdout, (line) => {
+    if (line.startsWith("holding ")) windowId = Number(line.slice(8));
+    if (line.startsWith("typed ")) typed += line.slice(6);
+  });
+  const overlay = spawn(ELECTRON, ["--no-sandbox", "--ozone-platform=x11", buildHighlight(directory)], {
+    env: { ...env, XDG_CONFIG_HOME: join(directory, "highlight-home") },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  children.push(overlay);
+  let state = "";
+  onLines(overlay.stdout, (line) => {
+    state = line;
+  });
+  await waitFor(() => windowId, "the window that holds the keyboard");
+  await waitFor(() => (state === "ready" ? true : null), "the Computer Use highlight");
+
+  const results: Report["heldKeyboard"] = [];
+  for (const [highlight, text] of [
+    ["hide", "h"],
+    ["show", "i"],
+  ] as const) {
+    overlay.stdin?.write(`${highlight}\n`);
+    await waitFor(
+      () => (state === `${highlight} ${highlight === "show"}` ? true : null),
+      `the highlight to ${highlight}`,
+    );
+    typed = "";
+    const answer = await client.request({
+      method: "call",
+      name: "type_text",
+      args: { pid: holder.pid, window_id: windowId, text },
+    });
+    if (!JSON.stringify(answer).includes("foreground_unavailable"))
+      await waitFor(() => (typed === text ? true : null), `the text ${text}`).catch(() => undefined);
+    results.push({ highlight, sent: text, typed, answer: JSON.stringify(answer.result ?? answer).slice(0, 600) });
+  }
+  return results;
+}
+
 async function main(): Promise<void> {
   assert.equal(process.platform, "linux", "This check runs on Linux only.");
   assert.ok(existsSync(DRIVER), `Install the driver first with bun run prepare:cua-driver (${DRIVER}).`);
@@ -217,6 +287,7 @@ async function main(): Promise<void> {
     masterDevices: [],
     hovers: [],
     scripts: null,
+    heldKeyboard: [],
     passed: false,
   };
   let client: LineClient | null = null;
@@ -268,12 +339,17 @@ async function main(): Promise<void> {
     assert.ok(!names.includes("parallel_mouse_drag"), "parallel_mouse_drag stays hidden in foreground mode.");
     assert.ok(report.deliveryModeTools.includes("type_text"), "type_text advertises delivery_mode.");
 
-    const windows = await client.request({ method: "call", name: "list_windows", args: {} });
-    const listedWindows = structured(windows).windows;
-    const window = (Array.isArray(listedWindows) ? listedWindows : []).find(
-      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
-    );
-    assert.ok(isDynamicRecord(window), `The probe window is listed: ${JSON.stringify(windows).slice(0, 400)}`);
+    const lines = client;
+    const findWindow = async () => {
+      const windows = structured(await lines.request({ method: "call", name: "list_windows", args: {} })).windows;
+      return (Array.isArray(windows) ? windows : []).find(
+        (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
+      );
+    };
+    const deadline = Date.now() + DEADLINE_MS;
+    let window = await findWindow();
+    while (!window && Date.now() < deadline) window = await findWindow();
+    assert.ok(isDynamicRecord(window), "The probe window is listed.");
     const pid = window.pid;
     const windowId = window.window_id ?? window.id;
 
@@ -347,6 +423,15 @@ async function main(): Promise<void> {
       .split("\n")
       .filter(Boolean);
     assert.ok(!report.masterDevices.some((name) => name.startsWith("CUA")), "The driver added no extra master device.");
+    report.heldKeyboard = await heldKeyboardCase(work, env, children, client);
+    assert.deepEqual(
+      report.heldKeyboard.map(({ highlight, typed }) => ({ highlight, typed })),
+      [
+        { highlight: "hide", typed: "h" },
+        { highlight: "show", typed: "i" },
+      ],
+      `The highlight does not stop typing into an app that holds the keyboard: ${JSON.stringify(report.heldKeyboard)}`,
+    );
     report.passed = true;
   } finally {
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
