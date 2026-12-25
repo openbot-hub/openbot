@@ -87,6 +87,8 @@ T="$(gh auth token --user <account>)" && GH_TOKEN="$T"
 6. When `git diff --name-only origin/main...HEAD` lists a file in
    `.github/workflows/`, `gh auth status` must list the `workflow` scope for
    `<account>`. GitHub refuses the push without it.
+7. Get `<email>`, the public address of the account. Do not use a private
+   address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
 
 When an item fails, stop and tell the user why. Change nothing, and do not start a
 sign-in. When the token or the scope of `<default>` is not good, give the user this
@@ -119,14 +121,12 @@ another person as its author, keep it and name it in the report.
 1. Confirm that `git status --short` prints nothing. Run `git fetch origin main`.
 2. Get the head on GitHub: `git ls-remote origin refs/heads/<branch>`. When it
    prints a SHA that is not `git rev-parse HEAD`, stop and ask.
-3. Get `<email>`, the public address of the account. Do not use a private
-   address: `gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
-4. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
+3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
    Step 3. The developer can have more than one address in this list: write down
    each one. When you are not sure that an address is theirs, ask.
-5. Write down `<old-sha>`: `git rev-parse HEAD`.
-6. Rewrite the author. The files, the messages and the committer do not change,
+4. Write down `<old-sha>`: `git rev-parse HEAD`.
+5. Rewrite the author. The files, the messages and the committer do not change,
    and merge commits stay:
 
 ```
@@ -137,7 +137,7 @@ FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
   esac' origin/main..HEAD
 ```
 
-7. List the commits again: no address of the developer remains. Then compare the
+6. List the commits again: no address of the developer remains. Then compare the
    two histories. This command must print nothing:
 
 ```
@@ -145,7 +145,7 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
 ```
 
    If not, run `git reset --keep <old-sha>` and stop.
-8. When the branch is on GitHub, push it with a lease:
+7. When the branch is on GitHub, push it with a lease:
 
 ```
 <use-account> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
@@ -187,7 +187,7 @@ account to its commands.
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    `<default>` in its place.
 3. Put `<use-account>` before each `gh` command that writes to GitHub. Push with
-   the command form of Step 2, item 8, without the lease option. A push to
+   the command form of Step 2, item 7, without the lease option. A push to
    `origin` can use `<default>`. For the same reason, do not approve or merge
    with a different tool than `gh`.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
