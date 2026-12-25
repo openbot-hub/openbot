@@ -756,8 +756,8 @@ function resetResponses(turn: AcpTurn): void {
   turn.backgroundEnded = false;
 }
 
-function ownReplyQuiet(turn: AcpTurn): boolean {
-  const quietMs = turn.ownReply === "ended" ? ACP_OWN_REPLY_SETTLE_MS : ACP_OWN_REPLY_QUIET_MS;
+function ownReplyQuiet(turn: AcpTurn, moreComes: boolean): boolean {
+  const quietMs = turn.ownReply === "ended" && !moreComes ? ACP_OWN_REPLY_SETTLE_MS : ACP_OWN_REPLY_QUIET_MS;
   if (turn.waitingOnUser > 0 || Date.now() - turn.lastActivityAt < quietMs) return false;
   return [...turn.toolItems.values()].every((item) => item.toolKind === "execute");
 }
@@ -4745,7 +4745,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (thread.activeTurn !== turn || turn.completing || turn.stopped) return "none";
       if (turn.steerReplies.length > 0) return "steered";
       if (turn.ownReply !== "none") {
-        if (!ownReplyQuiet(turn)) continue;
+        if (!ownReplyQuiet(turn, this.#openPromptGoesOn(thread, turn))) continue;
         if (turn.ownReply !== "reported") return "replied";
         if (thread.promptsOutlivingTurn === 0) return "changed";
         if (this.#earlierCommandRuns(thread)) return "replied";
@@ -4816,6 +4816,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#scope,
       { startImmediately: true },
     );
+    if (!open && turn.ownReply === "ended" && !turn.replyStreaming) this.#closeReplyBeforeSteer(thread, turn);
     if (this.#flavor.steerByPromptSince === undefined || !open || Deferred.isDoneUnsafe(open)) return;
     const first = yield* Effect.raceFirst(
       Effect.raceFirst(Deferred.await(reply), Deferred.await(open).pipe(Effect.as("taken" as const))),
@@ -4926,6 +4927,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const held = thread.workHold?.commands;
     if (!held?.size) return false;
     return (this.#selfWakes.get(thread)?.commands ?? "").split("\n").some((id) => held.has(id));
+  }
+
+  #openPromptGoesOn(thread: AcpThread, turn: AcpTurn): boolean {
+    if (thread.promptsOutlivingTurn === 0 || !this.#waitsForCommands(turn)) return false;
+    return this.#backgroundCommandIds(turn).length === 0 && !this.#earlierCommandRuns(thread);
   }
 
   #onlyCommandsHoldPrompt(thread: AcpThread, turn: AcpTurn): boolean {

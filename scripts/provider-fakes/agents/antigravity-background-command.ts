@@ -94,11 +94,17 @@ function followHeldCommand(peer: AcpPeer, sessionId: string): void {
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: SECOND_COMMAND, status: "completed" });
       sayResponse(peer, sessionId, "The second command finished.");
     }
+    if (takeSignal(sessionId, "both-end")) {
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: SECOND_COMMAND, status: "completed" });
+      sayResponse(peer, sessionId, "The first command finished.");
+    }
     const silent = takeSignal(sessionId, "silent-end");
     const failed = takeSignal(sessionId, "failed-end");
-    if (!silent && !failed && !takeSignal(sessionId, "end")) return;
+    const last = takeSignal(sessionId, "last-answer");
+    if (!silent && !failed && !last && !takeSignal(sessionId, "end")) return;
     clearInterval(poll);
-    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+    if (!last) peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
     if (!silent && !failed) {
       if (heldPrompts.has(sessionId)) sayResponse(peer, sessionId, "\n\nThe command finished by itself.");
       else peer.say(sessionId, "\n\nThe command finished by itself.");

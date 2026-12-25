@@ -337,6 +337,49 @@ async function commandsOfTwoTurns(): Promise<Seen[]> {
   return own.seen;
 }
 
+async function openSlowAnswer(name: string) {
+  const own = await openHeld(name);
+  await own.turns(1);
+  await startTurn(own.client, own.thread, true, "another");
+  await own.turns(2);
+  let shown = "";
+  let wakeTurnId = "";
+  own.client.on("notification", ({ method, params }: AppServerNotification) => {
+    if (method === "item/agentMessage/delta") shown += getString(params, "delta") ?? "";
+    if (method === "turn/started") wakeTurnId = getString(getRecord(params, "turn"), "id") ?? "";
+  });
+  await own.signal("both-end");
+  await waitFor(() => shown === "The first command finished.", "the reply about the first command shows");
+  return { ...own, turnId: wakeTurnId };
+}
+
+async function slowAnswerAfterBothCommands(): Promise<Seen[]> {
+  const later = await openHeld("later-status");
+  await later.turns(1);
+  const own = await openSlowAnswer("slow-answer");
+  await later.signal("status");
+  await later.turns(2);
+  assert.equal(completions(own.seen), 2, "The turn must wait while the agent still works on its last answer.");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answer = finalAnswers(own.seen).at(-1) ?? "";
+  assert.match(answer, /^The first command finished\.\s+The command finished by itself\.$/u);
+  assert.equal(await waits(own.client, own.thread), false);
+  assert.equal((await own.entries("prompt")).length, 2, "An open prompt must not get the wake prompt.");
+  return own.seen;
+}
+
+async function messageDuringSlowAnswer(): Promise<Seen[]> {
+  const own = await openSlowAnswer("message-during-slow-answer");
+  await steer(own, "steer");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const [before, after] = finalAnswers(own.seen).slice(-2);
+  assert.equal(before, "The first command finished.", "The reply before the message must stay a message of its own.");
+  assert.match(after ?? "", /^Answer to steer\.\s+The command finished by itself\.$/u);
+  return own.seen;
+}
+
 async function teammateTurnDuringCommand(): Promise<Seen[]> {
   const own = await openHeld("teammate-turn");
   await own.turns(1);
@@ -392,6 +435,8 @@ try {
     quotaDuringCommand,
     failedFollowUp,
     commandsOfTwoTurns,
+    slowAnswerAfterBothCommands,
+    messageDuringSlowAnswer,
     teammateTurn: teammateTurnDuringCommand,
   };
   report.openPrompt = Object.fromEntries(
