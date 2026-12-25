@@ -1458,6 +1458,12 @@ comes back after a reconnect. The WebRTC host peer encodes the events again with
 Compacting the context of a joined server's agent stays local only: the Team API has no route for it.
 The iPhone app advertises the capability through the shared team client, but it shows no meter.
 
+The estimate for a model with an unknown context window (`estimated`, no `autoCompactAt`, not
+`nativeManaged`) goes only to a client with the optional `context-estimate-v1` capability
+(`team-protocol/context-estimate-v1.ts`, protocol 10). A released client hides **Compact now** for a
+state with no `autoCompactAt`, so an older client gets `usage: null` for it, the unknown size that it
+got before.
+
 ### Background work
 
 `agent-background-work-v1` (protocol 10) tells a client that an agent waits for its own background

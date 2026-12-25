@@ -100,7 +100,11 @@ serveFakeAcpAgent({
     peer.say(sessionId, "Done.");
     if (text.includes("No window.")) noWindow.add(sessionId);
     if (noWindow.has(sessionId)) {
-      const inputTokens = text.includes("After the summary.") ? COMPACTED_TOKENS : FULL_TOKENS;
+      const inputTokens = text.includes("Outgrow the window.")
+        ? 1.5 * WINDOW_TOKENS
+        : text.includes("After the summary.")
+          ? COMPACTED_TOKENS
+          : FULL_TOKENS;
       peer.reply(request, {
         stopReason: "end_turn",
         usage: { inputTokens, outputTokens: 40, totalTokens: inputTokens + 40 },

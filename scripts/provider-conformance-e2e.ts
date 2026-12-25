@@ -508,7 +508,7 @@ interface ContextReading {
   estimated: boolean;
 }
 
-type ContextReadings = Record<"reply" | "compaction" | "replyWithWindow" | "nextReply", ContextReading[]>;
+type ContextReadings = Record<"reply" | "outgrown" | "compaction" | "replyWithWindow" | "nextReply", ContextReading[]>;
 
 interface BusyFolderResult {
   ownCall: string;
@@ -804,6 +804,7 @@ async function contextReadings(version: string): Promise<ContextReadings> {
     return readings.splice(0);
   };
   const reply = await after("count tokens");
+  const outgrown = await after("count tokens, too many");
   const compacted = new Promise<void>((done) => {
     client.on("notification", ({ method }) => method === "turn/completed" && done());
   });
@@ -812,6 +813,7 @@ async function contextReadings(version: string): Promise<ContextReadings> {
   const compaction = readings.splice(0);
   const result = {
     reply,
+    outgrown,
     compaction,
     replyWithWindow: await after("count tokens with a window"),
     nextReply: await after("count tokens"),
@@ -821,6 +823,7 @@ async function contextReadings(version: string): Promise<ContextReadings> {
     result,
     {
       reply: version.startsWith("1.") ? [estimate] : [],
+      outgrown: version.startsWith("1.") ? [{ ...estimate, used: null }] : [],
       compaction: [],
       replyWithWindow: [{ used: 500, window: 8_000, estimated: false }],
       nextReply: [],

@@ -154,6 +154,10 @@ import {
   SYNC_ONLY_RELOAD_CAPABILITY,
 } from "@openbot/contracts/team-protocol/conditional-read-v1";
 import { CONTEXT_COMPACTION_SIZES_CAPABILITY } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
+import {
+  CONTEXT_ESTIMATE_CAPABILITY,
+  contextStatesWithoutEstimates,
+} from "@openbot/contracts/team-protocol/context-estimate-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import {
   AGENT_ADMIN_CAPABILITY,
@@ -2515,7 +2519,7 @@ export class TeamApiServer {
     const protocol = eventProtocol(capabilities);
     const view = this.#peerView(event, capabilities, blocked, clientHidden);
     if (!isAgentEvent(view) && !isTeamRealtimeEvent(view)) return null;
-    const visible = usageEventForPeer(view, capabilities);
+    const visible = usageEventForPeer(contextEventForPeer(view, capabilities), capabilities);
     if (visible === null) return null;
     if (protocol !== 1) {
       const encoded = (
@@ -4765,6 +4769,22 @@ function unavailableSidebarLayout(): TeamApiSidebarLayout {
   };
 }
 
+function contextEventForPeer(
+  event: AgentEvent | TeamRealtimeEvent,
+  capabilities: ReadonlySet<string>,
+): AgentEvent | TeamRealtimeEvent {
+  if (event.type !== "runtime-snapshot" || capabilities.has(CONTEXT_ESTIMATE_CAPABILITY)) return event;
+  const { contextStates, threadContextStates, ...snapshot } = event.snapshot;
+  return {
+    ...event,
+    snapshot: {
+      ...snapshot,
+      ...(contextStates ? { contextStates: contextStatesWithoutEstimates(contextStates) } : {}),
+      ...(threadContextStates ? { threadContextStates: contextStatesWithoutEstimates(threadContextStates) } : {}),
+    },
+  };
+}
+
 function usageEventForPeer(
   event: AgentEvent | TeamRealtimeEvent,
   capabilities: ReadonlySet<string>,
@@ -4893,6 +4913,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   BROWSER_SIGN_IN_CAPABILITY,
   BROWSER_VAULT_SKIP_CAPABILITY,
   TEAM_CONTEXT_USAGE_CAPABILITY,
+  CONTEXT_ESTIMATE_CAPABILITY,
   AGENT_BACKGROUND_WORK_CAPABILITY,
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_WORKING_LIST_CAPABILITY,

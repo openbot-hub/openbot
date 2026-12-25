@@ -3,6 +3,7 @@ import {
   type AgentContextCategory,
   type AgentContextCompactionReason,
   type AgentContextState,
+  contextWindowAssumed,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -83,10 +84,6 @@ function categoryRows(usage: ContextUsageView): { category: AgentContextCategory
   });
 }
 
-function windowAssumed(usage: ContextUsageView): boolean {
-  return usage.estimated === true && usage.autoCompactAt === null && !usage.nativeManaged;
-}
-
 function usedShare(usage: ContextUsageView): number {
   return usage.windowTokens > 0 ? Math.min(1, Math.max(0, usage.usedTokens / usage.windowTokens)) : 0;
 }
@@ -122,7 +119,7 @@ export function ContextUsageMeter(props: {
     { phase: "idle" } | { phase: "requesting" } | { phase: "refused"; message: string }
   >({ phase: "idle" });
   const compact = () =>
-    props.usage.sizeUnknown || props.usage.autoCompactAt !== null || windowAssumed(props.usage)
+    props.usage.sizeUnknown || props.usage.autoCompactAt !== null || contextWindowAssumed(props.usage)
       ? props.compact
       : undefined;
   const compactError = () => {
@@ -225,12 +222,12 @@ export function ContextUsageMeter(props: {
                   </li>
                 </ul>
               </Show>
-              <Show when={!windowAssumed(props.usage) || props.usage.lastCompaction}>
+              <Show when={!contextWindowAssumed(props.usage) || props.usage.lastCompaction}>
                 <Popover.Description class="context-meter-note">
                   <Show
                     when={props.usage.autoCompactAt}
                     fallback={
-                      <Show when={!windowAssumed(props.usage)}>
+                      <Show when={!contextWindowAssumed(props.usage)}>
                         {t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
                       </Show>
                     }

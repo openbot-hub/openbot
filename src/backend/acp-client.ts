@@ -4535,12 +4535,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const totalTokens = usage.inputTokens + (usage.cachedReadTokens ?? 0) + (usage.cachedWriteTokens ?? 0);
     if (!Number.isFinite(totalTokens) || totalTokens <= 0) return;
     const savedWindow = this.contextWindow(thread.id);
+    const outgrown = savedWindow === null && totalTokens > estimate.windowTokens;
     this.emit("notification", {
       method: "thread/tokenUsage/updated",
       params: {
         threadId: thread.id,
         tokenUsage: {
-          last: { totalTokens },
+          last: { totalTokens: outgrown ? null : totalTokens },
           modelContextWindow: savedWindow ?? estimate.windowTokens,
           estimated: true,
           ...(savedWindow === null ? { windowAssumed: true } : {}),

@@ -48,6 +48,7 @@ interface NoWindowResult {
   compactionsAfterSwitch: number;
   manual: string;
   usedAfterNextTurn: number | null;
+  outgrownUsage: AgentContextState["usage"] | undefined;
 }
 
 interface Report {
@@ -200,6 +201,10 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
     });
     await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "After the summary." }));
     await waitFor("the size after the summary", () => settled() && state()?.usage?.usedTokens === COMPACTED_TOKENS);
+    const usedAfterNextTurn = state()?.usage?.usedTokens ?? null;
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Outgrow the window." }));
+    await waitFor("the unknown size", () => settled() && state() && !state()?.usage);
+    const outgrownUsage = state()?.usage;
     const compactionsBeforeSwitch = await compactions();
     const switching = await runCauseEffect(
       service.createAgent({
@@ -226,7 +231,8 @@ async function compactionsWithNoWindow(): Promise<NoWindowResult> {
       automaticCompactions,
       compactionsAfterSwitch,
       manual,
-      usedAfterNextTurn: state()?.usage?.usedTokens ?? null,
+      usedAfterNextTurn,
+      outgrownUsage,
     };
   } finally {
     await runCauseEffect(service.stop()).catch(() => {});
@@ -313,6 +319,8 @@ try {
     report.failures.push(`OpenCode 1 with no window shows ${JSON.stringify(usage)}, not an estimate.`);
   if (usage?.autoCompactAt !== null || automaticCompactions !== 0)
     report.failures.push(`An assumed window started ${automaticCompactions} automatic compactions.`);
+  if (report.noWindow.outgrownUsage !== null)
+    report.failures.push("A chat above the assumed window still shows a size.");
   if (report.noWindow.compactionsAfterSwitch !== 0)
     report.failures.push("The window of the earlier model started a compaction after a switch to an unknown window.");
   if (manualWithNoWindow !== "completed")

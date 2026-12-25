@@ -1,4 +1,9 @@
-import { AGENT_CONTEXT_CATEGORIES, type AgentContextCategory, type AgentContextState } from "@openbot/contracts/ipc";
+import {
+  AGENT_CONTEXT_CATEGORIES,
+  type AgentContextCategory,
+  type AgentContextState,
+  contextWindowAssumed,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 
 const WARNING_SHARE_OF_COMPACTION = 0.875;
@@ -85,12 +90,8 @@ export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
   return share < 0.5 ? "quiet" : "normal";
 }
 
-export function windowAssumed(usage: ContextUsageView): boolean {
-  return usage.estimated && usage.autoCompactAt === null && !usage.nativeManaged;
-}
-
 export function canCompact(usage: ContextUsageView): boolean {
-  return usage.sizeUnknown || usage.autoCompactAt !== null || windowAssumed(usage);
+  return usage.sizeUnknown || usage.autoCompactAt !== null || contextWindowAssumed(usage);
 }
 
 export const CONTEXT_CATEGORY_LABEL = {

@@ -3604,11 +3604,11 @@ export class TurnLifecycle {
         if (!threadId || !agentId) return;
         if (this.#conversation.openClientFor(threadId) !== source) return;
         const usage = getRecord(params, "tokenUsage");
+        const last = getRecord(usage, "last");
         const windowAssumed = usage?.windowAssumed === true;
-        if (windowAssumed) this.#compaction.forgetBudget(threadId);
+        if (windowAssumed) this.#compaction.forgetBudget(threadId, last?.totalTokens === null);
         else this.#compaction.updateBudget(threadId, params, agentId, source);
         this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
-        const last = getRecord(usage, "last");
         if (typeof last?.totalTokens === "number" && typeof usage?.modelContextWindow === "number")
           this.#compaction.observeUsage(
             threadId,
@@ -3621,7 +3621,7 @@ export class TurnLifecycle {
             usage.estimated === true,
             isAgentContextCategories(usage.categories) ? usage.categories : undefined,
           );
-        else if (last?.totalTokens === null) this.#compaction.forgetUsage(threadId);
+        else if (last?.totalTokens === null && !windowAssumed) this.#compaction.forgetUsage(threadId);
         return;
       }
       case "openbot/auto-compact-limit": {
