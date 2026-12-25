@@ -383,13 +383,22 @@ async function checkKimi() {
       passed: true,
     });
 
-    await runCauseEffect(kimi.stop());
-    writeFileSync(kimiSignInFile(kimiPythonHome), kimiSignIn("python", -1));
-    kimi = await useKimi("1.52.0");
-    const pythonStarts = kimiStarts().length;
-    assert.equal(await refresh(), true, "The Python CLI does not renew the token for a refresh.");
-    assert.equal(kimiStarts().length, pythonStarts, "A refresh does not start the Python CLI.");
-    report.cases.push({ name: "a refresh does not start the Python Kimi CLI", details: null, passed: true });
+    for (const [version, folder] of [
+      ["2.9.1", kimiHome],
+      ["1.52.0", kimiPythonHome],
+    ] as const) {
+      await runCauseEffect(kimi.stop());
+      writeFileSync(kimiSignInFile(folder), kimiSignIn("old-cli", -1));
+      kimi = await useKimi(version);
+      const startsOfOldCli = kimiStarts().length;
+      assert.equal(await refresh(), true, `A refresh with Kimi ${version} says that the usage could not be read.`);
+      assert.equal(kimiStarts().length, startsOfOldCli, `A refresh does not start Kimi ${version}.`);
+      report.cases.push({
+        name: `a refresh does not start Kimi ${version}, which does not renew its token at the start`,
+        details: null,
+        passed: true,
+      });
+    }
   } finally {
     globalThis.fetch = realFetch;
     await runCauseEffect(kimi.stop()).catch(() => {});

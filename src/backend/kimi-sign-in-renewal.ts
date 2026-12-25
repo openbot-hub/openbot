@@ -2,8 +2,7 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Option, Schedule, Schema, type Scope } from "effect";
 import { AcpConnection } from "./acp-connection";
-import type { AgentCliInfo } from "./cli";
-import { isPythonKimiCli } from "./kimi-region";
+import { type AgentCliInfo, kimiRenewsSignInAtStart } from "./cli";
 import { type KimiSavedSignIn, kimiSignInExpired, readKimiSavedSignIn } from "./kimi-usage";
 import type { ProcessLaunch } from "./process-launch";
 
@@ -36,7 +35,7 @@ export class KimiSignInRenewal {
     this: KimiSignInRenewal,
     options: KimiSignInRenewalOptions,
   ) {
-    if (isPythonKimiCli(options.cli)) return;
+    if (!kimiRenewsSignInAtStart(options.cli.version)) return;
     if (!this.#running) {
       const sinceStart = Date.now() - this.#startedAt;
       if (sinceStart >= 0 && sinceStart < RENEWAL_INTERVAL_MS) return;
