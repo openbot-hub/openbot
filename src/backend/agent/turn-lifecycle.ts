@@ -7162,7 +7162,8 @@ export class TurnLifecycle {
       failure: string | null;
     },
   ): void {
-    const { completed, toolProgress, failure } = step;
+    const { toolProgress, failure } = step;
+    const completed = step.completed && getString(item, "status") !== "interrupted";
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       if (item.type === "dynamicToolCall" && openBotTool(item) === "wait_for_command") return;

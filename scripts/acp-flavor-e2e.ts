@@ -541,6 +541,7 @@ interface NextStepNotes {
   history: string[];
   preview: string;
   hiddenNotes: number;
+  steps: string[];
 }
 
 interface RelayPlanContinuation {
@@ -738,6 +739,11 @@ async function runRelayPlanContinuation(
         hiddenNotes: (await prompts())
           .slice(readerPrompts)
           .filter((prompt) => prompt.text?.includes("Your last message does not stay in the chat")).length,
+        steps: saved.flatMap((message) =>
+          (message.trace?.steps ?? []).flatMap((step) =>
+            step.kind === "tool" ? [step.endedAt === null ? "unfinished" : "finished"] : [],
+          ),
+        ),
       };
     };
     const nextSteps: NextStepNotes[] = [];
@@ -1359,15 +1365,16 @@ try {
 
   const lateReads = new Map(report.cursorPlanContinuation.nextSteps.map((found) => [found.kind, found]));
   const reply = "The notes say hello.";
-  for (const [kind, shown, preview] of [
-    ["OPENREAD", [reply], reply],
-    ["DONEREAD", [], "READ DONEREAD"],
+  for (const [kind, shown, preview, step] of [
+    ["OPENREAD", [reply], reply, "unfinished"],
+    ["DONEREAD", [], "READ DONEREAD", "finished"],
   ] as const) {
     const found = lateReads.get(kind);
     assert.deepEqual(found?.desktop, shown, `Cursor ${kind}: the messages of the desktop chat.`);
     assert.deepEqual(found?.phone, shown, `Cursor ${kind}: the messages of the phone chat.`);
     assert.deepEqual(found?.notes, shown.length > 0 ? [] : [reply], `Cursor ${kind}: the step notes.`);
     assert.equal(found?.preview, preview, `Cursor ${kind}: the preview of the chat list.`);
+    assert.deepEqual(found?.steps, [step], `Cursor ${kind}: the saved step.`);
   }
 
   const announced = (part: number) => `The user wants the notes. Now I will check part ${part} of the file.`;
