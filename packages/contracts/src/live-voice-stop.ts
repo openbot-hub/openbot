@@ -1,4 +1,6 @@
-const STOP_RETRY_DELAYS_MS = [1_000, 3_000, 5_000, 10_000, 20_000, 30_000, 60_000, 60_000, 120_000, 300_000];
+const FIRST_RETRY_DELAYS_MS = [1_000, 3_000, 5_000, 10_000, 20_000, 30_000, 60_000, 60_000, 120_000];
+const LATER_RETRY_DELAYS_MS = Array.from({ length: 11 }, () => 300_000);
+const STOP_RETRY_DELAYS_MS = [...FIRST_RETRY_DELAYS_MS, ...LATER_RETRY_DELAYS_MS];
 
 export async function stopLiveCall(
   stop: () => Promise<string | undefined>,

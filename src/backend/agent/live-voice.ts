@@ -229,7 +229,7 @@ interface OpenUserLine {
 interface EndedCall {
   readonly memberId: string | null;
   readonly agentId: string;
-  readonly endedAt: number;
+  readonly expiry: ReturnType<typeof setTimeout>;
   readonly unsentWords: Deferred.Deferred<string>;
 }
 
@@ -483,6 +483,8 @@ export class LiveVoice {
   readonly dispose = Effect.fn("LiveVoice.dispose")(function* (this: LiveVoice) {
     for (const session of [...this.#sessions.values()]) this.#end(session, null);
     yield* Fiber.joinAll([...this.#closing]);
+    for (const { expiry } of this.#endedCalls.values()) clearTimeout(expiry);
+    this.#endedCalls.clear();
   });
 
   #notification(session: LiveSession, notification: AppServerNotification): void {
@@ -887,14 +889,11 @@ export class LiveVoice {
     session.client.off("exit", session.onExit);
     Deferred.doneUnsafe(session.answer, Effect.fail(liveFailure(error ?? sourceText("error.voice.live.disconnected"))));
     const unsentWords = Deferred.makeUnsafe<string>();
-    const now = Date.now();
-    for (const [id, { endedAt }] of this.#endedCalls)
-      if (now - endedAt > ENDED_CALL_KEPT_MS) this.#endedCalls.delete(id);
     if (announce)
       this.#endedCalls.set(session.id, {
         memberId: session.owner?.memberId ?? null,
         agentId: session.agentId,
-        endedAt: now,
+        expiry: setTimeout(() => this.#endedCalls.delete(session.id), ENDED_CALL_KEPT_MS),
         unsentWords,
       });
     const closing = Effect.runFork(
