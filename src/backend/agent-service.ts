@@ -2421,6 +2421,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             : model.id === selected.model
               ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
               : model;
+          const memberCannotRoute = (cause: unknown) =>
+            !background && selected !== lead && !leadTakesRequestAfter(cause);
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: RoutingFailure | null = null;
@@ -2468,6 +2470,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             )
             .pipe(
               Effect.tapError((failure) => {
+                if (Result.isSuccess(leadStarted) && memberCannotRoute(failure.cause) && this.#mayFailOver(lead.id))
+                  this.#holdUnavailableLead(lead, sourceText("error.backend.channelLeadModelUnavailable"));
                 const resetsAt =
                   failure instanceof GenerationUsageLimitError
                     ? failure.resetsAt
@@ -2530,13 +2534,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 return Effect.void;
               }),
               Effect.mapError((failure) => {
-                const said = failure.cause instanceof Error ? failure.cause.message : null;
-                if (
-                  !background &&
-                  selected !== lead &&
-                  said !== sourceText("error.agent.profileTimedOut") &&
-                  said !== sourceText("error.agent.profileToolUse")
-                )
+                if (memberCannotRoute(failure.cause))
                   return new ProfileGenerationFailed({
                     cause: new Error(sourceText("error.backend.channelLeadModelUnavailable"), { cause: failure }),
                   });
@@ -12539,6 +12537,13 @@ function routingStartTimeout(error: unknown): RoutingFailure | null {
   for (const method of ROUTING_START_METHODS)
     if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message, failsOver: true };
   return null;
+}
+
+function leadTakesRequestAfter(cause: unknown): boolean {
+  return (
+    cause instanceof Error &&
+    [sourceText("error.agent.profileTimedOut"), sourceText("error.agent.profileToolUse")].includes(cause.message)
+  );
 }
 
 function routingSignInRefusal(error: unknown): string | null {

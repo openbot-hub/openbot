@@ -2343,10 +2343,11 @@ The step in which a channel lead routes a message does the same when a request t
 moves to its backup, and the message is routed again. With no ready backup, the task stops with
 `error.backend.channelLeadTimedOut` (#27961).
 The lead also moves when the routing step cannot start on its model: the list no longer has the model and
-no member's model can route, or the lead's custom agent is signed out (`routingSignInRefusal`). The hold
-(`#holdUnavailableLead`) is only for that lead, so another agent on the same model does not move. While a
-provider still lists its models after a start, routing uses the lead's saved model and nothing moves. With
-no ready backup, the task stops with the same error as before (#39237).
+no member's model can route (none is listed, or the member's routing turn fails), or the lead's custom
+agent is signed out (`routingSignInRefusal`). The hold (`#holdUnavailableLead`) is only for that lead, so
+another agent on the same model does not move. While a provider still lists its models after a start,
+routing uses the lead's saved model and nothing moves. With no ready backup, the task stops with the same
+error as before (#39237).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account

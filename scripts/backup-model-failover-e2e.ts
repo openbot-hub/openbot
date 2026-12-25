@@ -4035,6 +4035,17 @@ try {
 
     writeFileSync(customUnlisted, "1");
     await reload(false);
+    await toHelpedLead();
+    assert.equal(modelOf(helpedLead.id), `acp:${CUSTOM_MODEL}`, "A member's model routes, so the lead does not move.");
+    codexRequestTimeoutMs = CODEX_SILENT_START_TIMEOUT_MS;
+    writeFileSync(codexRoutingHangFile, "initialize");
+    const helperFailed = await toHelpedLead().finally(() => {
+      codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
+      writeFileSync(codexRoutingHangFile, "");
+    });
+    assert.equal(helperFailed.state, "completed", `The message is done when no member routes: ${helperFailed.error}`);
+    assert.equal(modelOf(helpedLead.id), `claude:${PRIMARY}`, "The lead moves when the member cannot route.");
+    assert.equal(agentOf(helper.id).model, CODEX_MODEL, "The member stays on its model.");
     startClockControl();
     const since = events.length;
     const unlisted = await toLead();
@@ -4050,8 +4061,6 @@ try {
     const alone = await toLoneLead();
     assert.equal(alone.state, "paused", "With no backup, the message waits for the user.");
     assert.equal(alone.error, sourceText("error.backend.channelLeadModelUnavailable"), "The channel says why.");
-    await toHelpedLead();
-    assert.equal(modelOf(helpedLead.id), `acp:${CUSTOM_MODEL}`, "A member's model routes, so the lead does not move.");
     assert.equal(modelOf(member.id), `acp:${CUSTOM_MODEL}`, "Another agent on the same model does not move.");
 
     const holdEnds = Date.now() + 11 * 60_000;
