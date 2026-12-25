@@ -799,7 +799,7 @@ export class SunshineMoonlightRuntime {
         cwd: dirname(executable),
         env: {
           ...process.env,
-          ...bundledLibraryEnvironment(this.#options.platform),
+          ...bundledLibraryEnvironment(),
           ...agentDisplayEnvironment(this.#options.platform),
           OPENBOT_REMOTE_SETUP: "1",
         },
