@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { appendFile, chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-own-folder-e2e");
 const SCENARIO_FLAG = "--scenario=";
+const SLOW_RUN = "--slow-run";
+const SLOW_SESSIONS = 2_000;
 const TOKEN = '{"id_token_email":"person@example.com"}';
 const OTHER_TOKEN = '{"id_token_email":"other@example.com"}';
 
-const SCENARIOS = ["copy", "linked", "fresh", "account", "abandoned", "failed"] as const;
+const SCENARIOS = ["copy", "linked", "fresh", "account", "abandoned", "slow", "failed"] as const;
 
 type Scenario = (typeof SCENARIOS)[number];
 
 const scenarioName = process.argv.find((arg) => arg.startsWith(SCENARIO_FLAG))?.slice(SCENARIO_FLAG.length);
 const scenario = SCENARIOS.find((name) => name === scenarioName);
 
-if (scenario) await runScenario(scenario);
+if (process.argv.includes(SLOW_RUN)) await runSlowCopy();
+else if (scenario) await runScenario(scenario);
 else await runAll();
 
 async function runAll(): Promise<void> {
@@ -135,8 +138,8 @@ async function runScenario(name: Scenario): Promise<void> {
 
   if (name === "abandoned") {
     await sharedFolder(geminiHome);
-    const abandoned = join(geminiHome, "openbot-acp.copying-999999999");
-    await mkdir(join(abandoned, "conversations"), { recursive: true });
+    for (const partial of ["openbot-acp.copying-999999999", "openbot-acp.copying-999999998-1700000000000"])
+      await mkdir(join(geminiHome, partial, "conversations"), { recursive: true });
     const argvFolder = appDataFlag(await startArgv());
     const result = {
       argvFolder,
@@ -146,6 +149,56 @@ async function runScenario(name: Scenario): Promise<void> {
     assert.equal(result.argvFolder, "openbot-acp", "A copy that a stopped process left does not block the copy.");
     assert.equal(result.token, TOKEN, "The Gemini sign-in is copied after an abandoned copy.");
     assert.deepEqual(result.leftovers, [], "The copy of a stopped process is removed.");
+    await saveResult(name, result);
+    return;
+  }
+
+  if (name === "slow") {
+    const shared = await sharedFolder(geminiHome);
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    for (let index = 0; index < SLOW_SESSIONS; index += 1) {
+      const session = join(shared, "conversations", `old-${index}.db`);
+      await writeFile(session, `session ${index}`);
+      await utimes(session, hourAgo, hourAgo);
+    }
+    const firstRun = execFileSync(process.execPath, [import.meta.filename, SLOW_RUN], { encoding: "utf8" });
+    const [staging, ...otherCopies] = (await readdir(geminiHome)).filter((entry) => entry.startsWith("openbot-acp"));
+    assert.ok(staging, "The slow copy stays for the next start.");
+    assert.ok(staging.startsWith("openbot-acp.copying-"), "The slow run does not switch to a partial folder.");
+    const staged = join(geminiHome, staging);
+    const stagedSessions = await readdir(join(staged, "conversations"));
+    const keptInode = statSync(join(staged, "conversations", "old-0.db")).ino;
+    const stagedSignIn = existsSync(join(staged, "antigravity-oauth-token"));
+    await writeFile(join(shared, "antigravity-oauth-token"), OTHER_TOKEN);
+    await appendFile(join(shared, "conversations", "old-1.db"), " changed");
+    await writeFile(join(shared, "conversations", "session-2.db"), "new session");
+    await rm(join(shared, "conversations", "old-2.db"));
+    const argvFolder = appDataFlag(await startArgv());
+    const result = {
+      firstRunFolder: /^folder=(.*)$/m.exec(firstRun)?.[1],
+      otherCopies,
+      stagedSessions: stagedSessions.length,
+      stagedSignIn,
+      argvFolder,
+      token: readFileSync(join(own, "antigravity-oauth-token"), "utf8"),
+      changedSession: readFileSync(join(own, "conversations", "old-1.db"), "utf8"),
+      newSession: existsSync(join(own, "conversations", "session-2.db")),
+      removedSession: existsSync(join(own, "conversations", "old-2.db")),
+      sessions: (await readdir(join(own, "conversations"))).length,
+      copiedOnce: statSync(join(own, "conversations", "old-0.db")).ino === keptInode,
+      leftovers: (await readdir(geminiHome)).filter((entry) => entry.startsWith("openbot-acp.copying")),
+    };
+    assert.equal(result.firstRunFolder, "antigravity-acp", "A slow copy does not hold the start.");
+    assert.deepEqual(result.otherCopies, [], "The slow run makes one partial copy and does not switch later.");
+    assert.ok(result.stagedSessions >= SLOW_SESSIONS, "The copy continues after the start stops its wait.");
+    assert.ok(!result.stagedSignIn, "The copy that waits for the next start has no sign-in.");
+    assert.equal(result.argvFolder, "openbot-acp", "The next start finishes the copy.");
+    assert.equal(result.token, OTHER_TOKEN, "The next start copies the current sign-in.");
+    assert.equal(result.changedSession, "session 1 changed", "The next start copies a changed session again.");
+    assert.ok(result.newSession && !result.removedSession, "The next start follows new and removed sessions.");
+    assert.equal(result.sessions, SLOW_SESSIONS + 2, "Every saved session is in OpenBot's own folder.");
+    assert.ok(result.copiedOnce, "The next start does not copy an unchanged session again.");
+    assert.deepEqual(result.leftovers, [], "No partial copy is left.");
     await saveResult(name, result);
     return;
   }
@@ -199,6 +252,13 @@ async function runScenario(name: Scenario): Promise<void> {
     "The run keeps its folder when another process makes OpenBot's folder later.",
   );
   await saveResult(name, result);
+}
+
+async function runSlowCopy(): Promise<void> {
+  assert.ok(homedir().startsWith(tmpdir()), "The slow run never touches the real home folder.");
+  const { antigravityAppDataName, prepareOwnAntigravityAppData } = await import("../src/backend/antigravity-app-data");
+  await Effect.runPromise(prepareOwnAntigravityAppData(process.env, 1));
+  process.stdout.write(`folder=${antigravityAppDataName(process.env)}\n`);
 }
 
 async function saveResult<Result>(name: Scenario, result: Result): Promise<void> {
