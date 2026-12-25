@@ -260,6 +260,7 @@ import {
   decodeExternalLinkBrowsers,
   decodeExternalLinkFallback,
   decodeExternalLinkPreference,
+  decodeFileWindowsWork,
   decodeFollowUpsOpenedEvent,
   decodeGeminiLiveEvent,
   decodeGeminiLiveSession,
@@ -308,6 +309,7 @@ import {
   decodeSpeechSettings,
   decodeTelemetryPreference,
   decodeUnreadableCustomProviders,
+  decodeUnsentVoiceWords,
   decodeUpdatePreference,
   decodeUpdateStatus,
   decodeVoiceLiveEvent,
@@ -452,7 +454,7 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
-import { decodeRoutineModelChoice, decodeRoutineModelEntries } from "./routine-model-decoding";
+import { decodeRoutineModelChoice, decodeRoutineModelEntries, decodeThreadModelChoice } from "./routine-model-decoding";
 import {
   decodeRoutineResultDeliveries,
   decodeRoutineResultDestination,
@@ -860,6 +862,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   readTaskPage: decodeTaskPage,
   readTaskAround: decodeTaskWindow,
   startTask: decodeAgentTask,
+  setTaskModel: decodeThreadModelChoice,
   runQueuedMessageAsTask: decodeAgentTask,
   branchTask: decodeAgentTask,
   stopTask: decodeVoid,
@@ -996,6 +999,7 @@ const openbotApi: OpenBotDesktopApi = {
     openUpdateSettings: decodeVoid,
     openExternal: decodeVoid,
     getSentMessageStats: decodeSentMessageStats,
+    fileWindowsWork: decodeFileWindowsWork,
     openUrl: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
     setExternalLinkPreference: decodeExternalLinkPreference,
@@ -1015,6 +1019,7 @@ const openbotApi: OpenBotDesktopApi = {
     connectProviderInMainlandChina: decodeAgentStatusFromMain,
     cancelProviderSignIn: decodeAgentStatusFromMain,
     refreshAgentProviders: decodeAgentStatusFromMain,
+    recheckMissingProviders: decodeAgentStatusFromMain,
     setProviderOn: decodeAgentStatusFromMain,
     restartProvider: decodeAgentStatusFromMain,
     cancelProviderRestart: decodeAgentStatusFromMain,
@@ -1291,7 +1296,7 @@ const openbotApi: OpenBotDesktopApi = {
     setServer: decodeVoiceServerSettings,
     serverSettings: decodeVoiceServerSettings,
     startLive: decodeVoiceLiveSession,
-    stopLive: decodeVoid,
+    stopLive: decodeUnsentVoiceWords,
     liveEvent: decodeVoiceLiveEvent,
     getGeminiLiveStatus: decodeGeminiLiveStatus,
     setGeminiLiveKey: decodeGeminiLiveStatus,

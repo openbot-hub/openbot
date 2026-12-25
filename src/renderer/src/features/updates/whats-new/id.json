@@ -1,5 +1,94 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.5 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Hubungkan aplikasi di komputer lain atau di cloud ke server yang sudah masuk ke OpenBot. Buat koneksi Akses MCP dan pilih tempat aplikasi berjalan."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Obrolan menampilkan saat agen menjalankan beberapa alat secara bersamaan. Daftar langkah memiliki satu baris untuk setiap langkah.",
+          "Langkah yang diperluas pada balasan yang sudah selesai kini tampil di atas balasan. Sebelumnya, langkah itu tampil di bawahnya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Penyedia tidak lagi tertahan di “Memeriksa” setelah pembaruan karena folder Gemini yang besar.",
+          "Rutinitas berjalan lagi saat “Mulai ulang sekarang” tidak dapat menyimpan data browser terlebih dahulu. Pembaruan kini juga dipasang dalam kasus ini.",
+          "Agen tidak lagi dapat secara tidak sengaja mengubah atau menghapus semua baris dalam tabel bersama. OpenBot menolak perubahan itu dan memberi tahu agen cara memperbaikinya.",
+          "Browser bawaan membuat Anda tetap masuk ke Discord dan situs web serupa. Sebelumnya, Anda mungkin harus masuk lagi setelah keluar dari OpenBot.",
+          "OpenBot di Linux mempertahankan AppImage lama saat pembaruan tidak dapat dipasang. Sebelumnya, OpenBot bisa hilang dari komputer.",
+          "Agen yang Anda pindahkan ke komputer baru tetap memakai modelnya. Ini juga berlaku saat Anda menghubungkan penyedia setelah impor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.96.4 untuk menggunakan fitur dan perbaikan server baru.",
+      "Dalam grup WhatsApp yang diatur ke “Semua pesan”, pesan Anda sendiri kini juga memulai agen Anda dan menggunakan giliran agen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Pilih model dan upaya penalaran untuk satu utas. Buka menu model di utas. “Sama dengan agen” kembali ke model agen.",
+          "Dapatkan pemberitahuan saat pekerjaan di saluran berhenti sebelum selesai. Buka saluran, lalu pilih “Lanjutkan” atau berikan tugas kepada agen lain.",
+          "Setujui semua saran CRM yang Anda lihat dengan satu klik. Pilih “Setujui semua” di panel “Saran”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Pesan Anda di obrolan kini memakai warna obrolan Anda sendiri. Untuk mendapatkan kembali warna agen, atur “Warna obrolan” ke “Tidak ada”.",
+          "Kotak pesan agen kembali hanya memiliki satu tombol +. “Lampirkan file” adalah item pertama di menunya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot di Mac tidak lagi tiba-tiba tertutup saat “Bacakan teks yang dipilih” membaca teks di OpenBot sendiri.",
+          "OpenBot di Linux tidak lagi tertutup saat desktop tidak dapat membuka jendela file. Sekarang OpenBot memberi tahu apa yang perlu dipasang.",
+          "Rutinitas berjalan lagi saat “Mulai ulang sekarang” menemukan bahwa file pembaruan hilang. Sebelumnya, rutinitas tetap berhenti sampai Anda memulai ulang OpenBot.",
+          "Rutinitas tidak lagi berhenti di tengah rencananya lalu tampil sebagai berhasil. Agen sekarang melanjutkan langkah yang masih terbuka.",
+          "Mac dengan “Cegah komputer ini tidur” aktif tetap terjaga saat OpenBot memulai ulang untuk memasang pembaruan.",
+          "Anda dapat membuka halaman yang sama dari browser agen di dua perangkat pada waktu yang sama."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.3 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "File yang dilampirkan agen ke balasan kini muncul di bawah teks. Sebelumnya, file muncul di atasnya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gambar di obrolan, gambar agen, dan logo server muncul lagi setelah OpenBot dimulai. Sebelumnya, gambar bisa tidak muncul sampai jendela dimuat ulang.",
+          "Pesan yang Anda kirim tepat saat agen Claude selesai kini mendapat jawaban. Sebelumnya, pesan bisa tampak terkirim tetapi tidak dijawab.",
+          "Agen dapat membaca Kalender Apple lagi di Mac dengan banyak kalender. macOS bertanya sekali apakah OpenBot boleh menggunakan kalender Anda: izinkan akses penuh.",
+          "Agen mengisi nilai yang benar di kolom tanggal, waktu, dan warna di situs web. Sebelumnya, agen bisa mengisi tanggal yang salah lalu melanjutkan."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
@@ -302,7 +391,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Perbarui server yang Anda ikuti ke versi 0.91.0 untuk menggunakan fitur server baru.",
+      "Perbarui server yang Anda ikuti ke versi 0.91.1 atau lebih baru untuk menggunakan fitur server baru.",
       "Jika sebelumnya Anda menyimpan kunci pribadi SSH di Brankas, tempelkan lagi."
     ],
     "groups": [

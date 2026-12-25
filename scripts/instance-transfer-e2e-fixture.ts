@@ -40,8 +40,7 @@ function offlineSkills(): TransferSkills {
     };
   }
   const catalog = {
-    create: libraryError("create"),
-    revise: libraryError("revise"),
+    importSkill: libraryError("importSkill"),
     withdraw: libraryError("withdraw"),
     list: libraryError("list"),
   };
@@ -112,6 +111,7 @@ export function emptyInstanceTransferService(
     },
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),
+    modelListPending: forbidden("modelListPending"),
     setMarketplaceSource: forbidden("setMarketplaceSource"),
     createRoutine: forbidden("createRoutine"),
     createMemory: forbidden("createMemory"),

@@ -112,6 +112,7 @@ export const messages = {
     "Vorgeschlagene Nachricht: {text}. Drücke Tab, um sie zu verwenden, oder Esc, um sie zu entfernen.",
   "composer.add.label": "Zur Anweisung hinzufügen",
   "composer.add.files": "Dateien anhängen",
+  "composer.add.tooltip": "Dateien anhängen und mehr",
   "composer.add.teach": "Aufgabe beibringen",
   "composer.add.skill": "Fähigkeit verwenden",
   "composer.upload.cancel": "Upload abbrechen",
@@ -127,7 +128,7 @@ export const messages = {
     "Die Aufnahme wurde beim Limit von 10 Minuten beendet. Das Gesagte steht in der Nachricht.",
   "composer.voice.microphoneStopped": "Das Mikrofon hat aufgehört. Das bis dahin Gesagte steht in der Nachricht.",
   "composer.voice.languageNotice":
-    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, verwende ein größeres Modell ({size}). Der Text erscheint dann erst nach dem Stoppen.",
+    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, wähle deine Sprache. Das Diktat verwendet dann ein größeres Modell ({size}), und der Text erscheint erst nach dem Stoppen.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
@@ -175,6 +176,7 @@ export const messages = {
     "Öffne Einstellungen → System → Sound und wähle unter Eingabe dein Mikrofon.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Öffne die Toneinstellungen deines Computers und wähle dein Mikrofon als Eingabegerät.",
+  "composer.voice.dictationFailed": "Das Diktat konnte nicht gestartet werden.",
   "composer.voice.readFailed": "Die Antwort konnte nicht vorgelesen werden.",
   "composer.voice.languageUnsupported":
     "Die Antwort konnte nicht vorgelesen werden. Diese Sprache ist noch nicht verfügbar.",

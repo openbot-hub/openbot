@@ -548,6 +548,7 @@ export const messages = {
   "mobile.server.route.storage": "Pamięć dyskowa",
   "mobile.server.route.storageFiles": "Wszystkie pliki",
   "mobile.server.storage.group.workspaces": "Obszary robocze agentów",
+  "mobile.server.storage.group.shared": "Folder współdzielony",
   "mobile.server.storage.group.files": "Pliki czatów",
   "mobile.server.storage.group.chats": "Historia czatów",
   "mobile.server.storage.group.downloads": "Pobrane",
@@ -1366,6 +1367,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Ludzie nie będą już mogli kontaktować się z twoimi agentami przez numer {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Rozmowy i WhatsApp Orchestrator zostają w OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Rozmowy i WhatsApp Orchestrator zostają w OpenBot. Możesz usunąć agenta, jeśli nie jest już potrzebny.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "To ostatni numer, więc WhatsApp Orchestrator i jego rozmowy zostaną usunięte z OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Nie odłączaj",
@@ -1899,6 +1902,7 @@ export const messages = {
   "mobile.server.update.cancel": "Anuluj aktualizację",
   "mobile.server.update.scheduledTitle": "{name} uruchomi się ponownie, gdy agenci będą bezczynni",
   "mobile.server.update.scheduledNowTitle": "{name} uruchomi się ponownie po pobraniu aktualizacji",
+  "mobile.server.update.waitingTitle": "Aktualizacja serwera {name}",
   "mobile.server.update.requestedBy": "O tę aktualizację prosi: {member}.",
   "mobile.server.update.automatic": "{name} instaluje aktualizacje automatycznie.",
   "mobile.server.update.autoDownloadTitle": "Pobieraj aktualizacje automatycznie",
@@ -1941,6 +1945,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "transfer pliku",
   "mobile.server.update.reason.browserControl": "sterowanie przeglądarką przez agenta",
   "mobile.server.update.reason.updateOperation": "inny krok aktualizacji",
+  "mobile.server.update.reason.temporarySpace": "wolne miejsce na pliki tymczasowe na serwerze",
   "mobile.server.update.reason.initialization": "uruchomienie OpenBot",
   "mobile.server.update.reason.other": "inną pracę",
   "mobile.server.update.actionFailed": "Działanie serwera nie powiodło się.",

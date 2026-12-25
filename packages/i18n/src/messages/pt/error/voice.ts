@@ -41,7 +41,8 @@ export const messages = {
   "error.voice.speech.failed": "O OpenBot não conseguiu ler a resposta em voz alta.",
   "error.voice.speech.providerRefused": "{provider} recusou-se a criar o áudio: {reason}",
   "error.voice.recordingNotKept": "O OpenBot não conseguiu guardar a gravação de voz.",
-  "error.voice.live.timedOut": "A voz ao vivo do Codex não começou a tempo. Tente novamente.",
+  "error.voice.live.timedOut":
+    "A voz ao vivo do Codex não começou a tempo. Verifique a conexão com a internet e tente novamente, ou desative a voz ao vivo em Configurações para falar por voz.",
   "error.voice.live.failed": "A voz ao vivo parou: {reason}",
   "error.voice.live.disconnected": "A voz ao vivo foi desligada.",
   "error.voice.live.connectionLost": "A voz ao vivo perdeu a conexão. Ative o microfone para iniciá-la de novo.",
@@ -56,6 +57,10 @@ export const messages = {
     "A OpenAI não conseguiu iniciar a voz ao vivo. O problema é da OpenAI. Tente novamente mais tarde.",
   "error.voice.live.refused":
     "A OpenAI recusou iniciar a voz ao vivo. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
+  "error.voice.live.signInRefused":
+    "A voz ao vivo não aceitou a sessão do Codex. Inicie sessão no Codex novamente e verifique se o plano do ChatGPT inclui voz, ou desative a voz ao vivo em Definições para falar por voz.",
+  "error.voice.live.limited":
+    "A voz ao vivo atingiu um limite. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.off": "A voz ao vivo do Codex está desativada. Ative-a em Definições → Voz.",
   "error.voice.geminiLive.off": "A voz ao vivo do Gemini está desativada. Ative-a em Configurações → Voz.",
   "error.voice.geminiLive.serverKeyRequired":

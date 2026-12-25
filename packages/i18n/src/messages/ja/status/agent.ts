@@ -10,6 +10,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
   "status.agent.mcpConsentAllowAlwaysDetail": "今後の {name} のリクエストでもこのアクセスを記憶します。",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "このツールについては今後確認しません。{name} の他のツールは引き続き確認することがあります。",
   "status.agent.mcpConsentDecline": "許可しない",
   "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
@@ -36,9 +38,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
   "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForErrorReason": "プロバイダーのエラーのため、{model} に切り替えました。{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "モデルの応答が出力上限を3回超えました。",
+  "status.agent.modelSwitchCauseContextFull":
+    "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
+  "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google がこの Google アカウントでの Gemini の利用を停止しました。{model} に切り替えました。アカウントの再有効化を Google に依頼するには: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google によると、このアカウントでは {previous} を使えません。{model} に切り替えました。もう一度試すには、選択してください。",
   "status.agent.modelReturnedAfterError": "プロバイダーのエラーの後、{model} に戻しました。",
@@ -100,6 +110,8 @@ export const messages = {
     "{agents} をブラウザープロファイル {profile} に移動します。そのログイン情報と Cookie を使えるようになります。開いているタブは閉じます。",
   "status.agent.commitCoAuthorOff": "すべてのエージェントのコミットに OpenBot を共同作成者として追加するのをやめます。",
   "status.agent.commitCoAuthorOn": "すべてのエージェントのコミットに OpenBot を共同作成者として再び追加します。",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 番号 {number} の {place} を読み取り専用にします。OpenBot は引き続き読みますが、そこへの投稿や返信はしません。",
   "status.agent.browserProfileNew":
     "新しいブラウザープロファイル {profile} を作成し、{agents} を移動します。ログイン情報はありません。開いているタブは閉じます。",
   "status.agent.browserProfileShared":
@@ -184,7 +196,12 @@ export const messages = {
   "status.agent.agentCoordinating": "別のエージェントと連携しています…",
   "status.agent.agentResponseReviewing": "もう一方のエージェントの応答を確認しています…",
   "status.agent.commandRunningUnnamed": "コマンドを実行しています…",
+  "status.agent.stepsRunning": { other: "{count} ステップを実行しています…" },
   "status.agent.toolStepWorking": "ツールを使う次の手順に取り組んでいます…",
+  "status.agent.toolsFinding": "適切なツールを探しています…",
+  "status.agent.toolsReading": "ツールの使い方を読んでいます…",
+  "status.agent.toolUsing": "ツール「{tool}」を使用しています…",
+  "status.agent.appToolUsing": "{app} の「{tool}」を使用しています…",
   "status.agent.webSearching": "Web で「{query}」を検索しています…",
   "status.agent.urlFetching": "{host} を開いています…",
   "status.agent.fileReading": "{name} を読んでいます…",

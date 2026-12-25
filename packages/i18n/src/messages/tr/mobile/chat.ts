@@ -249,6 +249,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Yanıtlamaktan vazgeç",
   "mobile.chat.composer.messageAgent": "{name} adlı ajana mesaj",
   "mobile.chat.composer.pasteFailed": "Yapıştırılan yazı eklenemedi",
+  "mobile.chat.composer.suggestionCount": { one: "{count} öneri", other: "{count} öneri" },
   "mobile.chat.composer.suggestionUse": "Kullanmak için boşluk",
   "mobile.chat.composer.suggestionHint": "Önerilen mesaj: {text}. Kullanmak için bir boşluk yazın.",
   "mobile.chat.voice.listening": "Dinleniyor…",
@@ -285,6 +286,7 @@ export const messages = {
     "Bu sunucu GPT Live Voice'u desteklemiyor. Onu çalıştıran bilgisayarda OpenBot'u güncelleyin.",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice başlatılamadı. Yeniden denemek için mikrofonun sesini açın.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice durdu. Yeniden başlatmak için mikrofonun sesini açın.",
+  "mobile.chat.liveVoice.wordsKept": "Ajan son sözlerinizi almadı. Sözleriniz ajanın sohbetindeki mesaj kutusunda.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice başlatılamadı",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice durdu",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -759,6 +761,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Kanal bilgisi",
   "mobile.chat.threads.draftNote": "İlk mesajınız yeni bir mesaj dizisi başlatır. {name} ile ana sohbet değişmez.",
   "mobile.chat.threads.draftPlaceholder": "{name} ile yeni mesaj dizisi",
+  "mobile.chat.threads.modelScope": "Yalnızca bu mesaj dizisi",
   "mobile.chat.threads.rename": "Yeniden adlandır",
   "mobile.chat.threads.renameTitle": "Diziyi yeniden adlandır",
   "mobile.chat.threads.renameSave": "Kaydet",

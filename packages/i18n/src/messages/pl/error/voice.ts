@@ -40,7 +40,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot nie mógł przeczytać odpowiedzi na głos.",
   "error.voice.speech.providerRefused": "{provider} odmówił utworzenia dźwięku: {reason}",
   "error.voice.recordingNotKept": "OpenBot nie mógł zachować nagrania głosowego.",
-  "error.voice.live.timedOut": "Głos na żywo Codex nie uruchomił się na czas. Spróbuj ponownie.",
+  "error.voice.live.timedOut":
+    "Głos na żywo Codex nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.failed": "Głos na żywo zatrzymał się: {reason}",
   "error.voice.live.disconnected": "Głos na żywo został rozłączony.",
   "error.voice.live.connectionLost":
@@ -56,6 +57,10 @@ export const messages = {
     "OpenAI nie mogło uruchomić głosu na żywo. Problem leży po stronie OpenAI. Spróbuj ponownie później.",
   "error.voice.live.refused":
     "OpenAI odmówiło uruchomienia głosu na żywo. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
+  "error.voice.live.signInRefused":
+    "Głos na żywo nie przyjął logowania do Codex. Zaloguj się ponownie do Codex i sprawdź, czy plan ChatGPT obejmuje głos, albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
+  "error.voice.live.limited":
+    "Głos na żywo osiągnął limit. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.off": "Głos na żywo Codex jest wyłączony. Włącz go w Ustawienia → Głos.",
   "error.voice.geminiLive.off": "Głos na żywo Gemini jest wyłączony. Włącz go w Ustawienia → Głos.",
   "error.voice.geminiLive.serverKeyRequired":

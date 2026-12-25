@@ -238,7 +238,22 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   writeFileSync(pickedPath, new Uint8Array(picked));
   await freshDraft("Chief");
   await source.fill("See the file");
-  await page.locator("input[data-openbot-attachment-picker]").setInputFiles(pickedPath);
+  const add = page.getByRole("button", { name: "Add to prompt", exact: true });
+  assert.equal(await page.getByRole("button", { name: "Attach files", exact: true }).count(), 0);
+  await add.hover();
+  await page.getByRole("tooltip").getByText("Attach files and more", { exact: true }).waitFor();
+  await capture("add-tooltip");
+  await add.click();
+  const attachItem = page.getByRole("menuitem", { name: "Attach files", exact: true });
+  await attachItem.waitFor();
+  await page.getByRole("tooltip").waitFor({ state: "detached" });
+  await capture("add-menu");
+  const chooserOpened = page.waitForEvent("filechooser");
+  await attachItem.click();
+  const chooser = await chooserOpened;
+  await attachItem.waitFor({ state: "detached" });
+  await chooser.setFiles(pickedPath);
+  results.push("The + button has a tooltip, and Attach files in its menu opens the file picker.");
   const removePicked = page.getByRole("button", { name: "Remove picked.png", exact: true });
   await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
   const pickedCopy = await copy(source);
@@ -287,6 +302,42 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await capture("native-clipboard");
   await removeImages(nativeTarget);
   await nativeTarget.fill("");
+
+  const archiveTarget = await freshDraft("Chief");
+  await archiveTarget.fill("Before ");
+  await caretAtEnd(archiveTarget);
+  const releaseArchive = await archiveTarget.evaluateHandle((element) => {
+    const gate = Promise.withResolvers<void>();
+    const pasteArchive = () => {
+      const file = new File([new Uint8Array(2048)], "archive.zip", { type: "application/zip", lastModified: 1 });
+      file.arrayBuffer = async () => {
+        await gate.promise;
+        return Blob.prototype.arrayBuffer.call(file);
+      };
+      const clipboard = new DataTransfer();
+      clipboard.items.add(file);
+      element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }));
+    };
+    pasteArchive();
+    return { pasteArchive, resume: () => gate.resolve() };
+  });
+  const uploadingArchive = page.getByRole("status", { name: "Uploading archive.zip", exact: true });
+  try {
+    await uploadingArchive.waitFor();
+    assert.equal(await page.getByRole("button", { name: "Send message", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Remove archive.zip", exact: true }).count(), 0);
+    await capture("pasted-archive-uploading");
+    await releaseArchive.evaluate(({ pasteArchive }) => pasteArchive());
+  } finally {
+    await releaseArchive.evaluate(({ resume }) => resume());
+    await releaseArchive.dispose();
+  }
+  await waitCount(archiveTarget, 1);
+  await uploadingArchive.waitFor({ state: "detached" });
+  assert.equal(await layout(archiveTarget), "Before [archive.zip]");
+  results.push("A pasted file that is not a picture shows while it uploads, and a second paste of it adds no copy.");
+  await removeImages(archiveTarget, "archive.zip");
+  await archiveTarget.fill("");
 
   const longText = `Ünïcödé 😀\ttab\r\nCRLF line\n  indented  \n${"log line 0123456789\n".repeat(300)}`;
   const longTarget = await freshDraft("Chief");

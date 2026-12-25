@@ -144,7 +144,10 @@ export function createServerMembersSection(
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
   let inviteLinkSwapTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const permanentSupported = () => local() || props.server.apiUrl === null || props.server.thisComputer === true;
+  const thisComputer = () => props.server.thisComputer === true;
+  const permanentSupported = () => local() || props.server.apiUrl === null || thisComputer();
+  const publishLabel = () =>
+    local() || thisComputer() ? t("server.settings.publish") : t("server.settings.published");
   const canManage = () => configured() && serverRoleCanAdminister(props.server);
   const activeInvites = createMemo(() =>
     props.invites.filter(
@@ -335,6 +338,7 @@ export function createServerMembersSection(
   }
 
   async function createInvite(licenseChecked = false): Promise<void> {
+    const serverId = props.server.id;
     const email = panels.invite.mode === "email" ? normalizeEmailAddress(panels.invite.email) : null;
     if (panels.invite.mode === "email" && !email) {
       setPanels((state) => {
@@ -347,6 +351,7 @@ export function createServerMembersSection(
       await run("invite", async () => {
         check.full = await fullLicense(email);
       });
+      if (props.server.id !== serverId) return;
       if (check.full) {
         setLicenseStep({ ...check.full, link: email === null, error: null });
         desktopAnalytics.track("limit_reached", { kind: "license_users", action: "shown", role: panels.invite.role });
@@ -359,7 +364,7 @@ export function createServerMembersSection(
     const saved = await run("invite", async () => {
       result = await props.onCreateInvite({ role, ...(email ? { email } : {}), ...(permanent ? { permanent } : {}) });
     });
-    if (!saved || !result) return;
+    if (!saved || !result || props.server.id !== serverId) return;
     const created = result;
     setPanels((state) => {
       state.invite.result = created;
@@ -387,6 +392,7 @@ export function createServerMembersSection(
   }
 
   function accessDescription() {
+    if (thisComputer()) return t("server.settings.thisComputerPublication");
     if (!local()) return published() ? t("server.settings.remoteOnline") : t("server.settings.remoteOffline");
     if (published()) return t("server.settings.reachable");
     if (props.hostStatus?.message === sourceText("status.host.removed")) return t("status.host.removed");
@@ -398,10 +404,12 @@ export function createServerMembersSection(
       state.offerRemoteDesktopSetup = false;
       state.invite.result = null;
       state.invite.showQr = false;
+      state.invite.emailError = null;
       state.members.search = "";
       state.members.roleChange = null;
       state.members.revokeInviteId = null;
     });
+    setLicenseStep(null);
     resetInviteLink();
   }
 
@@ -503,7 +511,7 @@ export function createServerMembersSection(
               checked={published()}
               disabled={!local() || Boolean(busy())}
               onChange={(value) => void setPublished(value)}
-              label={local() ? t("server.settings.publish") : t("server.settings.published")}
+              label={publishLabel()}
               description={accessDescription()}
             />
           </ItemGroup>
@@ -1094,6 +1102,7 @@ export function createServerMembersSection(
                   return;
                 }
                 desktopAnalytics.track("limit_reached", { kind: "license_users", action: "confirmed" });
+                const serverId = props.server.id;
                 if (calls) {
                   const action = toTeam() ? "plan_change_requested" : "users_change_requested";
                   try {
@@ -1107,10 +1116,12 @@ export function createServerMembersSection(
                       direction: "up",
                       failure_code: "update_failed",
                     });
+                    if (props.server.id !== serverId) return;
                     setLicenseStep({ ...step(), error: errorMessage(error, t("billing.license.actionFailed")) });
                     return;
                   }
                 }
+                if (props.server.id !== serverId) return;
                 setLicenseStep(null);
                 await createInvite(true);
               }}

@@ -9,6 +9,7 @@ import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
   type AcpFlavor,
+  CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEFAULT_ACP_FLAVOR,
   DEVIN_ACP_FLAVOR,
@@ -49,6 +50,7 @@ interface Report {
   answerAfterCancel?: { status: string | null; reply: string; error: string | null };
   confirmedCancel?: { status: string | null; error: string | null; elapsedMs: number };
   toolAfterCancel?: { status: string | null; error: string | null };
+  sameStep?: Record<string, { status: string | null; reply: string; error: string | null }>;
   hermesStallNotice?: { notice: string; status: string | null; reply: string; error: string | null }[];
   retry?: { status: string | null; reply: string; elapsedMs: number };
   retryForever?: { status: string | null; error: string | null; elapsedMs: number };
@@ -67,6 +69,16 @@ interface Report {
     hangElapsedMs: number;
   }[];
   slowFlavor?: { quietStatus: string | null; hangStatus: string | null; hangElapsedMs: number };
+  cursorWait?: {
+    provider: string;
+    waitStatus: string | null;
+    waitReply: string;
+    waitCancels: number;
+    waitElapsedMs: number;
+    hangStatus: string | null;
+    hangError: string | null;
+    hangElapsedMs: number;
+  }[];
   grokCompaction?: {
     slowStatus: string | null;
     slowReply: string;
@@ -131,12 +143,13 @@ interface ActiveSessionReport {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
+process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 const openServers = new Set<Server>();
 
 async function open(
-  provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral" | "hermes",
+  provider: "opencode" | "antigravity" | "cline" | "cursor" | "grok" | "mistral" | "hermes",
   flavor: AcpFlavor,
   log: string,
   env: Readonly<Record<string, string>> = {},
@@ -345,6 +358,24 @@ try {
     sourceText("error.agent.turnStalled", { provider: "OpenCode" }),
     "A stalled turn with only a tool update after the cancel names the stall.",
   );
+
+  const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
+  report.sameStep = {};
+  for (const input of ["empty", "input"]) {
+    for (const [shape, stopped] of [
+      ["1x6", false],
+      ["7x1", true],
+      ["7x2", true],
+    ] as const) {
+      const repeatThread = await startThread(repeating, { cwd: workspace });
+      const text = `same-step:${input}:${shape}`;
+      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+      report.sameStep[text] = { status, reply, error };
+      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
+      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
+    }
+  }
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
   report.hermesStallNotice = [];
@@ -639,6 +670,48 @@ try {
     "A silent prompt of that flavor names the stall.",
   );
   assert.ok(slowHang.elapsedMs >= STALL_MS * 3, "The silent prompt was ended at the flavor's limit, not before.");
+
+  report.cursorWait = [];
+  for (const [provider, flavor] of [
+    ["cursor", CURSOR_ACP_FLAVOR],
+    ["cline", customAgentFlavor("cursor-agent")],
+  ] as const) {
+    assert.equal(flavor.turnStallMs, 30 * 60_000, "Cursor can wait 30 minutes for a background job without updates.");
+    const cursorLog = join(root, `${provider}-hidden-wait.jsonl`);
+    const cursor = await open(
+      provider,
+      { ...flavor, turnStallMs: STALL_MS * 3 },
+      cursorLog,
+      { FAKE_QUIET_MS: String(STALL_MS * 2) },
+      undefined,
+      undefined,
+      null,
+    );
+    const cursorThread = await startThread(cursor, { cwd: workspace });
+    const waited = await timed(() => runTurn(cursor, cursorThread, { text: "hidden-wait", timeoutMs: STALL_MS * 10 }));
+    const waitCancels = (await readJsonl<LogEntry>(cursorLog)).filter((entry) => entry.event === "cancel").length;
+    const hung = await timed(() => runTurn(cursor, cursorThread, { text: "hang", timeoutMs: STALL_MS * 10 }));
+    report.cursorWait.push({
+      provider,
+      waitStatus: waited.value.status,
+      waitReply: waited.value.reply,
+      waitCancels,
+      waitElapsedMs: waited.elapsedMs,
+      hangStatus: hung.value.status,
+      hangError: hung.value.error,
+      hangElapsedMs: hung.elapsedMs,
+    });
+    assert.equal(waited.value.status, "completed", "A Cursor turn that waits for a background job is not ended.");
+    assert.equal(waited.value.reply, "job done", "The answer after the wait is the turn's answer.");
+    assert.equal(waitCancels, 0, "OpenBot does not cancel a Cursor turn that waits for a background job.");
+    assert.equal(hung.value.status, "failed", "A Cursor turn that hangs still fails.");
+    assert.equal(
+      hung.value.error,
+      sourceText("error.agent.turnStalled", { provider: provider === "cursor" ? "Cursor" : "Cline" }),
+      "A Cursor turn that hangs names the stall.",
+    );
+    assert.ok(hung.elapsedMs >= STALL_MS * 3, "The turn that hangs ends at the Cursor limit, not before.");
+  }
 
   const grok = await open("grok", GROK_ACP_FLAVOR, join(root, "grok-compaction.jsonl"), {
     FAKE_COMPACT_MS: String(STALL_MS * 3),

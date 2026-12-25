@@ -22,6 +22,7 @@ import {
   type AgentClient,
   type AgentProvider,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   MuseSessionInUseError,
   RequestTimeoutError,
 } from "./agent-client";
@@ -30,14 +31,14 @@ import { runCauseEffect } from "./effect-boundary";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   acpMcpServers,
-  agentMcpServers,
-  computerUseParam,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
   providerMcpServerName,
+  sessionMcpScope,
+  sessionMcpServers,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
@@ -221,6 +222,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     [...this.#threads.values()].some(
       (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
     ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
+  modelResponseSignal = (): ModelResponseSignal => ({ method: "openbot/usage", precedesCalls: true });
   notify(): void {}
   respond(id: RequestId, result: unknown): void {
     this.#requests.resolve(id, result);
@@ -659,10 +661,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const setup = Effect.gen({ self: this }, function* () {
       const resolved = yield* usableMcpServers(
-        agentMcpServers(
-          this.#options.profileGeneration ? [] : (this.#options.mcpServers?.(mcpAgentParam(params)) ?? []),
-          computerUseParam(params),
-        ),
+        this.#options.profileGeneration ? [] : sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
