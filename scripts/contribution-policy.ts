@@ -13,7 +13,6 @@ const LABEL_INVALID = "invalid";
 const STATUS_CONTEXT = "Contribution policy";
 const COMMENT_MARKER = "<!-- contribution-policy -->";
 const COMMENT_AUTHOR = "github-actions[bot]";
-const CLOSE_AFTER_DAYS = 7;
 const FORM_DIR = ".github/ISSUE_TEMPLATE";
 const REPORT_PATH = ".openbot-build/contribution-policy/report.json";
 
@@ -222,7 +221,7 @@ function failureComment(author: string): string {
     `2. Wait until a maintainer adds the \`${LABEL_APPROVED}\` label to that issue.`,
     "3. Link the issue in the description of this pull request, for example `Closes #123`.",
     "",
-    `If this pull request does not link an approved issue in ${CLOSE_AFTER_DAYS} days, it closes automatically. See [What you can send](${policyUrl}).`,
+    `This pull request stays open while you wait. See [What you can send](${policyUrl}).`,
   ].join("\n");
 }
 
@@ -283,37 +282,12 @@ function checkPullRequest(number: number): Decision {
   );
 }
 
-function waitingSince(number: number): Date | undefined {
-  const times = readLines(
-    `repos/${repository}/issues/${number}/events?per_page=100`,
-    `.[] | select((.event == "labeled" and .label.name == "${LABEL_NEEDS_ISSUE}") or .event == "reopened") | [.created_at, .event, .actor.login] | @tsv`,
-  )
-    .map((line) => line.split("\t"))
-    .filter((row) => column(row, 1) === "labeled" || isTrusted(column(row, 2), ""))
-    .map((row) => column(row, 0));
-  const latest = times.sort().at(-1);
-  return latest === undefined ? undefined : new Date(latest);
-}
-
 function sweep(): void {
   const numbers = readLines(
     `repos/${repository}/issues?state=open&labels=${LABEL_NEEDS_ISSUE}&per_page=100`,
     ".[] | select(.pull_request != null) | .number",
   ).map(Number);
-  for (const number of numbers) {
-    const decision = checkPullRequest(number);
-    if (decision.result !== "fail") continue;
-    const since = waitingSince(number);
-    if (since === undefined) continue;
-    const days = (Date.now() - since.getTime()) / 86_400_000;
-    if (days < CLOSE_AFTER_DAYS) continue;
-    comment(
-      number,
-      `@${decision.author}, this pull request did not link an issue with the \`${LABEL_APPROVED}\` label in ${CLOSE_AFTER_DAYS} days, so it is closed. When a maintainer approves the issue, link it and ask a maintainer to reopen this pull request. See [What you can send](${policyUrl}).`,
-    );
-    write(`close #${number}`, ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", "state=closed"]);
-    decisions.push({ ...decision, result: "closed", reason: `waited ${Math.floor(days)} days` });
-  }
+  for (const number of numbers) checkPullRequest(number);
 }
 
 interface FormField {

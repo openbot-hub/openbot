@@ -34,11 +34,9 @@ The `Contribution policy` workflow applies these labels:
 | Label | Meaning |
 | --- | --- |
 | `external` | The author is outside the organization. The workflow adds it. |
-| `needs-approved-issue` | A maintainer decided that the pull request needs an approved issue. The `Contribution policy` check fails until the pull request closes an issue with the `approved` label. If it does not do this in 7 days, the workflow closes the pull request. |
+| `needs-approved-issue` | A maintainer decided that the pull request needs an approved issue. The `Contribution policy` check fails until the pull request closes an issue with the `approved` label. The workflow does not close the pull request. |
 | `approved` | A maintainer accepts the issue. Pull requests that close it pass the check. |
 | `policy-exempt` | A maintainer turned off the check for this pull request. |
-
-A maintainer who reopens a closed pull request starts a new 7-day period.
 
 ## Before opening an issue
 
