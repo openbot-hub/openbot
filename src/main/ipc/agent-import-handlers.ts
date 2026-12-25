@@ -28,7 +28,7 @@ import { type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOpti
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentImportService } from "../agent-import-service";
 import { downloadsSaveDialogPath } from "../downloads-folder";
-import { hermesRoot, profileRoot } from "../hermes-import-reader";
+import { hermesImportRoot, profileRoot } from "../hermes-import-reader";
 import type { HermesImportService } from "../hermes-import-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "../remote-server-manager";
@@ -71,7 +71,7 @@ export function agentImportIpcHandlers({
     const mainWindow = getMainWindow();
     const options: OpenDialogOptions = {
       title: translate("dialog.chooseHermesFolder"),
-      defaultPath: hermesRoot(),
+      defaultPath: await Effect.runPromise(hermesImportRoot()),
       properties: ["openDirectory", "showHiddenFiles"],
     };
     const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
@@ -158,7 +158,7 @@ export function agentImportIpcHandlers({
         return { saved: true };
       }),
       readHermes: scopedQueryHandler({
-        local: () => runCauseEffect(hermesImport.stage(hermesRoot())),
+        local: () => runCauseEffect(hermesImportRoot().pipe(Effect.flatMap((root) => hermesImport.stage(root)))),
         remote: async (serverId) => {
           requireRemoteHermes(serverId);
           return runCauseEffect(

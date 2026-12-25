@@ -2666,6 +2666,13 @@ differ only in case break some Windows tools. `cmd.exe` cannot find a program wi
 than 8,191 characters, so a longer result is not used and the start-time `PATH` stays. Custom agents
 and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
 by the user and a new start of one provider for a waiting routine read the registry again.
+When OpenBot got no `HERMES_HOME` at start, each Hermes check on Windows reads the User, then the
+Machine `HERMES_HOME` that the registry holds now. OpenBot then uses that folder for the program
+search, the version check, the start, the sign-in and the import, and gives it to Hermes, so a custom
+Hermes folder that the user saved while OpenBot was open works without a restart. A `HERMES_HOME`
+that OpenBot got at start always wins. `reg.exe` writes in the code page of the console, which damages
+a folder name such as `José`, so it only tells whether a value exists. Windows PowerShell then gives the
+value as character codes. When that read fails, OpenBot keeps the last folder that it read.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the

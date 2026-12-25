@@ -242,6 +242,11 @@ function releasedUsageKey(provider: AgentProvider, model: string): string {
   return `${provider}\u0000${model}`;
 }
 
+function currentSignInFiles(provider: AgentProvider, known: readonly string[]): readonly string[] {
+  const paths = requireProviderDriver(provider).signInFiles?.() ?? known;
+  return paths.length === known.length && paths.every((path, index) => path === known[index]) ? known : paths;
+}
+
 function filesVersion(paths: readonly string[]): string {
   return paths
     .map((path) => {
@@ -2008,6 +2013,12 @@ export class ProviderRuntime implements ProviderPort {
     candidates: readonly (readonly [AgentProvider, { paths: readonly string[]; seen: string }])[],
   ) {
     for (const [provider, file] of candidates) {
+      const paths = currentSignInFiles(provider, file.paths);
+      if (paths !== file.paths) {
+        file.paths = paths;
+        file.seen = yield* readFilesVersion(paths);
+        continue;
+      }
       const version = yield* readFilesVersion(file.paths);
       if (version === file.seen || !this.#waitsForSignInFile(provider)) continue;
       const ownSignInReturns = this.#ownSignedOut.has(provider) && this.#clients.has(provider);
@@ -2147,7 +2158,9 @@ export class ProviderRuntime implements ProviderPort {
 
   #markSignInFilesSeen(provider: AgentProvider): void {
     const file = this.#signInFiles.get(provider);
-    if (file) file.seen = filesVersion(file.paths);
+    if (!file) return;
+    file.paths = currentSignInFiles(provider, file.paths);
+    file.seen = filesVersion(file.paths);
   }
 
   #reconnectOwnSignIn(provider: AgentProvider): Effect.Effect<AgentStatus, ProviderOperationFailed> {
