@@ -1196,6 +1196,7 @@ import {
   promptSuggestionsControl,
 } from "../src/main/prompt-suggestions-preference-store";
 import { ProviderAccountsHost } from "../src/main/provider-accounts-host";
+import { flushMainLog, startMainLog } from "../src/main/provider-log";
 import { ProviderCredentialStore } from "../src/main/provider-credential-store";
 import {
   createProviderEnvironmentPreferenceStore,
@@ -15941,11 +15942,114 @@ try {
       check(
         "A storage failure reaches the Team API log and returns a generic server error",
         errorIs(fault, 500, sourceText("error.team.requestFailed")) &&
-          logged.slice(loggedBefore).some((line) => line.includes("Team API request failed")),
+          logged
+            .slice(loggedBefore)
+            .some((line) => line.includes(`Team API request failed: POST ${FOLLOW_UP_ROUTES.change} 500 `)),
         summary(fault),
       );
     } finally {
       database.connection.exec("DROP TRIGGER temp.refuse_follow_up");
+    }
+    const mainLogKey = "sk-ant-0123456789abcdef";
+    const mainLogRoot = join(root, "main-log");
+    const readMainLog = async () => {
+      await Effect.runPromise(flushMainLog());
+      const path = join(mainLogRoot, "main", "main.log");
+      return existsSync(path) ? readFileSync(path, "utf8") : "";
+    };
+    const privatePage = "http://localhost:4173/reset/private-path?q=private-page-query";
+    startMainLog(mainLogRoot);
+    const mainLogHost = new TeamApiServer({
+      appVersion: APP_VERSION,
+      store,
+      agents: fakeAgents,
+      agentAccess,
+      mailbox,
+      browser: {
+        ...browser,
+        close: () =>
+          Effect.fail(
+            browserFailure(
+              new Error(
+                sourceText("error.backend.browserOpenFailed", {
+                  url: privatePage,
+                  reason: `Error: ERR_ABORTED (-3) loading '${privatePage}'`,
+                }),
+              ),
+            ),
+          ),
+      },
+      now: () => clock,
+    });
+    const mainLogBase = `http://127.0.0.1:${await Effect.runPromise(mainLogHost.start())}`;
+    const mainLogOptions = { ...options, base: mainLogBase };
+    database.connection.exec(`CREATE TEMP TRIGGER refuse_follow_up BEFORE INSERT ON proactive_follow_ups
+      BEGIN SELECT RAISE(ABORT, 'Test storage failure ${mainLogKey}'); END`);
+    try {
+      const refused = await call("POST", FOLLOW_UP_ROUTES.change, {
+        ...mainLogOptions,
+        token: bobToken,
+        json: { ...setup, settings: { ...setup.settings, startHour: 27 } },
+      });
+      const afterRefusal = await readMainLog();
+      check(
+        "A refused request writes no line to main.log",
+        refused.status === 400 && !afterRefusal.includes("Team API request failed"),
+        { ...summary(refused), afterRefusal },
+      );
+      const fault = await call("POST", `${FOLLOW_UP_ROUTES.change}?note=private-query`, {
+        ...mainLogOptions,
+        token: bobToken,
+        json: setup,
+      });
+      const afterFault = await readMainLog();
+      check(
+        "A server fault writes its route, status and cause to main.log, with no query, key or session token",
+        errorIs(fault, 500, sourceText("error.team.requestFailed")) &&
+          afterFault.includes(`Team API request failed: POST ${FOLLOW_UP_ROUTES.change} 500 `) &&
+          afterFault.includes("Test storage failure [redacted]") &&
+          !afterFault.includes("private-query") &&
+          !afterFault.includes(mainLogKey) &&
+          !afterFault.includes(bobToken),
+        { ...summary(fault), afterFault },
+      );
+      browserTabs = [
+        {
+          id: "tab-page",
+          title: "tab-page",
+          url: "about:blank",
+          loading: false,
+          ownerThreadId: null,
+          ownerAgentId: "agent-oc",
+        },
+      ];
+      const notOpened = await call("POST", TEAM_API_ROUTES.browser.open, {
+        base: mainLogBase,
+        token: adaToken,
+        json: { url: privatePage, ownerThreadId: null, ownerAgentId: "agent-oc" },
+      });
+      const afterNotOpened = await readMainLog();
+      const pageFault = await call("POST", TEAM_API_ROUTES.browser.close, {
+        base: mainLogBase,
+        token: adaToken,
+        json: { tabId: "tab-page" },
+      });
+      const pageFaultLines = (await readMainLog()).slice(afterFault.length);
+      check(
+        "A page that does not open writes no line to main.log, and a browser fault keeps only the origin of its page",
+        errorIs(notOpened, 409, sourceText("error.team.browserPageNotOpened")) &&
+          afterNotOpened === afterFault &&
+          errorIs(pageFault, 500, sourceText("error.team.requestFailed")) &&
+          pageFaultLines.includes(`Team API request failed: POST ${TEAM_API_ROUTES.browser.close} 500 `) &&
+          pageFaultLines.includes("http://localhost:4173") &&
+          pageFaultLines.includes("ERR_ABORTED") &&
+          !pageFaultLines.includes("private-"),
+        { notOpened: summary(notOpened), pageFault: summary(pageFault), pageFaultLines },
+      );
+    } finally {
+      browserTabs = [];
+      database.connection.exec("DROP TRIGGER temp.refuse_follow_up");
+      await Effect.runPromise(mainLogHost.stop());
     }
     const bobFollow = await openRulesSocket(bobToken, true);
     const adaFollow = await openRulesSocket(adaToken, true);

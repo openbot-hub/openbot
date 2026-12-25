@@ -82,7 +82,7 @@ const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-
 const { TeamStore } = await import("../src/main/team-store");
 
 const logged: string[] = [];
-teeLogLines(["team-api-server"], (line) => logged.push(line));
+teeLogLines(["team-api-server", "team-api-fault"], (line) => logged.push(line));
 
 interface Step {
   name: string;
