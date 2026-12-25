@@ -42,6 +42,7 @@ export const messages = {
   "mobile.workflow.detail.waits": "Pelaksanaan {number} menunggu Anda. Tinjau",
   "mobile.workflow.detail.trigger": "Pemicu",
   "mobile.workflow.detail.nextRun": "Jadwal berikutnya: {time}",
+  "mobile.workflow.detail.nextRunAfter": "Jadwal berikutnya: setelah pelaksanaan {number} selesai",
   "mobile.workflow.detail.copyWebhook": "Salin alamat webhook",
   "mobile.workflow.detail.runs": "Pelaksanaan",
   "mobile.workflow.detail.allRuns": "Lihat semua pelaksanaan",

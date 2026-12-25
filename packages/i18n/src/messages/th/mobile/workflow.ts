@@ -40,6 +40,7 @@ export const messages = {
   "mobile.workflow.detail.waits": "การรัน {number} กำลังรอคุณ ตรวจดู",
   "mobile.workflow.detail.trigger": "ทริกเกอร์",
   "mobile.workflow.detail.nextRun": "การรันครั้งถัดไป: {time}",
+  "mobile.workflow.detail.nextRunAfter": "การรันครั้งถัดไป: หลังการรัน {number} สิ้นสุด",
   "mobile.workflow.detail.copyWebhook": "คัดลอกที่อยู่ webhook",
   "mobile.workflow.detail.runs": "การรัน",
   "mobile.workflow.detail.allRuns": "ดูการรันทั้งหมด",

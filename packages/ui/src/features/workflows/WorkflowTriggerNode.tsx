@@ -36,6 +36,7 @@ export function TriggerNode(props: {
   placeId?: string;
   webhookUrl?: string | undefined;
   nextRun?: string | undefined;
+  heldBy?: number | undefined;
 }) {
   const board = useBoard();
   const { t, format, errorMessage } = useText();
@@ -97,6 +98,7 @@ export function TriggerNode(props: {
   };
   const nextRun = () => {
     if (!props.nextRun) return undefined;
+    if (props.heldBy !== undefined) return t("workflow.trigger.nextRunAfter", { number: props.heldBy });
     const timeZone = knownTimeZone(board.field(props.id, "timezone"));
     const shown = timeZone && timeZone !== localTimeZone() ? timeZone : undefined;
     return format.date(new Date(props.nextRun), {

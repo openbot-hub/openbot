@@ -41,6 +41,7 @@ export const messages = {
   "mobile.workflow.detail.waits": "第 {number} 次執行正在等你。檢視",
   "mobile.workflow.detail.trigger": "觸發器",
   "mobile.workflow.detail.nextRun": "下次執行：{time}",
+  "mobile.workflow.detail.nextRunAfter": "下次執行：第 {number} 次執行結束後",
   "mobile.workflow.detail.copyWebhook": "複製 Webhook 地址",
   "mobile.workflow.detail.runs": "執行記錄",
   "mobile.workflow.detail.allRuns": "檢視所有執行",

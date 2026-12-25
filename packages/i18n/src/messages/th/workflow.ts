@@ -258,6 +258,7 @@ export const messages = {
   "workflow.trigger.runLastEvent": "เรียกใช้ด้วยเหตุการณ์ล่าสุด",
   "workflow.trigger.webhook.address": "ที่อยู่",
   "workflow.trigger.nextRunName": "การเรียกใช้ครั้งถัดไป",
+  "workflow.trigger.nextRunAfter": "หลังการเรียกใช้ {number} สิ้นสุด",
 
   "workflow.condition.title": "เงื่อนไข",
   "workflow.condition.name": "เงื่อนไข",

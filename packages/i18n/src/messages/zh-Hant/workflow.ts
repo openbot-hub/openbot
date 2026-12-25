@@ -260,6 +260,7 @@ export const messages = {
   "workflow.trigger.runLastEvent": "用最近的事件執行",
   "workflow.trigger.webhook.address": "地址",
   "workflow.trigger.nextRunName": "下次執行",
+  "workflow.trigger.nextRunAfter": "第 {number} 次執行結束後",
 
   "workflow.condition.title": "條件",
   "workflow.condition.name": "條件",

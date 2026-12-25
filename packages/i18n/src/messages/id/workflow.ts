@@ -247,6 +247,7 @@ export const messages = {
   "workflow.trigger.runLastEvent": "Jalankan dengan peristiwa terakhir",
   "workflow.trigger.webhook.address": "Alamat",
   "workflow.trigger.nextRunName": "Jadwal berikutnya",
+  "workflow.trigger.nextRunAfter": "Setelah pelaksanaan {number} selesai",
   "workflow.condition.title": "Kondisi",
   "workflow.condition.name": "kondisi",
   "workflow.condition.rule": "Aturan",
