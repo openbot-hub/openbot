@@ -337,7 +337,7 @@ export function createMockChannels(
     },
     clearChannelContext: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);
-      if ((tasks.get(channelId) ?? []).some((task) => ["queued", "running", "waiting"].includes(task.state)))
+      if ((tasks.get(channelId) ?? []).some(continuesWithoutPerson))
         throw new Error(sourceText("error.backend.channelWaitBeforeNewConversation"));
       const list = messages.get(channelId) ?? [];
       const last = list.at(-1);
@@ -372,7 +372,7 @@ export function createMockChannels(
     },
     deleteChannelHistory: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);
-      if ((tasks.get(channelId) ?? []).some((task) => ["queued", "running", "waiting"].includes(task.state)))
+      if ((tasks.get(channelId) ?? []).some(continuesWithoutPerson))
         throw new Error(sourceText("error.backend.channelWaitBeforeDeleteHistory"));
       messages.set(channelId, []);
       changed(channel.id, channel.revision);
@@ -521,6 +521,11 @@ export function createMockChannels(
     listChannelRoutineRuns: async (input: ListChannelRoutineRunsInput): Promise<ChannelRoutineRun[]> =>
       structuredClone((routineRuns.get(input.routineId) ?? []).slice(0, input.limit ?? 50)),
   };
+}
+
+function continuesWithoutPerson(task: ChannelTask): boolean {
+  if (task.state === "waiting") return task.retry?.at != null;
+  return task.state === "queued" || task.state === "running";
 }
 
 function nextTrigger(routineId: string, schedule: RoutineSchedule, now: string): RoutineTrigger {

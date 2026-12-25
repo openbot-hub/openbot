@@ -650,13 +650,14 @@ export class ChannelService {
     channelId: string,
     key: "error.backend.channelWaitBeforeNewConversation" | "error.backend.channelWaitBeforeDeleteHistory",
   ): Effect.Effect<void, ChannelOperationError> {
-    return channelSync(() => this.store.tasks(channelId)).pipe(
-      Effect.flatMap((tasks) =>
-        tasks.some((task) => task.state === "queued" || task.state === "running" || task.state === "waiting")
-          ? channelFailure(new Error(sourceText(key)))
-          : Effect.void,
-      ),
+    return channelSync(() => this.store.tasks(channelId).some((task) => this.#continuesWithoutPerson(task))).pipe(
+      Effect.flatMap((busy) => (busy ? channelFailure(new Error(sourceText(key))) : Effect.void)),
     );
+  }
+
+  #continuesWithoutPerson(task: ChannelTask): boolean {
+    if (task.state === "waiting") return task.retry?.at != null || this.compactionBlocked(task.channelId);
+    return task.state === "queued" || task.state === "running";
   }
 
   readonly agentSave = Effect.fn("ChannelService.agentSave")(
