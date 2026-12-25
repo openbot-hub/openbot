@@ -113,6 +113,7 @@ function MailboxRow({
   label,
   count,
   current,
+  expanded,
   depth,
   disclosure,
   menu,
@@ -124,6 +125,7 @@ function MailboxRow({
   label: string;
   count?: number;
   current?: boolean;
+  expanded?: boolean;
   depth?: number;
   disclosure?: { expanded: boolean; shown: boolean; label: string; onToggle: () => void };
   menu?: { actions: MenuAction[]; label: string; onAction: (id: string) => void };
@@ -140,7 +142,7 @@ function MailboxRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={count ? `${label}, ${format.number(count)}` : label}
-      accessibilityState={current === undefined ? undefined : { selected: current }}
+      accessibilityState={current === undefined && expanded === undefined ? undefined : { selected: current, expanded }}
       accessibilityActions={menu?.actions.flatMap((action) =>
         (action.subactions ?? [action])
           .filter((entry) => !entry.subactions && !entry.attributes?.disabled && entry.id)
@@ -449,8 +451,9 @@ export function EmailMailboxesScreen() {
                   depth={entry.depth}
                   leading={<FolderGlyph icon={folder.icon} />}
                   label={folder.name}
-                  count={folder.unread}
-                  current={isCurrent(target)}
+                  count={entry.group ? undefined : folder.unread}
+                  current={entry.group ? undefined : isCurrent(target)}
+                  expanded={entry.group ? !collapsed.includes(key) : undefined}
                   editing={editing}
                   disclosure={{
                     shown: branched,
@@ -458,12 +461,16 @@ export function EmailMailboxesScreen() {
                     label: t("mobile.email.folders.children", { name: folder.name }),
                     onToggle: () => mailbox.toggleCollapsed(key),
                   }}
-                  menu={{
-                    label: t("mobile.email.side.more", { name: folder.name }),
-                    actions: folderMenuActions(entry, context),
-                    onAction: (id) => runFolderAction(id, entry, deps),
-                  }}
-                  onPress={() => choose(target)}
+                  menu={
+                    entry.group
+                      ? undefined
+                      : {
+                          label: t("mobile.email.side.more", { name: folder.name }),
+                          actions: folderMenuActions(entry, context),
+                          onAction: (id) => runFolderAction(id, entry, deps),
+                        }
+                  }
+                  onPress={() => (entry.group ? mailbox.toggleCollapsed(key) : choose(target))}
                 />
               );
             })}

@@ -121,6 +121,10 @@ and thread routes already take one `accountId`, so they need no change.
   On Inbox and Unread it does this for the inbox of each shown account. The side panel offers it on a
   right click of Inbox, Unread and each folder, and in the folder's more menu. It is not on Starred,
   Sent, Archive or a tag: those views can span many folders, or All Mail on Gmail.
+- The folder list shows a folder with a role (such as Archive, Sent or Trash) only when it has
+  subfolders to show, after the folders of the user. This row only opens and closes the group: it has
+  no menu, takes no mail and has no place in the saved folder order. The subfolders of the inbox stay
+  at the top level.
 
 No SQLite table and no migration.
 

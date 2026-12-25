@@ -38,7 +38,7 @@ function group(id: string, subactions: MenuAction[]): MenuAction[] {
 
 function folderSiblings(overview: EmailOverview | null, entry: EmailFolderEntry, drafts: boolean): string[] {
   return folderTree(overview, entry.folder.accountId, drafts)
-    .filter((candidate) => candidate.parent === entry.parent)
+    .filter((candidate) => candidate.parent === entry.parent && !candidate.group)
     .map((candidate) => candidate.folder.path);
 }
 
@@ -113,9 +113,11 @@ export function runFolderAction(
     const next = movedTo(siblings, folder.path, index);
     const groupPaths = new Set(siblings);
     let position = 0;
-    const paths = folderTree(overview, folder.accountId, context.drafts).map((candidate) =>
-      groupPaths.has(candidate.folder.path) ? (next[position++] ?? candidate.folder.path) : candidate.folder.path,
-    );
+    const paths = folderTree(overview, folder.accountId, context.drafts)
+      .filter((candidate) => !candidate.group)
+      .map((candidate) =>
+        groupPaths.has(candidate.folder.path) ? (next[position++] ?? candidate.folder.path) : candidate.folder.path,
+      );
     mailbox.reorderFolders(folder.accountId, paths);
   } else if (id === "delete") confirmDeleteFolder(mailbox, folder);
 }

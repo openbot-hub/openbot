@@ -334,7 +334,7 @@ function FolderTargets(props: {
           <ContextMenu.Item
             class="email-move-item"
             style={{ "--email-depth": String(entry.depth) }}
-            disabled={props.here(entry.folder.path)}
+            disabled={entry.group || props.here(entry.folder.path)}
             onSelect={() => props.onPick(entry.folder.path)}
           >
             <FolderMark icon={entry.folder.icon} />
