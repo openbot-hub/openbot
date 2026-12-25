@@ -96,7 +96,7 @@ interface ObservedRequest {
   pointer: ObservedPointer | "unplaced" | null;
   sessionId: string | null;
   session: DriverSession | null;
-  connection: "begins" | "ends" | null;
+  connection: "begins" | "begins-versioned" | "ends" | null;
   typesText: boolean;
   input: boolean;
   controls: boolean;
@@ -294,7 +294,8 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   if (!isDynamicRecord(parsed)) return NOTHING;
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
-  if (parsed.method === "session_begin") return { ...NOTHING, sessionId, connection: "begins" };
+  if (parsed.method === "session_begin")
+    return { ...NOTHING, sessionId, connection: isVersionedSessionBegin(parsed) ? "begins-versioned" : "begins" };
   if (parsed.method === "session_end") return { ...NOTHING, sessionId, connection: "ends" };
   if (parsed.method !== "call") return { ...NOTHING, sessionId };
   const tool = parsed.name;
@@ -326,6 +327,10 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     element: elementOf(tool, args, sessionId, at),
     readScope,
   };
+}
+
+function isVersionedSessionBegin({ args, session_id }: DynamicRecord): boolean {
+  return isDynamicRecord(args) && args.version !== undefined && session_id === undefined;
 }
 
 const START_SESSION_TOOL = "start_session";
@@ -931,6 +936,11 @@ function refusedAnswer(error: string): Buffer {
   return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
 
+const UNVERSIONED_SESSION_ANSWER = Buffer.from(
+  `${JSON.stringify({ ok: true, result: { session_begin: true } })}\n`,
+  "utf8",
+);
+
 function callDriverSession(
   upstream: string,
   tool: string,
@@ -1433,6 +1443,10 @@ export class CuaDriverActionTap {
       settle: (() => void) | undefined,
       launchLine: string | null,
     ) => {
+      if (request.connection === "begins-versioned") {
+        answers.reply(UNVERSIONED_SESSION_ANSWER);
+        return;
+      }
       if (isStopped(agent) && request.tool !== null) {
         answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
         settle?.();
