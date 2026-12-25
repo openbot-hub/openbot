@@ -2388,7 +2388,7 @@ store it, so it goes away when the turn ends and after a restart. A turn that a 
 The answer of the new turn shows as a second message. A turn that takes a message from the user or the agent
 ends the mark for the older answer. A task report that the agent gets during a self-started turn says that the text is
 not the final answer. While a task runs or waits, `history_search` and `history_read` with its `taskId`
-give `running: true` or the count of the agent's messages that wait (`waitingFollowUps`), and the result
+give `running: true` or the count of the messages from agents that wait (`waitingAgentMessages`), and the result
 of the last finished turn as `previousOutcome`, not `outcome`. The text of an agent's message still shows
 only after its turn ends (#32143).
 

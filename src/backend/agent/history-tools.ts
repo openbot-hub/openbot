@@ -17,7 +17,7 @@ import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
-import { stoppedBeforeStart } from "./delivery-content";
+import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
 import { openBotToolResult } from "./routine-tools";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
@@ -331,14 +331,17 @@ const WAITING_SEARCH_CHARACTERS = 400;
 const WAITING_HINT =
   "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
 
-const RUNNING_NOTE =
-  "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck. The answers here are from earlier turns.";
-const QUEUED_NOTE =
-  "A message waits in the queue of this chat and starts by itself: do not send it again. The answers here are from earlier turns.";
+function stateNote({ state, hold, outcome }: ThreadWork): string {
+  const note =
+    state === "running"
+      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
+      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
+  return outcome ? `${note} The answers here are from earlier turns.` : note;
+}
 
 interface ThreadProgress {
   running?: true;
-  waitingFollowUps?: number;
+  waitingAgentMessages?: number;
   outcome?: string | null;
   previousOutcome?: string | null;
 }
@@ -349,11 +352,11 @@ function isUnfinished({ state }: ThreadWork): boolean {
 
 function threadProgress(work: ThreadWork | null): ThreadProgress {
   if (!work) return {};
-  const { state, outcome, waitingFollowUps } = work;
+  const { state, outcome, waitingAgentMessages } = work;
   const result = isUnfinished(work) ? { previousOutcome: outcome } : { outcome };
   return {
     ...(state === "running" ? { running: true as const } : {}),
-    ...(waitingFollowUps ? { waitingFollowUps } : {}),
+    ...(waitingAgentMessages ? { waitingAgentMessages } : {}),
     ...(outcome ? result : {}),
   };
 }
@@ -548,7 +551,7 @@ export class HistoryTools {
   #unfinishedWork(threadId: string, currentThreadId: string | null): UnfinishedWork {
     const work = threadId === currentThreadId ? null : (this.#options.threadWork?.(threadId) ?? null);
     if (!work || !isUnfinished(work)) return {};
-    return { ...threadProgress(work), stateNote: work.state === "running" ? RUNNING_NOTE : QUEUED_NOTE };
+    return { ...threadProgress(work), stateNote: stateNote(work) };
   }
 
   #waitingMessages(agentId: string, threadId: string, currentThreadId: string | null): readonly WaitingMessage[] {

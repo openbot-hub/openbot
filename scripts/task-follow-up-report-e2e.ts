@@ -68,6 +68,7 @@ const answers = new Map<string, string>();
 const shown: ShownTaskReport[] = [];
 const reportWork: Promise<void>[] = [];
 const selfStartedTurns = new Set<string>();
+let taskHold: string | null = null;
 const tasks = new AgentTasks({
   store: threads,
   mailbox,
@@ -77,7 +78,7 @@ const tasks = new AgentTasks({
     emit: (_event: AgentEvent) => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
     defaultTaskLimit: () => 4,
-    hold: () => null,
+    hold: () => taskHold,
     queued: () => {},
     messagedTask: () => {},
     reportShown: (shownReport) =>
@@ -412,9 +413,9 @@ try {
       const listed = Array.isArray(list.threads) ? list.threads.filter(isDynamicRecord) : [];
       const entry = listed.find((thread) => thread.taskId === taskId);
       assert.ok(entry, "The list has the task.");
-      const stateOf = ({ running, waitingFollowUps, outcome, previousOutcome }: DynamicRecord) => ({
+      const stateOf = ({ running, waitingAgentMessages, outcome, previousOutcome }: DynamicRecord) => ({
         running,
-        waitingFollowUps,
+        waitingAgentMessages,
         outcome,
         previousOutcome,
       });
@@ -425,7 +426,7 @@ try {
     };
     const state = (known: DynamicRecord) => ({
       running: undefined,
-      waitingFollowUps: undefined,
+      waitingAgentMessages: undefined,
       outcome: undefined,
       previousOutcome: undefined,
       ...known,
@@ -450,7 +451,13 @@ try {
 
     await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part two." });
     const waits = await look();
-    assert.deepEqual(waits, both({ waitingFollowUps: 1, previousOutcome: "completed" }));
+    assert.deepEqual(waits, both({ waitingAgentMessages: 1, previousOutcome: "completed" }));
+    taskHold = "task-limit";
+    const held = toolValue(
+      await runCauseEffect(history.call(agent.id, task.threadId, "history_read", {}, mainThread)),
+    ).stateNote;
+    taskHold = null;
+    assert.match(String(held), /waits for a free thread/, "The note gives the reason of a wait.");
     const followUp = mailbox.queuedTaskMessages(agent.id, taskId)[0];
     assert.ok(followUp);
     await runTurn(followUp.deliveryId, "history-2");
@@ -459,7 +466,7 @@ try {
     assert.deepEqual((await look(task.threadId)).pages, [idlePage, idlePage], "The task gets no note about itself.");
     await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part three." });
     const runsAndWaits = await look();
-    assert.deepEqual(runsAndWaits, both({ running: true, waitingFollowUps: 1, previousOutcome: "completed" }));
+    assert.deepEqual(runsAndWaits, both({ running: true, waitingAgentMessages: 1, previousOutcome: "completed" }));
 
     const third = mailbox.queuedTaskMessages(agent.id, taskId)[0];
     assert.ok(third);
@@ -469,7 +476,7 @@ try {
     tasks.close(threads.task(taskId) ?? task);
     const closed = await look();
     assert.deepEqual(closed, { list: state({ outcome: "interrupted" }), pages: [idlePage, idlePage] });
-    return { firstTurn, idle, waits, runs, runsAndWaits, closed };
+    return { firstTurn, idle, waits, held, runs, runsAndWaits, closed };
   });
 
   await step("A shown answer for a member's request keeps the member and can end quietly", async () => {

@@ -150,8 +150,8 @@ export const archiveThreadsToolSchema = z.strictObject({
   taskIds: z.array(taskIdSchema).min(1).max(INPUT_LIMITS.agentTasks),
 });
 
-export interface ThreadWork extends Pick<AgentTask, "state" | "outcome"> {
-  waitingFollowUps: number;
+export interface ThreadWork extends Pick<AgentTask, "state" | "outcome" | "hold"> {
+  waitingAgentMessages: number;
 }
 
 export interface ShownTaskReport {
@@ -1729,11 +1729,12 @@ export class AgentTasks implements TaskLanes {
   threadWork(threadId: string): ThreadWork | null {
     const task = this.recordOfThread(threadId);
     if (!task) return null;
-    const { state, outcome, queue } = this.publicTask(task);
+    const { state, outcome, hold, queue } = this.publicTask(task);
     return {
       state,
       outcome,
-      waitingFollowUps: (queue ?? []).filter(({ sender }) => sender.kind === "agent").length,
+      hold,
+      waitingAgentMessages: (queue ?? []).filter(({ sender }) => sender.kind === "agent").length,
     };
   }
 
