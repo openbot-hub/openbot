@@ -2521,6 +2521,15 @@ export class ChannelService {
     return request ? isRoutineRequest(request) : false;
   }
 
+  madeByAgents(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    if (!task) return false;
+    if (task.parentTaskId !== null) return true;
+    const request = this.store.message(task.channelId, task.requestMessageId);
+    return request !== null && requestPerson(request) === null;
+  }
+
   queueDeliveryStarted(deliveryId: string): void {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !this.#heldStartTasks.get(assignment.channelId)?.delete(assignment.taskId)) return;
