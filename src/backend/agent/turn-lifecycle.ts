@@ -3493,8 +3493,8 @@ export class TurnLifecycle {
         const turn = getRecord(params, "turn");
         const turnId = getString(turn, "id");
         if (!turnId) return;
-        const endedBeforeStart = this.hasEnded(turnId);
         if (this.#compaction.claimTurn(agentId, threadId, turnId)) return;
+        this.forgetEnded(turnId);
         this.#compaction.beginTurn(threadId);
         const unprompted = isRecord(params) && params.unprompted === true;
         const laneId = this.#laneForThread(agentId, threadId);
@@ -3587,11 +3587,10 @@ export class TurnLifecycle {
             this.#mailboxSync.syncMailboxMessages(snapshot);
           }
         }
-        const endedWhileStarting = () => !endedBeforeStart && this.hasEnded(turnId);
-        if (endedWhileStarting()) return;
+        if (this.hasEnded(turnId)) return;
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
-        if (endedWhileStarting()) {
+        if (this.hasEnded(turnId)) {
           this.#instructions.dropTurn(agentId, turnId);
           return;
         }

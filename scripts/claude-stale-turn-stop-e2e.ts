@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, defaultProviderModel, isAgentAnswer } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -20,8 +20,11 @@ const home = join(root, "home");
 const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
+const repeatFile = join(root, "repeat");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const QUEUED_MESSAGE = "Message that waits behind the stale turn.";
+const REPEATED_PROMPT = "Repeat the prompt ID.";
+const REPEATED_ANSWER = "The answer after the wake.";
 const TURN_EVENTS = ["turn/started", "turn/completed"];
 
 process.env.HOME = home;
@@ -60,18 +63,27 @@ const save = (entry) => {
   parentUuid = entry.uuid;
 };
 const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
-const turn = (message) => {
-  save({ type: "user", uuid: message.uuid, message: message.message });
+const pendingRepeats = new Map();
+const turn = (message, answer = "Done.") => {
+  const messageId = "msg_" + randomUUID();
+  if (!pendingRepeats.has(message.uuid)) save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
-    event: { type: "message_start", message: { id: "msg_" + message.uuid, type: "message", role: "assistant", content: [] } } }));
+    event: { type: "message_start", message: { id: messageId, type: "message", role: "assistant", content: [] } } }));
   const uuid = randomUUID();
-  const reply = { id: "msg_" + message.uuid, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
-    content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+  const reply = { id: messageId, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
+    content: [{ type: "text", text: answer }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  write(frame({ type: "result", subtype: "success", is_error: false, result: "Done.", uuid: randomUUID(),
+  write(frame({ type: "result", subtype: "success", is_error: false, result: answer, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
+  if (JSON.stringify(message.message).includes(${JSON.stringify(REPEATED_PROMPT)}) && !pendingRepeats.has(message.uuid)) {
+    pendingRepeats.set(message.uuid, setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(repeatFile)})) return;
+      clearInterval(pendingRepeats.get(message.uuid));
+      turn(message, ${JSON.stringify(REPEATED_ANSWER)});
+    }, 25));
+  }
 };
 let buffer = "";
 process.stdin.setEncoding("utf8");
@@ -122,6 +134,7 @@ const armStuckQueue = () => {
 
 const turnThreads = new Map<string, string>();
 const droppedTurnEnds = new Set<string>();
+const claudeEnds: string[] = [];
 
 const threadIdOf = (notification: AppServerNotification) => {
   const params = notification.params;
@@ -149,6 +162,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
       const startedTurn = notification.method === "turn/started" ? turnIdOf(notification) : null;
       const startedThread = threadIdOf(notification);
       if (startedTurn && startedThread) turnThreads.set(startedTurn, startedThread);
+      const endedTurn = notification.method === "turn/completed" ? turnIdOf(notification) : null;
+      if (endedTurn) claudeEnds.push(endedTurn);
       if (lostTurnEvents.drop.includes(notification.method)) {
         lostTurnEvents.dropped.push(notification.method);
         const droppedTurn = notification.method === "turn/completed" ? turnIdOf(notification) : null;
@@ -291,6 +306,16 @@ interface OwnProcessCase {
   ownProcesses: number;
 }
 
+interface RepeatedPromptCase {
+  turnId: string;
+  turnStarts: number;
+  turnEnds: number;
+  activeTurnId: string | null;
+  answers: string[];
+  repeated: string | undefined;
+  next: string | undefined;
+}
+
 const report: {
   noStartRecord?: StopCase;
   startRecorded?: StopCase;
@@ -299,6 +324,7 @@ const report: {
   stuckTask?: StuckTaskCase;
   forgottenThreadTask?: ForgottenThreadTaskCase;
   ownProcessGone?: OwnProcessCase;
+  repeatedPrompt?: RepeatedPromptCase;
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -524,6 +550,37 @@ try {
   assert.equal(forgottenStopped, "interrupted", "The task turn ends as interrupted.");
   assert.equal(closeError, null, "The task closes after Stop.");
   assert.equal(report.forgottenThreadTask.afterStop.closed, true, "The task is closed.");
+
+  const repeated = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: REPEATED_PROMPT }));
+  const repeatedId = repeated.deliveries[0]?.id;
+  assert.ok(repeatedId, "The repeated prompt has a delivery.");
+  await waitFor("the repeated prompt to end", () => turnEnds.includes(repeatedId));
+  await writeFile(repeatFile, "");
+  await waitFor("Claude to run the prompt ID again", () => claudeEnds.filter((id) => id === repeatedId).length === 2);
+  const afterRepeat = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: QUEUED_MESSAGE }));
+  const afterRepeatId = afterRepeat.deliveries[0]?.id;
+  assert.ok(afterRepeatId, "The message after the repeated prompt has a delivery.");
+  await waitFor(
+    "the message after the repeated prompt",
+    () => deliveryStatus(agent.id, afterRepeatId) === "completed",
+    10_000,
+  ).catch(() => false);
+  const repeatedConversation = await runCauseEffect(agents.readConversation(agent.id));
+  report.repeatedPrompt = {
+    turnId: repeatedId,
+    turnStarts: turnStarts.filter((id) => id === repeatedId).length,
+    turnEnds: turnEnds.filter((id) => id === repeatedId).length,
+    activeTurnId: repeatedConversation.activeTurnId,
+    answers: repeatedConversation.messages
+      .filter((message) => message.turnId === repeatedId && isAgentAnswer(message))
+      .map(({ text }) => text),
+    repeated: deliveryStatus(agent.id, repeatedId),
+    next: deliveryStatus(agent.id, afterRepeatId),
+  };
+  assert.notEqual(repeatedConversation.activeTurnId, repeatedId, "A turn that runs again under its ID also ends.");
+  assert.ok(report.repeatedPrompt.answers.includes(REPEATED_ANSWER), "The chat shows the answer of the repeated turn.");
+  assert.equal(report.repeatedPrompt.repeated, "completed", "The answered message stays completed.");
+  assert.equal(report.repeatedPrompt.next, "completed", "The next message runs after the repeated turn.");
 
   const account = await runCauseEffect(accounts.create("claude"));
   assert.ok(account, "The own-process agent has a Claude account.");
