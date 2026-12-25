@@ -884,10 +884,9 @@ export class AgentMemories {
         .flatMap((mutation) =>
           mutation.type === "selection"
             ? mutation.changes.map((change) => change.memoryId)
-            : mutation.memoryId
-              ? [mutation.memoryId]
-              : [],
-        ),
+            : [mutation.memoryId, mutation.type === "remember" ? mutation.duplicate?.memoryId : undefined],
+        )
+        .filter(isString),
     );
   }
 

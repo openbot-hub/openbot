@@ -708,6 +708,21 @@ try {
     return { active: active(agentId), archived: archived(agentId) };
   });
 
+  await check("a search does not archive the memory that a waiting correction merges into", async () => {
+    service.clearMemories(agentId);
+    for (const text of [JULIET, INDIA, DELTA]) await send(agentId, `Remember. ${remember(text)}`);
+    service.archiveMemory({ agentId, memoryId: idOf(agentId, DELTA) });
+    await send(agentId, `Remember. ${remember(KILO)}`);
+    const merge = correct(idOf(agentId, INDIA), JULIET, {
+      tool: "search_memories",
+      arguments: { query: "Delta" },
+    });
+    await send(agentId, `Merge them. ${merge}`);
+    assert.deepEqual(active(agentId), [DELTA, JULIET].sort(), "India is merged into Juliet.");
+    assert.deepEqual(archived(agentId), [KILO]);
+    return { active: active(agentId), archived: archived(agentId) };
+  });
+
   await check("clearing the memories also deletes the archive", async () => {
     service.clearMemories(agentId);
     assert.deepEqual(active(agentId), []);
