@@ -605,6 +605,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #servedTurn = new WeakSet<AgentClient>();
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   readonly #backgroundRetries = new Set<AgentProvider>();
+  readonly #backgroundStarts = new Set<AgentProvider>();
+  readonly #unreachableServices = new Set<AgentProvider>();
   readonly #exitRecovery = new Set<AgentProvider>();
   readonly #restarting = new Set<AgentProvider>();
   readonly #notFoundWithoutShell = new Set<AgentProvider>();
@@ -1139,7 +1141,8 @@ export class ProviderRuntime implements ProviderPort {
   activeProcessCount(): number {
     return (
       this.#cliLogin.size +
-      this.#providerStarts.size +
+      this.#providerStarts.size -
+      this.#backgroundStarts.size +
       this.#providerConnectionCommands.size +
       this.#replacingCli.size +
       this.#restartsWhenIdle.size +
@@ -2358,8 +2361,10 @@ export class ProviderRuntime implements ProviderPort {
     if (pending) return yield* Deferred.await(pending);
     const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
     this.#providerStarts.set(provider, completion);
-    if (!options.background) recordRestartActivity();
+    if (options.background) this.#backgroundStarts.add(provider);
+    else recordRestartActivity();
     const exit = yield* Effect.exit(this.#connect(phase, [provider], options));
+    this.#backgroundStarts.delete(provider);
     yield* Deferred.done(completion, exit);
     if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
     this.#reportNotBack(provider);
@@ -4231,6 +4236,7 @@ export class ProviderRuntime implements ProviderPort {
     for (const timer of this.#restartTimers.values()) clearTimeout(timer);
     this.#restartTimers.clear();
     this.#backgroundRetries.clear();
+    this.#unreachableServices.clear();
     for (const provider of [...this.#signInRechecks.keys()]) this.#endSignInRecheck(provider);
     for (const timer of this.#restartsWhenIdle.values()) if (timer) clearTimeout(timer);
     this.#restartsWhenIdle.clear();
@@ -5270,9 +5276,16 @@ export class ProviderRuntime implements ProviderPort {
               });
               if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
                 noteManagedStartFailure(cli.executable);
-              if (isProviderTimeout(error)) {
+              const timedOut = isProviderTimeout(error);
+              if (timedOut && stage === "initialize") this.#countSlowStart(provider, startTimeoutMs);
+              const unreachable =
+                error instanceof ProviderUnreachableError ||
+                (provider === "codex" && stage === "account" && isCodexServiceUnreachable(error)) ||
+                (timedOut && this.#unreachableServices.has(provider));
+              if (unreachable) this.#unreachableServices.add(provider);
+              else this.#unreachableServices.delete(provider);
+              if (timedOut && !unreachable) {
                 this.#recordProviderError(provider, error);
-                if (stage === "initialize") this.#countSlowStart(provider, startTimeoutMs);
                 if (this.#countStartFailure(provider)) return this.#showStartStopped(provider);
                 const message = this.#retryAfterTimeout(provider, !disposed());
                 const retryWaits = this.#restartTimers.has(provider);
@@ -5286,9 +5299,6 @@ export class ProviderRuntime implements ProviderPort {
                 });
                 return message;
               }
-              const unreachable =
-                error instanceof ProviderUnreachableError ||
-                (provider === "codex" && stage === "account" && isCodexServiceUnreachable(error));
               const alreadyReported = unreachable && this.#quickRetriesUsed(provider);
               const retrying = unreachable && this.#scheduleUnreachableRetry(provider, !disposed());
               const failed =
@@ -5398,6 +5408,7 @@ export class ProviderRuntime implements ProviderPort {
     const primaryAccount = this.#accounts.get(primaryProvider);
     for (const provider of activated) {
       this.#restartAttempts.delete(provider);
+      this.#unreachableServices.delete(provider);
       if (this.#backgroundRetries.has(provider)) this.#cancelRestart(provider);
       this.#endSignInRecheck(provider);
       if (options.notifyReady !== false) this.#exitRecovery.delete(provider);
@@ -5960,6 +5971,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #resetRestarts(provider: AgentProvider): void {
     this.#restartAttempts.delete(provider);
+    this.#unreachableServices.delete(provider);
     this.#endSignInRecheck(provider);
     this.#cancelRestart(provider);
   }

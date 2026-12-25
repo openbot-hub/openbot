@@ -34,6 +34,7 @@ const NETWORK_FAILURE =
   'failed to get load code assist response: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": net/http: TLS handshake timeout';
 const ACCOUNT_REFUSED = "failed to get load code assist response: PERMISSION_DENIED (code 403): not eligible";
 const SERVICE_BUSY = "failed to get load code assist response: UNAVAILABLE (code 503): The service is unavailable.";
+const HUNG_SESSION = "hung";
 const START_RETRIES_MS = 5_000 + 10_000 + 20_000;
 const QUICK_STARTS = 4;
 const SHORT_BACKGROUND_RETRY_MS = 500;
@@ -79,6 +80,10 @@ function handle(message) {
     return;
   }
   const outage = path.resolve(temp, "../..") + ".outage";
+  if (message.method === "session/new" && fs.existsSync(outage) && fs.readFileSync(outage, "utf8") === "${HUNG_SESSION}") {
+    fs.appendFileSync(outage + ".hung", process.pid + NL);
+    return;
+  }
   if (message.method === "session/new" && fs.existsSync(outage)) {
     const flag = (name) => process.argv.find((arg) => arg.startsWith(name)).slice(name.length);
     const logs = path.join(flag("--gemini-dir="), flag("--app-data-dir="), "log");
@@ -153,7 +158,7 @@ interface Report {
   passed: boolean;
   outages?: {
     short: { first: OutageView; after: OutageView };
-    long: { after: OutageView; startErrors: number; restartActivity: number };
+    long: { after: OutageView; startErrors: number; restartActivity: number; workInHungStart: number };
     requestInLongOutage: { waiting: OutageView; restartPending: boolean; notBack: number; nextRequest: OutageView };
     refusedAccount: { first: OutageView; after: OutageView };
     signInDuringOutage: { afterRetryTime: OutageView; afterCancel: OutageView };
@@ -348,7 +353,15 @@ async function startInOutage(name: string, cause: string, unreachableRetryMs?: n
     };
   };
   await runCauseEffect(providers.ensureProvider("antigravity").pipe(Effect.ignore));
-  return { providers, view, seen, first: await view(), end: () => rm(outage) };
+  return {
+    providers,
+    view,
+    seen,
+    first: await view(),
+    end: () => rm(outage),
+    setCause: (next: string) => writeFile(outage, next),
+    hasHungStart: async () => (await readFile(`${outage}.hung`, "utf8").catch(() => "")) !== "",
+  };
 }
 
 async function openChatInOutage(
@@ -559,6 +572,11 @@ try {
   await spawnsInLongOutage(QUICK_STARTS + 1);
   const activityBefore = restartActivityGeneration();
   await spawnsInLongOutage(QUICK_STARTS + 2);
+  await long.setCause(HUNG_SESSION);
+  await waitFor("a background start to hang", long.hasHungStart);
+  const workInHungStart = long.providers.activeProcessCount();
+  await long.setCause(NETWORK_FAILURE);
+  await spawnsInLongOutage((await long.view()).spawns + 1);
   const restartActivity = restartActivityGeneration() - activityBefore;
   const startErrors = long.seen.startErrors;
   await long.end();
@@ -585,7 +603,7 @@ try {
   });
   report.outages = {
     short: { first: short.first, after: afterShort },
-    long: { after: afterLong, startErrors, restartActivity },
+    long: { after: afterLong, startErrors, restartActivity, workInHungStart },
     requestInLongOutage: { waiting, restartPending, notBack, nextRequest: await request.view() },
     refusedAccount: { first: refusedAccount.first, after: await refusedAccount.view() },
     signInDuringOutage: { afterRetryTime, afterCancel: await signIn.view() },
@@ -596,6 +614,7 @@ try {
   assert.equal(afterShort.spawns, 2, "one start without a network, then one retry that connected");
   assert.equal(startErrors, QUICK_STARTS - 1, "the background retries show no error message");
   assert.equal(restartActivity, 0, "the background retries do not delay an update of the server");
+  assert.equal(workInHungStart, 0, "a running background retry is not work that an update waits for");
   assert.equal(waiting.message, sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }));
   assert.equal(restartPending, false, "a wait for a background retry does not hold the lost answers");
   assert.equal(notBack, 1, "the agents learn that Gemini did not come back");
