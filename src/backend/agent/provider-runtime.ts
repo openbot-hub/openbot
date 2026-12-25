@@ -3701,8 +3701,9 @@ export class ProviderRuntime implements ProviderPort {
     return this.#environmentReloadPending.has(provider);
   }
 
-  agentProcessExecutables(): string[] {
-    return Array.from(this.#confined.values(), (confined) => confined.executable);
+  runningExecutables(): string[] {
+    const shared = Array.from(this.#clients.keys()).flatMap((provider) => this.#cli.get(provider)?.executable ?? []);
+    return [...shared, ...Array.from(this.#confined.values(), (confined) => confined.executable)];
   }
 
   readonly ensureAgentClient = Effect.fn("ProviderRuntime.ensureAgentClient")(function* (

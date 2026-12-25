@@ -2950,7 +2950,9 @@ as after a CLI update or an exit of the shared process, new turns join the own p
 first turn that starts with no other work of the agent replaces it (#38611). There is no time limit: an
 agent that always has work stays on the earlier version. A changed sign-in of the provider's first
 account holds only an own process that uses that sign-in. The version cleanup keeps
-the CLI folder that an own process runs from (`ProviderRuntimeManager.setRunningExecutables`).
+the CLI folder that an own process or a shared provider process uses
+(`ProviderRuntimeManager.setRunningExecutables`), and stamps it, so another OpenBot process on the same store
+keeps it too. OpenRouter, DeepSeek and Inception run on Pi and can stay on its earlier version after an update.
 
 A proxy such as [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), which signs in to many
 accounts and shares the requests between them, is one use:
