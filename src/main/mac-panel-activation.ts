@@ -98,7 +98,7 @@ export function keepPanelThroughAppHide(window: BrowserWindow): void {
   }
 }
 
-export function keepPanelStationary(window: BrowserWindow): void {
+export function keepPanelStationary(window: BaseWindow): void {
   if (process.platform !== "darwin") return;
   try {
     const objc = objcRuntime();

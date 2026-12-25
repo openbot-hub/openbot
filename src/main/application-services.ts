@@ -453,7 +453,7 @@ import { captureMacDisplay } from "./mac-display-capture";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
 import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
-import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
+import { hidePanelFromWindowSwitchers, keepPanelStationary } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
@@ -2049,7 +2049,10 @@ export async function createApplicationServices({
         if (agentMemoryOn(agentId)) Effect.runFork(userBrowsing.record(agentId, step));
       },
     },
-    hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
+    hideFromWindowSwitchers: (window) => {
+      hidePanelFromWindowSwitchers(window);
+      keepPanelStationary(window);
+    },
   });
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));

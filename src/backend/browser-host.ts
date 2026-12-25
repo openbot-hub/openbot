@@ -901,6 +901,11 @@ export class BrowserHost {
       window.on("minimize", syncBackgroundWindow);
       window.on("restore", syncBackgroundWindow);
       window.once("closed", () => this.#closeBackgroundWindow());
+      if (process.platform === "darwin") {
+        const showWhileUsed = () => this.#showMacBackgroundWindowWhileUsed();
+        app.on("did-become-active", showWhileUsed);
+        window.once("closed", () => app.off("did-become-active", showWhileUsed));
+      }
     }
     const wakeSeenTabs = () => this.#wakeSeenTabs();
     window.on("show", wakeSeenTabs);
@@ -5904,6 +5909,7 @@ export class BrowserHost {
     if (currentParent && !currentParent.isDestroyed()) currentParent.contentView.removeChildView(view);
     parent.contentView.addChildView(view);
     this.#mountedViews.set(view, window);
+    this.#showMacBackgroundWindowWhileUsed();
     view.setVisible(true);
     view.setBounds(this.#hiddenViewBounds(window));
     this.#hideView(view);
@@ -5956,12 +5962,21 @@ export class BrowserHost {
     if (background) {
       this.#backgroundWindow ??= this.#openBackgroundWindow();
       this.#backgroundWindow.setBounds(this.#backgroundBounds(window));
-      this.#backgroundWindow.showInactive();
+      if (process.platform !== "darwin") this.#backgroundWindow.showInactive();
     }
     this.#mainViewsInBackground = background;
+    this.#showMacBackgroundWindowWhileUsed();
     this.#moveMainViews(from, this.#nativeParent(window), background);
     if (!background) this.#backgroundWindow?.hide();
     return true;
+  }
+
+  #showMacBackgroundWindowWhileUsed(): void {
+    const background = this.#backgroundWindow;
+    if (process.platform !== "darwin" || !background || !this.#mainViewsInBackground || app.isHidden()) return;
+    const used = [...this.#mountedViews.values()].includes(this.#window);
+    if (!used) background.hide();
+    else if (!background.isVisible()) background.showInactive();
   }
 
   #openBackgroundWindow(): BaseWindow {
@@ -6027,6 +6042,7 @@ export class BrowserHost {
     const parent = window && this.#nativeParent(window);
     if (parent && !parent.isDestroyed()) parent.contentView.removeChildView(view);
     this.#mountedViews.delete(view);
+    this.#showMacBackgroundWindowWhileUsed();
     if (this.#attachedView === view) {
       this.#attachedView = null;
       this.#attachedViewShown = false;
