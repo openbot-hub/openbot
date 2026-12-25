@@ -305,8 +305,12 @@ function isOpenCodeSafetyRefusal(error: unknown): boolean {
   );
 }
 
+const OPENAI_VALUE_REFUSED = /\bunsupported value: '[a-z]+' is not supported with the '[^']*' model\b/iu;
+const EFFORT_ONLY_VALUE = /'(?:none|minimal|xhigh|max)'/iu;
+
 function isReasoningEffortRefusal(error: unknown): boolean {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
+  if (OPENAI_VALUE_REFUSED.test(error.message) && EFFORT_ONLY_VALUE.test(error.message)) return true;
   return (
     /\b(?:reasoning|thinking)[_ .]?effort\b/iu.test(error.message) &&
     /\b(?:does not support|doesn't support|not supported|unsupported|unrecognized|unknown|unexpected|invalid|not allowed|not permitted|must be|should be|expected|supported only|only supported)\b/iu.test(
