@@ -169,7 +169,7 @@ export async function checkMcpActions(
     const listed = readModels(current).find((model) => model.provider === current.provider);
     assert.ok(listed);
     agents.agentModels = () => [
-      { ...listed, id: "offered-model", listing: undefined },
+      { ...listed, id: "offered-model" },
       { ...listed, id: "ended-model", listing: "kept" },
       { ...listed, id: current.model, listing: "kept" },
     ];
