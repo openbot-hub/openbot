@@ -4278,6 +4278,7 @@ export async function createApplicationServices({
       library: () => skills.requireLocalLibrary(),
       installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
       installLocal: (input) => skills.installLocal(input),
+      replaceLocal: (input) => skills.replaceLocal(input),
     },
     join(app.getPath("userData"), HERMES_IMPORT_LINKS_FILE),
     () => serverTimezone.effective(),

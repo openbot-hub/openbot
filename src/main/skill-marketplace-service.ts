@@ -969,6 +969,24 @@ export class SkillMarketplaceService {
     });
   }
 
+  replaceLocal(input: {
+    agentId: string;
+    previousId: string;
+    skillId: string;
+    revision: number;
+  }): Effect.Effect<void, SkillMarketplaceFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const { agentId, previousId, skillId, revision } = input;
+      const { workspacePath } = yield* skillSync(() => this.requireAgent(agentId));
+      const previous = (yield* readLock(workspacePath)).skills[previousId];
+      if (previous && (yield* installedState(workspacePath, previous)) === "modified")
+        return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.replaceModified")) });
+      yield* this.installLocal({ agentId, skillId, revision, pastLimit: true });
+      if (previous?.enabled === false) yield* this.setEnabled({ agentId, skillId, enabled: false });
+      yield* this.uninstall({ agentId, skillId: previousId });
+    });
+  }
+
   restoreCatalogSkill(input: {
     agentId: string;
     entry: CatalogSkillEntry;

@@ -120,6 +120,7 @@ const hermes = new HermesImportService(
     library: () => library,
     installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
     installLocal: (input) => skills.installLocal(input),
+    replaceLocal: (input) => skills.replaceLocal(input),
   },
   join(root, "hermes-links.json"),
   () => "UTC",
@@ -143,6 +144,8 @@ async function importProfiles(): Promise<string[]> {
 }
 
 const skillBySlug = async (slug: string) => (await run(library.list())).find((skill) => skill.slug === slug);
+const installedSlugs = async (name: string) =>
+  (await run(skills.listInstalled(agentNamed(name).id))).map((skill) => skill.slug).sort();
 const agentNamed = (name: string) => {
   const agent = agents.find((item) => item.name.toLowerCase() === name);
   assert.ok(agent, `The agent ${name} exists.`);
@@ -227,6 +230,7 @@ try {
       [],
       "Beta is not offered Alpha's edit.",
     );
+    assert.deepEqual(await installedSlugs("alpha"), ["notes-2", "report"], "The copy that Alpha had is replaced.");
   });
 
   const notesPath = join(hermesRoot, "profiles", "alpha", "skills", "notes", "SKILL.md");
@@ -262,6 +266,73 @@ try {
     await importProfiles();
     assert.deepEqual(await run(library.revisions(own.id)), [1], "Beta's own skill gets no revision.");
     assert.equal((await skillBySlug("report-4"))?.instructions, "Write a report in four bullets.");
+  });
+
+  const writeBriefs = async (body: string) => {
+    for (const name of Object.keys(profiles))
+      await write(join(hermesRoot, "profiles", name, "skills", "brief", "SKILL.md"), skillMarkdown("brief", body));
+  };
+  const briefsOf = async (name: string) => {
+    const agentId = agentNamed(name).id;
+    const briefs = (await run(skills.listInstalled(agentId))).filter((skill) => skill.slug.startsWith("brief"));
+    return Promise.all(
+      briefs.map(async ({ skillId, installedVersion, state, enabled }) => ({
+        text: (await run(library.get(skillId, installedVersion))).instructions,
+        state,
+        enabled,
+      })),
+    );
+  };
+
+  await check("the same edits in two linked profiles leave one newest copy on each agent", async () => {
+    await writeBriefs("Brief 1.");
+    await importProfiles();
+    for (const text of ["Brief 2.", "Brief 3.", "Brief 3.", "Brief 4."]) {
+      await writeBriefs(text);
+      await importProfiles();
+      for (const name of Object.keys(profiles))
+        assert.deepEqual(await briefsOf(name), [{ text, state: "installed", enabled: true }], `${name}: ${text}`);
+    }
+    const saved = (await run(library.list())).filter((skill) => skill.slug.startsWith("brief"));
+    assert.deepEqual(saved.map((skill) => skill.slug).sort(), ["brief", "brief-2"], "No unused copies add up.");
+  });
+
+  await check("a link from an earlier version also replaces the shared copy, and keeps it off", async () => {
+    const alpha = agentNamed("alpha");
+    const brief = await skillBySlug("brief");
+    const second = await skillBySlug("brief-2");
+    assert.ok(brief && second);
+    await run(skills.uninstall({ agentId: alpha.id, skillId: second.id }));
+    await run(skills.installLocal({ agentId: alpha.id, skillId: brief.id, revision: brief.version }));
+    await run(skills.setEnabled({ agentId: alpha.id, skillId: brief.id, enabled: false }));
+    const linksPath = join(root, "hermes-links.json");
+    const { version, links } = JSON.parse(await readFile(linksPath, "utf8"));
+    await writeFile(linksPath, JSON.stringify({ version, links }));
+    await writeBriefs("Brief 5.");
+    await importProfiles();
+    assert.deepEqual(await briefsOf("alpha"), [{ text: "Brief 5.", state: "installed", enabled: false }]);
+    assert.deepEqual(await briefsOf("beta"), [{ text: "Brief 5.", state: "installed", enabled: true }]);
+  });
+
+  await check("a copy that the user changed on the agent is kept", async () => {
+    const shared = (await run(skills.listInstalled(agentNamed("beta").id))).find((skill) => skill.slug === "brief");
+    assert.ok(shared);
+    const alpha = agentNamed("alpha");
+    const [own] = (await run(skills.listInstalled(alpha.id))).filter((skill) => skill.slug.startsWith("brief"));
+    assert.ok(own);
+    await run(
+      skills.installLocal({ agentId: agentNamed("beta").id, skillId: own.skillId, revision: own.installedVersion }),
+    );
+    await run(skills.setEnabled({ agentId: alpha.id, skillId: own.skillId, enabled: true }));
+    const copy = join(alpha.workspacePath, ".agents", "skills", own.slug, "SKILL.md");
+    const changed = `${await readFile(copy, "utf8")}My own line.\n`;
+    await writeFile(copy, changed);
+    await writeBriefs("Brief 6.");
+    const warnings = await importProfiles();
+    assert.equal(await readFile(copy, "utf8"), changed);
+    assert.equal((await briefsOf("alpha")).length, 1);
+    assert.equal(await skillBySlug("brief-4"), undefined, "The refused copy does not stay in the library.");
+    assert.ok(warnings.some((warning) => warning.startsWith("Alpha:") && warning.includes("brief")));
   });
 
   await check("a skill with an executable script is reused", async () => {

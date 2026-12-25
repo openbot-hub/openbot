@@ -35,9 +35,9 @@ export interface ImportedLocalSkill {
   renamedFrom: string | null;
 }
 
-export interface ImportedSkillSource {
-  origin: string;
-  installed?: (skillId: string) => Effect.Effect<boolean, LocalSkillFailure>;
+interface PreviousImport {
+  id: string;
+  revise: boolean;
 }
 
 export class LocalSkillLibrary {
@@ -226,40 +226,38 @@ export class LocalSkillLibrary {
   importSkill(
     agentId: string,
     sourcePath: string,
-    source?: ImportedSkillSource,
+    previous?: PreviousImport,
   ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
     return this.serialize(
       Effect.gen({ self: this }, function* () {
         const bytes = yield* this.sourceEffect(agentId, sourcePath);
         const skills = yield* this.list();
         const original = yield* localSync(() => inspectArchive(bytes));
-        for (let number = 1; number <= skills.length + 2; number += 1) {
+        const numbered = Effect.fn("LocalSkill.numbered")(function* (number: number) {
           const candidate = number === 1 ? bytes : yield* localSync(() => numberedSkillBundle(bytes, number));
-          const renamedFrom = number === 1 ? null : original.name;
           const { slug } = yield* localSync(() => inspectArchive(candidate));
+          return { candidate, slug, renamedFrom: number === 1 ? null : original.name };
+        });
+        const kept = skills.find((skill) => skill.id === previous?.id);
+        const keptNumber = kept?.slug === original.slug ? 1 : Number(/ (\d+)$/u.exec(kept?.name ?? "")?.[1] ?? 0);
+        if (kept && keptNumber > 0) {
+          const { candidate, slug, renamedFrom } = yield* numbered(keptNumber);
+          if (slug === kept.slug) {
+            if ((yield* this.sameRevision(kept.id, candidate)) === kept.version)
+              return { skill: kept, published: false, renamedFrom };
+            if (previous?.revise)
+              return { skill: yield* this.publishNext(kept, candidate), published: true, renamedFrom };
+          }
+        }
+        for (let number = 1; number <= skills.length + 2; number += 1) {
+          const { candidate, slug, renamedFrom } = yield* numbered(number);
           const current = skills.find((skill) => skill.slug === slug);
-          if (!current)
-            return { skill: yield* this.publishNew(candidate, source?.origin), published: true, renamedFrom };
+          if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
           const same = yield* this.sameRevision(current.id, candidate);
-          if (same === current.version) return { skill: current, published: false, renamedFrom };
-          const ownCopy = renamedFrom === null || (yield* this.hasOrigin(current, source?.origin));
-          if (ownCopy && source?.installed && (yield* source.installed(current.id)))
-            return {
-              skill: yield* this.publishNext(current, candidate, source.origin),
-              published: true,
-              renamedFrom,
-            };
           if (same !== null) return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
         }
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
       }),
-    );
-  }
-
-  private hasOrigin(skill: MarketplaceSkillDetail, origin: string | undefined): Effect.Effect<boolean> {
-    return this.templateOrigin(skill.id, skill.version).pipe(
-      Effect.map((saved) => saved !== null && saved === origin),
-      Effect.orElseSucceed(() => false),
     );
   }
 
