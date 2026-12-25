@@ -55,13 +55,7 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
-  agentRequests?: {
-    requesterWaits: boolean;
-    joined: string[];
-    askedAgain: string[];
-    transferred: string[];
-    personOrigin: boolean;
-  };
+  agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
   passed: boolean;
   failure?: string;
 }
@@ -1033,18 +1027,7 @@ try {
     },
   });
   returns.restore();
-  const transfer = async (channelId: string, taskId: string, sourceMessageId: string) => {
-    const answer = await runCauseEffect(
-      service.tool(channelId, lead.id, await startLead(channelId, taskId), randomUUID(), "channel_transfer", {
-        recipientAgentId: writer.id,
-        task: "Finish the request.",
-        expectedResult: "The finished request.",
-        sourceMessageIds: [sourceMessageId],
-      }),
-    );
-    assert.match(JSON.stringify(answer), /"accepted":true/);
-  };
-  const agentRequest = async (name: string) => {
+  const agentRequest = async (name: string, recipients: AgentSummary[], owner: AgentSummary) => {
     const { channelId, root: personRequest } = await startTask(name);
     settle(channelId);
     service.store.update(service.store.get(channelId), { tasks: [{ ...personRequest, state: "completed" }] });
@@ -1063,82 +1046,109 @@ try {
       assert.ok(request);
       return request;
     };
-    const first = await handoff(planner, `${name}: first request`, [lead.id]);
-    const taskId = first.taskId;
+    const first = await handoff(
+      planner,
+      "first",
+      recipients.map((item) => item.id),
+    );
+    const taskId = service.store
+      .tasks(channelId)
+      .find((task) => task.requestMessageId === first.id && task.ownerAgentId === owner.id)?.id;
     assert.ok(taskId);
-    const task = () => {
-      const found = service.store.tasks(channelId).find((item) => item.id === taskId);
-      assert.ok(found);
-      return found;
-    };
     const join = async (sender: AgentSummary, text: string) => {
       routingAnswer = JSON.stringify({ taskId });
       const request = await handoff(sender, text, []);
-      await until(() => (task().requestMessageId === request.id ? true : undefined), `the join of ${text}`);
+      await until(
+        () => (taskById(channelId, taskId).requestMessageId === request.id ? true : undefined),
+        `the join of ${text}`,
+      );
+      await Effect.runPromise(returns.reconcile(channelId));
       return request;
+    };
+    const transfer = async (sourceMessageId: string) => {
+      const answer = await runCauseEffect(
+        service.tool(channelId, owner.id, await startLead(channelId, taskId), randomUUID(), "channel_transfer", {
+          recipientAgentId: writer.id,
+          task: "Finish the request.",
+          expectedResult: "The finished request.",
+          sourceMessageIds: [sourceMessageId],
+        }),
+      );
+      assert.match(JSON.stringify(answer), /"accepted":true/);
     };
     const end = async (state: "completed" | "failed") => {
       settle(channelId);
+      const task = taskById(channelId, taskId);
+      const error = state === "failed" ? "E2E stop" : null;
       service.store.update(service.store.get(channelId), {
-        tasks: [{ ...task(), state, revision: task().revision + 1, error: state === "failed" ? "E2E stop" : null }],
+        tasks: [{ ...task, state, revision: task.revision + 1, error }],
       });
       await Effect.runPromise(returns.reconcile(channelId));
     };
-    const returned = () =>
-      [...agents, planner].flatMap((recipient) =>
+    const requesters = [...agents, planner];
+    let waiting: string[] = [];
+    const wait = () => {
+      waiting = requesters.filter((item) => returns.awaitsResult(item.id, null, null)).map((item) => item.name);
+    };
+    const outcome = () => {
+      const returned = requesters.flatMap((recipient) =>
         mailbox.listQueue(recipient.id).deliveries.flatMap((delivery) => {
           const request = delivery.replyToMessageId && service.store.message(channelId, delivery.replyToMessageId);
-          return request ? [`${recipient.name}: ${request.message.text}`] : [];
+          const kind = /^Status: (\S+)/mu.exec(delivery.text)?.[1] ?? "result";
+          return request ? [`${recipient.name} ${request.message.text}: ${kind}`] : [];
         }),
       );
-    return { channelId, taskId, join, end, returned };
+      settle(channelId);
+      service.store.update(service.store.get(channelId), {
+        tasks: service.store.tasks(channelId).map((task) => ({ ...task, state: "completed" })),
+      });
+      return { waiting, returned };
+    };
+    return { join, transfer, end, wait, outcome };
   };
-  const joined = await agentRequest("Joined");
-  await joined.join(reviewer, "Follow-up from another agent");
-  for (let index = 1; index <= 31; index++) await joined.join(lead, `Follow-up ${index} from the lead`);
-  const requesterWaits = returns.awaitsResult(planner.id, null, null);
+  report.agentRequests = {};
+  const joined = await agentRequest("Joined", [lead], lead);
+  await joined.join(reviewer, "second");
+  await joined.join(lead, "third");
+  joined.wait();
   await joined.end("completed");
-  const askedAgain = await agentRequest("Asked again");
+  report.agentRequests.joined = joined.outcome();
+  const askedAgain = await agentRequest("Asked again", [lead], lead);
   await askedAgain.end("failed");
-  await askedAgain.join(planner, "Asked again: second request");
+  await askedAgain.join(planner, "second");
+  askedAgain.wait();
   await askedAgain.end("failed");
-  const transferred = await agentRequest("Transferred");
-  const beforeTransfer = await transferred.join(lead, "Follow-up before the transfer");
-  await transfer(transferred.channelId, transferred.taskId, beforeTransfer.id);
-  await transferred.join(lead, "Follow-up after the transfer");
+  report.agentRequests.askedAgain = askedAgain.outcome();
+  const severalMembers = await agentRequest("Several members", [lead, writer], writer);
+  await severalMembers.join(lead, "second");
+  severalMembers.wait();
+  await severalMembers.end("completed");
+  report.agentRequests.severalMembers = severalMembers.outcome();
+  const severalMembersAgain = await agentRequest("Several members again", [lead, writer], writer);
+  await severalMembersAgain.join(lead, "second");
+  await severalMembersAgain.join(planner, "third");
+  severalMembersAgain.wait();
+  await severalMembersAgain.end("completed");
+  report.agentRequests.severalMembersAgain = severalMembersAgain.outcome();
+  const transferred = await agentRequest("Transferred", [lead], lead);
+  await transferred.transfer((await transferred.join(lead, "second")).id);
+  await transferred.join(reviewer, "third");
+  transferred.wait();
   await transferred.end("completed");
-  const personTask = await startTask("Person's task");
-  routingAnswer = JSON.stringify({ taskId: personTask.root.id });
-  await runCauseEffect(
-    service.handoff({
-      operationId: randomUUID(),
-      channelId: personTask.channelId,
-      senderAgentId: planner.id,
-      text: "Follow-up from an agent",
-      recipientAgentIds: [],
-      sourcePaths: [],
-    }),
-  );
-  const personRequest = () => taskById(personTask.channelId, personTask.root.id);
-  await until(
-    () => (personRequest().requestMessageId === personTask.root.requestMessageId ? undefined : true),
-    "the join to the person's task",
-  );
-  await transfer(personTask.channelId, personTask.root.id, personTask.root.requestMessageId);
-  const personOrigin = personRequest().sourceMessageIds[0] === personTask.root.requestMessageId;
-  report.agentRequests = {
-    personOrigin,
-    requesterWaits,
-    joined: joined.returned(),
-    askedAgain: askedAgain.returned(),
-    transferred: transferred.returned(),
-  };
+  report.agentRequests.transferred = transferred.outcome();
+  const waiting = [planner.name];
   assert.deepEqual(report.agentRequests, {
-    personOrigin: true,
-    requesterWaits: true,
-    joined: ["Planner: Joined: first request"],
-    askedAgain: ["Planner: Asked again: first request", "Planner: Asked again: second request"],
-    transferred: ["Planner: Transferred: first request"],
+    joined: {
+      waiting,
+      returned: [`${lead.name} third: joined`, `${reviewer.name} second: joined`, "Planner first: result"],
+    },
+    askedAgain: { waiting, returned: ["Planner first: blocked", "Planner second: blocked"] },
+    severalMembers: { waiting, returned: [`${lead.name} second: joined`, "Planner first: result"] },
+    severalMembersAgain: { waiting, returned: [`${lead.name} second: joined`, "Planner third: result"] },
+    transferred: {
+      waiting,
+      returned: [`${lead.name} second: joined`, `${reviewer.name} third: joined`, "Planner first: result"],
+    },
   });
 
   const draft = service.store.get(guarded.channelId);

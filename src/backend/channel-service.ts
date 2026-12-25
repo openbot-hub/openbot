@@ -229,17 +229,33 @@ export function channelHandoffSenderAgentId(request: ChannelMessage): string | n
     : null;
 }
 
-const KEPT_SOURCE_MESSAGES = 30;
-
-function withSourceMessage(sourceMessageIds: readonly string[], messageId: string): string[] {
-  const [origin, ...rest] = sourceMessageIds;
-  return origin === undefined ? [messageId] : [origin, ...rest.slice(1 - KEPT_SOURCE_MESSAGES), messageId];
-}
-
 export function channelHandoffSenderTaskId(request: ChannelMessage): string | null {
   return "senderTaskId" in request && isString(request.senderTaskId) && request.senderTaskId
     ? request.senderTaskId
     : null;
+}
+
+export function joinedChannelRequest(
+  store: ChannelStore,
+  channelId: string,
+  message: ChannelMessage,
+): ChannelMessage | null {
+  return "joinedRequestId" in message && isString(message.joinedRequestId)
+    ? store.message(channelId, message.joinedRequestId)
+    : null;
+}
+
+export function channelHandoffRequest(
+  store: ChannelStore,
+  channelId: string,
+  task: ChannelTask,
+): ChannelMessage | null {
+  for (const id of new Set([task.requestMessageId, ...task.sourceMessageIds.toReversed()])) {
+    const message = store.message(channelId, id);
+    if (message && channelHandoffSenderAgentId(message))
+      return joinedChannelRequest(store, channelId, message) ?? message;
+  }
+  return null;
 }
 
 type AcceptedChannelText = DeliveredChannelText & { sessionId: string };
@@ -1142,7 +1158,7 @@ export class ChannelService {
             dependencies: candidates.includes(item) ? [] : dependenciesOutside(allTasks, item),
             requestMessageId: heldReply(item) ? item.requestMessageId : id,
             expectedResult: isReplyTask(item) && !heldReply(item) ? TASK_EXPECTED_RESULT : item.expectedResult,
-            sourceMessageIds: withSourceMessage(item.sourceMessageIds, id),
+            sourceMessageIds: [...item.sourceMessageIds.slice(-30), id],
             revision: item.revision + 1,
             state: "queued",
             error: null,
@@ -1727,6 +1743,15 @@ export class ChannelService {
     return text.length > EARLIER_ANSWER_CHARACTERS ? `${text.slice(0, half)}\n…\n${text.slice(-half)}` : text;
   }
 
+  #joinedRequest(channelId: string, task: ChannelTask, source: ChannelMessage): { joinedRequestId?: string } {
+    const senderId = channelHandoffSenderAgentId(source);
+    const request = senderId ? channelHandoffRequest(this.store, channelId, task) : null;
+    const requesterId = request ? channelHandoffSenderAgentId(request) : null;
+    return request && requesterId !== senderId && this.hooks.agents().some((agent) => agent.id === requesterId)
+      ? { joinedRequestId: request.id }
+      : {};
+  }
+
   private memberName(agentId: string): string {
     return this.hooks.agents().find((agent) => agent.id === agentId)?.name ?? agentId;
   }
@@ -2015,7 +2040,7 @@ export class ChannelService {
                         ...existing,
                         requestMessageId: task.requestMessageId,
                         attachmentDraftIds: task.attachmentDraftIds,
-                        sourceMessageIds: withSourceMessage(existing.sourceMessageIds, task.requestMessageId),
+                        sourceMessageIds: [...existing.sourceMessageIds.slice(-30), task.requestMessageId],
                         dependencies: [],
                         state: "queued",
                         revision: existing.revision + 1,
@@ -2025,7 +2050,9 @@ export class ChannelService {
                       },
                     ],
                     messages: [
-                      ...(source ? [{ ...source, taskId: existing.id }] : []),
+                      ...(source
+                        ? [{ ...source, taskId: existing.id, ...this.#joinedRequest(channelId, existing, source) }]
+                        : []),
                       this.dispatch(channelId, existing.id, lead, "continued", ownerAgentId),
                     ],
                   }),
@@ -4392,11 +4419,6 @@ export class ChannelService {
     const peopleMessageIds = task.sourceMessageIds.filter(
       (id) => requestPerson(this.store.message(channelId, id)) !== null,
     );
-    const handoffIds = task.sourceMessageIds.filter((id) => {
-      const message = this.store.message(channelId, id);
-      return message?.taskId === task.id && channelHandoffSenderAgentId(message) !== null;
-    });
-    const agentRequestIds = handoffIds[0] === task.sourceMessageIds[0] ? handoffIds : [];
     const next =
       tool === "channel_transfer"
         ? {
@@ -4404,7 +4426,7 @@ export class ChannelService {
             ownerAgentId: args.recipientAgentId,
             instruction: args.task,
             expectedResult: args.expectedResult,
-            sourceMessageIds: [...new Set([...agentRequestIds, ...sourceMessageIds, ...peopleMessageIds])],
+            sourceMessageIds: [...new Set([...sourceMessageIds, ...peopleMessageIds])],
             resources,
             dependencies: [...new Set([...task.dependencies, ...dependencies])],
             state: "queued" as const,
