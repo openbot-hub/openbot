@@ -10,6 +10,7 @@ import { generatedMediaKind } from "./agent/image-generation";
 import { isNoUpdateCallText } from "./agent/no-update-call-text";
 import { isHostNoteId } from "./agent/prompts";
 import {
+  isAcceptedFailureReport,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -550,6 +551,7 @@ function routineTurnAnswers(
         answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
         if (isNoUpdateToolCall(item)) noUpdateCalled = true;
+        if (isAcceptedFailureReport(item)) failureReported = true;
       }
       const cursor = rows.at(-1)?.itemIndex;
       if (rows.length < query.limit || cursor === undefined || cursor <= query.afterIndex) break;

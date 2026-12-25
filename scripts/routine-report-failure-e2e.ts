@@ -31,6 +31,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const holdReply = join(root, "hold-reply");
+const keptHistory = join(root, "kept-history.json");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -104,12 +105,20 @@ const replyCalls = (...items: FakeCall[]) => `<<REPLY${JSON.stringify(items)}REP
 const finalAnswer = (text: string) => `<<ANSWER${text}ANSWER>>`;
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
+const HISTORY = ${JSON.stringify(keptHistory)};
+const history = existsSync(HISTORY) ? JSON.parse(readFileSync(HISTORY, "utf8")) : [];
+const keep = (threadId, turnId, item) => {
+  const turn = history.find((entry) => entry.threadId === threadId && entry.turnId === turnId);
+  if (!turn) return;
+  turn.items.push(item);
+  writeFileSync(HISTORY, JSON.stringify(history));
+};
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let threads = 0;
@@ -147,6 +156,7 @@ const finish = (turn) => {
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed" } } });
   }
   const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply, phase: "final_answer" };
+  keep(threadId, turnId, item);
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
@@ -184,8 +194,8 @@ const answer = (message) => {
     case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/turns/list": return write({ id: message.id, result: { data: history.filter((turn) => turn.threadId === params.threadId).map((turn) => ({ id: turn.turnId, status: "completed", startedAt: turn.startedAt, items: [] })).reverse(), nextCursor: null } });
+    case "thread/items/list": return write({ id: message.id, result: { data: (history.find((turn) => turn.threadId === params.threadId && turn.turnId === params.turnId)?.items || []).map((item) => ({ turnId: params.turnId, item })), nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const input = (params.input || []).map((item) => item.text || "").join("\\n");
@@ -197,6 +207,12 @@ const answer = (message) => {
       const turnId = "turn-" + (++turns);
       const text = input;
       log({ method: "turn/start", threadId: params.threadId, turnId, text });
+      if (text.includes("KEEP-HISTORY")) {
+        const startedAt = Math.floor(Date.now() / 1000);
+        history.push({ threadId: params.threadId, turnId, startedAt, items: [] });
+        history.push({ threadId: params.threadId, turnId: "later-" + turnId, startedAt: startedAt + 1, items: [{ type: "agentMessage", id: "imported-" + turnId, text: "Imported.", phase: "final_answer" }] });
+        keep(params.threadId, turnId, { type: "userMessage", id: "user-" + turnId, clientId: params.clientUserMessageId, content: [{ type: "text", text }] });
+      }
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const start = text.lastIndexOf("--- routine task ---");
@@ -284,6 +300,7 @@ process.stdin.on("data", (chunk) => {
         const { turn, tool } = waiting.get(message.id);
         waiting.delete(message.id);
         log({ method: "tool-result", turnId: turn.turnId, tool, result: message.result ?? null, error: message.error ?? null });
+        keep(turn.threadId, turn.turnId, { type: "dynamicToolCall", id: "call-" + message.id, namespace: "openbot", tool, arguments: {}, status: "completed", success: message.result?.success ?? false, contentItems: message.result?.contentItems ?? [] });
         callNext(turn);
       }
     }
@@ -366,22 +383,24 @@ const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const pages = new DashboardPagesStore(join(root, "dashboard-pages.json"));
 await runCauseEffect(pages.initialize());
-const agents = new AgentService({
-  dashboardPages: {
-    getSnapshot: () => pages.getSnapshot(),
-    mutate: (...input) => pages.mutate(...input),
-    removeAgent: (agentId) => pages.removeAgent(agentId),
-    canPublish: () => false,
-    publish: unused,
-    unpublish: unused,
-  },
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-  routineFlowTools: () => flows,
-});
+const createService = (): InstanceType<typeof AgentService> =>
+  new AgentService({
+    dashboardPages: {
+      getSnapshot: () => pages.getSnapshot(),
+      mutate: (...input) => pages.mutate(...input),
+      removeAgent: (agentId) => pages.removeAgent(agentId),
+      canPublish: () => false,
+      publish: unused,
+      unpublish: unused,
+    },
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    routineFlowTools: () => flows,
+  });
+let agents = createService();
 const flowRoutineStore = new AgentRoutineStore(store.database);
 const turnAnswer = (agentId: string, turnId: string): string | null =>
   latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null;
@@ -2964,6 +2983,41 @@ try {
     "A deleted workflow archives the thread of its steps",
     stepTasks().every((task) => task.state === "closed"),
     stepTasks(),
+  );
+  const keeper = await createAgent("Keeper");
+  await runCauseEffect(agents.updateAgent({ agentId: keeper.id, allowAutomation: true }));
+  const keptRuns: { name: string; turnId: string }[] = [];
+  for (const [name, script] of [
+    ["No update, report, answer", `${calls(noUpdate, reportFailure(REASON))} ${finalAnswer(greenAnswer)}`],
+    ["Report, no update, answer", `${calls(reportFailure(REASON), noUpdate)} ${finalAnswer(greenAnswer)}`],
+    ["Quiet with a text", `${calls(noUpdate)} ${finalAnswer(greenAnswer)}`],
+  ] as const) {
+    const routine = createRoutine(keeper.id, name, `KEEP-HISTORY Check the build. ${script}`);
+    const { delivery } = await settledRun(
+      name,
+      await runCauseEffect(agents.runRoutineFromAutomation({ agentId: keeper.id, routineId: routine.id, payload: "" })),
+    );
+    keptRuns.push({ name, turnId: delivery.turnId ?? "" });
+  }
+  const storedType = (messageId: string) =>
+    store.database.connection
+      .prepare("SELECT item_type FROM projection_thread_messages WHERE message_id = ?")
+      .get(messageId)?.item_type;
+  await runCauseEffect(agents.stop());
+  agents = createService();
+  await runCauseEffect(agents.initialize());
+  await waitFor(
+    "the history import after a restart",
+    () => keptRuns.every(({ turnId }) => storedType(`imported-${turnId}`) !== undefined),
+    60_000,
+  );
+  const keptTypes = keptRuns.map(({ name, turnId }) => ({ name, type: storedType(`message-${turnId}`) }));
+  pass(
+    "An answer after one failure report and routine_no_update still shows after a restart (#39228)",
+    keptTypes[0]?.type === "final_answer" &&
+      keptTypes[1]?.type === "final_answer" &&
+      keptTypes[2]?.type === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+    keptTypes,
   );
   report.passed = true;
 } catch (error) {

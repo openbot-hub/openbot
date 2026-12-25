@@ -104,11 +104,24 @@ export function saysNothingFailed(reason: string): boolean {
 }
 
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
-  if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
-  if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
+  return callsOpenBotTool(item, ROUTINE_NO_UPDATE_TOOL);
+}
+
+export function isAcceptedFailureReport(item: ThreadItem): boolean {
+  return (
+    callsOpenBotTool(item, ROUTINE_REPORT_FAILURE_TOOL) &&
+    item.success !== false &&
+    getString(item, "status") !== "failed" &&
+    getString(item, "status") !== "declined"
+  );
+}
+
+function callsOpenBotTool(item: ThreadItem, name: string): boolean {
+  if (bridgedToolName(item) === `openbot.${name}`) return true;
+  if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${name}`;
   if (item.type !== "dynamicToolCall" && item.type !== "mcpToolCall") return false;
   const tool = getString(item, "tool");
-  return (piOpenBotToolName(tool) ?? tool) === ROUTINE_NO_UPDATE_TOOL;
+  return (piOpenBotToolName(tool) ?? tool) === name;
 }
 
 export function quietRoutineRun(run: Pick<RoutineRun, "kind" | "source">): boolean {
