@@ -418,7 +418,6 @@ type AcpEventReply = Omit<AcpReplyEvent, "sessionId">;
 type RepeatedStepStop = "error.agent.toolLoopStopped" | "error.agent.repeatedStepStopped";
 
 interface AcpStep {
-  readonly id: string;
   readonly key: string;
   readonly output: string;
   readonly failed: boolean;
@@ -490,6 +489,7 @@ interface AcpTurn {
   approvedEditsRan: Set<string>;
   recentSteps: AcpStep[];
   countedSteps: number;
+  endedStepIds: Set<string>;
   stepsCountedAtCall: Map<string, number>;
   repeatedTexts: Map<AcpTextKind, { key: string; count: number }>;
   quietNoUpdate: boolean;
@@ -4046,6 +4046,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       approvedEditsRan: new Set(),
       recentSteps: [],
       countedSteps: 0,
+      endedStepIds: new Set(),
       stepsCountedAtCall: new Map(),
       repeatedTexts: new Map(),
       quietNoUpdate: false,
@@ -6598,7 +6599,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     content: unknown,
     failed: boolean,
   ): void {
-    if (turn.unprompted || turn.recentSteps.some((recent) => recent.id === id)) return;
+    if (turn.unprompted || turn.endedStepIds.has(id)) return;
+    turn.endedStepIds.add(id);
     if (!failed && waitsOrPolls(step)) {
       turn.recentSteps = [];
       turn.repeatedTexts.clear();
@@ -6609,7 +6611,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const key = JSON.stringify([step.name, step.arguments ?? null, output]);
     if (calledBeforeSameStepEnded(turn, id, key)) return;
     turn.countedSteps += 1;
-    turn.recentSteps = [...turn.recentSteps, { id, key, output, failed, order: turn.countedSteps }].slice(
+    turn.recentSteps = [...turn.recentSteps, { key, output, failed, order: turn.countedSteps }].slice(
       -ACP_REPEATED_STEPS * ACP_REPEATED_STEP_CYCLE,
     );
     const repeated = repeatsSteps(turn.recentSteps);

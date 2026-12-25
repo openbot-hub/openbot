@@ -74,7 +74,6 @@ async function failSameStep(
     for (const id of ids) peer.update(sessionId, openStep(id, "read", "other", "pending", rawInput));
     for (const toolCallId of ids)
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "failed", rawInput });
-    await setTimeoutAsync(50);
   }
   peer.say(sessionId, "Recovered");
   await setTimeoutAsync(chunkGapMs);
