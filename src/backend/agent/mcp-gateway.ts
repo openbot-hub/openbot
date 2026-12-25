@@ -554,15 +554,15 @@ export class McpGateway {
           refusedToken = token;
         },
       ).pipe(toMcpGatewayFailed);
-      if (refusedToken && stored && outcome.error === sourceText("error.backend.mcpSignInAccountRefused")) {
-        const key = mcpOAuthAccountKey(config.url);
-        const saved = this.#servers
-          .list()
-          .some((row) => row.transport === "http" && mcpOAuthAccountKey(row.url) === key);
-        if (!saved) {
+      if (stored && !this.#savedAddress(config.url)) {
+        if (refusedToken && outcome.error === sourceText("error.backend.mcpSignInAccountRefused")) {
           yield* stored.endRefusedSignIn(config.url, refusedToken).pipe(toMcpGatewayFailed);
           return { toolCount: 0, error: sourceText("error.backend.mcpSignInUnsavedAccountRefused") };
         }
+        const refusedGrant = outcome.refusedSignIn
+          ? yield* stored.accessToken(config.url).pipe(toMcpGatewayFailed)
+          : null;
+        if (refusedGrant) yield* stored.endRefusedSignIn(config.url, refusedGrant).pipe(toMcpGatewayFailed);
       }
       if (outcome.error === null) yield* this.#recordSignInAsked(config, false);
       return { toolCount: outcome.toolCount, error: outcome.error };
@@ -791,14 +791,14 @@ export class McpGateway {
     return result;
   });
 
+  #savedAddress(url: string): boolean {
+    const account = mcpOAuthAccountKey(url);
+    return this.#servers.list().some((row) => row.transport === "http" && mcpOAuthAccountKey(row.url) === account);
+  }
+
   #dropUnfinishedSignIn(url: string): Effect.Effect<void> {
     const oauth = this.#oauth;
-    const resource = mcpOAuthAccountKey(url);
-    if (!oauth || resource === null) return Effect.void;
-    const saved = this.#servers
-      .list()
-      .some((config) => config.transport === "http" && mcpOAuthAccountKey(config.url) === resource);
-    if (saved) return Effect.void;
+    if (!oauth || this.#savedAddress(url)) return Effect.void;
     return oauth.dropUnfinishedSignIn(url).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>

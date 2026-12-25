@@ -887,7 +887,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const key = mcpOAuthAccountKey(url);
     if (!key || this.#attempts.has(key)) return;
     const record = this.#storedRecords.read(key);
-    if (!record || !holdsNoSignIn(record)) return;
+    if (!record || record.tokens) return;
     if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
     yield* this.#storedRecords.clear(key);
   }).bind(this);
@@ -2165,10 +2165,6 @@ function withMicrosoftSignInApp(storage: McpOAuthStorage, microsoft: MicrosoftSi
     },
     clear: (key) => storage.clear(key),
   };
-}
-
-function holdsNoSignIn(record: McpOAuthRecord): boolean {
-  return record.tokens === undefined && record.lostAt === undefined && record.neededScope === undefined;
 }
 
 function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): McpOAuthStorage {

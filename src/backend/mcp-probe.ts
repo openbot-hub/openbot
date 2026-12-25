@@ -89,6 +89,7 @@ export interface McpProbeOutcome extends McpProbeResult {
   needs: McpProbeNeed | null;
   scopeRefused?: true;
   refusedUnsigned?: true;
+  refusedSignIn?: true;
 }
 
 class McpProbeFailure extends Schema.TaggedError<McpProbeFailure>()("McpProbeFailure", {
@@ -488,12 +489,14 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     const described = describeProbeFailure(error, config, signIn, seen.challenge, signInPlace, accountRefused);
     const needs = signIn || accountRefused ? null : probeNeed(config, seen.challenge);
     const refusedUnsigned = seen.challenge?.status === 401 && !server.authorization;
+    const refusedSignIn = signedIn && signIn !== null && refusesNewSignIn(error, signIn);
     return {
       toolCount: 0,
       error: boundedError(redactMcpValues(described, probeSecrets(server, signIn))),
       tools: [],
       needs,
       ...(refusedUnsigned ? { refusedUnsigned } : {}),
+      ...(refusedSignIn ? { refusedSignIn } : {}),
     };
   };
   const found = (listed: ListedTools): McpProbeOutcome => ({
@@ -604,6 +607,11 @@ function describeProbeFailure(
   if (challenge?.cookieCheck && status === challenge.status) return sourceText("error.backend.mcpServerCookieCheck");
   const signInFailed = signIn?.exchangeFailed() || signIn?.registrationFailed();
   return describeMcpError(error, config, (signInFailed && signIn?.signInServerHost()) || mcpServerHost(config));
+}
+
+function refusesNewSignIn(error: unknown, signIn: McpSignIn): boolean {
+  if (signIn.cancelled() || signIn.exchangeFailed()) return false;
+  return error instanceof UnauthorizedError || httpStatus(error) === 401;
 }
 
 function refusesSignedInAccount(

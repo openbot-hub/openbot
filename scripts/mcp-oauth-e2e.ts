@@ -825,6 +825,7 @@ async function startResourceServer(authorizationServer: string, metadataPlace: M
   const valid = new Set(["access-on-file"]);
   let refusing = false;
   let requiredScope: string | null = null;
+  let signedInAnswer: number | null = null;
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const clients: Array<ReturnType<Server["getClientVersion"]>> = [];
   const server = createServer(async (request, response) => {
@@ -859,6 +860,7 @@ async function startResourceServer(authorizationServer: string, metadataPlace: M
       response.writeHead(403, { "www-authenticate": `Bearer error="insufficient_scope"${scope}` });
       return response.end();
     }
+    if (bearer && signedInAnswer !== null) return json(response, signedInAnswer, {});
     if (!valid.has(bearer) || refusing) {
       const error = refusing ? 'error="insufficient_scope", ' : "";
       response.writeHead(401, {
@@ -904,6 +906,9 @@ async function startResourceServer(authorizationServer: string, metadataPlace: M
     },
     setRefusing: (refuse: boolean) => {
       refusing = refuse;
+    },
+    answerSignedIn: (status: number | null) => {
+      signedInAnswer = status;
     },
     waitFor: (done: () => boolean, what: string) =>
       new Promise<void>((resolveWait, reject) => {
@@ -1828,6 +1833,7 @@ async function unfinishedSignInCases(auth: Awaited<ReturnType<typeof startAuthor
   const { records, storage } = memoryStorage();
   const serverUrl = `${resource.base}/mcp`;
   const opened: string[] = [];
+  let approve = false;
   let oauth: McpOAuth | null = null;
   let gateway: McpGateway | null = null;
   try {
@@ -1838,12 +1844,13 @@ async function unfinishedSignInCases(auth: Awaited<ReturnType<typeof startAuthor
       openExternal: async (page) => {
         opened.push(page);
         assert.ok(records.get(serverUrl)?.client, "The sign-in did not store its client registration.");
-        oauth?.cancelSignIn(serverUrl);
+        if (approve) oauth?.receiveAuthorizationCode(new URL(page).searchParams.get("state") ?? "", "grant");
+        else oauth?.cancelSignIn(serverUrl);
       },
       redirectUrl: REDIRECT_URL,
       logger: createOpenBotLogger("mcp-oauth", () => undefined),
     });
-    gateway = new McpGateway({
+    const scoped = new McpGateway({
       servers,
       credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
       agents: () => [],
@@ -1864,17 +1871,52 @@ async function unfinishedSignInCases(auth: Awaited<ReturnType<typeof startAuthor
       url: serverUrl,
       headers: [],
     };
+    gateway = scoped;
     const cancelled = sourceText("error.backend.mcpSignInCancelled");
-    const withoutRow = await runCauseEffect(gateway.signIn({ config }));
+    const withoutRow = await runCauseEffect(scoped.signIn({ config }));
     assert.equal(withoutRow.error, cancelled);
     assert.equal(opened.length, 1);
     assert.equal(records.has(config.url), false, "A cancelled sign-in with no saved app kept its record.");
+    approve = true;
+    auth.setTokenMode("rotate");
+    const finish = async (status: number) => {
+      resource.answerSignedIn(status);
+      const { error } = await runCauseEffect(scoped.signIn({ config }));
+      assert.ok(error, `A sign-in worked although the app answered ${status}.`);
+      return { error, pages: opened.length, record: records.get(serverUrl) };
+    };
+    const refusedAccount = await finish(403);
+    assert.equal(refusedAccount.error, sourceText("error.backend.mcpSignInUnsavedAccountRefused"));
+    assert.equal(refusedAccount.record, undefined, "A refused account of an app that is not saved kept its record.");
+    const refusedToken = await finish(401);
+    assert.equal(refusedToken.error, sourceText("error.backend.mcpSignInNotAccepted"));
+    assert.equal(refusedToken.record, undefined, "A refused sign-in of an app that is not saved kept its record.");
+    const unavailable = await finish(503);
+    assert.ok(unavailable.record?.tokens, "A server problem removed a finished sign-in.");
+    assert.equal((await finish(503)).pages, unavailable.pages, "The next try asked for a sign-in again.");
+    records.delete(serverUrl);
+    resource.answerSignedIn(null);
+    opened.splice(1);
+    approve = false;
     const row = servers.save({ ...config, enabled: false });
-    const withRow = await runCauseEffect(gateway.signIn({ config: row }));
+    const withRow = await runCauseEffect(scoped.signIn({ config: row }));
     assert.equal(withRow.error, cancelled);
     assert.equal(opened.length, 2);
     assert.ok(records.get(row.url)?.client, "A cancelled sign-in of a saved app lost its record.");
-    return { unfinishedDropped: { withoutRow: "dropped", withSavedRow: "kept" } };
+    approve = true;
+    resource.answerSignedIn(401);
+    const refusedRow = await runCauseEffect(scoped.signIn({ config: row }));
+    assert.equal(refusedRow.error, sourceText("error.backend.mcpSignInNotAccepted"));
+    assert.ok(records.get(row.url)?.tokens, "A refused sign-in of a saved app lost its record.");
+    return {
+      unfinishedDropped: {
+        cancelled: "dropped",
+        accountRefused: "dropped",
+        tokenRefused: "dropped",
+        serverProblem: "kept",
+        savedApp: "kept",
+      },
+    };
   } finally {
     if (gateway) await runCauseEffect(gateway.close());
     if (oauth) await runCauseEffect(oauth.close());
