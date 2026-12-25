@@ -4,6 +4,7 @@ import { withBrowserSetupHint } from "./cua-driver-browser-setup";
 
 const CLICK_TOOL = "click";
 const RUN_STEPS_TOOL = "run_steps";
+const SET_VALUE_TOOL = "set_value";
 const UNCONFIRMED_CODE = "effect_unconfirmed";
 const UNCONFIRMED_PRESS = /(?:^|: )AX action failed: AXUIElementPerformAction\(AXPress\) returned (-25204|-25205)$/u;
 const FAILED_ACTION_LINE = "ERROR (action): ";
@@ -25,6 +26,20 @@ const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 const COVERED_WINDOW_LEAD =
   "The window is active, but another window still covers part or all of it (observed.occluding_window). Do not say that it is in front or that the user can see it. Call get_desktop_state now to see what shows. A click with delivery_mode foreground or scope desktop goes to the other window at a covered point, so do not send one there. An element action, or a background click with this pid and window_id, can still reach this window. When it must be visible, move it to a free place with set_window_frame, or ask the user to move the other window.";
 
+const DISABLED_CODE = "element_disabled";
+const DISABLED_CONTROL_TOOLS: ReadonlySet<string> = new Set([CLICK_TOOL, RUN_STEPS_TOOL, SET_VALUE_TOOL]);
+const DISABLED_CONTROL = /refusing (AXPress|set_value): the target reports AXEnabled=false/u;
+const BACKGROUND_ONLY_DISABLED = 'retry with delivery_mode:"foreground"';
+
+const DISABLED_CONTROL_FACTS =
+  "The driver sent nothing to this control. The app reports it as disabled, but some apps, such as Logic Pro, report that also for controls that work. Look at the control in the window picture. If it is dimmed, or if a missing selection or field explains the report, follow the driver message below.";
+
+const DISABLED_PRESS_LEAD = `${DISABLED_CONTROL_FACTS} If it looks usable, do not press it by element again. Do these steps once: call bring_to_front with its pid and window_id, call get_window_state for a new picture, then call click with the x,y of the control in that picture, the same pid and window_id, delivery_mode foreground and no element_token. Then call get_desktop_state before any other click, because a menu that opened is a separate window. If the window is not on the main display, or the click does not work, do not click again: ask the user in one plain sentence to operate the control.`;
+
+const DISABLED_VALUE_LEAD = `${DISABLED_CONTROL_FACTS} If it looks usable, do not send set_value to it again. If it is a button or a picker, call click with its element_token: that answer says how to continue. For another control, ask the user in one plain sentence to set it.`;
+
+const DISABLED_HINT = "Do what the message says before the driver message.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
@@ -35,6 +50,7 @@ export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string): string 
   const changed =
     withUnconfirmedPress(parsed.result, tool) ??
     withBrowserSetupHint(parsed.result) ??
+    withDisabledControlLead(parsed.result, tool) ??
     withClickSentLead(parsed.result) ??
     withCoveredWindowLead(parsed.result);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
@@ -124,19 +140,39 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
 }
 
 function withClickSentLead(result: unknown): DynamicRecord | null {
+  return withLead(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? CLICK_SENT_LEAD : null));
+}
+
+function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (tool === undefined || !DISABLED_CONTROL_TOOLS.has(tool)) return null;
+  const led = withLead(result, disabledControlLead);
+  const structured = led?.structuredContent;
+  if (!led || !isDynamicRecord(structured)) return led;
+  const steps = Array.isArray(structured.steps) ? { steps: structured.steps.map(withDisabledHint) } : {};
+  return { ...led, structuredContent: { ...withDisabledHint(structured), ...steps } };
+}
+
+function disabledControlLead(driverText: string): string | null {
+  const action = DISABLED_CONTROL.exec(driverText)?.[1];
+  if (action === undefined || driverText.includes(BACKGROUND_ONLY_DISABLED)) return null;
+  return action === SET_VALUE_TOOL ? DISABLED_VALUE_LEAD : DISABLED_PRESS_LEAD;
+}
+
+function withDisabledHint<T>(value: T): T | DynamicRecord {
+  if (!isDynamicRecord(value) || value.code !== DISABLED_CODE) return value;
+  const { next_call: _driverCall, ...rest } = value;
+  return { ...rest, hint: DISABLED_HINT };
+}
+
+function withLead(result: unknown, leadFor: (driverText: string) => string | null): DynamicRecord | null {
   if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
-  const refused = result.content.findIndex(
-    (item) =>
-      isDynamicRecord(item) &&
-      item.type === "text" &&
-      typeof item.text === "string" &&
-      CLICK_SENT_REFUSAL.test(item.text),
-  );
-  if (refused === -1) return null;
-  const content = result.content.map((item, index) =>
-    index === refused ? { ...item, text: `${CLICK_SENT_LEAD}\nDriver message: ${item.text}` } : item,
-  );
-  return { ...result, content };
+  for (const [at, item] of result.content.entries()) {
+    if (!isDynamicRecord(item) || item.type !== "text" || typeof item.text !== "string") continue;
+    const lead = leadFor(item.text);
+    if (lead === null) continue;
+    return { ...result, content: result.content.with(at, { ...item, text: `${lead}\nDriver message: ${item.text}` }) };
+  }
+  return null;
 }
 
 function withCoveredWindowLead(result: unknown): DynamicRecord | null {

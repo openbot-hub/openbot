@@ -66,7 +66,36 @@ function windowRead(args: DynamicRecord): { content: DynamicRecord[]; structured
   };
 }
 
+const DISABLED_REFUSAL =
+  "the target reports AXEnabled=false, so the app would ignore it. Nothing was sent. Snapshot again and act once the element reports enabled";
+const LINUX_REFUSAL = "refusing click: the target reports that it is disabled. Nothing was sent";
+const BACKGROUND_ADVICE =
+  '. If the app is in the background, which disables some controls, retry with delivery_mode:"foreground"';
+const EARLIER_STEP = "run_steps: step 2 of 2 failed; 1 step(s) ran before it, 0 not run";
+const DRIVER_HINT = "Read the window: it usually enables after you select a row or fill a required field.";
+
+function disabledRefusal(tool: string, token: string): DynamicRecord {
+  const action = tool === "set_value" ? "set_value" : token === "context" ? "AXShowMenu" : "AXPress";
+  const refusal = token === "linux" ? LINUX_REFUSAL : `refusing ${action}: ${DISABLED_REFUSAL}`;
+  const line = token === "background" ? `${refusal}${BACKGROUND_ADVICE}` : refusal;
+  const code = { code: "element_disabled", hint: DRIVER_HINT, next_call: { tool: "get_window_state", arguments: {} } };
+  if (tool === "run_steps") {
+    const step = { tool: "click", ok: false, phase: "action", message: line, ...code };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${line}`)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  return {
+    content: [text(`${line}\nNext: ${DRIVER_HINT}`)],
+    structuredContent: { ...APP_WINDOW, ...code, effect: "refused", action },
+    isError: true,
+  };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -187,6 +216,47 @@ async function checkRecoveryReads(
     ["a read step stays", { steps: [click, { tool: "get_window_state", args: APP_WINDOW }] }],
   ];
   for (const [name, args] of unchanged) await check(name, windowsClient, { ...session(name), ...args }, undefined);
+  return results;
+}
+
+const FRONT_CLICK = "call bring_to_front with its pid and window_id";
+const ELEMENT_CLICK = "call click with its element_token";
+
+async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, string | null]> = [
+    ["a disabled press names the front click", "click", "press", FRONT_CLICK],
+    ["a disabled press in a batch names the front click", "run_steps", "press", FRONT_CLICK],
+    ["a disabled value names no front click", "set_value", "press", ELEMENT_CLICK],
+    ["a control disabled only in the background keeps the driver answer", "click", "background", null],
+    ["a batch step disabled only in the background keeps the driver answer", "run_steps", "background", null],
+    ["another refused action keeps the driver answer", "click", "context", null],
+    ["a refusal of another platform keeps the driver answer", "click", "linux", null],
+    ["another tool keeps the driver answer", "double_click", "press", null],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, disabled, advice] of cases) {
+    const answer = read(await client.call(tool, { disabled }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const step = steps.find((item) => item.ok === false);
+    const { code, hint, next_call: nextCall } = step ?? answer.structured;
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(code, "element_disabled", `${name}: keeps the code`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    assert.equal(first.startsWith("The driver sent nothing to this control."), advice !== null, `${name}: first words`);
+    assert.equal(hint === DRIVER_HINT, advice === null, `${name}: hint`);
+    assert.equal(nextCall === undefined, advice !== null, `${name}: next call`);
+    if (advice !== null) {
+      assert.ok(first.includes(advice), `${name}: advice`);
+      assert.equal(first.includes(FRONT_CLICK), advice === FRONT_CLICK, `${name}: front click`);
+      assert.ok(first.includes("Driver message: ") && first.includes(DISABLED_REFUSAL), `${name}: driver text`);
+    }
+    if (step) {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    }
+    results.push({ name, text: first });
+  }
   return results;
 }
 
@@ -491,6 +561,7 @@ async function main(): Promise<void> {
     const client = new LineClient(address("tap"));
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
+    results.push(...(await checkDisabledControls(plainClient)));
 
     locked = true;
     lockAtAnswer = true;

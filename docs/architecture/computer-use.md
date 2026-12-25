@@ -735,6 +735,22 @@ answer stays an error with the driver text, and gets `code: "effect_unconfirmed"
 the result before you press again. Other errors and tools go to the agent as they are. When a pinned
 driver reports an unconfirmed press itself, the rewrite can go.
 
+On macOS, the driver sends no press and no `set_value` to a control that reports `AXEnabled=false`, and
+answers `element_disabled`. Some apps report this for controls that work: the Input slot of Logic Pro
+does, and a press opens its menu (#39154). A button that is really disabled also lists `AXPress`, so no
+attribute separates the two. Drivers 0.78.0 to 0.86.0 have this rule. `withDisabledControlLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of a `click`, a
+`set_value` or a `run_steps` answer, and replaces the driver's `hint` and `next_call`. When the control
+looks usable in the picture, the agent calls `bring_to_front`, clicks the control once by `x,y` with
+`delivery_mode: "foreground"`, and reads the desktop before another click. A click by position does not
+read `AXEnabled`. `bring_to_front` comes first, because driver 0.78.0 gives the front back 40 ms after a
+foreground click, which can close a menu, but not when the window was already in front. If that click
+does not work, the agent asks the user. The answer stays an error. The text does not change when the
+driver asks for a foreground retry, because an app can disable a control only while it is in the
+background. Windows and Linux answers have other text and do not change. The click was not tested with
+Logic Pro. Remove the text when the pinned driver presses such controls.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
