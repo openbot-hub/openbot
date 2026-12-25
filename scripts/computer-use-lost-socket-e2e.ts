@@ -408,13 +408,13 @@ async function captureChecks(): Promise<Record<string, boolean>> {
     };
     const shortAction = await startSlowAction();
     rig.skew(70_000);
-    await callDriver(otherAddress, "finish_action");
+    await callDriver(runtime.socketPath(), "finish_action");
     assert((await shortAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
     await keepsDriver(0, "The driver restarted immediately after an action.");
     const longAction = await startSlowAction();
     rig.skew(400_000);
     await keepsDriver(0, "The driver restarted during an action.");
-    await callDriver(otherAddress, "finish_action");
+    await callDriver(runtime.socketPath(), "finish_action");
     assert((await longAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
     await restarted(1);
     assert(rig.unavailableAnnouncements() === 0, "The restart announced that Computer Use is unavailable.");
