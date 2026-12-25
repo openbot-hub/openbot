@@ -615,7 +615,9 @@ goodbye, the requests that the agent has, and the call lines that fit the prompt
 the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
 The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
 (`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
-and only with chat access to the agent.
+and only with chat access to the agent. The client asks the server of the call, also when the user
+selected another server. At a change of server, the web client clears only the unsent texts of the server that
+the user leaves, so the words are there when the user comes back.
 
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of

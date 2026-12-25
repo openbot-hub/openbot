@@ -769,27 +769,37 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const hostUpdating = () => workspace.state.hostRestart?.state === "restarting";
   const errorBanners = createTurnErrorBanners();
   let resetRevocation = workspace.state.revocationRevision;
+  let draftHost = workspace.state.host?.hostId;
   createEffect(
     () => ({ host: workspace.state.host?.hostId, revocation: workspace.state.revocationRevision }),
-    ({ revocation }) => {
+    ({ host, revocation }) => {
       const revoked = revocation !== resetRevocation;
       resetRevocation = revocation;
+      const leftHost = draftHost;
+      draftHost = host;
+      const draftsOfOtherHosts = <Draft,>(drafts: Record<string, Draft>): Record<string, Draft> =>
+        revoked
+          ? {}
+          : Object.fromEntries(Object.entries(drafts).filter(([key]) => !leftHost || !key.startsWith(`${leftHost}:`)));
       controller.setComposerErrors({});
       controller.forgetKeptVoiceRecordings();
       controller.setConversationErrors({});
       errorBanners.forgetErrors();
       controller.setChannelDrafts({});
-      controller.setThreadDrafts({});
+      controller.setThreadDrafts(draftsOfOtherHosts);
       controller.clearTypedPromptAnswers();
       const editAgentId = untrack(controller.editingAgentId);
       const editServerId = untrack(controller.editingServerId);
       if (!revoked && editAgentId && editServerId) {
         const key = composerDraftKey({ agentId: editAgentId, serverId: editServerId });
-        controller.setDrafts((drafts) => (drafts[key] ? { [key]: drafts[key] } : {}));
+        controller.setDrafts((drafts) => ({
+          ...draftsOfOtherHosts(drafts),
+          ...(drafts[key] ? { [key]: drafts[key] } : {}),
+        }));
         return;
       }
       clearStoredQueueEdit();
-      controller.setDrafts({});
+      controller.setDrafts(draftsOfOtherHosts);
       controller.setEditingDraftBackup(null);
       controller.setEditingOriginalAttachmentIds([]);
       controller.setEditingPendingSave(null);
