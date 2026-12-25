@@ -205,6 +205,7 @@ export interface AcpFlavor {
   sessionProcesses?: true;
   modelsLoadWithSession?: true;
   sessionProcessesBefore?: string;
+  estimatedContext?: { readonly agentBefore: string; readonly windowTokens: number };
   computerUseSessionProcesses?: true;
   sdkHarness?: {
     failedSession(stderrLine: string): string | undefined;

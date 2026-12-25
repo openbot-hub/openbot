@@ -632,6 +632,8 @@ function isOpenCodeEffortGone(error: unknown): boolean {
 }
 
 const OPENCODE_CALL_NAMES_SESSION_SINCE = "2.0.0";
+const OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE = "2.0.0";
+const OPENCODE_DEFAULT_CONTEXT_WINDOW = 200_000;
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   sessionEffortGone: isOpenCodeEffortGone,
@@ -760,6 +762,10 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   messagePerId: true,
   mcpServersPerDirectory: true,
   sessionProcessesBefore: OPENCODE_CALL_NAMES_SESSION_SINCE,
+  estimatedContext: {
+    agentBefore: OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE,
+    windowTokens: OPENCODE_DEFAULT_CONTEXT_WINDOW,
+  },
   mcpConnectLimitMs: 30_000,
   mcpConnectsOneByOnePerUrl: { acrossFoldersBefore: "2.5.0" },
   openToolStallMs: 30 * 60_000,

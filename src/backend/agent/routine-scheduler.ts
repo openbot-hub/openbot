@@ -600,6 +600,13 @@ export class RoutineScheduler implements RoutineDueSource {
     return this.workflowRunSource(deliveryId) !== null && !this.workflowStepFeedsWork(deliveryId);
   }
 
+  noUpdateCallTextEndsRun(deliveryId: string): boolean {
+    const run = this.runForDelivery(deliveryId) ?? this.linkedRunForDelivery(deliveryId);
+    if (run === null || !quietRoutineRun(run)) return false;
+    const pausedBy = this.#routines.getRecord(run.agentId, run.routineId)?.pausedByRun;
+    return pausedBy?.scheduledFor !== run.scheduledFor;
+  }
+
   retriesAfterRestart(deliveryId: string): boolean {
     const run = this.#routines.runForDelivery(deliveryId);
     if (!run || !["queued", "running", "needs-attention"].includes(run.status)) return false;

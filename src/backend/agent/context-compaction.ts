@@ -580,6 +580,22 @@ export class ContextCompaction {
     budget.pending = true;
   }
 
+  showUnknownSize(threadId: string): void {
+    const display = this.#display.get(threadId);
+    if (!display) return;
+    display.usage = null;
+    if (display.compaction?.status !== "running") display.compaction = null;
+    this.#scheduleUsageChange();
+  }
+
+  forgetBudget(threadId: string): void {
+    const budget = this.#budgets.get(threadId);
+    if (!budget) return;
+    const { phase, compactionTurnId, refusal } = budget;
+    Object.assign(budget, { ...unknownBudget(), phase, compactionTurnId, refusal });
+    this.#background.drop(threadId);
+  }
+
   retrying(threadId: string): boolean {
     const budget = this.#budgets.get(threadId);
     if (
