@@ -467,7 +467,7 @@ import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
-import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
+import { SIDE_QUESTION_CHAT_MESSAGES, SIDE_QUESTION_PROGRESS_STEPS, sideQuestionPrompt } from "./agent/side-question";
 import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
@@ -4893,7 +4893,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         loaded?.messages ??
         this.#store.database.readLatestConversation(agent.id, threadId, SIDE_QUESTION_CHAT_MESSAGES).messages;
       const activeTurnId = loaded?.activeTurnId;
-      const running = activeTurnId ? { turnId: activeTurnId, steps: this.#turn.runningSteps(activeTurnId) } : null;
+      const running = activeTurnId
+        ? { turnId: activeTurnId, toolSteps: this.#turn.newestToolSteps(activeTurnId, SIDE_QUESTION_PROGRESS_STEPS) }
+        : null;
       const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
       return yield* this.#profileClients
         .run(client, (cancelled) =>

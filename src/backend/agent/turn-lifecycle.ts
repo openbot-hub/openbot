@@ -1118,9 +1118,9 @@ export class TurnLifecycle {
     return this.#runningTurns.get(turnId)?.startedAt ?? null;
   }
 
-  runningSteps(turnId: string): readonly ConversationTraceStep[] {
+  newestToolSteps(turnId: string, limit: number): readonly ConversationTraceStep[] {
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
-    return this.#traces.runningSteps(turnId).map((step) => ({
+    return this.#traces.newestToolSteps(turnId, limit).map((step) => ({
       ...step,
       ...(step.text === undefined ? {} : { text: redact(step.text) }),
       ...(step.command === undefined ? {} : { command: redact(step.command) }),

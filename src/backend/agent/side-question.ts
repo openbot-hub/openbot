@@ -1,4 +1,5 @@
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@openbot/contracts/chat-visual";
+import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_WELCOME_ITEM_TYPE,
@@ -13,22 +14,23 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { instructionsFileSection, sharedInstructionsSection, tagSafe } from "./developer-instructions";
-import { REASONING_ID } from "./handoff-tool-steps";
 import { openBotSideQuestionPersonality } from "./openbot-personality";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 
 export const SIDE_QUESTION_CHAT_MESSAGES = 60;
+export const SIDE_QUESTION_PROGRESS_STEPS = 30;
 const MESSAGE_CHARACTERS = INPUT_LIMITS.sideQuestionEarlierText;
 const CHAT_CHARACTERS = 60_000;
 const EARLIER_CHARACTERS = 60_000;
 const PROGRESS_NOTE_LIMIT = 20;
 const PROGRESS_NOTE_CHARACTERS = 600;
-const PROGRESS_STEP_LIMIT = 30;
 const PROGRESS_COMMAND_CHARACTERS = 200;
+const WAITING_MESSAGE_LIMIT = 10;
+const WAITING_MESSAGE_CHARACTERS = 200;
 
 export interface RunningTurnProgress {
   turnId: string;
-  steps: readonly ConversationTraceStep[];
+  toolSteps: readonly ConversationTraceStep[];
 }
 
 export function promptJson(value: unknown): string {
@@ -88,12 +90,12 @@ function earlierTurns(input: AskSideQuestionInput) {
   return turns.reverse();
 }
 
-function progressNote(message: ConversationMessage, turnId: string): boolean {
+function progressNote(agent: Pick<AgentSummary, "provider">, message: ConversationMessage, turnId: string): boolean {
   return (
     message.turnId === turnId &&
     message.author === "assistant" &&
     message.itemType === "commentary" &&
-    !REASONING_ID.test(message.id) &&
+    isNarrationItemId(message.id, agent.provider) &&
     message.text.trim().length > 0
   );
 }
@@ -111,17 +113,24 @@ function progressStep(step: ConversationTraceStep) {
   };
 }
 
-function currentWorkSection(messages: readonly ConversationMessage[], running: RunningTurnProgress | null): string[] {
+function currentWorkSection(
+  agent: Pick<AgentSummary, "provider">,
+  messages: readonly ConversationMessage[],
+  running: RunningTurnProgress | null,
+): string[] {
   if (!running) return [];
-  const notes = messages.filter((message) => progressNote(message, running.turnId));
-  const steps = running.steps.filter((step) => step.kind === "tool");
+  const notes = messages.filter((message) => progressNote(agent, message, running.turnId));
+  const waiting = messages.filter((message) => message.delivery?.status === "queued" && message.text.trim().length > 0);
   return [
-    "You work on the last request in this chat right now. Your progress so far, oldest first; it is not a final answer, and older entries can be missing:",
+    "You are at work in this chat right now. This is your progress so far, oldest first; it is not a final answer, and older entries can be missing. You did not start the messages in notStartedYet:",
     "<current_work>",
     promptJson({
       working: true,
       notes: notes.slice(-PROGRESS_NOTE_LIMIT).map((note) => note.text.trim().slice(0, PROGRESS_NOTE_CHARACTERS)),
-      steps: steps.slice(-PROGRESS_STEP_LIMIT).map(progressStep),
+      steps: running.toolSteps.map(progressStep),
+      notStartedYet: waiting
+        .slice(0, WAITING_MESSAGE_LIMIT)
+        .map((message) => message.text.trim().slice(0, WAITING_MESSAGE_CHARACTERS)),
     }),
     "</current_work>",
   ];
@@ -150,7 +159,7 @@ export function sideQuestionPrompt(
     "<chat>",
     promptJson(chatTranscript(agent, messages)),
     "</chat>",
-    ...currentWorkSection(messages, running),
+    ...currentWorkSection(agent, messages, running),
     ...(earlier.length > 0 ? ["<earlier_side_questions>", promptJson(earlier), "</earlier_side_questions>"] : []),
     "<side_question>",
     promptJson(input.question),
