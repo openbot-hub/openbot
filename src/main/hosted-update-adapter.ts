@@ -1,11 +1,12 @@
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
-import { readFile, stat, statfs, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isNewerRelease } from "@openbot/contracts/release-version";
 import { Effect } from "effect";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
+import { isFullDisk } from "./game-engine";
 import { fetchLatestLinuxRelease } from "./host-release-service";
 import type { UpdateAdapter, UpdateCancellationToken, UpdateCheckOutcome } from "./update-service";
 
@@ -33,15 +34,23 @@ export const CONTAINER_UPDATE_PATHS: HostedUpdatePaths = {
 
 export const CONTAINER_UPDATE_TRIGGER = "/var/lib/openbot-update/status/enabled";
 
-const lowTemporarySpace = Effect.fn("HostedUpdate.lowTemporarySpace")((path: string) =>
-  Effect.tryPromise(() => statfs(path)).pipe(
+const displayFilesBlocked = (path: string) =>
+  Effect.acquireUseRelease(
+    Effect.tryPromise(() => mkdtemp(join(path, "openbot-space-"))),
+    (folder) => Effect.tryPromise(() => writeFile(join(folder, "display"), Buffer.alloc(64 * 1024))),
+    (folder) => Effect.ignore(Effect.tryPromise(() => rm(folder, { recursive: true, force: true }))),
+  ).pipe(Effect.match({ onFailure: isFullDisk, onSuccess: () => false }));
+
+const lowTemporarySpace = Effect.fn("HostedUpdate.lowTemporarySpace")(function* (path: string) {
+  const low = yield* Effect.tryPromise(() => statfs(path)).pipe(
     Effect.map(
       ({ bavail, bsize, blocks, files, ffree }) =>
         (bavail * bsize < 2 * 1024 * 1024 && bavail * 4 < blocks) || (ffree < 16 && ffree * 4 < files),
     ),
     Effect.catch(() => Effect.succeed(false)),
-  ),
-);
+  );
+  return low || (yield* displayFilesBlocked(path));
+});
 
 interface HostedUpdateOptions {
   currentVersion: string;

@@ -35,6 +35,8 @@ chmod 0700 /opt/run
 mount -t tmpfs -o size=8M,nr_inodes=32 tmpfs /opt/alternate
 echo self >/opt/OpenBot/hosted/mode
 ln -s /bin/true /opt/bin/gnome-keyring-daemon
+printf '%s\\n' '#!/bin/sh' '[ ! -e /opt/quota-reached ] || { echo "head: error writing output: Disk quota exceeded" >&2; exit 1; }' 'exec /usr/bin/head "$@"' >/opt/bin/head
+chmod +x /opt/bin/head
 printf '%s\\n' '#!/bin/sh' 'exec python3 -c "import ctypes,sys; sys.exit(0 if ctypes.CDLL(\\"libX11.so.6\\").XOpenDisplay(None) else 1)"' >/opt/OpenBot/app/openbot
 chmod +x /opt/OpenBot/app/openbot
 exec env -i HOME=/opt/home XDG_RUNTIME_DIR=/opt/run TMPDIR=/opt/alternate PATH=/opt/bin:/usr/bin:/bin "$1" "$2" --isolated`;
@@ -117,6 +119,19 @@ async function reasons(update: RequestedUpdate, route: string, member = false) {
   return decodeHostUpdateStatus(codec.response(200, body)).restart?.waitingFor;
 }
 
+async function waitThenStop(folder: string) {
+  const stopped = spawn(launcher, [], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  let waiting = "";
+  stopped.stderr.on("data", (chunk) => {
+    waiting += chunk;
+  });
+  await until(() => waiting.includes(`waiting for space in ${folder}.`));
+  assert.ok(stopped.pid);
+  process.kill(-stopped.pid, "SIGTERM");
+  await until(() => stopped.signalCode === "SIGTERM");
+  assert.equal(existsSync("/opt/run/openbot.pid"), false);
+}
+
 async function check() {
   const requests = mkdtempSync(join(out, "requests-"));
   const stagedReady = join(requests, "ready");
@@ -138,29 +153,24 @@ async function check() {
     inodeFiles.push(file);
   }
   assert.equal(await Effect.runPromise(adapter.temporarySpaceBlocker()), "TMPDIR");
-  const stopped = spawn(launcher, [], { stdio: ["ignore", "ignore", "pipe"], detached: true });
-  let waiting = "";
-  stopped.stderr.on("data", (chunk) => {
-    waiting += chunk;
-  });
-  await until(() => waiting.includes("waiting for space in TMPDIR"));
-  assert.ok(stopped.pid);
-  process.kill(-stopped.pid, "SIGTERM");
-  await until(() => stopped.signalCode === "SIGTERM");
-  assert.equal(existsSync("/opt/run/openbot.pid"), false);
+  await waitThenStop("TMPDIR");
   for (const file of inodeFiles.splice(0, 8)) unlinkSync(file);
   const fill = join(mkdtempSync("/tmp/space-"), "fill");
   writeFileSync(fill, Buffer.alloc(statfsSync("/tmp").bavail * statfsSync("/tmp").bsize - 64 * 1024));
   assert.equal(await Effect.runPromise(adapter.temporarySpaceBlocker()), "/tmp");
-  const lowSpaceStart = spawnSync(launcher, [], {
-    encoding: "utf8",
-    stdio: ["ignore", "ignore", "pipe"],
-    timeout: 60_000,
+  const lowSpaceStart = spawn(launcher, [], { stdio: ["ignore", "ignore", "pipe"] });
+  let lowSpaceMessages = "";
+  lowSpaceStart.stderr.on("data", (chunk) => {
+    lowSpaceMessages += chunk;
   });
-  assert.equal(lowSpaceStart.status, 0, lowSpaceStart.stderr);
-  assert.doesNotMatch(lowSpaceStart.stderr, /waiting for space/);
+  await until(() => lowSpaceStart.exitCode !== null);
+  assert.equal(lowSpaceStart.exitCode, 0, lowSpaceMessages);
+  assert.doesNotMatch(lowSpaceMessages, /waiting for space/);
   assert.ok(existsSync("/opt/run/openbot.pid"));
   unlinkSync("/opt/run/openbot.pid");
+  writeFileSync("/opt/quota-reached", "");
+  await waitThenStop("/tmp");
+  unlinkSync("/opt/quota-reached");
   for (const file of inodeFiles) unlinkSync(file);
   writeFileSync(fill, Buffer.alloc(8 * 1024 * 1024));
   assert.equal(statfsSync("/tmp").bavail, 0);
@@ -255,7 +265,7 @@ async function check() {
         legacy,
         notices,
         quits,
-        lowSpaceStartExit: lowSpaceStart.status,
+        lowSpaceStartExit: lowSpaceStart.exitCode,
         displayExit: child.exitCode,
         passed: true,
       },
