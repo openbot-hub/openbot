@@ -91,6 +91,7 @@ let routingAnswer = "";
 let routingCalls = 0;
 let interrupted: string[] = [];
 let limitedAgentId: string | null = null;
+let deletedAgentId: string | null = null;
 
 const active = (assignment: ChannelAssignment) =>
   assignment.state === "starting" || assignment.state === "running" || assignment.state === "queued";
@@ -109,7 +110,7 @@ try {
   await Effect.runPromise(database.initialize());
   const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
   const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
-    agents: () => [...agents, planner],
+    agents: () => [...agents, planner].filter((item) => item.id !== deletedAgentId),
     generate: () =>
       Effect.sync(() => {
         routingCalls += 1;
@@ -1019,7 +1020,7 @@ try {
   });
 
   const returns = new ChannelRequestReturns(service, mailbox, {
-    agentExists: () => true,
+    agentExists: (agentId) => agentId !== deletedAgentId,
     taskOpen: () => false,
     delivered: () => Effect.void,
     error: (error) => {
@@ -1076,6 +1077,12 @@ try {
       );
       assert.match(JSON.stringify(answer), /"accepted":true/);
     };
+    const answer = (text: string) => {
+      const message = agentMessage(channelId, taskId, owner, text);
+      service.store.update(service.store.get(channelId), {
+        messages: [{ ...message, message: { ...message.message, author: "assistant" } }],
+      });
+    };
     const end = async (state: "completed" | "failed") => {
       settle(channelId);
       const task = taskById(channelId, taskId);
@@ -1094,7 +1101,7 @@ try {
       const returned = requesters.flatMap((recipient) =>
         mailbox.listQueue(recipient.id).deliveries.flatMap((delivery) => {
           const request = delivery.replyToMessageId && service.store.message(channelId, delivery.replyToMessageId);
-          const kind = /^Status: (\S+)/mu.exec(delivery.text)?.[1] ?? "result";
+          const kind = /^Status: (\S+)/mu.exec(delivery.text)?.[1] ?? delivery.text.split("\n").at(-1);
           return request ? [`${recipient.name} ${request.message.text}: ${kind}`] : [];
         }),
       );
@@ -1104,13 +1111,15 @@ try {
       });
       return { waiting, returned };
     };
-    return { join, transfer, end, wait, outcome };
+    return { join, transfer, answer, end, wait, outcome };
   };
   report.agentRequests = {};
   const joined = await agentRequest("Joined", [lead], lead);
+  joined.answer("OLD ANSWER");
   await joined.join(reviewer, "second");
   await joined.join(lead, "third");
   joined.wait();
+  joined.answer("ANSWER");
   await joined.end("completed");
   report.agentRequests.joined = joined.outcome();
   const askedAgain = await agentRequest("Asked again", [lead], lead);
@@ -1119,36 +1128,52 @@ try {
   askedAgain.wait();
   await askedAgain.end("failed");
   report.agentRequests.askedAgain = askedAgain.outcome();
+  const failedAgain = await agentRequest("Failed again", [lead], lead);
+  await failedAgain.end("failed");
+  await failedAgain.join(reviewer, "second");
+  failedAgain.wait();
+  await failedAgain.end("failed");
+  await failedAgain.end("failed");
+  report.agentRequests.failedAgain = failedAgain.outcome();
   const severalMembers = await agentRequest("Several members", [lead, writer], writer);
   await severalMembers.join(lead, "second");
   severalMembers.wait();
+  severalMembers.answer("ANSWER");
   await severalMembers.end("completed");
   report.agentRequests.severalMembers = severalMembers.outcome();
   const severalMembersAgain = await agentRequest("Several members again", [lead, writer], writer);
   await severalMembersAgain.join(lead, "second");
   await severalMembersAgain.join(planner, "third");
   severalMembersAgain.wait();
+  severalMembersAgain.answer("ANSWER");
   await severalMembersAgain.end("completed");
   report.agentRequests.severalMembersAgain = severalMembersAgain.outcome();
   const transferred = await agentRequest("Transferred", [lead], lead);
   await transferred.transfer((await transferred.join(lead, "second")).id);
   await transferred.join(reviewer, "third");
   transferred.wait();
+  transferred.answer("ANSWER");
   await transferred.end("completed");
   report.agentRequests.transferred = transferred.outcome();
+  const requesterDeleted = await agentRequest("Requester deleted", [lead], lead);
+  await requesterDeleted.join(reviewer, "second");
+  deletedAgentId = planner.id;
+  requesterDeleted.wait();
+  requesterDeleted.answer("ANSWER");
+  await requesterDeleted.end("completed");
+  deletedAgentId = null;
+  report.agentRequests.requesterDeleted = requesterDeleted.outcome();
   const waiting = [planner.name];
+  const leadNote = `${lead.name} second: joined`;
+  const reviewerNote = `${reviewer.name} second: joined`;
   assert.deepEqual(report.agentRequests, {
-    joined: {
-      waiting,
-      returned: [`${lead.name} third: joined`, `${reviewer.name} second: joined`, "Planner first: result"],
-    },
+    joined: { waiting, returned: [`${lead.name} third: joined`, reviewerNote, "Planner first: ANSWER"] },
     askedAgain: { waiting, returned: ["Planner first: blocked", "Planner second: blocked"] },
-    severalMembers: { waiting, returned: [`${lead.name} second: joined`, "Planner first: result"] },
-    severalMembersAgain: { waiting, returned: [`${lead.name} second: joined`, "Planner third: result"] },
-    transferred: {
-      waiting,
-      returned: [`${lead.name} second: joined`, `${reviewer.name} third: joined`, "Planner first: result"],
-    },
+    failedAgain: { waiting, returned: [reviewerNote, "Planner first: blocked", "Planner first: blocked"] },
+    severalMembers: { waiting, returned: [leadNote, "Planner first: ANSWER"] },
+    severalMembersAgain: { waiting, returned: [leadNote, "Planner third: ANSWER"] },
+    transferred: { waiting, returned: [leadNote, `${reviewer.name} third: joined`, "Planner first: ANSWER"] },
+    requesterDeleted: { waiting: [reviewer.name], returned: [reviewerNote, `${reviewer.name} second: ANSWER`] },
   });
 
   const draft = service.store.get(guarded.channelId);

@@ -2,6 +2,7 @@ import type { ChannelMessage, ChannelTask, ChannelTaskState, QueueChannelRequest
 import { Cause, Effect } from "effect";
 import { isTaskAnswer } from "./channel-history";
 import {
+  type ChannelHandoffRequest,
   type ChannelService,
   channelHandoffRequest,
   channelHandoffSenderAgentId,
@@ -27,7 +28,7 @@ export interface ChannelRequestReturnHooks {
 interface PendingReturn {
   key: string;
   task: ChannelTask;
-  request: ChannelMessage;
+  handoff: ChannelHandoffRequest;
   requesterId: string;
   joined?: ChannelMessage;
 }
@@ -63,7 +64,7 @@ export class ChannelRequestReturns {
     return this.#channels.store.ids().some((channelId) =>
       this.#channels.store.tasksInStates(channelId, OPEN_STATES).some((task) => {
         if (task.parentTaskId !== null) return false;
-        const request = channelHandoffRequest(this.#channels.store, channelId, task);
+        const request = this.#handoff(channelId, task)?.request ?? null;
         return (
           request !== null &&
           channelHandoffSenderAgentId(request) === agentId &&
@@ -79,8 +80,7 @@ export class ChannelRequestReturns {
     for (const [channelId, requesters] of this.#requesters) {
       if (!requesters.has(agentId) || !this.#channels.store.exists(channelId)) continue;
       for (const task of this.#channels.store.tasksInStates(channelId, OPEN_STATES)) {
-        const request =
-          task.parentTaskId === null ? channelHandoffRequest(this.#channels.store, channelId, task) : null;
+        const request = task.parentTaskId === null ? this.#handoff(channelId, task)?.request : null;
         if (!request || channelHandoffSenderAgentId(request) !== agentId) continue;
         const row = requests.get(request.id) ?? {
           id: request.id,
@@ -101,7 +101,7 @@ export class ChannelRequestReturns {
   requesterIds(channelId: string): string[] {
     const requesters = new Set<string>();
     for (const task of this.#channels.store.tasksInStates(channelId, OPEN_STATES)) {
-      const request = task.parentTaskId === null ? channelHandoffRequest(this.#channels.store, channelId, task) : null;
+      const request = task.parentTaskId === null ? this.#handoff(channelId, task)?.request : null;
       const requesterId = request ? channelHandoffSenderAgentId(request) : null;
       if (requesterId) requesters.add(requesterId);
     }
@@ -148,29 +148,34 @@ export class ChannelRequestReturns {
       this.#noted.add(task.id);
       const routed = this.#channels.store.message(channelId, task.requestMessageId);
       if (routed && movedToOpenTask(task, routed)) {
-        const joined = joinedChannelRequest(this.#channels.store, channelId, routed);
+        const joined = joinedChannelRequest(this.#channels.store, channelId, routed)?.request;
         const senderId = channelHandoffSenderAgentId(routed);
-        return joined && senderId ? [{ key, task, request: routed, requesterId: senderId, joined }] : [];
+        const handoff = { latest: routed, request: routed, sinceRevision: 0 };
+        return joined && senderId ? [{ key, task, handoff, requesterId: senderId, joined }] : [];
       }
-      const request = channelHandoffRequest(this.#channels.store, channelId, task);
-      const requesterId = request ? channelHandoffSenderAgentId(request) : null;
-      if (!request || !requesterId) return [];
-      if (task.state === "failed" && this.#failureReturnedBefore(task, request.id)) return [];
-      return [{ key, task, request, requesterId }];
+      const handoff = this.#handoff(channelId, task);
+      const requesterId = handoff ? channelHandoffSenderAgentId(handoff.request) : null;
+      if (!handoff || !requesterId) return [];
+      if (task.state === "failed" && this.#failureReturnedBefore(task, handoff)) return [];
+      return [{ key, task, handoff, requesterId }];
     });
   }
 
-  #failureReturnedBefore(task: ChannelTask, requestId: string): boolean {
-    for (let revision = 0; revision < task.revision; revision += 1) {
+  #handoff(channelId: string, task: ChannelTask): ChannelHandoffRequest | null {
+    return channelHandoffRequest(this.#channels.store, channelId, task, (agentId) => this.#hooks.agentExists(agentId));
+  }
+
+  #failureReturnedBefore(task: ChannelTask, { request, sinceRevision }: ChannelHandoffRequest): boolean {
+    for (let revision = sinceRevision; revision < task.revision; revision += 1) {
       const earlier = this.#mailbox.deliveryForKey(returnKey({ ...task, revision }));
-      if (earlier?.delivery.replyToMessageId === requestId) return true;
+      if (earlier?.delivery.replyToMessageId === request.id) return true;
     }
     return false;
   }
 
   readonly #send = Effect.fn("ChannelRequestReturns.send")(function* (
     this: ChannelRequestReturns,
-    { key, task, request, requesterId, joined }: PendingReturn,
+    { key, task, handoff, requesterId, joined }: PendingReturn,
     channelId: string,
     channelName: string,
     leadAgentId: string | null,
@@ -178,15 +183,15 @@ export class ChannelRequestReturns {
   ) {
     const senderAgentId = task.ownerAgentId ?? leadAgentId;
     if (!senderAgentId || !this.#hooks.agentExists(senderAgentId) || !this.#hooks.agentExists(requesterId)) return;
-    const answer = task.state === "completed" ? this.#answer(channelId, task, request, recent) : null;
+    const answer = task.state === "completed" ? this.#answer(channelId, task, handoff.latest, recent) : null;
     const sourcePaths = answer ? yield* this.#attachmentPaths(answer) : [];
-    const taskId = this.#returnTaskId(request);
+    const taskId = this.#returnTaskId(handoff.request);
     const receipt = yield* this.#mailbox.enqueue({
       sender: { kind: "agent", agentId: senderAgentId },
       recipientAgentIds: [requesterId],
       text: joined ? joinedText(joined, channelId, channelName) : returnText(task, channelId, channelName, answer),
       sourcePaths,
-      replyToMessageId: request.id,
+      replyToMessageId: handoff.request.id,
       ...(taskId ? { taskId } : {}),
       expectsReply: false,
       idempotencyKey: key,
