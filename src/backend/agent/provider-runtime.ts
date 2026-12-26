@@ -4681,6 +4681,7 @@ export class ProviderRuntime implements ProviderPort {
           yield* restorePrevious;
           return;
         }
+        this.#endOutage(provider);
         if (previousClient && previousClient !== client) yield* this.#stopReplacedClient(provider, previousClient);
         if (disposed()) return;
         if (provider === "codex") yield* this.#refreshUsage(client).pipe(Effect.ignore, Effect.forkIn(this.#scope));
@@ -5233,6 +5234,7 @@ export class ProviderRuntime implements ProviderPort {
           if (!account.account && !this.#runsWithoutOwnSignIn(provider)) {
             const message = this.#signInRequiredMessage(provider);
             this.#startFailures.delete(provider);
+            this.#endOutage(provider);
             this.#noteSignInAfterExit(provider);
             yield* candidate.stop().pipe(Effect.catch(() => Effect.void));
             this.#setStatus({
@@ -5428,8 +5430,7 @@ export class ProviderRuntime implements ProviderPort {
     const primaryAccount = this.#accounts.get(primaryProvider);
     for (const provider of activated) {
       this.#restartAttempts.delete(provider);
-      this.#unreachableServices.delete(provider);
-      if (this.#backgroundRetries.has(provider)) this.#cancelRestart(provider);
+      this.#endOutage(provider);
       this.#endSignInRecheck(provider);
       if (options.notifyReady !== false) this.#exitRecovery.delete(provider);
     }
@@ -6155,6 +6156,11 @@ export class ProviderRuntime implements ProviderPort {
     if (!this.#scheduleStartRetry(provider, true))
       this.#scheduleRestart(provider, this.#unreachableRetryMs, true, true);
     return true;
+  }
+
+  #endOutage(provider: AgentProvider): void {
+    if (this.#unreachableServices.delete(provider)) this.#restartAttempts.delete(provider);
+    if (this.#backgroundRetries.has(provider)) this.#cancelRestart(provider);
   }
 
   #quickRetriesUsed(provider: AgentProvider): boolean {

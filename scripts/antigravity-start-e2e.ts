@@ -163,6 +163,7 @@ interface Report {
     requestInLongOutage: { waiting: OutageView; restartPending: boolean; notBack: number; nextRequest: OutageView };
     refusedAccount: { first: OutageView; after: OutageView };
     signInDuringOutage: { afterRetryTime: OutageView; afterCancel: OutageView };
+    hungStartAfterSignIn: { signedIn: OutageView; after: OutageView };
   };
   chatSessionOutages?: Record<"short" | "long" | "refused" | "providerStopped", ChatSessionOpen>;
   stoppedProcess?: { tempRoot: string; envInRoot: boolean; unpackedWhileRunning: boolean; leftAfterStop: string[] };
@@ -340,6 +341,7 @@ async function startInOutage(name: string, cause: string, unreachableRetryMs?: n
     seen,
     first: await view(),
     end: () => rm(outage),
+    lastPid: async () => (await starts()).findLast((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`))?.pid,
     setCause: (next: string) => writeFile(outage, next),
     hasHungStart: async () => (await readFile(`${outage}.hung`, "utf8").catch(() => "")) !== "",
   };
@@ -525,12 +527,13 @@ try {
 
   process.env.FAKE_AGY_UNPACK_MS = "0";
   await rm(log, { force: true });
-  const [short, long, request, refusedAccount, signIn] = await Promise.all([
+  const [short, long, request, refusedAccount, signIn, signedIn] = await Promise.all([
     startInOutage("short", NETWORK_FAILURE),
     startInOutage("long", NETWORK_FAILURE, SHORT_BACKGROUND_RETRY_MS),
     startInOutage("request", NETWORK_FAILURE),
     startInOutage("refused", ACCOUNT_REFUSED),
     startInOutage("sign-in", NETWORK_FAILURE),
+    startInOutage("signed-in", NETWORK_FAILURE),
   ]);
   process.env.FAKE_AGY_SIGN_IN = "wait";
   let outagePageOpened = false;
@@ -582,14 +585,32 @@ try {
     const { state, signInPending } = await signIn.view();
     return signInPending !== true && state === "available";
   });
+  await waitFor("the quick start retries before the sign-in to end", async () => {
+    const { spawns, state } = await signedIn.view();
+    return spawns === QUICK_STARTS && state === "error";
+  });
+  await signedIn.end();
+  process.env.FAKE_AGY_SIGN_IN = "done";
+  await runCauseEffect(signedIn.providers.connectProvider("antigravity", async () => undefined));
+  await waitFor("the sign-in after the outage", async () => (await signedIn.view()).state === "available");
+  delete process.env.FAKE_AGY_SIGN_IN;
+  const afterSignIn = await signedIn.view();
+  await signedIn.setCause(HUNG_SESSION);
+  const signedInPid = await signedIn.lastPid();
+  assert.ok(signedInPid);
+  process.kill(signedInPid);
+  await waitFor("a restart after the sign-in to hang", signedIn.hasHungStart);
+  await waitFor("the hung restart to time out", async () => (await signedIn.view()).state === "error", 2 * WAIT_MS);
+  const afterHungStart = await signedIn.view();
   report.outages = {
     short: { first: short.first, after: afterShort },
     long: { after: afterLong, startErrors, restartActivity, workInHungStart },
     requestInLongOutage: { waiting, restartPending, notBack, nextRequest: await request.view() },
     refusedAccount: { first: refusedAccount.first, after: await refusedAccount.view() },
     signInDuringOutage: { afterRetryTime, afterCancel: await signIn.view() },
+    hungStartAfterSignIn: { signedIn: afterSignIn, after: afterHungStart },
   };
-  for (const outage of [short, long, request, refusedAccount, signIn]) await stopAll(outage.providers);
+  for (const outage of [short, long, request, refusedAccount, signIn, signedIn]) await stopAll(outage.providers);
   assert.equal(short.first.state, "error");
   assert.equal(short.first.message, sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }));
   assert.equal(afterShort.spawns, 2, "one start without a network, then one retry that connected");
@@ -601,6 +622,11 @@ try {
   assert.equal(notBack, 1, "the agents learn that Gemini did not come back");
   assert.equal(report.outages.requestInLongOutage.nextRequest.state, "available", "the next request starts Gemini");
   assert.equal(report.outages.requestInLongOutage.nextRequest.spawns, QUICK_STARTS + 1);
+  assert.notEqual(
+    afterHungStart.message,
+    sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }),
+    "a sign-in ends the outage, so a later hung start is not a network failure",
+  );
   assert.equal(refusedAccount.first.message, sourceText("error.provider.geminiModelsAccountRefused"));
   assert.deepEqual(report.outages.refusedAccount.after, refusedAccount.first, "a refused account gets no retry");
 
