@@ -262,6 +262,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot не удалось активировать управляемый CLI.",
   "error.provider.noMainlandChinaSignIn": "У {provider} нет входа для материкового Китая.",
   "error.provider.cliNewVersionNotStarted": "Новая версия не запустилась.",
+  "error.provider.cliVersionNotStarted":
+    "Версия {version} не запускается на этом компьютере. OpenBot оставляет рабочую версию.",
   "error.provider.cliBusyReconnect":
     "{provider} CLI выполняет ход. Дождитесь его завершения, затем подключитесь снова.",
   "error.provider.signOutBusyAgents":
