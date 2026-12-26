@@ -164,7 +164,7 @@
 .provider-model-trigger {
   display: flex;
   width: max-content;
-  max-width: 240px;
+  max-width: min(240px, 100%);
   height: 28px;
   align-items: center;
   gap: 6px;
@@ -206,9 +206,11 @@
 
 .provider-model-trigger-value {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   gap: 6px;
+  overflow: hidden;
 }
 
 .provider-model-trigger-name {
@@ -271,7 +273,7 @@
 }
 
 .provider-model-trigger:where(:not(.provider-model-trigger-field)):has(.provider-model-trigger-fast) {
-  max-width: 296px;
+  max-width: min(296px, 100%);
 }
 
 .provider-model-trigger-fast svg {
@@ -285,6 +287,18 @@
   max-width: 160px;
   flex-shrink: 100000;
   overflow: hidden;
+}
+
+.provider-model-trigger-account > .ui-swap {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.provider-model-trigger-account > .ui-swap > span:not(.ui-swap-leaving) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ui-swap {
