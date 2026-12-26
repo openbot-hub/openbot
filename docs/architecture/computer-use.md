@@ -245,7 +245,8 @@ At the limit the tap answers the call: the result is unknown, look at the window
 sends the action again. Then the runtime gives all waiting calls the same answer and restarts the driver.
 A stuck action in a script shows in a different way: the script gets an answer, and the driver refuses
 later input with `its worker still holds the desktop`. A long but healthy action can cause this once, so
-only refusals over 30 s with no successful input between them restart the driver. Repeated
+only refusals over 30 s with no successful input between them restart the driver. For a script, its own
+input calls count, so a script that only reads changes nothing. Repeated
 restarts use the same growing gap as a lost socket file, counted separately.
 `scripts/computer-use-lost-socket-e2e.ts` checks these rules too. When the pinned driver has
 trycua/cua#8363, a hung front window no longer blocks it, but the limit still covers other stuck input.

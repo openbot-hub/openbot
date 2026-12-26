@@ -35,19 +35,37 @@ export const UNFINISHED_INPUT_ANSWER =
 
 const HELD_DESKTOP = "its worker still holds the desktop";
 
-export function saysDesktopIsHeld(line: Buffer): boolean {
-  if (!line.includes(HELD_DESKTOP)) return false;
+export type DesktopInput = "worked" | "held" | null;
+
+function saysDesktopIsHeld(text: unknown): boolean {
+  return typeof text === "string" && text.includes(HELD_DESKTOP);
+}
+
+function scriptInput(structured: unknown): DesktopInput {
+  const calls = isDynamicRecord(structured) && Array.isArray(structured.calls) ? structured.calls : [];
+  let input: DesktopInput = null;
+  for (const call of calls) {
+    if (!isDynamicRecord(call) || typeof call.op !== "string" || !DESKTOP_INPUT_TOOLS.has(call.op)) continue;
+    if (call.ok === true) input = "worked";
+    else if (saysDesktopIsHeld(call.detail)) input = "held";
+  }
+  return input;
+}
+
+export function desktopInputOf(tool: string, line: Buffer): DesktopInput {
   const answer = parseAnswerLine(line.toString("utf8"));
-  if (typeof answer?.error === "string") return answer.error.includes(HELD_DESKTOP);
-  const content = isDynamicRecord(answer?.result) ? answer.result.content : null;
-  return (
-    Array.isArray(content) &&
-    content
-      .slice(0, 1)
-      .some(
-        (item: unknown) => isDynamicRecord(item) && typeof item.text === "string" && item.text.includes(HELD_DESKTOP),
-      )
-  );
+  if (!answer) return null;
+  if (answer.ok !== true) return saysDesktopIsHeld(answer.error) ? "held" : null;
+  if (!isDynamicRecord(answer.result)) return null;
+  const { content, isError, structuredContent } = answer.result;
+  if (tool === "run_script") return scriptInput(structuredContent);
+  if (isError !== true) return "worked";
+  const report = Array.isArray(content) ? content.slice(0, 1) : [];
+  return report.some((item: unknown) => isDynamicRecord(item) && saysDesktopIsHeld(item.text)) ? "held" : null;
+}
+
+export function mentionsHeldDesktop(line: Buffer): boolean {
+  return line.includes(HELD_DESKTOP);
 }
 
 function numberOr(value: unknown, fallback: number): number {

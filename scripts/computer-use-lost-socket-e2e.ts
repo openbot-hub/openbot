@@ -76,6 +76,12 @@ const server = createServer((socket) => {
       const send = () => socket.write(JSON.stringify({ ok: true, result }) + "\\n");
       if (request.args?.hangs) desktopHeld = true;
       if (request.args?.half) socket.write('{"ok":true,');
+      if (request.args?.script_calls) {
+        const calls = request.args.script_calls.map((call) => ({ ...call, detail: call.ok ? "" : HELD }));
+        const answer = { content: [{ type: "text", text: "run_script: ok" }], structuredContent: { ok: true, calls } };
+        socket.write(JSON.stringify({ ok: true, result: answer }) + "\\n");
+        continue;
+      }
       if (request.name === "run_script" && desktopHeld) {
         socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "script timed out" }], isError: true } }) + "\\n");
         continue;
@@ -111,6 +117,7 @@ interface DriverCallArguments {
   refused?: boolean;
   shows_refusal?: boolean;
   takes_ms?: number;
+  script_calls?: { op: string; ok: boolean }[];
   text?: string;
 }
 
@@ -595,8 +602,15 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     rig.skew(600_000);
     await callDriver(address, "run_script", { hangs: true });
     await callDriver(address, "press_key", { refused: true });
+    await callDriver(address, "run_script", { script_calls: [{ op: "press_key", ok: true }] });
     rig.skew(31_000);
     await callDriver(address, "press_key", { refused: true });
+    await delay(CHECK_MS * 5);
+    assert(rig.spawns() === 3, "The driver restarted although the input of a script worked.");
+    rig.skew(20_000);
+    await callDriver(address, "run_script", { script_calls: [{ op: "get_window_state", ok: true }] });
+    rig.skew(11_000);
+    await callDriver(address, "run_script", { script_calls: [{ op: "press_key", ok: false }] });
     await restarted(3);
     assert((await callDriver(address, "press_key")).includes("pid "), "Input did not work after a stuck script.");
 
@@ -615,6 +629,7 @@ async function inputChecks(): Promise<Record<string, boolean>> {
       clickBehindTheTextOfAnotherAgentKeepsItsAnswer: true,
       oneRefusalDoesNotRestartDriver: true,
       refusedInputAfterAStuckScriptRestartsDriver: true,
+      aScriptCountsByItsOwnInputCalls: true,
       inputRestartIsWindowsOnly: true,
     };
   } finally {

@@ -34,10 +34,11 @@ import {
   type OpenFinderFolders,
 } from "./cua-driver-finder-folders";
 import {
+  desktopInputOf,
   INPUT_LIMIT_MS,
   InputWatch,
   inputLimitMs,
-  saysDesktopIsHeld,
+  mentionsHeldDesktop,
   stepsLimitMs,
   UNFINISHED_INPUT_ANSWER,
 } from "./cua-driver-input-watch";
@@ -1109,13 +1110,14 @@ export class CuaDriverActionTap {
     });
   }
 
-  readonly #inputLine = (line: Buffer): void => {
-    if (!isFailedAnswer(line)) this.#desktopHeldSince = null;
-    else if (saysDesktopIsHeld(line)) {
-      this.#desktopHeldSince ??= this.#now();
-      if (this.#now() - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
-    }
-  };
+  #inputLine(tool: string, line: Buffer): void {
+    if (this.#desktopHeldSince === null && !mentionsHeldDesktop(line)) return;
+    const input = desktopInputOf(tool, line);
+    if (input === "worked") this.#desktopHeldSince = null;
+    if (input !== "held") return;
+    this.#desktopHeldSince ??= this.#now();
+    if (this.#now() - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
+  }
 
   get lastAnswerAt(): number | null {
     return this.#lastAnswerAt;
@@ -1613,7 +1615,7 @@ export class CuaDriverActionTap {
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,
               onAnswer,
-              onInputLine: stopWatch ? this.#inputLine : undefined,
+              onInputLine: stopWatch ? (answer) => this.#inputLine(tool, answer) : undefined,
               sessionRefused,
               sessionEnded,
             };
