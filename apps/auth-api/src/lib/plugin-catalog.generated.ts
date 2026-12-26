@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "c2b21c832fe359ec1e90f0772ae0a1d434fae321ea82d477db895ffcb7d06f5f",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -133,6 +133,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "1e2cdabd40b600c6853d645cba552d619ce92ab196a3c52ad6493ed6f506e0a9",
+    },
+    {
+      slug: "opennoe",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "57363d302c58de40ad49d6d45edb687d57e85052409a46b812d9c10d56dbf4f4",
     },
     {
       slug: "figma",
@@ -2392,6 +2398,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://mem0.ai",
     privacyPolicyUrl: "https://mem0.ai/privacy",
     termsUrl: "https://mem0.ai/terms",
+    skills: [],
+  },
+  opennoe: {
+    slug: "opennoe",
+    name: "OpenNöe",
+    tagline: "OpenNoe: shared project memory for AI",
+    description:
+      "OpenNöe is a project memory layer shared by multiple AI agents. Each new thread can pick up a project where the last one stopped: its current state, open tasks, decisions, facts, results and the latest handoff note. Agents record decisions, tasks and results as work happens, search a project's records, and leave a handoff for the next session. Claude, ChatGPT and other AI tools that you connect to OpenNöe use the same projects. Each user signs in to their own OpenNöe account through the browser. What agents record goes to your OpenNöe account.",
+    category: "productivity",
+    creatorName: "OpenNöe",
+    iconUrl: "https://opennoe.com/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-resume", text: "Where does my project stand? Show its state, open tasks and recent decisions." },
+      { id: "prompt-decision", text: "Record the decision we just agreed on in my OpenNöe project." },
+      { id: "prompt-handoff", text: "Leave a handoff in OpenNöe for the next session on this project." },
+    ],
+    apps: [
+      {
+        id: "app-opennoe-mcp",
+        name: "OpenNöe",
+        description:
+          "Resume projects and record decisions, tasks, facts, results and handoffs in your OpenNöe account over OpenNöe's MCP server with browser sign-in.",
+        iconUrl: "https://opennoe.com/apple-touch-icon.png",
+        server: {
+          name: "opennoe",
+          transport: "http",
+          url: "https://mcp.opennoe.com/mcp",
+          auth: [{ id: "opennoe-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://opennoe.com",
+    privacyPolicyUrl: "https://opennoe.com/privacy",
+    termsUrl: "https://opennoe.com/terms",
     skills: [],
   },
   figma: {
