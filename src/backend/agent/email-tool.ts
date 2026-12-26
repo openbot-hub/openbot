@@ -114,6 +114,7 @@ const SEND_TEXT = 6_000;
 const SAVED_FILES = 10;
 const SAVED_BYTES = 50 * 1024 * 1024;
 const PICTURE_LOADS = 30;
+const PICTURE_FILE_NAME = /\.(?:png|jpe?g|gif|webp|bmp)$/iu;
 const HANDLES = 100_000;
 const CURSOR_CHARS = 2_000;
 const LIST_CONCURRENCY = 3;
@@ -1338,7 +1339,8 @@ function savePictures(
 function pictureFile(file: AgentEmailFile): AgentEmailFile | null {
   const type = emailInlinePictureType(file.bytes);
   if (type === null) return null;
-  return extname(file.name) === "" ? { ...file, name: `${file.name}.${type.slice("image/".length)}` } : file;
+  if (PICTURE_FILE_NAME.test(file.name)) return file;
+  return { ...file, name: `${file.name}.${type.slice("image/".length)}` };
 }
 
 export function writeWorkspaceFile(

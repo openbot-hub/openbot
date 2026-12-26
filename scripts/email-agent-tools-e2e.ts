@@ -1717,14 +1717,14 @@ try {
         text: "Reply",
         inline: [
           inline("logo.png@02", "2"),
-          inline("no-name", "3"),
+          inline("no-name", "1.2"),
           inline("fake.png@02", "4"),
           inline("shot.png@02", "5"),
           inline("named.png@02", "6"),
         ],
         attachments: [{ name: "named.png", size: 9, type: "image/png", part: "6" }],
       },
-      { "2": png(2), "3": png(3), "4": new TextEncoder().encode("<html>"), "5": png(4), "6": png(5) },
+      { "2": png(2), "1.2": png(3), "4": new TextEncoder().encode("<html>"), "5": png(4), "6": png(5) },
     );
     const listed = (await read(["t-pasted"], false))[0];
     assert.deepEqual(
@@ -1740,7 +1740,7 @@ try {
     const pictures = pasted?.savedPictures?.map(({ cid, path }) => [cid, basename(path)]);
     assert.deepEqual(pictures, [
       ["logo.png@02", "logo.png"],
-      ["no-name", "attachment-3.png"],
+      ["no-name", "attachment-1.2.png"],
       ["shot.png@02", "shot.png"],
       ["shot.png@01", "shot-2.png"],
       ["logo.png@01", "logo.png"],
