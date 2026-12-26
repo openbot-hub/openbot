@@ -169,6 +169,7 @@ export const messages = {
   "status.agent.browserActing": "Web sayfası kullanılıyor…",
   "status.agent.browserPaying": "Ödeme gönderiliyor…",
   "status.agent.browserReviewing": "Web sayfası inceleniyor…",
+  "status.agent.sharedComputerWaiting": "{computer} bekleniyor. Orada bir istek görünürse işleme orada izin ver.",
   "status.agent.memoriesSearching": "Belleklerinde arıyor…",
   "status.agent.chatsSearching": "Önceki sohbetlerinde arıyor…",
   "status.agent.memoriesSearched": {

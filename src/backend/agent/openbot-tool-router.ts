@@ -776,6 +776,7 @@ export interface OpenBotToolRouterHooks {
     externalThreadId: string,
   ): Effect.Effect<ComputerUseArrival | null>;
   emitError(code: string, error: unknown, agentId?: string): void;
+  showTurnWait(agentId: string, threadId: string, turnId: string, detail: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
@@ -1607,6 +1608,13 @@ export class OpenBotToolRouter {
                 toolRequest.params.arguments,
                 this.#channels.store.channelForThread(threadId) ? "channel" : "chat",
                 this.#allSentHere(work),
+                (computerName) =>
+                  this.#hooks.showTurnWait(
+                    agentId,
+                    threadId,
+                    toolRequest.params.turnId,
+                    sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
+                  ),
               ).pipe(Effect.raceFirst(requestAborted(signal)));
               if (!signal?.aborted && client.running)
                 client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));

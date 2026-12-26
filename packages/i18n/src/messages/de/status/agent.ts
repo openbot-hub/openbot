@@ -177,6 +177,8 @@ export const messages = {
   "status.agent.browserActing": "Webseite wird bedient…",
   "status.agent.browserPaying": "Zahlung wird gesendet…",
   "status.agent.browserReviewing": "Webseite wird geprüft…",
+  "status.agent.sharedComputerWaiting":
+    "Warte auf {computer}. Wenn dort eine Anfrage erscheint, erlaube die Aktion dort.",
   "status.agent.memoriesSearching": "Erinnerungen werden durchsucht…",
   "status.agent.chatsSearching": "Frühere Chats werden durchsucht…",
   "status.agent.memoriesSearched": {

@@ -405,6 +405,22 @@ async function main() {
       { slow, elapsed, pids, ended },
     );
 
+    const waits: string[] = [];
+    const noteWait = (name: string) => waits.push(name);
+    const questionsBeforeWait = asked.length;
+    const unanswered = Effect.runFork(
+      runUserComputerTool(hub, [MEMBER_ID], OTHER_AGENT, { action: "screenshot" }, "chat", false, noteWait),
+    );
+    const askedFirst = await until(() => asked.length === questionsBeforeWait + 1);
+    const quietAtFirst = waits.length === 0;
+    const noted = await until(() => waits.length > 0);
+    await Effect.runPromise(Fiber.interrupt(unanswered));
+    check(
+      "while a question stays open on the computer, the chat is told once which computer to look at, and not at once",
+      askedFirst && quietAtFirst && noted && waits.length === 1 && waits[0] === machine.name,
+      { askedFirst, quietAtFirst, waits },
+    );
+
     const picture = await tool({ action: "screenshot" });
     const opening = await tool({ action: "open", target: "https://example.com/" });
     check(
@@ -501,11 +517,22 @@ async function main() {
     client.reconcile();
     await until(() => shared()?.access === "full");
     const before = asked.length;
-    const fullRun = await tool({ action: "run", command: "echo full" });
+    const fullWaits: string[] = [];
+    const fullRun = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "run", command: "sleep 4; echo full" },
+        "chat",
+        false,
+        (name) => fullWaits.push(name),
+      ),
+    );
     check(
-      "with full access the host sees the mode and no question is shown",
-      fullRun.success && text(fullRun).includes("full") && asked.length === before,
-      { fullRun, questions: asked.length - before },
+      "with full access the host sees the mode, no question is shown and a slow command gives the chat no wait line",
+      fullRun.success && text(fullRun).includes("full") && asked.length === before && fullWaits.length === 0,
+      { fullRun, questions: asked.length - before, fullWaits },
     );
 
     const longRun = tool({ action: "run", command: `sleep 30 & echo $! > "${join(home, "share.pid")}"; wait` });

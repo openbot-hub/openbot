@@ -31226,6 +31226,7 @@ try {
         !missingResult.success &&
         text(missingResult).includes("/Users/bob/nothing.txt") &&
         !timedOut.success &&
+        text(timedOut).includes(`only on the screen of "${computer.name}", not in this chat`) &&
         isDeepStrictEqual(
           bobSocket.events.map((event) => event.command.kind),
           ["run", "screenshot", "read_file", "list_directory"],
