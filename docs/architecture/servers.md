@@ -719,7 +719,7 @@ Gemini can also repeat a request after its answer, with no new speech. The clien
 and gives the model the mark with `SILENT` (`isRepeat` in `gemini-live-conversation-store.ts`). It
 compares the request with the last speech of the user. After a `voiceActivity` start, the request is
 sent, also when no transcript comes. One sentence can give more than one call, and each of them is
-sent. When Google sends no `voiceActivity`, only a transcript shows new speech: the client keeps the
+sent. The client counts the starts, so two sentences close together can send two requests. When Google sends no `voiceActivity`, only a transcript shows new speech: the client keeps the
 call open and sends it when the words come, or when the connection ends less than 2 s later. A request
 that failed, or that comes on a new connection, is sent again.
 

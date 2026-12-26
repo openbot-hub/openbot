@@ -61,8 +61,8 @@ interface SettlingAsk {
 
 interface UserSpeech {
   words: string;
-  started: boolean;
-  heardSinceStart: boolean;
+  starts: number;
+  isAnswered: boolean;
   calledAt: number;
   readonly requests: Set<string>;
 }
@@ -207,10 +207,10 @@ function wordsInPrompt(lines: readonly GeminiLiveLine[]): string[] {
 }
 
 const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
-const newSpeech = (started = false): UserSpeech => ({
+const newSpeech = (starts = 0): UserSpeech => ({
   words: "",
-  started,
-  heardSinceStart: false,
+  starts,
+  isAnswered: false,
   calledAt: 0,
   requests: new Set(),
 });
@@ -473,8 +473,9 @@ export function createGeminiLiveConversation(
     const words = comparableWords(request);
     if (!answeredRequests.has(words) || [...asking.values()].some((waiting) => sameWords(waiting, request)))
       return false;
-    if (speech.requests.size === 0) return !speech.started && !speech.words.trim();
+    if (speech.requests.size === 0) return speech.starts === 0 && !speech.words.trim();
     if (speech.requests.has(words)) return true;
+    if (speech.requests.size < speech.starts) return false;
     const isAnswering = [...asking.values()].some((waiting) => speech.requests.has(comparableWords(waiting)));
     const isNextCall = isAnswering && performance.now() - speech.calledAt <= SAME_SPEECH_CALLS_MS;
     return !isNextCall && !includesWords(speech.words, request);
@@ -546,7 +547,6 @@ export function createGeminiLiveConversation(
       (!speech.words.trim() && now - speech.calledAt <= TRANSCRIPT_WAIT_MS);
     if (!reportsSpeech && speech.requests.size > 0 && !isLateTranscript) speech = newSpeech();
     speech.words += text;
-    speech.heardSinceStart = true;
     hearDoubtful(text);
   }
 
@@ -559,7 +559,7 @@ export function createGeminiLiveConversation(
     }
     speech.requests.add(comparableWords(request));
     speech.calledAt = performance.now();
-    if (hearing && speech.words.trim() && !speech.heardSinceStart) speech = newSpeech(true);
+    if (hearing && speech.starts > 1) speech = newSpeech(1);
   }
 
   function hold(callId: string, request: string): void {
@@ -701,6 +701,7 @@ export function createGeminiLiveConversation(
     }
     const spoken = content.outputTranscription?.text;
     if (spoken && !silenced) assistantLine += spoken;
+    if (!hearing && !interruptedTurn && (spoken || content.turnComplete === true)) speech.isAnswered = true;
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData?.data;
       if (audio && !silenced) {
@@ -726,10 +727,8 @@ export function createGeminiLiveConversation(
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
     if (/\S$/u.test(userLine)) userLine += " ";
-    const voiceReplied = !userLine.trim() || assistantLine.trim() !== "";
-    if (speech.requests.size > 0 || voiceReplied) speech = newSpeech();
-    speech.started = true;
-    speech.heardSinceStart = false;
+    if (speech.requests.size > 0 || speech.isAnswered) speech = newSpeech();
+    speech.starts += 1;
     speech.words += " ";
     reportsSpeech = true;
     hearing = true;

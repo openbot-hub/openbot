@@ -1506,6 +1506,38 @@ check(
   { lateWordsAtClose, goodbyeAtEnd },
 );
 
+const twoSpeeches: string[] = [];
+for (const [pieces, secondRequest, secondWords] of [
+  [["Call the", " bank."], mail, "And look at my inbox again."],
+  [["Call the", " bank."], mail, ""],
+  [["", bank], bank, ""],
+  [["", bank], mail, ""],
+] as const)
+  twoSpeeches.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, mail);
+        speaks(call);
+        call.receive({ serverContent: { interrupted: true } });
+        call.receive(turnComplete);
+        if (pieces[0]) call.receive(transcript(pieces[0]));
+        call.receive(speechStarts);
+        call.receive(transcript(pieces[1]));
+        await handOver(call, "call-102", bank);
+        call.receive(speechEnds);
+        if (secondWords) call.receive(transcript(secondWords));
+        answers("call-102");
+        advance(5_000);
+        await handOver(call, "call-103", secondRequest);
+      })
+    ).sent,
+  );
+check(
+  "two speeches close together send two requests, also when a late transcript of the first comes between",
+  twoSpeeches.join() === [mail, mail, bank, mail].map((second) => [mail, bank, second].join("|")).join(),
+  twoSpeeches,
+);
+
 const callBeforeSpeechEnds: string[] = [];
 for (const [first, rest] of [
   [mail, ""],
