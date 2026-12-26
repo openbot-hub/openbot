@@ -39,7 +39,6 @@ import { loadChatBackground } from "@/features/settings/model/chat-background";
 import { loadChatDetailPreferences } from "@/features/settings/model/chat-details";
 import { loadChatOrderPreference } from "@/features/settings/model/chat-order";
 import { loadChatPullPreference, loadChatSwipePreference } from "@/features/settings/model/chat-swipe";
-import { loadDictationLanguage } from "@/features/settings/model/dictation-language";
 import { loadDrawerSwipePreference } from "@/features/settings/model/drawer-swipe";
 import { loadHapticsPreference } from "@/features/settings/model/haptics";
 import { loadLargeFilePreference } from "@/features/settings/model/large-files";
@@ -65,10 +64,7 @@ import {
 } from "@/features/shortcuts/shortcuts-native";
 import { supportLog } from "@/features/support/model/support-log";
 import { installSupportLog } from "@/features/support/model/support-log-capture";
-import { checkRecognitionModels } from "@/features/voice/model/recognition-models";
-import { supertonicModel } from "@/features/voice/model/supertonic-model";
-import { loadVoiceServer } from "@/features/voice/model/voice-server";
-import { loadVoiceSettings } from "@/features/voice/model/voice-settings";
+import { loadVoice } from "@/features/voice/model/load-voice";
 import { installWatch, resetWatch } from "@/features/watch/watch-native";
 import { resetWidgets } from "@/features/widgets/widget-sync";
 import { AppLoadingOverlayProvider, useAppLoadingOverlay } from "@/shared/components/app-loading-overlay";
@@ -277,11 +273,7 @@ export default function RootLayout() {
       void loadChatPullPreference().catch(() => undefined);
       void loadLiveActivitiesPreference().catch(() => undefined);
       void loadPushNotificationPreference().catch(() => undefined);
-      void loadDictationLanguage().catch(() => undefined);
-      void loadVoiceSettings().catch(() => undefined);
-      void loadVoiceServer().catch(() => undefined);
-      supertonicModel.check();
-      checkRecognitionModels();
+      loadVoice();
     };
     if (assistant?.panelVisible?.()) void loadSettings();
     else void untilForeground().then(loadSettings);
@@ -300,6 +292,7 @@ export default function RootLayout() {
       }
       void shortcutDataReadable().then((readable) => {
         if (readable) void loadSettings();
+        else loadVoice();
       });
     });
     return () => {

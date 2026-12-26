@@ -1244,6 +1244,9 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   or an analytics event. Remove key in **Settings → Voice** deletes it.
 
 The chosen voice settings are kept on the phone. OpenBot does not store the reply audio.
+On iOS, the voice settings, these API keys and the voice server are in the keychain with access after
+the first unlock since the phone started, so a conversation in CarPlay can start while the phone is
+locked.
 
 **Only my voice** (in **Settings → Voice**) is off until you set it up. When you press Download, the
 phone downloads the pinned CAM++ speaker model (3D-Speaker, through

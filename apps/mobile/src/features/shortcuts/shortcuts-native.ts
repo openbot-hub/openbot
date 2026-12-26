@@ -79,6 +79,14 @@ export function shortcutDataReadable(): Promise<boolean> {
   return check.call(native).catch(() => false);
 }
 
+export async function phoneDataLocked(): Promise<boolean> {
+  try {
+    return (await native?.protectedDataAvailable?.()) === false;
+  } catch {
+    return false;
+  }
+}
+
 let voiceRequested = false;
 const voiceRequestListeners = new Set<() => void>();
 
