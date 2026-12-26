@@ -72,10 +72,13 @@ const VOICE_MIN_RANGE_DB = 12;
 const VOICE_DIGITAL_SILENCE_PEAK = 10 ** (VOICE_DIGITAL_SILENCE_DB / 20);
 const VOICE_SILENT_MICROPHONE_MS = 8_000;
 
+export function samplesAreSilent(samples: Float32Array): boolean {
+  return samples.length > 0 && samples.every((sample) => Math.abs(sample) <= VOICE_DIGITAL_SILENCE_PEAK);
+}
+
 export async function isDigitallySilent(recording: Blob): Promise<boolean> {
   try {
-    const samples = await recordingToSamples(recording);
-    return samples.length > 0 && samples.every((sample) => Math.abs(sample) <= VOICE_DIGITAL_SILENCE_PEAK);
+    return samplesAreSilent(await recordingToSamples(recording));
   } catch {
     return false;
   }

@@ -19,6 +19,7 @@ import { createStore, onCleanup } from "solid-js";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
+  createSilentMicrophoneNotice,
   LEVEL_INTERVAL_MS,
   type LiveConversationDeps,
   type LiveState,
@@ -242,6 +243,15 @@ export function createGeminiLiveConversation(
   let microphoneMeter: AnalyserNode | undefined;
   let replyMeter: AnalyserNode | undefined;
   let meterTimer: ReturnType<typeof setInterval> | undefined;
+  const silentMicrophone = createSilentMicrophoneNotice({
+    microphone: () => microphone,
+    error: () => state.error,
+    setError: (error) => {
+      setState((draft) => {
+        draft.error = error;
+      });
+    },
+  });
   const playing = new Set<AudioBufferSourceNode>();
   let playAt = 0;
   let turnDone = true;
@@ -798,6 +808,8 @@ export function createGeminiLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
+      if (analyser && step === "listening" && !muted && !ending && context?.state === "running")
+        silentMicrophone.listen(samples, talk.push());
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
       });
@@ -891,6 +903,7 @@ export function createGeminiLiveConversation(
 
   function release(): void {
     const saidGoodbye = ending !== null;
+    silentMicrophone.reset();
     ending?.cancel();
     ending = null;
     if (meterTimer) clearInterval(meterTimer);
@@ -933,6 +946,7 @@ export function createGeminiLiveConversation(
 
   function applyMute(next: boolean): void {
     muted = next;
+    silentMicrophone.reset();
     updateMicrophone();
     setState((draft) => {
       draft.muted = muted;
@@ -962,8 +976,10 @@ export function createGeminiLiveConversation(
       interrupt();
       if (muted) applyMute(false);
     },
-    released() {
+    released(cancelled) {
+      const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
+      if (heldInSilence) silentMicrophone.show();
     },
   });
 
