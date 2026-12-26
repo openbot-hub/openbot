@@ -2232,6 +2232,11 @@ run opened counts for the main chat and for the thread of the routine, because t
 the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
+In a chat with no open wait, OpenBot does not know that a plan step waits for an outside event, such as the webhook of
+an MCP job. The check cannot answer "waiting" there, because nothing would wake the agent, so the plan continues. The
+note of a plan continuation (`PLAN_WAITS_FOR_EVENT_LINE`) thus tells the agent to open a wait when one of its routines
+gets the event. An agent that does not open it continues as before (#41433). Only this note has the line: the runs of
+routines and the notes after a failure use the same stop rule, but not this line.
 
 A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
 with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap

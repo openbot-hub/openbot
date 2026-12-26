@@ -1231,6 +1231,9 @@ export function acknowledgedRequestContinuationPrompt({
 const planStepLines = (steps: readonly ConversationPlanStep[]) =>
   steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`);
 
+const PLAN_WAITS_FOR_EVENT_LINE =
+  "Finish the open steps that need no event first. When each open step that is left needs an event that starts one of your routines, such as a webhook, and no open wait covers it, open a wait with openbot.await_event and the routineId of that routine, also when the event comes soon. Then end your turn. Do not open a wait for a result that you can get now, or when no routine of yours gets the event.";
+
 export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,
@@ -1243,6 +1246,7 @@ export function planContinuationPrompt(
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action.",
     ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : answerShown ? [] : [HIDDEN_ANSWER_LINE]),
     CONTINUATION_STOP_RULE,
+    PLAN_WAITS_FOR_EVENT_LINE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
   ].join("\n");
