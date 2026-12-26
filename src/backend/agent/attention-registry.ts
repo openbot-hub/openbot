@@ -1630,6 +1630,7 @@ export class AttentionRegistry {
       if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
       if (!pending.detached) pending.client.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
+      this.#routineQuestionsSince.delete(closedQuestionKey(pending.agentId, pending.publicThreadId));
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
       if (!responder?.teammate && !responder?.automatic) this.#personAnsweredPrompt?.(input.requestId, answers);
@@ -3916,6 +3917,7 @@ export class AttentionRegistry {
 
   #closeForUserMessage(requestId: RequestId, pending: PendingPrompt): boolean {
     if (pending.responseKind === "mcp-elicitation") return false;
+    this.#routineQuestionsSince.delete(closedQuestionKey(pending.agentId, pending.publicThreadId));
     const uiBlockState = pending.uiBlock
       ? answeredUiBlockState(pending.uiBlock.spec, null, undefined, undefined)
       : undefined;
