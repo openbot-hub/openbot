@@ -13,7 +13,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createStore, untrack } from "solid-js";
+import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
@@ -66,6 +66,10 @@ function deliveriesMissingFrom(task: AgentTask, queue: NonNullable<AgentTask["qu
 
 const listIsFull = (snapshot: AgentTasksSnapshot) => snapshot.tasks.length >= INPUT_LIMITS.agentTasks;
 
+function archiveCursor(task: AgentTask | undefined): ArchivedAgentTasksCursor | null {
+  return task ? { updatedAt: task.updatedAt, threadId: task.threadId } : null;
+}
+
 const listedBefore = (task: AgentTask, other: AgentTask) =>
   task.updatedAt > other.updatedAt || (task.updatedAt === other.updatedAt && task.threadId < other.threadId);
 
@@ -76,6 +80,8 @@ interface TaskHistory {
   loadingLatest?: boolean;
   paged: boolean;
 }
+
+const ARCHIVE_REFRESH_DELAY_MS = 2_000;
 
 const OLDER_PAGE_SIZE = 50;
 
@@ -149,7 +155,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
     history: {},
     archived: {},
   });
+  const archiveRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const archiveRefreshPending = new Set<string>();
+  onCleanup(() => {
+    for (const timer of archiveRefreshTimers.values()) clearTimeout(timer);
+  });
   const archivedRequests = new Map<string, Promise<boolean>>();
+  const archivedVersions = new Map<string, number>();
   const listRequests = new Map<string, number>();
   const listReads = new Map<string, number>();
   const reloadAgain = new Map<string, boolean>();
@@ -293,54 +305,22 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return { loading: pages?.loading ?? false };
   }
 
+  function scheduleArchiveRefresh(agentId: string): void {
+    if (!state.archived[agentId] || archiveRefreshTimers.has(agentId)) return;
+    archiveRefreshTimers.set(
+      agentId,
+      setTimeout(() => {
+        archiveRefreshTimers.delete(agentId);
+        if (state.archived[agentId]?.loading) archiveRefreshPending.add(agentId);
+        else void readArchive(agentId, true);
+      }, ARCHIVE_REFRESH_DELAY_MS),
+    );
+  }
+
   function loadArchivedPage(agentId: string): Promise<boolean> {
     const pending = archivedRequests.get(agentId);
     if (pending) return pending;
-    const list = port().listArchivedTasks;
-    const snapshot = state.snapshots[agentId];
-    if (!list || !snapshot) return Promise.resolve(false);
-    const last = state.archived[agentId]?.tasks.at(-1) ?? snapshot.tasks.findLast((task) => task.state === "closed");
-    const before: ArchivedAgentTasksCursor | null = last
-      ? { updatedAt: last.updatedAt, threadId: last.threadId }
-      : null;
-    setState((current) => {
-      const pages = current.archived[agentId];
-      current.archived[agentId] = { tasks: pages?.tasks ?? [], hasMore: pages?.hasMore ?? true, loading: true };
-    });
-    const settle = (change: (pages: ArchivedPages) => ArchivedPages): boolean => {
-      if (!scopeIsCurrent() || archivedRequests.get(agentId) !== request) return false;
-      archivedRequests.delete(agentId);
-      setState((current) => {
-        current.archived[agentId] = change(current.archived[agentId] ?? { tasks: [], hasMore: true, loading: false });
-      });
-      return true;
-    };
-    const request: Promise<boolean> = list({ agentId, before })
-      .then((page) => {
-        let added = 0;
-        const current = settle((pages) => {
-          const seen = new Set([
-            ...(state.snapshots[agentId]?.tasks ?? []).map((task) => task.id),
-            ...pages.tasks.map((task) => task.id),
-          ]);
-          const next = page.tasks.filter((task) => !seen.has(task.id));
-          added = next.length;
-          return {
-            tasks: [...pages.tasks, ...next],
-            hasMore: page.hasMore,
-            loading: false,
-          };
-        });
-        return current && added > 0;
-      })
-      .catch((error) => {
-        if (!settle((pages) => ({ ...pages, loading: false }))) return false;
-        const { t, errorMessage } = currentText();
-        actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
-        return false;
-      });
-    archivedRequests.set(agentId, request);
-    return request;
+    return readArchive(agentId, false);
   }
 
   async function findThread(agentId: string, matches: (task: AgentTask) => boolean): Promise<AgentTask | undefined> {
@@ -352,12 +332,71 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return scopeIsCurrent() && activeAgentId() === agentId ? find() : undefined;
   }
 
-  function dropArchivedPages(agentId: string): void {
-    if (!untrack(() => state.archived[agentId])) return;
-    archivedRequests.delete(agentId);
-    setState((current) => {
-      delete current.archived[agentId];
+  function readArchive(agentId: string, refresh: boolean): Promise<boolean> {
+    const list = port().listArchivedTasks;
+    const snapshot = state.snapshots[agentId];
+    const pages = state.archived[agentId];
+    if (!list || !archivedPageable() || !snapshot || pages?.loading || (refresh && !pages))
+      return Promise.resolve(false);
+    const target = refresh ? (pages?.tasks.length ?? 0) : 0;
+    const boundary = () => archiveCursor(state.snapshots[agentId]?.tasks.findLast((task) => task.state === "closed"));
+    const start = boundary();
+    let before = (!refresh && archiveCursor(pages?.tasks.at(-1))) || start;
+    const version = (archivedVersions.get(agentId) ?? 0) + 1;
+    archivedVersions.set(agentId, version);
+    const current = () => scopeIsCurrent() && archivedVersions.get(agentId) === version;
+    setState((state) => {
+      state.archived[agentId] = { tasks: pages?.tasks ?? [], hasMore: pages?.hasMore ?? true, loading: true };
     });
+    const run = (async (): Promise<boolean> => {
+      let added = 0;
+      try {
+        const tasks: AgentTask[] = [];
+        let hasMore: boolean;
+        do {
+          const page = await list({ agentId, before });
+          if (!current()) return false;
+          const latest = boundary();
+          if (latest?.threadId !== start?.threadId || latest?.updatedAt !== start?.updatedAt) {
+            archiveRefreshPending.add(agentId);
+            return false;
+          }
+          tasks.push(...page.tasks);
+          hasMore = page.hasMore;
+          before = archiveCursor(page.tasks.at(-1));
+        } while (hasMore && before && tasks.length < target);
+        setState((state) => {
+          const kept = refresh ? [] : (state.archived[agentId]?.tasks ?? []);
+          const seen = new Set((state.snapshots[agentId]?.tasks ?? []).map((task) => task.id));
+          if (!refresh) for (const task of kept) seen.add(task.id);
+          const next = tasks.filter((task) => !seen.has(task.id) && seen.add(task.id));
+          added = next.length;
+          state.archived[agentId] = {
+            tasks: [...kept, ...next],
+            hasMore,
+            loading: false,
+          };
+        });
+        return current() && added > 0;
+      } catch (error) {
+        if (current() && !refresh) {
+          const { t, errorMessage } = currentText();
+          actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
+        }
+        return false;
+      } finally {
+        if (!refresh && current()) archivedRequests.delete(agentId);
+        if (current()) {
+          setState((state) => {
+            const held = state.archived[agentId];
+            if (held) held.loading = false;
+          });
+          if (archiveRefreshPending.delete(agentId)) scheduleArchiveRefresh(agentId);
+        }
+      }
+    })();
+    if (!refresh) archivedRequests.set(agentId, run);
+    return run;
   }
 
   function updateArchivedPage(agentId: string, taskId: string, change: (tasks: AgentTask[]) => AgentTask[]): void {
@@ -563,6 +602,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       eventsWithoutRequests.delete(snapshot.agentId);
     else eventsWithoutRequests.add(snapshot.agentId);
     const staleQueue = applySnapshot(snapshot);
+    scheduleArchiveRefresh(snapshot.agentId);
     if (staleQueue || (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id))))
       reloadTasks(snapshot.agentId);
     if (unreadKey(snapshot) !== before) loadUnread(snapshot.agentId);
@@ -644,6 +684,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return false;
         }
         setSnapshot(snapshot);
+        scheduleArchiveRefresh(agentId);
         loadUnread(agentId);
         return true;
       })
@@ -653,6 +694,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
         actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
         return false;
       });
+  }
+
+  async function reloadOtherLists(priority: ReadonlySet<string>): Promise<void> {
+    for (const [id, request] of [...listRequests]) {
+      if (!scopeIsCurrent() || !available()) return;
+      if (priority.has(id) || listRequests.get(id) !== request) continue;
+      await loadTasks(id);
+    }
   }
 
   const listKey = createMemo(() => ({ agentId: activeAgentId(), reload: options.reloadKey(), shown: available() }), {
@@ -668,12 +717,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
         ),
       ),
     }),
-    ({ agentId, shown, running }) => {
+    ({ agentId, shown, running, reload }, previous) => {
       if (!shown) return;
-      for (const id of new Set([...(agentId ? [agentId] : []), ...running])) {
-        dropArchivedPages(id);
-        void loadTasks(id);
-      }
+      const priority = new Set([...(agentId ? [agentId] : []), ...running]);
+      if (previous && (previous.reload !== reload || !previous.shown)) void reloadOtherLists(priority);
+      for (const id of priority) void loadTasks(id);
     },
   );
 
@@ -961,10 +1009,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
       () => port().renameTask({ agentId, taskId, title }),
       "conversation.threads.error.rename",
     );
-    if (done !== null && scopeIsCurrent())
-      updateArchivedPage(agentId, taskId, (tasks) =>
-        tasks.map((task) => (task.id === taskId ? { ...task, title } : task)),
-      );
     return done !== null;
   }
 
@@ -1157,8 +1201,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (active) agentIds.add(active);
     for (const snapshot of Object.values(state.snapshots))
       if (snapshot.tasks.some((task) => task.state === "running")) agentIds.add(snapshot.agentId);
+    void reloadOtherLists(agentIds);
     for (const agentId of agentIds) {
-      dropArchivedPages(agentId);
       void loadTasks(agentId).then((loaded) => {
         if (!loaded) return;
         for (const [taskId, conversation] of Object.entries(state.conversations)) {
