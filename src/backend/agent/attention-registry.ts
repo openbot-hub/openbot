@@ -174,6 +174,8 @@ import {
   promptQuestionsProblem,
   promptResolution,
   questionPromptText,
+  ROUTINE_DECISION_OPEN_NOTE,
+  ROUTINE_QUESTION_OPEN_NOTE,
   reachedCodexApp,
   type SavedLoginSkip,
   savedLoginWaitNote,
@@ -306,7 +308,25 @@ function closesWithWorkflowStep(pending: PendingPrompt): boolean {
   );
 }
 
+function waitsAfterRoutineRun(pending: PendingPrompt | undefined): boolean {
+  return pending?.detached?.untilNextRun === true;
+}
+
+function mayWaitAfterRoutineRun(pending: PendingPrompt): boolean {
+  const block = pending.uiBlock;
+  return (
+    pending.responseKind !== "mcp-elicitation" &&
+    !pending.autoAnswer &&
+    !block?.apiKey &&
+    !block?.vault &&
+    !block?.location &&
+    !block?.health
+  );
+}
+
 function openCardNote(pending: PendingPrompt): string | undefined {
+  if (waitsAfterRoutineRun(pending))
+    return asksForDecision(pending) ? ROUTINE_DECISION_OPEN_NOTE : ROUTINE_QUESTION_OPEN_NOTE;
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
   if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
   if (pending.workflowStepId) return WORKFLOW_STEP_QUESTION_OPEN_NOTE;
@@ -372,6 +392,7 @@ export type LateAnswerKind = "answer" | "takeover";
 
 export interface LateAnswerTarget {
   taskId?: string;
+  untilNextRun?: true;
 }
 
 export interface SurfacedUiBlock {
@@ -1028,6 +1049,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  routineAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
     agentId: string,
@@ -1092,6 +1114,7 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #routineAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
@@ -1145,6 +1168,7 @@ export class AttentionRegistry {
     this.#promptDetached = options.promptDetached;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
+    this.#routineAnswerTarget = options.routineAnswerTarget ?? (() => null);
     this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#takeoverAnswerDelivery = options.takeoverAnswerDelivery ?? (() => false);
@@ -1307,9 +1331,14 @@ export class AttentionRegistry {
     }
   }
 
-  hasAttentionFor(agentId: string): boolean {
+  hasAttentionFor(agentId: string, laneTaskId: string | null = null): boolean {
     return (
-      [...this.#prompts.values()].some((pending) => pending.agentId === agentId && !pending.keptAfterMessage) ||
+      [...this.#prompts.values()].some(
+        (pending) =>
+          pending.agentId === agentId &&
+          !pending.keptAfterMessage &&
+          (!waitsAfterRoutineRun(pending) || pending.detached?.taskId === laneTaskId),
+      ) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
       [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
     );
@@ -1493,6 +1522,8 @@ export class AttentionRegistry {
     const prompts = this.pendingPrompts();
     const leftTurn = (prompt: RuntimeAttention["pendingPrompts"][number]) =>
       this.#prompts.get(prompt.requestId)?.detached !== undefined;
+    const ofRoutineRun = (prompt: RuntimeAttention["pendingPrompts"][number]) =>
+      waitsAfterRoutineRun(this.#prompts.get(prompt.requestId));
     const inTurn = prompts.filter((prompt) => !leftTurn(prompt)).slice(0, remainingAttention);
     remainingAttention -= inTurn.length;
     const pendingApprovals = [...this.#approvals.values()]
@@ -1503,7 +1534,11 @@ export class AttentionRegistry {
       .slice(0, remainingAttention)
       .map((pending) => structuredClone(pending.request));
     remainingAttention -= pendingBrowserTakeovers.length;
-    const newestDetached = prompts.filter(leftTurn).reverse().slice(0, remainingAttention);
+    const newestDetached = prompts
+      .filter(leftTurn)
+      .reverse()
+      .sort((left, right) => Number(ofRoutineRun(left)) - Number(ofRoutineRun(right)))
+      .slice(0, remainingAttention);
     const reported = new Set([...inTurn, ...newestDetached]);
     const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
@@ -3901,6 +3936,17 @@ export class AttentionRegistry {
     return true;
   }
 
+  closeQuestionsOfEarlierRuns(agentId: string, publicThreadId: string): void {
+    let changed = false;
+    for (const [requestId, pending] of this.#prompts) {
+      if (!waitsAfterRoutineRun(pending) || pending.saving) continue;
+      if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      this.#expirePrompt(requestId, pending);
+      changed = true;
+    }
+    if (changed) this.#emitRuntimeSnapshot();
+  }
+
   #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
@@ -4004,7 +4050,10 @@ export class AttentionRegistry {
     let changed = false;
     const prompt = this.#prompts.get(requestId);
     if (prompt?.client === client && !prompt.detached) {
-      if (!providerStoppedWaiting || !this.#detachForLateAnswer(requestId, prompt)) {
+      const staysOpen =
+        providerStoppedWaiting &&
+        (this.#detachForLateAnswer(requestId, prompt) || this.#keepUntilNextRun(requestId, prompt));
+      if (!staysOpen) {
         this.#routines.markRunningForTurn(prompt.turnId);
         this.#closeUnansweredPrompt(requestId, prompt);
       }
@@ -4048,19 +4097,30 @@ export class AttentionRegistry {
   }
 
   #scheduleDetach(request: AppServerRequest, pending: PendingPrompt): void {
-    const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId);
-    if (!target) return;
+    const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) ?? this.#targetUntilNextRun(pending);
+    if (!target || (target.untilNextRun && !providerStopsCall(request))) return;
     const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
     const providerLimitMs = Math.min(...deadlines);
-    const hadFullAnswerTime = providerLimitMs >= this.#userAnswerLimitMs;
+    const hadFullAnswerTime = !target.untilNextRun && providerLimitMs >= this.#userAnswerLimitMs;
     const detach: NonNullable<PendingPrompt["detach"]> = { target };
     const leaveTurn = () => {
       if (pending.saving && providerLimitMs > this.#userAnswerLimitMs)
         detach.timer = setTimeout(leaveTurn, SAVING_RECHECK_MS);
       else this.#detachPrompt(request.id, pending, target, hadFullAnswerTime ? unansweredNote(pending) : undefined);
     };
-    detach.timer = setTimeout(leaveTurn, Math.min(this.#userAnswerLimitMs, providerLimitMs));
+    const waitMs = target.untilNextRun ? providerLimitMs : Math.min(this.#userAnswerLimitMs, providerLimitMs);
+    detach.timer = setTimeout(leaveTurn, waitMs);
     pending.detach = detach;
+  }
+
+  #targetUntilNextRun(pending: PendingPrompt): LateAnswerTarget | null {
+    return mayWaitAfterRoutineRun(pending) ? this.#routineAnswerTarget(pending.agentId, pending.publicThreadId) : null;
+  }
+
+  #keepUntilNextRun(requestId: RequestId, pending: PendingPrompt): boolean {
+    if (pending.saving || pending.questions.some((question) => question.isSecret)) return false;
+    const target = this.#targetUntilNextRun(pending);
+    return target !== null && this.#detachPrompt(requestId, pending, target);
   }
 
   #limitQuestion(request: AppServerRequest, pending: PendingPrompt): void {

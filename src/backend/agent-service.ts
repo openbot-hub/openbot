@@ -2153,6 +2153,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const taskId = this.#tasks.taskForThread(publicThreadId);
         return taskId && !this.#tasks.isRoutineThreadId(publicThreadId) ? { taskId } : null;
       },
+      routineAnswerTarget: (agentId, publicThreadId) => {
+        const routineId = this.#tasks.routineOfThread(publicThreadId);
+        const taskId = this.#tasks.taskForThread(publicThreadId);
+        return taskId && routineId && this.#routines.getRecord(agentId, routineId)
+          ? { taskId, untilNextRun: true }
+          : null;
+      },
       userStoppedTurn: (agentId, publicThreadId, turnId) => {
         if (store.get(agentId)?.threadId === publicThreadId) return this.#stopHolds(agentId, null, turnId);
         const taskId = this.#tasks.taskForThread(publicThreadId);
@@ -2161,10 +2168,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
-      sendLateAnswer: (agentId, target, text, sender, kind = "answer") =>
+      sendLateAnswer: (agentId, { taskId, untilNextRun }, text, sender, kind = "answer") => {
+        if (taskId && untilNextRun) this.#tasks.keepOpenForAnswer(agentId, taskId);
         Effect.runFork(
           this.#sendUserMessage(
-            { agentId, text, ...target },
+            { agentId, text, ...(taskId ? { taskId } : {}) },
             sender,
             undefined,
             undefined,
@@ -2176,7 +2184,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
           ),
-        ),
+        );
+      },
     });
     this.#duplication = new DuplicationGate({
       store,
@@ -2992,6 +3001,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return laneId === null ? this.#unsavedTurnEndRecovery(agentId) : null;
         },
         waitsForPersonInTurn: (agentId, turnId) => this.#attention.waitsForPersonInTurn(agentId, turnId),
+        routineRunStarts: (agentId, threadId) => this.#attention.closeQuestionsOfEarlierRuns(agentId, threadId),
         forgetRequeuedProviderExit: (deliveryId) => this.#boot.forgetRequeuedProviderExit(deliveryId),
         startEnded: (agentId, deliveryIds) => {
           if (this.#boot.startEnded(deliveryIds, (turnId) => this.#turn.turnStartedAt(turnId) !== null))

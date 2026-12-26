@@ -912,6 +912,53 @@ try {
     return answer;
   });
 
+  await step("a routine question stays after its run only when the provider stops the call (#41902)", async () => {
+    const lateAnswers: { taskId?: string | undefined; text: string }[] = [];
+    const routineCards = limitedRegistry(() => null, {
+      routineAnswerTarget: () => ({ taskId: "routine-task", untilNextRun: true }),
+      sendLateAnswer: (_agentId, target, text) => lateAnswers.push({ taskId: target.taskId, text }),
+    });
+    const showQuestion = (turnId: string, isSecret = false) => {
+      const id = nextRequest;
+      void askQuestion(routineCards, turnId, isSecret);
+      return id;
+    };
+    const open = () => routineCards.runtimeAttention().pendingPrompts;
+    const answer = answerOf(await askQuestion(routineCards, "routine-1", false, { answerBeforeMs: DEADLINE_MS }));
+    assert.equal(answer.status, "waiting");
+    assert.match(answer.next ?? "", /this routine runs again/u);
+    assert.doesNotMatch(answer.next ?? "", /choose the best option/u);
+    routineCards.clearForTurn(THREAD, "routine-1", true);
+    assert.equal(open().length, 1, "the end of the run closed the question");
+    assert.equal(routineCards.hasAttentionFor(AGENT), false, "the question holds the other chats of the agent");
+    assert.equal(routineCards.hasAttentionFor(AGENT, "routine-task"), true, "the question does not hold its thread");
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, "other-thread");
+    assert.equal(open().length, 1, "a run in a different thread closed the question");
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+    assert.equal(open().length, 0, "the next run left the old question open");
+    assert.deepEqual(lateAnswers, []);
+
+    const stoppedId = showQuestion("routine-2");
+    routineCards.cancelRequest(client, stoppedId, true);
+    routineCards.clearForTurn(THREAD, "routine-2", true);
+    assert.equal(open().length, 1, "a call that the provider stopped closed the question");
+    await runCauseEffect(routineCards.respondToPrompt({ requestId: stoppedId, answers: { q1: ["Pro"] } }));
+    assert.deepEqual(lateAnswers, [{ taskId: "routine-task", text: "> Which plan?\n\nPro" }]);
+
+    const heldId = showQuestion("routine-3");
+    await new Promise((done) => setTimeout(done, USER_ANSWER_LIMIT_MS * 2));
+    assert(!client.answers.has(heldId), "a provider that can wait got an early answer");
+    const secretId = showQuestion("routine-4", true);
+    routineCards.cancelRequest(client, secretId, true);
+    assert.deepEqual(
+      open().map((prompt) => prompt.requestId),
+      [heldId],
+      "a secret question stayed open",
+    );
+    routineCards.clearForTurn(THREAD, "routine-3", true);
+    return { answer, lateAnswers };
+  });
+
   await step("a second call in the same turn does not wait and shows no new card", async () => {
     const answer = answerOf(await callOn(limited, "request_takeover", "turn-limit-1"));
     assert.equal(answer.status, "waiting");

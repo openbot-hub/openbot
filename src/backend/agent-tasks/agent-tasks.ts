@@ -491,16 +491,23 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(taskId);
     if (!task || task.agentId !== agentId || task.closedAt !== null || !this.#unopenedRoutine(task)) return;
     if (this.#store.threadIdsWithUserMessages([task.threadId]).has(task.threadId)) return;
-    if (!this.#finished(task) || this.#owesTeammate(task)) {
+    const waitsForUser = this.#hooks.waitsForUser(agentId, task.threadId);
+    if (waitsForUser || !this.#finished(task) || this.#owesTeammate(task)) {
       this.#pendingRoutineArchives.set(taskId, {
         agentId,
         threadId: task.threadId,
-        background: this.#hooks.backgroundWork(agentId, task.threadId),
+        background: waitsForUser || this.#hooks.backgroundWork(agentId, task.threadId),
       });
       return;
     }
     this.close(task);
     this.#hooks.fork(this.#hooks.archived(agentId, [task]));
+  }
+
+  keepOpenForAnswer(agentId: string, taskId: string): void {
+    this.#pendingRoutineArchives.delete(taskId);
+    const task = this.#store.task(taskId);
+    if (task?.agentId === agentId && task.routineId !== null) this.#openWithRoom(agentId, task);
   }
 
   workflowThreadOf(agentId: string, workflowId: string): AgentThreadRecord | null {

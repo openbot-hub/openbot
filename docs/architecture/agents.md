@@ -1009,6 +1009,13 @@ turns, background work, queued messages and open requests to end. This includes 
 and to channels (`ChannelRequestReturns.awaitsResult`). A channel request that is queued, running or
 waiting keeps the thread open until its result is in the queue of the thread. The request stores the
 turn that sent it (`senderTurnId`), so the answer finds its routine run.
+It also waits for an open question card in that thread.
+When a provider stops the call of a question in a routine thread, as Devin does after 120 s, the card stays open
+after the run (`LateAnswerTarget.untilNextRun`, #41902). It stays until the user answers it, writes in the thread, the
+next run of the routine starts (`AttentionRegistry.closeQuestionsOfEarlierRuns`), or OpenBot restarts. A late answer
+starts a turn in the routine thread. The card holds the automatic continuation of its own thread, not of the other
+chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
+questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the
@@ -2359,7 +2366,8 @@ also stays open when the agent shows another card; the user's next message close
 action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
 cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
 their turn until the answer: permission approvals, secret questions, app forms, location and health
-cards, and a question in a chat with no route for a late answer.
+cards, a question in a routine thread while the provider can wait, and a question in a chat with no route
+for a late answer.
 
 A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
 (`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
