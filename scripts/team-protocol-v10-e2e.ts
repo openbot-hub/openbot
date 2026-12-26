@@ -46,8 +46,11 @@ import {
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
+  TEAM_CLIENT_ONLY_CAPABILITIES,
   TEAM_CURRENT_CAPABILITIES,
+  TEAM_HOST_CAPABILITIES,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
+  TEAM_WATCH_CAPABILITIES,
   TEAM_WEB_CLIENT_PROTOCOL,
   teamCapabilitiesForProtocol,
   teamCapabilityHeaders,
@@ -468,13 +471,28 @@ try {
     return { names: TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.length };
   });
 
-  await step("limit: the full protocol 10 list fits the limit that a released peer accepts", async () => {
-    const lists = encodeTeamCapabilitiesV10(TEAM_CURRENT_CAPABILITIES);
-    assert.ok(
-      lists.capabilities.length <= TEAM_PROTOCOL_V10_CAPABILITY_LIMIT,
-      `${lists.capabilities.length} names, but a released peer refuses more than ${TEAM_PROTOCOL_V10_CAPABILITY_LIMIT}.`,
+  await step("limit: each protocol 10 list fits the limit that a released peer accepts", async () => {
+    const desktop = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+    const sent = {
+      host: TEAM_HOST_CAPABILITIES,
+      desktop,
+      web: [...desktop, ...TEAM_CLIENT_ONLY_CAPABILITIES],
+      watch: [...TEAM_WATCH_CAPABILITIES],
+    };
+    const names = Object.fromEntries(
+      Object.entries(sent).map(([peer, list]) => [peer, encodeTeamCapabilitiesV10(list).capabilities.length]),
     );
-    return { names: lists.capabilities.length, limit: TEAM_PROTOCOL_V10_CAPABILITY_LIMIT };
+    for (const [peer, count] of Object.entries(names))
+      assert.ok(
+        count <= TEAM_PROTOCOL_V10_CAPABILITY_LIMIT,
+        `The ${peer} sends ${count} names, but a released peer refuses more than ${TEAM_PROTOCOL_V10_CAPABILITY_LIMIT}.`,
+      );
+    assert.deepEqual(
+      new Set<string>([...sent.host, ...sent.web]),
+      new Set<string>(TEAM_CURRENT_CAPABILITIES),
+      "A registry name is in no list.",
+    );
+    return { ...names, limit: TEAM_PROTOCOL_V10_CAPABILITY_LIMIT };
   });
 
   const protocol9List = await step(

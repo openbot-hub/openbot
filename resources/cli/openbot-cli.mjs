@@ -39,6 +39,7 @@ const EXIT = { done: 0, failed: 1, usage: 2, needsPerson: 3, timedOut: 4, unreac
 const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
+/** @typedef {Agent & {status?:string, turnStartedAt?:string|null, queuedMessages?:number}} ListedAgent */
 /** @typedef {{token:string,url:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,state?:string}} Delivery */
@@ -112,7 +113,7 @@ async function request(target, method, path, body, timeout = 30000) {
   }
 }
 
-/** @param {Connection} target @returns {Promise<Agent[]>} */
+/** @param {Connection} target @returns {Promise<ListedAgent[]>} */
 function listAgents(target) {
   return request(target, "GET", "/v1/agents");
 }
@@ -122,7 +123,7 @@ async function findAgent(target, reference) {
   const key = reference.trim().toLocaleLowerCase();
   let selected;
   let count = 0;
-  for (const agent of await listAgents(target)) {
+  for (const { status, turnStartedAt, queuedMessages, ...agent } of await listAgents(target)) {
     if (reference === agent.id) return agent;
     if (key !== agent.name.trim().toLocaleLowerCase()) continue;
     selected = agent;

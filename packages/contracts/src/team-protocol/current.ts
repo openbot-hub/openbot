@@ -16,6 +16,7 @@ import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "./agent-archived-threads-v1";
 import { AGENT_BACKGROUND_WORK_CAPABILITY, AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "./agent-background-work-v1";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "./agent-backup-hold-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -1366,6 +1367,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY, V10],
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
+  [AGENT_BACKUP_HOLD_CAPABILITY, V10],
   [GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
@@ -1378,8 +1380,13 @@ const TEAM_CAPABILITY_PLACEMENTS: ReadonlyMap<string, TeamCapabilityPlacement> =
 
 export type TeamCurrentCapability = (typeof TEAM_CURRENT_CAPABILITIES)[number];
 
-const TEAM_DESKTOP_CURRENT_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
-  (capability) => capability !== SYNC_ONLY_RELOAD_CAPABILITY,
+export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([SYNC_ONLY_RELOAD_CAPABILITY]);
+export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([OUTLOOK_MCP_CAPABILITY]);
+export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
+  (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),
+);
+const TEAM_CLIENT_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_HOST_CAPABILITIES.filter(
+  (capability) => !TEAM_HOST_ONLY_CAPABILITIES.has(capability),
 );
 
 const TEAM_CURRENT_CAPABILITY_SET = new Set<string>(TEAM_CURRENT_CAPABILITIES);
@@ -1429,7 +1436,9 @@ export const TEAM_COMPUTER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<stri
   CHANNEL_THREADS_CAPABILITY,
 ]);
 export const TEAM_WATCH_CAPABILITIES: ReadonlySet<string> = new Set<string>(
-  TEAM_CURRENT_CAPABILITIES.filter((capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)),
+  TEAM_CURRENT_CAPABILITIES.filter(
+    (capability) => !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability) && !TEAM_HOST_ONLY_CAPABILITIES.has(capability),
+  ),
 );
 export const TEAM_PROTOCOL_V9_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   capabilitiesWhere((placement) => placement.since === 9),
@@ -1456,7 +1465,7 @@ export function teamWebRtcClientProtocol(
 
 export function teamCapabilitiesForProtocol(protocol: number | null | undefined): readonly TeamCurrentCapability[] {
   if (protocol === null || protocol === undefined || protocol < 7) return TEAM_BOOTSTRAP_CAPABILITIES;
-  if (protocol >= 10) return TEAM_DESKTOP_CURRENT_CAPABILITIES;
+  if (protocol >= 10) return TEAM_CLIENT_CAPABILITIES;
   if (protocol === 9) return TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES;
   return protocol === 8 ? TEAM_PROTOCOL_V8_CURRENT_CAPABILITIES : TEAM_PROTOCOL_V7_CURRENT_CAPABILITIES;
 }

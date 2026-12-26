@@ -400,7 +400,12 @@ The host builds a Godot project first, then reads `index.html`. Each test uses a
 session. The window has no preload. It blocks external requests, navigation, downloads,
 popups and permission requests. The tool sends input only to that window. It returns the
 app image before and after the inputs, the visible text and canvas labels at each step,
-and up to 12 warnings or errors. A cancelled test releases the window. Run
+and up to 12 warnings or errors. A cancelled test releases the window.
+
+Chromium draws a hidden window that changes all the time about one time each second, also with
+`backgroundThrottling` off, so a game almost stops. For this reason, the test starts a screencast
+that sends almost no frames (`KEEPS_HIDDEN_WINDOW_DRAWING`): while it is active, Chromium draws at the
+full frame rate. Do not stop it or start a second screencast in this window. Run
 `bun scripts/browser-game-playtest-e2e.ts` to check this path.
 
 ### App Studio app window

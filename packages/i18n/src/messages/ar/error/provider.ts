@@ -247,6 +247,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "تعذّر على OpenBot تفعيل واجهة CLI المُدارة.",
   "error.provider.noMainlandChinaSignIn": "لا يوفر {provider} تسجيل دخول للصين القارية.",
   "error.provider.cliNewVersionNotStarted": "لم يبدأ تشغيل الإصدار الجديد.",
+  "error.provider.cliVersionNotStarted":
+    "لا يبدأ الإصدار {version} على هذا الكمبيوتر. يحتفظ OpenBot بالإصدار الذي يعمل.",
   "error.provider.cliBusyReconnect": "تعمل واجهة {provider} CLI على دور. انتظر حتى ينتهي، ثم أعد الاتصال.",
   "error.provider.signOutBusyAgents":
     "لا يزال هؤلاء الوكلاء يستخدمون {provider}: {agents}. أوقف عملهم أو انتظر حتى ينتهي، ثم افصل الاتصال. لا يمكن للوكيل فصل المزوّد الذي يستخدمه.",

@@ -267,6 +267,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot yönetilen CLI'ı etkinleştiremedi.",
   "error.provider.noMainlandChinaSignIn": "{provider} için Çin anakarası oturum açma yok.",
   "error.provider.cliNewVersionNotStarted": "Yeni sürüm başlamadı.",
+  "error.provider.cliVersionNotStarted":
+    "{version} sürümü bu bilgisayarda başlamıyor. OpenBot çalışan sürümü kullanmaya devam ediyor.",
   "error.provider.cliBusyReconnect": "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyip yeniden bağlanın.",
   "error.provider.signOutBusyAgents":
     "Bu ajanlar hâlâ {provider} kullanıyor: {agents}. Çalışmalarını durdurun veya bitmesini bekleyin, sonra bağlantıyı kesin. Bir ajan kullandığı sağlayıcının bağlantısını kesemez.",

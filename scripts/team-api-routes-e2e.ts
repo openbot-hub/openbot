@@ -1041,6 +1041,7 @@ import {
   SHARED_TABLE_ROWS_ROUTE,
 } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
@@ -5577,7 +5578,7 @@ try {
   ): Promise<[Reply, Reply]> {
     const newest = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol,
-      ...(expanded ? { headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES) } : {}),
+      ...(expanded ? { headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) } : {}),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: protocol - 1 });
     const offered: readonly Json[] = expanded
@@ -5914,7 +5915,7 @@ try {
     const changed = { enabled: !initial };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
-      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
     const before = await call("POST", routes.settings, { ...setup, json: {} });
@@ -13443,7 +13444,7 @@ try {
 
   {
     const path = TEAM_API_ROUTES.agent.queue("agent-ada");
-    const withHold = teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES);
+    const withHold = teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
     const read = (headers?: Record<string, string>, protocol: number = TEAM_PROTOCOL_V10) =>
       call("GET", path, { token: bobToken, protocol, ...(headers ? { headers } : {}) });
     queueSnapshotHold = { agentId: "agent-ada", hold: { reason: "provider-restart", provider: "claude" } };
@@ -13523,11 +13524,11 @@ try {
     const read = (headers?: Record<string, string>, protocol: number = TEAM_PROTOCOL_V10) =>
       call("GET", path, { token: bobToken, protocol, ...(headers ? { headers } : {}) });
     queueSnapshotWelcomeAgentId = "agent-ada";
-    const welcome = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const welcome = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)));
     const without = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(QUEUE_WELCOME_CAPABILITY)));
     const older = await read(undefined, TEAM_PROTOCOL_V9);
     queueSnapshotWelcomeAgentId = null;
-    const done = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const done = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)));
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const hostCapabilities = decodeTeamProtocolSupportExpanded(compatibility.body).capabilities;
     const queueWelcome = supportsQueueWelcome(TEAM_PROTOCOL_V10, hostCapabilities);
@@ -13620,7 +13621,7 @@ try {
         ? (body.limits.find((limit) => isDynamicRecord(limit) && limit.id === "antigravity") ?? { groups: "no limit" })
             .groups
         : "no limits";
-    const grouped = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const grouped = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)));
     const plain = await read(
       teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(TEAM_USAGE_GROUPS_CAPABILITY)),
     );
@@ -13676,7 +13677,7 @@ try {
       isDynamicRecord(body) && Array.isArray(body.limits)
         ? (body.limits.find((limit) => isDynamicRecord(limit) && limit.id === "grok") ?? null)
         : "no limits";
-    const withFlag = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const withFlag = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)));
     const plain = await read(
       teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(TEAM_USAGE_READ_FAILED_CAPABILITY)),
     );
@@ -13820,7 +13821,7 @@ try {
   }
 
   {
-    const currentHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES);
+    const currentHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
       headers: currentHeaders,
@@ -17036,7 +17037,7 @@ try {
     const setup = { token: adaToken, protocol: TEAM_PROTOCOL_V10, capabilities: [CACHE_EXPIRY_COMPACTION_CAPABILITY] };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
-      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
     const before = await call("POST", CACHE_EXPIRY_COMPACTION_ROUTES.settings, { ...setup, json: {} });
@@ -17088,7 +17089,7 @@ try {
     const advertised = async () => {
       const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
         protocol: TEAM_PROTOCOL_V10,
-        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
       });
       const { capabilities } = decodeTeamProtocolSupportExpanded(compatibility.body);
       return {
@@ -28051,12 +28052,12 @@ try {
     );
     const withBackupHold = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
       token: bobToken,
-      capabilities: [...capabilities, WORK_RECOVERY_CAPABILITY],
+      capabilities: [...capabilities, AGENT_BACKUP_HOLD_CAPABILITY],
       protocol: 6,
       json: {},
     });
     check(
-      "a peer without work-recovery gets no list of the agents that start by themselves on a held backup model, and a peer with it gets the list without an agent that it cannot see",
+      "a peer without agent-backup-hold gets no list of the agents that start by themselves on a held backup model, and a peer with it gets the list without an agent that it cannot see",
       isDynamicRecord(listed.body) &&
         !("agentsWaitingForBackup" in listed.body) &&
         withBackupHold.status === 200 &&

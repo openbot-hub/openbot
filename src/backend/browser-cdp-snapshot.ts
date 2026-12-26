@@ -194,6 +194,8 @@ export interface TargetRecord {
   unchangedSince?: number;
 }
 
+const NESTED_FRAME_READ_MS = 1_000;
+
 export interface SnapshotTarget {
   sessionId?: string;
   targetId?: string;
@@ -249,6 +251,31 @@ const withinControlBudget = Effect.fn("Browser.withinControlBudget")(function* <
   if (Option.isNone(collected)) collecting.interruptUnsafe();
   return collected;
 });
+
+export const readNestedFrame = <A, E>(read: Effect.Effect<A, E>) =>
+  Effect.suspend(() => withinControlBudget(read, Date.now() + NESTED_FRAME_READ_MS)).pipe(
+    Effect.orElseSucceed(() => Option.none<A>()),
+  );
+
+type CollectedSnapshot = Effect.Success<ReturnType<typeof collectBoundedSnapshot>>;
+
+export function withNestedFrames(page: CollectedSnapshot, frames: readonly CollectedSnapshot[]): CollectedSnapshot {
+  const reads = [page, ...frames];
+  const nestedElements = frames.flatMap((frame) => frame.elements);
+  const nestedRoom = Math.max(0, MAX_SNAPSHOT_ELEMENTS - page.pageElementCount);
+  const text = reads
+    .map((read) => read.text)
+    .filter(Boolean)
+    .join(" ");
+  return {
+    ...page,
+    targets: new Map(reads.flatMap((read) => [...read.targets])),
+    elements: [...page.elements, ...nestedElements.slice(0, nestedRoom)],
+    text: text.slice(0, MAX_SNAPSHOT_TEXT),
+    truncated:
+      reads.some((read) => read.truncated) || nestedElements.length > nestedRoom || text.length > MAX_SNAPSHOT_TEXT,
+  };
+}
 
 const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   send: SendCommand,

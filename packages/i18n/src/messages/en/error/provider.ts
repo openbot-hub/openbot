@@ -258,6 +258,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.cliActivateFailed": "OpenBot could not activate the managed CLI.",
   "error.provider.noMainlandChinaSignIn": "{provider} has no sign-in for mainland China.",
   "error.provider.cliNewVersionNotStarted": "The new version did not start.",
+  "error.provider.cliVersionNotStarted":
+    "Version {version} does not start on this computer. OpenBot keeps the version that works.",
   "error.provider.cliBusyReconnect": "The {provider} CLI is working on a turn. Wait for it to finish, then reconnect.",
   "error.provider.signOutBusyAgents":
     "These agents still use {provider}: {agents}. Stop their work or wait until it ends, then disconnect. An agent cannot disconnect the provider that it uses.",

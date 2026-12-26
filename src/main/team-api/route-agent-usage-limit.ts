@@ -5,13 +5,13 @@ import {
   isReasoningEffort,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_LIST_LIMIT,
   AGENT_USAGE_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
-import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
@@ -53,7 +53,7 @@ export async function routeAgentUsageLimit(
               .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
           }
         : {}),
-      ...(capabilities.has(WORK_RECOVERY_CAPABILITY)
+      ...(capabilities.has(AGENT_BACKUP_HOLD_CAPABILITY)
         ? {
             agentsWaitingForBackup: (snapshot.agentsWaitingForBackup ?? [])
               .filter((agentId) => !hiddenAgentIds.has(agentId))

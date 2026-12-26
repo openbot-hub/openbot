@@ -945,6 +945,15 @@ removes the blocked copy. Each update check also removes a blocked copy that is 
 another OpenBot process stamped in the retention time stays. A CLI that the user installed or configured stays. A list
 that cannot be read blocks nothing.
 
+A release can also be broken on one kind of computer only, as GitHub Copilot 1.0.128 is on Intel Macs (#41614).
+When the program of a downloaded version crashes in the install check (`crashedAtStart` in
+`provider-runtime-manager.ts`), OpenBot saves that version in `.not-started-versions-<target>.json` in the
+runtime folder and does not offer or install it again, also after a restart. An update keeps the working
+copy, and a first install continues with the pinned version. A later version is offered as usual. Retry,
+right after a failed update, removes the record and tries that version again. A timeout, a refused start, a
+download or disk error, and a processor or kernel that the program does not support are not saved, and the
+pinned version is never skipped. A record that cannot be read is ignored.
+
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
 release before many users install it. Every six hours it reads the newest release of each provider
 for each target, installs the newest OpenCode through `ProviderRuntimeManager`, and runs the
@@ -3011,6 +3020,8 @@ skips their executable version checks. Turning a provider on checks it again.
 
 `AgentService` uses the model-assignment lock when it turns a provider off. It refuses
 the change while an agent uses the provider. New model assignments use the same lock.
+One lock covers the checks and the save of each on/off change. The start of a provider that is turned on
+runs after that lock is free, so a slow start does not hold the switches of the other providers.
 The switch is local IPC only; released Team API adapters stay unchanged. Remote
 clients receive the host's filtered model list.
 
@@ -3230,6 +3241,13 @@ the try only when no other member is ready. A try that works ends the hold throu
 `UsageLimitGate.completed`. A try that fails adds no `ModelRecovery` strike and keeps the hold end;
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
+
+The gate reads the usage when such a hold starts and every 15 minutes after a full reading, also when
+the provider stated a reset time (#41624). The newest reading decides (`UsageLimitGate.#fullWindows`):
+a full window stops the tries until its reset, and room permits them again. A failed, missing or kept
+reading changes nothing, so a provider with no usage reading keeps the try after 5 minutes. A full
+reading counts for one hour at most. Thus a provider that gives no newer reading, such as Gemini after
+its idle stop, gets one try each hour and not no try until the stated reset.
 
 A turn that wrote text or ran a tool continues on the backup after a usage limit, a
 `CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,

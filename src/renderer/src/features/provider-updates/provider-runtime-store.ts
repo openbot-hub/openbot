@@ -65,6 +65,7 @@ const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.cliUpdateFailed": "cli_update_failed",
   "error.provider.cliActivateFailed": "cli_activate_failed",
   "error.provider.cliNewVersionNotStarted": "cli_activate_failed",
+  "error.provider.cliVersionNotStarted": "cli_activate_failed",
   "error.provider.cliSelectFailed": "cli_select_failed",
   "error.provider.cliSigningIn": "cli_signing_in",
   "error.provider.off": "provider_off",
@@ -310,7 +311,9 @@ export function createProviderRuntimeStore(
     if (downloadUpdate(provider)?.runtime.version === null) installing.add(provider);
     else installing.delete(provider);
     const update = downloadUpdate(provider);
-    const isUpdate = update !== null && (update.availableVersion !== null || update.install === true);
+    const isUpdate =
+      update !== null &&
+      (update.availableVersion !== null || update.install === true || update.runtime.phase === "download-error");
     if (update && isUpdate) {
       updating.add(provider);
       failed.delete(provider);

@@ -375,6 +375,39 @@ try {
       );
     }),
 
+    scenario("activity for local scripts", async (check) => {
+      const agent = await create("Scripted");
+      const activity = () => agents.agentActivity().get(agent.id);
+      const checkActivity = (name: string, working: boolean, queuedMessages: number) => {
+        const current = activity();
+        check(name, current?.working === working && current.queuedMessages === queuedMessages, JSON.stringify(current));
+      };
+      checkActivity("An idle agent does not work", false, 0);
+      plan["l-hold"] = { hold: true, text: "Done." };
+      plan["l-ask"] = question("l-none", { isSecret: true, options: undefined });
+      savePlan();
+      const before = Date.now();
+      await send(agent.id, "STEP:l-hold");
+      await waitFor("the held turn", () => stepInput("l-hold"));
+      await runCauseEffect(
+        agents.sendQueuedMessage({ agentId: agent.id, text: "STEP:l-ask", clientMessageId: "activity-1" }),
+      );
+      checkActivity("A working agent shows its queued message", true, 1);
+      const startedAt = activity()?.turnStartedAt ?? 0;
+      check("The turn start is the time of this turn", startedAt >= before && startedAt <= Date.now(), `${startedAt}`);
+      release("l-hold");
+      await promptOf(agent.id);
+      checkActivity("An agent that asks a question still holds its turn", true, 0);
+      check("The next turn has a later start", (activity()?.turnStartedAt ?? 0) > startedAt);
+      const { prompts: open } = agents.getLocalAttention(agent.id);
+      check("The open question waits for the person", open.length === 1 && open.every((prompt) => !prompt.detached));
+      await closeCards(agent.id);
+      await stepResult("l-ask");
+      await idle(agent.id);
+      checkActivity("The agent is idle after the answer", false, 0);
+      check("An idle agent has no turn start", activity()?.turnStartedAt === null);
+    }),
+
     scenario("requester answers", async (check) => {
       const [lead, worker] = [await create("Lead2"), await create("Worker2")];
       plan["a-lead"] = ask(worker.id, "a-ask");

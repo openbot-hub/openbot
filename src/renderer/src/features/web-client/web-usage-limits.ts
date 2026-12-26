@@ -1,5 +1,6 @@
 import { type AgentModelChoice, sameAgentModelChoice } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -7,7 +8,6 @@ import {
   type AgentUsageLimits,
   isAgentUsageLimits,
 } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
-import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { WebWorkspace } from "./web-client-context";
@@ -59,7 +59,7 @@ export function createWebUsageLimits(options: {
     }),
   );
   const offered = createMemo(() =>
-    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY, WORK_RECOVERY_CAPABILITY]
+    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY, AGENT_BACKUP_HOLD_CAPABILITY]
       .map((capability) => workspace.state.capabilities.includes(capability))
       .join(),
   );

@@ -532,8 +532,11 @@ that a request has the two lists. `capabilities` also keeps `long-capability-lis
 protocol 9 reads a protocol 10 request as protocol 9. `capabilities` can have at most 256 names, and
 a released peer refuses a longer list with `protocol_error`, so parts of one feature that ship
 together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
-the silent turns, the retry of a sign-in failure, `askedAt` of the attention queue and the agents that
-wait for a backup model. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
+the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
+one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
+(`sync-only-reload-v1`), and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`).
+Put a released name in one of these sets only when no release in the support window reads it on the
+other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
@@ -1092,7 +1095,7 @@ client show no "Usage limit reached" and no "Using credits" banner above the mes
 agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
 event when the list changes.
 
-The optional `work-recovery-v1` capability (protocol 10) also adds `agentsWaitingForBackup` to the
+The optional `agent-backup-hold-v1` capability (protocol 10) adds `agentsWaitingForBackup` to the
 `agent-usage-limit-v1` list: the visible agents that switch automatically and whose waiting message
 starts by itself on a backup model, because that model is on a hold of at most 10 minutes after a
 passing provider error. A backup model at a usage limit, with no credit, with a longer retry time,

@@ -45,7 +45,7 @@ import {
   requireRunnableChange,
 } from "../backend/agent/model-tools";
 import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
-import type { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
+import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
@@ -122,6 +122,7 @@ export interface AutomationServerOptions {
     waitId?: string;
   }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">, AgentLifecycleFailed>;
   sendMessage: AgentService["sendQueuedMessage"];
+  agentActivity: AgentService["agentActivity"];
   getLocalAttention: AgentService["getLocalAttention"];
   respondToLocalAttention: AgentService["respondToLocalAttention"];
   delivery: (deliveryId: string) => DeliveryState | null;
@@ -539,12 +540,14 @@ export class AutomationServer {
   }
 
   #listAgents() {
+    const activity = this.#options.agentActivity();
     return this.#options
       .listAgents()
       .filter((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()))
       .map((agent) => ({
         id: agent.id,
         name: agent.name,
+        ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
         routines: this.#options
           .listRoutines(agent.id)
           .map((routine) => ({ id: routine.id, name: routine.name, active: routine.active })),
@@ -597,6 +600,19 @@ const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   response.end(JSON.stringify(responseValue(body)));
+}
+
+function agentStatus(
+  activity: AgentActivity | undefined,
+  { prompts, approvals, browserTakeovers }: ReturnType<AgentService["getLocalAttention"]>,
+) {
+  const queuedMessages = activity?.queuedMessages ?? 0;
+  const needsPerson = approvals.length > 0 || browserTakeovers.length > 0 || prompts.some((prompt) => !prompt.detached);
+  return {
+    status: needsPerson ? "needs-person" : activity?.working ? "working" : queuedMessages > 0 ? "queued" : "ready",
+    turnStartedAt: activity?.turnStartedAt ? new Date(activity.turnStartedAt).toISOString() : null,
+    queuedMessages,
+  };
 }
 
 function responseValue(value: unknown, key?: string): LogValue {
