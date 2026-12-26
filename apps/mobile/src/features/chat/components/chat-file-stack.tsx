@@ -60,7 +60,7 @@ export function ChatFileStack({
   const total = attachments.reduce((bytes, attachment) => bytes + attachment.size, 0);
 
   return (
-    <View className="gap-1">
+    <View className={`gap-1 ${alignment === "right" ? "items-end" : "items-start"}`}>
       <ChatCardStack
         keys={attachments.map((attachment) => attachment.id)}
         alignment={alignment}
@@ -95,7 +95,7 @@ export function ChatFileStack({
       <Button
         variant="secondary"
         size="sm"
-        className={`h-auto min-h-10 py-2 ${alignment === "right" ? "self-end" : "self-start"}`}
+        className="h-auto min-h-10 py-2"
         style={{ marginHorizontal: STACK_SPREAD }}
         isDisabled={attachments.some(isUnsent)}
         onPress={() => {
