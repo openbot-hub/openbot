@@ -4955,6 +4955,11 @@ export class OpenBotToolRouter {
     if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "quiet", null);
   }
 
+  reopenQuietRoutineRun(turnId: string): void {
+    const runTurn = this.#routineRunTurns.get(turnId);
+    if (runTurn?.ended === "quiet") this.#noteRoutineRunTurn(turnId, { ...runTurn, ended: null });
+  }
+
   endFailedRoutineRun(turnId: string): void {
     if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "failed", null);
   }

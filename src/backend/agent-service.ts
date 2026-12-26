@@ -1564,8 +1564,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#conversation.requireKnownAgent(agentId);
         },
         isSideThread: (agentId, taskId) => this.#tasks.isSideThread(agentId, taskId),
-        wokenWaitClosed: (agentId, turnId, wakeDeliveryId) =>
-          this.#turn.wokenWaitClosed(agentId, turnId, wakeDeliveryId),
+        wokenWaitClosed: (agentId, turnId, wakeDeliveryId) => {
+          const answerDue = this.#turn.wokenWaitClosed(agentId, turnId, wakeDeliveryId);
+          if (answerDue) this.#tools.reopenQuietRoutineRun(turnId);
+          return answerDue;
+        },
       },
     });
     this.#routines = new RoutineScheduler({

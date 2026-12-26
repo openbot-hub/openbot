@@ -528,6 +528,41 @@ try {
     { name: "Closed last", woken: [noUpdate, closeWokenWait], quiet: false, waitsLeft: 0 },
     { name: "Failed", woken: [...failRun(REASON), noUpdate], quiet: false, waitsLeft: 1 },
   ];
+  const pausing = await createAgent("Waiter-pausing");
+  await runCauseEffect(agents.updateAgent({ agentId: pausing.id, allowAutomation: true }));
+  const pausedByWake = agents.createRoutine({
+    agentId: pausing.id,
+    name: "Deploy check",
+    instruction: "Check the deploy.",
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "thread",
+  });
+  const pausingRequest = await runCauseEffect(
+    agents.sendMessage({
+      agentId: pausing.id,
+      text: `Wait for the deploy. ${finalAnswer("The deploy check is off.")} ${wakeCalls(noUpdate, closeWokenWait, pauseRoutine(pausedByWake.id))} ${calls({ tool: "await_event", arguments: { note: "The deploy." } })}`,
+    }),
+  );
+  await waitFor("the pausing agent's wait", () =>
+    ended(mailbox.getDelivery(pausingRequest.deliveries[0]?.id ?? "")?.delivery.status),
+  );
+  await runCauseEffect(
+    agents.runRoutineFromAutomation({ agentId: pausing.id, routineId: pausedByWake.id, payload: "" }),
+  );
+  const pauseResult = await waitFor(
+    "the pause after a closed wait",
+    () => fakeEntries().find((entry) => entry.method === "tool-result" && entry.tool === "update_routine")?.result,
+  );
+  await waitFor("the pausing agent's turns", () =>
+    agents.listQueue(pausing.id).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  pass(
+    "An agent can pause the routine that woke its wait after it closed the wait (#40856)",
+    pauseResult.success && flowRoutineStore.get(pausing.id, pausedByWake.id)?.active === false,
+    pauseResult,
+  );
   const wokenTurns = await Promise.all(
     wakeCases.flatMap((wakeCase) =>
       ["main chat", "side thread"].map(async (place) => {
