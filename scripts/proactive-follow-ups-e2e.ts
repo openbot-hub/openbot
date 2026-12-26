@@ -3038,6 +3038,53 @@ try {
     pass(
       "An almost full list moves its oldest quiet items to History for new requests, where they can be reopened. It keeps meetings, pins, edits, snoozes, future dates and GitHub items",
     );
+    const future = (entry: FollowUpEntry): FollowUpEntry => ({
+      ...entry,
+      item: { ...entry.item, dueAt: iso(now + 9 * DAY).slice(0, 10) },
+    });
+    const fresh = (entry: FollowUpEntry): FollowUpEntry => ({ ...entry, item: { ...entry.item, updatedAt: iso(now) } });
+    fill(quiet.slice(0, 72).map((entry, index) => (index < 2 ? fresh(entry) : future(entry))));
+    assert.equal(await askFull("fresh-one", "I will send the Madrid order."), true);
+    assert.deepEqual(
+      ["quiet-0", "quiet-1"].map((id) => saved(id)?.item.state),
+      ["open", "open"],
+    );
+    fill([...meetings, ...quiet.map(fresh)]);
+    assert.equal(await askFull("fresh-two", "I will send the Bergen order."), true);
+    assert.equal(saved("quiet-0")?.item.state, "open");
+    assert.notEqual(saved(`quiet-${lastQuiet}`)?.item.state, "open");
+    fill([...meetings, ...quiet]);
+    assert.equal(await askFull("fresh-three", "I will send the Turin order."), true);
+    const retired = stored.read(owner)?.items.find((entry) => entry.retired);
+    assert.ok(retired);
+    const { topic, title, evidence } = retired.item;
+    const sent = now;
+    now = Date.parse(retired.item.updatedAt) - MINUTE;
+    const repeated = say("repeated", evidence);
+    now = sent;
+    reviewResult = () => ({
+      items: [
+        {
+          source: 0,
+          topic,
+          title,
+          reason: "Again.",
+          evidence,
+          due: null,
+          dateQuote: null,
+          draft: null,
+          replaces: null,
+        },
+      ],
+      resolved: [],
+    });
+    host.completed("ada", [repeated]);
+    await settle(HOUR);
+    reviewResult = () => undefined;
+    assert.ok(host.list(owner).items.some((item) => item.messageId === "repeated" && item.state === "open"));
+    pass(
+      "Items of the last day move only when no place is free, the oldest first. A request that repeats a moved item is saved again",
+    );
     const listFull = () =>
       followUpListFull({
         id: "home",

@@ -1572,8 +1572,9 @@ A Proactivity alert has no source text or draft.
 Other members do not get your list. A person with access to the server's database can read its data.
 OpenBot removes completed and dismissed items after 30 days. It can remove them earlier when the list
 is full. When the list is almost full, a new item can move the oldest open items that have no date, or
-that are more than a day past their date, to History. You can reopen them there. When you clear the
-list, the server keeps the cleared items for one day so that you can restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
+that are more than a day past their date, to History. You can reopen them there until newer items take
+their places. When you clear the list, the server keeps the cleared items for one day so that you can
+restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
 items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
 lose access to it, the server keeps that agent's items out of your list until the agent is
 available again. They still expire on their dates, and deletion of the agent removes them. Delete

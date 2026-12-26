@@ -363,8 +363,9 @@ export function itemCapacity(state: FollowUpState): number {
   return Math.max(0, limits.items - (state.parked?.items.length ?? 0) - stopped);
 }
 
+const withinDay = (at: string | undefined, now: number) => !!at && Date.parse(at) + DAY > now;
+
 function isQuiet({ item, calendar, wait, edited, notified, notifiedAt }: FollowUpEntry, now: number, timezone: string) {
-  const recent = (at: string | undefined) => !!at && Date.parse(at) + DAY > now;
   return (
     item.state === "open" &&
     item.source !== "github" &&
@@ -373,10 +374,17 @@ function isQuiet({ item, calendar, wait, edited, notified, notifiedAt }: FollowU
     !item.pinned &&
     !item.snoozedUntil &&
     (!wait || (!!wait.settledAt && notified)) &&
-    !recent(notifiedAt) &&
-    !recent(item.resumedAt) &&
+    !withinDay(notifiedAt, now) &&
+    !withinDay(item.resumedAt, now) &&
     Date.parse(item.updatedAt) < now &&
     (!item.dueAt || isOldFollowUp(item, timezone, now))
+  );
+}
+
+function byAge(a: FollowUpEntry, b: FollowUpEntry) {
+  return (
+    Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt) ||
+    Date.parse(a.item.sourceAt) - Date.parse(b.item.sourceAt)
   );
 }
 
@@ -395,27 +403,22 @@ export function makeRoom(
 ): readonly FollowUpEntry[] {
   const capacity = itemCapacity(state);
   const open = items.filter(({ item }) => item.state === "open").length;
-  const moving = new Set(
-    items
-      .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, state.settings.timezone))
-      .sort(
-        (a, b) =>
-          Number(!a.item.dueAt) - Number(!b.item.dueAt) || Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt),
-      )
-      .slice(0, Math.max(0, open + needed - Math.max(0, capacity - HISTORY_PLACES))),
-  );
+  const overflow = open + needed - capacity;
+  const quiet = items
+    .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, state.settings.timezone))
+    .sort((a, b) => Number(!a.item.dueAt) - Number(!b.item.dueAt) || byAge(a, b));
+  const settled = quiet.filter(({ item }) => !withinDay(item.updatedAt, now));
+  const reserved = Math.min(HISTORY_PLACES, Math.floor(capacity / 8));
+  const moving = new Set((settled.length < overflow ? quiet : settled).slice(0, Math.max(0, overflow + reserved)));
   const moved = items.map((entry) =>
-    moving.has(entry) ? editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact) : entry,
+    moving.has(entry)
+      ? { ...editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact), retired: true }
+      : entry,
   );
   const leaving = new Set(
     moved
       .filter(({ item, calendar }) => item.state !== "open" && !(keepMeetings && calendar))
-      .sort(
-        (a, b) =>
-          Number(!!a.calendar) - Number(!!b.calendar) ||
-          Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt) ||
-          Date.parse(a.item.sourceAt) - Date.parse(b.item.sourceAt),
-      )
+      .sort((a, b) => Number(!!a.calendar) - Number(!!b.calendar) || byAge(a, b))
       .slice(0, Math.max(0, moved.length + needed - capacity)),
   );
   return moved.filter((entry) => !leaving.has(entry));
@@ -430,13 +433,16 @@ export function insertEntry(
   entry: FollowUpEntry,
   options: RoomOptions,
 ): readonly FollowUpEntry[] {
+  const retired = (other: FollowUpEntry) =>
+    other.retired && other.item.state !== "open" && other.item.messageId !== entry.item.messageId;
   if (
     items.some(
       (other) =>
-        sameFinding(other.item, entry.item) ||
-        (other.previous &&
-          other.previous.item.messageId === entry.item.messageId &&
-          sameFinding(other.previous.item, entry.item)),
+        !retired(other) &&
+        (sameFinding(other.item, entry.item) ||
+          (other.previous &&
+            other.previous.item.messageId === entry.item.messageId &&
+            sameFinding(other.previous.item, entry.item))),
     )
   )
     return items;

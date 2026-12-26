@@ -78,6 +78,7 @@ const Entry = Schema.Struct({
   notifiedAt: Schema.optional(Schema.String),
   privateAlerted: Schema.optional(Schema.Boolean),
   edited: Schema.Boolean,
+  retired: Schema.optional(Schema.Boolean),
   verifyAt: Schema.NullOr(Schema.String),
   verificationFailed: Schema.optional(Schema.Boolean),
 });
