@@ -1391,12 +1391,13 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       Effect.andThen(tidy),
     );
     const onlyOwnCopyShowsBcc = message.ownCopy !== message.raw;
-    if (onlyOwnCopyShowsBcc) return yield* save;
-    const filed = yield* serverFiledCopy(accountId, path, message.messageId).pipe(
+    const waitForServer = serverFiledCopy(accountId, path, message.messageId).pipe(
       Effect.catch(() => Effect.succeed(false)),
       Effect.onInterrupt(() => Effect.interruptible(save).pipe(Effect.timeout(QUIT_SAVE_TIMEOUT_MS), Effect.ignore)),
     );
+    const filed = onlyOwnCopyShowsBcc ? false : yield* waitForServer;
     yield* filed ? tidy : save;
+    if (emptyFolder(accountId, path)) yield* withSession(accountId, (session) => folderList(session, accountId, true));
   });
 
   const deliver = Effect.fn("EmailService.deliver")(function* (
