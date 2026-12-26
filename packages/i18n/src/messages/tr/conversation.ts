@@ -146,7 +146,8 @@ export const messages = {
   "conversation.threads.error.delete": "Mesaj dizisi silinemedi.",
   "conversation.threads.state.queued": "Bekliyor",
   "conversation.threads.state.failed": "Başarısız",
-  "conversation.threads.hold.agentRestarting": "Ajanın yeniden başlaması bekleniyor.",
+  "conversation.threads.hold.agentRestarting":
+    "Bekliyor. Ajan, çalışan görevler bitince kendiliğinden yeniden başlatılır.",
   "conversation.threads.hold.usageLimit": "Sağlayıcının kullanım sınırının sıfırlanması bekleniyor.",
   "conversation.threads.hold.serverBusy": "Bekleniyor. Bu bilgisayar, belleğinin izin verdiği kadar tur çalıştırır.",
   "conversation.threads.hold.agentBusy": "Bu ajanın diğer işlerinin bitmesi bekleniyor.",

@@ -332,7 +332,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "失败",
   "mobile.server.threads.state.interrupted": "已停止",
   "mobile.server.threads.hold.threadLimit": { other: "正在等待空闲话题。当前有 {count} 个话题在运行。" },
-  "mobile.server.threads.hold.agentRestarting": "正在等待助手重启。",
+  "mobile.server.threads.hold.agentRestarting": "等待中。运行中的任务结束后，助手会自动重启。",
   "mobile.server.threads.hold.usageLimit": "正在等待服务商额度重置。",
   "mobile.server.threads.hold.serverBusy": "等待中。这台主机能同时运行的轮次取决于内存。",
   "mobile.server.threads.hold.agentBusy": "正在等待该助手的其他工作结束。",

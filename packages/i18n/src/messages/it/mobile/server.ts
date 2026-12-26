@@ -347,7 +347,8 @@ export const messages = {
     one: "In attesa di un thread libero. {count} thread è in esecuzione.",
     other: "In attesa di un thread libero. {count} thread sono in esecuzione.",
   },
-  "mobile.server.threads.hold.agentRestarting": "In attesa del riavvio dell'agente.",
+  "mobile.server.threads.hold.agentRestarting":
+    "In attesa. L'agente si riavvia da solo quando le attività in corso sono finite.",
   "mobile.server.threads.hold.usageLimit": "In attesa del ripristino del limite di utilizzo del provider.",
   "mobile.server.threads.hold.serverBusy": "In attesa. L'host esegue tanti turni quanti ne consente la sua memoria.",
   "mobile.server.threads.hold.agentBusy": "In attesa che finisca altro lavoro di questo agente.",

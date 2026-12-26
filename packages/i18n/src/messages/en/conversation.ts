@@ -141,7 +141,7 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.error.delete": "Could not delete the thread.",
   "conversation.threads.state.queued": "Waiting",
   "conversation.threads.state.failed": "Failed",
-  "conversation.threads.hold.agentRestarting": "Waiting for the agent to restart.",
+  "conversation.threads.hold.agentRestarting": "Waiting. The agent restarts by itself when the running tasks end.",
   "conversation.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",
   "conversation.threads.hold.serverBusy": "Waiting. This computer runs as many turns as its memory allows.",
   "conversation.threads.hold.agentBusy": "Waiting for other work of this agent to finish.",

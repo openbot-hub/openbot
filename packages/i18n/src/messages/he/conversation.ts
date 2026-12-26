@@ -147,7 +147,7 @@ export const messages = {
   "conversation.threads.error.delete": "לא ניתן למחוק את השרשור.",
   "conversation.threads.state.queued": "ממתין",
   "conversation.threads.state.failed": "נכשל",
-  "conversation.threads.hold.agentRestarting": "ממתין לאתחול מחדש של הסוכן.",
+  "conversation.threads.hold.agentRestarting": "ממתין. הסוכן יופעל מחדש מעצמו אחרי שהמשימות שרצות יסתיימו.",
   "conversation.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",
   "conversation.threads.hold.serverBusy": "ממתין. המחשב הזה מריץ מספר תורים לפי הזיכרון שלו.",
   "conversation.threads.hold.agentBusy": "ממתין לסיום עבודה אחרת של הסוכן הזה.",

@@ -442,7 +442,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Gagal",
   "mobile.server.threads.state.interrupted": "Dihentikan",
   "mobile.server.threads.hold.threadLimit": { other: "Menunggu utas kosong. Saat ini {count} utas berjalan." },
-  "mobile.server.threads.hold.agentRestarting": "Menunggu agen dimulai ulang.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Menunggu. Agen dimulai ulang sendiri saat tugas yang berjalan selesai.",
   "mobile.server.threads.hold.usageLimit": "Menunggu batas penggunaan penyedia direset.",
   "mobile.server.threads.hold.serverBusy":
     "Menunggu. Host menjalankan giliran sebanyak yang dimungkinkan oleh kapasitas memorinya.",

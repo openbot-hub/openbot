@@ -143,7 +143,8 @@ export const messages = {
   "conversation.threads.error.delete": "No se pudo eliminar el hilo.",
   "conversation.threads.state.queued": "En espera",
   "conversation.threads.state.failed": "Fallida",
-  "conversation.threads.hold.agentRestarting": "Esperando a que el agente se reinicie.",
+  "conversation.threads.hold.agentRestarting":
+    "En espera. El agente se reinicia solo cuando terminen las tareas en curso.",
   "conversation.threads.hold.usageLimit": "Esperando a que se restablezca el límite de uso del proveedor.",
   "conversation.threads.hold.serverBusy": "En espera. Este equipo ejecuta tantos turnos como permite su memoria.",
   "conversation.threads.hold.agentBusy": "Esperando a que termine otro trabajo de este agente.",

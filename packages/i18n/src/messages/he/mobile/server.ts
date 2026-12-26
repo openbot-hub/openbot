@@ -354,7 +354,7 @@ export const messages = {
     two: "ממתין לשרשור פנוי. שני שרשורים רצים עכשיו.",
     other: "ממתין לשרשור פנוי. {count} שרשורים רצים עכשיו.",
   },
-  "mobile.server.threads.hold.agentRestarting": "ממתין שהסוכן יופעל מחדש.",
+  "mobile.server.threads.hold.agentRestarting": "ממתין. הסוכן יופעל מחדש מעצמו אחרי שהמשימות שרצות יסתיימו.",
   "mobile.server.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",
   "mobile.server.threads.hold.serverBusy": "ממתין. המארח מריץ כמה תורות שהזיכרון שלו מאפשר.",
   "mobile.server.threads.hold.agentBusy": "ממתין לסיום עבודה אחרת של הסוכן הזה.",
