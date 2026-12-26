@@ -2503,6 +2503,11 @@ try {
     assert.equal(outcome.completed.quiet, true, JSON.stringify(outcome));
     assert.equal(outcome.turns.length, 1, `The agent runs once: ${JSON.stringify(outcome)}`);
     assert.notEqual(outcome.completed.continues, true, `No plan continuation starts: ${JSON.stringify(outcome)}`);
+    assert.deepEqual(
+      outcome.rows.map((row) => [row.itemType, row.text]),
+      [[CONVERSATION_PLAN_ITEM_TYPE, "- [x] Start the tasks\n- [ ] Wait for the results"]],
+      `The chat keeps only the newest checklist of the turn: ${JSON.stringify(outcome)}`,
+    );
     return outcome;
   });
 

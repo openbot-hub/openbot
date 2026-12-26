@@ -5814,12 +5814,12 @@ export class TurnLifecycle {
             !deliveries.some(({ delivery }) => this.#mailbox.steeredIntoOtherWork(delivery.id)) &&
             writesOnlyText(snapshot, turnId) &&
             this.#resultsAfterAnswer(snapshot, turnId, deliveries)));
-      const quietTurn =
+      const quietRun =
         settles &&
         (this.#continuesQuietTurns(running?.continues, deliveries) ||
           this.#quietRoutineTurn(agentId, snapshot.threadId, deliveries, noUpdateCalled, resultSent) ||
-          (routineRun && routineRunTurn(deliveries) && (noUpdateCalled || isNoUpdateAnswer(answerText ?? ""))) ||
-          lateResult);
+          (routineRun && routineRunTurn(deliveries) && (noUpdateCalled || isNoUpdateAnswer(answerText ?? ""))));
+      const quietTurn = quietRun || lateResult;
       const silentUpdate =
         settles &&
         running?.acted === false &&
@@ -5839,6 +5839,7 @@ export class TurnLifecycle {
                 running?.client.provider ?? this.#store.get(agentId)?.provider,
                 routineRunTurn(deliveries),
                 this.#callTextEndsRun(agentId, snapshot.threadId, deliveries),
+                !quietRun,
               )
             : quietChannelRun
               ? settleQuietChannelTurn(snapshot, turnId)
@@ -5852,6 +5853,14 @@ export class TurnLifecycle {
             !this.#runDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages),
           );
       }
+      const planWaited = (planTurnId: string) => this.#mailbox.planWaitedForUser(agentId, planTurnId);
+      if (
+        quiet &&
+        quietTurn &&
+        snapshot.messages.some((message) => message.id === `${turnId}:plan`) &&
+        earlierPlanOf(snapshot.messages, turnId, planWaited) === null
+      )
+        yield* this.#rememberPlanWait(agentId, deliveries);
       if (settles && running?.unprompted && deliveries.length === 0 && running.continues.length > 0)
         keepNewest(this.#followUpTurns, turnId);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
@@ -5917,7 +5926,9 @@ export class TurnLifecycle {
         (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const turnPlan = continuationPlan(
-        snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
+        quiet && quietTurn
+          ? null
+          : (snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null),
         planMark,
       );
       const toolSteps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
@@ -5977,9 +5988,7 @@ export class TurnLifecycle {
               taskId: laneTaskId,
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
-                this.#mailbox.planWaitedForUser(agentId, planTurnId),
-              ),
+              earlierPlan: earlierPlanOf(snapshot.messages, turnId, planWaited),
               answer: consideredAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),

@@ -1069,6 +1069,63 @@ try {
     return { resumed: results };
   });
 
+  await check("a quiet thread report keeps the wait of an open plan (#41267)", async () => {
+    const agent = await createAgent("Quietwaiter");
+    const release = join(root, "quiet-report-task-turn");
+    const steps = (apply: StepStatus, verify: StepStatus): FakeTurn["steps"] => [
+      ["Apply the quiet migration", apply],
+      ["Verify the quiet migration", verify],
+    ];
+    const quietReport: FakeTurn = {
+      steps: steps("pending", "pending"),
+      noAnswer: true,
+      commands: ["read report"],
+      calls: [{ tool: "routine_no_update", arguments: {} }],
+    };
+    const brief = plan({ steps: [], answer: `${plan(quietReport)} The backup is ready.`, holdUntil: release });
+    const started = await send(
+      agent.id,
+      `Start the backup. ${plan({
+        steps: [],
+        answer: "The backup runs in a thread.",
+        calls: [{ tool: "start_task", arguments: { title: "Backup", brief } }],
+      })}`,
+    );
+    assert.equal(await settled(started), "completed");
+    const asked = await send(
+      agent.id,
+      `Migrate with a backup. ${verdicts({ verdict: "done", missing: "ask quiet", waitsForUser: true })} ${plan({
+        steps: steps("pending", "pending"),
+        answer: "Aguardo sua aprovação para aplicar a migração.",
+      })}`,
+    );
+    assert.equal(await settled(asked), "completed");
+    const plansBefore = chatMessages(agent.id).filter((message) => message.plan).length;
+    await writeFile(release, "");
+    await waitFor(
+      "the checklist of the quiet report",
+      () => chatMessages(agent.id).filter((message) => message.plan?.steps.length).length > plansBefore,
+    );
+    await waitFor("the quiet report to settle", () =>
+      current.service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
+    );
+    const mark = loggedTurns().length;
+    const approved = await send(
+      agent.id,
+      `Approved with a backup. ${verdicts({ verdict: "done", missing: "approved quiet" })} ${plan(
+        { steps: steps("completed", "pending"), answer: "The migration is applied." },
+        { steps: steps("completed", "completed"), answer: "The migration is verified." },
+      )}`,
+    );
+    assert.equal(await settled(approved), "completed");
+    assert.deepEqual(
+      turnsSince(mark).map((turn) => turn.note),
+      [false, true],
+      "The step after the approved one continues.",
+    );
+    return { checklists: chatMessages(agent.id).filter((message) => message.plan).length };
+  });
+
   await check("Stop and a new message end the check of an open plan", async () => {
     const agent = await createAgent("Held");
     const held = (name: string) =>
