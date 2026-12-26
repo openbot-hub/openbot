@@ -144,6 +144,12 @@ the first number, the tool explains how to copy the full reference. It sends no 
 The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
 a `run_script` step does not name its tab. The browser that owns the tab then looks up the reference.
 
+Chromium gives a frame from another site its own debugger session. The host asks for these sessions on
+the page and again on each frame that attaches, because one request covers only the frames directly
+inside it. The page and its direct frames come before nested frames, because nested frames are often ads.
+A snapshot reads nested frames last, in the same limit of 12 documents. A role, text or CSS target looks
+in them only when the page and its direct frames have no match. A wait for a quiet page ignores them.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,

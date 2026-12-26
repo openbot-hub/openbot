@@ -198,6 +198,7 @@ export interface SnapshotTarget {
   sessionId?: string;
   targetId?: string;
   url?: string;
+  nested?: boolean;
 }
 
 export interface SemanticMatch {
@@ -297,7 +298,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           if (summary.text) {
             textParts.push(`${label}${summary.text}`);
             textLength += label.length + summary.text.length;
-            if (!overlayPass) hasPageContent = true;
+            if (!overlayPass && !capture.nested) hasPageContent = true;
           }
           truncated ||= summary.truncated;
           hasVisualSurface ||= summary.hasVisualSurface;
@@ -326,7 +327,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
+      if (!overlayPass && !capture.nested && collected.value.some((candidate) => !candidate.hiddenInput))
+        hasPageContent = true;
       for (const candidate of collected.value) {
         const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         if (targets.has(ref)) continue;

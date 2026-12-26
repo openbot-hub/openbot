@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { app, type BrowserWindow, type WebContents, webContents } from "electron";
+import { app, type BrowserWindow, type WebContents, type WebFrameMain, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
@@ -30,11 +30,28 @@ const SHARED_LAYOUT_SELECTOR = 'div[data-mh="event-7"]';
 const SHARED_LAYOUT_LESSONS = LESSONS.filter((lesson) => lesson.layout === "event-7");
 const calendar = new LessonCalendar();
 const server = createServer((request, response) => {
-  if (!calendar.handle(request, response)) {
+  const nestedPage = nestedAdPage(request.url, request.socket.localPort);
+  if (nestedPage) {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(nestedPage);
+  } else if (!calendar.handle(request, response)) {
     response.statusCode = 404;
     response.end();
   }
 });
+
+function nestedAdPage(path: string | undefined, port: number | undefined): string | undefined {
+  const button = (name: string) => `<button onclick="this.dataset.clicked = 'true'">${name}</button>`;
+  const frame = (host: string, source: string) =>
+    `<!doctype html><iframe src="http://${host}.localhost:${port}/${source}" width="500" height="200"></iframe>`;
+  if (path === "/nested-ad") return `${frame("slot", "nested-ad-slot")}${button("Close")}`;
+  if (path === "/nested-ad-slot") return frame("creative", "nested-ad-creative");
+  if (path === "/nested-ad-creative")
+    return `<!doctype html>${button("Close")}${button("Shop")}<p></p><script>
+      setInterval(() => { document.querySelector("p").textContent = String(performance.now()); }, 40);
+    </script>`;
+  return undefined;
+}
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
@@ -232,6 +249,33 @@ async function main(): Promise<void> {
       await waitUntil(async () => calendar.registrations.length > 4);
       assert.deepEqual(calendar.registrations.slice(4), ["L-1045"]);
       recordCases("script-role-nth-picks-one-match");
+    }
+
+    {
+      const adTab = await runCauseEffect(host.open(`${origin}/nested-ad`, THREAD_ID, "fixture-agent"));
+      const adContents = webContents.getAllWebContents().find((item) => item.getURL() === adTab.url);
+      assert(adContents, "Missing nested ad contents.");
+      const creative = () =>
+        adContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/nested-ad-creative"));
+      await waitUntil(async () => creative() !== undefined);
+      const clicked = (page: WebFrameMain | undefined, index: number) =>
+        page?.executeJavaScript(`document.querySelectorAll("button")[${index}]?.dataset.clicked === "true"`, true);
+      const button = (name: string) => ({ kind: "role", role: "button", name, exact: true });
+      const pageClick = await call("click", { tabId: adTab.id, target: button("Close") });
+      assert.equal(pageClick.success, true, toolText(pageClick));
+      assert.equal(await clicked(adContents.mainFrame, 0), true, "The page button got no click.");
+      assert.equal(await clicked(creative(), 0), false, "The nested ad got the click.");
+      recordCases("page-button-wins-over-a-nested-ad");
+
+      const quiet = await call("wait_for", { tabId: adTab.id, state: "dom-quiet", timeoutMs: 5_000 });
+      assert.equal(quiet.success, true, toolText(quiet));
+      recordCases("nested-ad-does-not-hold-a-quiet-wait");
+
+      const nestedClick = await call("click", { tabId: adTab.id, target: button("Shop") });
+      assert.equal(nestedClick.success, true, toolText(nestedClick));
+      assert.equal(await clicked(creative(), 1), true, "The nested button got no click.");
+      recordCases("nested-button-acts");
+      await runCauseEffect(host.close(adTab.id));
     }
 
     {

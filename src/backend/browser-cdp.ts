@@ -182,6 +182,12 @@ const INTERACTIVE_CONTENT_SELECTOR =
 const MAX_RESULT_BYTES = 64 * 1024;
 const DOCUMENT_ID_PROPERTY = "__openbot_browser_document_id__";
 const MAX_SNAPSHOT_FRAMES = 12;
+const FRAME_ATTACH = {
+  autoAttach: true,
+  waitForDebuggerOnStart: false,
+  flatten: true,
+  filter: [{ type: "iframe", exclude: false }],
+};
 const DOM_QUIET_MS = 150;
 const REQUEST_QUIET_MS = 100;
 const REQUEST_BUSY_MS = 800;
@@ -1323,7 +1329,7 @@ export class BrowserCdpEngine {
   #chooserDisarm: ReturnType<typeof setTimeout> | undefined;
   #agentChoosers = 0;
   #chooser: PersonFileChooser | undefined;
-  readonly #targetSessions = new Map<string, { sessionId: string; url: string }>();
+  readonly #targetSessions = new Map<string, { sessionId: string; url: string; nested: boolean }>();
 
   constructor(contents: WebContents, cardScrub = new CardValueScrub(), pageRequests = new BrowserPageRequests()) {
     this.#contents = contents;
@@ -1380,7 +1386,12 @@ export class BrowserCdpEngine {
         const targetInfo = recordValue(params.targetInfo);
         const targetId = stringValue(targetInfo?.targetId);
         if (attachedSessionId && targetId && targetInfo?.type === "iframe") {
-          this.#targetSessions.set(targetId, { sessionId: attachedSessionId, url: stringValue(targetInfo?.url) });
+          this.#targetSessions.set(targetId, {
+            sessionId: attachedSessionId,
+            url: stringValue(targetInfo?.url),
+            nested: Boolean(sessionId),
+          });
+          void contents.debugger.sendCommand("Target.setAutoAttach", FRAME_ATTACH, attachedSessionId).catch(() => {});
         }
       }
       if (method === "Page.javascriptDialogOpening" && !sessionId && isDynamicRecord(params))
@@ -1460,7 +1471,7 @@ export class BrowserCdpEngine {
           [
             send("Page.getLayoutMetrics"),
             collect(),
-            detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]),
+            detectChallenge(this.#contents, send, this.#pageFrameIds()),
             probeSettle(send),
           ],
           { concurrency: "unbounded" },
@@ -1495,7 +1506,7 @@ export class BrowserCdpEngine {
             return yield* browserFailure(new Error(SNAPSHOT_NAVIGATED_MESSAGE));
           navigationGeneration = this.#navigationGeneration;
           if (drawn) [parsed, focus] = drawn;
-          challenge = yield* detectChallenge(this.#contents, send, [...this.#targetSessions.keys()]);
+          challenge = yield* detectChallenge(this.#contents, send, this.#pageFrameIds());
         }
         const busyWait = settle?.busy === true && this.#settleTimedOutDocument !== documentGeneration;
         const emptyWait =
@@ -4122,7 +4133,7 @@ export class BrowserCdpEngine {
         while (true) {
           if (yield* matches()) {
             if (condition.state !== "dom-quiet") return;
-            yield* waitForDomQuietAcrossTargets(send, this.#snapshotTargets(), deadline - Date.now()).pipe(
+            yield* waitForDomQuietAcrossTargets(send, this.#pageTargets(), deadline - Date.now()).pipe(
               Effect.catch((failure) =>
                 browserSync(() => {
                   const error = failure.cause;
@@ -4205,14 +4216,14 @@ export class BrowserCdpEngine {
           if (this.#contents.isLoading()) yield* this.#waitForDocumentReady(deadline);
           const [contexts] = yield* Effect.all(
             [
-              watchDomAcrossTargets(send, this.#snapshotTargets(), Math.min(deadline - Date.now(), 1_500)),
+              watchDomAcrossTargets(send, this.#pageTargets(), Math.min(deadline - Date.now(), 1_500)),
               this.#waitForQuietRequests(since, deadline),
             ],
             { concurrency: "unbounded" },
           );
           const quiet = yield* waitForDomQuietAcrossTargets(
             send,
-            this.#snapshotTargets(),
+            this.#pageTargets(),
             Math.min(deadline - Date.now(), 1_500),
             {
               contexts,
@@ -4444,8 +4455,8 @@ export class BrowserCdpEngine {
           ),
           { concurrency: "unbounded" },
         );
-      yield* Effect.gen({ self: this }, function* () {
-        for (const capture of this.#snapshotTargets(Number.POSITIVE_INFINITY)) {
+      const collectMatches = Effect.fn(function* (captures: SnapshotTarget[]) {
+        for (const capture of captures) {
           const found = yield* cssObjectMatch(send, target.selector, capture.sessionId, limit).pipe(
             skipGoneFrame(capture.sessionId, []),
           );
@@ -4458,6 +4469,10 @@ export class BrowserCdpEngine {
           }
           if (matches.length >= limit) break;
         }
+      });
+      yield* Effect.gen({ self: this }, function* () {
+        yield* collectMatches(this.#pageTargets(Number.POSITIVE_INFINITY));
+        if (matches.length === 0) yield* collectMatches(this.#frameTargets(true));
       }).pipe(Effect.tapError(releaseMatches));
       if (target.nth !== undefined) {
         const chosen = matches[target.nth];
@@ -4544,32 +4559,35 @@ export class BrowserCdpEngine {
           ),
         );
       });
-    for (const capture of this.#snapshotTargets(Number.POSITIVE_INFINITY)) {
-      for (const candidate of yield* semanticAxMatches(
-        send,
-        capture,
-        target,
-        allowNonActionableRole,
-        deadline,
-        limit,
-      ).pipe(skipGoneFrame(capture.sessionId, []))) {
-        const key = `${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        candidates.push(candidate);
+    const collectCandidates = Effect.fn(function* (captures: SnapshotTarget[]) {
+      for (const capture of captures) {
+        for (const candidate of yield* semanticAxMatches(
+          send,
+          capture,
+          target,
+          allowNonActionableRole,
+          deadline,
+          limit,
+        ).pipe(skipGoneFrame(capture.sessionId, []))) {
+          const key = `${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          candidates.push(candidate);
+          if (candidates.length >= limit) break;
+        }
+        if (candidates.length >= limit) break;
+        if (target.kind === "text") yield* collectTextMatches(capture, target, false);
         if (candidates.length >= limit) break;
       }
-      if (candidates.length >= limit) break;
-      if (target.kind === "text") yield* collectTextMatches(capture, target, false);
-      if (candidates.length >= limit) break;
-    }
-    const plainTextMatched = plainTextFallback && target.kind === "text" && candidates.length === 0;
-    if (plainTextMatched) {
-      for (const capture of this.#snapshotTargets(Number.POSITIVE_INFINITY)) {
+      if (!plainTextFallback || target.kind !== "text" || candidates.length > 0) return false;
+      for (const capture of captures) {
         yield* collectTextMatches(capture, target, true);
         if (candidates.length >= limit) break;
       }
-    }
+      return true;
+    });
+    let plainTextMatched = yield* collectCandidates(this.#pageTargets(Number.POSITIVE_INFINITY));
+    if (candidates.length === 0) plainTextMatched = yield* collectCandidates(this.#frameTargets(true));
     if (navigationGeneration !== this.#navigationGeneration) {
       return yield* browserFailure(
         new Error("Page navigated during semantic target collection. Take a fresh snapshot."),
@@ -5118,13 +5136,22 @@ export class BrowserCdpEngine {
     );
   });
 
+  #frameTargets(nested: boolean) {
+    return [...this.#targetSessions]
+      .filter(([, target]) => target.nested === nested)
+      .map(([targetId, target]) => ({ ...target, targetId }));
+  }
+
+  #pageFrameIds(): string[] {
+    return this.#frameTargets(false).map((target) => target.targetId);
+  }
+
+  #pageTargets(limit = MAX_SNAPSHOT_FRAMES): SnapshotTarget[] {
+    return [{}, ...this.#frameTargets(false)].slice(0, limit);
+  }
+
   #snapshotTargets(limit = MAX_SNAPSHOT_FRAMES): SnapshotTarget[] {
-    return [
-      {},
-      ...[...this.#targetSessions.entries()]
-        .slice(0, Math.max(0, limit - 1))
-        .map(([targetId, target]) => ({ ...target, targetId })),
-    ];
+    return [...this.#pageTargets(limit), ...this.#frameTargets(true)].slice(0, limit);
   }
 
   #tabClosed(): boolean {
@@ -5180,12 +5207,7 @@ export class BrowserCdpEngine {
       }
       yield* send("Emulation.setFocusEmulationEnabled", { enabled: true });
       if (attachFrames) {
-        yield* send("Target.setAutoAttach", {
-          autoAttach: true,
-          waitForDebuggerOnStart: false,
-          flatten: true,
-          filter: [{ type: "iframe", exclude: false }],
-        }).pipe(Effect.ignore);
+        yield* send("Target.setAutoAttach", FRAME_ATTACH).pipe(Effect.ignore);
       }
       const environment = this.#appliedEnvironment(this.#environment);
       if (environment) yield* this.#applyEnvironmentEffect(send, environment);
