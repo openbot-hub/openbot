@@ -2251,6 +2251,7 @@ export function createRemoteTeamPeer(
                       channelAttention: true,
                       routineCards: true,
                       agentTaskUiBlocks: true,
+                      threadSubagents: true,
                       promptMultiSelect: true,
                       channelIsolation: true,
                       channelPicture: true,
@@ -2340,6 +2341,7 @@ export function createRemoteTeamPeer(
         optionalTeamEvent(frame.payload, {
           routineCards: true,
           agentTaskUiBlocks: true,
+          threadSubagents: true,
           promptMultiSelect: true,
           deltaItemType: true,
         }),

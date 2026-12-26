@@ -1,3 +1,4 @@
+import { withThreadRouteSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
 import { AGENT_TURN_RETRY_CODEC, isAgentTurnRetryRoute } from "./agent-turn-retry-v1";
 import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment-preview-v1";
@@ -44,6 +45,7 @@ export interface TeamSideRouteOptions {
   channelAttention?: boolean;
   routineCards?: boolean;
   agentTaskUiBlocks?: boolean;
+  threadSubagents?: boolean;
   promptMultiSelect?: boolean;
   channelIsolation?: boolean;
   channelPicture?: boolean;
@@ -204,10 +206,12 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
               : withThreads;
           const withBlocks =
             options?.agentTaskUiBlocks && status < 400 ? withAgentTaskUiBlocks(path, withUsage, value) : withUsage;
+          const withSubagents =
+            options?.threadSubagents && status < 400 ? withThreadRouteSubagents(path, withBlocks, value) : withBlocks;
           const multiSelect =
             options?.promptMultiSelect && status < 400
-              ? withAgentTaskPromptMultiSelect(path, withBlocks, value)
-              : withBlocks;
+              ? withAgentTaskPromptMultiSelect(path, withSubagents, value)
+              : withSubagents;
           return options?.channelStoppedWork && status < 400
             ? withChannelStoppedWork(path, multiSelect, value)
             : multiSelect;

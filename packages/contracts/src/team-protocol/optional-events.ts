@@ -10,6 +10,7 @@ import {
   splitAgentTaskConversationChange,
 } from "./agent-task-conversation-changes-v1";
 import { type AgentTaskStepEvent, agentTaskStepEvent } from "./agent-task-steps-v1";
+import { withThreadEventSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskEventUiBlocks } from "./agent-task-ui-blocks-v1";
 import { type AgentTasksEvent, agentTasksEvent } from "./agent-tasks-v1";
 import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-thread-reads-events-v1";
@@ -142,6 +143,7 @@ export type OptionalTeamEvent =
 export interface OptionalTeamEventOptions {
   routineCards?: boolean;
   agentTaskUiBlocks?: boolean;
+  threadSubagents?: boolean;
   promptMultiSelect?: boolean;
   deltaItemType?: boolean;
 }
@@ -216,8 +218,12 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
   const withThreads = event && options?.routineCards ? withRoutineCardThreadEvent(event, value) : event;
   const withBlocks =
     withThreads && options?.agentTaskUiBlocks ? withAgentTaskEventUiBlocks(withThreads, value) : withThreads;
+  const withSubagents =
+    withBlocks && options?.threadSubagents ? withThreadEventSubagents(withBlocks, value) : withBlocks;
   const withMultiSelect =
-    withBlocks && options?.promptMultiSelect ? withAgentTaskEventPromptMultiSelect(withBlocks, value) : withBlocks;
+    withSubagents && options?.promptMultiSelect
+      ? withAgentTaskEventPromptMultiSelect(withSubagents, value)
+      : withSubagents;
   return withMultiSelect && options?.deltaItemType
     ? withAgentTaskDeltaItemType(withMultiSelect, value)
     : withMultiSelect;
