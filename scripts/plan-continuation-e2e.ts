@@ -6604,7 +6604,7 @@ try {
       const partOne = { steps: [], commands: ["fix a.ts"], answer: "I fixed a.ts." } satisfies FakeTurn;
       const partTwo = { steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", delayMs: 3_000 } satisfies FakeTurn;
       const gap = (missing: string, delayMs = 3_000): Verdict => ({ verdict: "continue", missing, delayMs });
-      const done = (delayMs = 3_000): Verdict => ({ verdict: "done", delayMs });
+      const done = (delayMs: number): Verdict => ({ verdict: "done", delayMs });
       const run = async (
         name: string,
         prompt: string,
@@ -6636,7 +6636,7 @@ try {
       );
       const complete = await run(
         "Earlydone",
-        `Fix one early file. ${verdicts(done())} ${plan(partOne)}`,
+        `Fix one early file. ${verdicts(done(2_500))} ${plan(partOne)}`,
         [early("Earlydone"), closed("Earlydone")],
         beforeCheckEnds,
       );
