@@ -1004,6 +1004,16 @@ const SECOND_FACTOR_FIELDS = [
   ],
   ["text-you", `<form><p>Two-step verification. We will text you a code.</p>${SECOND_FACTOR_INPUT}</form>`, false],
   ["inbox", `<form><p>Two-step verification. Check your inbox.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "component-email",
+    `<div><template shadowrootmode="open"><p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form></template></div>`,
+    false,
+  ],
+  [
+    "component-inputs",
+    `<form><p>${SECOND_FACTOR_TEXT}</p><div><template shadowrootmode="open">${SECOND_FACTOR_INPUT}</template></div><div><template shadowrootmode="open"><input name="pet"></template></div></form>`,
+    false,
+  ],
 ] as const;
 
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
