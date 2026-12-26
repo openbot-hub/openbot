@@ -463,6 +463,11 @@ last reviewed message. A deleted side thread is not reviewed, and its running re
 The counts and the last reviewed message are in memory only; after a restart, a review reads the
 latest messages.
 
+The review prompt has the agent's instruction file and the shared instructions of the server
+(`memoryReviewInstructions`), redacted as in the agent's own turns. A limit there on what the agent keeps
+in memory wins over the review's own rules, and the agent's own instructions win over the shared ones. A
+limit only stops new text and does not remove saved memories.
+
 While reviews run (Memory review is not Off), the developer instructions tell the agent to apply a
 correction of how it does one kind of task without a memory call or a word about saving it, unless
 the user asks it to remember: the review keeps it, as a skill or, with skill learning Off, as a

@@ -260,12 +260,33 @@ const HIGGSFIELD_PROJECT_RULE =
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
+function instructionsBlock(text: string): string[] {
+  return [
+    "<agent_instructions>",
+    redactPostText(text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
+    "</agent_instructions>",
+  ];
+}
+
+export function memoryReviewInstructions(
+  file: InstructionsFileText | null,
+  shared: HostSharedInstructions | undefined,
+): string[] {
+  const rules = shared?.enabled ? shared.rules.trim() : "";
+  const text = [
+    file?.text,
+    rules &&
+      `The user's general rules for every agent on this server, only for what the agent's profile and its own instructions do not cover:\n${rules}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return text ? instructionsBlock(text) : [];
+}
+
 function instructionsFileLines(file: InstructionsFileText, lead: string): string[] {
   return [
     lead,
-    "<agent_instructions>",
-    redactPostText(file.text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
-    "</agent_instructions>",
+    ...instructionsBlock(file.text),
     ...(file.truncated ? [`This is the start of the file only; read the rest in ${file.fileName}.`] : []),
   ];
 }
