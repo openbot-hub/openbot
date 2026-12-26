@@ -757,6 +757,11 @@ export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscripti
   return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
 }
 
+export function decodeVoiceHasSpeech(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid speech check response.");
+}
+
 export function decodeVoiceStream(value: unknown): VoiceStream {
   return { streamId: requiredString(decodeRecord(value, "voice stream"), "streamId") };
 }
@@ -839,6 +844,7 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     callId: requiredString(event, "callId"),
     success: requiredBoolean(event, "success"),
     text: requiredString(event, "text"),
+    ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
 }
 
@@ -933,6 +939,11 @@ export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
+}
+
+export function decodeFileWindowsWork(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid file window response.");
 }
 
 export function decodeHostedSiteList(value: unknown): HostedSiteList {

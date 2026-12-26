@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -31,6 +32,10 @@ const REFUSED_KEY = "e2e-refused-key";
 const STRICT_ENDPOINT = "strict";
 const STRICT_PATH = "/strict/v1";
 const EFFORT_REFUSAL = "AI.Error.InvalidRequest: reasoning_effort is supported only for OpenAI reasoning models.";
+const IFM_ENDPOINT = "ifm";
+const IFM_PATH = "/ifm/v1";
+const IFM_MODEL = "IFM/K2-Horizon-375B-A23B";
+const IFM_REFUSAL = "Add a supported thinking field to each assistant message in the multi-turn conversation history";
 const LONGEST_PROVIDER_NAME = "V".repeat(80);
 const CHAT_ERROR_LIMIT = 300;
 
@@ -240,6 +245,7 @@ interface Request {
   pdf: boolean;
   pdfRefused: boolean;
   userText: string | null;
+  earlierThinking: (string | null)[];
 }
 
 interface ModelEfforts {
@@ -291,6 +297,9 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
     pdf: text.includes("application/pdf;base64") || text.includes(PDF.toString("base64").slice(0, 24)),
     pdfRefused: text.includes("does not support pdf input"),
     userText: userText(getArray(value, "messages").at(-1)),
+    earlierThinking: getArray(value, "messages")
+      .filter((message) => getString(message, "role") === "assistant")
+      .map((message) => getString(message, "reasoning_content")),
   };
 }
 
@@ -404,6 +413,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       response.end(JSON.stringify({ error: { message: EFFORT_REFUSAL, type: "invalid_request_error" } }));
       return;
     }
+    if (path.startsWith(IFM_PATH) && read.earlierThinking.some((text) => (text === null) === (model === IFM_MODEL))) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: IFM_REFUSAL, type: "invalid_request_error" } }));
+      return;
+    }
     if (stream && read.userText?.includes(READ_PDF)) {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       response.write(readCall(model ?? "", pdfPath));
@@ -434,15 +448,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -451,16 +456,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -683,7 +679,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
@@ -971,6 +966,47 @@ try {
     "The strict endpoint must get the effort of the turn.",
   );
   assert.equal(strictTurn.error, sourceText("error.provider.customEndpointEffortRefused", { provider: "Strict" }));
+
+  const ifm = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: IFM_ENDPOINT,
+        name: "IFM",
+        baseUrl: `${origin}${IFM_PATH}`,
+        models: [
+          { id: IFM_MODEL, name: "K2 Horizon" },
+          { id: AGENT_MODEL, name: "Agent model" },
+        ],
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(ifm);
+  ifm.start();
+  for (const [modelId, thinking] of [
+    [IFM_MODEL, ""],
+    [AGENT_MODEL, null],
+  ] as const) {
+    const ifmStart = report.requests.length;
+    const model = composedCustomModelId(IFM_ENDPOINT, modelId);
+    const ifmThread = await startThread(ifm, { cwd: workspace, model });
+    for (const text of ["Say one word.", "Say another word."]) {
+      const turn = await runTurn(ifm, ifmThread, { text, timeoutMs: 120_000 });
+      report.turns.push(turn);
+      assert.equal(turn.error, null, `The turn on ${model} failed: ${turn.error}`);
+    }
+    assert.deepEqual(
+      report.requests
+        .slice(ifmStart)
+        .filter((request) => request.stream)
+        .at(-1)?.earlierThinking,
+      [thinking],
+      `Check the thinking field of the earlier reply for ${model}.`,
+    );
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

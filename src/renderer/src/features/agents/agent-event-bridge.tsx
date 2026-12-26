@@ -24,6 +24,7 @@ import {
   workOutsideMainChat,
 } from "@openbot/team-client/dynamic-island-coordinator";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -49,7 +50,7 @@ import { agentConversationKey, composerDraftKey, promptRequestKey } from "../con
 import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
-import { appendTurnStepLine } from "../conversation/turn-step-lines";
+import { appendTurnStepLine, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
@@ -159,6 +160,7 @@ export function AgentEventBridge() {
     setFailedModels,
     setAgentFailedModels,
     setAgentsWithPoolRoom,
+    setAgentsWaitingForBackup,
     setWorkingAgentIds,
     setWorkElsewhere,
     setWaitedUsageLimits,
@@ -305,14 +307,16 @@ export function AgentEventBridge() {
           );
         return;
       case "turn-progress": {
-        const detail = cleanAgentMessageText(event.detail);
+        const shown = shownTurnProgress(event);
+        const detail = cleanAgentMessageText(shown.detail);
         setTurnProgress((current) => {
           const progress = current[event.agentId];
           if (
             progress?.turnId === event.turnId &&
             progress.detail === detail &&
             progress.running === (event.running ? true : undefined) &&
-            progress.activity === (event.activity || undefined) &&
+            progress.activity === (shown.activity || undefined) &&
+            progress.openCount === shown.openCount &&
             sameData(progress.retry, event.retry)
           ) {
             return;
@@ -321,11 +325,22 @@ export function AgentEventBridge() {
             turnId: event.turnId,
             detail,
             ...(event.running ? { running: true } : {}),
-            ...(event.activity ? { activity: event.activity } : {}),
+            ...(shown.activity ? { activity: shown.activity } : {}),
+            ...(shown.openCount ? { openCount: shown.openCount } : {}),
             ...(event.retry ? { retry: event.retry } : {}),
           };
         });
-        setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
+        setTurnStepLines((current) =>
+          appendTurnStepLine(
+            current,
+            event.turnId,
+            cleanAgentMessageText(event.detail),
+            event.error,
+            undefined,
+            undefined,
+            event.callId,
+          ),
+        );
         return;
       }
       case "queue-changed":
@@ -345,11 +360,14 @@ export function AgentEventBridge() {
         );
         return;
       case "agent-task-step": {
-        const { turnId, step, error } = event;
+        const { turnId, step, error, callId } = event;
         const detail = cleanAgentMessageText(event.detail);
-        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step));
+        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step, callId));
         return;
       }
+      case "running-turn-steps":
+        setTurnStepLines((current) => withRunningTurnSteps(current, event));
+        return;
       case "agent-tasks-changed":
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
@@ -693,6 +711,7 @@ export function AgentEventBridge() {
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
     setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setAgentsWithPoolRoom((current) => keepEqualList(current, [...(snapshot.agentsWithPoolRoom ?? [])]));
+    setAgentsWaitingForBackup((current) => keepEqualList(current, [...(snapshot.agentsWaitingForBackup ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(
         current,

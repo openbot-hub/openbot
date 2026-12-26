@@ -38,9 +38,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
   "status.agent.routineSkippedNotRunning": "Pulada: o OpenBot não estava em execução",
   "status.agent.modelSwitchedForError": "Erro do provedor. O modelo mudou para {model}.",
+  "status.agent.modelSwitchedForErrorReason": "O modelo mudou para {model} após um erro do provedor: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "A resposta do modelo passou do limite de saída três vezes.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Esta conversa encheu a janela de contexto do modelo, então o modelo ficou sem espaço para responder.",
+  "status.agent.modelSwitchCauseStalled": "{provider} parou de responder.",
+  "status.agent.modelSwitchCauseConnectionLost": "O {provider} perdeu a conexão.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "O Google desativou esta conta do Google para o Gemini. Trocado para {model}. Para pedir ao Google que reative a conta: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "O Google diz que sua conta não pode usar {previous}. Trocado para {model}. Para tentar de novo, selecione-o.",
   "status.agent.modelReturnedAfterError": "Após o erro do provedor, o modelo voltou para {model}.",
@@ -163,6 +171,7 @@ export const messages = {
   "status.agent.browserActing": "Usando a página da web…",
   "status.agent.browserPaying": "Enviando o pagamento…",
   "status.agent.browserReviewing": "Analisando a página da web…",
+  "status.agent.sharedComputerWaiting": "Aguardando {computer}. Se aparecer um pedido, permita a ação lá.",
   "status.agent.memoriesSearching": "Pesquisando suas memórias…",
   "status.agent.chatsSearching": "Pesquisando seus chats anteriores…",
   "status.agent.memoriesSearched": {
@@ -190,7 +199,12 @@ export const messages = {
   "status.agent.agentCoordinating": "Combinando com outro agente…",
   "status.agent.agentResponseReviewing": "Analisando a resposta do outro agente…",
   "status.agent.commandRunningUnnamed": "Executando um comando…",
+  "status.agent.stepsRunning": { one: "Executando {count} etapa…", other: "Executando {count} etapas…" },
   "status.agent.toolStepWorking": "Executando a próxima etapa com ajuda de ferramentas…",
+  "status.agent.toolsFinding": "Procurando a ferramenta certa…",
+  "status.agent.toolsReading": "Lendo como usar as ferramentas…",
+  "status.agent.toolUsing": "Usando a ferramenta “{tool}”…",
+  "status.agent.appToolUsing": "Usando “{tool}” em {app}…",
   "status.agent.webSearching": "Pesquisando na web por “{query}”…",
   "status.agent.urlFetching": "Abrindo {host}…",
   "status.agent.fileReading": "Lendo {name}…",
@@ -211,6 +225,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} respondeu a esta pergunta.",
   "status.agent.uiBlockClosedByMessage": "Fechado por uma nova mensagem",
   "status.agent.emailClosedByMessage": "O e-mail não foi enviado. Fechado por uma nova mensagem.",
+  "status.agent.vaultPasswordNotSaved": "Senha não salva no Vault: {name}",
   "status.agent.apiKeyScope.label": "Salvar para",
   "status.agent.apiKeyScope.vault": "Todos os agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Apenas este agente",

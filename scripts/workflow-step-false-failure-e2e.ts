@@ -40,6 +40,8 @@ const LABELED_FAILURE = "N/A: the API returned 503.";
 const REFUSED_FAILURE = "N/A. The API returned 503.";
 const REPEATED_FAILURE = "The API returned 503.";
 const THEN = " THEN ";
+const GIVE_ANSWER = "GIVE-ANSWER";
+const ANSWER_SUMMARY = "Selected 50 posts.";
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -64,9 +66,12 @@ const finish = (threadId, turnId, text) => {
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
+const answerCall = (turnId, status) => ({ type: "dynamicToolCall", id: "answer-" + turnId, namespace: "openbot", tool: "workflow_answer", arguments: {}, status });
 const callTool = (threadId, turnId, [reason, ...reasons]) => {
   const id = "tool-" + turnId + "-" + reasons.length;
-  waiting.set(id, { threadId, turnId, reasons });
+  const givesAnswer = reason === ${JSON.stringify(GIVE_ANSWER)};
+  waiting.set(id, { threadId, turnId, reasons, givesAnswer });
+  if (givesAnswer) write({ method: "item/started", params: { threadId, turnId, item: answerCall(turnId, "inProgress") } });
   write({
     id,
     method: "item/tool/call",
@@ -76,7 +81,9 @@ const callTool = (threadId, turnId, [reason, ...reasons]) => {
       callId: "call-" + id,
       namespace: "openbot",
       tool: "tool_call",
-      arguments: { name: "openbot.routine_report_failure", arguments: { reason } },
+      arguments: givesAnswer
+        ? { name: "openbot.workflow_answer", arguments: { answer: { summary: ${JSON.stringify(ANSWER_SUMMARY)} } } }
+        : { name: "openbot.routine_report_failure", arguments: { reason } },
     },
   });
 };
@@ -127,6 +134,11 @@ process.stdin.on("data", (chunk) => {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
+        if (turn.givesAnswer) {
+          const { threadId, turnId } = turn;
+          write({ method: "item/completed", params: { threadId, turnId, item: { ...answerCall(turnId, "completed"), success: message.result?.success } } });
+          return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+        }
         if (turn.reasons.length > 0) callTool(turn.threadId, turn.turnId, turn.reasons);
         else finish(turn.threadId, turn.turnId, ${JSON.stringify(ANSWER)});
       }
@@ -221,14 +233,14 @@ const agents = new AgentService({
   },
 });
 
-const graphOf = (agentId: string, reason: string): WorkflowGraph => ({
+const graphOf = (agentId: string, reason: string, answer?: string): WorkflowGraph => ({
   nodes: [
     { id: "prompt", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "Select the posts of today." } },
     {
       id: "select",
       kind: "agent",
       at: { x: 300, y: 0 },
-      fields: { agentId, task: `${CALL_MARK} <<REASON${reason}REASON>>` },
+      fields: { agentId, task: `${CALL_MARK} <<REASON${reason}REASON>>`, ...(answer ? { answer } : {}) },
     },
     { id: "next", kind: "agent", at: { x: 600, y: 0 }, fields: { agentId, task: "Write the summary." } },
   ],
@@ -239,7 +251,7 @@ const graphOf = (agentId: string, reason: string): WorkflowGraph => ({
   strokes: [],
 });
 
-async function runWorkflow(name: string, agentId: string, reason: string) {
+async function runWorkflow(name: string, agentId: string, reason: string, answer?: string) {
   assert.ok(workflows);
   const handle = workflows;
   const before = toolLogs().length;
@@ -248,7 +260,7 @@ async function runWorkflow(name: string, agentId: string, reason: string) {
     handle.saveGraph({
       workflowId: created.summary.id,
       baseRevision: created.revision,
-      graph: graphOf(agentId, reason),
+      graph: graphOf(agentId, reason, answer),
     }),
   );
   assert.ok(saved.ok, name);
@@ -329,7 +341,7 @@ try {
   pass("The next step runs", quiet.next?.status === "done", JSON.stringify(quiet.next));
   pass("The run succeeds", quiet.detail.run.status === "done", JSON.stringify(quiet.detail.run));
 
-  const real = await runWorkflow("real failure", agent.id, REAL_FAILURE);
+  const real = await runWorkflow("real failure", agent.id, `${REAL_FAILURE}${THEN}${REAL_FAILURE}`);
   pass(
     "A real failure that starts with 'None of' is accepted",
     real.call.success === true && real.call.text.includes("failed"),
@@ -342,7 +354,7 @@ try {
   );
   pass("The next step is skipped", real.next?.status === "skipped", JSON.stringify(real.next));
 
-  const labeled = await runWorkflow("labeled failure", agent.id, LABELED_FAILURE);
+  const labeled = await runWorkflow("labeled failure", agent.id, `${LABELED_FAILURE}${THEN}${LABELED_FAILURE}`);
   pass(
     "A real failure that starts with 'N/A:' is accepted",
     labeled.call.success === true && labeled.select?.status === "failed" && labeled.select.error === LABELED_FAILURE,
@@ -359,6 +371,27 @@ try {
     "The second report in the same turn fails the step",
     repeated.select?.status === "failed" && repeated.select.error === REPEATED_FAILURE,
     JSON.stringify(repeated.select),
+  );
+
+  const withdrawn = await runWorkflow("withdrawn failure", agent.id, REAL_FAILURE);
+  pass(
+    "A step that answers after one failure report ends done (#39228)",
+    withdrawn.call.text.includes("not-failed-yet") &&
+      withdrawn.select?.status === "done" &&
+      withdrawn.next?.status === "done",
+    JSON.stringify({ call: withdrawn.call, select: withdrawn.select, next: withdrawn.next }),
+  );
+
+  const answered = await runWorkflow(
+    "answered with the tool",
+    agent.id,
+    `${REAL_FAILURE}${THEN}${GIVE_ANSWER}`,
+    "summary: text",
+  );
+  pass(
+    "A step that gives its answer with workflow_answer after one failure report ends done (#39228)",
+    answered.select?.status === "done" && answered.select.output?.includes(ANSWER_SUMMARY) === true,
+    JSON.stringify(answered.select),
   );
 
   report.passed = true;

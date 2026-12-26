@@ -43,7 +43,6 @@ export const EMAIL_LIMITS = {
   query: 200,
   refs: 200,
   url: 2_000,
-  messageId: 1_000,
   hue: 359,
   icon: 32,
   port: 65_535,
@@ -155,8 +154,6 @@ export interface EmailSettings {
   enabled: boolean;
 }
 
-export const DEFAULT_EMAIL_SETTINGS: EmailSettings = { enabled: false };
-
 export interface EmailFolderPlace {
   accountId: string;
   path: string;
@@ -232,6 +229,7 @@ function isEmailListFlag(value: unknown): value is EmailListFlag {
 export interface EmailListPage {
   threads: EmailThreadSummary[];
   next: number | null;
+  unsearchable?: true;
 }
 
 export interface EmailThreadInput {
@@ -592,8 +590,6 @@ export interface EmailSuggestedReply {
 export interface EmailSuggestResult {
   replies: EmailSuggestedReply[];
 }
-
-export const EMAIL_EMPTY_OVERVIEW: EmailOverview = { accounts: [], folders: [], tags: [], rules: [] };
 
 const ADDRESS_PATTERN = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
 const DOMAIN_PATTERN = /^[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
@@ -956,7 +952,8 @@ export function isEmailListPage(value: unknown): value is EmailListPage {
   return (
     isDynamicRecord(value) &&
     isListOf(value.threads, EMAIL_LIMITS.page, isThreadSummary) &&
-    isNullable(value.next, (next): next is number => integerInRange(next, 1, EMAIL_LIMITS.uid))
+    isNullable(value.next, (next): next is number => integerInRange(next, 1, EMAIL_LIMITS.uid)) &&
+    (value.unsearchable === undefined || value.unsearchable === true)
   );
 }
 

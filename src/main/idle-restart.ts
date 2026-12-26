@@ -151,9 +151,9 @@ export class IdleRestart {
     this.#log("Installing the update.");
     const installed = yield* Effect.result(this.#updater.installUpdate());
     this.#restarting = false;
-    this.#handedOff ||= Result.isSuccess(installed) || this.#updater.installHandedOff();
+    this.#handedOff ||= this.#updater.installHandedOff();
     if (Result.isFailure(installed)) this.#failRestart(status, installed.failure.cause);
-    else this.#publish(null);
+    else this.#end(null);
   });
 
   #failRestart(status: IdleRestartStatus, error: unknown): void {

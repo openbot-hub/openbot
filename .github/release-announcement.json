@@ -1,10 +1,10 @@
 {
-  "version": "0.96.3",
+  "version": "0.96.6",
   "highlights": [
-    "Update your joined server to 0.96.3 to use the new server features and fixes.",
-    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
-    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
-    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
-    "Files that an agent attaches to a reply now show below the text."
+    "Update your joined server to 0.96.6 to use the new server features and fixes.",
+    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
+    "A Claude agent no longer stays at \"working\" after it finishes.",
+    "Your unsent text now comes back after a crash or a forced quit.",
+    "The Computer view of a joined server now opens faster."
   ]
 }

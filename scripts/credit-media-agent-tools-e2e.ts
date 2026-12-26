@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type {
   CreditMediaGenerationKind,
   CreditMediaJobRequest,
@@ -29,6 +28,9 @@ import {
   type CreditMediaUpload,
   CreditMediaWorkflows,
 } from "../src/backend/workflows/credit-media";
+import { creditMediaModel } from "./credit-media-e2e-support";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-agent-tools-e2e");
 const PNG = new Uint8Array([
@@ -37,34 +39,11 @@ const PNG = new Uint8Array([
 ]);
 const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function model(fields: Partial<CreditMediaModel> & Pick<CreditMediaModel, "id" | "kind">): CreditMediaModel {
-  return {
-    name: fields.id,
-    maker: "Maker",
-    variant: null,
-    aspects: ["1:1"],
-    defaultAspect: "1:1",
-    resolutions: [],
-    defaultResolution: null,
-    durations: [],
-    defaultDuration: null,
-    frames: 0,
-    references: 0,
-    audio: false,
-    maxCount: 1,
-    promptRequired: true,
-    prices: [{ resolution: null, unit: fields.kind === "video" ? "second" : "item", credits: 1, silentCredits: null }],
-    ...fields,
-  };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const MODELS: CreditMediaModel[] = [
-  model({
+  creditMediaModel({
     id: "image-text",
     kind: "image",
     aspects: ["16:9", "1:1", "3:4"],
@@ -76,8 +55,8 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "2K", unit: "item", credits: 3, silentCredits: null },
     ],
   }),
-  model({ id: "image-edit", kind: "image", variant: "Edit", references: 4 }),
-  model({
+  creditMediaModel({ id: "image-edit", kind: "image", variant: "Edit", references: 4 }),
+  creditMediaModel({
     id: "video-both",
     kind: "video",
     aspects: ["9:16", "16:9"],
@@ -93,17 +72,17 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "1080p", unit: "second", credits: 15.5, silentCredits: 8 },
     ],
   }),
-  model({ id: "video-refs", kind: "video", durations: [5], defaultDuration: 5, references: 3 }),
+  creditMediaModel({ id: "video-refs", kind: "video", durations: [5], defaultDuration: 5, references: 3 }),
 ];
 
 const FREE_MODELS: CreditMediaModel[] = [
-  model({
+  creditMediaModel({
     id: "image-free",
     kind: "image",
     welcome: true,
     prices: [{ resolution: null, unit: "item", credits: 2, silentCredits: null }],
   }),
-  model({
+  creditMediaModel({
     id: "video-free",
     kind: "video",
     welcome: true,
@@ -750,6 +729,35 @@ async function flow() {
     otherModel.result.success && otherModel.submitted?.request.model === "image-edit",
     otherModel.submitted?.request,
   );
+  check(
+    "a result that the user changed in the approval names the change to the agent",
+    chosen.data?.note?.includes("aspect from 1:1 to 16:9, resolution from 2K to 1K.") === true &&
+      otherModel.data?.note?.includes("model from image-text to image-edit.") === true,
+    { settings: chosen.data, model: otherModel.data },
+  );
+
+  const videoArgs = { prompt: "A lake", model: "video-both", resolution: "1080p", duration: 4, audio: false };
+  const videoChoice = { model: "video-both", aspect: "16:9", resolution: "1080p", duration: 4, audio: false };
+  const silentVideo = await call("generate_video", videoArgs, { choice: videoChoice });
+  const soundVideo = await call("generate_video", videoArgs, { choice: { ...videoChoice, audio: true } });
+  const allowedOnly = await call("generate_video", videoArgs);
+  const noSoundSetting = await call("generate_video", videoArgs, {
+    choice: { model: "video-refs", aspect: "1:1", resolution: null, duration: 5, audio: false },
+  });
+  check(
+    "a silent video that the user moved to a model with no sound setting tells the agent that it can have sound",
+    noSoundSetting.data?.note?.includes("video-refs has no sound setting, so the video can have sound.") === true,
+    noSoundSetting.data,
+  );
+  check(
+    "a changed sound setting is named, and an approval with no change has no note",
+    soundVideo.data?.note?.includes("sound from off to on.") === true &&
+      silentVideo.result.success &&
+      silentVideo.data?.note === undefined &&
+      allowedOnly.result.success &&
+      allowedOnly.data?.note === undefined,
+    { sound: soundVideo.data, same: silentVideo.data, allowed: allowedOnly.data },
+  );
 
   defaultModels = { image: ["image-edit"], video: [] };
   const preferred = await call("generate_image", { prompt: "A tree" });
@@ -1088,13 +1096,15 @@ async function answerCardsOfCallAndRetry(
   ] as const;
   for (const index of order) Deferred.doneUnsafe(calls[index].card, Effect.succeed(choices[index]));
   runningJobs.set(await Effect.runPromise(Deferred.await(submitted)), true);
-  await Promise.all(calls.map(({ result }) => result));
+  const answers = await Promise.all(calls.map(({ result }) => result));
   await Effect.runPromise(Deferred.await(firstLate));
   approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
   return {
     submits: submits.length - before,
     shown: shown.length,
     late: lateResults.length,
+    lateResults,
+    answers: answers.map(({ contentItems: [item] }) => (item?.type === "inputText" ? item.text : "")),
     resolutions: submits.slice(before).map(({ request }) => request.resolution),
   };
 }
@@ -1120,6 +1130,23 @@ async function retryAtCards() {
     "a card that the user answers with other settings makes the video with those settings",
     picked.submits === 2 && picked.shown === 2 && picked.resolutions.join() === "720p,1080p",
     picked,
+  );
+  const changed = await answerCardsOfCallAndRetry(
+    "Slow leaves",
+    [0, 1],
+    [
+      { ...choice, resolution: "1080p" },
+      { ...choice, resolution: "1080p" },
+    ],
+  );
+  const change = "resolution from 720p to 1080p.";
+  check(
+    "a slow job that the user changed in the approval names the change in the early answer, not in the late chat message",
+    changed.answers[0]?.includes('"making"') === true &&
+      changed.answers[0].includes(change) &&
+      changed.lateResults.length === 1 &&
+      changed.lateResults[0]?.includes("approval card") === false,
+    changed,
   );
 }
 
@@ -1314,10 +1341,6 @@ async function freeFlow() {
     !noFree.result.success && noFree.holds.length === 1 && noFree.submitted === undefined,
     { text: noFree.text, holds: noFree.holds },
   );
-
-  catalogModels = MODELS;
-  activeWorkflows = workflows;
-  walletBalance = 100;
 }
 
 let passed = false;
@@ -1335,9 +1358,6 @@ try {
   passed = checks.every((item) => item.passed);
 } finally {
   await Effect.runPromise(Scope.close(toolScope, Exit.void));
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);
