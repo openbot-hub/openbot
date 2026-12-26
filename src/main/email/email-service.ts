@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   EmailAccount,
+  EmailAccountFailure,
   EmailAccountInput,
   EmailAccountPatch,
   EmailAccountRef,
@@ -243,13 +244,18 @@ function failed(error: EmailError): { ok: false; error: EmailErrorCode } {
   return { ok: false, error: error.code };
 }
 
+function accountFailure(server: "IMAP" | "SMTP") {
+  return (error: EmailError): EmailAccountFailure =>
+    error.code === "timeout" ? { ok: false, error: "timeout", timeoutServer: server } : failed(error);
+}
+
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
-    connectImap(access, false),
+    connectImap(access, false).pipe(Effect.mapError(accountFailure("IMAP"))),
     (client) => Effect.succeed(client.capabilities.has(GMAIL_EXTENSION)),
     (client) => closeImap(client),
   );
-  yield* verifySmtp(access);
+  yield* verifySmtp(access).pipe(Effect.mapError(accountFailure("SMTP")));
   return savesSent;
 });
 
@@ -671,7 +677,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       catchAll: false,
     };
     const tested = yield* Effect.result(testAccount({ account: candidate, password: input.password }));
-    if (Result.isFailure(tested)) return failed(tested.failure) satisfies EmailAccountResult;
+    if (Result.isFailure(tested)) return tested.failure;
     const entry = yield* accounts.add(
       { ...candidate, savesSent: tested.success },
       input.password,
@@ -717,7 +723,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       if (password === null) return { ok: false, error: "auth" } satisfies EmailAccountResult;
       registerSecretValue(password, { allowShort: true });
       const tested = yield* Effect.result(testAccount({ account: next, password }));
-      if (Result.isFailure(tested)) return failed(tested.failure) satisfies EmailAccountResult;
+      if (Result.isFailure(tested)) return tested.failure;
       next.savesSent = tested.success;
     }
     const saved = yield* accounts.update(patch.accountId, (latest) => {

@@ -16,6 +16,7 @@ export const messages = {
   "error.email.tls":
     "Server email tidak menyediakan koneksi aman yang valid. Periksa nama server dan pengaturan keamanan.",
   "error.email.timeout": "Server email tidak merespons tepat waktu. Coba lagi.",
+  "error.email.accountTimeout": "Server {protocol} tidak merespons tepat waktu. Coba lagi.",
   "error.email.server": "Server email menolak permintaan. Coba lagi nanti.",
   "error.email.senderRefused":
     "Server email tidak mengizinkan kotak surat ini mengirim dari alamat ini. Pilih alamat Dari yang lain.",

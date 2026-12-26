@@ -129,9 +129,11 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
       if (!result.ok) {
         void haptics.notification("error");
         setError(
-          result.error === "duplicate"
-            ? t("mobile.emailAccounts.connect.taken", { address: typed })
-            : t(CONNECT_ERROR_KEYS[result.error]),
+          result.timeoutServer
+            ? t("error.email.accountTimeout", { protocol: result.timeoutServer })
+            : result.error === "duplicate"
+              ? t("mobile.emailAccounts.connect.taken", { address: typed })
+              : t(CONNECT_ERROR_KEYS[result.error]),
         );
         return;
       }
