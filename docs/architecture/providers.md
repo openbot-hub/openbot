@@ -3184,6 +3184,10 @@ Two holds move an agent:
   After an `empty_answer` the note
   reads `status.agent.modelSwitchedForNoAnswer`. The return is marked `cause: "provider-error"`, so the notes read
   `model-switch:provider-error` and `model-switch:provider-error-ended`.
+- A limit, an error or an answer counts for the model and account that ran the turn, not for the agent's
+  model at that time. An old Claude session can start a turn by itself after the agent moved to another
+  model. `ConversationRuntime.threadRun` keeps the last model and account of each provider session for it
+  (#41141).
 - A rate limit while each backup is held waits on a usage-limit hold with the `backupWait` mark. The
   switch away from it has the same two notes and shows the provider's error in the toast. Its return is
   marked `cause: "backup-wait"`: the agent goes back with the same proof as after a usage limit, because

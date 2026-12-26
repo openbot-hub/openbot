@@ -1384,6 +1384,18 @@ export class TurnLifecycle {
     this.acknowledgeFailedTurn(agentId, failure.turnId);
   }
 
+  #turnRun(
+    agentId: string,
+    turnId: string,
+    turn = this.#runningTurns.get(turnId),
+  ): { model: string | null; run: RunAccount | undefined } {
+    const startedOn = turn?.unprompted ? turn.startedOn : null;
+    return {
+      model: this.#hooks.turnModel(agentId, turnId) ?? startedOn?.model ?? null,
+      run: this.#hooks.turnAccount(agentId, turnId) ?? startedOn ?? undefined,
+    };
+  }
+
   #limitFailureOf(
     agentId: string,
     turnId: string,
@@ -3664,7 +3676,9 @@ export class TurnLifecycle {
           lastEventAt: Date.now(),
           ownFailureAt: null,
           unprompted,
-          startedOn: startedBy ? { ...runAccountOf(startedBy), model: startedBy.model } : null,
+          startedOn:
+            (unprompted ? this.#conversation.threadRun(threadId) : undefined) ??
+            (startedBy ? { ...runAccountOf(startedBy), model: startedBy.model } : null),
           reports: new Map(),
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
@@ -4429,7 +4443,7 @@ export class TurnLifecycle {
           const context = {
             turnId: errorTurnId,
             provider: source.provider,
-            model: agentId && errorTurnId ? this.#hooks.turnModel(agentId, errorTurnId) : null,
+            model: agentId && errorTurnId ? this.#turnRun(agentId, errorTurnId).model : null,
             causeCode,
             severity: notification.method === "warning" ? ("warning" as const) : ("error" as const),
           };
@@ -4450,7 +4464,7 @@ export class TurnLifecycle {
             yield* this.#markFailed(
               agentId,
               context.model,
-              this.#hooks.turnAccount(agentId, errorTurnId),
+              this.#turnRun(agentId, errorTurnId).run,
               { message, context, quiet: true },
               null,
               this.#runningTurns.get(errorTurnId),
@@ -4478,7 +4492,7 @@ export class TurnLifecycle {
             this.#hooks.runsOnBackup(agentId, context.model)
           ) {
             const failure = { message, context, quiet: true, ...retryAfter };
-            const run = this.#hooks.turnAccount(agentId, errorTurnId);
+            const run = this.#turnRun(agentId, errorTurnId).run;
             yield* this.#markFailed(
               agentId,
               context.model,
@@ -4532,7 +4546,7 @@ export class TurnLifecycle {
         const context = {
           causeCode,
           provider: source.provider,
-          model: agentId && errorTurnId ? this.#hooks.turnModel(agentId, errorTurnId) : null,
+          model: agentId && errorTurnId ? this.#turnRun(agentId, errorTurnId).model : null,
           turnId: errorTurnId,
           severity: notification.method === "warning" ? ("warning" as const) : ("error" as const),
         };
@@ -4598,7 +4612,7 @@ export class TurnLifecycle {
           yield* this.#markFailed(
             agentId,
             context.model,
-            this.#hooks.turnAccount(agentId, errorTurnId),
+            this.#turnRun(agentId, errorTurnId).run,
             { message, context, ...retryAfter },
             null,
             this.#runningTurns.get(errorTurnId),
@@ -4655,7 +4669,7 @@ export class TurnLifecycle {
           yield* this.#markFailed(
             agentId,
             context.model,
-            this.#hooks.turnAccount(agentId, errorTurnId),
+            this.#turnRun(agentId, errorTurnId).run,
             { message, context, ...retryAfter },
             null,
             this.#runningTurns.get(errorTurnId),
@@ -4888,8 +4902,8 @@ export class TurnLifecycle {
     retryAfter: { retryAfterMs?: number } = {},
   ): boolean {
     const running = this.#runningTurns.get(turnId);
-    const model = this.#hooks.turnModel(agentId, turnId);
-    const failedKey = this.#usageLimits.failureKey(agentId, model, this.#hooks.turnAccount(agentId, turnId));
+    const { model, run } = this.#turnRun(agentId, turnId);
+    const failedKey = this.#usageLimits.failureKey(agentId, model, run);
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (
       running === undefined ||
@@ -5380,6 +5394,7 @@ export class TurnLifecycle {
       this.#turnCauses.delete(turnId);
       const followed = this.#followedModels.get(threadId);
       this.#followedModels.delete(threadId);
+      if (followed) this.#conversation.followThreadModel(threadId, followed);
       const needsFreshSession = this.#freshSessionTurns.delete(turnId);
       const refusedRequest = this.#refusedRequestTurns.delete(turnId);
       this.#turnRetries.delete(turnId);
@@ -5645,8 +5660,7 @@ export class TurnLifecycle {
         limited && running?.unprompted === true && deliveries.length === 0 && !channelTurn && !transientRoutine
           ? this.#backgroundWork(agentId, turnId, snapshot, running)
           : null;
-      const model = this.#hooks.turnModel(agentId, turnId);
-      const run = this.#hooks.turnAccount(agentId, turnId);
+      const { model, run } = this.#turnRun(agentId, turnId, running);
       const failedKey = this.#usageLimits.failureKey(agentId, model, run);
       const channelTask = this.#channelTask(snapshot.threadId, deliveries);
       const movedUp = this.#usageLimits.movedUpTo(agentId, model, run);

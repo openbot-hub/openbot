@@ -8037,6 +8037,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           previous: name(left ?? joined, email),
           model,
         });
+      const previous = left ? name(left, email) : model;
+      if (reason === "usage-limit" && previous !== model)
+        return sourceText(
+          continuedStartedWork
+            ? "status.agent.modelReachedLimitStartedWork"
+            : "status.agent.modelReachedLimitAndSwitched",
+          { previous, model },
+        );
       if (reason === "usage-limit" && continuedStartedWork)
         return sourceText("status.agent.modelSwitchedForLimitStartedWork", { model });
       if (reason === "low-usage")

@@ -20,6 +20,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "사용 한도에 도달했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "작업을 시작한 뒤 사용 한도에 도달해서, 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
+  "status.agent.modelReachedLimitAndSwitched": "{previous}의 사용 한도에 도달했어요. {model}(으)로 전환했어요.",
+  "status.agent.modelReachedLimitStartedWork":
+    "작업을 시작한 뒤 {previous}의 사용 한도에 도달했어요. 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
   "status.agent.modelSwitchedForLowUsage":
     "{previous}의 사용량이 {percent}% 이하로 남았어요. {model}(으)로 전환했어요.",
   "status.agent.modelReturnedWithoutBackup": "준비된 백업 모델이 없어요. {model}(으)로 다시 전환했어요.",
