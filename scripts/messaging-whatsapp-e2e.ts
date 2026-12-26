@@ -2782,6 +2782,14 @@ async function run() {
           );
           assert.equal(phone.textsTo(direct).at(-1), ownText);
           await runCauseEffect(messaging.statusMessages({ ...OWNER_STATUS, texts }));
+          await check(
+            "direct turn with no answer, a teammate works on an earlier message",
+            direct,
+            ignore,
+            { done: true, texts: 1 },
+            null,
+          );
+          assert.equal(phone.textsTo(direct).at(-1), "OpenBot finished without a written answer.");
           const ownChatStart = phone.sent.length;
           await quietTurn(OWNER_JID, handOff("open"), null);
           assert.ok(

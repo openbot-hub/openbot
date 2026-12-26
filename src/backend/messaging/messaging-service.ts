@@ -2059,11 +2059,11 @@ export class MessagingService {
   #handoffText(activity: MessagingActivity, target: MessageTarget, onlyThisMessage: boolean): string | null {
     const { connectionId, linkId } = activity.link;
     const messageId = activity.origin?.platformMessageId ?? null;
-    const text = this.#delegatedStatus(linkId, messageId, onlyThisMessage);
-    if (this.#whatsapp?.postsStatus(connectionId, target.platformChannelId) !== false) return text;
-    if (text && this.#status.texts(connectionId)?.delegated) return text;
-    const handedOver = text !== null || (messageId !== null && this.#threads.handedToTeammate(linkId, messageId));
-    return handedOver ? "" : null;
+    const namesTeammate = this.#whatsapp?.postsStatus(connectionId, target.platformChannelId) !== false;
+    const postsText = namesTeammate || Boolean(this.#status.texts(connectionId)?.delegated);
+    const text = postsText ? this.#delegatedStatus(linkId, messageId, onlyThisMessage) : null;
+    if (text !== null || namesTeammate || messageId === null) return text;
+    return this.#threads.handedToTeammate(linkId, messageId) ? "" : null;
   }
 
   #delegatedStatus(linkId: string, platformMessageId: string | null, onlyThisMessage: boolean): string | null {

@@ -1149,7 +1149,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   teammate has the request, for example "Teammate Sales is working on it". It says that the teammate
   starts after its current work when the request waits behind other work: an active delivery in its
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
-  scheduler hold for other work. It goes in the
+  scheduler hold for other work. A WhatsApp contact does not get this status (see **Quiet end**). The
+  orchestrator goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
   that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
   `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
