@@ -4034,7 +4034,10 @@ export class OpenBotToolRouter {
 
     if (params.tool === "suggest_marketplace_app") {
       const args = params.arguments;
-      if (!isRecord(args) || !isString(args.app)) throw new Error("app must be a Marketplace app slug.");
+      if (!isRecord(args) || !isString(args.app))
+        throw new Error(
+          'The app id is missing. Send it as text in the field app, such as {"app":"notion"}. Correct the arguments and retry.',
+        );
       const listedAppIds = () => [...new Set([...this.#listedMarketplaceApps(), ...MARKETPLACE_APP_IDS])];
       let appIds = listedAppIds();
       if (!appIds.includes(args.app)) {
