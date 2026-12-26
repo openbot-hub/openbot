@@ -35,33 +35,30 @@ export const UNFINISHED_INPUT_ANSWER =
 
 const HELD_DESKTOP = "its worker still holds the desktop";
 
-export type DesktopInput = "worked" | "held" | null;
+type DesktopInput = "worked" | "held";
 
-function saysDesktopIsHeld(text: unknown): boolean {
-  return typeof text === "string" && text.includes(HELD_DESKTOP);
+function desktopInput(tool: unknown, ok: boolean, text: unknown): DesktopInput[] {
+  if (typeof tool !== "string" || !DESKTOP_INPUT_TOOLS.has(tool)) return [];
+  if (ok) return ["worked"];
+  return typeof text === "string" && text.includes(HELD_DESKTOP) ? ["held"] : [];
 }
 
-function scriptInput(structured: unknown): DesktopInput {
-  const calls = isDynamicRecord(structured) && Array.isArray(structured.calls) ? structured.calls : [];
-  let input: DesktopInput = null;
-  for (const call of calls) {
-    if (!isDynamicRecord(call) || typeof call.op !== "string" || !DESKTOP_INPUT_TOOLS.has(call.op)) continue;
-    if (call.ok === true) input = "worked";
-    else if (saysDesktopIsHeld(call.detail)) input = "held";
-  }
-  return input;
-}
-
-export function desktopInputOf(tool: string, line: Buffer): DesktopInput {
+export function desktopInputsOf(tool: string, line: Buffer): DesktopInput[] {
   const answer = parseAnswerLine(line.toString("utf8"));
-  if (!answer) return null;
-  if (answer.ok !== true) return saysDesktopIsHeld(answer.error) ? "held" : null;
-  if (!isDynamicRecord(answer.result)) return null;
+  if (!answer) return [];
+  if (answer.ok !== true) return desktopInput(tool, false, answer.error);
+  if (!isDynamicRecord(answer.result)) return [];
   const { content, isError, structuredContent } = answer.result;
-  if (tool === "run_script") return scriptInput(structuredContent);
-  if (isError !== true) return "worked";
-  const report = Array.isArray(content) ? content.slice(0, 1) : [];
-  return report.some((item: unknown) => isDynamicRecord(item) && saysDesktopIsHeld(item.text)) ? "held" : null;
+  const report = isDynamicRecord(structuredContent) ? structuredContent : {};
+  if (tool === "run_script")
+    return recordsIn(report.calls).flatMap(({ op, ok, detail }) => desktopInput(op, ok === true, detail));
+  if (tool === "run_steps")
+    return recordsIn(report.steps).flatMap(({ tool: step, ok, message }) => desktopInput(step, ok === true, message));
+  return desktopInput(tool, isError !== true, recordsIn(content)[0]?.text);
+}
+
+function recordsIn(list: unknown): DynamicRecord[] {
+  return Array.isArray(list) ? list.filter(isDynamicRecord) : [];
 }
 
 export function mentionsHeldDesktop(line: Buffer): boolean {

@@ -22,6 +22,13 @@ const CHECK_MS = 40;
 const INPUT_TICK_MS = 10;
 const AGENT = "agent-1";
 const OTHER_AGENT = "agent-2";
+const WORKED_THEN_HELD = {
+  steps: [{ press_key: {} }, { press_key: {} }],
+  script_calls: [
+    { op: "press_key", ok: true },
+    { op: "press_key", ok: false },
+  ],
+};
 
 const FAKE_DRIVER = `
 const { createServer } = require("node:net");
@@ -77,8 +84,15 @@ const server = createServer((socket) => {
       if (request.args?.hangs) desktopHeld = true;
       if (request.args?.half) socket.write('{"ok":true,');
       if (request.args?.script_calls) {
-        const calls = request.args.script_calls.map((call) => ({ ...call, detail: call.ok ? "" : HELD }));
-        const answer = { content: [{ type: "text", text: "run_script: ok" }], structuredContent: { ok: true, calls } };
+        const text = (call) => (call.ok ? "" : HELD);
+        const calls = request.args.script_calls.map((call) => ({ ...call, detail: text(call) }));
+        const steps = request.args.script_calls.map((call) => ({ tool: call.op, ok: call.ok, message: text(call) }));
+        const failed = request.name === "run_steps" && steps.some((step) => !step.ok);
+        const answer = {
+          content: [{ type: "text", text: failed ? HELD : "ok" }],
+          structuredContent: request.name === "run_steps" ? { steps } : { calls },
+          isError: failed,
+        };
         socket.write(JSON.stringify({ ok: true, result: answer }) + "\\n");
         continue;
       }
@@ -118,6 +132,7 @@ interface DriverCallArguments {
   shows_refusal?: boolean;
   takes_ms?: number;
   script_calls?: { op: string; ok: boolean }[];
+  steps?: { press_key: Record<string, never> }[];
   text?: string;
 }
 
@@ -607,6 +622,12 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     await callDriver(address, "press_key", { refused: true });
     await delay(CHECK_MS * 5);
     assert(rig.spawns() === 3, "The driver restarted although the input of a script worked.");
+    for (const tool of ["run_script", "run_steps"]) {
+      rig.skew(31_000);
+      await callDriver(address, tool, { ...WORKED_THEN_HELD });
+    }
+    await delay(CHECK_MS * 5);
+    assert(rig.spawns() === 3, "The driver restarted although an input worked before the refusal.");
     rig.skew(20_000);
     await callDriver(address, "run_script", { script_calls: [{ op: "get_window_state", ok: true }] });
     rig.skew(11_000);
@@ -630,6 +651,7 @@ async function inputChecks(): Promise<Record<string, boolean>> {
       oneRefusalDoesNotRestartDriver: true,
       refusedInputAfterAStuckScriptRestartsDriver: true,
       aScriptCountsByItsOwnInputCalls: true,
+      inputThatWorkedBeforeARefusalResetsTheCount: true,
       inputRestartIsWindowsOnly: true,
     };
   } finally {

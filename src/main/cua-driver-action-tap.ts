@@ -34,7 +34,7 @@ import {
   type OpenFinderFolders,
 } from "./cua-driver-finder-folders";
 import {
-  desktopInputOf,
+  desktopInputsOf,
   INPUT_LIMIT_MS,
   InputWatch,
   inputLimitMs,
@@ -1112,11 +1112,11 @@ export class CuaDriverActionTap {
 
   #inputLine(tool: string, line: Buffer): void {
     if (this.#desktopHeldSince === null && !mentionsHeldDesktop(line)) return;
-    const input = desktopInputOf(tool, line);
-    if (input === "worked") this.#desktopHeldSince = null;
-    if (input !== "held") return;
-    this.#desktopHeldSince ??= this.#now();
-    if (this.#now() - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
+    const now = this.#now();
+    const inputs = desktopInputsOf(tool, line);
+    for (const input of inputs) this.#desktopHeldSince = input === "worked" ? null : (this.#desktopHeldSince ?? now);
+    if (inputs.at(-1) !== "held" || this.#desktopHeldSince === null) return;
+    if (now - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
   }
 
   get lastAnswerAt(): number | null {
