@@ -353,7 +353,8 @@ Obey this section after the merge, in the same thread.
    `gh`. Tell the user.
 3. When the user asks for a new pull request later in this thread, ask one time,
    before the first commit: `<account>` or `<default>`. With `<account>`, do item 1.
-   With `<default>`, this skill does not apply.
+   With `<default>`, this skill does not apply. With "Automatic mode" on, do not
+   ask: that section selects the account.
 4. Do not merge the new pull request with the earlier request. The user asks for
    each merge.
 
@@ -380,8 +381,9 @@ open a pull request or to merge.
    with the lease is then also the push of the new work, so the checks start one
    time.
 4. When the user asks for the merge and the thread did not push, do Steps 1 to 3 on
-   the branch of the pull request before "Approve and merge". When Step 2 pushed, the checks start again. Wait for
-   them, and then merge with no new question: only the author changed.
+   the branch of the pull request before "Approve and merge". When Step 2 pushed,
+   the checks start again. Wait for them, and then merge with no new question: only
+   the author changed.
 5. When the branch has a commit of another person, ask before Step 2: the push can
    change the SHA of that commit.
 6. When Step 1 finds no account, tell the user why one time, and continue with
