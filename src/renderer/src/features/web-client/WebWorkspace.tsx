@@ -321,7 +321,6 @@ import {
   createMemo,
   createRoot,
   createSignal,
-  Loading,
   lazy,
   Match,
   onCleanup,
@@ -334,6 +333,7 @@ import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
 import { createHostSwitch } from "../../host-switch";
 import { createShortcut } from "../../keyboard-shortcut-preference";
+import { LatePage, LateWindow } from "../../LateScreen";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
 import { backgroundWorkKey } from "../conversation/background-work-key";
@@ -4588,20 +4588,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   {(target) => (
                     <Switch
                       fallback={
-                        <Loading>
+                        <LatePage onClose={closeHostPage}>
                           <AgentUsagePanel
                             port={usageCalls}
                             serverId={target().id}
                             hostName={target().name}
                             onBack={closeHostPage}
                           />
-                        </Loading>
+                        </LatePage>
                       }
                     >
                       <Match when={page() === "workflows"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <WorkflowsCanvas
                                 host={workflowHost}
                                 serverId={serverId}
@@ -4628,14 +4628,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   taken: () => setWorkflowRequest(undefined),
                                 }}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "library"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <ServerLibrary
                                 serverId={serverId}
                                 server={server()}
@@ -4647,14 +4647,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 opensFiles={false}
                                 onPlayGame={playGameAction()}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "crm"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <CrmScreen
                                 serverId={serverId}
                                 host={crmHost}
@@ -4664,28 +4664,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   taken: () => setCrmConnectorsRequest(undefined),
                                 }}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "tables"}>
                         <Show when={target().id} keyed>
                           {(_serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <TablesScreen
                                 calls={tablesCalls}
                                 agents={workspace.profiles()}
                                 initialTable={tableRequest()}
                                 onOpenUrl={(url) => void openWebLink(url)}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "dashboard"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <DashboardScreen
                                 serverId={serverId}
                                 port={dashboardCalls}
@@ -4703,14 +4703,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 onOpenAgentChat={(agentId) => void select(agentId)}
                                 modelPicker={dashboardModelChoice}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "game-studio"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
-                            <Loading>
+                            <LatePage onClose={closeHostPage}>
                               <GameStudioScreen
                                 draft={gameStudioDraft()}
                                 ready={gameStudioReady(serverId)}
@@ -4737,13 +4737,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 server={server()}
                                 onCreated={workspace.rememberStudioProject}
                               />
-                            </Loading>
+                            </LatePage>
                           )}
                         </Show>
                       </Match>
                       <Match when={page() === "email"}>
                         <Show when={target().id} keyed>
-                          <Loading>
+                          <LatePage onClose={closeHostPage}>
                             <EmailScreen
                               host={emailHost}
                               canManage={() => canAdministerServer(workspace.state.host?.role)}
@@ -4775,11 +4775,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 copy: writeClipboardText,
                               })}
                             />
-                          </Loading>
+                          </LatePage>
                         </Show>
                       </Match>
                       <Match when={page() === "schedule"}>
-                        <Loading>
+                        <LatePage onClose={closeHostPage}>
                           <ScheduleView
                             serverId={target().id}
                             hostName={target().name}
@@ -4797,7 +4797,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             onCreateRoutine={createRoutine}
                             routinePorts={scheduleRoutinePorts(target(), runtime)}
                           />
-                        </Loading>
+                        </LatePage>
                       </Match>
                     </Switch>
                   )}
@@ -5013,7 +5013,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <ServerUpdateDialogHost hosts={workspace.hostViews()} />
                   <Show when={wrappedMounted() ? server() : undefined}>
                     {(shown) => (
-                      <Loading>
+                      <LateWindow open={wrapped.open()} onClose={wrapped.close}>
                         <WrappedDialog
                           open={wrapped.open()}
                           recap={wrapped.recap()}
@@ -5029,7 +5029,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             if (first) void select(first.id);
                           }}
                         />
-                      </Loading>
+                      </LateWindow>
                     )}
                   </Show>
                   <Show when={!props.start && !props.billingReturn && !phone()}>
@@ -5127,7 +5127,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onJoin={({ inviteUrl }) => workspace.joinInvite(inviteUrl)}
                   />
                   <Show when={accountSettingsLoaded()}>
-                    <Loading>
+                    <LateWindow open={accountSettingsVisible()} onClose={() => setAccountSettingsOpen(false)}>
                       <WebAccountSettings
                         open={accountSettingsVisible()}
                         page={settingsPlacement("personal")}
@@ -5151,7 +5151,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         server={server()}
                         usage={usageCalls}
                       />
-                    </Loading>
+                    </LateWindow>
                   </Show>
                   <Show when={mcpInstallTargetsKnown() ? props.mcpInstallRequest : null} keyed>
                     {(request) => (
@@ -5184,6 +5184,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     {(target) => (
                       <ServerSettingsOverlay
                         open={serverSettingsVisible()}
+                        onClose={() => serverSettings.setOpen(false)}
                         page={settingsPlacement("server")}
                         sectionQuery={serverSettingsQuery()}
                         openFirstSectionRequest={openFirstServerSectionRequest()}
@@ -5425,7 +5426,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             >
               <Show when={tasksOpen() ? server() : undefined}>
                 {(target) => (
-                  <Loading>
+                  <LatePage onClose={closeHostPage}>
                     <TasksView
                       serverId={target().id}
                       hostName={target().name}
@@ -5470,12 +5471,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       }}
                       sendShortcut={deviceSendShortcut()}
                     />
-                  </Loading>
+                  </LatePage>
                 )}
               </Show>
               <Show when={tasksOpen() ? undefined : serverOnboarding()}>
                 {(settings) => (
-                  <Loading>
+                  <LatePage>
                     <ServerOnboarding
                       serverName={server()?.name ?? ""}
                       setup={hostSetupProviderProps(settings())}
@@ -5496,7 +5497,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           : undefined
                       }
                     />
-                  </Loading>
+                  </LatePage>
                 )}
               </Show>
               <Show when={!tasksOpen() && agentFormOpen() && !serverOnboarding()}>
