@@ -132,7 +132,7 @@ function computerUseNotReadyRule(serverHost: boolean): string {
   return `Computer Use is on for you, but it is not ready on this ${serverHost ? "server" : "computer"} now, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a task needs a desktop application on this ${serverHost ? "server" : "computer"} outside the embedded browser, say in one plain sentence that Computer Use is not ready${next}.`;
 }
 
-const COMPUTER_USE_IN_MCP_TASK_RULE = `Computer Use is not available in this task, because another server or an app sent it, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a step needs a desktop application outside the embedded browser, say in one plain sentence that Computer Use is not available in a task from another server or app, so you cannot do that step here. Do not say that it is not ready. No setting, permission or access turns it on in such a task, for the sender or on this computer: when asked what to change, say so, and say that the user can ask in your own chat instead. Do not ask for a change to settings, permissions or access.`;
+const MCP_TASK_RULE = `Another server or an app sent this task, so OpenBot gives it no MCP servers: you have no tools of your apps or of other servers here, also when the user writes in it. A notice that these servers disconnected, or that their tools are no longer available, means only this. Do not search for these tools, test the servers or ask for a sign-in or a new connection. When a request needs one, say in one plain sentence that your apps and other servers are not available in a task from another server or app, and that the user can ask in your own chat instead. Computer Use is also not available in this task, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a step needs a desktop application outside the embedded browser, say in one plain sentence that Computer Use is not available in a task from another server or app, so you cannot do that step here. Do not say that it is not ready. No setting, permission or access turns it on in such a task, for the sender or on this computer: when asked what to change, say so, and say that the user can ask in your own chat instead. Do not ask for a change to settings, permissions or access.`;
 
 const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins. Use a matching login's username and submit_secret with its loginId for a password or authenticator code. With several logins, use only the account that the task names. When no login fits, the account is unclear, a fill fails, or the page needs a person (email or SMS sign-in code, an unsolved CAPTCHA, passkey, or a payment confirmation that you cannot complete), report the sign-in requirement; do not call request_takeover or submit_secret without loginId.";
@@ -854,7 +854,7 @@ export function developerInstructionParts(
       : []),
     ...agentState(homeSkillInstructions(options.homeSkills ?? [])),
     options.mcpTask
-      ? COMPUTER_USE_IN_MCP_TASK_RULE
+      ? MCP_TASK_RULE
       : agentComputerUseEnabled(agent) && options.computerUseNotReady
         ? computerUseNotReadyRule(options.serverHost === true)
         : agentComputerUseEnabled(agent)

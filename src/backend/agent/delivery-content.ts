@@ -187,6 +187,7 @@ export interface DeliveryPromptSources {
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
+  personInMcpTask?: boolean;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -725,6 +726,9 @@ function workflowRunReportPrompt(run: WorkflowRunReport, skippable: boolean): st
 
 export const TASK_REPORT_CUT_MARK = "[…]";
 
+const PERSON_IN_MCP_TASK_NOTE =
+  "Another server or an app sent this task, so your apps, your MCP servers and the agents on other servers are off in it. They can work in your own chat. Your openbot tools, the agents of this OpenBot, your browser, files and commands work here for this message: use them as usual, unless a call says that OpenBot tools are off. Only when this message names or needs an app or another server, do not look for it, and do not say that it is disconnected or unknown: tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and to ask you in your own chat.";
+
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
 
@@ -1088,6 +1092,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     }
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+  if (sources.personInMcpTask && !isSlashCommand(delivery.text)) text = `${PERSON_IN_MCP_TASK_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
