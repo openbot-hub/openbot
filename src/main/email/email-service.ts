@@ -197,19 +197,23 @@ interface MorePage {
 const LOCATE_FOLDER_LIMIT = 60;
 const LOCATE_ROLE_RANK: Readonly<Record<EmailFolderRole, number>> = {
   inbox: 0,
-  archive: 1,
-  all: 2,
-  sent: 3,
-  flagged: 7,
-  junk: 5,
-  trash: 6,
-  drafts: 8,
+  drafts: 1,
+  archive: 2,
+  all: 3,
+  sent: 4,
+  junk: 6,
+  trash: 7,
+  flagged: 8,
 };
-const LOCATE_PLAIN_RANK = 4;
+const LOCATE_PLAIN_RANK = 5;
 const LOCATE_FOLDER_ERRORS: ReadonlySet<EmailErrorCode> = new Set(["missing", "server"]);
 
-function foldersToSearch(list: FolderList): EmailFolder[] {
-  const rank = (folder: EmailFolder) => (folder.role === null ? LOCATE_PLAIN_RANK : LOCATE_ROLE_RANK[folder.role]);
+function foldersToSearch(list: FolderList, accountId: string): EmailFolder[] {
+  const drafts = knownDraftsFolder(list, accountId);
+  const rank = (folder: EmailFolder) => {
+    if (folder.path === drafts) return LOCATE_ROLE_RANK.drafts;
+    return folder.role === null ? LOCATE_PLAIN_RANK : LOCATE_ROLE_RANK[folder.role];
+  };
   return list.folders
     .filter((folder) => folder.selectable)
     .sort((left, right) => rank(left) - rank(right))
@@ -1553,7 +1557,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const folders =
       sync.cachedFolders(input.accountId) ??
       (yield* withSession(input.accountId, (session) => folderList(session, input.accountId, false)));
-    for (const folder of foldersToSearch(folders)) {
+    for (const folder of foldersToSearch(folders, input.accountId)) {
       const thread = yield* locateIn(access, input, folder.path);
       if (thread) return { thread } satisfies EmailLocateResult;
     }
