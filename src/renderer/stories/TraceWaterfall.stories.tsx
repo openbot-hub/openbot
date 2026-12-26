@@ -287,7 +287,12 @@ export const FromStepsRow: Story = {
         steps={STEPS}
         defaultOpen={false}
         trace={{ spans: () => FINISHED, keyboard: "mac" }}
-        facts={{ durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length, closesTurn: true }}
+        facts={{
+          durationMs: TURN_LENGTH,
+          failed: FINISHED.filter((span) => span.failed).length,
+          failedMark: 0,
+          closesTurn: true,
+        }}
       />
     </div>
   ),
@@ -297,7 +302,12 @@ function ChannelAnswer(props: { id: string; agent: number; body: string; first: 
   const agent = STORY_AGENTS[props.agent];
   const message = { id: props.id, author: "agent" as const, body: props.body, time: "09:31", kind: "text" as const };
   const control = createAgentStepsControl(() => false);
-  const facts = { durationMs: TURN_LENGTH, failed: FINISHED.filter((span) => span.failed).length, closesTurn: true };
+  const facts = {
+    durationMs: TURN_LENGTH,
+    failed: FINISHED.filter((span) => span.failed).length,
+    failedMark: 1,
+    closesTurn: true,
+  };
   return (
     <div class="virtual-chat-list-static">
       <div class="virtual-chat-row" data-grouped={props.first ? undefined : "sender"}>

@@ -64,6 +64,7 @@ export type AgentStep =
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  failedMark: number;
   closesTurn: boolean;
 }
 

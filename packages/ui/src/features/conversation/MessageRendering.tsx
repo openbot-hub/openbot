@@ -1128,7 +1128,7 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
 
 export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined }) {
   const { t } = useText();
-  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
+  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failedMark : 0);
   const label = () => t("chat.steps.failed", { count: failed() });
   return (
     <Show when={failed() > 0}>

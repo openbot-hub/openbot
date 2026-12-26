@@ -116,6 +116,70 @@ function stepsPlacement(messages: ConversationMessage[], activeTurnId: string | 
   });
 }
 
+interface FailureCounts {
+  menu: number | undefined;
+  mark: number | undefined;
+}
+
+function failureCounts(
+  failedSteps: number,
+  failedSubagents: number,
+  activeTurnId: string | null,
+  answered = true,
+): FailureCounts {
+  return createRoot((dispose) => {
+    try {
+      const turnId = "failed-steps";
+      const row = { turnId, author: "agent", body: "", time: "10:00", createdAt: "2026-12-12T10:00:05Z" } as const;
+      const tools = Array.from({ length: failedSteps + 1 }, (_, index) => ({
+        id: `tool-${index}`,
+        kind: "tool" as const,
+        text: `Tool ${index}`,
+        startedAt: `2026-12-12T10:00:0${index}Z`,
+        endedAt: `2026-12-12T10:00:0${index + 1}Z`,
+        ...(index < failedSteps ? { failed: true as const, error: "waitFor condition timed out" } : {}),
+      }));
+      const messages: AgentMessage[] = [
+        {
+          ...row,
+          id: "progress",
+          kind: "thinking",
+          items: ["Upload the slides"],
+          itemIds: ["thought"],
+          itemCreatedAt: ["2026-12-12T10:00:00Z"],
+          trace: { startedAt: "2026-12-12T10:00:00Z", endedAt: "2026-12-12T10:00:05Z", steps: tools },
+        },
+        {
+          ...row,
+          id: "subagents",
+          kind: "subagents",
+          subagents: Array.from({ length: failedSubagents }, (_, index) => ({
+            id: `subagent-${index}`,
+            title: `Subagent ${index}`,
+            agentType: null,
+            prompt: null,
+            status: "failed",
+            startedAt: "2026-12-12T10:00:01Z",
+            endedAt: "2026-12-12T10:00:02Z",
+            steps: [],
+            error: null,
+          })),
+        },
+      ];
+      if (answered) messages.push({ ...row, id: "answer", kind: "text", body: "The slides are uploaded." });
+      const facts = createTurnSteps({
+        messages: () => messages,
+        lines: () => undefined,
+        activeTurnId: () => activeTurnId,
+        answerShown: () => true,
+      }).factsAbove(answered ? "answer" : "progress");
+      return { menu: facts?.failed, mark: facts?.failedMark };
+    } finally {
+      dispose();
+    }
+  });
+}
+
 const longThoughts: Record<string, string> = {
   closingTagLines: `I will call the tool now.\n<tool_call>\n${repeated("</tool_call>\n")}`,
   closingTagsInline: `I will call the tool now.\n${repeated("</｜DSML｜invoke>")}`,
@@ -143,12 +207,14 @@ const report: {
   long: CaseReport[];
   short: { text: string; preview: string }[];
   twoReplies: { running?: StepsPlacement; finished?: StepsPlacement };
+  failures: Record<string, FailureCounts>;
   passed: boolean;
 } = {
   limit: MARKDOWN_PREVIEW_SOURCE_LIMIT,
   long: [],
   short: [],
   twoReplies: {},
+  failures: {},
   passed: false,
 };
 
@@ -230,6 +296,22 @@ try {
     listed: { "final reply": ["first thought", "later thought"] },
     trace: ["opener", "final reply"],
     phone: { "final reply": 2 },
+  });
+  report.failures = {
+    recoveredSteps: failureCounts(3, 0, null),
+    failedSubagent: failureCounts(0, 1, null),
+    recoveredStepsAndFailedSubagent: failureCounts(3, 1, null),
+    runningTurn: failureCounts(3, 0, "failed-steps"),
+    endedWithNoAnswer: failureCounts(3, 0, null, false),
+    noFailure: failureCounts(0, 0, null),
+  };
+  assert.deepEqual(report.failures, {
+    recoveredSteps: { menu: 3, mark: 0 },
+    failedSubagent: { menu: 1, mark: 1 },
+    recoveredStepsAndFailedSubagent: { menu: 4, mark: 1 },
+    runningTurn: { menu: 3, mark: 3 },
+    endedWithNoAnswer: { menu: 3, mark: 3 },
+    noFailure: { menu: 0, mark: 0 },
   });
   report.passed = true;
 } finally {

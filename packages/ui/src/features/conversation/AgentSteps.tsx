@@ -357,8 +357,8 @@ export function AgentStepsDisclosure(props: {
           <Show when={props.facts}>
             {(facts) => (
               <>
-                <Show when={facts().failed > 0}>
-                  <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
+                <Show when={facts().failedMark > 0}>
+                  <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failedMark })}</Badge>
                 </Show>
                 <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
               </>
