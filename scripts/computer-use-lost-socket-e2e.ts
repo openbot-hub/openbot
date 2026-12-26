@@ -554,6 +554,18 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     ]);
     assert(queued.length === 2 && queued.every((line) => line.includes(`pid ${firstPid}`)), "A queued click failed.");
     assert(rig.spawns() === 1, "A click behind a call that waits for the user restarted the driver.");
+    const late = callInARow(address, [
+      { name: "browser_prepare", args: { takes_ms: 200 } },
+      { name: "click", args: { takes_ms: 1000 } },
+    ]);
+    await delay(100);
+    const typing = callDriver(otherAddress, "type_text", { text: "x".repeat(1_400), takes_ms: 750 });
+    assert((await typing).includes(`pid ${firstPid}`), "A long text lost its answer.");
+    assert(
+      (await late).every((line) => line.includes(`pid ${firstPid}`)),
+      "A click behind a long text failed.",
+    );
+    assert(rig.spawns() === 1, "A click that waits behind the long text of another agent restarted the driver.");
 
     const stuck = callDriver(address, "press_key", { hangs: true, half: true });
     const waiting = callDriver(otherAddress, "press_key");
@@ -600,6 +612,7 @@ async function inputChecks(): Promise<Record<string, boolean>> {
       windowTextDoesNotRestartDriver: true,
       repeatedInputRestartsWaitForTheGap: true,
       clickBehindACallThatWaitsForTheUserKeepsItsAnswer: true,
+      clickBehindTheTextOfAnotherAgentKeepsItsAnswer: true,
       oneRefusalDoesNotRestartDriver: true,
       refusedInputAfterAStuckScriptRestartsDriver: true,
       inputRestartIsWindowsOnly: true,

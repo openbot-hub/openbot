@@ -77,7 +77,8 @@ interface WatchedInput {
 }
 
 export class InputWatch {
-  readonly #inputs = new Set<WatchedInput>();
+  readonly #queued = new Set<WatchedInput>();
+  readonly #running = new Set<WatchedInput>();
   readonly #tickEveryMs: number;
   #timer: ReturnType<typeof setInterval> | null = null;
 
@@ -87,7 +88,8 @@ export class InputWatch {
 
   add(limitMs: number, runs: () => boolean, stuck: () => void): () => void {
     const input = { leftMs: limitMs, runs, stuck };
-    this.#inputs.add(input);
+    this.#queued.add(input);
+    queueMicrotask(() => this.#noteRunning());
     if (!this.#timer) {
       this.#timer = setInterval(() => this.#tick(), this.#tickEveryMs);
       this.#timer.unref?.();
@@ -95,8 +97,17 @@ export class InputWatch {
     return () => this.#remove(input);
   }
 
+  #noteRunning(): void {
+    for (const input of this.#queued) {
+      if (!input.runs()) continue;
+      this.#queued.delete(input);
+      this.#running.add(input);
+    }
+  }
+
   #tick(): void {
-    const first = [...this.#inputs].find((input) => input.runs());
+    this.#noteRunning();
+    const [first] = this.#running;
     if (!first) return;
     first.leftMs -= TICK_MS;
     if (first.leftMs > 0) return;
@@ -105,8 +116,9 @@ export class InputWatch {
   }
 
   #remove(input: WatchedInput): void {
-    this.#inputs.delete(input);
-    if (this.#inputs.size > 0 || !this.#timer) return;
+    this.#queued.delete(input);
+    this.#running.delete(input);
+    if (this.#queued.size + this.#running.size > 0 || !this.#timer) return;
     clearInterval(this.#timer);
     this.#timer = null;
   }

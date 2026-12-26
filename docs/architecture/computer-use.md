@@ -238,8 +238,8 @@ On Windows the driver sends one input action at a time. When the window in front
 driver can wait for it with no limit, and then all later input waits too (#41320, trycua/cua#8363). So
 `InputWatch` (`src/main/cua-driver-input-watch.ts`) limits each input call that the driver holds: 30 s,
 60 s for `invoke_menu`, 120 s for `run_steps`, the time limit of the script plus 15 s for `run_script`,
-and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the oldest
-unanswered call that is first on its connection counts, because the others can wait behind it. The clock counts ticks, so computer sleep
+and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the call
+that became first on its connection the longest time ago counts, because the others can wait behind it. The clock counts ticks, so computer sleep
 does not use up the limit. Calls to `browser_*` tools have no limit, because they can wait for the user.
 At the limit the tap answers the call: the result is unknown, look at the window first. OpenBot never
 sends the action again. Then the runtime gives all waiting calls the same answer and restarts the driver.
