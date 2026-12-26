@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { HookCallbackMatcher, Options, SdkPluginConfig, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Result } from "effect";
+import { addedFolderRealPath, onStalledFolder } from "./added-folder-state";
 import { linkSafeRealPaths, sandboxWritePaths, workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { runCauseEffect } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
@@ -192,11 +193,16 @@ export const claudeWriteInExcluded = Effect.fn("ClaudeWorkspace.writeInExcluded"
   if (!path) return null;
   return yield* Effect.gen(function* () {
     const target = yield* resolveExisting(resolve(cwd, path));
-    const realExcluded = yield* Effect.forEach(excluded, (folder) => resolveExisting(resolve(folder)), {
-      concurrency: "unbounded",
-    });
+    const realExcluded = yield* Effect.forEach(excluded, realExcludedFolder, { concurrency: "unbounded" });
     return realExcluded.some((folder) => isPathInside(folder, target)) ? path : null;
   }).pipe(Effect.catch(() => Effect.succeed(path)));
+});
+
+const realExcludedFolder = Effect.fn("ClaudeWorkspace.realExcludedFolder")(function* (excluded: string) {
+  const folder = resolve(excluded);
+  const real = yield* addedFolderRealPath(folder);
+  if (real !== null) return real;
+  return onStalledFolder(folder) ? folder : yield* resolveExisting(folder);
 });
 
 function writableRoots(roots: readonly string[]): string[] {

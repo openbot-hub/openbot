@@ -12,6 +12,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { Deferred, Effect, Result } from "effect";
+import { addedFolderRealPaths } from "../added-folder-state";
 import {
   type AttachmentOperationError,
   attachmentCall,
@@ -412,11 +413,7 @@ export class AttachmentGateway {
     const [workspaceRoot, sharedRoot] = yield* attachmentCall(() =>
       Promise.all([realpath(agent.workspacePath), realpath(this.#sharedRoot)]),
     );
-    const folderRoots = yield* attachmentCall(async () =>
-      (await Promise.allSettled(effectiveAgentFolders(agent).map((folder) => realpath(folder)))).flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      ),
-    );
+    const folderRoots = yield* addedFolderRealPaths(effectiveAgentFolders(agent));
     const normalized = value.replaceAll("\\", "/");
     const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
       normalized.startsWith(prefix),
