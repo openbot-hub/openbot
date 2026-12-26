@@ -565,6 +565,7 @@ import {
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   GEMINI_LIVE_VOICE_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
   GEMINI_LIVE_VOICE_EVENT,
   GEMINI_LIVE_VOICE_ROUTES,
   type GeminiLiveVoiceEvent,
@@ -4218,6 +4219,7 @@ const geminiReplies = new Map<string, LiveVoiceReply>();
 const geminiTurns = new Map<string, string>();
 const geminiEarlierTurns = new Map<string, string[]>();
 const geminiTurnAnswers = new Map<string, string>();
+const geminiInFinishCheck = new Set<string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -4242,6 +4244,7 @@ const geminiVoice = new GeminiLiveVoice({
       ),
     ),
   reply: (_agentId, deliveryId) => geminiReplies.get(deliveryId) ?? null,
+  inFinishCheck: (deliveryId) => geminiInFinishCheck.has(deliveryId),
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
@@ -4258,7 +4261,7 @@ const geminiLive: TeamApiGeminiLiveVoice = {
       record("setGeminiLiveKey", key === null ? null : "saved");
       geminiKey = key;
     }),
-  start: (input, owner) => geminiVoice.start(input, owner),
+  start: (input, owner, earlyAnswers) => geminiVoice.start(input, owner, earlyAnswers),
   ask: (input, memberId) => geminiVoice.ask(input, memberId),
   stop: (sessionId, memberId) =>
     Effect.sync(() => {
@@ -26816,6 +26819,85 @@ try {
         sharedAnswers().slice(answeredBefore),
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: sharedSessionId } });
+    }
+    {
+      const checkedAnswers = async (declared: string[], requests: [string, string, string][]) => {
+        const peer = { ...v10, capabilities: declared };
+        const started = await call("POST", route.start, { token: bobToken, ...peer, json: start });
+        const checkedSessionId = String(field(started.body, "sessionId"));
+        const answers = () =>
+          bobSocket.events.flatMap((event) =>
+            event.kind === "answer" && event.sessionId === checkedSessionId
+              ? [[event.callId, event.text, event.more ?? null]]
+              : [],
+          );
+        const settle = () => geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+        const deliveries: string[] = [];
+        for (const [callId, request, text] of requests) {
+          await call("POST", route.ask, {
+            token: bobToken,
+            ...peer,
+            json: { sessionId: checkedSessionId, callId, request, heard: [] },
+          });
+          const deliveryId = `gemini-delivery-${geminiSends.length}`;
+          deliveries.push(deliveryId);
+          geminiTurns.set(deliveryId, `${checkedSessionId}-${callId}-first`);
+          geminiReplies.set(deliveryId, { success: true, text });
+          geminiInFinishCheck.add(deliveryId);
+          settle();
+          settle();
+        }
+        return { answers, settle, deliveries, sessionId: checkedSessionId, peer };
+      };
+      const requests: [string, string, string][] = [
+        ["checked-1", "Fix both files", "I fixed a.ts with secret-in-answer."],
+        ["checked-2", "Read my mail", "You have two mails."],
+        ["checked-3", "Open the page", "I will open the page now."],
+      ];
+      const finish = async (voice: Awaited<ReturnType<typeof checkedAnswers>>, count: number) => {
+        const [continued = "", , announced = ""] = voice.deliveries;
+        const firstTurn = `${voice.sessionId}-checked-1-first`;
+        geminiTurnAnswers.set(firstTurn, "I fixed a.ts with secret-in-answer.");
+        geminiVoice.keepAnswerOf(firstTurn);
+        geminiEarlierTurns.set(continued, [firstTurn]);
+        geminiTurns.set(continued, `${voice.sessionId}-checked-1-second`);
+        geminiReplies.set(continued, { success: true, text: "I fixed b.ts." });
+        geminiReplies.set(announced, { success: true, text: "The page is empty." });
+        for (const deliveryId of voice.deliveries) geminiInFinishCheck.delete(deliveryId);
+        voice.settle();
+        await bobSocket.until(() => voice.answers().length >= count);
+        await call("POST", route.stop, { token: bobToken, ...voice.peer, json: { sessionId: voice.sessionId } });
+        return voice.answers();
+      };
+      const early = await checkedAnswers([...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY], requests);
+      await bobSocket.until(() => early.answers().length >= 2);
+      const duringCheck = early.answers();
+      const afterCheck = (await finish(early, 5)).slice(duringCheck.length);
+      check(
+        "with gemini-live-voice-early-answers-v1, a redacted answer arrives during its finish check, and the call then gets only the new part or the mark",
+        isDeepStrictEqual(duringCheck, [
+          ["checked-1", "I fixed a.ts with REDACTED.", true],
+          ["checked-2", "You have two mails.", true],
+        ]) &&
+          isDeepStrictEqual(afterCheck, [
+            ["checked-1", "I fixed b.ts.", null],
+            ["checked-2", GEMINI_LIVE_ANSWERED_MARK, null],
+            ["checked-3", "The page is empty.", null],
+          ]),
+        [duringCheck, afterCheck],
+      );
+      const older = await checkedAnswers(capabilities, requests);
+      const olderDuringCheck = older.answers();
+      check(
+        "a client without gemini-live-voice-early-answers-v1 still gets one answer for each call, after the finish check",
+        olderDuringCheck.length === 0 &&
+          isDeepStrictEqual(await finish(older, 3), [
+            ["checked-1", "I fixed a.ts with REDACTED. I fixed b.ts.", null],
+            ["checked-2", "You have two mails.", null],
+            ["checked-3", "The page is empty.", null],
+          ]),
+        [olderDuringCheck, older.answers()],
+      );
     }
     await call("POST", route.key, { token: adaToken, json: { key: "rejected-key" }, ...v10 });
     const rejected = await call("POST", route.start, { token: bobToken, ...v10, json: start });

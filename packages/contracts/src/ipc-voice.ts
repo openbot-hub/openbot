@@ -822,7 +822,7 @@ export interface GeminiLiveStop {
 export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
 
 export type GeminiLiveEvent =
-  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
+  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string; more?: boolean }
   | { type: "ended"; sessionId: string; error: string | null };
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {

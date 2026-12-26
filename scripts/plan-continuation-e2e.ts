@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type BrowserSnapshot,
   type ConversationMessage,
+  GEMINI_LIVE_ANSWERED_MARK,
   type GeminiLiveEvent,
   isAgentAnswer,
   latestTurnAnswer,
@@ -6416,41 +6417,45 @@ try {
     return { answers };
   });
 
+  const geminiCall = async (name: string, earlyAnswers: boolean) => {
+    const agent = await createAgent(name);
+    const { sessionId } = await runCauseEffect(
+      current.service.startGeminiLive({ agentId: agent.id }, null, earlyAnswers),
+    );
+    const answers: string[][] = [];
+    const onVoice = (event: GeminiLiveEvent) => {
+      if (event.type === "answer" && event.sessionId === sessionId)
+        answers.push([event.callId, event.text, ...(event.more ? ["more"] : [])]);
+    };
+    current.service.on("geminiLive", onVoice);
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    return {
+      agent,
+      sessionId,
+      answers,
+      turns: () => turnsSince(mark),
+      ask: (callId: string, request: string) =>
+        runCauseEffect(current.service.askGeminiLive({ sessionId, callId, request, heard: [] })),
+      checkRuns: () => waitFor(`${name}: the finish check`, () => loggedChecks().length > checks),
+      said: (count: number) => waitFor(`${name}: the spoken answers`, () => answers.length >= count),
+      stop: (turnId: string | undefined) => {
+        assert.ok(turnId, `${name}: a turn ran.`);
+        return runCauseEffect(current.service.interrupt(agent.id, turnId));
+      },
+      hangUp: async () => {
+        await runCauseEffect(current.service.stopGeminiLive(sessionId));
+        current.service.off("geminiLive", onVoice);
+      },
+    };
+  };
+
   await check(
-    "a Gemini live voice request gets its answers once, after the finish check and the continuation",
+    "a Gemini live voice that takes no early answers gets them once, after the finish check and the continuation",
     async () => {
       const stoppedNote = "The user stopped the agent before it finished.";
       const gap = (missing: string): Verdict => ({ verdict: "continue", missing, delayMs: 3_000 });
-      const call = async (name: string) => {
-        const agent = await createAgent(name);
-        const session = await runCauseEffect(current.service.startGeminiLive({ agentId: agent.id }));
-        const answers: [string, string][] = [];
-        const onVoice = (event: GeminiLiveEvent) => {
-          if (event.type === "answer" && event.sessionId === session.sessionId)
-            answers.push([event.callId, event.text]);
-        };
-        current.service.on("geminiLive", onVoice);
-        const mark = loggedTurns().length;
-        const checks = loggedChecks().length;
-        return {
-          agent,
-          sessionId: session.sessionId,
-          answers,
-          turns: () => turnsSince(mark),
-          ask: (callId: string, request: string) =>
-            runCauseEffect(current.service.askGeminiLive({ sessionId: session.sessionId, callId, request, heard: [] })),
-          checkRuns: () => waitFor(`${name}: the finish check`, () => loggedChecks().length > checks),
-          said: (count: number) => waitFor(`${name}: the spoken answers`, () => answers.length >= count),
-          stop: (turnId: string | undefined) => {
-            assert.ok(turnId, `${name}: a turn ran.`);
-            return runCauseEffect(current.service.interrupt(agent.id, turnId));
-          },
-          hangUp: async () => {
-            await runCauseEffect(current.service.stopGeminiLive(session.sessionId));
-            current.service.off("geminiLive", onVoice);
-          },
-        };
-      };
+      const call = (name: string) => geminiCall(name, false);
       const partOne = { steps: [], commands: ["fix a.ts"], answer: "I fixed a.ts." } satisfies FakeTurn;
       const partTwo = { steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", delayMs: 3_000 } satisfies FakeTurn;
 
@@ -6590,6 +6595,89 @@ try {
       assert.deepEqual(ended.answers, [], "An ended call gets no answer.");
       await ended.hangUp();
       return { continued: continued.answers, stopped: stoppedWork.answers, joined: joined.answers };
+    },
+  );
+
+  await check(
+    "a Gemini live voice gets its answer before the finish check ends, and later only what is new",
+    async () => {
+      const partOne = { steps: [], commands: ["fix a.ts"], answer: "I fixed a.ts." } satisfies FakeTurn;
+      const partTwo = { steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", delayMs: 3_000 } satisfies FakeTurn;
+      const gap = (missing: string, delayMs = 3_000): Verdict => ({ verdict: "continue", missing, delayMs });
+      const done = (delayMs = 3_000): Verdict => ({ verdict: "done", delayMs });
+      const run = async (
+        name: string,
+        prompt: string,
+        expected: string[][],
+        during?: (voice: Awaited<ReturnType<typeof geminiCall>>) => Promise<void>,
+      ) => {
+        const voice = await geminiCall(name, true);
+        await voice.ask(name, prompt);
+        await during?.(voice);
+        await voice.said(expected.length);
+        assert.deepEqual(voice.answers, expected, `${name}: the voice gets each part once.`);
+        await voice.hangUp();
+        return voice.answers;
+      };
+      const early = (name: string, text = "I fixed a.ts.") => [name, text, "more"];
+      const closed = (name: string) => [name, GEMINI_LIVE_ANSWERED_MARK];
+      const beforeCheckEnds = async (voice: Awaited<ReturnType<typeof geminiCall>>) => {
+        await voice.checkRuns();
+        await voice.said(1);
+        assert.equal(voice.answers.length, 1, "The answer arrives while the check runs.");
+        assert.equal(voice.turns().length, 1, "The agent did not continue yet.");
+      };
+
+      const continued = await run(
+        "Earlygap",
+        `Fix two early files. ${verdicts(gap("Fix early b.ts."), done(5))} ${plan(partOne, partTwo)}`,
+        [early("Earlygap"), early("Earlygap", "I fixed b.ts."), closed("Earlygap")],
+        beforeCheckEnds,
+      );
+      const complete = await run(
+        "Earlydone",
+        `Fix one early file. ${verdicts(done())} ${plan(partOne)}`,
+        [early("Earlydone"), closed("Earlydone")],
+        beforeCheckEnds,
+      );
+      await run(
+        "Earlystopcheck",
+        `Fix some early files. ${verdicts(gap("Fix early c.ts.", 20_000))} ${plan(partOne)}`,
+        [early("Earlystopcheck"), closed("Earlystopcheck")],
+        async (voice) => {
+          await beforeCheckEnds(voice);
+          await voice.stop(voice.turns()[0]?.turnId);
+        },
+      );
+      await run(
+        "Earlystopwork",
+        `Fix more early files. ${verdicts(gap("Fix early d.ts."))} ${plan(partOne, { ...partTwo, delayMs: 20_000 })}`,
+        [early("Earlystopwork"), ["Earlystopwork", "The user stopped the agent before it finished."]],
+        async (voice) => {
+          await waitFor("the stopped early continuation", () => voice.turns().length === 2);
+          await voice.stop(voice.turns()[1]?.turnId);
+        },
+      );
+      await run(
+        "Earlyannounced",
+        `Open two early pages. ${verdicts(done(5))} ${plan({ ...partOne, answer: "I will open the second page now." }, { ...partTwo, delayMs: 5 })}`,
+        [early("Earlyannounced", "I fixed b.ts."), closed("Earlyannounced")],
+      );
+      await run(
+        "Earlycut",
+        `Explain the early cut. ${verdicts(gap("Fix early f.ts.", 5), done(5))} ${plan(partOne, { ...partTwo, delayMs: 5, cutOff: STREAM_DROPPED }, { steps: [], answer: "First part and the rest." })}`,
+        [early("Earlycut"), early("Earlycut", "First part and the rest."), closed("Earlycut")],
+      );
+      const joined = await run(
+        "Earlyjoined",
+        `Fix the early joined files. ${verdicts(gap("Fix early e.ts."), done(5))} ${plan(partOne, { ...partTwo, takesSteer: true })}`,
+        [early("Earlyjoined"), early("second", "I fixed b.ts."), closed("Earlyjoined"), closed("second")],
+        async (voice) => {
+          await waitFor("the joined early continuation", () => voice.turns().length === 2);
+          await voice.ask("second", "Use tabs.");
+        },
+      );
+      return { continued, complete, joined };
     },
   );
 

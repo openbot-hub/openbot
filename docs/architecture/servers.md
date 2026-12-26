@@ -699,13 +699,23 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
 
-The chat shows a request as done before its finish check ends, but this voice waits for the check. When
-the check sends the agent back to work, the voice also waits for that work. The one answer event then
-has the earlier answers of the request that the agent is told not to repeat, and the last answer, in
-order. An earlier text that only announces the next step is left out. A text that broke off, for example
+The chat shows a request as done before its finish check ends. With `gemini-live-voice-early-answers-v1`, the
+voice gets the answer at the same time. The answer event then has `more: true`, and the call stays open. The
+client sends it to Google with `willContinue: true` on the `FunctionResponse`. When the check sends the agent
+back to work, the next event of the same call has only the new part. The last event has no `more`, and the
+client closes the call with `willContinue: false`. It has the last part, or
+`[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) when nothing new came, and then the voice says
+nothing. An answer that only announces the next step is not sent early. In a side thread, the request stays
+open until the check ends, so the voice waits there.
+When Google refuses `willContinue`, the client resumes the session, keeps the parts and sends each answer as
+one result after the check. This was not tested with a real `gemini-4-live` call.
+
+A client without the capability gets one answer event, after the check and the work that follows it. That event has
+the earlier answers of the request that the agent is told not to repeat, and the last answer, in order. For
+each client, an earlier text that only announces the next step is left out. A text that broke off, for example
 when the stream dropped or the provider exited, is also left out, because the agent then gives the
-complete answer again. After a Stop, the event has the answers so far and says that the user stopped the
-agent.
+complete answer again. After a Stop, the event has the answers that the voice did not get yet and says that the
+user stopped the agent.
 
 Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
 cancelled. The same request again while the first waits is not sent again: the earlier call gets
@@ -1863,6 +1873,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
+| `gemini-live-voice-early-answers-v1` | Get an answer of Gemini live voice before its finish check ends (`more` in the `gemini-live-voice` event), and later only the new part. Protocol 10 only | Each member who can chat with the agent |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |

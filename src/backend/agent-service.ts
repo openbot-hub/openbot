@@ -3129,8 +3129,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged, taskId) =>
         this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged, taskId),
-      reply: (agentId, deliveryId) =>
-        this.#mailbox.deliveryInFinishCheck(deliveryId) ? null : this.#liveVoiceReply(agentId, deliveryId),
+      reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      inFinishCheck: (deliveryId) => this.#mailbox.deliveryInFinishCheck(deliveryId),
       earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
       answer: (agentId, turnId) => this.#turnAnswer(agentId, turnId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
@@ -10060,9 +10060,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   startGeminiLive(
     input: GeminiLiveStart,
     owner: LiveVoiceOwner | null = null,
+    earlyAnswers = owner === null,
   ): Effect.Effect<GeminiLiveSession, AgentLifecycleFailed> {
     return this.#geminiLive
-      .start(input, owner)
+      .start(input, owner, earlyAnswers)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "startGeminiLive", cause: failure.cause })),
       );

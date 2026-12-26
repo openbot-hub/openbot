@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   type AgentSummary,
   GEMINI_LIVE_ANSWERED_MARK,
@@ -86,6 +87,7 @@ function geminiVoice(refuseTurnEnd: boolean, hooks: Partial<GeminiLiveVoiceHooks
     apiKey: () => "gemini-test-key",
     send: () => Effect.succeed("delivery"),
     reply: () => null,
+    inFinishCheck: () => false,
     earlierTurns: () => [],
     answer: () => null,
     turn: () => null,
@@ -592,6 +594,88 @@ check(
     field(JSON.parse(resumedSocket.sent[0] ?? "null"), "setup", "sessionResumption", "handle") === "resume-1" &&
     endings === endingsBeforeRefusal,
   resumedSocket.sent,
+);
+disposeConversation();
+await Bun.sleep(0);
+advance(5_000);
+
+track.enabled = true;
+const partsSocket = await startCall();
+partsSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-parts", resumable: true } });
+const hostPart = (callId: string, text: string, more?: true) =>
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId, success: true, text, ...(more ? { more } : {}) });
+const askParts = (to: SocketStub, callId: string) => {
+  to.receive(toolCall(callId, `request ${callId}`));
+  advance(700);
+};
+const spokenResult = (id: string, result: string, willContinue?: boolean): Json => ({
+  id,
+  name: "ask_agent",
+  ...(willContinue === undefined ? {} : { willContinue }),
+  response: { result, scheduling: "WHEN_IDLE" },
+});
+const sameResponses = (from: SocketStub, expected: Json[]) => isDeepStrictEqual(toolResponses(from), expected);
+askParts(partsSocket, "early-1");
+const phaseBefore = conversation?.phase();
+hostPart("early-1", "I fixed a.ts.", true);
+check(
+  "an early answer goes to Google at once, keeps its call open and ends the thinking state",
+  phaseBefore === "thinking" &&
+    conversation?.phase() === "listening" &&
+    sameResponses(partsSocket, [spokenResult("early-1", "I fixed a.ts.", true)]),
+  { phaseBefore, phase: conversation?.phase(), responses: toolResponses(partsSocket) },
+);
+hostPart("early-1", "I fixed b.ts.");
+hostPart("early-1", "A closed call gets nothing more.");
+askParts(partsSocket, "early-2");
+hostPart("early-2", "You have two mails.", true);
+hostPart("early-2", GEMINI_LIVE_ANSWERED_MARK);
+check(
+  "a later part closes the call and is spoken; a check that finds nothing closes the call with no speech",
+  sameResponses(partsSocket, [
+    spokenResult("early-1", "I fixed a.ts.", true),
+    spokenResult("early-1", "I fixed b.ts.", false),
+    spokenResult("early-2", "You have two mails.", true),
+    {
+      id: "early-2",
+      name: "ask_agent",
+      willContinue: false,
+      response: { result: GEMINI_LIVE_ANSWERED_MARK },
+      scheduling: "SILENT",
+    },
+  ]),
+  toolResponses(partsSocket),
+);
+disposeConversation();
+await Bun.sleep(0);
+advance(5_000);
+track.enabled = true;
+const refusingSocket = await startCall();
+refusingSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-refused", resumable: true } });
+askParts(refusingSocket, "refused-1");
+hostPart("refused-1", "I fixed a.ts.", true);
+const endingsBeforeParts = endings;
+const resumedParts = new Promise<SocketStub>((resolveSocket) => {
+  socketOpened = resolveSocket;
+});
+refusingSocket.emit("close", { code: 1007, reason: 'Unknown name "willContinue" at function_responses[0]' });
+const wholeSocket = await resumedParts;
+wholeSocket.open();
+wholeSocket.receive({ setupComplete: {} });
+const waitedForWhole = toolResponses(wholeSocket).length === 0;
+hostPart("refused-1", "I fixed b.ts.");
+askParts(wholeSocket, "refused-2");
+hostPart("refused-2", "You have two mails.", true);
+hostPart("refused-2", GEMINI_LIVE_ANSWERED_MARK);
+check(
+  "when Google refuses a call with more than one result, the call resumes and each answer goes out once, as one result",
+  waitedForWhole &&
+    endings === endingsBeforeParts &&
+    sameResponses(wholeSocket, [
+      spokenResult("refused-1", "I fixed a.ts.\n\nI fixed b.ts."),
+      spokenResult("refused-2", "You have two mails."),
+    ]),
+  { waitedForWhole, responses: toolResponses(wholeSocket) },
 );
 disposeConversation();
 await Bun.sleep(0);
