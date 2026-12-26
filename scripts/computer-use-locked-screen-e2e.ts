@@ -117,6 +117,46 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
   return { content: [text(line)], isError: true };
 }
 
+const MENU_STOP = "input interrupted: target opened a menu";
+const MODAL_STOP = "input interrupted: target opened a modal window";
+const MENU_ADVICE = "choose the item in a separate call";
+
+function interruptedInput(tool: string, reason: string, caught: boolean): DynamicRecord {
+  if (tool === "run_steps") {
+    const steps = [
+      { index: 0, tool: "right_click", ok: true, message: "Sent" },
+      { index: 1, tool: "click", ok: false, phase: "action", code: "input_interrupted", message: reason },
+    ];
+    return {
+      content: [text(`${EARLIER_STEP}\n1. right_click ok: Sent\n2. click ERROR (action): ${reason}`), text(TREE)],
+      structuredContent: { code: "tool_invocation_failed", ok: false, executed: 2, failed_step: 1, steps },
+      isError: true,
+    };
+  }
+  const calls = [
+    { call: 1, op: "right_click", line: 1, ok: true, ms: 122, detail: "Sent" },
+    { call: 2, op: "click", line: 1, ok: false, ms: 0, detail: reason },
+  ];
+  const log = `calls:\n  1. line 1 right_click ok (122 ms): Sent\n  2. line 1 click ERROR (0 ms): ${reason}`;
+  if (caught)
+    return {
+      content: [text(`run_script: ok in 125 ms, 2 driver call(s)\nreturn value: 3\n${log}`)],
+      structuredContent: { ok: true, value: 3, driver_calls: 2, calls },
+    };
+  const error = {
+    kind: "exception",
+    message: `click failed: ${reason}`,
+    call: 2,
+    op: "click",
+    code: "input_interrupted",
+  };
+  return {
+    content: [text(`run_script: ERROR (exception) at line 1, call 2 (click): click failed: ${reason}\n${log}`)],
+    structuredContent: { code: "tool_invocation_failed", ok: false, driver_calls: 2, calls, error },
+    isError: true,
+  };
+}
+
 const NO_BACKGROUND_INPUT =
   "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
 const NO_POINTER_FALLBACK =
@@ -384,6 +424,8 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
+  if (typeof tool === "string" && typeof args.interrupted === "string")
+    return interruptedInput(tool, args.interrupted, args.caught === true);
   if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
@@ -652,6 +694,31 @@ async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
       assert.equal(said.startsWith("The driver sent no pointer click"), advised, `${name}: step message`);
       assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkMenuStops(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a script that a menu stopped says how to continue", "run_script", { interrupted: MENU_STOP }, true],
+    ["a step list that a menu stopped says how to continue", "run_steps", { interrupted: MENU_STOP }, true],
+    ["a script that caught the menu stop says it too", "run_script", { interrupted: MENU_STOP, caught: true }, true],
+    ["a script that a dialog stopped keeps the driver answer", "run_script", { interrupted: MODAL_STOP }, false],
+    ["a step list that a dialog stopped keeps the driver answer", "run_steps", { interrupted: MODAL_STOP }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const caught = args.caught === true;
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, !caught, `${name}: result kind`);
+    assert.equal(first.startsWith("The app opened a menu"), advised, `${name}: first words`);
+    assert.equal(first.includes(MENU_ADVICE), advised, `${name}: advice`);
+    assert.ok(first.includes(String(args.interrupted)), `${name}: keeps the driver text`);
+    assert.equal(String(answer.structured.message).includes(MENU_ADVICE), advised, `${name}: structured message`);
+    if (caught) assert.equal(answer.structured.value, 3, `${name}: keeps the script result`);
+    if (tool === "run_steps") assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     results.push({ name, text: first });
   }
   return results;
@@ -1045,6 +1112,7 @@ async function main(): Promise<void> {
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
+    results.push(...(await checkMenuStops(plainClient)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 

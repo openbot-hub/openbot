@@ -863,6 +863,20 @@ comes for a click by `x,y` and for typing, where that advice is correct. So it g
 click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
+When the target app opens a menu, the driver refuses all later input of the same request with `input
+interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
+`run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
+available there. The menu stays open, and a separate call can choose the item. `withMenuStoppedLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
+happened, do not run the script again, read the same window, then choose the item in a separate call with
+the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
+scaled, and an agent that used it first missed the item. The code reads the report of each step or script
+call, not the text, so a page that shows the same words does not match. A script that catches the error
+keeps its success answer and gets the text too. OpenBot does not send the remaining steps itself, because a
+click that was planned before the menu opened can hit a wrong item. Remove the text when the pinned driver
+continues after a menu.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
 remaining suffix". The count is not a fact: a window that is hidden or on another Space can show the

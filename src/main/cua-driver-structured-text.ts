@@ -21,6 +21,12 @@ const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was
 const CLICK_SENT_LEAD =
   "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
 
+const RUN_SCRIPT_TOOL = "run_script";
+const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
+
+const MENU_STOPPED_LEAD =
+  "The app opened a menu, and then the driver refused the next input in this call. The calls before that took effect, so do not run this script or step list again. Call get_window_state for the same window now. If it does not show the menu, call get_desktop_state to see if the menu is still open. If it is open, choose the item in a separate call with the same pid and window_id, not in run_script or run_steps. If it is closed, or the click has no effect, call invoke_menu with the full path to the item. For each later menu, open it and choose its item in separate calls too.";
+
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
 const COVERED_WINDOW_LEAD =
@@ -90,6 +96,7 @@ export function rewriteCallAnswer(
     withUnsentClickLead(parsed.result, tool, atPoint) ??
     withUnconfirmedTyping(parsed.result) ??
     withClickSentLead(parsed.result) ??
+    withMenuStoppedLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
     (openAppsCanBeUnlisted ? withUnlistedAppLead(parsed.result, tool) : null);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
@@ -180,6 +187,26 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
 
 function withClickSentLead(result: unknown): DynamicRecord | null {
   return withDriverText(result, (text) => (CLICK_SENT_REFUSAL.test(text) ? afterLead(CLICK_SENT_LEAD, text) : null));
+}
+
+function withMenuStoppedLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || !stoppedAtMenu(structured, tool)) return null;
+  if (result.isError === true) return withDriverText(result, (text) => afterLead(MENU_STOPPED_LEAD, text));
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, MENU_STOPPED_LEAD);
+}
+
+function stoppedAtMenu({ steps, calls }: DynamicRecord, tool: string | undefined): boolean {
+  if (tool === RUN_STEPS_TOOL) return hasMenuStop(steps, "message");
+  return tool === RUN_SCRIPT_TOOL && hasMenuStop(calls, "detail");
+}
+
+function hasMenuStop(reports: unknown, field: "message" | "detail"): boolean {
+  if (!Array.isArray(reports)) return false;
+  return reports.some(
+    (report) => isDynamicRecord(report) && report.ok === false && report[field] === MENU_STOPPED_REPORT,
+  );
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {
