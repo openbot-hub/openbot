@@ -542,6 +542,46 @@ async function checkPages(page: Page): Promise<void> {
   );
 }
 
+async function checkSlowOpening(page: Page): Promise<void> {
+  await openStory(page, CHAT);
+  const turn = "slow-opening";
+  const show = (loaded: boolean) =>
+    updateStoryArgs(page, CHAT, {
+      activeTurnId: turn,
+      responseStyle: "natural",
+      messages: loaded ? chatMessages(turn, working(2), chatHistory(60)) : [],
+      loaded,
+      unreadCount: 0,
+    });
+  const ask = page.locator('[data-chat-search-message="ask"]');
+  do {
+    await show(false);
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  } while ((await page.locator("[data-chat-search-message]").count()) > 0);
+  await page.evaluate((busyMs) => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-chat-search-message="ask"]')) return;
+      observer.disconnect();
+      document.body.dataset.earlierRowsWait = String(!document.querySelector('[data-chat-search-message="history-0"]'));
+      const end = performance.now() + busyMs;
+      while (performance.now() < end);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }, FRAME_WAIT_MS);
+  await record(page, "ask");
+  await show(true);
+  await ask.waitFor();
+  await page.locator('[data-chat-search-message="history-0"]').waitFor({ state: "attached" });
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const samples = await recorded(page);
+  const earlierRowsWait = await page.evaluate(() => document.body.dataset.earlierRowsWait === "true");
+  check(
+    "A chat that opens slowly during a turn keeps its text in place while the earlier messages are drawn",
+    earlierRowsWait && movedDown(samples) <= 1 && last(samples).top !== null && last(samples).below <= 1,
+    { earlierRowsWait, movedDown: movedDown(samples), frames: samples.length, after: last(samples) },
+  );
+}
+
 async function checkThread(page: Page): Promise<void> {
   await openStory(page, THREAD);
   const set = (frame: Frame) =>
@@ -778,10 +818,11 @@ async function checkThreadQuestion(page: Page): Promise<void> {
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
 try {
   const size = { viewport: { width: 1100, height: 820 } };
-  const pages = await Promise.all(Array.from({ length: 7 + LATE_RECORDS.length }, () => browser.newPage(size)));
+  const pages = await Promise.all(Array.from({ length: 8 + LATE_RECORDS.length }, () => browser.newPage(size)));
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, ...late] = pages;
+  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, slowOpening, ...late] = pages;
   assert.ok(classic && natural && thread && loaded && cards && threadQuestion && threadReader, "A page is missing.");
+  assert.ok(slowOpening, "A page is missing.");
   await Promise.all([
     checkChat(classic, "classic"),
     checkChat(natural, "natural"),
@@ -790,13 +831,14 @@ try {
     checkCards(cards),
     checkThreadQuestion(threadQuestion),
     checkThreadReader(threadReader),
+    checkSlowOpening(slowOpening),
     ...late.map((page, index) => {
       const record = LATE_RECORDS[index];
       assert.ok(record, "A late record is missing.");
       return checkLateRecord(page, record);
     }),
   ]);
-  report.passed = report.checks.length === 29 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 30 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });
