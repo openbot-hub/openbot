@@ -108,7 +108,7 @@ export function memoryReviewPrompt(
   const steps = skillInput ? workSteps(messages) : [];
   return [
     "You keep the long-term memory of the agent in this profile. Read the chat below and decide which memories to add, update or forget, so that the agent knows them in later chats. You cannot use tools here.",
-    languageRule(skillInput !== undefined, browsing.length > 0),
+    languageRule(skillInput !== undefined, browsing.length > 0, instructions.length > 0),
     ...(skillInput ? skillRules(skillInput.automatic, skillInput.canCreate) : []),
     skillInput ? "Then decide the memories. Memory rules:" : "Rules:",
     "- Keep only what stays true across chats: the user's preferences, stable facts about the user, their projects and their environment, and plans that the user can ask about later, such as an offer or a deadline. A fact from a task or side thread counts too. Write the date of a plan that ends.",
@@ -193,9 +193,10 @@ export function memoryReviewPrompt(
   ].join("\n");
 }
 
-function languageRule(skills: boolean, browsing: boolean): string {
+function languageRule(skills: boolean, browsing: boolean, instructions: boolean): string {
   const otherText = [
     "The agent profile",
+    ...(instructions ? ["the agent instructions"] : []),
     "the memories",
     ...(skills ? ["the skills", "the earlier skill questions", "the work steps"] : []),
     ...(browsing ? ["the browsing steps"] : []),

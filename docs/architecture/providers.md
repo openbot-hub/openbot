@@ -451,7 +451,8 @@ latest messages.
 
 The review prompt has the agent's instruction file and the shared instructions of the server
 (`memoryReviewInstructions`), redacted as in the agent's own turns. A limit there on what the agent keeps
-in memory wins over the review's own rules. It only stops new text and does not remove saved memories.
+in memory wins over the review's own rules, and the agent's own instructions win over the shared ones. A
+limit only stops new text and does not remove saved memories.
 
 While reviews run (Memory review is not Off), the developer instructions tell the agent to apply a
 correction of how it does one kind of task without a memory call or a word about saving it, unless

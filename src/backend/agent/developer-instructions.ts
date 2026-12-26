@@ -271,7 +271,14 @@ export function memoryReviewInstructions(
   file: InstructionsFileText | null,
   shared: HostSharedInstructions | undefined,
 ): string[] {
-  const text = [file?.text, shared?.enabled ? shared.rules.trim() : ""].filter(Boolean).join("\n\n");
+  const rules = shared?.enabled ? shared.rules.trim() : "";
+  const text = [
+    file?.text,
+    rules &&
+      `The user's general rules for every agent on this server, only for what the agent's profile and its own instructions do not cover:\n${rules}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   return text ? instructionsBlock(text) : [];
 }
 
