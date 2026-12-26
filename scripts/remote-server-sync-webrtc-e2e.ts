@@ -335,7 +335,19 @@ class ClientLoopbackBridge extends TeamWebRtcBridge {
   override readonly send = (hostId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) =>
     this.link.fromClient(hostId, channel, data, deflate);
 
-  override readonly readLink = () => Effect.sync(() => this.link.linkReading());
+  #reading = false;
+
+  override readonly readLink = () =>
+    Effect.suspend(() => {
+      const overlaps = this.#reading;
+      this.#reading = true;
+      return Effect.sleep(20).pipe(
+        Effect.map(() => {
+          this.#reading = false;
+          return overlaps ? null : this.link.linkReading();
+        }),
+      );
+    });
 }
 
 function stripInlineAuthComplete(data: string | ArrayBuffer): string | ArrayBuffer {
@@ -438,7 +450,11 @@ class LoopbackLink {
     if (message) this.counts.syncEvents[message.type] = (this.counts.syncEvents[message.type] ?? 0) + 1;
     if (frame?.type === "event-reset") this.counts.eventResets += 1;
     if (channel === "files") this.counts.filesFrames += 1;
-    const deliver = Effect.sync(() => queueMicrotask(() => this.client.emit("data", this.hostId, channel, data)));
+    const deliver = Effect.sync(() =>
+      queueMicrotask(() => {
+        if (peerId === this.peerId) this.client.emit("data", this.hostId, channel, data);
+      }),
+    );
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
     const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
@@ -1258,7 +1274,7 @@ try {
     return outcome;
   });
 
-  await step("A request timeout keeps a link that still receives packets while the host does not answer", async () => {
+  await step("A request timeout and a wake at the same time keep a link that still receives packets", async () => {
     let received = 100;
     const outcome = await checkBusyHost(
       () => {
@@ -1266,7 +1282,10 @@ try {
         return { pairId: "pair", received };
       },
       7_500,
-      () => runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result)),
+      async () => {
+        await runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        await runCauseEffect(client.wake());
+      },
     );
     assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
     return outcome;

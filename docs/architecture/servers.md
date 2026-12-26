@@ -3303,8 +3303,8 @@ A client connects to a live host with as few serial round trips as it can.
   (`BUSY_HOST_WAIT_MS`, the same limit as the web and phone clients). It sends an `event-ack` in each
   round, so a live WebRTC link always has new bytes. The encrypted WebSocket relay answers a PING.
   The event reconnect backoff starts at 0.5 s with 20% jitter.
-- A request that times out on a connected WebRTC host starts the same check, one at a time for each
-  link (`#checkLinkAfterTimeout` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
+- A request that times out on a connected WebRTC host starts the same check. A wake and a
+  timeout share one running check for each link (`#probeLink` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
   link while large packets are lost. When the check closes the link, all requests that still wait on it
   end, and the client connects again. The web and phone clients check the path after a timeout too.
 - The web app loads the workspace code at the same time as the session request.

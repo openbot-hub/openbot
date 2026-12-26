@@ -232,7 +232,7 @@ interface ActiveHost {
   expirationTimer: ReturnType<typeof setTimeout> | null;
   retiring: Deferred.Deferred<void> | null;
   protocolProbe: Deferred.Deferred<void> | null;
-  checkingLink: boolean;
+  linkProbe: Deferred.Deferred<boolean> | null;
   capabilityListAcknowledged: string | null;
   hostWait: HostWait | null;
   ticketRefresh: Deferred.Deferred<void> | null;
@@ -631,6 +631,26 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     checked: ActiveHost,
     timeoutMs?: number,
   ) {
+    if (timeoutMs === undefined) return yield* this.#linkAnswers(hostId, checked);
+    if (checked.linkProbe) return yield* Deferred.await(checked.linkProbe);
+    const probe = Deferred.makeUnsafe<boolean>();
+    checked.linkProbe = probe;
+    return yield* this.#linkAnswers(hostId, checked, timeoutMs).pipe(
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          checked.linkProbe = null;
+          Deferred.doneUnsafe(probe, Effect.succeed(Exit.isSuccess(exit) && exit.value));
+        }),
+      ),
+    );
+  });
+
+  readonly #linkAnswers = Effect.fn("TeamWebRtcClient.linkAnswers")(function* (
+    this: TeamWebRtcClientTransport,
+    hostId: string,
+    checked: ActiveHost,
+    timeoutMs?: number,
+  ) {
     const firstReading = timeoutMs === undefined ? null : yield* this.#readLink(hostId);
     const answered = this.requestResponse(
       hostId,
@@ -651,19 +671,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
 
   #checkLinkAfterTimeout(hostId: string): void {
     const checked = this.#active.get(hostId);
-    if (!checked?.connected || checked.checkingLink || this.#stopping) return;
-    checked.checkingLink = true;
+    if (!checked?.connected || checked.linkProbe || this.#stopping) return;
     this.#inlineCompatibility.delete(hostId);
-    Effect.runFork(
-      this.#owned(this.#probeLink(hostId, checked, REMOTE_WAKE_PROBE_TIMEOUT_MS)).pipe(
-        Effect.ignore,
-        Effect.ensuring(
-          Effect.sync(() => {
-            checked.checkingLink = false;
-          }),
-        ),
-      ),
-    );
+    Effect.runFork(this.#owned(this.#probeLink(hostId, checked, REMOTE_WAKE_PROBE_TIMEOUT_MS)).pipe(Effect.ignore));
   }
 
   #readLink(hostId: string): Effect.Effect<TeamWebRtcLinkReading | null, never, TeamClientBridge> {
@@ -1311,7 +1321,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       expirationTimer: null,
       retiring: null,
       protocolProbe: null,
-      checkingLink: false,
+      linkProbe: null,
       capabilityListAcknowledged: null,
       hostWait: null,
       ticketRefresh: null,
