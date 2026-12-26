@@ -229,6 +229,7 @@
     { "slug": "semrush", "version": "1.0.0", "featured": false },
     { "slug": "seranking", "version": "1.0.0", "featured": false },
     { "slug": "servicem8", "version": "1.0.0", "featured": false },
+    { "slug": "shipmail", "version": "1.0.0", "featured": false },
     { "slug": "smartlead", "version": "1.0.0", "featured": false },
     { "slug": "snaptrade", "version": "1.0.0", "featured": false },
     { "slug": "sonarqube", "version": "1.0.0", "featured": false },
