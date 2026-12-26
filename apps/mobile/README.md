@@ -447,6 +447,14 @@ start, and iOS suspends the app soon after the intent returns.
   listens. GPT live voice is not used here: its session starts on the web view connection, which
   iOS pauses in the background. The call's server moves to the native transport, as for each call
   in the background.
+- When the phone has no reply voice that is ready, a voice shortcut and the waveform button of the
+  widget open the app. The app starts GPT live voice when it is on and available, and else opens
+  Settings > Voice. When JavaScript runs, it decides (the answer `no-voice`). When it does not run,
+  the intent reads `voiceReady` in `shortcuts.json` before it starts the Live Activity and the
+  microphone. The app writes `voiceReady` when it knows the voice settings
+  (`src/features/shortcuts/use-background-voice-ready.ts`). Without the value, the intent starts the
+  call in the background. When iOS cannot open the app, the shortcut gives an error that names
+  Settings > Voice.
 - When iOS starts the app for an intent, it gives the app a window scene, so React Native starts.
   But the main thread waits until that first `perform` returns, so React Native cannot start
   before. After `perform`, an `AudioRecordingIntent` gives the app 3 seconds to start a Live
