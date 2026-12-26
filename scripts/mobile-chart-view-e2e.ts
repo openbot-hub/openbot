@@ -323,6 +323,42 @@ async function main(): Promise<void> {
       });
     }
 
+    for (const horizontal of [false, true]) {
+      await check(
+        `a headerless ${horizontal ? "horizontal" : "vertical"} bar chart draws all nine cities`,
+        async () => {
+          const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+          try {
+            await openDocument(page, document);
+            const source = [
+              "type: bar",
+              `horizontal: ${horizontal}`,
+              "Querétaro,4.24",
+              "Cancún,3.33",
+              "Pachuca,2.89",
+              "Saltillo,2.48",
+              "Monterrey,2.47",
+              "Aguascalientes,2.38",
+              "Tijuana,2.34",
+              "Mérida,2.29",
+              "Ciudad de México,0.78",
+            ].join("\n");
+            await showChart(page, { source, title: "Cities", height: CHART_HEIGHT, scheme: "light" });
+            await waitForMessage(page, "shown");
+            await waitForStillChart(page);
+            assert.equal(await page.locator(".openbot-chart-bar").count(), 9);
+            const ticks = await page.locator(".openbot-chart-tick:not(.openbot-chart-category)").allTextContents();
+            assert.ok(
+              ticks.some((tick) => Number(tick) >= 4.24),
+              "the scale must include the first value",
+            );
+          } finally {
+            await page.close();
+          }
+        },
+      );
+    }
+
     await check("an invalid chart posts unavailable", async () => {
       const page = await browser.newPage();
       await openDocument(page, document);

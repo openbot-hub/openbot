@@ -242,6 +242,17 @@ function checkSamples(check: (name: string, passed: boolean, detail: unknown) =>
       edges.joinedFlow === 3,
     edges,
   );
+  const bars = parseChatChart("type: bar\nQuerétaro,4.24\nCancún,3.33");
+  const year = parseChatChart("type: bar\nCity,2026\nQuerétaro,4.24\nCancún,3.33");
+  check(
+    "a bar chart keeps a decimal first measurement and still accepts a year as the series name",
+    bars?.rows.length === 2 &&
+      bars.rows[0]?.[0] === "Querétaro" &&
+      bars.rows[0]?.[1] === 4.24 &&
+      year?.columns[1] === "2026" &&
+      year.rows.length === 2,
+    { bars, year },
+  );
   const agentForms = {
     fenceType: parseChatChart("value,max\n73,100", "gauge")?.type ?? null,
     otherFence: parseChatChart("day,Runs\n2026-11-01,3", "java"),

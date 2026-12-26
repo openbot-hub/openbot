@@ -288,7 +288,8 @@ function splitHeader(
   const first = table[0];
   if (!first) return null;
   const kinds = columnKinds(COLUMN_RULES[type], first.length);
-  if (kinds && HEADERLESS_TYPES.has(type) && isDataRow(first, kinds)) {
+  const decimalBar = type === "bar" && first.length === 2 && first[1]?.includes(".");
+  if (kinds && (HEADERLESS_TYPES.has(type) || decimalBar) && isDataRow(first, kinds)) {
     return { header: first.map(() => ""), body: table };
   }
   if (first.some((name) => name === "")) return null;
