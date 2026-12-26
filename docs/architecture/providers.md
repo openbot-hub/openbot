@@ -3358,6 +3358,15 @@ An expired sign-in token that the reader finds in the provider's own file (Kimi)
 wait, also not from the refresh or the reading before it: the first read after the CLI renewed the token gets the usage. **Refresh usage** still says that the
 usage could not be read while the token is expired.
 
+When ChatGPT refuses a read because of the sign-in, `ProviderRuntime.#checkRefusedSignIn` asks the Codex that runs
+to renew it (`account/read` with `refreshToken: true`), because that process still lists an account whose sign-in
+ended. The state changes only when Codex then lists no account. A renewal that works, a server error and a 403 change
+nothing. OpenBot never sends the refresh token itself. For the first account, the old reading goes away at once and
+Codex starts again when its work ends (`#leaveEndedSignIn`), one time until a read works. The new process finds no
+sign-in, so ChatGPT asks for one, or only the first row is signed out when there are added accounts. An added account
+is signed out at once (`#signedOutByUsageRead`). `scripts/codex-ended-sign-in-e2e.ts` checks this with a fake Codex
+(#42025).
+
 A window that resets after the last read starts a read before the four minutes end, but not during the
 wait after a failure; a window that had already reset when the provider sent the reading does not.
 

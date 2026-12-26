@@ -568,6 +568,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #usageUnreported = new Set<AgentProvider>();
   readonly #usageReadFailed = new Map<AgentProvider, AccountUsageReadFailedReason | null>();
   readonly #usageSignInExpired = new Set<AgentProvider>();
+  readonly #restartedForEndedSignIn = new Set<AgentProvider>();
   readonly #kimiSignInRenewal = new KimiSignInRenewal();
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
@@ -1698,6 +1699,12 @@ export class ProviderRuntime implements ProviderPort {
         ),
       ({ client }) =>
         client.stop().pipe(Effect.ignore, Effect.andThen(this.#hooks.onClientStopped(client)), Effect.ignore),
+    ).pipe(
+      Effect.tapError(({ cause }) =>
+        cause instanceof ProviderSignInError && cause.message === this.#noAccountMessage(provider)
+          ? this.#leaveEndedSignIn(provider)
+          : Effect.void,
+      ),
     );
   });
 
@@ -1883,6 +1890,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
     this.#usageSignInExpired.delete(provider);
+    this.#restartedForEndedSignIn.delete(provider);
     this.#lastUsage.set(provider, { ...limit, id: provider });
     this.#usageGate(provider).recordReading();
   }
@@ -6429,7 +6437,10 @@ export class ProviderRuntime implements ProviderPort {
         client.provider === "codex" ? undefined : { model },
         decodeAccountRateLimitsReadResult,
       )
-      .pipe(toProviderOperationFailed);
+      .pipe(
+        toProviderOperationFailed,
+        Effect.catch((failure) => this.#checkRefusedSignIn(client, failure)),
+      );
     if (rateLimits.signedInEmail) yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
     if (rateLimits.rateLimitResetCredits !== undefined) {
       const available = rateLimits.rateLimitResetCredits?.availableCount ?? null;
@@ -6447,6 +6458,42 @@ export class ProviderRuntime implements ProviderPort {
     }
     if (emit) this.#emit({ type: "usage-changed", usage: { limits: structuredClone(usage.limits) } });
     return structuredClone(usage);
+  });
+
+  readonly #checkRefusedSignIn = Effect.fn("ProviderRuntime.checkRefusedSignIn")(function* (
+    this: ProviderRuntime,
+    client: AgentClient,
+    failure: ProviderOperationFailed,
+  ): Effect.fn.Return<never, ProviderOperationFailed> {
+    const { provider } = client;
+    const own = this.#clients.get(provider) === client;
+    const signedIn = own ? !this.#ownSignedOut.has(provider) : this.#clientAccount(client) !== null;
+    if (provider !== "codex" || !signedIn || classifyUserError(failure.cause) !== "auth") return yield* failure;
+    const renewed = yield* Effect.result(
+      client.request(
+        "account/read",
+        { refreshToken: true },
+        accountReadDecoder(provider),
+        CODEX_START_ACCOUNT_READ_TIMEOUT_MS,
+      ),
+    );
+    if (Result.isFailure(renewed) || renewed.success.account) return yield* failure;
+    if (own && this.#clients.get(provider) === client) yield* this.#leaveEndedSignIn(provider);
+    return yield* new ProviderOperationFailed({
+      cause: new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
+    });
+  });
+
+  readonly #leaveEndedSignIn = Effect.fn("ProviderRuntime.leaveEndedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ): Effect.fn.Return<void> {
+    if (provider !== "codex" || this.#ownSignedOut.has(provider) || this.#hooks.isStopping()) return;
+    if (this.#restartedForEndedSignIn.has(provider)) return;
+    this.#restartedForEndedSignIn.add(provider);
+    logger.warn("The sign-in of a provider ended.", { provider });
+    this.#forgetUsage(provider);
+    yield* this.#restartWhenIdle(provider, false).pipe(Effect.ignore, Effect.forkIn(this.#scope));
   });
 
   readonly #followSignedInAccount = Effect.fn("ProviderRuntime.followSignedInAccount")(function* (

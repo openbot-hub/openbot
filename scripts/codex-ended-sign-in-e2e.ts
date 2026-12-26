@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
+
+const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-ended-sign-in-e2e");
+const CASES = [
+  "one-account",
+  "running-work",
+  "added-accounts",
+  "idle",
+  "renewed",
+  "check-fails",
+  "still-listed",
+] as const;
+type Case = (typeof CASES)[number];
+type CaseDetails = Record<string, object | string | number | null | undefined>;
+
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.180.0",
+  setup: `const fs = require("node:fs");
+const { basename, join } = require("node:path");
+const home = process.env.CODEX_HOME;
+const endedFile = join(home, "ended");
+const ended = () => (fs.existsSync(endedFile) ? fs.readFileSync(endedFile, "utf8") : null);
+const record = (entry) => fs.appendFileSync(join(home, "calls.jsonl"), JSON.stringify(entry) + "\\n");
+let refused = ended() === "refused";
+record({ started: process.pid });
+const resetsAt = Math.floor(Date.now() / 1000) + 5 * 86400;
+const account = () => (refused && ended() ? null : { type: "chatgpt", email: basename(home) + "@example.com" });`,
+  cases: `    case "account/read": {
+      record({ accountRead: params.refreshToken === true });
+      if (params.refreshToken && ended() === "renewed") fs.rmSync(endedFile);
+      if (params.refreshToken && (ended() === "refused" || ended() === "still-listed")) refused = true;
+      return reply(message, { account: account(), requiresOpenaiAuth: true });
+    }
+    case "account/login/start": {
+      fs.rmSync(endedFile, { force: true });
+      refused = false;
+      reply(message, { type: "chatgpt", loginId: "login", authUrl: "https://auth.openai.com/oauth/authorize" });
+      return write({ method: "account/login/completed", params: { loginId: "login", success: true, error: null } });
+    }
+    case "account/rateLimits/read":
+      record({ usageRead: ended() });
+      if (ended())
+        return write({ id: message.id, error: { code: -32603, message: "failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=application/json; body={\\"error\\":{\\"message\\":\\"Encountered invalidated oauth token for user, failing request\\",\\"code\\":\\"token_revoked\\"},\\"status\\":401}" } });
+      return reply(message, { rateLimits: { limitId: "codex", primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt }, secondary: null }, rateLimitsByLimitId: null });
+    case "turn/start": {
+      const turnId = startTurn(message);
+      record({ turn: inputText(message).slice(-40) });
+      const end = () => (fs.existsSync(join(home, "hold")) ? setTimeout(end, 20) : finish(params.threadId, turnId));
+      return setTimeout(end, 20);
+    }`,
+});
+
+async function runCase(name: Case): Promise<CaseDetails> {
+  const root = await mkdtemp(join(tmpdir(), "openbot-codex-ended-sign-in-"));
+  const userData = join(root, "user-data");
+  const home = join(root, "home");
+  const codexHome = join(home, "own");
+  const fakeCodex = join(root, "codex");
+  mkdirSync(codexHome, { recursive: true });
+  writeFileSync(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+  Object.assign(process.env, { HOME: home, CODEX_HOME: codexHome, OPENBOT_CODEX_PATH: fakeCodex });
+
+  const realNow = Date.now.bind(Date);
+  let skewMs = 0;
+  Date.now = () => realNow() + skewMs;
+
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
+  const { runCauseEffect } = await import("../src/backend/effect-boundary");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+
+  const accounts = new ProviderAccountStore(join(userData, "provider-accounts.json"), join(root, "provider-accounts"));
+  await runCauseEffect(accounts.load());
+  const added = name === "added-accounts" ? await runCauseEffect(accounts.create("codex")) : null;
+  const addedHome = added ? accounts.home(added) : null;
+  if (addedHome) mkdirSync(addedHome, { recursive: true });
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    providerAccounts: accounts,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    ...(name === "idle" ? { providerIdleRelease: { afterMs: 200, unassignedAfterMs: 200, checkMs: 50 } } : {}),
+  });
+
+  const provider = () => agents.getStatus().providers?.find((row) => row.id === "codex");
+  const account = (id: string) => provider()?.accounts?.find((row) => row.id === id);
+  const calls = (folder = codexHome) =>
+    readJsonLines<{ started?: number; accountRead?: boolean; usageRead?: string | null; turn?: string }>(
+      join(folder, "calls.jsonl"),
+    );
+  const end = (how: string, folder = codexHome) => writeFileSync(join(folder, "ended"), how);
+  const poll = async (minutes: number) => {
+    skewMs += minutes * 60_000;
+    const { limits } = await runCauseEffect(agents.getUsage());
+    return limits.map((limit) => ({
+      account: limit.accountId ?? "default",
+      used: limit.primary?.usedPercent ?? null,
+      readFailed: limit.readFailed === true,
+    }));
+  };
+  const create = (label: string) =>
+    runCauseEffect(
+      agents.createAgent({
+        name: label,
+        description: label,
+        avatarSeed: label.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+  const unfinished = (agentId: string) =>
+    agents.listQueue(agentId).deliveries.filter(({ status }) => status !== "completed");
+
+  try {
+    await runCauseEffect(agents.initialize());
+    const own = { account: "default", used: 100, readFailed: false };
+    assert.deepEqual(
+      (await poll(0)).find((row) => row.account === "default"),
+      own,
+      "The first read shows the limit.",
+    );
+
+    if (name === "one-account") {
+      const agent = await create("Work");
+      await waitFor("the first turn", () => unfinished(agent.id).length === 0);
+      end("refused");
+      const shown = await poll(5);
+      assert.ok(!shown.some((row) => row.used !== null), `The old numbers go away: ${JSON.stringify(shown)}`);
+      await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
+      const turns = calls().filter((call) => call.turn).length;
+      const refusal = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "No sign-in." })).then(
+        () => null,
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      assert.equal(refusal, provider()?.message, "A message names the missing sign-in.");
+      assert.equal(calls().filter((call) => call.turn).length, turns, "No turn starts without a sign-in.");
+      await runCauseEffect(agents.connectProvider("codex", async () => undefined));
+      await waitFor("the new sign-in", () => provider()?.state === "available");
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Signed in." }));
+      await waitFor("a turn after the sign-in", () => calls().filter((call) => call.turn).length > turns);
+      const after = await poll(5);
+      assert.deepEqual(after, [own], "The usage returns after the sign-in.");
+      return { shown, refusal, after };
+    }
+
+    if (name === "running-work") {
+      const hold = join(codexHome, "hold");
+      writeFileSync(hold, "");
+      const agent = await create("Busy");
+      await waitFor("the turn to start", () => calls().some((call) => call.turn));
+      end("refused");
+      const shown = await poll(5);
+      assert.ok(!shown.some((row) => row.used !== null), `The old numbers go away: ${JSON.stringify(shown)}`);
+      const later = await poll(5);
+      assert.equal(provider()?.state, "available", "Running work keeps its process.");
+      assert.equal(calls().filter((call) => call.started).length, 1);
+      rmSync(hold);
+      await waitFor("the running turn to complete", () => unfinished(agent.id).length === 0);
+      await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
+      return { shown, later, state: provider()?.state };
+    }
+
+    if (name === "added-accounts") {
+      assert.ok(added && addedHome);
+      await waitFor("the added account", () => account(added.id)?.state === "connected");
+      end("refused");
+      await poll(5);
+      await waitFor("the first account to be signed out", () => account("default")?.state === "signed-out");
+      assert.equal(provider()?.state, "available");
+      await waitFor("the added account to stay", () => account(added.id)?.state === "connected");
+      const shown = await poll(5);
+      assert.deepEqual(shown, [{ ...own, account: added.id }]);
+      const agent = await create("Added");
+      await runCauseEffect(agents.updateAgent({ agentId: agent.id, providerAccountId: added.id }));
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Run on the added account." }));
+      await waitFor("a turn of the added account", () => calls(addedHome).some((call) => call.turn));
+      await waitFor("the added turn to end", () =>
+        agents.listQueue(agent.id).deliveries.every(({ status }) => !["starting", "running"].includes(status)),
+      );
+      const starts = calls(addedHome).filter((call) => call.started).length;
+      end("refused", addedHome);
+      await poll(5);
+      await waitFor("the added account to be signed out", () => account(added.id)?.state === "signed-out");
+      assert.equal(
+        calls(addedHome).filter((call) => call.started).length,
+        starts,
+        "Its running process gave the answer.",
+      );
+      return { shown, first: account("default"), added: account(added.id)?.state };
+    }
+
+    if (name === "idle") {
+      const agent = await create("Idle");
+      await waitFor("the first turn", () => unfinished(agent.id).length === 0);
+      const settled = () => calls().filter((call) => call.started).length;
+      skewMs += 60 * 60_000;
+      await new Promise((done) => setTimeout(done, 500));
+      const before = settled();
+      end("refused");
+      await poll(5);
+      await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
+      assert.ok(settled() > before, "The stopped Codex was started for the read.");
+      assert.deepEqual(await poll(5), []);
+      return { state: provider()?.state };
+    }
+
+    if (name === "still-listed") {
+      end("still-listed");
+      await poll(5);
+      await waitFor("the restart", () => calls().filter((call) => call.started).length === 2);
+      for (let step = 0; step < 4; step += 1) {
+        await poll(61);
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      const starts = calls().filter((call) => call.started).length;
+      assert.equal(starts, 2, "A Codex that still lists the account is restarted only one time.");
+      assert.ok(!(await poll(61)).some((row) => row.used !== null), "The old numbers do not return.");
+      return { starts, state: provider()?.state };
+    }
+
+    end(name === "renewed" ? "renewed" : "server-error");
+    const refused = await poll(5);
+    assert.deepEqual(refused, [own]);
+    assert.ok(
+      calls().some((call) => call.accountRead),
+      "The host asked Codex to renew the sign-in.",
+    );
+    const next = await poll(6);
+    assert.deepEqual(next, [own]);
+    assert.equal(provider()?.state, "available");
+    assert.equal(calls().filter((call) => call.started).length, 1, "Codex was not restarted.");
+    const last = calls()
+      .filter((call) => "usageRead" in call)
+      .at(-1)?.usageRead;
+    assert.equal(last, name === "renewed" ? null : "server-error");
+    return { refused, next };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+const requested = CASES.find((name) => name === process.argv[2]);
+if (requested) {
+  const details = await runCase(requested);
+  process.stdout.write(`\nRESULT ${JSON.stringify(details)}\n`);
+  process.exit(0);
+}
+
+const results = await Promise.all(
+  CASES.map(
+    (name) =>
+      new Promise<{ name: Case; passed: boolean; details: unknown }>((done) => {
+        const child = spawn(process.execPath, [import.meta.filename, name], { stdio: ["ignore", "pipe", "pipe"] });
+        const chunks: string[] = [];
+        for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => chunks.push(String(chunk)));
+        child.on("close", (code) => {
+          const output = chunks.join("");
+          const line = output.split("\n").findLast((text) => text.startsWith("RESULT "));
+          const passed = code === 0 && line !== undefined;
+          done({ name, passed, details: passed && line ? JSON.parse(line.slice(7)) : output.slice(-4_000) });
+        });
+      }),
+  ),
+);
+const passed = results.every((result) => result.passed);
+mkdirSync(OUT, { recursive: true });
+writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ passed, cases: results }, null, 2)}\n`);
+for (const result of results)
+  process.stdout.write(`${result.passed ? "PASS" : "FAIL"} ${result.name} ${result.passed ? "" : result.details}\n`);
+process.stdout.write(`${passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
+process.exitCode = passed ? 0 : 1;
