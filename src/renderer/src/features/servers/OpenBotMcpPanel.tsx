@@ -61,6 +61,7 @@ const SHORT_ACTION_LABELS = new Map<string, AppTextKey>([
 ]);
 
 const SUMMARY_AGENT_NAMES = 3;
+const CONNECTION_NAME = /^[A-Za-z0-9-]{1,48}$/;
 
 const commonPermissions = new Set(["tasks", "control", "files", "agents"]);
 const manualTargets = new Set(["tables", "crm", "admin", "delegate"]);
@@ -136,10 +137,11 @@ export function OpenBotMcpPanel(props: {
     if (needsAgent()) return t("server.mcp.eligible");
     return undefined;
   };
-  const valid = () => {
-    const { draft } = panel;
-    return /^[A-Za-z0-9-]{1,48}$/.test(draft.name) && draft.actions.length > 0 && !needsAgent();
-  };
+  const nameAccepted = () => CONNECTION_NAME.test(panel.draft.name);
+  const nameRefused = () => panel.draft.name.length > 0 && !nameAccepted();
+  const nameHint = () => (nameRefused() ? undefined : t("server.mcp.nameHint"));
+  const nameError = () => (nameRefused() ? t("server.mcp.nameHint") : undefined);
+  const valid = () => nameAccepted() && panel.draft.actions.length > 0 && !needsAgent();
   const needsResourceIds = () => panel.draft.actions.some((action) => manualTargets.has(action));
   const permissions = () =>
     panel.state?.actions.filter(
@@ -425,7 +427,7 @@ export function OpenBotMcpPanel(props: {
       </Show>
       <Show when={panel.creating}>
         <SettingsSection title={t("server.mcp.add")}>
-          <Field label={t("mcp.panel.name")} description={t("server.mcp.nameHint")}>
+          <Field label={t("mcp.panel.name")} description={nameHint()} error={nameError()}>
             <Input
               value={panel.draft.name}
               maxlength={48}
