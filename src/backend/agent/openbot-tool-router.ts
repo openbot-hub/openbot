@@ -377,6 +377,7 @@ import {
   requireReasoningEffort,
   requireRunnableChange,
   requireRunnableProvider,
+  skippedBackupsNote,
   unlistedModelText,
 } from "./model-tools";
 import {
@@ -5895,6 +5896,10 @@ export class OpenBotToolRouter {
       } else if (args.avatarSeed !== undefined) {
         updated = yield* this.#hooks.setAvatar(agentId, null).pipe(toToolOperationFailed);
       }
+      const notes = [
+        requested?.ownRequested ? ownBackupNote(own, returnTo !== undefined) : null,
+        backups !== undefined || access === "workspace" ? skippedBackupsNote(updated) : null,
+      ].filter((note) => note !== null);
       return {
         success: true,
         contentItems: [
@@ -5919,7 +5924,7 @@ export class OpenBotToolRouter {
               access: workspaceAccessEnforced(updated) ? "workspace" : "full",
               computerUse: agentComputerUseEnabled(updated),
               notifications: updated.notifications,
-              ...(requested?.ownRequested ? { note: ownBackupNote(own, returnTo !== undefined) } : {}),
+              ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
             }),
           },
         ],

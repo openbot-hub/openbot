@@ -3128,7 +3128,10 @@ model. It looks in the accounts of `provider`, or of the agent's provider when t
 `provider`. No match, more than one match, both fields, or a model of a different provider is an
 error that changes nothing. It also takes the agent's `backupModels` (`automatic`, an `order` of provider, model,
 account and an optional reasoning effort, and an optional `switchAtPercentLeft`), the same choices that the settings page offers. OpenBot checks each backup model and
-account against the lists before it writes, and the agent service checks the primary account; an
+account against the lists before it writes, and the agent service checks the primary account. A backup
+model that does not work with Workspace only on this computer is saved, because it works after the user sets
+Full access; the result then has a `note` that names each backup that OpenBot skips, also when the call sets
+only `access: "workspace"` (`skippedBackupsNote`). An
 account change, like a provider change, waits until the agent is idle. These changes apply at once,
 as the other profile fields do. `read_agent` and the `update_profile` result return the account,
 the backup models and `usageLimitReturn`, the model that the agent left for a usage limit or a provider error (`cause: "provider-error"`). A spent credit balance
