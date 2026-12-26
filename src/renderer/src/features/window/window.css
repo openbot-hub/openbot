@@ -475,6 +475,11 @@
   background: var(--openbot-border);
 }
 
+.app-window > .app-frame-edge-layout > .left-panel-resizer {
+  height: auto;
+  margin-block-start: var(--left-header-height);
+}
+
 .app-window > .app-frame-edge-layout > .sidebar:not(.sidebar-compact) .sidebar-topbar::after,
 .app-window
   > .app-frame-edge-layout
