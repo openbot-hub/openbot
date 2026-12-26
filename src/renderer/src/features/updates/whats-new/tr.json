@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.8 sürümüne güncelleyin."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Uzun ajan yanıtları gelirken daha az CPU kullanır. OpenBot ayrıca diske daha az veri yazar."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bir ajan çöken bir tarayıcı sekmesini kapattığında OpenBot artık durmaz. Önceden bu, tüm etkin sohbetlerdeki çalışmayı durdurabiliyordu.",
+          "Bir Gemini ajanı, arka plan komutundan sonra kullanım sınırına ulaşırsa yedek modeline geçer. Yedek model aynı isteğe devam eder.",
+          "“Geçmişi sil”, OpenCode, Claude Code veya Pi’nin tuttuğu sohbet kopyasını da siler. Sohbete sağlayıcının kendi uygulamasında devam ettiyseniz, orada da silinir.",
+          "Ajanlar artık bir iş akışı adımının neden beklediğini görür. Önceden bir ajan aynı işi yeniden başlatabiliyordu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Sunucu düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.7 sürümüne güncelleyin."],

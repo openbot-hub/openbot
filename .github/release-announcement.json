@@ -1,10 +1,10 @@
 {
-  "version": "0.96.7",
+  "version": "0.96.8",
   "highlights": [
-    "Update your joined server to 0.96.7 to use the server fixes.",
-    "Agents can read PDFs again. Version 0.96.6 could not read any PDF.",
-    "Spreadsheet cells, App Studio versions and App Studio starters work again.",
-    "A new thread in a channel of a joined server opens again, and your first message is sent.",
-    "ChatGPT and Gemini come back by themselves after a long network failure."
+    "Update your joined server to 0.96.8 to use the server fixes.",
+    "OpenBot no longer stops when an agent closes a browser tab that crashed.",
+    "A Gemini agent moves to its backup model when a usage limit comes after a background command.",
+    "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps.",
+    "Long agent replies use less CPU while they arrive."
   ]
 }

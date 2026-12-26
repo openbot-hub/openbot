@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.8 untuk menggunakan perbaikan server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Balasan agen yang panjang memakai lebih sedikit CPU saat sedang diterima. OpenBot juga menulis lebih sedikit data ke disk."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot tidak lagi berhenti saat agen menutup tab browser yang mengalami crash. Sebelumnya, hal ini bisa menghentikan pekerjaan di semua obrolan aktif.",
+          "Agen Gemini pindah ke model cadangannya saat batas penggunaan tercapai setelah perintah latar belakang. Model cadangan melanjutkan permintaan yang sama.",
+          "“Hapus riwayat” juga menghapus salinan obrolan yang disimpan OpenCode, Claude Code, atau Pi. Jika Anda melanjutkan obrolan di aplikasi penyedia, obrolan itu juga dihapus di sana.",
+          "Agen sekarang melihat alasan langkah alur kerja menunggu. Sebelumnya, agen bisa memulai pekerjaan yang sama lagi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.7 untuk menggunakan perbaikan server."],

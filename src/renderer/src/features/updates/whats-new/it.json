@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aggiorna alla versione 0.96.8 il server a cui ti sei unito per usare le correzioni del server."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Le lunghe risposte degli agenti usano meno CPU mentre arrivano. OpenBot scrive anche meno dati sul disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot non si arresta più quando un agente chiude una scheda del browser che ha avuto un arresto anomalo. Prima, questo poteva interrompere il lavoro in tutte le chat attive.",
+          "Un agente Gemini passa al suo modello di riserva quando raggiunge un limite di utilizzo dopo un comando in background. Il modello di riserva continua la stessa richiesta.",
+          "“Elimina cronologia” elimina anche la copia della chat che OpenCode, Claude Code o Pi conservano. Se hai proseguito la chat nell’app del provider, viene eliminata anche lì.",
+          "Gli agenti ora vedono perché un passaggio del workflow è in attesa. Prima, un agente poteva avviare di nuovo lo stesso lavoro."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aggiorna alla versione 0.96.7 il server a cui ti sei unito per usare le correzioni del server."],

@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.8."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Długie odpowiedzi agentów zużywają mniej CPU, podczas ich odbierania. OpenBot zapisuje też mniej danych na dysku."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot nie zatrzymuje się już, gdy agent zamknie kartę przeglądarki, która uległa awarii. Wcześniej mogło to przerwać pracę we wszystkich aktywnych czatach.",
+          "Agent Gemini przechodzi na model zapasowy, gdy po poleceniu w tle osiągnie limit użycia. Model zapasowy kontynuuje to samo żądanie.",
+          "„Usuń historię” usuwa też kopię czatu, którą przechowuje OpenCode, Claude Code lub Pi. Jeśli kontynuowałeś czat w aplikacji dostawcy, tam też zostanie usunięty.",
+          "Agenci widzą teraz, dlaczego krok przepływu pracy czeka. Wcześniej agent mógł zacząć tę samą pracę od nowa."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aby korzystać z poprawek serwera, zaktualizuj dołączony serwer do wersji 0.96.7."],

@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.8 pour utiliser les corrections du serveur."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Les réponses longues des agents utilisent moins de processeur pendant leur arrivée. OpenBot écrit aussi moins de données sur le disque."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ne s’arrête plus lorsqu’un agent ferme un onglet du navigateur qui a planté. Auparavant, cela pouvait interrompre le travail en cours dans toutes les discussions actives.",
+          "Un agent Gemini passe à son modèle de secours lorsqu’il atteint une limite d’utilisation après une commande en arrière-plan. Le modèle de secours poursuit la même requête.",
+          "« Supprimer l’historique » supprime aussi la copie de la discussion conservée par OpenCode, Claude Code ou Pi. Si vous avez poursuivi la discussion dans l’application du fournisseur, elle y est aussi supprimée.",
+          "Les agents voient désormais pourquoi une étape d’un workflow attend. Auparavant, un agent pouvait relancer le même travail."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": [

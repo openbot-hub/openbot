@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.8, um die Serverkorrekturen zu nutzen."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Lange Antworten von Agenten belasten den Prozessor beim Eintreffen weniger. OpenBot schreibt außerdem weniger Daten auf die Festplatte."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot beendet sich nicht mehr, wenn ein Agent einen abgestürzten Browser-Tab schließt. Bisher konnte das die Arbeit in allen aktiven Chats abbrechen.",
+          "Ein Gemini-Agent wechselt zu seinem Ersatzmodell, wenn nach einem Hintergrundbefehl ein Nutzungslimit erreicht wird. Das Ersatzmodell führt dieselbe Anfrage fort.",
+          "„Verlauf löschen“ löscht auch die Kopie des Chats, die OpenCode, Claude Code oder Pi speichert. Hast du den Chat in der eigenen App des Anbieters fortgesetzt, wird er dort ebenfalls gelöscht.",
+          "Agenten sehen jetzt, warum ein Workflow-Schritt wartet. Bisher konnte ein Agent dieselbe Arbeit erneut beginnen."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Aktualisiere deinen verbundenen Server auf 0.96.7, um die Serverkorrekturen zu nutzen."],

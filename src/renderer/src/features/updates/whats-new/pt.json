@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Atualize o servidor em que você entrou para a versão 0.96.8 para usar as correções do servidor."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Respostas longas dos agentes usam menos CPU enquanto chegam. O OpenBot também grava menos dados no disco."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O OpenBot não para mais quando um agente fecha uma aba do navegador que travou. Antes, isso podia interromper o trabalho em todos os chats ativos.",
+          "Um agente Gemini muda para o modelo de reserva quando atinge um limite de uso depois de um comando em segundo plano. O modelo de reserva continua a mesma solicitação.",
+          "“Excluir histórico” também exclui a cópia do chat que o OpenCode, o Claude Code ou o Pi mantêm. Se você continuou o chat no próprio app do provedor, ele também é excluído lá.",
+          "Os agentes agora veem por que uma etapa do fluxo de trabalho está esperando. Antes, um agente podia começar o mesmo trabalho de novo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Atualize o servidor em que você entrou para a versão 0.96.7 para usar as correções do servidor."],

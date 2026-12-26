@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Update your joined server to 0.96.8 to use the server fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Long agent replies use less CPU while they arrive. OpenBot also writes less data to the disk."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot no longer stops when an agent closes a browser tab that crashed. Before, this could end all active chats.",
+          "A Gemini agent moves to its backup model when a usage limit comes after a background command. The backup continues the same request.",
+          "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps. If you continued the chat in the provider's own app, it is deleted there too.",
+          "Agents now see why a workflow step waits. Before, an agent could start the same work again."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.7",
     "date": "2026-12-26",
     "notices": ["Update your joined server to 0.96.7 to use the server fixes."],
