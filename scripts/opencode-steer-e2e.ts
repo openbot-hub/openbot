@@ -15,7 +15,7 @@ import {
   startThread,
   steerRefusal,
   stopClients,
-  waitForProvider,
+  waitForEntry,
 } from "./provider-fakes/host";
 import { type RunningTurn, startWork } from "./provider-fakes/running-turn";
 
@@ -82,13 +82,6 @@ async function open(
   client.start();
   return { client, log };
 }
-
-const waitForPrompt = (log: string, text: string) =>
-  waitForProvider(
-    `the prompt "${text}"`,
-    async () => (await readJsonl<LogEntry>(log)).some((entry) => entry.event === "prompt" && entry.text === text),
-    10_000,
-  );
 
 function steer(
   client: AgentClient,
@@ -180,7 +173,7 @@ async function steerDuringReply(
   );
   const turnId = getString(getRecord(response, "turn"), "id");
   if (!turnId) throw new Error("turn/start answers no turn id.");
-  await waitForPrompt(log, "ask");
+  await waitForEntry(log, (entry) => entry.event === "prompt" && entry.text === "ask");
   if (steerAfterMethod)
     await Promise.race([
       methodSeen(steerAfterMethod),

@@ -168,15 +168,6 @@ export async function readJsonl<T>(path: string): Promise<T[]> {
     .map((line) => JSON.parse(line));
 }
 
-export function isProcessRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const xorCipher: CustomProviderCipher = {
   canPersist: () => true,
   encrypt: (value) => Buffer.from(Buffer.from(value, "utf8").map((byte) => byte ^ 0x5a)),
@@ -234,7 +225,10 @@ export async function runTurn(
       if (notification.method === "item/completed" && isRecord(notification.params)) {
         result.reply += getString(notification.params.item, "text") ?? "";
       }
-      if (notification.method === "error") result.error = getString(notification.params, "message") ?? "error";
+      if (notification.method === "error") {
+        const { params } = notification;
+        result.error = getString(getRecord(params, "error"), "message") ?? getString(params, "message") ?? "error";
+      }
       if (notification.method === "turn/completed") {
         result.status = getString(getRecord(notification.params, "turn"), "status");
         finished = true;

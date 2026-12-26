@@ -10,13 +10,8 @@ import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
-import {
-  idleAgentBrowser as browser,
-  installFakeAgent,
-  isProcessRunning,
-  readJsonl,
-  waitForProvider,
-} from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-idle-wake-"));
@@ -189,7 +184,7 @@ async function idleStop(): Promise<void> {
   const pids = (await fakeLines()).filter((line) => line.event === "ready").map((line) => line.pid);
   const last = pids.at(-1);
   if (last === undefined) throw new Error("OpenCode never started.");
-  await waitForProvider("OpenCode to stop after the idle time", async () => !isProcessRunning(last));
+  await waitForProvider("OpenCode to stop after the idle time", async () => !isProcessAlive(last));
 }
 
 const agentNow = (agentId: string) => agents.listAgents().find((agent) => agent.id === agentId);
@@ -213,7 +208,7 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   );
   await waitForProvider("OpenCode to start again", async () => {
     const last = (await fakeLines()).at(-1);
-    return last?.event === "start" && isProcessRunning(last.pid);
+    return last?.event === "start" && isProcessAlive(last.pid);
   });
   const savedBeforeStart = saved;
   await runCauseEffect(agents.sendMessage({ agentId: id, text }));
@@ -237,7 +232,7 @@ async function endOpenCode(): Promise<void> {
   const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
   if (!last) throw new Error("OpenCode never started.");
   process.kill(last.pid);
-  await waitForProvider("OpenCode to end", () => !isProcessRunning(last.pid));
+  await waitForProvider("OpenCode to end", () => !isProcessAlive(last.pid));
 }
 
 try {

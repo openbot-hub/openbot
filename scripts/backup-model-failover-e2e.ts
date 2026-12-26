@@ -5575,10 +5575,6 @@ try {
       .slice(since)
       .filter((event) => event.type === "turn-progress" && event.agentId === agentId && event.retry !== undefined)
       .length;
-  const createIdle = async (name: string) => {
-    const agent = await createReady(name);
-    return agent;
-  };
 
   const runWithLostConnection = async (agentId: string) => {
     const since = events.length;
@@ -5611,7 +5607,7 @@ try {
   };
 
   await check("a scheduled run with no connection fails after 10 minutes and frees the chat", async () => {
-    const agent = await createIdle("OfflineAlone");
+    const agent = await createReady("OfflineAlone");
     const { lost, next, minutes, ran } = await runWithLostConnection(agent.id);
     assert.equal(lost?.status, "failed", "The run fails.");
     assert.equal(lost?.error, sourceText("error.provider.serviceUnreachableTryAgain", { provider: "Claude" }));
@@ -5632,7 +5628,7 @@ try {
   });
 
   await check("a scheduled run waits for a slow answer after the connection returns", async () => {
-    const agent = await createIdle("OfflineReturner");
+    const agent = await createReady("OfflineReturner");
     const since = events.length;
     const routine = scheduledInChat(agent.id, "connection-returns: check the orders.");
     const run = () => service.listRoutineRuns({ agentId: agent.id, routineId: routine })[0];
@@ -5656,9 +5652,9 @@ try {
     "a next-agent step and a channel run of a schedule stop after 10 minutes with no connection",
     async () => {
       const [first, second, member] = [
-        await createIdle("OfflineFirst"),
-        await createIdle("OfflineSecond"),
-        await createIdle("OfflineMember"),
+        await createReady("OfflineFirst"),
+        await createReady("OfflineSecond"),
+        await createReady("OfflineMember"),
       ];
       const before = turns().length;
       const collect = scheduledInChat(first.id, "Collect the orders.");
@@ -5716,7 +5712,7 @@ try {
         ? "the agent learns what stopped when Claude ignores the stop after a lost connection"
         : "background work of a channel survives a scheduled run with no connection",
       async () => {
-        const member = await createIdle(ignoresStop ? "OfflineIgnorer" : "OfflineKeeper");
+        const member = await createReady(ignoresStop ? "OfflineIgnorer" : "OfflineKeeper");
         const before = turns().length;
         startClockControl();
         parkedFromMs = CLOCK_STEP_MS / 3;

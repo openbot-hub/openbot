@@ -38,8 +38,6 @@ async function liveProcess(session: string): Promise<number | null> {
   return owners.map((entry) => entry.pid).find((pid) => !exited.has(pid)) ?? null;
 }
 
-const waitForState = (what: string, ready: () => Promise<true | null>) => waitForProvider(what, ready, 10_000);
-
 async function rejection(operation: Promise<unknown>): Promise<Error> {
   try {
     await operation;
@@ -85,8 +83,10 @@ try {
   const lost = await rejection(runTurn(client, first, { model: MODEL, timeoutMs: 20_000 }));
   assert.ok(lost instanceof MissingPiSessionError, `A lost session file is a missing session, not: ${String(lost)}`);
   assert.equal(isMissingProviderSessionError(lost, "pi"), true);
-  await waitForState("the process of the lost session to exit", async () =>
-    (await liveProcess(first)) === null ? true : null,
+  await waitForProvider(
+    "the process of the lost session to exit",
+    async () => (await liveProcess(first)) === null,
+    10_000,
   );
   assert.equal(existsSync(first), false, "Closing the lost session does not leave an empty session file.");
   report.steps.push({ name: "turn after the session folder is deleted", result: String(lost) });
