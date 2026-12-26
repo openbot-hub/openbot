@@ -223,6 +223,10 @@ total, with one counter for each session. Antigravity (from 1.4.3), OpenCode, Gr
 tokens of one prompt, so each prompt result has its own counter. Antigravity's `outputTokens` already include its `thoughtTokens`.
 Its `inputTokens` leave out the cache reads and writes. A custom agent that runs the Antigravity CLI adds them back
 before the general ACP rule subtracts them, so it books the same tokens as the built-in provider.
+OpenCode's prompt result leaves out the requests that compact the session, but its session cost includes them.
+`readOpenCodeTurnUsage` reads both kinds of request of the turn from OpenCode's database. OpenBot books that sum when its
+model steps have the same total as the prompt result, and for a failed turn or a `/compact` turn, which have no
+prompt usage. Otherwise it books the prompt result, so a compaction is never counted twice.
 The session cost of a custom agent stays cumulative in a separate counter, which keeps the ID of the old session
 counter, so a session that started before the per-prompt counters keeps its cost history. Completed assistant messages exclude commentary and tool
 output. Only post-install messages enter activity counts.

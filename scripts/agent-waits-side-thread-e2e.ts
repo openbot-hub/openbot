@@ -143,6 +143,7 @@ const waits = new AgentWaits({
       conversation.requireKnownAgent(agentId);
     },
     isSideThread: (agentId, taskId) => tasks.isSideThread(agentId, taskId),
+    wokenWaitClosed: () => null,
   },
 });
 const timer = new RoutineTimer(
@@ -284,8 +285,8 @@ try {
     const sideTurn = await requestInTurn(agent.id, "Build the release and tell me the result.", side.taskId);
     const fromSide = awaitEvent(agent.id, side.threadId, sideTurn, "Release build runs");
     assert.equal(fromSide.success, true, "await_event works in a side thread.");
-    assert.equal(waits.sideThreadOfWait(agent.id, String(fromSide.value.waitId)), side.taskId);
-    assert.equal(waits.sideThreadOfWait(agent.id, String(chat.value.waitId)), null);
+    assert.equal(waits.chatOfWait(agent.id, String(fromSide.value.waitId)), side.taskId);
+    assert.equal(waits.chatOfWait(agent.id, String(chat.value.waitId)), null);
     return { chatWait: String(chat.value.waitId), sideWait: String(fromSide.value.waitId) };
   });
 
@@ -355,8 +356,8 @@ try {
       "The run does the task.",
     );
     assert.equal(
-      waits.sideThreadOfWait(agent.id, opened.sideWait),
-      null,
+      waits.chatOfWait(agent.id, opened.sideWait),
+      undefined,
       "A script event does not take a side thread while its wake is pending.",
     );
     await finish(agent.id, [run.deliveryId, chatWakeId, sideWait.wakeDeliveryId]);
@@ -380,6 +381,49 @@ try {
     );
     await finish(agent.id, [run.deliveryId]);
     return { runDelivery: run.deliveryId };
+  });
+
+  await step("A script event that names a main-chat wait runs once, in the main chat", async () => {
+    const separate = scheduler.create(
+      parseCreateRoutine({
+        agentId: agent.id,
+        name: "Deploy finished",
+        instruction: "Check the result of the deploy.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+        runIn: "thread",
+      }),
+      { recordConversationEvent: false },
+    );
+    const deliveries: string[] = [];
+    for (const { id: routineId } of [routine, separate]) {
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({
+          agentId: agent.id,
+          routineId,
+          payload: "exit 0",
+          source: "script",
+          waitId: opened.chatWait,
+        }),
+      );
+      assert.ok(run.deliveryId);
+      assert.equal(deliveryTask(run.deliveryId), null, "The run goes to the main chat.");
+      assert.deepEqual(mailbox.queuedDeliveryIds(agent.id), [run.deliveryId], "The run makes one turn.");
+      assert.deepEqual(
+        waits.wokenBy(run.deliveryId).map((wait) => wait.id),
+        [opened.chatWait],
+      );
+      const prompt = promptText(agent.id, run.deliveryId);
+      assert.ok(prompt.includes("Perform the task below now"), "The turn does the routine task.");
+      assert.ok(prompt.includes(opened.chatWait), "The same turn continues the wait.");
+      assert.ok(prompt.includes("When you close a wait, write the result"), "The turn answers a closed wait.");
+      assert.ok(!prompt.includes("Follow the notification conditions"), "The routine cannot silence that answer.");
+      await finish(agent.id, [run.deliveryId]);
+      deliveries.push(run.deliveryId);
+    }
+    assert.equal(threads.threadForRoutine(agent.id, separate.id), null, "The run opens no routine thread.");
+    return { deliveries };
   });
 
   await step("An archived side thread opens again when its wait wakes", async () => {
@@ -898,7 +942,7 @@ try {
     const opened = awaitEvent(agent.id, delegated.threadId, briefTurn, "Log check runs");
     assert.equal(opened.success, true, "await_event works in a side thread that the agent started.");
     const waitId = String(opened.value.waitId);
-    assert.equal(waits.sideThreadOfWait(agent.id, waitId), delegated.taskId);
+    assert.equal(waits.chatOfWait(agent.id, waitId), delegated.taskId);
     return { taskId: delegated.taskId, waitId };
   });
 

@@ -82,6 +82,7 @@ import {
   loginShellUnread,
   noteManagedStartFailure,
   recoverLoginPath,
+  refreshCodexProxyExceptions,
 } from "./../cli";
 import { readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
@@ -686,6 +687,7 @@ export class ProviderRuntime implements ProviderPort {
               undefined,
               this.#credentials.launchProcess,
               cli.version,
+              cli.windowsProxyExceptions,
             );
         this.#bindClient(client);
         return client;
@@ -1025,7 +1027,10 @@ export class ProviderRuntime implements ProviderPort {
         preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
-      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
+      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) {
+        if (cliProvider === "codex") yield* refreshCodexProxyExceptions(unchanged);
+        return unchanged;
+      }
       this.#wakeClis.delete(provider);
       const { cli, passedOver, unusedCopyVersion } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
@@ -2136,6 +2141,7 @@ export class ProviderRuntime implements ProviderPort {
           !this.#providerInUse(provider)
         );
       });
+    if (provider === "codex" && !live) yield* refreshCodexProxyExceptions(cli);
     let result = yield* Effect.result(discovery());
     if (!(yield* isCurrent())) return;
     for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
@@ -4473,6 +4479,7 @@ export class ProviderRuntime implements ProviderPort {
     ) {
       const driver = requireProviderDriver(provider);
       const credentials = agentId === undefined ? this.#credentials : agentEnvironmentFor(this.#credentials, agentId);
+      if (provider === "codex") yield* refreshCodexProxyExceptions(cli);
       let transferred = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>

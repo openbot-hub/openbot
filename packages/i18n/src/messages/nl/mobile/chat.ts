@@ -65,6 +65,7 @@ export const messages = {
   "mobile.chat.subagents.ran": { one: "{count} subagent uitgevoerd", other: "{count} subagents uitgevoerd" },
   "mobile.chat.subagents.progress": "{finished} van {total}",
   "mobile.chat.subagents.done": { one: "{count} klaar", other: "{count} klaar" },
+  "mobile.chat.subagents.stopped": { one: "{count} gestopt", other: "{count} gestopt" },
   "mobile.chat.subagents.failed": { one: "{count} mislukt", other: "{count} mislukt" },
   "mobile.chat.subagents.state.running": "Bezig",
   "mobile.chat.subagents.state.completed": "Klaar",
@@ -425,6 +426,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Voor het delen van meerdere afbeeldingen is de nieuwste versie van de app nodig.",
   "mobile.chat.fileGallery.count": { one: "{count} bestand", other: "{count} bestanden" },
+  "mobile.chat.fileGallery.seeAll": { one: "Bekijk {count} bestand", other: "Bekijk alle {count} bestanden" },
+  "mobile.chat.fileGallery.position": "{current} van {total}",
   "mobile.chat.fileGallery.options": "Bestandsopties",
   "mobile.chat.fileGallery.downloadAll": "Alles downloaden",
   "mobile.chat.fileGallery.download": "{name} downloaden",

@@ -54,6 +54,8 @@ export const messages = {
   "error.skill.localNoRevisions": "本機技能沒有已發布的修訂。",
   "error.skill.localNotFound": "此本機技能不存在。請在本機技能清單中核對其 ID。",
   "error.skill.localRevisionNotFound": "此本機技能沒有修訂版本 {revision}。最新的修訂版本是 {latest}。",
+  "error.skill.localRevisionDamaged":
+    "此技能的修訂版本 {revision} 已損壞。請從技能資料夾重新儲存。如果失敗，請先複製其資料夾，解除安裝該技能，然後用副本重新建立。",
   "error.skill.localRevisionAhead":
     "此技能的修訂版本 {revision} 還不存在。最新的修訂版本是 {latest}。請將 expectedRevision 設為 {latest}。",
   "error.skill.localRevisionChanged":

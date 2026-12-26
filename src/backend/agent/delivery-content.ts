@@ -187,6 +187,7 @@ export interface DeliveryPromptSources {
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
+  personInMcpTask?: boolean;
 }
 
 type PastedTexts = ReadonlyMap<string, string | null>;
@@ -725,6 +726,9 @@ function workflowRunReportPrompt(run: WorkflowRunReport, skippable: boolean): st
 
 export const TASK_REPORT_CUT_MARK = "[…]";
 
+const PERSON_IN_MCP_TASK_NOTE =
+  "Another server or an app sent this task, so your apps, your MCP servers and the agents on other servers are off in it. They can work in your own chat. Your openbot tools, the agents of this OpenBot, your browser, files and commands work here for this message: use them as usual, unless a call says that OpenBot tools are off. Only when this message names or needs an app or another server, do not look for it, and do not say that it is disconnected or unknown: tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and to ask you in your own chat.";
+
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
 
@@ -974,7 +978,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           ? `This is a ${runKind}. A later workflow step reads your answer: always write your full result as your final answer, also when it has nothing new, and do not call the ${ROUTINE_NO_UPDATE_TOOL} tool.`
           : sources.skippedRoutineRuns
             ? `This is a ${runKind}. Report the skipped runs also when the task has nothing new: do not call the ${ROUTINE_NO_UPDATE_TOOL} tool in this run.`
-            : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call, also when the task asks for an empty answer: the user then sees a failed run.`,
+            : wokenWaits.length > 0
+              ? `This is a ${runKind}. The user waits for the result of each request in the open waits below. When you close a wait, write the result of its request as your final answer and do not call the ${ROUTINE_NO_UPDATE_TOOL} tool, also when the routine task gives nothing to report. Only when no wait closes, follow the notification conditions in the routine task: when they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call.`
+              : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. ${sources.feedsNextAgent ? "" : `${ROUTINE_NO_TOOL_LINE} `}A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call, also when the task asks for an empty answer: the user then sees a failed run.`,
       ...(sources.feedsNextAgent && !testRun && !sources.skippedRoutineRuns
         ? [
             `Another agent continues this routine with your result. The notification conditions are only about the user. When you have a result that the next agent needs, but nothing for the user, call ${ROUTINE_NO_UPDATE_TOOL} with your full result in forNextAgent. When there is nothing new to work on, such as no new items, call ${ROUTINE_NO_UPDATE_TOOL} without forNextAgent: the routine then stops here and the next agent does not start. Never write in forNextAgent that nothing is new.`,
@@ -1088,6 +1094,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     }
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+  if (sources.personInMcpTask && !isSlashCommand(delivery.text)) text = `${PERSON_IN_MCP_TASK_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))

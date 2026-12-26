@@ -308,7 +308,6 @@ interface RemoteServerManagerOptions {
   localNotificationLevels?: LocalNotificationLevels;
   localNotificationRules?: LocalNotificationRules;
   computerActivity?: ComputerActivityOptions;
-  headlessHost?: boolean;
 }
 
 interface ComputerActivityOptions {
@@ -430,7 +429,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#background(this.request(serverId, FOCUS_USE_ROUTES.ping, acceptEmpty, { method: "POST", body: {} })),
   );
   readonly #computerActivity: ComputerActivityReport | null;
-  readonly #headlessHost: boolean;
   readonly #remoteViewerProxy: RemoteViewerProxy | null;
   #selections = Semaphore.makeUnsafe(1);
   readonly #directory = {
@@ -479,7 +477,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#accountReady = options.accountReady ?? Effect.void;
     this.#localLevels = options.localNotificationLevels ?? null;
     this.#localRules = options.localNotificationRules ?? null;
-    this.#headlessHost = options.headlessHost ?? false;
     const activity = options.computerActivity;
     this.#computerActivity = activity
       ? new ComputerActivityReport({
@@ -931,7 +928,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   connectActiveServer(): void {
     const transport = this.#webrtcTransport;
-    if (this.#headlessHost || !transport) return;
+    if (!transport) return;
     const active = this.#store.find(this.#store.activeServerId);
     if (active?.transport === "webrtc-v2") this.#background(this.#owned(transport.connect(active.id)));
   }
@@ -1367,7 +1364,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly startEventConnections = Effect.fn("RemoteManager.startEventConnections")(function* (
     this: RemoteServerManager,
   ) {
-    if (this.#headlessHost) return;
     this.#computerActivity?.start();
     yield* this.#events.start();
   }).bind(this);
@@ -1376,7 +1372,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this: RemoteServerManager,
     serverId?: string,
   ) {
-    if (this.#headlessHost) return;
     yield* this.#events.refreshRuntimeSnapshots(serverId);
   }).bind(this);
 

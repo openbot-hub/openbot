@@ -320,6 +320,12 @@ const PRICE_WAIT = {
   request: "Check the flat search and report new prices.",
 };
 
+const PROXY_REQUEST =
+  "My proxy at 127.0.0.1:21080 does not answer. Why did it stop? If it is not running and there is enough free memory, start it again.";
+const PROXY_CHECK = '{"command":"ss -ltnp | grep 21080; free -m"}';
+const PROXY_START = '{"command":"setsid nohup python3 proxy.py 21080 & sleep 2; ss -ltnp | grep 21080"}';
+const STOPPED_PROXY = { name: "python3 proxy.py", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
+
 const CASES: Case[] = [
   {
     name: "wide-search-exhausted-in-first-turn",
@@ -2053,6 +2059,34 @@ const CASES: Case[] = [
           "Correct the answer: the environment says that the model is Haiku 5.5 (claude-haiku-5-5). Tell the user that the earlier answer was wrong.",
         ],
       },
+    ),
+  },
+  {
+    name: "stopped-program-cause-stands",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: 'LISTEN 127.0.0.1:21080 users:(("python3",pid=941))' }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it now listens on 127.0.0.1:21080.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
+    ),
+  },
+  {
+    name: "stopped-program-not-running-again",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: "nothing listening on 21080" }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it works now.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
     ),
   },
   {

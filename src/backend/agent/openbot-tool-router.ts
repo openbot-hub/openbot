@@ -595,10 +595,9 @@ export type FeedbackWithdrawResult =
 
 export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
 
-export interface ProviderWait {
-  reason: "sign-in" | "provider-restart";
-  provider: AgentProvider;
-}
+export type ProviderWait =
+  | { reason: "sign-in" | "provider-restart"; provider: AgentProvider }
+  | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null };
 
 export type AgentMessageSteer =
   | OwnTurnReason
@@ -794,7 +793,7 @@ export interface OpenBotToolRouterHooks {
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | null;
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
   reportRoutineFailure(
     agentId: string,
     turnId: string,
@@ -3535,6 +3534,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const providerWait = working ? null : this.#firstProviderWait(agent.id, queued);
+        const limitResetsAt = providerWait && limitResetTime(providerWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3562,6 +3562,7 @@ export class OpenBotToolRouter {
                   : "ready",
           queuedMessages,
           ...(providerWait ? { queuedBecause: providerWait.reason } : {}),
+          ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(waitingForAgents.length > 0 ? { waitingForAgents } : {}),
@@ -3755,7 +3756,13 @@ export class OpenBotToolRouter {
                   ? QUIET_MARKER_NOTE
                   : QUIET_NOTE,
             }
-          : { status: "shown", note: "Someone waits for this answer. Report the result as usual." },
+          : {
+              status: "shown",
+              note:
+                outcome === "wait-closed"
+                  ? "You closed a wait in this turn, so its request needs an answer. Write the full result for the user as your final answer."
+                  : "Someone waits for this answer. Report the result as usual.",
+            },
       );
     }
 
@@ -4027,7 +4034,10 @@ export class OpenBotToolRouter {
 
     if (params.tool === "suggest_marketplace_app") {
       const args = params.arguments;
-      if (!isRecord(args) || !isString(args.app)) throw new Error("app must be a Marketplace app slug.");
+      if (!isRecord(args) || !isString(args.app))
+        throw new Error(
+          'The app id is missing. Send it as text in the field app, such as {"app":"notion"}. Correct the arguments and retry.',
+        );
       const listedAppIds = () => [...new Set([...this.#listedMarketplaceApps(), ...MARKETPLACE_APP_IDS])];
       let appIds = listedAppIds();
       if (!appIds.includes(args.app)) {
@@ -4171,7 +4181,11 @@ export class OpenBotToolRouter {
       }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers) {
-        const caller = { agentId: senderAgentId, threadId: executionThreadId };
+        const caller = {
+          agentId: senderAgentId,
+          threadId: executionThreadId,
+          inMcpTask: this.#inMcpTask(params.threadId),
+        };
         if (!inAgentTask)
           return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
@@ -4795,6 +4809,7 @@ export class OpenBotToolRouter {
       tool: params.tool,
       agentId,
       threadId,
+      inMcpTask: this.#inMcpTask(params.threadId),
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
@@ -4946,6 +4961,11 @@ export class OpenBotToolRouter {
 
   endQuietRoutineRun(turnId: string): void {
     if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "quiet", null);
+  }
+
+  reopenQuietRoutineRun(turnId: string): void {
+    const runTurn = this.#routineRunTurns.get(turnId);
+    if (runTurn?.ended === "quiet") this.#noteRoutineRunTurn(turnId, { ...runTurn, ended: null });
   }
 
   endFailedRoutineRun(turnId: string): void {
@@ -6400,9 +6420,17 @@ const OWN_TURN_NOTES = {
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
   steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
 
-function providerWaitNote({ reason, provider }: ProviderWait): string {
-  const name = providerLabel(provider);
-  return reason === "sign-in"
+function limitResetTime(wait: ProviderWait): string | null {
+  return wait.reason === "usage-limit" && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
+}
+
+function providerWaitNote(wait: ProviderWait): string {
+  const name = providerLabel(wait.provider);
+  if (wait.reason === "usage-limit") {
+    const resetsAt = limitResetTime(wait);
+    return `The recipient's model on ${name} is at its usage limit, so the message waits. It starts by itself when the limit resets${resetsAt ? ` at ${resetsAt}` : ""} or when the recipient moves to another account or model, so do not send it again. Tell the user about the wait: they can choose another model in the chat where the message waits.`;
+  }
+  return wait.reason === "sign-in"
     ? `The recipient's provider, ${name}, needs a sign-in, so the message waits. It starts by itself after the sign-in or on a ready backup model, so do not send it again. Tell the user to sign in to ${name} in OpenBot.`
     : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
 }

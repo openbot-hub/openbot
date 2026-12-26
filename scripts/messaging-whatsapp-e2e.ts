@@ -2551,6 +2551,51 @@ async function run() {
     );
 
     await reactionStep(
+      "direct turns: a provider warning after NO_REPLY posts nothing, and a real answer after NO_REPLY is posted (#40796)",
+      async () => {
+        const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+        const sentBefore = phone.sent.length;
+        const ask = async (turnId: string, answer: string) => {
+          const asked = message({ chat, text: `question for ${turnId}` });
+          phone.current().receive([asked]);
+          const id = asked.key.id ?? "";
+          await finishMessage(chat, id, turnId, answer);
+          return id;
+        };
+        const reacted = (messageId: string, text: string) =>
+          phone.sent.some(
+            (sent) =>
+              "react" in sent.content && sent.content.react.key?.id === messageId && sent.content.react.text === text,
+          );
+        const warnings = [
+          "⚠️ The model returned only a silence marker for a message that needed a reply. Try again or rephrase.",
+          "⚠ 返答が必要なメッセージに対して、モデルは沈黙マーカーのみを返しました。もう一度試すか、言い換えてください。",
+        ];
+        const quietIds = [
+          await ask("turn-warning-first", `NO_REPLY\n\n${warnings[0]}`),
+          await ask("turn-warning-second", `NO_REPLY\r\n\r\n${warnings[1]}\r\n`),
+        ];
+        const answers = ["NO_REPLY\n\nThe kitchen closes at nine.", "The kitchen is open.\n\n⚠️ It closes at nine."];
+        for (const [index, answer] of answers.entries()) await ask(`turn-real-answer-${index}`, answer);
+        const texts = () =>
+          phone.sent
+            .slice(sentBefore)
+            .flatMap((sent) =>
+              sent.jid === chat && "text" in sent.content && typeof sent.content.text === "string"
+                ? [sent.content.text]
+                : [],
+            );
+        await until(() => texts().includes(answers[1] ?? ""), "the answer that ends with a warning line", 30_000);
+        assert.deepEqual(texts(), answers, "The contact got a provider warning, or lost a real answer.");
+        for (const id of quietIds) {
+          assert.ok(reacted(id, ""), "A quiet turn with a provider warning kept its received reaction.");
+          assert.ok(!reacted(id, "✅"), "A quiet turn with a provider warning got the done reaction.");
+        }
+        return { posted: texts() };
+      },
+    );
+
+    await reactionStep(
       "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430), and no notice goes out as the owner (#36771)",
       async () => {
         const direct = `${MENU_CONTACT}@s.whatsapp.net`;

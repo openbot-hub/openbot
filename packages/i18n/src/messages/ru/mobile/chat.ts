@@ -97,6 +97,12 @@ export const messages = {
     many: "{count} готово",
     other: "{count} готово",
   },
+  "mobile.chat.subagents.stopped": {
+    one: "{count} остановлен",
+    few: "{count} остановлено",
+    many: "{count} остановлено",
+    other: "{count} остановлено",
+  },
   "mobile.chat.subagents.failed": {
     one: "{count} с ошибкой",
     few: "{count} с ошибкой",
@@ -544,6 +550,13 @@ export const messages = {
     many: "{count} файлов",
     other: "{count} файла",
   },
+  "mobile.chat.fileGallery.seeAll": {
+    one: "Показать все: {count} файл",
+    few: "Показать все: {count} файла",
+    many: "Показать все: {count} файлов",
+    other: "Показать все: {count} файла",
+  },
+  "mobile.chat.fileGallery.position": "{current} из {total}",
   "mobile.chat.fileGallery.options": "Параметры файлов",
   "mobile.chat.fileGallery.downloadAll": "Скачать все",
   "mobile.chat.fileGallery.download": "Скачать {name}",

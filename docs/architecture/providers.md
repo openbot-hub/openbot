@@ -483,14 +483,22 @@ does not reuse the main chat's prompt cache: its prompt and tools are not the ch
 is billed at the full rate. It reads the agent's profile, its memories, and the conversation since the last review and after
 the latest context reset, with the side-question transcript budget. The prompt holds every
 essential memory and as many searchable memories as fit 12,000 characters: first those that share
-the most words with the reviewed conversation, then the newest. It states how many are not shown,
-so a review stays the same size at any memory limit. Chat and memory text pass through
+the most words with the reviewed conversation, then the newest. `Intl.Segmenter` finds the words of
+Thai, Lao, Khmer, Burmese, Chinese and Japanese text, which has no spaces between them. The prompt
+states how many are not shown, so a review stays the same size at any memory limit. Chat and memory text pass through
 the secret redaction before the prompt is made. The model answers `add`, `update`, `forget` and
 `archive` operations as JSON. `AgentMemories.applyReview` archives first, then commits the others as
 one turn through the checks of the memory tools: the memory limit, the essential budget, duplicates
 and the user's selections. A review does not change a memory that the user wrote or whose inclusion
 the user chose, a memory whose text changed after the review read it, or a memory whose text the
 redaction changed. A memory clear during the review drops all of its changes.
+
+An `update` with `inclusion` `essential` promotes a searchable memory. The review ignores `searchable`
+on an `update`, because Haiku adds it to ordinary corrections and it would demote essential memories.
+A review does not save a text in which less than half of the letters are of a script that is nowhere
+in its prompt, such as Arabic letters inside a Thai sentence. The model invented them. Then it also
+does not `forget` or `archive` anything, because the lost text can be the one that replaces the old
+memory. A text mainly in such a script stays: a user can type Hindi in Latin letters.
 
 ### Memory archive
 

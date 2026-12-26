@@ -91,7 +91,7 @@ import type {
   CodexSubagentParent,
 } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
-import { modelAtCapacity, retryCause } from "./codex-error-cause";
+import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
@@ -213,12 +213,14 @@ import {
 import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
+import { StoppedPrograms } from "./stopped-programs";
 import {
   codexSubagentStatus,
   endCodexChild,
   foldCodexChildItem,
   foldCodexSubagentActivity,
   foldCodexSubagentItem,
+  mergeResumedSubagents,
   SUBAGENTS_UPDATED_METHOD,
   stopRunningSubagents,
   subagentsFromNotification,
@@ -275,7 +277,6 @@ const turnMetrics = createOpenBotLogger("provider-turn");
 const RETRY_NOTICE_ATTEMPTS = 3;
 const GAVE_UP_RETRY_LIMIT = 64;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
-const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
 const RETRY_COUNTS = /\b(\d+)\/(\d+)\s*$/u;
 function retryNotice(cause: CauseCode) {
   switch (cause) {
@@ -892,6 +893,7 @@ export class TurnLifecycle {
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
   readonly #answeredBeforeNoUpdate = new Set<string>();
+  readonly #closedWaitTurns = new Set<string>();
   readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
   readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
@@ -912,6 +914,7 @@ export class TurnLifecycle {
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
+  readonly stoppedPrograms = new StoppedPrograms();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
   readonly #questionedFailures = new Map<string, string>();
@@ -1054,6 +1057,7 @@ export class TurnLifecycle {
     for (const [childId, parent] of this.#codexChildUsage)
       if (parent.agentId === agentId) this.#codexChildUsage.delete(childId);
     for (const [threadId, stop] of this.#stopNotes) if (stop.agentId === agentId) this.#stopNotes.delete(threadId);
+    this.stoppedPrograms.forget(agentId);
     for (const [deliveryId, stop] of this.#stoppedTaskDeliveries)
       if (stop.agentId === agentId) this.#stoppedTaskDeliveries.delete(deliveryId);
   }
@@ -1352,6 +1356,7 @@ export class TurnLifecycle {
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
     this.#answeredBeforeNoUpdate.clear();
+    this.#closedWaitTurns.clear();
     this.#turnOutcomes.clear();
     this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
@@ -1370,6 +1375,7 @@ export class TurnLifecycle {
     this.#skippedWelcomes.clear();
     this.#openBotStops.clear();
     this.#stopNotes.clear();
+    this.stoppedPrograms.clear();
     this.#quietRepeats.clear();
     this.#reportedFailures.clear();
     this.#questionedFailures.clear();
@@ -1964,6 +1970,7 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const turnModel = this.#hooks.turnModel(agentId, turnId);
+    const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
       .openWaitsInChat(agentId, taskId)
       .map(({ note, requestText }) => ({ note: redact(note), request: redact(requestText) }));
@@ -2002,6 +2009,7 @@ export class TurnLifecycle {
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(turnModel ? { turnModel: redact(turnModel) } : {}),
+      ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -3755,10 +3763,16 @@ export class TurnLifecycle {
       }
       case SUBAGENTS_UPDATED_METHOD: {
         if (!threadId || !agentId) return;
-        const turnId = getString(params, "turnId");
-        const subagents = subagentsFromNotification(params);
-        if (!turnId || !subagents) return;
-        this.#applySubagents(agentId, threadId, turnId, subagents);
+        const updated = subagentsFromNotification(params);
+        if (!updated) return;
+        const ownTurnId = getString(params, "turnId");
+        const change = ownTurnId
+          ? { turnId: ownTurnId, subagents: updated }
+          : this.#resumedSubagents(agentId, threadId, updated);
+        if (!change) return;
+        const { turnId, subagents } = change;
+        const resumed = isRecord(params) && Array.isArray(params.resumed) ? params.resumed.filter(isString) : [];
+        this.#applySubagents(agentId, threadId, turnId, subagents, new Set(resumed));
         if (this.#subagentTurns.get(agentId)?.has(turnId)) this.#subagentThreads.set(turnId, threadId);
         return;
       }
@@ -4107,7 +4121,7 @@ export class TurnLifecycle {
             getString(params, "turnId"),
             source.provider,
             details ?? message,
-            modelAtCapacity(error, details) ? CAPACITY_CAUSE : retryCause(error, details ?? message),
+            retryNoticeCause(error, message),
             modelAtCapacity(error, details),
             message,
           );
@@ -4795,8 +4809,9 @@ export class TurnLifecycle {
     threadId: string,
     turnId: string,
     channelRun = false,
-  ): "quiet" | "shown" | "unanswered" | null {
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null {
     if (this.#questionedFailures.has(turnId)) return "shown";
+    if (this.#closedWaitTurns.has(turnId)) return "wait-closed";
     if (channelRun) {
       this.#quietChannelTurns.add(turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
@@ -4833,6 +4848,18 @@ export class TurnLifecycle {
       return "quiet";
     }
     return this.#quietRoutineTurn(agentId, threadId, deliveries, true, () => true) ? "unanswered" : "shown";
+  }
+
+  wokenWaitClosed(agentId: string, turnId: string, wakeDeliveryId: string): "answer-due" | null {
+    const wokeTurn = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => delivery.id === wakeDeliveryId);
+    if (!wokeTurn) return null;
+    this.#closedWaitTurns.add(turnId);
+    if (this.#quietStops.has(turnId) || !this.#noUpdateTurns.delete(turnId)) return null;
+    this.#answeredBeforeNoUpdate.delete(turnId);
+    this.#clearQuietEnd(turnId);
+    return "answer-due";
   }
 
   #acceptNoUpdate(agentId: string, threadId: string, turnId: string): void {
@@ -5170,6 +5197,7 @@ export class TurnLifecycle {
       this.#noUpdateSteps.delete(turnId);
       const noUpdateCalled = this.#noUpdateTurns.delete(turnId);
       const answeredBeforeNoUpdate = this.#answeredBeforeNoUpdate.delete(turnId);
+      this.#closedWaitTurns.delete(turnId);
       const taskStarted = this.#taskStartTurns.delete(turnId);
       const planMark = this.#turnPlanMarks.get(turnId);
       this.#turnPlanMarks.delete(turnId);
@@ -6746,6 +6774,7 @@ export class TurnLifecycle {
     this.#compactionRefusedTurns.delete(turnId);
     this.#noUpdateTurns.delete(turnId);
     this.#answeredBeforeNoUpdate.delete(turnId);
+    this.#closedWaitTurns.delete(turnId);
     this.#taskStartTurns.delete(turnId);
   }
 
@@ -7355,7 +7384,32 @@ export class TurnLifecycle {
     }
   }
 
-  #applySubagents(agentId: string, threadId: string, turnId: string, subagents: ConversationSubagent[]): void {
+  #resumedSubagents(
+    agentId: string,
+    threadId: string,
+    resumed: readonly ConversationSubagent[],
+  ): { turnId: string; subagents: ConversationSubagent[] } | null {
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const ids = new Set(resumed.map(({ id }) => id));
+    const shows = (message: ConversationMessage) => message.subagents?.some(({ id }) => ids.has(id)) === true;
+    const message =
+      snapshot.messages.find(shows) ??
+      (snapshot.threadId
+        ? this.#store.database
+            .readConversationMessagesOfItemType(agentId, snapshot.threadId, CONVERSATION_SUBAGENTS_ITEM_TYPE)
+            .find(shows)
+        : undefined);
+    if (!message?.turnId || !message.subagents) return null;
+    return { turnId: message.turnId, subagents: mergeResumedSubagents(message.subagents, resumed) };
+  }
+
+  #applySubagents(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    subagents: ConversationSubagent[],
+    resumed: ReadonlySet<string> = new Set(),
+  ): void {
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const id = `${turnId}:subagents`;
     let message = snapshot.messages.find((candidate) => candidate.id === id);
@@ -7384,6 +7438,7 @@ export class TurnLifecycle {
       for (const subagent of subagents)
         if (
           subagent.background &&
+          !resumed.has(subagent.id) &&
           subagent.status !== "running" &&
           previous?.find((candidate) => candidate.id === subagent.id)?.status === "running"
         )
