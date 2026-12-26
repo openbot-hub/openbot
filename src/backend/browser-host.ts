@@ -229,6 +229,7 @@ import {
   parseBrowserToolCall,
 } from "./browser-tools";
 import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
+import { styleViewSelects } from "./browser-view-select";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
@@ -3316,6 +3317,11 @@ export class BrowserHost {
     return capture;
   });
 
+  #showViewSelects(tab: BrowserHostTab): void {
+    if (tab.closing || tab.contents.isDestroyed()) return;
+    Effect.runFork(tab.engine.showViewSelects(() => tab.viewInvalidations.size > 0).pipe(Effect.ignore));
+  }
+
   #invalidateViews(tab: BrowserHostTab): void {
     tab.captureGeneration += 1;
     for (const invalidate of [...tab.viewInvalidations]) invalidate();
@@ -3371,6 +3377,7 @@ export class BrowserHost {
     const stopDialog = onDialog ? dialogEngine.onDialogChange(reportDialog) : () => undefined;
     const stopEvents = () => {
       stopDialog();
+      this.#showViewSelects(tab);
       if (onCursor && !tab.contents.isDestroyed()) tab.contents.off("cursor-changed", cursorChanged);
     };
     const end = (reason: string) => {
@@ -3446,6 +3453,7 @@ export class BrowserHost {
       pauseUntilProtectionEnds(stopStream);
     };
     tab.viewInvalidations.add(invalidate);
+    this.#showViewSelects(tab);
     if (onCursor) tab.contents.on("cursor-changed", cursorChanged);
     reportDialog();
     return yield* Effect.gen({ self: this }, function* () {
@@ -5319,6 +5327,11 @@ export class BrowserHost {
     });
     this.#bindUserBrowsing(tab);
     contents.on("did-start-loading", () => this.#emitPageChange());
+    contents.on("did-navigate", () => {
+      if (tab.contents !== contents) return;
+      styleViewSelects(contents);
+      if (tab.viewInvalidations.size > 0) this.#showViewSelects(tab);
+    });
     contents.on("dom-ready", () => {
       watchUserEdits(contents);
       void contents.insertCSS(":where(html) { scrollbar-gutter: stable; }").catch(() => undefined);

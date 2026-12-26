@@ -3779,7 +3779,52 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
   }
   await runSelectNavigationKinds(browser, origin);
   await runSelectOptionChanges(browser, origin);
+  await runWatchedSelectNavigation(browser, origin);
   process.stdout.write("BrowserHost: postback selects followed the reload.\n");
+}
+
+async function runWatchedSelectNavigation(browser: BrowserHost, origin: string): Promise<void> {
+  const page = `${origin}/select-postback`;
+  const firstPage = page.replace("127.0.0.1", "first-watched-select.localhost");
+  const { tab, contents } = await openTabWithContents(browser, firstPage, "smoke-thread", "smoke-bot");
+  const country = "document.getElementById('country')";
+  const openAndClose = async (step: string) => {
+    await liveViewClickElement(browser, tab.id, contents, country);
+    await waitForPage(contents, selectListInPage(country), `the select list to open in the page ${step}`);
+    await liveViewKey(browser, tab.id, "Escape", "Escape");
+    await waitForPage(contents, `!${country}.matches(':open')`, `the select list to close ${step}`);
+  };
+  try {
+    await waitForPresentedFrame(contents);
+    const stopView = await runCauseEffect(browser.startView(tab.id, () => undefined));
+    try {
+      await openAndClose("on the first site");
+      for (const url of [page.replace("127.0.0.1", "watched-select.localhost"), page]) {
+        const moved = await callBrowserTool(browser, "navigate", { tabId: tab.id, url });
+        if (!moved.success) throw new Error(`A watched tab did not open the other site: ${toolError(moved)}`);
+        await openAndClose(`on ${url}`);
+      }
+      await contents.executeJavaScript(
+        "document.documentElement.style.scrollBehavior = 'smooth'; document.body.style.paddingTop = '3000px'; scrollTo({ top: 0, behavior: 'instant' });",
+        true,
+      );
+      const picked = await callBrowserTool(browser, "select_option", {
+        tabId: tab.id,
+        target: { kind: "css", selector: "#country" },
+        values: ["Germany"],
+      });
+      if (!picked.success) throw new Error(`select_option failed on a watched postback page: ${toolError(picked)}`);
+      await waitForPage(
+        contents,
+        "document.getElementById('posted')?.textContent === 'Posted de|'",
+        "a watched postback select to post the requested option",
+      );
+    } finally {
+      await Effect.runPromise(stopView());
+    }
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function runSelectOptionChanges(browser: BrowserHost, origin: string): Promise<void> {
@@ -4121,21 +4166,7 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
     const x = await contents.executeJavaScript(`(r => r.left + r.width / 2)(${centre})`, true);
     const y = await contents.executeJavaScript(`(r => r.top + r.height / 2)(${centre})`, true);
     if (!isNumber(x) || !isNumber(y)) throw new Error("The live view target did not report a position.");
-    for (const action of ["move", "down", "up"] as const) {
-      await runCauseEffect(
-        browser.dispatchViewInput(tabId, {
-          type: "pointer",
-          action,
-          x,
-          y,
-          button: "left",
-          clickCount: action === "move" ? 0 : 1,
-          deltaX: 0,
-          deltaY: 0,
-          modifiers: 0,
-        }),
-      );
-    }
+    await liveViewClick(browser, tabId, x, y);
     const pressedDeadline = Date.now() + 5_000;
     let pressed = false;
     while (!pressed && Date.now() < pressedDeadline) {
@@ -4148,6 +4179,7 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
     if (!pressed) throw new Error("A live view click did not reach the page.");
     await runLiveViewClipboard(browser, tabId, contents);
     await runLiveViewDigitTyping(browser, tabId, contents);
+    await runLiveViewSelect(browser, tabId, contents);
 
     await contents.executeJavaScript(
       `(() => {
@@ -4200,6 +4232,14 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
   if (frames.length !== afterStop) {
     throw new Error(`The live view sent ${frames.length - afterStop} frames after it was stopped.`);
   }
+  await liveViewClickElement(browser, tabId, contents, "document.getElementById('live-view-select')");
+  await waitForPage(
+    contents,
+    "getComputedStyle(document.getElementById('live-view-select')).appearance === 'none'",
+    "a select to keep its own list after the last live view stopped",
+  );
+  await liveViewKey(browser, tabId, "Escape", "Escape");
+  await contents.executeJavaScript("document.getElementById('live-view-popover').remove()", true);
   await contents.executeJavaScript(
     `(() => {
     cancelAnimationFrame(window.__liveViewProbe);
@@ -4364,21 +4404,7 @@ async function runLiveViewPageCopy(browser: BrowserHost, tabId: string, contents
       const x = await contents.executeJavaScript(`(r => r.left + r.width / 2)(${box})`, true);
       const y = await contents.executeJavaScript(`(r => r.top + r.height / 2)(${box})`, true);
       if (!isNumber(x) || !isNumber(y)) throw new Error("A page copy button did not report a position.");
-      for (const action of ["move", "down", "up"] as const) {
-        await runCauseEffect(
-          browser.dispatchViewInput(tabId, {
-            type: "pointer",
-            action,
-            x,
-            y,
-            button: "left",
-            clickCount: action === "move" ? 0 : 1,
-            deltaX: 0,
-            deltaY: 0,
-            modifiers: 0,
-          }),
-        );
-      }
+      await liveViewClick(browser, tabId, x, y);
       const deadline = Date.now() + 5_000;
       while (!copies.includes(expected) && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -4406,6 +4432,134 @@ async function runLiveViewPageCopy(browser: BrowserHost, tabId: string, contents
   } finally {
     await Effect.runPromise(stopView());
   }
+}
+
+async function liveViewClick(browser: BrowserHost, tabId: string, x: number, y: number): Promise<void> {
+  for (const action of ["move", "down", "up"] as const) {
+    await runCauseEffect(
+      browser.dispatchViewInput(tabId, {
+        type: "pointer",
+        action,
+        x,
+        y,
+        button: "left",
+        clickCount: action === "move" ? 0 : 1,
+        deltaX: 0,
+        deltaY: 0,
+        modifiers: 0,
+      }),
+    );
+  }
+}
+
+async function waitForPage(contents: WebContents, expression: string, waitedFor: string): Promise<void> {
+  await waitFor(async () => (await contents.executeJavaScript(expression, true)) === true, waitedFor);
+}
+
+function selectListInPage(select: string): string {
+  return `${select}.matches(':open') && ${select}.options[1].getBoundingClientRect().height > 0`;
+}
+
+async function liveViewClickElement(
+  browser: BrowserHost,
+  tabId: string,
+  contents: WebContents,
+  element: string,
+): Promise<void> {
+  const [x, y] = await contents.executeJavaScript(
+    `(r => [r.left + r.width / 2, r.top + r.height / 2])(${element}.getBoundingClientRect())`,
+    true,
+  );
+  await liveViewClick(browser, tabId, x, y);
+}
+
+async function liveViewKey(browser: BrowserHost, tabId: string, key: string, code: string): Promise<void> {
+  for (const action of key.length === 1 ? (["down", "char", "up"] as const) : (["down", "up"] as const)) {
+    const text = action === "char" ? key : "";
+    await runCauseEffect(browser.dispatchViewInput(tabId, { type: "key", action, key, code, text, modifiers: 0 }));
+  }
+}
+
+async function runLiveViewSelect(browser: BrowserHost, tabId: string, contents: WebContents): Promise<void> {
+  const select = "document.getElementById('live-view-select')";
+  await contents.executeJavaScript(
+    `(() => {
+    const popover = document.createElement('div');
+    popover.id = 'live-view-popover';
+    popover.style.cssText = 'position:fixed;left:10px;top:230px;width:600px;padding:10px;z-index:2147483647;background:#111';
+    const style = document.createElement('style');
+    style.textContent = '#live-view-popover * { color: #fff } #live-view-popover select { background: #222; appearance: none }';
+    const select = document.createElement('select');
+    select.id = 'live-view-select';
+    select.setAttribute('aria-label', 'Live view country');
+    for (let index = 0; index < 30; index++) select.add(new Option('Country ' + index, 'c' + index));
+    select.add(new Option('The longest country name, which sets the width of the whole field', 'long'));
+    window.liveViewSelectEvents = [];
+    for (const type of ['focus', 'blur', 'change', 'click']) select.addEventListener(type, event => {
+      if (event.target === select) window.liveViewSelectEvents.push(type + (event.isTrusted ? '' : ':untrusted'));
+    });
+    document.addEventListener('click', event => { if (!popover.contains(event.target)) popover.dataset.closed = 'true'; });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') popover.dataset.closed = 'true'; });
+    popover.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation(); });
+    popover.append(style, select);
+    document.body.append(popover);
+    select.dataset.size = select.offsetWidth + 'x' + select.offsetHeight;
+  })()`,
+    true,
+  );
+  const sameField = `${select}.dataset.size === ${select}.offsetWidth + 'x' + ${select}.offsetHeight`;
+  const opened = async (step: string) => {
+    await waitForPage(contents, `${selectListInPage(select)} && ${sameField}`, `the select list to open ${step}`);
+  };
+  const chosen = async (value: string, events: string, step: string) => {
+    await waitForPage(
+      contents,
+      `${select}.value === '${value}' && getComputedStyle(${select}).appearance === 'none' && ${sameField}`,
+      `${step} to choose ${value} and give the field its own look again`,
+    );
+    const seen = await contents.executeJavaScript("window.liveViewSelectEvents.splice(0).join(' ')", true);
+    if (seen !== events) throw new Error(`The page saw "${seen}" and not "${events}" after ${step}.`);
+  };
+  await liveViewClickElement(browser, tabId, contents, select);
+  await opened("in the page after a live view click");
+  const readable = await contents.executeJavaScript(
+    `getComputedStyle(${select}.options[1]).color !== getComputedStyle(${select}, '::picker(select)').backgroundColor`,
+    true,
+  );
+  if (!readable) throw new Error("The options of a select on a dark page have the color of their list.");
+  await liveViewClickElement(browser, tabId, contents, `${select}.options[3]`);
+  await chosen("c3", "focus click change", "a live view click on an option");
+  await liveViewClickElement(browser, tabId, contents, select);
+  await opened("in a field that has the focus");
+  await liveViewKey(browser, tabId, "ArrowDown", "ArrowDown");
+  await liveViewKey(browser, tabId, "Enter", "Enter");
+  await chosen("c4", "click change", "the keyboard in an open list");
+  for (const key of process.platform === "darwin" ? [" "] : [" ", "Enter", "F4"]) {
+    await liveViewKey(browser, tabId, key, key === " " ? "Space" : key);
+    await opened(`with the key "${key}"`);
+    await liveViewKey(browser, tabId, "Escape", "Escape");
+    await chosen("c4", "", "Escape");
+  }
+
+  const target = { kind: "role", role: "combobox", name: "Live view country", exact: true };
+  const agent = async (tool: string, argumentsValue: DynamicRecord, value: string) => {
+    const result = await callBrowserTool(browser, tool, { tabId, target, ...argumentsValue });
+    if (!result.success) throw new Error(`${tool} failed on a watched select: ${toolError(result)}`);
+    await waitForPage(contents, `${select}.value === '${value}'`, `${tool} on a watched select to choose ${value}`);
+  };
+  await agent("select_option", { values: ["c6"] }, "c6");
+  await liveViewClickElement(browser, tabId, contents, select);
+  await opened("for the select_option tool");
+  await agent("select_option", { values: ["c9"] }, "c9");
+  await liveViewClickElement(browser, tabId, contents, select);
+  await opened("for the press tool");
+  await agent("press", { key: "ArrowDown" }, "c9");
+  await agent("press", { key: "Enter" }, "c10");
+  const closed = await contents.executeJavaScript(
+    "document.getElementById('live-view-popover').dataset.closed === 'true'",
+    true,
+  );
+  if (closed) throw new Error("A click or a key for a select list in a watched page closed its popover.");
 }
 
 async function runLiveViewDigitTyping(browser: BrowserHost, tabId: string, contents: WebContents): Promise<void> {
@@ -4556,21 +4710,7 @@ async function runLiveViewClipboard(browser: BrowserHost, tabId: string, content
     if (Date.now() > focusDeadline) {
       throw new Error("A live view click did not focus the field in a cross-origin frame.");
     }
-    for (const action of ["move", "down", "up"] as const) {
-      await runCauseEffect(
-        browser.dispatchViewInput(tabId, {
-          type: "pointer",
-          action,
-          x: 160,
-          y: 340,
-          button: "left",
-          clickCount: action === "move" ? 0 : 1,
-          deltaX: 0,
-          deltaY: 0,
-          modifiers: 0,
-        }),
-      );
-    }
+    await liveViewClick(browser, tabId, 160, 340);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   await runCauseEffect(browser.dispatchViewInput(tabId, { type: "paste", text: "across origins" }));
