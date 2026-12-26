@@ -11,6 +11,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AgentProfile } from "@openbot/ui/data";
+import { channelReconnecting } from "@openbot/ui/features/settings/messaging-reconnect";
 import type {
   DiscordAccessControl,
   SlackOrchestratorChoice,
@@ -24,6 +25,7 @@ import { createSignal, createStore, onCleanup, untrack } from "solid-js";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
+  createConnectionWatch,
   createConnectorActions,
 } from "./connector-controller";
 
@@ -97,8 +99,6 @@ export function localMessagingApi(messaging: () => MessagingDesktopApi = () => w
     finishInstall: (link) => messaging().finishMessagingInstall({ link }),
   };
 }
-
-const POLL_MS = 3_000;
 
 const ACTION_FAILED = {
   slack: "connector.slack.actionFailed",
@@ -227,6 +227,7 @@ export function createMessagingConnector(
     setEnabled: (workspaceId: string, enabled: boolean) =>
       run(() => api.setEnabled(platform, workspaceId, enabled), enabled ? "enabled" : "disabled"),
   };
+  const watchConnections = createConnectionWatch(reload, () => channelReconnecting(connections()));
   const base = {
     ready: () => current() !== null,
     available: () => true,
@@ -234,9 +235,7 @@ export function createMessagingConnector(
     reload,
     watch: () => {
       requested = new Set();
-      reload();
-      const timer = setInterval(reload, POLL_MS);
-      return () => clearInterval(timer);
+      return watchConnections();
     },
   };
 

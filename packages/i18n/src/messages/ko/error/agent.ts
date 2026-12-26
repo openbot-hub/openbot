@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "도구 검색 인수가 올바르지 않아요. 선언된 스키마와 원래의 정규화된 도구 이름을 사용하세요.",
   "error.agent.mcpTaskToolsOff":
-    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요. 작업을 보낸 서버의 도구가 파일을 받으면 그 도구로 파일을 보낼 수 있어요.",
+    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요.",
   "error.agent.toolCallArgumentsNotObject":
     "도구가 실행되지 않았어요. tool_call의 arguments는 텍스트가 아니라 JSON 객체여야 해요. arguments를 객체로 바꿔 다시 호출하세요.",
   "error.agent.toolCallDiscoveryTool":
@@ -179,6 +179,8 @@ export const messages = {
     "다른 프로그램(예: 에이전트가 시작한 프로그램)이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 프로그램을 닫거나 이 에이전트가 실행되는 컴퓨터를 다시 시작한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
+  "error.agent.deletedFolderHeld":
+    "삭제한 에이전트의 폴더를 다른 프로그램이 아직 사용하고 있어요. 그 프로그램을 닫으면 OpenBot이 폴더를 자동으로 삭제해요.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",

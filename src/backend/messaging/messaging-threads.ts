@@ -34,7 +34,13 @@ import {
   REPLY_CHARACTERS,
 } from "./messaging-prompt";
 import type { MessagingOperationFailed } from "./messaging-service";
-import { type MessagingLink, type MessagingPing, type MessagingPingInput, MessagingStore } from "./messaging-store";
+import {
+  type MessagingConnectionRecord,
+  type MessagingLink,
+  type MessagingPing,
+  type MessagingPingInput,
+  MessagingStore,
+} from "./messaging-store";
 import { boundedHistory, parseMessagingOutboundTool, parseMessagingTool } from "./messaging-tools";
 import {
   type ContextEntry,
@@ -44,6 +50,7 @@ import {
   type MessageTarget,
   type MessagingPlace,
   type PostChange,
+  WhatsAppMissedTags,
   WhatsAppPostNeedsConfirmation,
   WhatsAppSentIds,
 } from "./messaging-types";
@@ -139,10 +146,13 @@ interface MessagingPostPing {
   threadKey?: string;
 }
 
+export type MessagingStartFailure = { kind: "no_answer" } | { kind: "service" } | { kind: "refused"; code: string };
+
 export type MessagingStopReason =
   | { kind: "keys" }
   | { kind: "access" }
   | { kind: "removed" }
+  | { kind: "starting"; failure: MessagingStartFailure | null; retryAt: string | null }
   | { kind: "moved"; relinkedAs: string | null };
 
 export interface MessagingOutbound {
@@ -312,6 +322,8 @@ const HISTORY_TIMEOUT_MS = 15_000;
 const OUTBOUND_START_WAIT_MS = 60_000;
 const FILES_TIMEOUT_MS = 120_000;
 const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few minutes.";
+const MISSED_TAGS_REASON =
+  "The message was posted, but these parts of it are plain text and notified nobody: for each one, OpenBot did not find exactly one member of the group. Do not post the message again only because of this. When one of them was meant to tag a person, tell the user that this person was not notified, and check the number with them. A tag is @ and the full number with its country code, digits only, with no +.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
@@ -341,13 +353,35 @@ export const MESSAGING_NOT_RUNNING = "This connection does not run now.";
 export const TELEGRAM_LINKED_CHATS =
   "Each Telegram connection is one chat that the user linked in OpenBot. A group where somebody added the bot in Telegram is not linked, and a mention or /start there does not link it. For a Telegram chat that is not here, tell the user to open Marketplace > Apps > Telegram, select Link a chat, then Add to a group or Open a direct chat, and select the chat in Telegram. It then shows as a new connection.";
 
-function stoppedConnectionText(platform: MessagingPlatform, reason: MessagingStopReason): string {
+export function noAnswerCauses(platform: MessagingPlatform): string {
+  const name = PLATFORM_NAMES[platform];
+  return `the computer that runs OpenBot can be offline, its network can block ${name}, or ${name} can be down`;
+}
+
+function startProblemText(
+  platform: MessagingPlatform,
+  { failure, retryAt }: Extract<MessagingStopReason, { kind: "starting" }>,
+): string {
+  const name = PLATFORM_NAMES[platform];
+  if (retryAt) return `${name} limits how often OpenBot can call it, until ${retryAt}.`;
+  if (!failure) return `OpenBot is connecting to ${name} now.`;
+  if (failure.kind === "refused") return `${name} refused the last try with the error code ${failure.code}.`;
+  if (failure.kind === "service")
+    return `The last try got no answer from the OpenBot service, which ${name} calls go through. The computer that runs OpenBot must be online and signed in to OpenBot.`;
+  return `The last try got no answer from ${name}: ${noAnswerCauses(platform)}.`;
+}
+
+export function stoppedConnectionText(platform: MessagingPlatform, reason: MessagingStopReason): string {
   const name = PLATFORM_NAMES[platform];
   const apps = `Marketplace > Apps > ${name}`;
   if (reason.kind === "keys")
     return `This connection does not run: OpenBot cannot read its saved keys. Tell the user to connect ${name} again in ${apps}.`;
   if (reason.kind === "access")
     return `This connection does not run: ${name} no longer accepts OpenBot here, because the app or bot was removed or its access ended. Tell the user to connect it again in ${apps}.`;
+  if (reason.kind === "starting") {
+    const next = reason.retryAt ? "wait until then" : `wait a few minutes or use Reconnect in ${apps}`;
+    return `This connection does not run now. ${startProblemText(platform, reason)} OpenBot tries again by itself. Tell the user that ${name} does not work now, why, and that they can ${next}.`;
+  }
   if (reason.kind === "moved" && reason.relinkedAs)
     return `This Telegram group became a supergroup and got a new id, so this link does not run. The group is linked again as connection ${reason.relinkedAs}: use that connection.`;
   if (reason.kind === "moved")
@@ -471,6 +505,12 @@ export class MessagingThreads {
 
   liveState(connectionId: string): MessagingConnectionState | null {
     return this.#outbound?.liveState(connectionId) ?? null;
+  }
+
+  startProblem(connection: MessagingConnectionRecord): { text: string; limited: boolean } | null {
+    const reason = this.#outbound?.stopped(connection.connectionId);
+    if (reason?.kind !== "starting") return null;
+    return { text: startProblemText(connection.platform, reason), limited: reason.retryAt !== null };
   }
 
   setMentionHandler(
@@ -619,6 +659,7 @@ export class MessagingThreads {
       return historyResult(read.history, "channel");
     }
     const sentIds: string[] = [];
+    const missedTags = new Set<string>();
     const answer =
       call.tool === "messaging_list_places"
         ? yield* outbound.places(record.connectionId).pipe(
@@ -636,6 +677,7 @@ export class MessagingThreads {
             .pipe(
               Effect.provideService(WhatsAppPostNeedsConfirmation, true),
               Effect.provideService(WhatsAppSentIds, sentIds),
+              Effect.provideService(WhatsAppMissedTags, missedTags),
             );
     const ping = "ping" in answer ? answer.ping : undefined;
     const messageId = "posted" in answer ? answer.messageId : undefined;
@@ -654,12 +696,15 @@ export class MessagingThreads {
       );
     if ("error" in answer) return openBotToolFailure(answer.error);
     if (call.tool === "messaging_post" && "posted" in answer)
-      this.#turnOrigins
-        .get(turn.turnId)
-        ?.posts.push({ connectionId: record.connectionId, platformChannelId: call.place });
-    if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
+      this.#turnOrigins.get(turn.turnId)?.posts.push({
+        connectionId: record.connectionId,
+        platformChannelId: answer.ping?.platformChannelId ?? call.place,
+      });
+    if (!("posted" in answer)) return openBotToolResult(answer);
     const { ping: _sentPing, ...result } = answer;
-    return openBotToolResult(result);
+    return openBotToolResult(
+      missedTags.size ? { ...result, notNotified: [...missedTags], notNotifiedReason: MISSED_TAGS_REASON } : result,
+    );
   });
 
   #postChangeAskers(

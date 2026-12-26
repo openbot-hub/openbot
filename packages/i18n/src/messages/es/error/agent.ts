@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Los argumentos de descubrimiento de herramientas no son válidos. Usa el esquema declarado y un nombre de herramienta cualificado original.",
   "error.agent.mcpTaskToolsOff":
-    "La herramienta no se ejecutó. Las herramientas de OpenBot están desactivadas en una tarea que envió otro servidor o una app. Solo funciona la delegación, cuando el acceso del remitente la permite. No pruebes otras herramientas de OpenBot en esta tarea. Da tu respuesta como texto. Si una herramienta del servidor que envió la tarea acepta archivos, puedes enviar archivos con ella.",
+    "La herramienta no se ejecutó. Las herramientas de OpenBot están desactivadas en una tarea que envió otro servidor o una app. Solo funciona la delegación, cuando el acceso del remitente la permite. No pruebes otras herramientas de OpenBot en esta tarea. Da tu respuesta como texto.",
   "error.agent.toolCallArgumentsNotObject":
     "La herramienta no se ejecutó. En tool_call, arguments debe ser un objeto JSON, no texto. Envía la llamada de nuevo con arguments como objeto.",
   "error.agent.toolCallDiscoveryTool":
@@ -192,6 +192,8 @@ export const messages = {
     "Otro programa todavía usa la carpeta de este agente, por ejemplo un programa que inició el agente. Cierra ese programa o reinicia el ordenador en el que funciona este agente y vuelve a eliminar el agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
+  "error.agent.deletedFolderHeld":
+    "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
   "error.agent.deleteWhenFolderFree":
     "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",

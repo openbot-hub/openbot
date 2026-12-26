@@ -17,6 +17,8 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} odrzucił wiadomość, więc OpenBot zakończył jego proces. Wyślij wiadomość ponownie.",
   "error.provider.acpServerLost": "{provider} utracił połączenie. Wyślij wiadomość ponownie.",
+  "error.provider.accountCheckFailed":
+    "Nie udało się sprawdzić dostawcy {provider}. Obecne połączenie zostaje zachowane.",
   "error.provider.acpServerLostEnded": "{provider} utracił połączenie, więc OpenBot zakończył jego proces.",
   "error.provider.acpModelLimited":
     "{provider} nie może teraz uruchomić tego modelu. Spróbuj ponownie za chwilę albo wybierz inny model.",
@@ -117,10 +119,16 @@ export const messages = {
     "Nie udało się zainstalować środowiska uruchomieniowego, ponieważ inny program ma otwarte jego pliki. Zamknij go i spróbuj ponownie.",
   "error.provider.runtimeInstallFailed":
     "Pobieranie zakończyło się, ale OpenBot nie mógł zainstalować plików. Program antywirusowy lub inny program może je blokować. Spróbuj ponownie.",
+  "error.provider.runtimeStartTimedOut":
+    "Pobieranie zakończyło się, ale program nie uruchomił się na czas. Komputer może być zajęty. Spróbuj ponownie. Jeśli to się powtórzy, uruchom ponownie komputer, na którym działa OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Pobieranie zakończyło się, ale OpenBot nie mógł zainstalować plików na tym komputerze. Spróbuj ponownie. Jeśli błąd nadal występuje, zgłoś problem do OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot nie mógł dokończyć konfiguracji. Spróbuj ponownie.",
   "error.provider.metadataHttp": "Pobieranie metadanych środowiska uruchomieniowego nie powiodło się (HTTP {status}).",
   "error.provider.metadataIntegrity": "Metadane środowiska uruchomieniowego nie przeszły kontroli integralności.",
   "error.provider.diskSpace": "Za mało wolnego miejsca na dysku dla tego dostawcy.",
+  "error.provider.storageLimit":
+    "OpenBot osiągnął swój limit miejsca na tym komputerze. Zwolnij miejsce, a potem spróbuj ponownie.",
   "error.provider.unexpectedVersion": "Środowisko uruchomieniowe dostawcy zwróciło nieoczekiwaną wersję.",
   "error.provider.metadataNoData": "Pobieranie metadanych środowiska uruchomieniowego nie zwróciło danych.",
   "error.provider.metadataTooLarge": "Metadane środowiska uruchomieniowego są za duże.",
@@ -395,6 +403,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux zatrzymał dostawcę, ponieważ OpenBot ma limit czasu procesora w czasie rzeczywistym równy 0. Ten limit pochodzi z Twojego systemu. Zainstaluj i uruchom rtkit (`rtkit-daemon`), uruchom `systemctl --user restart xdg-desktop-portal`, a potem uruchom ponownie OpenBot. Sam restart xdg-desktop-portal nie pomoże, dopóki brakuje rtkit.",
   "error.provider.cpuUnsupported": "Procesor tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.programNotAllowed":
+    "Ten komputer nie pozwala OpenBot uruchamiać programów z jego folderu danych. Poproś osobę, która zarządza tym komputerem, aby na to zezwoliła.",
   "error.provider.programRefused":
     "System operacyjny tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
   "error.provider.programRefusedUpdate":

@@ -17,6 +17,8 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} ha rifiutato un messaggio, quindi OpenBot ha terminato il suo processo. Invia di nuovo il messaggio.",
   "error.provider.acpServerLost": "{provider} ha perso la connessione. Invia di nuovo il messaggio.",
+  "error.provider.accountCheckFailed":
+    "Non è stato possibile verificare {provider}. La connessione esistente resta attiva.",
   "error.provider.acpServerLostEnded":
     "{provider} ha perso la connessione, quindi OpenBot ha terminato il suo processo.",
   "error.provider.acpModelLimited":
@@ -121,10 +123,16 @@ export const messages = {
     "Installazione del runtime non riuscita: un altro programma sta usando i suoi file. Chiudilo e riprova.",
   "error.provider.runtimeInstallFailed":
     "Il download è completo, ma OpenBot non è riuscito a installare i file. Un antivirus o un altro programma può bloccarli. Riprova.",
+  "error.provider.runtimeStartTimedOut":
+    "Il download è completo, ma il programma non si è avviato entro il tempo previsto. Forse il computer è sotto carico. Riprova. Se succede di nuovo, riavvia il computer che esegue OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Il download è completo, ma OpenBot non è riuscito a installare i file su questo computer. Riprova. Se l’errore continua, segnala il problema a OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot non è riuscito a completare la configurazione. Riprova.",
   "error.provider.metadataHttp": "Il download dei metadati del runtime è fallito con HTTP {status}.",
   "error.provider.metadataIntegrity": "Il controllo di integrità dei metadati del runtime è fallito.",
   "error.provider.diskSpace": "Non c’è abbastanza spazio libero su disco per questo provider.",
+  "error.provider.storageLimit":
+    "OpenBot ha raggiunto il suo limite di archiviazione su questo computer. Libera spazio, poi riprova.",
   "error.provider.unexpectedVersion": "La versione restituita dal runtime del provider non è quella prevista.",
   "error.provider.metadataNoData": "Il download dei metadati del runtime è arrivato vuoto.",
   "error.provider.metadataTooLarge": "I metadati del runtime hanno dimensioni eccessive.",
@@ -410,6 +418,8 @@ export const messages = {
     "Linux ha fermato il provider perché OpenBot ha un limite di CPU in tempo reale pari a 0. Il limite viene dal tuo sistema. Installa e avvia rtkit (`rtkit-daemon`), esegui `systemctl --user restart xdg-desktop-portal`, poi riavvia OpenBot. Riavviare solo xdg-desktop-portal non basta finché manca rtkit.",
   "error.provider.cpuUnsupported":
     "Il processore di questo computer non può eseguire questo provider. Usa un altro provider.",
+  "error.provider.programNotAllowed":
+    "Questo computer non consente a OpenBot di avviare programmi dalla sua cartella dei dati. Chiedi alla persona che gestisce questo computer di consentirlo.",
   "error.provider.programRefused":
     "Il sistema operativo di questo computer non può avviare questo provider. Usa un altro provider.",
   "error.provider.programRefusedUpdate":

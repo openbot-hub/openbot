@@ -97,6 +97,93 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const OPEN_AGAIN = "open it again while OpenBot stays open";
+const NO_WINDOW = "No windows found for pid 7. Provide window_id.";
+const TOGGLE_BUTTON_CLICK = "click the toggle button once";
+const POSITION_CLICK = "call click once with the x,y of the control in that picture";
+
+function failedElementClick(tool: string, failure: string): DynamicRecord {
+  const sequence = failure === "later request" ? 4 : 1;
+  const request = failure === "other request" ? "QueryTree" : "GetWindowAttributes";
+  const line = `AT-SPI element click failed: X11 error X11Error { error_kind: Window, error_code: 3, sequence: ${sequence}, bad_value: 6, minor_opcode: 0, major_opcode: 3, extension_name: None, request_name: Some("${request}") }`;
+  if (tool === "run_steps") {
+    const step = { tool: "click", ok: false, phase: "action", message: line };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${line}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  return { content: [text(line)], isError: true };
+}
+
+const MENU_STOP = "input interrupted: target opened a menu";
+const SECOND_PRESS_STOP = `double_click failed: ${MENU_STOP}`;
+const PLACED_CLICK_STOP = `${MENU_STOP} [window_point=(240, 246) screen_point=(340, 306)]`;
+const MODAL_STOP = "input interrupted: target opened a modal window";
+const MENU_ADVICE = "choose the item in a separate call";
+
+function interruptedInput(tool: string, reason: string, caught: boolean): DynamicRecord {
+  if (tool === "run_steps") {
+    const steps = [
+      { index: 0, tool: "right_click", ok: true, message: "Sent" },
+      { index: 1, tool: "click", ok: false, phase: "action", code: "input_interrupted", message: reason },
+    ];
+    return {
+      content: [text(`${EARLIER_STEP}\n1. right_click ok: Sent\n2. click ERROR (action): ${reason}`), text(TREE)],
+      structuredContent: { code: "tool_invocation_failed", ok: false, executed: 2, failed_step: 1, steps },
+      isError: true,
+    };
+  }
+  const calls = [
+    { call: 1, op: "right_click", line: 1, ok: true, ms: 122, detail: "Sent" },
+    { call: 2, op: "click", line: 1, ok: false, ms: 0, detail: reason },
+  ];
+  const log = `calls:\n  1. line 1 right_click ok (122 ms): Sent\n  2. line 1 click ERROR (0 ms): ${reason}`;
+  if (caught)
+    return {
+      content: [text(`run_script: ok in 125 ms, 2 driver call(s)\nreturn value: 3\n${log}`)],
+      structuredContent: { ok: true, value: 3, driver_calls: 2, calls },
+    };
+  const error = {
+    kind: "exception",
+    message: `click failed: ${reason}`,
+    call: 2,
+    op: "click",
+    code: "input_interrupted",
+  };
+  return {
+    content: [text(`run_script: ERROR (exception) at line 1, call 2 (click): click failed: ${reason}\n${log}`)],
+    structuredContent: { code: "tool_invocation_failed", ok: false, driver_calls: 2, calls, error },
+    isError: true,
+  };
+}
+
+const NO_BACKGROUND_INPUT =
+  "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
+const NO_POINTER_FALLBACK =
+  "foreground_unavailable: this Wayland element has no pointer fallback. Use invoke_menu for a menu command or click a verified pixel with x and y.";
+const RETRY_FOREGROUND = "Retry this action with delivery_mode:foreground.";
+
+function refusedWaylandInput(tool: string, args: DynamicRecord): DynamicRecord {
+  const foreground = args.wayland_refusal === "foreground";
+  const message = foreground ? NO_POINTER_FALLBACK : NO_BACKGROUND_INPUT;
+  const report = {
+    code: foreground ? "foreground_unavailable" : "background_unavailable",
+    hint: RETRY_FOREGROUND,
+    next_call: { tool: "list_windows", arguments: {} },
+  };
+  if (tool !== "run_steps")
+    return { content: [text(message)], structuredContent: { ...report, suggestion: RETRY_FOREGROUND }, isError: true };
+  const target = typeof args.element === "string" ? { target: { element: args.element } } : {};
+  const step = { tool: args.failed_tool, ok: false, phase: "action", message, ...report, ...target };
+  return {
+    content: [text(`run_steps: step 1 of 1 failed\n1. ${args.failed_tool} ERROR (action): ${message}`)],
+    structuredContent: { ok: false, failed_step: 0, steps: [step] },
+    isError: true,
+  };
+}
+
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
@@ -319,7 +406,15 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
   return results;
 }
 
+function windowSearch(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (tool !== "list_windows")
+    return { content: [text(NO_WINDOW)], isError: true, structuredContent: { code: "tool_invocation_failed" } };
+  const windows = args.app === "Orders" ? [APP_WINDOW] : [];
+  return { content: [text(`Found ${windows.length} windows:`)], structuredContent: { windows } };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
     return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
   if (args.linux_windows === true)
@@ -329,6 +424,11 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
+  if (typeof tool === "string" && typeof args.failed_click === "string")
+    return failedElementClick(tool, args.failed_click);
+  if (typeof tool === "string" && typeof args.interrupted === "string")
+    return interruptedInput(tool, args.interrupted, args.caught === true);
+  if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -489,6 +589,141 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
       assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
       assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
     }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkRefusedWaylandInput(client: LineClient): Promise<DynamicRecord[]> {
+  const token = { element_token: "s00000001:7" };
+  const element = '[7] button "Main Menu"';
+  const background = { wayland_refusal: "background" };
+  const foreground = { wayland_refusal: "foreground" };
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a refused background element click names the toggle button", "click", { ...background, ...token }, true],
+    ["a refused foreground element click names the toggle button", "click", { ...foreground, ...token }, true],
+    ["a refused background click at a point keeps the driver answer", "click", { ...background, x: 5, y: 5 }, false],
+    ["refused background typing keeps the driver answer", "type_text", { ...background, text: "a" }, false],
+    [
+      "a refused background element click in a batch names the toggle button",
+      "run_steps",
+      { ...background, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused foreground element click in a batch names the toggle button",
+      "run_steps",
+      { ...foreground, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused background click at a point in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "click" },
+      false,
+    ],
+    [
+      "refused background typing in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "type_text", element },
+      false,
+    ],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    const [step] = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const report = step ?? answer.structured;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(report.hint === RETRY_FOREGROUND, !advised, `${name}: hint`);
+    assert.equal(Object.hasOwn(report, "next_call"), !advised, `${name}: next call`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkUnlistedApps(gnome: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, DynamicRecord, boolean]> = [
+    ["an empty window list on GNOME Wayland says to open the app again", gnome, "list_windows", { app: "none" }, true],
+    ["a window list with a window on GNOME Wayland stays the same", gnome, "list_windows", { app: "Orders" }, false],
+    ["a process with no window on GNOME Wayland says to open the app again", gnome, "press_key", { pid: 7 }, true],
+    ["an empty window list on another desktop stays the same", other, "list_windows", { app: "none" }, false],
+    ["a process with no window on another desktop stays the same", other, "press_key", { pid: 7 }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, { ...args, window_search: true }));
+    const [first = ""] = answer.texts;
+    const failed = tool !== "list_windows";
+    const driverText = failed ? NO_WINDOW : args.app === "none" ? "Found 0 windows:" : "Found 1 windows:";
+    assert.equal(answer.isError, failed, `${name}: result kind`);
+    assert.equal(first.includes(OPEN_AGAIN), advised, `${name}: advice`);
+    assert.ok(advised ? first.endsWith(`\nDriver message: ${driverText}`) : first === driverText, `${name}: text`);
+    assert.equal(String(answer.structured.message).includes(OPEN_AGAIN), advised, `${name}: structured message`);
+    if (!failed) assert.ok(Array.isArray(answer.structured.windows), `${name}: keeps the window list`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a click that X11 refused names the toggle button", "click", "first request", true],
+    ["a click that X11 refused in a batch names the toggle button", "run_steps", "first request", true],
+    ["a click that failed after an earlier request keeps the driver answer", "click", "later request", false],
+    ["a batch click that failed after an earlier request keeps the driver answer", "run_steps", "later request", false],
+    ["another X11 error keeps the driver answer", "click", "other request", false],
+    ["another tool keeps the driver answer of a refused click", "double_click", "first request", false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, failure, advised] of cases) {
+    const answer = read(await client.call(tool, { failed_click: failure }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(first.includes(POSITION_CLICK), advised, `${name}: advice with no toggle button`);
+    assert.ok(first.includes("AT-SPI element click failed"), `${name}: keeps the driver text`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+      const said = String(steps[1]?.message);
+      assert.equal(said.startsWith("The driver sent no pointer click"), advised, `${name}: step message`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkMenuStops(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a script that a menu stopped says how to continue", "run_script", { interrupted: MENU_STOP }, true],
+    ["a step list that a menu stopped says how to continue", "run_steps", { interrupted: MENU_STOP }, true],
+    ["a script that caught the menu stop says it too", "run_script", { interrupted: MENU_STOP, caught: true }, true],
+    ["a second press that a menu stopped says it too", "run_steps", { interrupted: SECOND_PRESS_STOP }, true],
+    ["a click by position that a menu stopped says it too", "run_steps", { interrupted: PLACED_CLICK_STOP }, true],
+    ["a script click by position that a menu stopped says it", "run_script", { interrupted: PLACED_CLICK_STOP }, true],
+    ["a script that a dialog stopped keeps the driver answer", "run_script", { interrupted: MODAL_STOP }, false],
+    ["a step list that a dialog stopped keeps the driver answer", "run_steps", { interrupted: MODAL_STOP }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const caught = args.caught === true;
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, !caught, `${name}: result kind`);
+    assert.equal(first.startsWith("The app opened a menu"), advised, `${name}: first words`);
+    assert.equal(first.includes(MENU_ADVICE), advised, `${name}: advice`);
+    assert.ok(first.includes(String(args.interrupted)), `${name}: keeps the driver text`);
+    assert.equal(String(answer.structured.message).includes(MENU_ADVICE), advised, `${name}: structured message`);
+    if (caught) assert.equal(answer.structured.value, 3, `${name}: keeps the script result`);
+    if (tool === "run_steps") assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     results.push({ name, text: first });
   }
   return results;
@@ -830,6 +1065,7 @@ async function main(): Promise<void> {
   const unguarded = new CuaDriverActionTap();
   const windowsTap = new CuaDriverActionTap(Date.now, undefined, null, false, "win32");
   const linuxTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux");
+  const gnomeTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux", undefined, null, true);
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -853,9 +1089,12 @@ async function main(): Promise<void> {
       windowsTap.listen({ upstream: address("driver"), tap: address("windows-tap"), agentAddress: address }),
     );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
+    await Effect.runPromise(gnomeTap.listen({ upstream: address("driver"), tap: address("gnome-tap") }));
+    const gnomeClient = new LineClient(address("gnome-tap"));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
-    clients.push(windowsClient, linuxClient);
+    clients.push(gnomeClient, windowsClient, linuxClient);
+    results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
@@ -877,6 +1116,9 @@ async function main(): Promise<void> {
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
+    results.push(...(await checkUnsentClicks(plainClient)));
+    results.push(...(await checkMenuStops(plainClient)));
+    results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
@@ -928,6 +1170,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(unguarded.close());
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
+    await Effect.runPromise(gnomeTap.close());
     await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });

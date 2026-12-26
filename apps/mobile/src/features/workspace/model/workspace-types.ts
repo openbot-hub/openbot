@@ -855,6 +855,7 @@ export interface MobileWorkspaceContextValue {
   canOrderEmail: (serverId: string) => boolean;
   canFollowEmailSync: (serverId: string) => boolean;
   canSendEmailBcc: (serverId: string) => boolean;
+  canOpenEmailLinks: (serverId: string) => boolean;
   canUseEmailSignatureCards: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
@@ -1207,6 +1208,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canOrderEmail"
   | "canFollowEmailSync"
   | "canSendEmailBcc"
+  | "canOpenEmailLinks"
   | "canUseEmailSignatureCards"
   | "canOrganizeLibrary"
   | "canUseDashboard"

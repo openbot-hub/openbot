@@ -466,9 +466,18 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
+function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
+  if (provider !== "opencode" || refusedFailure === null) return false;
+  return (
+    refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
+    sourceTextValues(refusedFailure, "error.provider.opencodeRequestRefused") !== null
+  );
+}
+
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
+    isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     (runsOnPiClient(provider) &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
@@ -747,8 +756,26 @@ const toolProgressMessages = [
     "status.agent.changesMaking",
     "status.agent.changesReviewing",
   ],
-  [/(agent|delegate|message|send)/u, "status.agent.agentCoordinating", "status.agent.agentResponseReviewing"],
 ] as const;
+
+const OPENBOT_TOOL_NAMES: ReadonlySet<string> = new Set(
+  BUILTIN_TOOL_CATALOG.filter((entry) => entry.namespace === "openbot").map((entry) => entry.tool),
+);
+
+const AGENT_COORDINATION_TOOLS: ReadonlySet<string> = new Set([
+  "send_message",
+  "message_task",
+  "interrupt_agent",
+  "send_to_channel",
+  "connect_routine_agents",
+  "disconnect_routine_agents",
+]);
+
+function coordinatesAgents(openBot: string | null, descriptor: string): boolean {
+  return openBot !== null && OPENBOT_TOOL_NAMES.has(openBot)
+    ? AGENT_COORDINATION_TOOLS.has(openBot)
+    : /(agent|delegate|message|send)/u.test(descriptor);
+}
 
 export function openBotTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
@@ -949,6 +976,18 @@ export function toolResultText(
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
 }
 
+const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
+
+export const holdsPicture = (parts: unknown): boolean =>
+  Array.isArray(parts) && parts.some((part) => isRecord(part) && PICTURE_PART_TYPES.has(getString(part, "type") ?? ""));
+
+export function toolReturnedPicture(item: ThreadItem): boolean {
+  if (toolFailed(item)) return false;
+  return (
+    item.returnedPicture === true || holdsPicture(item.contentItems) || holdsPicture(getRecord(item, "result")?.content)
+  );
+}
+
 export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {
   if (isShellCommand(item)) return null;
   const acp = acpCall(item);
@@ -1053,6 +1092,9 @@ export function toolProgressText(
   }
   for (const [pattern, running, reviewing] of toolProgressMessages) {
     if (pattern.test(descriptor)) return sourceText(completed ? reviewing : running);
+  }
+  if (coordinatesAgents(openBot, descriptor)) {
+    return sourceText(completed ? "status.agent.agentResponseReviewing" : "status.agent.agentCoordinating");
   }
   if (!completed && isShellCommand(item)) {
     return sourceText("status.agent.commandRunningUnnamed");

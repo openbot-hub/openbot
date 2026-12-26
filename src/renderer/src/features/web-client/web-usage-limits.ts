@@ -7,6 +7,7 @@ import {
   type AgentUsageLimits,
   isAgentUsageLimits,
 } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { WebWorkspace } from "./web-client-context";
@@ -58,7 +59,7 @@ export function createWebUsageLimits(options: {
     }),
   );
   const offered = createMemo(() =>
-    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY]
+    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY, WORK_RECOVERY_CAPABILITY]
       .map((capability) => workspace.state.capabilities.includes(capability))
       .join(),
   );
@@ -75,6 +76,7 @@ export function createWebUsageLimits(options: {
         (failed) => failed.agentId === agentId && sameAgentModelChoice(failed, choice),
       ),
     poolHasRoom: (agentId: string) => (limits().agentsWithPoolRoom ?? []).includes(agentId),
+    startsOnBackup: (agentId: string) => (limits().agentsWaitingForBackup ?? []).includes(agentId),
     waited,
     wait: (agentId: string, resetsAt: number | null) => setWaited((current) => ({ ...current, [agentId]: resetsAt })),
     askAgain: (agentId: string) =>

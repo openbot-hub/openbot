@@ -311,7 +311,7 @@ The emails about a failed renewal payment use `billing_payment_reminders`: one r
 subscription, with its next email (`stage`) and the time to send it. The Worker claims the row before
 each send, so two checks send one email. `read_at` is the time of the last Stripe read: an older read
 that ends later does not change the row. It tries one email up to three times and does not retry an
-uncertain send. The Worker needs migration `0117_billing_payment_reminders.sql` before it starts.
+uncertain send. The Worker needs migration `0118_billing_payment_reminders.sql` before it starts.
 
 License emails (the first payment, a failed renewal payment, and the end of a license) go from
 `EMAIL_LICENSE_FROM`. The SMTP account must be allowed to send as that address: on Private Email,

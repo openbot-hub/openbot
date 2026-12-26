@@ -149,6 +149,7 @@ import {
   type ConfirmedActionOutput,
   closedQuestionTitle,
   codexAppReconnectText,
+  codexAppSignInKey,
   commandText,
   confirmedActionPromptResult,
   DENIAL_NOTE_ID_PREFIX,
@@ -175,6 +176,7 @@ import {
   promptQuestionsProblem,
   promptResolution,
   questionPromptText,
+  reachedCodexApp,
   type SavedLoginSkip,
   savedLoginWaitNote,
   secureSubmitAlertNote,
@@ -554,6 +556,11 @@ interface MediaApprovalAnswer {
 
 const RELOAD_AND_RETRY =
   "with navigate direction=reload, not with evaluate or by opening its address again, and call submit_secret again.";
+const KEEP_ONE_TIME_PAGE =
+  "If this page came from a one-time link, such as a password reset, an invitation or a verification, do not reload it, because its form can be lost.";
+const TYPE_ON_ONE_TIME_PAGE =
+  "There, call submit_secret without loginId, with the username and with the password field and its confirmation field as targets, so that the user types the password in a card. Tell the user that they can type a new password, or copy the saved one from the place where it is saved, such as Server settings > Vault.";
+const STOP_ON_ONE_TIME_PAGE = "There, stop and report that the user must set the password on that page.";
 
 function agentScriptTabOwner(
   tab: AgentScriptTab,
@@ -570,9 +577,11 @@ function agentScriptNote(
   tabs: readonly AgentScriptTab[],
   agentId: string,
   agentName: (agentId: string) => string | undefined,
+  oneTimePageStep: string,
 ): string {
+  const oneTimePage = `${KEEP_ONE_TIME_PAGE}${oneTimePageStep && ` ${oneTimePageStep}`}`;
   if (tabs.length === 0)
-    return `a script that ran with evaluate can still run in this page or in data that this site keeps in the browser. Reload this page ${RELOAD_AND_RETRY}`;
+    return `a script that ran with evaluate can still run in this page or in data that this site keeps in the browser. ${oneTimePage} Else reload this page ${RELOAD_AND_RETRY}`;
   const usable = tabs.flatMap((tab) => (tab.tabId === null ? [] : [tab.tabId]));
   const hidden = [
     ...new Set(tabs.filter((tab) => tab.tabId === null).map((tab) => agentScriptTabOwner(tab, agentId, agentName))),
@@ -589,7 +598,7 @@ function agentScriptNote(
           `Ask the user to close ${hidden.join(", ")} on this site in the Browser panel. list_tabs does not show tabs of other agents or of the user.`,
         ]),
   ];
-  return `a script that ran with evaluate can still run in another open tab of this site. ${steps.join(" ")} Then reload this page ${RELOAD_AND_RETRY}`;
+  return `a script that ran with evaluate can still run in another open tab of this site. ${oneTimePage} Else do these steps. ${steps.join(" ")} Then reload this page ${RELOAD_AND_RETRY}`;
 }
 
 const TOOL_APPROVAL_METHOD = "openbot/tool-approval";
@@ -1093,6 +1102,7 @@ export class AttentionRegistry {
   readonly #closedQuestions = new Map<string, string[]>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
+  readonly #continuedAppSignIns = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
   readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
@@ -1608,6 +1618,8 @@ export class AttentionRegistry {
                             ]),
                           ),
                         };
+      const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
+      if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
       if (!pending.detached) pending.client.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
@@ -2183,6 +2195,16 @@ export class AttentionRegistry {
     const targets = this.#fileChangeTargets.get(client) ?? new FileChangeTargets();
     this.#fileChangeTargets.set(client, targets);
     targets.note(notification);
+    const app =
+      notification.method === "item/completed" ? reachedCodexApp(getRecord(notification.params, "item")) : null;
+    const owner = app && this.#requestOwner(notification.params, client);
+    if (owner) this.#forgetAppSignIns(`${owner.turnId}\u0000${owner.agentId}\u0000${app}\u0000`);
+  }
+
+  #forgetAppSignIns(prefix: string): void {
+    for (const signIn of this.#continuedAppSignIns) {
+      if (signIn.startsWith(prefix)) this.#continuedAppSignIns.delete(signIn);
+    }
   }
 
   surfaceApproval(client: AgentClient, request: AppServerRequest, kind: AgentApprovalKind): void {
@@ -3686,9 +3708,18 @@ export class AttentionRegistry {
     });
   }
 
+  #appSignIn(owner: Pick<PendingPrompt, "agentId" | "turnId" | "params">): string | null {
+    const key = codexAppSignInKey(owner.params);
+    return key && `${owner.turnId}\u0000${owner.agentId}\u0000${key}`;
+  }
+
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
     const owner = this.#requestOwner(request.params, client);
-    const questions = mcpElicitationQuestions(request.params);
+    const appSignIn = owner && this.#appSignIn(owner);
+    const questions = mcpElicitationQuestions(
+      request.params,
+      Boolean(appSignIn && this.#continuedAppSignIns.has(appSignIn)),
+    );
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });
       this.#emitError("mcp_safety_handoff", declinedMcpElicitationText(request.params), owner?.agentId);
@@ -3727,6 +3758,9 @@ export class AttentionRegistry {
   clearForTurn(threadId: string, turnId: string, completed: boolean): void {
     for (const allowance of this.#requestAllowances) {
       if (allowance.startsWith(`${turnId}\u0000`)) this.#requestAllowances.delete(allowance);
+    }
+    for (const signIn of this.#continuedAppSignIns) {
+      if (signIn.startsWith(`${turnId}\u0000`)) this.#continuedAppSignIns.delete(signIn);
     }
     for (const [tabId, check] of this.#loginChecks) {
       if (check.turnId === turnId) this.#loginChecks.delete(tabId);
@@ -4227,7 +4261,7 @@ export class AttentionRegistry {
       return false;
     }
     const kind = request.method === "password" ? "password" : "totp";
-    const { agentId } = pending.request;
+    const { agentId, turnId } = pending.request;
     const skip = (
       reason: string,
       note: string,
@@ -4248,16 +4282,20 @@ export class AttentionRegistry {
     if (pending.secret?.agentScriptedOrigin !== false) {
       if (loginId) this.#scriptSkippedLogins.set(tabId, request.origin);
       const savedLoginSkipped = this.#scriptSkippedLogins.get(tabId) === request.origin;
+      const cardAdvisesReload = savedLoginSkipped && (Boolean(loginId) || pending.secret?.newPassword !== true);
+      const opensNoCard =
+        this.#messagingRequestTurn(agentId, turnId) || (Boolean(loginId) && this.#routines.runsTurn(turnId));
+      const oneTimePageStep = opensNoCard ? STOP_ON_ONE_TIME_PAGE : loginId ? TYPE_ON_ONE_TIME_PAGE : "";
       return skip(
         "agent-scripted-origin",
-        agentScriptNote(pending.secret?.agentScriptTabs ?? [], agentId, this.#agentName),
-        savedLoginSkipped ? { ...(loginId ? { loginId } : {}), card: "agent-script" } : {},
+        agentScriptNote(pending.secret?.agentScriptTabs ?? [], agentId, this.#agentName, oneTimePageStep),
+        cardAdvisesReload ? { ...(loginId ? { loginId } : {}), card: "agent-script" } : {},
       );
     }
     this.#scriptSkippedLogins.delete(tabId);
     const withCode = pending.secret.withCode;
     const codeFields =
-      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label (except "floating label"), promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
+      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A text, tel, or number input with another name is a code field only when it is the only visible input of its form, has a maxlength from 6 to 8, and that text names an authenticator app or a second factor, and no email, SMS, phone, call, sent code, PIN, CAPTCHA, or backup code. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label (except "floating label"), promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
     if (pending.secret.vaultFillable !== true) {
       waitNote(kind === "password" ? "field-kind" : "code-field-kind");
       return skip(

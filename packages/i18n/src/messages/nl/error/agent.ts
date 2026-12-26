@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ongeldige argumenten voor het zoeken naar tools. Gebruik het opgegeven schema en een oorspronkelijke, volledige toolnaam.",
   "error.agent.mcpTaskToolsOff":
-    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst. Als een tool van de server die de taak stuurde bestanden aanneemt, kun je daarmee bestanden sturen.",
+    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst.",
   "error.agent.toolCallArgumentsNotObject":
     "De tool is niet uitgevoerd. In tool_call moet arguments een JSON-object zijn, geen tekst. Stuur de aanroep opnieuw met arguments als object.",
   "error.agent.toolCallDiscoveryTool":
@@ -196,6 +196,8 @@ export const messages = {
     "Een ander programma gebruikt de map van deze agent nog, bijvoorbeeld een programma dat de agent heeft gestart. Sluit dat programma of start de computer waarop deze agent draait opnieuw op en verwijder de agent daarna opnieuw.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. Vraag de beheerder van de computer waarop deze agent draait om ze te verwijderen en verwijder de agent daarna opnieuw.",
+  "error.agent.deletedFolderHeld":
+    "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
   "error.agent.deleteWhenFolderFree":
     "Ander werk in OpenBot gebruikt de map van deze agent nog. OpenBot verwijdert deze agent als dat werk klaar is. Als OpenBot eerder sluit of opnieuw start, verwijder deze agent dan opnieuw.",
   "error.agent.duplicationBusy": "Deze agent wordt al gedupliceerd.",

@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Argomenti di individuazione dello strumento non validi. Usa lo schema dichiarato e un nome di strumento qualificato originale.",
   "error.agent.mcpTaskToolsOff":
-    "Il tool non è stato eseguito. I tool di OpenBot sono disattivati in un’attività inviata da un altro server o da un’app. Funziona solo la delega, quando l’accesso del mittente la consente. Non provare altri tool di OpenBot in questa attività. Dai la risposta come testo. Se un tool del server che ha inviato l’attività accetta file, puoi inviare file con quel tool.",
+    "Il tool non è stato eseguito. I tool di OpenBot sono disattivati in un’attività inviata da un altro server o da un’app. Funziona solo la delega, quando l’accesso del mittente la consente. Non provare altri tool di OpenBot in questa attività. Dai la risposta come testo.",
   "error.agent.toolCallArgumentsNotObject":
     "Il tool non è stato eseguito. In tool_call, arguments deve essere un oggetto JSON, non testo. Invia di nuovo la chiamata con arguments come oggetto.",
   "error.agent.toolCallDiscoveryTool":
@@ -197,6 +197,8 @@ export const messages = {
     "Un altro programma usa ancora la cartella di questo agente, per esempio un programma avviato dall'agente. Chiudi quel programma o riavvia il computer su cui funziona questo agente, poi elimina di nuovo l'agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. Chiedi all'amministratore del computer su cui funziona questo agente di rimuoverli, poi elimina di nuovo l'agente.",
+  "error.agent.deletedFolderHeld":
+    "Un altro programma usa ancora la cartella di un agente eliminato. Chiudi quel programma e OpenBot rimuoverà la cartella da solo.",
   "error.agent.deleteWhenFolderFree":
     "Un altro lavoro in OpenBot usa ancora la cartella di questo agente. OpenBot elimina questo agente quando quel lavoro finisce. Se OpenBot si chiude o si riavvia prima, elimina di nuovo questo agente.",
   "error.agent.duplicationBusy": "Questo agente è già in corso di duplicazione.",

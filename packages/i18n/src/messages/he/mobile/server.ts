@@ -1029,6 +1029,7 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "פג תוקף",
   "mobile.server.connectors.statusPaused": "מושהה",
   "mobile.server.connectors.readFailed": "לא ניתן לקרוא את מצב החיבור הזה.",
+  "mobile.server.connectors.helpReconnecting": "OpenBot מתחבר מחדש ל-{app} לבד. עד אז הוא לא עונה שם להודעות.",
   "mobile.server.connectors.loadFailedTitle": "לא ניתן לטעון את המחבר הזה",
   "mobile.server.connectors.actionFailed": "לא ניתן לשנות את החיבור ל-{name}. אפשר לנסות שוב.",
   "mobile.server.connectors.openFailed": "לא ניתן לפתוח את הדף שהשרת סיפק.",
@@ -1338,7 +1339,7 @@ export const messages = {
     "רק הצ'אט ״הודעה לעצמך״ שלך והאנשים שאישרת יכולים לכתוב. אנשים אחרים לא מקבלים תשובה. כשהאפשרות כבויה, OpenBot משיב לאנשים לא מוכרים עם קוד.",
   "mobile.server.connectors.whatsapp.workingMessage": "הודעת ״עובד על זה…״",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. יש לכבות כדי לשלוח רק את התשובה.",
+    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. כאשר ״מספר אישי״ כבוי, צ'אט ישיר עדיין מקבל את הטקסט שלך עבור ״הועבר לחבר צוות״, והודעה קצרה כשבקשה נעצרת או מסתיימת ללא תשובה. יש לכבות כדי לשלוח רק את התשובה.",
   "mobile.server.connectors.whatsapp.statusReactions": "תגובות סטטוס",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot מגיב עם 👀 כשהודעה מגיעה ועם ✅ כשהתשובה מוכנה. יש לכבות כדי לא לשלוח תגובות.",

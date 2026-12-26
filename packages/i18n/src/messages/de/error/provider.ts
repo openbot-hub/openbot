@@ -18,6 +18,8 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} hat eine Nachricht abgelehnt, daher hat OpenBot den Prozess beendet. Sende deine Nachricht erneut.",
   "error.provider.acpServerLost": "{provider} hat die Verbindung verloren. Sende deine Nachricht erneut.",
+  "error.provider.accountCheckFailed":
+    "{provider} konnte nicht überprüft werden. Die bestehende Verbindung bleibt erhalten.",
   "error.provider.acpServerLostEnded": "{provider} hat die Verbindung verloren, daher hat OpenBot den Prozess beendet.",
   "error.provider.acpModelLimited":
     "{provider} kann dieses Modell gerade nicht ausführen. Versuche es gleich noch einmal, oder wähle ein anderes Modell.",
@@ -121,10 +123,16 @@ export const messages = {
     "Die Laufzeit konnte nicht installiert werden, da ein anderes Programm ihre Dateien geöffnet hat. Schließe es und versuche es erneut.",
   "error.provider.runtimeInstallFailed":
     "Der Download ist abgeschlossen, aber OpenBot konnte die Dateien nicht installieren. Antivirensoftware oder ein anderes Programm kann sie blockieren. Versuche es erneut.",
+  "error.provider.runtimeStartTimedOut":
+    "Der Download ist abgeschlossen, aber das Programm ist nicht rechtzeitig gestartet. Der Computer ist möglicherweise ausgelastet. Versuche es erneut. Wenn das wieder passiert, starte den Computer neu, auf dem OpenBot läuft.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Der Download ist abgeschlossen, aber OpenBot konnte die Dateien auf diesem Computer nicht installieren. Versuche es erneut. Wenn der Fehler weiterhin auftritt, melde das Problem an OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot konnte die Einrichtung nicht abschließen. Versuche es erneut.",
   "error.provider.metadataHttp": "Der Download der Laufzeitmetadaten ist mit HTTP {status} fehlgeschlagen.",
   "error.provider.metadataIntegrity": "Die Laufzeitmetadaten haben die Integritätsprüfung nicht bestanden.",
   "error.provider.diskSpace": "Für diesen Anbieter ist nicht genug freier Speicherplatz vorhanden.",
+  "error.provider.storageLimit":
+    "OpenBot hat sein Speicherlimit auf diesem Computer erreicht. Gib Speicherplatz frei und versuche es dann erneut.",
   "error.provider.unexpectedVersion": "Die Anbieterlaufzeit hat eine unerwartete Version zurückgegeben.",
   "error.provider.metadataNoData": "Der Download der Laufzeitmetadaten hat keine Daten zurückgegeben.",
   "error.provider.metadataTooLarge": "Die Laufzeitmetadaten sind zu groß.",
@@ -408,6 +416,8 @@ export const messages = {
     "Linux hat den Anbieter beendet, weil OpenBot ein Echtzeit-CPU-Limit von 0 hat. Das Limit kommt von deinem System. Installiere und starte rtkit (`rtkit-daemon`), führe `systemctl --user restart xdg-desktop-portal` aus und starte OpenBot dann neu. Ein Neustart von xdg-desktop-portal allein hilft nicht, solange rtkit fehlt.",
   "error.provider.cpuUnsupported":
     "Der Prozessor dieses Computers kann diesen Anbieter nicht ausführen. Verwende einen anderen Anbieter.",
+  "error.provider.programNotAllowed":
+    "Dieser Computer erlaubt OpenBot nicht, Programme aus seinem Datenordner zu starten. Bitte die Person, die diesen Computer verwaltet, es zu erlauben.",
   "error.provider.programRefused":
     "Das Betriebssystem dieses Computers kann diesen Anbieter nicht starten. Verwende einen anderen Anbieter.",
   "error.provider.programRefusedUpdate":

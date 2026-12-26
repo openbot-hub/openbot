@@ -741,7 +741,7 @@ export class ThreadLifecycle {
           const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, reason);
           yield* this.#releaseProviderSession(session.externalSessionId, client);
           yield* threadStep(() => {
-            this.retireProviderSession(currentAgent, session.externalSessionId);
+            this.#forgetSession(session.externalSessionId);
             this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
           });
           return replacement;
@@ -1171,6 +1171,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1449,10 +1450,11 @@ export class ThreadLifecycle {
           this.codexNetworkAccess(client),
         ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
-          Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
-            `shell_environment_policy.set.${name}`,
-            value,
-          ]),
+          Object.entries({
+            ...client.commandProxyVariables?.(own.read),
+            ...this.#codexCommandCertificates(),
+            ...environment,
+          }).map(([name, value]) => [`shell_environment_policy.set.${name}`, value]),
         ),
       },
     };
@@ -1818,6 +1820,7 @@ export class ThreadLifecycle {
     sharedRoot = this.#store.sharedRoot,
     folders?: readonly string[],
     mcpTask = false,
+    reactionsRefused = false,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
@@ -1827,6 +1830,7 @@ export class ThreadLifecycle {
       computerUseNotReady: agentComputerUseEnabled(agent) && !hasComputerUse(mcpServers),
       mcpTask,
       sideThread,
+      reactionsRefused,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
@@ -1999,6 +2003,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(
@@ -2185,6 +2190,10 @@ export class ThreadLifecycle {
     const session = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
     if (session?.externalSessionId !== externalThreadId) return;
     this.#store.database.deactivateProviderSessions(publicThreadId);
+    this.#forgetSession(externalThreadId);
+  }
+
+  #forgetSession(externalThreadId: string): void {
     this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);

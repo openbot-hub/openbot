@@ -290,9 +290,15 @@ export const messages = {
   "mobile.agent.record.month": "月",
   "mobile.agent.record.lateMonthDay": "没有 {day} 日的月份会被跳过。",
   "mobile.agent.record.cronHint": "五个字段：分钟、小时、日、月和星期。例如，0 9 * * 1-5 表示工作日 9:00 运行。",
-  "mobile.agent.record.intervalMinutes": "间隔 {amount} 分钟",
-  "mobile.agent.record.intervalHours": "间隔 {amount} 小时",
-  "mobile.agent.record.intervalDays": "间隔 {amount} 天",
+  "mobile.agent.record.intervalMinutes": {
+    other: "间隔 {count} 分钟",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "间隔 {count} 小时",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "间隔 {count} 天",
+  },
   "mobile.agent.record.intervalFirstRun": "首次运行：{start}",
   "mobile.agent.record.intervalStarted": "开始于：{start}",
   "mobile.agent.record.problem.invalidDate": "这个月没有这一天。",
@@ -391,7 +397,7 @@ export const messages = {
   "mobile.agent.access.full": "完全访问",
   "mobile.agent.access.autoApproveLocked": "此主机已开启极速模式，所以所有智能体都会自动批准。",
   "mobile.agent.access.workspaceNote": "智能体在其工作区和主机上的共享文件夹中工作。",
-  "mobile.agent.access.askNote": "智能体在使用 OpenBot 工具或发布网站前，以及其服务商请求批准时，会先询问你。",
+  "mobile.agent.access.askNote": "智能体在执行发布网站等敏感操作前，以及其服务商请求批准时，会先询问你。",
   "mobile.agent.access.fullNote": "智能体无需询问就会执行操作，但会向你提出的问题除外。",
   "mobile.agent.access.fullTitle": "授予此智能体完全访问权限？",
   "mobile.agent.access.askTitle": "允许此智能体在工作区之外工作？",
@@ -590,7 +596,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} token",
   "mobile.agent.usage.noDailyCost": "此范围内没有每日费用估算。",
   "mobile.agent.usage.noDailyTokens": "此范围内没有记录到每日 token 用量。",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} token · 花费 {cost} · {sessions} 次会话",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} token · 花费 {cost} · {sessions} 次会话",
+  },
   "mobile.agent.usage.selectDay": "选择某一天以查看其总计。",
   "mobile.agent.usage.tryOtherRange": "试试其他日期范围，查看更早的活动。",
   "mobile.agent.usage.activity": "动态",

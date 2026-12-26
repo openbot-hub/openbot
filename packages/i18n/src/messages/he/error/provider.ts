@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} דחה הודעה, ולכן OpenBot סיים את התהליך שלו. יש לשלוח את ההודעה שוב.",
   "error.provider.acpServerLost": "{provider} איבד את החיבור שלו. יש לשלוח את ההודעה שוב.",
+  "error.provider.accountCheckFailed": "לא ניתן לאמת את {provider}. החיבור הקיים נשמר.",
   "error.provider.acpServerLostEnded": "{provider} איבד את החיבור שלו, ולכן OpenBot סיים את התהליך שלו.",
   "error.provider.acpModelLimited":
     "{provider} לא יכול להפעיל את המודל הזה כרגע. יש לנסות שוב בעוד רגע, או לבחור מודל אחר.",
@@ -114,10 +115,15 @@ export const messages = {
     "לא ניתן להתקין את סביבת ההרצה כי תוכנה אחרת מחזיקה את הקבצים שלה פתוחים. יש לסגור אותה ולנסות שוב.",
   "error.provider.runtimeInstallFailed":
     "ההורדה הסתיימה, אבל OpenBot לא הצליח להתקין את הקבצים. תוכנת אנטי-וירוס או תוכנה אחרת יכולה לחסום אותם. אפשר לנסות שוב.",
+  "error.provider.runtimeStartTimedOut":
+    "ההורדה הסתיימה, אבל התוכנה לא התחילה לפעול בזמן. ייתכן שהמחשב עמוס. אפשר לנסות שוב. אם זה קורה שוב, יש להפעיל מחדש את המחשב שבו פועל OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "ההורדה הסתיימה, אבל OpenBot לא הצליח להתקין את הקבצים במחשב הזה. אפשר לנסות שוב. אם השגיאה נמשכת, יש לדווח על הבעיה ל-OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot לא הצליח לסיים את ההגדרה. אפשר לנסות שוב.",
   "error.provider.metadataHttp": "הורדת המטא-נתונים של סביבת ההרצה נכשלה עם HTTP {status}.",
   "error.provider.metadataIntegrity": "המטא-נתונים של סביבת ההרצה נכשלו בבדיקת השלמות.",
   "error.provider.diskSpace": "אין מספיק שטח דיסק פנוי בשביל הספק הזה.",
+  "error.provider.storageLimit": "OpenBot הגיע למגבלת האחסון שלו במחשב הזה. יש לפנות מקום ואז לנסות שוב.",
   "error.provider.unexpectedVersion": "סביבת ההרצה של הספק החזירה גרסה לא צפויה.",
   "error.provider.metadataNoData": "הורדת המטא-נתונים של סביבת ההרצה לא החזירה נתונים.",
   "error.provider.metadataTooLarge": "המטא-נתונים של סביבת ההרצה גדולים מדי.",
@@ -378,6 +384,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux עצר את הספק כי ל-OpenBot יש מגבלת מעבד בזמן אמת של 0. המגבלה מגיעה מהמערכת שלך. יש להתקין ולהפעיל את rtkit (`rtkit-daemon`), להריץ `systemctl --user restart xdg-desktop-portal`, ואז להפעיל מחדש את OpenBot. הפעלה מחדש של xdg-desktop-portal בלבד לא תעזור כל עוד rtkit חסר.",
   "error.provider.cpuUnsupported": "המעבד של המחשב הזה לא יכול להריץ את הספק הזה. השתמש בספק אחר.",
+  "error.provider.programNotAllowed":
+    "המחשב הזה לא מאפשר ל-OpenBot להפעיל תוכנות מתיקיית הנתונים שלו. יש לבקש ממי שמנהל את המחשב הזה לאפשר זאת.",
   "error.provider.programRefused": "מערכת ההפעלה של המחשב הזה לא יכולה להפעיל את הספק הזה. השתמש בספק אחר.",
   "error.provider.programRefusedUpdate":
     "מערכת ההפעלה של המחשב הזה לא יכולה להפעיל את הגרסה החדשה של {provider}. OpenBot ממשיך להשתמש בגרסה הנוכחית.",

@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.96.4",
+  "version": "0.96.5",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -614,6 +614,7 @@
     "test:hosted-pool-restore": "bun apps/auth-api/scripts/hosted-pool-restore-e2e.ts",
     "test:pool-operator": "bun scripts/pool-operator-e2e.ts",
     "test:pool-move-alerts": "bun scripts/hosting/pool-move-alerts-e2e.ts",
+    "test:pool-move-live-copy": "bun scripts/hosting/pool-move-live-copy-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
     "test:payment-reminder": "bun apps/auth-api/scripts/payment-reminder-e2e.ts",

@@ -1126,6 +1126,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Kedaluwarsa",
   "mobile.server.connectors.statusPaused": "Dijeda",
   "mobile.server.connectors.readFailed": "Gagal membaca status koneksi ini.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot menghubungkan kembali ke {app} secara otomatis. Sampai tersambung, OpenBot tidak membalas pesan di sana.",
   "mobile.server.connectors.loadFailedTitle": "Gagal memuat konektor ini",
   "mobile.server.connectors.actionFailed": "Gagal mengubah koneksi {name}. Coba lagi.",
   "mobile.server.connectors.openFailed": "Gagal membuka halaman dari server.",
@@ -1405,7 +1407,7 @@ export const messages = {
     "Hanya Anda melalui obrolan “Kirim pesan ke diri sendiri” dan orang yang Anda izinkan yang dapat mengirim pesan. Orang lain tidak mendapat balasan. Jika opsi ini nonaktif, OpenBot membalas orang yang tidak dikenal dengan kode.",
   "mobile.server.connectors.whatsapp.workingMessage": "Pesan “Sedang dikerjakan…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Nonaktifkan untuk mengirim jawaban saja.",
+    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Jika “Nomor pribadi” nonaktif, obrolan langsung tetap mendapat teks Anda sendiri untuk “Ditugaskan ke rekan tim”, dan pesan singkat saat permintaan dihentikan atau berakhir tanpa jawaban. Nonaktifkan untuk mengirim jawaban saja.",
   "mobile.server.connectors.whatsapp.statusReactions": "Reaksi status",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot memberi reaksi 👀 saat pesan masuk dan ✅ saat jawaban siap. Nonaktifkan agar tidak ada reaksi yang dikirim.",

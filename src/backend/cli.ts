@@ -10,6 +10,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Option, Result, type Scope } from "effect";
+import { windowsProxyExceptions } from "./codex-proxy-bypass";
 import { providerCheckTimeoutMs } from "./disk-restore";
 import type { SignInRegion } from "./kimi-region";
 import { limitProcessOutputDrain, type ProcessLaunch } from "./process-launch";
@@ -33,6 +34,8 @@ const MINIMUM_KIMI_VERSION = [1, 52, 0] as const;
 const HERMES_WINDOWS_HANG_SINCE = "0.22.6";
 const HERMES_WINDOWS_HANG_FIXED = "0.23.6";
 const WINDOWS_STORE_FOLDER = /[\\/]WindowsApps[\\/]/iu;
+const VSCODE_COPILOT_LAUNCHER_FOLDER = "copilot-shim";
+const VSCODE_COPILOT_LAUNCHER_NO_CLI_EXIT_CODES: ReadonlySet<unknown> = new Set([10, 127]);
 const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 
 interface ResolvedCli {
@@ -40,6 +43,7 @@ interface ResolvedCli {
   version: string;
   launchPath?: string;
   incomplete?: true;
+  windowsProxyExceptions?: readonly string[];
 }
 
 export interface CodexCliInfo extends ResolvedCli {
@@ -134,7 +138,9 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
             throw new CodexCliError(sourceText("error.provider.codexOutdated", { version }), "outdated");
           }
 
-          return { executable: candidate.executable, version, source: candidate.source, ...launch };
+          const cli: CodexCliInfo = { executable: candidate.executable, version, source: candidate.source, ...launch };
+          yield* refreshCodexProxyExceptions(cli);
+          return cli;
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
       );
       if (Result.isSuccess(attempt)) {
@@ -886,7 +892,6 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
   for (const candidate of candidates) {
     if (provider === "muse" && isWindowsLauncherScript(candidate.executable)) continue;
     if (!(yield* isExecutable(candidate.executable))) continue;
-    found = true;
     const attempt = yield* Effect.result(
       Effect.gen(function* () {
         const { stdout, launch } = yield* readCliVersion(candidate, provider, input.launchProcess);
@@ -898,6 +903,8 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     );
     if (Result.isSuccess(attempt)) return attempt.success;
     const cause = attempt.failure.cause;
+    if (provider === "copilot" && (yield* vscodeLauncherFoundNoCopilot(candidate.executable, cause))) continue;
+    found = true;
     if (cause instanceof CodexCliError && cause.code === "outdated") outdated = cause;
     else if (isCliTimeout(cause)) return yield* Effect.fail(attempt.failure);
     else {
@@ -919,6 +926,15 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
       new CodexCliError(sourceText(key, { provider: agentProviderName(provider) }), found ? "invalid" : "missing"),
     ),
   );
+});
+
+const vscodeLauncherFoundNoCopilot = Effect.fn("Cli.vscodeLauncherFoundNoCopilot")(function* (
+  executable: string,
+  cause: unknown,
+) {
+  if (!isDynamicRecord(cause) || !VSCODE_COPILOT_LAUNCHER_NO_CLI_EXIT_CODES.has(cause.code)) return false;
+  const program = yield* Effect.promise(() => realpath(executable).catch(() => executable));
+  return basename(dirname(program)).toLowerCase() === VSCODE_COPILOT_LAUNCHER_FOLDER;
 });
 
 function logStartFailure(
@@ -1195,6 +1211,7 @@ const WINDOWS_PATH_KEYS = [
   "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
 ];
 
+const WINDOWS_PROXY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 const REGISTRY_PATH_REUSE_MS = 5 * 60_000;
 const WINDOWS_LOOKUP_REUSE_MS = 10 * 60_000;
 const WINDOWS_LOOKUP_MISS_REUSE_MS = 60_000;
@@ -1322,6 +1339,17 @@ export const windowsRegistryPathFolders = Effect.fn("Cli.windowsRegistryPathFold
   };
   registryPathRead = read;
   return yield* Effect.promise(() => read.folders);
+});
+
+export const refreshCodexProxyExceptions = Effect.fn("Cli.refreshCodexProxyExceptions")(function* (cli: ResolvedCli) {
+  if (process.platform !== "win32") return;
+  const read = yield* Effect.result(
+    Effect.tryPromise(() =>
+      execFileAsync(windowsSystemTool("reg.exe"), ["query", WINDOWS_PROXY_KEY], { timeout: 5_000, windowsHide: true }),
+    ),
+  );
+  if (Result.isSuccess(read)) cli.windowsProxyExceptions = windowsProxyExceptions(read.success.stdout);
+  else logger.warn("Could not read the Windows proxy settings.");
 });
 
 function windowsPathKey(folder: string): string {

@@ -170,6 +170,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     failedModels,
     agentFailedModels,
     agentsWithPoolRoom,
+    agentsWaitingForBackup,
     queues,
     workingAgentIds,
   } = useTurns();
@@ -606,6 +607,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     modelOptions: agents.modelOptions,
     providers: () => agentStatus().providers,
     limited: usageLimited,
+    startsOnBackup: (agentId) => agentsWaitingForBackup().includes(agentId),
     update: updateConversationAgent,
   });
   const usageLimitAsk = createMemo((): UsageLimitAskCardProps | undefined => usageLimitAskFor(heldAgent()));
@@ -634,7 +636,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
-        onOpenTable={platform.secondaryWindow ? undefined : (name) => windowPage.openTables(null, name)}
+        onOpenTable={platform.secondaryWindow ? undefined : windowPage.openTables}
         connectors={connectors.active}
         onOpenMarketplaceApp={openMarketplaceApp}
         appSettingOpener={appSettingRowOpener(

@@ -814,6 +814,7 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "已失效",
   "mobile.server.connectors.statusPaused": "暂停中",
   "mobile.server.connectors.readFailed": "无法读取此连接的状态。",
+  "mobile.server.connectors.helpReconnecting": "OpenBot 正在自动重新连接 {app}。在此之前，它不会回复那里的消息。",
   "mobile.server.connectors.loadFailedTitle": "无法加载该连接器",
   "mobile.server.connectors.actionFailed": "无法更改 {name} 连接。请重试。",
   "mobile.server.connectors.openFailed": "无法打开服务器提供的页面。",
@@ -1091,7 +1092,7 @@ export const messages = {
     "只有你的“给自己发消息”聊天和你允许的人可以发消息。其他人不会收到回复。关闭后，OpenBot 会给陌生人回复一个代码。",
   "mobile.server.connectors.whatsapp.workingMessage": "“正在处理…”消息",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭后只发送回答。",
+    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭“个人号码”时，私聊仍会收到你自己填写的“已交给队友”消息，并在请求停止或没有回答就结束时收到一条简短消息。关闭后只发送回答。",
   "mobile.server.connectors.whatsapp.statusReactions": "状态表情回应",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "消息到达时，OpenBot 会用 👀 回应；回答准备好后用 ✅ 回应。关闭后不发送任何表情回应。",

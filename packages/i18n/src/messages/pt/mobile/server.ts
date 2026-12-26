@@ -881,6 +881,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Expirado",
   "mobile.server.connectors.statusPaused": "Pausada",
   "mobile.server.connectors.readFailed": "Não foi possível ler o estado desta conexão.",
+  "mobile.server.connectors.helpReconnecting":
+    "O OpenBot se reconecta sozinho ao {app}. Até lá, ele não responde às mensagens de lá.",
   "mobile.server.connectors.loadFailedTitle": "Não foi possível carregar este conector",
   "mobile.server.connectors.actionFailed": "Não foi possível alterar a conexão com {name}. Tente novamente.",
   "mobile.server.connectors.openFailed": "Não foi possível abrir a página indicada pelo servidor.",
@@ -1194,7 +1196,7 @@ export const messages = {
     "Só o seu chat “Mensagem para você mesmo” e as pessoas que você permitir podem escrever. Outras pessoas não recebem resposta. Quando desativado, o OpenBot responde a pessoas desconhecidas com um código.",
   "mobile.server.connectors.whatsapp.workingMessage": "Mensagem “Trabalhando nisso…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Desative para enviar só a resposta.",
+    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Com “Número pessoal” desativado, um chat direto ainda recebe o seu próprio texto de “Atribuída a um colega” e uma mensagem curta quando uma solicitação é interrompida ou termina sem resposta. Desative para enviar só a resposta.",
   "mobile.server.connectors.whatsapp.statusReactions": "Reações de status",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "O OpenBot reage com 👀 quando uma mensagem chega e com ✅ quando a resposta está pronta. Desative para não enviar reações.",

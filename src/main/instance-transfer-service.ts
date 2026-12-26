@@ -313,6 +313,7 @@ interface InstanceTransferSkills extends AgentImportSkills {
     agentId: string;
     entry: CatalogSkillEntry;
     files: Record<string, Uint8Array>;
+    executable: ReadonlySet<string>;
   }): Effect.Effect<void, SkillMarketplaceFailure>;
 }
 
@@ -519,7 +520,12 @@ export class InstanceTransferService {
         skills.push(folder);
         for (const file of skill.files) {
           bytes += file.size;
-          entries.push({ name: `${folder}/${file.name}`, describe: file.describe, path: file.path });
+          entries.push({
+            name: `${folder}/${file.name}`,
+            describe: file.describe,
+            path: file.path,
+            executable: file.executable,
+          });
         }
       }
 
@@ -645,14 +651,14 @@ export class InstanceTransferService {
     });
     for (const channelId of channelPort.store.listedIds()) {
       const channel = channelPort.store.get(channelId);
-      if (channelPort.store.threadIds(channelId).length > 0)
-        warnings.push(sourceText("error.import.transferChannelThreadsLeftOut", { name: channel.name }));
       const members = channel.members.flatMap((member) => keys.get(member.agentId) ?? []);
       if (members.length === 0) continue;
       if (channels.length === TRANSFER_CHANNELS) {
         warnings.push(sourceText("error.import.transferChannelLimit", { limit: TRANSFER_CHANNELS }));
         break;
       }
+      if (channelPort.store.threadIds(channelId).length > 0)
+        warnings.push(sourceText("error.import.transferChannelThreadsLeftOut", { name: channel.name }));
       if (channel.instructions.length > INPUT_LIMITS.agentDescription)
         warnings.push(
           sourceText("error.import.transferChannelInstructionsCut", {
@@ -758,7 +764,7 @@ export class InstanceTransferService {
             saved: true,
             fileName: basename(path),
             warnings:
-              gone > 0 ? [...warnings, sourceText("error.import.transferFilesGone", { number: gone })] : warnings,
+              gone > 0 ? [...warnings, sourceText("error.import.transferFilesGone", { count: gone })] : warnings,
           })),
         ),
     };
@@ -1213,7 +1219,7 @@ export class InstanceTransferService {
         INSTANCE_TRANSFER_MANIFEST
       ] ?? new Uint8Array();
     const { manifest, warnings } = yield* archiveSync(() => decodeTransferManifest(manifestBytes));
-    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { number: archive.skipped }));
+    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { count: archive.skipped }));
     const agents = manifest.agents.filter((agent) => {
       const missing = agent.skills.find((skill) => !entries.has(`${skill}/SKILL.md`));
       if (missing) warnings.push(sourceText("error.import.skillFolderMissing", { name: agent.name, skill: missing }));
@@ -1644,7 +1650,7 @@ export class InstanceTransferService {
           }
         }),
       );
-    if (kept > 0) warnings.push(sourceText("error.import.transferSharedKept", { number: kept }));
+    if (kept > 0) warnings.push(sourceText("error.import.transferSharedKept", { count: kept }));
   });
 
   readonly #readWebhookRoutines = Effect.fn("InstanceTransfer.readWebhookRoutines")(function* (
@@ -1940,16 +1946,20 @@ export class InstanceTransferService {
     );
     const skills: Array<{
       files: Array<readonly [string, Uint8Array]>;
+      executable: ReadonlySet<string>;
       slug: string;
       folder: string;
       catalog: CatalogSkillEntry | undefined;
     }> = [];
-    for (const path of source.skills)
+    for (const path of source.skills) {
+      const files = under(path);
       skills.push({
-        ...(yield* readSkillEffect(archive, under(path))),
+        ...(yield* readSkillEffect(archive, files)),
+        executable: new Set(files.flatMap(([name, entry]) => (entry.executable ? [name] : []))),
         folder: path.slice(path.lastIndexOf("/") + 1),
         catalog: catalogSkills.get(path),
       });
+    }
     const catalogFolders = new Set(
       skills.flatMap(({ catalog }) => (catalog ? [catalog.slug, ...(catalog.folders ?? [])] : [])),
     );
@@ -2014,6 +2024,7 @@ export class InstanceTransferService {
                   agentId: agent.id,
                   entry: skill.catalog,
                   files: Object.fromEntries(skill.files),
+                  executable: skill.executable,
                 })
                 .pipe(Effect.mapError(failure), Effect.uninterruptible);
               continue;
@@ -2024,7 +2035,7 @@ export class InstanceTransferService {
               Effect.succeed(target),
               () =>
                 Effect.gen({ self: this }, function* () {
-                  yield* writeTreeEffect(target, skill.files);
+                  yield* writeTreeEffect(target, skill.files, skill.executable);
                   const imported = yield* library
                     .importSkill(agent.id, folder, {
                       installedRevision: installedRevisionOf(this.options.skills, agent.id),
@@ -2066,7 +2077,7 @@ export class InstanceTransferService {
               );
               continue;
             }
-            for (const target of targets) yield* writeTreeEffect(target, skill.files);
+            for (const target of targets) yield* writeTreeEffect(target, skill.files, skill.executable);
           }
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);

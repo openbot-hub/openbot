@@ -15,8 +15,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { createTransport } from "nodemailer";
-import MailComposer from "nodemailer/lib/mail-composer";
+import type { createTransport } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import type SMTPPool from "nodemailer/lib/smtp-pool";
 import type { SMTPSentMessageInfo, SMTPTransportOptions } from "nodemailer/lib/smtp-transport";
@@ -89,7 +88,10 @@ function withTransport<A>(
 ) {
   const context = failureContext(access.account);
   return Effect.acquireUseRelease(
-    Effect.try({ try: () => createTransport(smtpOptions(access)), catch: (cause) => mailFailure(cause, context) }),
+    Effect.tryPromise({
+      try: async () => (await import("nodemailer")).createTransport(smtpOptions(access)),
+      catch: (cause) => mailFailure(cause, context),
+    }),
     (transport) => Effect.tryPromise({ try: () => use(transport), catch: (cause) => mailFailure(cause, context) }),
     (transport) => Effect.sync(() => transport.close()),
   ).pipe(Effect.timeoutOrElse({ duration: SEND_TIMEOUT_MS, orElse: () => Effect.fail(emailError("timeout")) }));
@@ -208,6 +210,10 @@ export const composeMessage = Effect.fn("EmailSend.compose")(function* (
   const attachments = [...(body?.attachments ?? []), ...files];
   const messageId = `<${randomUUID()}@${domainOf(input.from) || "localhost"}>`;
   const bcc = input.bcc ?? [];
+  const { default: MailComposer } = yield* Effect.tryPromise({
+    try: () => import("nodemailer/lib/mail-composer"),
+    catch: () => emailError("server"),
+  });
   const composer = new MailComposer({
     from: { name: account.name, address: input.from },
     to: input.to,
@@ -289,15 +295,15 @@ function poolOptions(access: MailAccess, sentData: Set<string>): PoolOptions {
   };
 }
 
-function createPool(access: MailAccess) {
-  const sentData = new Set<string>();
-  return { transport: createTransport(poolOptions(access, sentData)), sentData };
+interface PooledTransport {
+  readonly transport: ReturnType<typeof createTransport>;
+  readonly sentData: Set<string>;
 }
-
-type PooledTransport = ReturnType<typeof createPool>;
 
 export class SmtpPool {
   readonly #transports = new Map<string, PooledTransport>();
+  readonly #accountGenerations = new Map<string, number>();
+  #allGeneration = 0;
 
   send(access: MailAccess, message: ComposedMessage): Effect.Effect<void, EmailError> {
     const accountId = access.account.id;
@@ -326,6 +332,7 @@ export class SmtpPool {
 
   close(accountId: string): Effect.Effect<void> {
     return Effect.sync(() => {
+      this.#accountGenerations.set(accountId, (this.#accountGenerations.get(accountId) ?? 0) + 1);
       const transport = this.#transports.get(accountId);
       if (transport) this.#drop(accountId, transport);
     });
@@ -333,6 +340,7 @@ export class SmtpPool {
 
   closeAll(): Effect.Effect<void> {
     return Effect.sync(() => {
+      this.#allGeneration += 1;
       for (const [accountId, transport] of [...this.#transports]) this.#drop(accountId, transport);
     });
   }
@@ -343,10 +351,32 @@ export class SmtpPool {
       const current = this.#transports.get(accountId);
       if (current) return Effect.succeed(current);
       const context = failureContext(access.account);
-      return Effect.try({
-        try: () => createPool(access),
+      const allGeneration = this.#allGeneration;
+      const accountGeneration = this.#accountGenerations.get(accountId) ?? 0;
+      return Effect.tryPromise({
+        try: () => import("nodemailer"),
         catch: (cause) => mailFailure(cause, context),
-      }).pipe(Effect.tap((created) => Effect.sync(() => this.#transports.set(accountId, created))));
+      }).pipe(
+        Effect.flatMap(({ createTransport: loadTransport }) =>
+          Effect.suspend(() => {
+            if (
+              this.#allGeneration !== allGeneration ||
+              (this.#accountGenerations.get(accountId) ?? 0) !== accountGeneration
+            ) {
+              return Effect.fail(mailFailure(new Error("SMTP pool closed"), context));
+            }
+            const existing = this.#transports.get(accountId);
+            if (existing) return Effect.succeed(existing);
+            const sentData = new Set<string>();
+            const created: PooledTransport = {
+              transport: loadTransport(poolOptions(access, sentData)),
+              sentData,
+            };
+            this.#transports.set(accountId, created);
+            return Effect.succeed(created);
+          }),
+        ),
+      );
     });
   }
 

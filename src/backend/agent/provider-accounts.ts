@@ -14,6 +14,7 @@ import {
   type AgentModelOption,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isCustomProviderApiKeyText,
   MAX_PROVIDER_ACCOUNTS,
   type ProviderAccountCodeLoginStart,
   type ProviderAccountCodeLoginStatus,
@@ -35,6 +36,7 @@ import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
 import type { ProcessLaunch } from "../process-launch";
 import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../protocol";
+import { keyCheckFailureText } from "../provider-api-key-checks";
 import { ProviderSignInError } from "../provider-client-effects";
 import {
   type BuiltInProviderDriver,
@@ -66,6 +68,7 @@ import { providerLabel } from "./thread-items";
 import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 
 const logger = createOpenBotLogger("provider-accounts");
+const keyCheckLogger = createOpenBotLogger("provider-key-check");
 
 const ACCOUNT_CHECK_TTL_MS = 5 * 60_000;
 const ACCOUNT_CLI_CONCURRENCY = 4;
@@ -441,6 +444,7 @@ export class ProviderAccounts {
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
             refusal: command.refusal,
+            folder: command.folder,
             ...(added ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
             launchProcess: this.#host.launchProcess,
@@ -620,6 +624,8 @@ export class ProviderAccounts {
       return yield* accountFailure(sourceText("error.provider.accountsUnsupported", { provider: name }));
     if (!this.#host.cli(provider))
       return yield* accountFailure(sourceText("error.provider.accountNeedsConnection", { provider: name }));
+    if (!isCustomProviderApiKeyText(key))
+      return yield* accountFailure(sourceText("error.provider.keyInvalidCharacters"));
     const added = accountId === null;
     const stored = added
       ? yield* this.#store
@@ -789,6 +795,12 @@ export class ProviderAccounts {
       .pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })));
     this.#host.changed();
   }).bind(this);
+
+  planless(provider: AgentProviderId, accountId: string): boolean {
+    if (provider === "claude" && accountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    const account = this.account(provider, accountId);
+    return account !== null && this.#planless(account);
+  }
 
   planAccounts(provider: AgentProviderId): string[] {
     if (!this.#support(provider)) return [];
@@ -1258,9 +1270,9 @@ export class ProviderAccounts {
       const variables = this.#host.providerVariables?.(provider) ?? {};
       const accepted = yield* (key ? checkKey(key, variables) : Effect.succeed(false)).pipe(
         Effect.mapError((error) => {
-          logger.warn("A provider did not answer a key check.", {
+          keyCheckLogger.warn("A provider did not answer a key check.", {
             provider,
-            message: this.#message(provider, error.cause),
+            message: this.#message(provider, keyCheckFailureText(error.cause, key)),
           });
           return accountFailure(sourceText("error.provider.accountKeyUnreachable", { provider: name }));
         }),
@@ -1639,6 +1651,7 @@ export class ProviderAccounts {
             timeoutMs: command.timeoutMs,
             logoutOnly: true,
             signOutMethod: command.acpLogout === true ? undefined : command.acpLogout,
+            folder: command.acpFolder,
             privateTemp,
             launchProcess,
           });

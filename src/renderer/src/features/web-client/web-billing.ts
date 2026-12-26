@@ -20,6 +20,7 @@ import {
   parseLicenseReminderClaim,
   parseLicenseState,
   parsePricingOrder,
+  pricingOrderSearch,
 } from "@openbot/contracts/license";
 import { readPromotionCode } from "@openbot/contracts/promotion-code";
 import { parseReferralState } from "@openbot/contracts/referral";
@@ -225,6 +226,13 @@ const WEB_APP_START_PARAM = "start";
 export interface WebAppStart {
   kind: "server" | "license";
   order: PricingOrder | null;
+}
+
+export function createWebAppStartPath(start: WebAppStart): string {
+  const params = new URLSearchParams({ [WEB_APP_START_PARAM]: start.kind });
+  if (start.order)
+    for (const [name, value] of Object.entries(pricingOrderSearch(start.order))) params.set(name, String(value));
+  return `/app?${params}`;
 }
 
 export function takeWebAppStart(url: URL): WebAppStart | null {

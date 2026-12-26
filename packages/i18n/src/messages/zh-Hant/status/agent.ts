@@ -174,6 +174,7 @@ export const messages = {
   "status.agent.browserActing": "正在使用網頁…",
   "status.agent.browserPaying": "正在傳送付款…",
   "status.agent.browserReviewing": "正在檢視網頁…",
+  "status.agent.sharedComputerWaiting": "正在等待 {computer}。如果它詢問，請在那台電腦上允許此操作。",
   "status.agent.memoriesSearching": "正在搜尋它的記憶…",
   "status.agent.chatsSearching": "正在搜尋以往的對話…",
   "status.agent.memoriesSearched": {

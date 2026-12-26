@@ -936,6 +936,78 @@ async function planMoveRestoresOnTheNewPlan() {
   );
 }
 
+async function lateMoveAlertsAfterItsLimit() {
+  const w = await world();
+  const serverId = randomUUID();
+  const started = w.t0;
+  const minutesAfterStart = (minutes: number) => started + minutes * MINUTE;
+  const host = await w.machine(3101);
+  w.database
+    .prepare(
+      `INSERT INTO hosted_servers(
+         server_id, owner_user_id, name, provider_template, operator_host, size, plan, billing_interval, currency,
+         desired_state, observed_state, idempotency_key, move_started_at, move_due_at, created_at, updated_at
+       ) VALUES (?, ?, 'Moving', NULL, ?, 'default', 'pro', 'month', 'eur', 'running', 'running', ?, ?, ?, 1, ?)`,
+    )
+    .run(serverId, OWNER.id, host, `key-${serverId}`, started, minutesAfterStart(230), started);
+  w.database
+    .prepare(
+      `INSERT INTO billing_subscriptions(
+         stripe_subscription_id, user_id, stripe_customer_id, server_id, plan, interval, currency, amount, status,
+         current_period_end, cancel_at_period_end, updated_at
+       ) VALUES (?, ?, 'cus_1', ?, 'pro', 'month', 'eur', 9000, 'active', ?, 0, ?)`,
+    )
+    .run(`sub_${serverId}`, OWNER.id, serverId, w.t0 + 20 * DAY, w.t0);
+  const alertsAt = async (minutes: number) => {
+    const before = w.alerts.length;
+    await w.tick(minutesAfterStart(minutes));
+    return w.alerts.slice(before).filter((alert) => alert.includes("Move not finished"));
+  };
+  const setMove = (state: string, due: number | null) =>
+    w.database
+      .prepare("UPDATE hosted_servers SET observed_state = ?, move_due_at = ? WHERE server_id = ?")
+      .run(state, due, serverId);
+  const text = (minutes: number, late: number, server: string) =>
+    [
+      "🔴 **Move not finished** · pro server",
+      serverId.slice(0, 8),
+      `started ${minutes} min ago`,
+      `${late} min after its limit`,
+      server,
+      host,
+      "examine the pool operator",
+    ].join(" · ");
+  const reads = (alerts: string[], expected: string) => alerts.length === 1 && alerts[0]?.endsWith(expected) === true;
+
+  const large = [await alertsAt(60), await alertsAt(120), await alertsAt(225)];
+  check(
+    "a move of a large server gives no alert before its own limit",
+    large.every((alerts) => alerts.length === 0),
+    large,
+  );
+  const running = await alertsAt(230);
+  const quiet = await alertsAt(235);
+  setMove("stopping", minutesAfterStart(230));
+  const again = await alertsAt(290);
+  check(
+    "a late move gives one alert at its limit and one each hour after it, with the state of the server",
+    reads(running, text(230, 0, "the server still runs")) &&
+      quiet.length === 0 &&
+      reads(again, text(290, 60, "the server is offline")),
+    { running, quiet, again },
+  );
+  const withoutLimit = [];
+  for (const due of [null, started - HOUR, minutesAfterStart(30)]) {
+    setMove("stopping", due);
+    withoutLimit.push({ due, early: await alertsAt(55), late: await alertsAt(60) });
+  }
+  check(
+    "a move with no limit, an old limit or a short limit gives its first alert after 60 minutes",
+    withoutLimit.every(({ early, late }) => early.length === 0 && reads(late, text(60, 0, "the server is offline"))),
+    withoutLimit,
+  );
+}
+
 function noStripeCalls() {
   check(
     "the restore makes no Stripe call",
@@ -954,6 +1026,7 @@ try {
   await machineFaultIsNotCounted();
   await restoreWaitEndsWithThePlan();
   await planMoveRestoresOnTheNewPlan();
+  await lateMoveAlertsAfterItsLimit();
   noStripeCalls();
   passed = checks.every((item) => item.passed);
 } finally {

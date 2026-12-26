@@ -855,6 +855,10 @@ export class SignalService {
     this.closeForHandoff([...this.#sockets.keys()]);
   }
 
+  get sealsQueuedDelivery(): boolean {
+    return this.#queue.sealing;
+  }
+
   handOverQueue(): HandedOverQueue {
     return this.#queue.handOver();
   }

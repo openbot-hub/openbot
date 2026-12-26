@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migratedDatabase, migration } from "./sqlite-d1";
 
-const sql = migration("0117_billing_payment_reminders.sql");
+const sql = migration("0118_billing_payment_reminders.sql");
 let database: ReturnType<typeof migratedDatabase>;
 
 beforeEach(() => {
-  database = migratedDatabase("0116_account_activity_sent_days.sql");
+  database = migratedDatabase("0117_hosted_server_move_due.sql");
   database.exec(`
     INSERT INTO users(id, identity_key, email, created_at, updated_at)
     VALUES ('owner', 'email:owner@example.test', 'owner@example.test', 1, 1);

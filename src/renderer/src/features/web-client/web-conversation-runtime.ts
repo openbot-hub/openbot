@@ -57,7 +57,11 @@ import {
   ROUTINE_RUN_COMMAND_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_ROUTES } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_ROUTES,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_ROUTES,
@@ -185,6 +189,7 @@ function webHostAdmin(
   routineEndTimesEnabled?: () => boolean,
   skillLimitSupported?: () => boolean,
   routineFailureHoldsEnabled?: () => boolean,
+  routinesOnceTimezoneEnabled?: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
   const eventRoutines = webEventRoutinesApi(
     (...args) => request()(...args),
@@ -198,6 +203,7 @@ function webHostAdmin(
     () => webhookDomainEnabled?.() === true,
     () => routineEndTimesEnabled?.() === true,
     () => routineFailureHoldsEnabled?.() === true,
+    () => routinesOnceTimezoneEnabled?.() === true,
   );
   const memorySource = webMemorySourceApi(
     request,
@@ -778,6 +784,7 @@ export function createWebConversationRuntime(
           routineEndTimesEnabled,
           () => hasCapability?.(AGENT_SKILL_LIMIT_CAPABILITY) === true,
           routineFailureHoldsEnabled,
+          () => hasCapability?.(ROUTINES_ONCE_TIMEZONE_CAPABILITY) === true,
         )
       : undefined,
   };

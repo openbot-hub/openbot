@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   type BrowserSnapshot,
   type ConversationMessage,
+  GEMINI_LIVE_ANSWERED_MARK,
   type GeminiLiveEvent,
   isAgentAnswer,
   latestTurnAnswer,
@@ -962,6 +963,10 @@ try {
         `${item.name}: the check reads the answer.`,
       );
       assert.ok(checked[0]?.text.includes('"waitsForUser"'), `${item.name}: the check asks if the agent waits.`);
+      assert.ok(
+        checked[0]?.text.includes("The agent's last turn ran on the model gpt-6-luna."),
+        `${item.name}: the check knows the model of the turn.`,
+      );
       assert.equal(continuationLines(agent.id).length - lines, item.waits ? 0 : 1, `${item.name}: the continue lines.`);
       assert.equal(stopLines(agent.id).length, 0, `${item.name}: no stop line shows.`);
     }
@@ -3957,6 +3962,70 @@ try {
     return { turns: notes.length };
   });
 
+  for (const runIn of ["chat", "thread"] as const) {
+    await check(`a wait from a routine run holds only the work that it covers (run in ${runIn})`, async () => {
+      const agent = await createAgent(runIn === "chat" ? "Watcher" : "Sentinel");
+      const note = `Wait for build ${runIn}-812.`;
+      const routine = current.service.createRoutine(
+        {
+          agentId: agent.id,
+          name: "Build check",
+          instruction: `Review the release after its build. ${plan({
+            steps: [],
+            commands: ["check build"],
+            calls: [{ tool: "await_event", arguments: { note } }],
+            answer: "The build runs. I wait for it.",
+          })}`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "custom", expression: "0 * * * *" },
+          runIn,
+        },
+        { recordConversationEvent: false },
+      );
+      const run = await runCauseEffect(current.service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      assert.ok(run.deliveryId);
+      assert.equal(await settled(run.deliveryId), "completed");
+      const [wait] = current.service.listWaits(agent.id).waits;
+      assert.equal(wait?.note, note, "The routine run opened the wait.");
+
+      const ask = async (text: string, verdict: Verdict, turns: FakeTurn[], taskId?: string) => {
+        const mark = loggedTurns().length;
+        const checks = loggedChecks().length;
+        const id = await send(agent.id, `${text} ${verdicts(verdict)} ${plan(...turns)}`, taskId);
+        assert.equal(await settled(id), "completed");
+        const ran = loggedChecks().slice(checks);
+        const line = ran[0]?.text.split("\n").find((one) => one.startsWith(`- note "${note}"`));
+        assert.ok(line?.includes("Review the release after its build."), "The check knows what the wait is for.");
+        assert.ok(ran[0]?.text.includes('|"waiting"'), "The finish check can answer waiting.");
+        return turnsSince(mark).map((turn) => turn.note);
+      };
+      assert.deepEqual(
+        await ask("Continue the review.", { verdict: "waiting" }, checksJobAgain(4)),
+        [false],
+        "The main chat does not continue while the wait is open.",
+      );
+      assert.deepEqual(
+        await ask("Fix the parser.", { verdict: "continue", missing: "Run the parser tests." }, [
+          { steps: [], commands: ["fix parser"], answer: "I fixed the parser. The tests did not run yet." },
+          { steps: [], commands: ["run parser tests"], answer: "The parser tests pass." },
+        ]),
+        [false, true],
+        "Work that the wait does not cover continues.",
+      );
+      const thread = current.service.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id);
+      assert.ok(thread);
+      current.service.reopenTask({ agentId: agent.id, taskId: thread.id });
+      assert.deepEqual(
+        await ask("Continue the review here.", { verdict: "waiting" }, checksJobAgain(4), thread.id),
+        [false],
+        "The thread of the routine does not continue while its wait is open.",
+      );
+      assert.deepEqual(current.service.listWaits(agent.id).waits, [wait], "The wait stays open and does not wake.");
+      return { waits: 1 };
+    });
+  }
+
   await check("open plan steps of another request in a chat with an open wait still continue", async () => {
     const agent = await createAgent("Drafter");
     const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
@@ -6145,6 +6214,7 @@ try {
   await check("the finish check continues a request when the same step returns a new image", async () => {
     const agent = await createAgent("Watcher");
     const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
     const gap: Verdict = { verdict: "continue", missing: "Wait until the page shows the result." };
     const shot = (image: string): FakeTurn => ({
       steps: [],
@@ -6163,7 +6233,20 @@ try {
     assert.equal(await settled(id), "completed");
     assert.equal(turnsSince(mark).length, 4, "A step with the same call and text but a new image is new work.");
     assert.equal(stopLines(agent.id).length, 0, "A request that the last check finds done gets no line.");
-    return { turns: 4 };
+    const [opened, ...pictured] = loggedChecks()
+      .slice(checks)
+      .map(({ text }) => text);
+    assert.doesNotMatch(opened ?? "", /returned a picture/, "A turn with no picture keeps the usual check text.");
+    assert.equal(pictured.length, 3);
+    for (const text of pictured) {
+      assert.match(
+        text,
+        /→ \[returned a picture: the agent saw it, you cannot\] Took a screenshot\./,
+        "The step says that it returned a picture (#41136).",
+      );
+      assert.match(text, /You cannot see the picture of a step marked/, "The check gets the rule for pictures.");
+    }
+    return { turns: 4, checksWithPicture: pictured.length };
   });
 
   await check(
@@ -6348,41 +6431,45 @@ try {
     return { answers };
   });
 
+  const geminiCall = async (name: string, earlyAnswers: boolean) => {
+    const agent = await createAgent(name);
+    const { sessionId } = await runCauseEffect(
+      current.service.startGeminiLive({ agentId: agent.id }, null, earlyAnswers),
+    );
+    const answers: string[][] = [];
+    const onVoice = (event: GeminiLiveEvent) => {
+      if (event.type === "answer" && event.sessionId === sessionId)
+        answers.push([event.callId, event.text, ...(event.more ? ["more"] : [])]);
+    };
+    current.service.on("geminiLive", onVoice);
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    return {
+      agent,
+      sessionId,
+      answers,
+      turns: () => turnsSince(mark),
+      ask: (callId: string, request: string) =>
+        runCauseEffect(current.service.askGeminiLive({ sessionId, callId, request, heard: [] })),
+      checkRuns: () => waitFor(`${name}: the finish check`, () => loggedChecks().length > checks),
+      said: (count: number) => waitFor(`${name}: the spoken answers`, () => answers.length >= count),
+      stop: (turnId: string | undefined) => {
+        assert.ok(turnId, `${name}: a turn ran.`);
+        return runCauseEffect(current.service.interrupt(agent.id, turnId));
+      },
+      hangUp: async () => {
+        await runCauseEffect(current.service.stopGeminiLive(sessionId));
+        current.service.off("geminiLive", onVoice);
+      },
+    };
+  };
+
   await check(
-    "a Gemini live voice request gets its answers once, after the finish check and the continuation",
+    "a Gemini live voice that takes no early answers gets them once, after the finish check and the continuation",
     async () => {
       const stoppedNote = "The user stopped the agent before it finished.";
       const gap = (missing: string): Verdict => ({ verdict: "continue", missing, delayMs: 3_000 });
-      const call = async (name: string) => {
-        const agent = await createAgent(name);
-        const session = await runCauseEffect(current.service.startGeminiLive({ agentId: agent.id }));
-        const answers: [string, string][] = [];
-        const onVoice = (event: GeminiLiveEvent) => {
-          if (event.type === "answer" && event.sessionId === session.sessionId)
-            answers.push([event.callId, event.text]);
-        };
-        current.service.on("geminiLive", onVoice);
-        const mark = loggedTurns().length;
-        const checks = loggedChecks().length;
-        return {
-          agent,
-          sessionId: session.sessionId,
-          answers,
-          turns: () => turnsSince(mark),
-          ask: (callId: string, request: string) =>
-            runCauseEffect(current.service.askGeminiLive({ sessionId: session.sessionId, callId, request, heard: [] })),
-          checkRuns: () => waitFor(`${name}: the finish check`, () => loggedChecks().length > checks),
-          said: (count: number) => waitFor(`${name}: the spoken answers`, () => answers.length >= count),
-          stop: (turnId: string | undefined) => {
-            assert.ok(turnId, `${name}: a turn ran.`);
-            return runCauseEffect(current.service.interrupt(agent.id, turnId));
-          },
-          hangUp: async () => {
-            await runCauseEffect(current.service.stopGeminiLive(session.sessionId));
-            current.service.off("geminiLive", onVoice);
-          },
-        };
-      };
+      const call = (name: string) => geminiCall(name, false);
       const partOne = { steps: [], commands: ["fix a.ts"], answer: "I fixed a.ts." } satisfies FakeTurn;
       const partTwo = { steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", delayMs: 3_000 } satisfies FakeTurn;
 
@@ -6522,6 +6609,89 @@ try {
       assert.deepEqual(ended.answers, [], "An ended call gets no answer.");
       await ended.hangUp();
       return { continued: continued.answers, stopped: stoppedWork.answers, joined: joined.answers };
+    },
+  );
+
+  await check(
+    "a Gemini live voice gets its answer before the finish check ends, and later only what is new",
+    async () => {
+      const partOne = { steps: [], commands: ["fix a.ts"], answer: "I fixed a.ts." } satisfies FakeTurn;
+      const partTwo = { steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", delayMs: 3_000 } satisfies FakeTurn;
+      const gap = (missing: string, delayMs = 3_000): Verdict => ({ verdict: "continue", missing, delayMs });
+      const done = (delayMs: number): Verdict => ({ verdict: "done", delayMs });
+      const run = async (
+        name: string,
+        prompt: string,
+        expected: string[][],
+        during?: (voice: Awaited<ReturnType<typeof geminiCall>>) => Promise<void>,
+      ) => {
+        const voice = await geminiCall(name, true);
+        await voice.ask(name, prompt);
+        await during?.(voice);
+        await voice.said(expected.length);
+        assert.deepEqual(voice.answers, expected, `${name}: the voice gets each part once.`);
+        await voice.hangUp();
+        return voice.answers;
+      };
+      const early = (name: string, text = "I fixed a.ts.") => [name, text, "more"];
+      const closed = (name: string) => [name, GEMINI_LIVE_ANSWERED_MARK];
+      const beforeCheckEnds = async (voice: Awaited<ReturnType<typeof geminiCall>>) => {
+        await voice.checkRuns();
+        await voice.said(1);
+        assert.equal(voice.answers.length, 1, "The answer arrives while the check runs.");
+        assert.equal(voice.turns().length, 1, "The agent did not continue yet.");
+      };
+
+      const continued = await run(
+        "Earlygap",
+        `Fix two early files. ${verdicts(gap("Fix early b.ts."), done(5))} ${plan(partOne, partTwo)}`,
+        [early("Earlygap"), early("Earlygap", "I fixed b.ts."), closed("Earlygap")],
+        beforeCheckEnds,
+      );
+      const complete = await run(
+        "Earlydone",
+        `Fix one early file. ${verdicts(done(2_500))} ${plan(partOne)}`,
+        [early("Earlydone"), closed("Earlydone")],
+        beforeCheckEnds,
+      );
+      await run(
+        "Earlystopcheck",
+        `Fix some early files. ${verdicts(gap("Fix early c.ts.", 20_000))} ${plan(partOne)}`,
+        [early("Earlystopcheck"), closed("Earlystopcheck")],
+        async (voice) => {
+          await beforeCheckEnds(voice);
+          await voice.stop(voice.turns()[0]?.turnId);
+        },
+      );
+      await run(
+        "Earlystopwork",
+        `Fix more early files. ${verdicts(gap("Fix early d.ts."))} ${plan(partOne, { ...partTwo, delayMs: 20_000 })}`,
+        [early("Earlystopwork"), ["Earlystopwork", "The user stopped the agent before it finished."]],
+        async (voice) => {
+          await waitFor("the stopped early continuation", () => voice.turns().length === 2);
+          await voice.stop(voice.turns()[1]?.turnId);
+        },
+      );
+      await run(
+        "Earlyannounced",
+        `Open two early pages. ${verdicts(done(5))} ${plan({ ...partOne, answer: "I will open the second page now." }, { ...partTwo, delayMs: 5 })}`,
+        [early("Earlyannounced", "I fixed b.ts."), closed("Earlyannounced")],
+      );
+      await run(
+        "Earlycut",
+        `Explain the early cut. ${verdicts(gap("Fix early f.ts.", 5), done(5))} ${plan(partOne, { ...partTwo, delayMs: 5, cutOff: STREAM_DROPPED }, { steps: [], answer: "First part and the rest." })}`,
+        [early("Earlycut"), early("Earlycut", "First part and the rest."), closed("Earlycut")],
+      );
+      const joined = await run(
+        "Earlyjoined",
+        `Fix the early joined files. ${verdicts(gap("Fix early e.ts."), done(5))} ${plan(partOne, { ...partTwo, takesSteer: true })}`,
+        [early("Earlyjoined"), early("second", "I fixed b.ts."), closed("Earlyjoined"), closed("second")],
+        async (voice) => {
+          await waitFor("the joined early continuation", () => voice.turns().length === 2);
+          await voice.ask("second", "Use tabs.");
+        },
+      );
+      return { continued, complete, joined };
     },
   );
 

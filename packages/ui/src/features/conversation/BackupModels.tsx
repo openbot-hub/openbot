@@ -458,7 +458,7 @@ export interface UsageLimitAskCardProps {
   agentName?: string | undefined;
   resetsAt: number | null;
   options: readonly BackupModelOption[];
-  rememberable?: boolean | undefined;
+  rememberable: boolean;
   workspaceOnlyNote?: boolean | undefined;
   onSend: (option: BackupModelOption, remember: boolean) => Promise<void>;
   onConnect?: ((trigger: HTMLElement) => void) | undefined;
@@ -493,7 +493,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
     setFailure(null);
     setSending(true);
     try {
-      await props.onSend(option, props.rememberable !== false && remember());
+      await props.onSend(option, props.rememberable && remember());
     } catch (error) {
       setFailure({ message: errorMessage(error, t("chat.usageLimit.failed")), reference: errorReference(error) });
     } finally {
@@ -562,7 +562,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
           </SearchSelect>
         </div>
       </Show>
-      <Show when={props.rememberable !== false && props.options.length > 0}>
+      <Show when={props.rememberable && props.options.length > 0}>
         <label class="usage-limit-ask-remember" for={rememberId}>
           <Checkbox
             id={rememberId}

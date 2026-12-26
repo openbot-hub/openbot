@@ -854,6 +854,7 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     callId: requiredString(event, "callId"),
     success: requiredBoolean(event, "success"),
     text: requiredString(event, "text"),
+    ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
 }
 

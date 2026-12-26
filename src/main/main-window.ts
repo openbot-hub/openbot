@@ -109,7 +109,7 @@ interface MainWindowApplicationServices {
   browser: BrowserHost;
   centralAuth: { getState(): CentralAuthState };
   host: { getStatus(): HostStatus };
-  remoteServers: RemoteServerManager;
+  remoteServers: RemoteServerManager | null;
   interfaceSize: InterfaceSizeService;
 }
 
@@ -474,7 +474,7 @@ export function createMainWindowController({
     });
     window.webContents.on("did-finish-load", () => {
       const services = getServices();
-      if (services) {
+      if (services?.remoteServers) {
         Effect.runFork(services.remoteServers.refreshRuntimeSnapshots());
       }
     });
@@ -482,11 +482,13 @@ export function createMainWindowController({
       const services = getServices();
       if (!services) return;
       sendToRenderer(window, IPC_ENDPOINTS.auth.event, services.centralAuth.getState());
-      sendToRenderer(
-        window,
-        IPC_ENDPOINTS.servers.event,
-        withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
-      );
+      if (services.remoteServers) {
+        sendToRenderer(
+          window,
+          IPC_ENDPOINTS.servers.event,
+          withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
+        );
+      }
     });
 
     return window;
@@ -515,7 +517,7 @@ export function createMainWindowController({
 
   function followWindowServers(): void {
     const targets = [...chatWindowTargets(), ...gameWindowTargets()];
-    getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
+    getServices()?.remoteServers?.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
   }
 
   function gameWindowOf(contents: WebContents): BrowserWindow | undefined {
@@ -895,7 +897,7 @@ function attachAppInput(
       !closesBrowserTabs ||
       !services ||
       !tabId ||
-      services.remoteServers.activeServerId !== LOCAL_SERVER_ID ||
+      (services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID) !== LOCAL_SERVER_ID ||
       !services.browser.visible ||
       !isCloseBrowserTabShortcut(input)
     ) {

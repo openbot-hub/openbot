@@ -247,6 +247,7 @@ interface StoredDelivery extends UsageLimitState {
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
   waitReminders?: string[];
+  waitClosed?: true;
   planWaits?: true;
   unreadReply?: true | undefined;
   retriedTurn?: RetriedTurn | undefined;
@@ -445,6 +446,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedResult?: true;
   restartedTurnId?: string;
   turnStarts?: DeliveryTurnStarts;
+  waitClosed?: true;
   takeoverAnswer?: true;
   workflowRunReport?: WorkflowRunReport;
 }
@@ -1664,6 +1666,19 @@ export class MailboxStore {
       const context = this.getDelivery(deliveryId);
       return context?.delivery.sender.kind === "user" && !this.isHiddenTriggerDelivery(deliveryId) ? [context] : [];
     });
+  }
+
+  waitingAgentMessages(agentId: string, taskId: string | null): number {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId).filter((delivery) => {
+      const message = messages.get(delivery.messageId);
+      return (
+        message?.sender.kind === "agent" &&
+        !isHiddenTrigger(message) &&
+        !waitsForPlanContinuation(delivery) &&
+        this.#laneOf(delivery, messages) === taskId
+      );
+    }).length;
   }
 
   taskWork(agentId: string): Map<string, TaskWork> {
@@ -3699,11 +3714,8 @@ export class MailboxStore {
 
   #continuesAfterAcknowledgement(agentId: string, messageId: string): boolean {
     return (
-      this.#state.deliveries.some(
-        (delivery) =>
-          delivery.messageId === messageId &&
-          delivery.recipientAgentId === agentId &&
-          delivery.planContinuation !== undefined,
+      this.#deliveriesOfMessage(messageId).some(
+        (delivery) => delivery.recipientAgentId === agentId && delivery.planContinuation !== undefined,
       ) && this.onlyAcknowledged(agentId, messageId)
     );
   }
@@ -4889,6 +4901,14 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  noteClosedWait(deliveryId: string): void {
+    const delivery = this.#deliveryById(deliveryId);
+    if (!delivery || delivery.waitClosed) return;
+    delivery.waitClosed = true;
+    this.#changes.deliveryIds.add(delivery.id);
+    this.#persist("delivery.updated");
+  }
+
   saveWaitReminders = Effect.fn("MailboxStore.saveWaitReminders")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -5551,6 +5571,7 @@ export class MailboxStore {
       ...(restarted ? { restartedResult: true as const } : {}),
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
+      ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
       managedAttachments: message.attachments.map((attachment) => ({
@@ -5581,6 +5602,7 @@ export class MailboxStore {
       planContinuation: _planContinuation,
       turnStarts: _turnStarts,
       waitReminders: _waitReminders,
+      waitClosed: _waitClosed,
       planWaits: _planWaits,
       unreadReply: _unreadReply,
       retriedTurn: _retriedTurn,
@@ -6340,6 +6362,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
+    (value.waitClosed === undefined || value.waitClosed === true) &&
     (value.planWaits === undefined || value.planWaits === true) &&
     (value.unreadReply === undefined || value.unreadReply === true) &&
     (value.retriedTurn === undefined || isRetriedTurn(value.retriedTurn)) &&

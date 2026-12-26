@@ -883,6 +883,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Scaduto",
   "mobile.server.connectors.statusPaused": "In pausa",
   "mobile.server.connectors.readFailed": "Impossibile leggere lo stato di questa connessione.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot si riconnette da solo a {app}. Fino ad allora non risponde ai messaggi lì.",
   "mobile.server.connectors.loadFailedTitle": "Impossibile caricare questo connettore",
   "mobile.server.connectors.actionFailed": "Impossibile cambiare la connessione a {name}. Riprova.",
   "mobile.server.connectors.openFailed": "Impossibile aprire la pagina indicata dal server.",
@@ -1193,7 +1195,7 @@ export const messages = {
     "Possono scrivere solo la tua chat «Messaggio a te stesso» e le persone che autorizzi. Le altre non ricevono risposta. Quando è disattivato, OpenBot risponde alle persone sconosciute con un codice.",
   "mobile.server.connectors.whatsapp.workingMessage": "Messaggio «Ci sto lavorando…»",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot lo invia mentre l’agente lavora, poi lo sostituisce con la risposta. Una richiesta che attende una richiesta precedente riceve anche un messaggio di attesa. Solo la tua chat «Messaggio a te stesso» riceve questi messaggi, non le altre chat e i gruppi. Disattiva per inviare solo la risposta.",
+    "OpenBot lo invia mentre l’agente lavora, poi lo sostituisce con la risposta. Una richiesta che attende una richiesta precedente riceve anche un messaggio di attesa. Solo la tua chat «Messaggio a te stesso» riceve questi messaggi, non le altre chat e i gruppi. Se «Numero personale» è disattivato, una chat diretta riceve comunque il tuo testo per «Assegnata a un collega» e un breve messaggio quando una richiesta si interrompe o termina senza risposta. Disattiva per inviare solo la risposta.",
   "mobile.server.connectors.whatsapp.statusReactions": "Reazioni di stato",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reagisce con 👀 quando arriva un messaggio e con ✅ quando la risposta è pronta. Disattiva per non inviare reazioni.",

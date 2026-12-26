@@ -177,6 +177,7 @@ import {
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
+import type { RemoteInvitePreview } from "./central-auth-records";
 import { ComputerActivityReport } from "./computer-activity-report";
 import { contentDispositionFileName } from "./content-disposition";
 import type { HostedServerDesktopService } from "./hosted-server-service";
@@ -307,7 +308,6 @@ interface RemoteServerManagerOptions {
   localNotificationLevels?: LocalNotificationLevels;
   localNotificationRules?: LocalNotificationRules;
   computerActivity?: ComputerActivityOptions;
-  headlessHost?: boolean;
 }
 
 interface ComputerActivityOptions {
@@ -430,7 +430,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#background(this.request(serverId, FOCUS_USE_ROUTES.ping, acceptEmpty, { method: "POST", body: {} })),
   );
   readonly #computerActivity: ComputerActivityReport | null;
-  readonly #headlessHost: boolean;
   readonly #remoteViewerProxy: RemoteViewerProxy | null;
   #selections = Semaphore.makeUnsafe(1);
   readonly #directory = {
@@ -479,7 +478,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#accountReady = options.accountReady ?? Effect.void;
     this.#localLevels = options.localNotificationLevels ?? null;
     this.#localRules = options.localNotificationRules ?? null;
-    this.#headlessHost = options.headlessHost ?? false;
     const activity = options.computerActivity;
     this.#computerActivity = activity
       ? new ComputerActivityReport({
@@ -931,7 +929,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   connectActiveServer(): void {
     const transport = this.#webrtcTransport;
-    if (this.#headlessHost || !transport) return;
+    if (!transport) return;
     const active = this.#store.find(this.#store.activeServerId);
     if (active?.transport === "webrtc-v2") this.#background(this.#owned(transport.connect(active.id)));
   }
@@ -1371,7 +1369,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly startEventConnections = Effect.fn("RemoteManager.startEventConnections")(function* (
     this: RemoteServerManager,
   ) {
-    if (this.#headlessHost) return;
     this.#computerActivity?.start();
     yield* this.#events.start();
   }).bind(this);
@@ -1380,7 +1377,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this: RemoteServerManager,
     serverId?: string,
   ) {
-    if (this.#headlessHost) return;
     yield* this.#events.refreshRuntimeSnapshots(serverId);
   }).bind(this);
 
@@ -1514,23 +1510,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         const preview = yield* transport.previewInvite(invite.token);
         if (preview.hostId !== invite.serverId)
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.inviteHostMismatch")) });
-        const publicKey = preview.devicePublicKey;
-        const hostFingerprint = publicKey ? yield* remoteDecode(() => fingerprint(publicKey)) : "";
-        if (
-          !publicKey ||
-          (hostFingerprint !== invite.fingerprint &&
-            !(yield* followHostKeyHandovers({
-              hostId: invite.serverId,
-              trustedFingerprint: invite.fingerprint,
-              advertisedPublicKey: publicKey,
-              handovers: preview.keyHandovers,
-              verify: verifyHostKeySignature,
-            })))
-        ) {
-          return yield* new RemoteWorkflowError({
-            cause: new Error(sourceText("error.remote.inviteIdentityMismatch")),
-          });
-        }
+        const hostFingerprint = yield* trustedInviteFingerprint(invite, preview);
         const accepted = yield* transport
           .acceptInvite(invite.token)
           .pipe(Effect.catchIf(isOwnServerInvitation, () => Effect.succeed({ hostId: invite.serverId })));
@@ -1762,12 +1742,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         const preview = yield* transport.previewInvite(invite.token);
         if (preview.hostId !== invite.serverId)
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.inviteHostMismatch")) });
-        const publicKey = preview.devicePublicKey;
-        if (!publicKey || (yield* remoteDecode(() => fingerprint(publicKey))) !== invite.fingerprint) {
-          return yield* new RemoteWorkflowError({
-            cause: new Error(sourceText("error.remote.inviteIdentityMismatch")),
-          });
-        }
+        yield* trustedInviteFingerprint(invite, preview);
         return {
           serverId: preview.hostId,
           serverName: preview.hostName,
@@ -3504,6 +3479,29 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#focusUse.setTarget(focused ? serverId : null);
   }
 }
+
+const trustedInviteFingerprint = Effect.fn("RemoteManager.trustedInviteFingerprint")(function* (
+  invite: InviteLinkPayload,
+  preview: RemoteInvitePreview,
+): Effect.fn.Return<string, RemoteWorkflowError> {
+  const publicKey = preview.devicePublicKey;
+  const hostFingerprint = publicKey ? yield* remoteDecode(() => fingerprint(publicKey)) : "";
+  if (
+    !publicKey ||
+    (hostFingerprint !== invite.fingerprint &&
+      !(yield* followHostKeyHandovers({
+        hostId: invite.serverId,
+        trustedFingerprint: invite.fingerprint,
+        advertisedPublicKey: publicKey,
+        handovers: preview.keyHandovers,
+        verify: verifyHostKeySignature,
+      })))
+  )
+    return yield* new RemoteWorkflowError({
+      cause: new Error(sourceText("error.remote.inviteIdentityMismatch")),
+    });
+  return hostFingerprint;
+});
 
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;

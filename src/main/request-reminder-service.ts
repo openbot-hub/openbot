@@ -63,7 +63,7 @@ interface JoinedRequestSource {
 
 export interface RequestReminderServiceOptions {
   agents: LocalRequestSource;
-  remoteServers: JoinedRequestSource;
+  remoteServers: JoinedRequestSource | null;
   store: Pick<RequestReminderStore, "get" | "set">;
   remindPhones(reminder: RequestReminder): void;
   remindComputer(reminder: RequestReminder): void;
@@ -107,7 +107,7 @@ export function startRequestReminders(options: RequestReminderServiceOptions): (
     waiting: (serverId, request) =>
       serverId === LOCAL_SERVER_ID
         ? localRequestWaits(request)
-        : remoteServers.list().some((server) => server.id === serverId && server.state === "online"),
+        : remoteServers?.list().some((server) => server.id === serverId && server.state === "online") === true,
     deliver: (reminder) => {
       options.remindComputer(reminder);
       if (reminder.serverId === LOCAL_SERVER_ID) options.remindPhones(reminder);
@@ -128,17 +128,17 @@ export function startRequestReminders(options: RequestReminderServiceOptions): (
   agents.on("requestAnswered", options.requestAnswered);
   agents.signInWaits.on("signInWait", signInWaits);
   agents.signInWaits.on("signInSettled", signInSettled);
-  remoteServers.on("agent", observeRemote);
-  remoteServers.on("receivedRuntimeSnapshot", syncRemote);
-  remoteServers.on("changed", keepServers);
+  remoteServers?.on("agent", observeRemote);
+  remoteServers?.on("receivedRuntimeSnapshot", syncRemote);
+  remoteServers?.on("changed", keepServers);
   return () => {
     agents.off("event", observeLocal);
     agents.off("requestAnswered", options.requestAnswered);
     agents.signInWaits.off("signInWait", signInWaits);
     agents.signInWaits.off("signInSettled", signInSettled);
-    remoteServers.off("agent", observeRemote);
-    remoteServers.off("receivedRuntimeSnapshot", syncRemote);
-    remoteServers.off("changed", keepServers);
+    remoteServers?.off("agent", observeRemote);
+    remoteServers?.off("receivedRuntimeSnapshot", syncRemote);
+    remoteServers?.off("changed", keepServers);
     reminders.dispose();
   };
 }

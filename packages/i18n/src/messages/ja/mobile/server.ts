@@ -860,6 +860,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "期限切れ",
   "mobile.server.connectors.statusPaused": "一時停止中",
   "mobile.server.connectors.readFailed": "この接続の状態を読み取れませんでした。",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot は {app} に自動で再接続しています。接続するまで、そこのメッセージには返信しません。",
   "mobile.server.connectors.loadFailedTitle": "このコネクタを読み込めませんでした",
   "mobile.server.connectors.actionFailed": "{name} の接続を変更できませんでした。もう一度お試しください。",
   "mobile.server.connectors.openFailed": "サーバーから受け取ったページを開けませんでした。",
@@ -1147,7 +1149,7 @@ export const messages = {
     "あなたの「自分にメッセージ」チャットと、許可した人だけが書き込めます。それ以外の人には返信しません。オフにすると、OpenBot は知らない人にコードを返信します。",
   "mobile.server.connectors.whatsapp.workingMessage": "「対応しています…」メッセージ",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "エージェントの作業中に OpenBot が送信し、その後、回答に置き換えます。前のリクエストを待っているリクエストには、待機中のメッセージも送信します。これらのメッセージを受け取るのは、あなたの「自分にメッセージ」チャットだけです。ほかのチャットやグループには送信しません。回答だけを送信するにはオフにしてください。",
+    "エージェントの作業中に OpenBot が送信し、その後、回答に置き換えます。前のリクエストを待っているリクエストには、待機中のメッセージも送信します。これらのメッセージを受け取るのは、あなたの「自分にメッセージ」チャットだけです。ほかのチャットやグループには送信しません。「個人の番号」がオフの場合、ダイレクトチャットには、あなたが設定した「チームメンバーに依頼」のメッセージと、リクエストが停止したときや回答なしで終わったときの短いメッセージを引き続き送信します。回答だけを送信するにはオフにしてください。",
   "mobile.server.connectors.whatsapp.statusReactions": "ステータスのリアクション",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "メッセージが届くと OpenBot が 👀 で、回答の準備ができると ✅ でリアクションします。リアクションを送信しないにはオフにしてください。",

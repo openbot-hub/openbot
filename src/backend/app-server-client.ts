@@ -5,7 +5,9 @@ import { agentProviderName } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
+import { retryNoticeCause } from "./agent/codex-error-cause";
 import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
@@ -23,6 +25,7 @@ import {
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
 import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
+import { windowsCommandNoProxy, withLocalAddressesDirect } from "./codex-proxy-bypass";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -154,7 +157,7 @@ interface TurnClock {
   wake?: Fiber.Fiber<void>;
   stallProbe?: Fiber.Fiber<void>;
   responding: boolean;
-  retrying: boolean;
+  retryCause: CauseCode | null;
   persistent: boolean;
   announced: boolean;
 }
@@ -290,6 +293,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
   readonly #launchProcess: ProcessLaunch | undefined;
+  readonly #windowsProxyExceptions: readonly string[] | undefined;
 
   constructor(
     executable: string,
@@ -300,9 +304,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     modelAddressVariable?: string,
     launchProcess?: ProcessLaunch,
     cliVersion?: string,
+    windowsProxyExceptions?: readonly string[],
   ) {
     super();
     this.#launchProcess = launchProcess;
+    this.#windowsProxyExceptions = windowsProxyExceptions;
     if (cliVersion) this.cliVersion = cliVersion;
     this.#turnContext = turnContext;
     this.#executable = executable;
@@ -320,6 +326,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return codexHomeDirectory(codexEnvironment(this.#extraEnv));
   }
 
+  commandProxyVariables(codexConfig: DynamicRecord | null): Readonly<Record<string, string>> {
+    return windowsCommandNoProxy(codexEnvironment(this.#extraEnv), codexConfig);
+  }
+
   start(): void {
     if (this.running) return;
 
@@ -334,7 +344,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       "--listen",
       "stdio://",
     ]);
-    const child = startCodexProcess(target, codexEnvironment(this.#extraEnv), this.#launchProcess);
+    const env = codexEnvironment(this.#extraEnv);
+    withLocalAddressesDirect(env, this.#windowsProxyExceptions);
+    const child = startCodexProcess(target, env, this.#launchProcess);
     this.#process = child;
 
     child.stdin.on("error", (error) => this.#fail(error, child));
@@ -1225,7 +1237,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#turnClocks.get(key) === clock &&
       !this.#interruptedTurns.has(key) &&
       !this.#continuations.get(clock.threadId)?.moving &&
-      !clock.retrying &&
+      clock.retryCause === null &&
       !clock.responding &&
       !!pending?.length &&
       pending.every((message) => message.accepted && message.input) &&
@@ -1941,7 +1953,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#scheduleCommandWake(clock);
     }
     if (isRecord(item) && item.type === "userMessage") return;
-    this.#noteTurnActivity(params.threadId, method === "error" && params.willRetry === true);
+    const error = getRecord(params, "error");
+    const retried = method === "error" && params.willRetry === true;
+    this.#noteTurnActivity(
+      params.threadId,
+      retried ? retryNoticeCause(error, getString(error, "message") ?? getString(params, "message") ?? "") : null,
+    );
   }
 
   #startTurnClock(turnKey: string, threadId: string, turnId: string, announced: boolean): void {
@@ -1952,7 +1969,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       openItems: new Set(),
       commands: new CodexCommandWaits(this.cliVersion),
       responding: false,
-      retrying: false,
+      retryCause: null,
       persistent: this.#persistentThreads.has(threadId),
       announced,
     });
@@ -1964,12 +1981,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     else this.#persistentThreads.delete(threadId);
   }
 
-  #noteTurnActivity(threadId: string, retry = false): void {
+  #noteTurnActivity(threadId: string, retryCause: CauseCode | null = null): void {
     const now = Date.now();
     for (const clock of this.#turnClocks.values()) {
-      if (!this.#isSubagentOf(threadId, clock.threadId) || (retry && clock.retrying)) continue;
-      clock.retrying = retry;
-      clock.lastActivityAt = now;
+      if (!this.#isSubagentOf(threadId, clock.threadId)) continue;
+      const retriesAgain = retryCause !== null && clock.retryCause !== null;
+      clock.retryCause = retryCause;
+      if (!retriesAgain) clock.lastActivityAt = now;
     }
   }
 
@@ -2018,12 +2036,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         ? CODEX_PERSISTENT_TURN_STALL_MS
         : clock.openItems.size > 0
           ? CODEX_TOOL_STALL_MS
-          : clock.retrying
+          : clock.retryCause !== null
             ? CODEX_RETRY_STALL_MS
             : CODEX_TURN_STALL_MS;
       if (silentFor < limit || clock.stallProbe || !this.#canEndStalledTurn(key, clock)) continue;
       const active = clock.commands.groupFor(clock.openItems)?.active;
-      if (!clock.responding && !clock.retrying && active) {
+      if (!clock.responding && clock.retryCause === null && active) {
         const candidates = active.some((command) => command.nativeWait === "initial")
           ? null
           : new Map(active.map((command) => [command.itemId, command.sessionId]));
@@ -2066,10 +2084,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #endStalledTurn(clock: TurnClock, silentFor: number): void {
     const { threadId, turnId } = clock;
+    const connectionLost = clock.retryCause === "network";
     logger.warn("Ended a Codex turn that sent nothing past the stall limit.", {
       threadId,
       silentForMinutes: Math.floor(silentFor / 60_000),
       openItems: clock.openItems.size,
+      retryCause: clock.retryCause,
     });
     const child = this.#process;
     Effect.runFork(this.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
@@ -2080,8 +2100,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       params: {
         threadId,
         turnId,
-        message: sourceText("error.agent.turnStalled", { provider: agentProviderName("codex") }),
-        causeCode: "stalled",
+        message: sourceText(connectionLost ? "error.provider.serviceUnreachableTryAgain" : "error.agent.turnStalled", {
+          provider: agentProviderName("codex"),
+        }),
+        causeCode: connectionLost ? "network" : "stalled",
+        stoppedBy: "openbot",
       },
     });
     this.#abandonStoppedTurn(threadId, turnId, child, "failed");

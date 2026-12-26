@@ -173,6 +173,7 @@ export const messages = {
   "status.agent.browserActing": "正在使用网页…",
   "status.agent.browserPaying": "正在发送付款…",
   "status.agent.browserReviewing": "正在查看网页…",
+  "status.agent.sharedComputerWaiting": "正在等待 {computer}。如果它询问，请在那台电脑上允许此操作。",
   "status.agent.memoriesSearching": "正在搜索它的记忆…",
   "status.agent.chatsSearching": "正在搜索以往的对话…",
   "status.agent.memoriesSearched": {

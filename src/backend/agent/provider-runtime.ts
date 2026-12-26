@@ -82,6 +82,7 @@ import {
   loginShellUnread,
   noteManagedStartFailure,
   recoverLoginPath,
+  refreshCodexProxyExceptions,
 } from "./../cli";
 import { readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
@@ -574,6 +575,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #releasedUsage = new PacedUsageReads();
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
+  #readingCustomAgentUsage = false;
   #idleCheck: NodeJS.Timeout | null = null;
   readonly #signInFiles = new Map<AgentProvider, { paths: readonly string[]; seen: string }>();
   #signInCheck: NodeJS.Timeout | null = null;
@@ -685,6 +687,7 @@ export class ProviderRuntime implements ProviderPort {
               undefined,
               this.#credentials.launchProcess,
               cli.version,
+              cli.windowsProxyExceptions,
             );
         this.#bindClient(client);
         return client;
@@ -852,6 +855,7 @@ export class ProviderRuntime implements ProviderPort {
       recordProviderError: (provider, error) => this.#recordProviderError(provider, error),
       startSettingsChanged: (provider) =>
         this.startSettingsChanged(provider).pipe(Effect.ignore, Effect.forkIn(this.#scope), Effect.asVoid),
+      modelsChanged: () => this.#setStatus({}),
     });
   }
 
@@ -1023,7 +1027,10 @@ export class ProviderRuntime implements ProviderPort {
         preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
-      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
+      if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) {
+        if (cliProvider === "codex") yield* refreshCodexProxyExceptions(unchanged);
+        return unchanged;
+      }
       this.#wakeClis.delete(provider);
       const { cli, passedOver, unusedCopyVersion } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
@@ -1183,6 +1190,7 @@ export class ProviderRuntime implements ProviderPort {
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
       if (now - lastUsed < limit) continue;
+      if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
     }
@@ -1821,6 +1829,7 @@ export class ProviderRuntime implements ProviderPort {
     const client = this.#clients.get("acp");
     const readUsageText = client?.readUsageText?.bind(client);
     if (!readUsageText) return kept();
+    this.#readingCustomAgentUsage = true;
     yield* Effect.forEach(
       agents,
       ({ id, prompt }) =>
@@ -1848,6 +1857,12 @@ export class ProviderRuntime implements ProviderPort {
           ),
         ),
       { concurrency: "unbounded", discard: true },
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#readingCustomAgentUsage = false;
+        }),
+      ),
     );
     return kept();
   });
@@ -2131,6 +2146,7 @@ export class ProviderRuntime implements ProviderPort {
           !this.#providerInUse(provider)
         );
       });
+    if (provider === "codex" && !live) yield* refreshCodexProxyExceptions(cli);
     let result = yield* Effect.result(discovery());
     if (!(yield* isCurrent())) return;
     for (const delayMs of FAILED_MODEL_LIST_RETRY_DELAYS_MS) {
@@ -2441,6 +2457,7 @@ export class ProviderRuntime implements ProviderPort {
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
               refusal: signIn.refusal,
+              folder: signIn.folder,
               ...(fresh
                 ? {
                     logout: true,
@@ -2649,6 +2666,11 @@ export class ProviderRuntime implements ProviderPort {
       ...(pool.strategy ? { strategy: pool.strategy } : {}),
       accountModels: true,
     };
+  }
+
+  poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean {
+    if (!this.#providerAccounts?.pool(provider)) return false;
+    return !accountId || !this.#providerAccounts.planless(provider, accountId);
   }
 
   remainingForBackground(provider: AgentProvider, accountId: string | undefined, model: string): number | null {
@@ -3692,8 +3714,9 @@ export class ProviderRuntime implements ProviderPort {
     return this.#environmentReloadPending.has(provider);
   }
 
-  agentProcessExecutables(): string[] {
-    return Array.from(this.#confined.values(), (confined) => confined.executable);
+  runningExecutables(): string[] {
+    const shared = Array.from(this.#clients.keys()).flatMap((provider) => this.#cli.get(provider)?.executable ?? []);
+    return [...shared, ...Array.from(this.#confined.values(), (confined) => confined.executable)];
   }
 
   readonly ensureAgentClient = Effect.fn("ProviderRuntime.ensureAgentClient")(function* (
@@ -4394,7 +4417,7 @@ export class ProviderRuntime implements ProviderPort {
           version: this.#cli.get(provider)?.version ?? null,
           message: null,
           email: this.#accounts.get(provider)?.email ?? null,
-          checkError: `Could not verify ${label}. Keeping the existing connection.`,
+          checkError: sourceText("error.provider.accountCheckFailed", { provider: label }),
         }),
       });
     }
@@ -4461,6 +4484,7 @@ export class ProviderRuntime implements ProviderPort {
     ) {
       const driver = requireProviderDriver(provider);
       const credentials = agentId === undefined ? this.#credentials : agentEnvironmentFor(this.#credentials, agentId);
+      if (provider === "codex") yield* refreshCodexProxyExceptions(cli);
       let transferred = false;
       return yield* Effect.acquireUseRelease(
         providerStep(() =>
@@ -5128,6 +5152,7 @@ export class ProviderRuntime implements ProviderPort {
     );
 
     const activated: AgentProvider[] = [];
+    const starting = new Set(requestedProviders);
     const results = yield* Effect.forEach(
       requestedProviders,
       (provider) => {
@@ -5231,6 +5256,8 @@ export class ProviderRuntime implements ProviderPort {
               email: authenticated?.email ?? null,
             }),
           });
+          starting.delete(provider);
+          if (starting.size > 0) yield* this.#listModelsWhileOthersStart(provider).pipe(Effect.forkIn(this.#scope));
           if (this.#providerAccounts) yield* this.#providerAccounts.checkAll(provider);
           return null;
         }).pipe(
@@ -5336,6 +5363,7 @@ export class ProviderRuntime implements ProviderPort {
               ? interruptedClient.stop().pipe(Effect.catch(() => Effect.void))
               : Effect.void;
           }),
+          Effect.ensuring(Effect.sync(() => starting.delete(provider))),
         );
       },
       { concurrency: options.concurrency ?? "unbounded" },
@@ -6138,6 +6166,13 @@ export class ProviderRuntime implements ProviderPort {
       }).pipe(Effect.forkIn(this.#scope));
     }
     return fresh;
+  });
+
+  readonly #listModelsWhileOthersStart = Effect.fn("ProviderRuntime.listModelsWhileOthersStart")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (yield* this.#modelCatalog.relist(provider, { quiet: true, onlyFirstList: true })) this.#setStatus({});
   });
 
   readonly #relistModels = Effect.fn("ProviderRuntime.relistModels")(function* (

@@ -85,6 +85,7 @@ const Turns = createSimpleContext({
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
     const [agentFailedModels, setAgentFailedModels] = createSignal<AgentFailedModel[]>([]);
     const [agentsWithPoolRoom, setAgentsWithPoolRoom] = createSignal<string[]>([]);
+    const [agentsWaitingForBackup, setAgentsWaitingForBackup] = createSignal<string[]>([]);
     const [workingAgentIds, setWorkingAgentIds] = createSignal<string[]>([]);
     const [workElsewhere, setWorkElsewhere] = createSignal<AgentRuntimeWorkItem[]>([]);
     const [waitedUsageLimits, setWaitedUsageLimits] = createSignal<Record<string, number | null>>({});
@@ -711,6 +712,8 @@ const Turns = createSimpleContext({
       setAgentFailedModels,
       agentsWithPoolRoom,
       setAgentsWithPoolRoom,
+      agentsWaitingForBackup,
+      setAgentsWaitingForBackup,
       workingAgentIds,
       setWorkingAgentIds,
       workElsewhere,

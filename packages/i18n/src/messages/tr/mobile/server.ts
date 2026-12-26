@@ -867,6 +867,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Süresi doldu",
   "mobile.server.connectors.statusPaused": "Duraklatıldı",
   "mobile.server.connectors.readFailed": "Bu bağlantının durumu okunamadı.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot {app} bağlantısını kendiliğinden yeniden kuruyor. O zamana kadar oradaki mesajları yanıtlamaz.",
   "mobile.server.connectors.loadFailedTitle": "Bu bağlayıcı yüklenemedi",
   "mobile.server.connectors.actionFailed": "{name} bağlantısı değiştirilemedi. Tekrar deneyin.",
   "mobile.server.connectors.openFailed": "Sunucunun verdiği sayfa açılamadı.",
@@ -1174,7 +1176,7 @@ export const messages = {
     "Yalnızca “Kendine mesaj gönder” sohbetiniz ve izin verdiğiniz kişiler yazabilir. Diğer kişiler yanıt almaz. Kapalıyken OpenBot tanımadığınız kişilere bir kodla yanıt verir.",
   "mobile.server.connectors.whatsapp.workingMessage": "“Üzerinde çalışılıyor…” mesajı",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot bunu ajan çalışırken gönderir, sonra yanıtla değiştirir. Önceki bir isteği bekleyen istek de bir bekleme mesajı alır. Bu mesajları yalnızca “Kendine mesaj gönder” sohbetiniz alır, diğer sohbetler ve gruplar almaz. Yalnızca yanıtı göndermek için kapatın.",
+    "OpenBot bunu ajan çalışırken gönderir, sonra yanıtla değiştirir. Önceki bir isteği bekleyen istek de bir bekleme mesajı alır. Bu mesajları yalnızca “Kendine mesaj gönder” sohbetiniz alır, diğer sohbetler ve gruplar almaz. “Kişisel numara” kapalıyken doğrudan sohbet yine de kendi “Ekip arkadaşına atandı” metninizi ve bir istek durduğunda veya yanıtsız bittiğinde kısa bir mesaj alır. Yalnızca yanıtı göndermek için kapatın.",
   "mobile.server.connectors.whatsapp.statusReactions": "Durum tepkileri",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot bir mesaj geldiğinde 👀, yanıt hazır olduğunda ✅ tepkisi verir. Hiç tepki göndermemek için kapatın.",

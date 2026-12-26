@@ -591,13 +591,14 @@ async function ownProcessSteps(accountId: string) {
   step("a message starts while a thread works on the earlier Claude version", owner, () => {
     assert.ok(works(updated.id), "The thread stopped.");
     assert.equal(answeredBy("Main chat after the update.")?.version, INSTALLED);
-    assert.ok(agents.agentProcessExecutables().includes(installedClaude));
+    assert.ok(agents.runningExecutables().includes(installedClaude));
   });
   await release("background", updated.id);
   await send(owner, "Main chat on the new version.");
   step("the agent moves to the new Claude version when no thread works", owner, () => {
     assert.equal(answeredBy("Main chat on the new version.")?.version, NEWER);
-    assert.ok(agents.agentProcessExecutables().includes(newerClaude));
+    const onNewer = agents.runningExecutables().filter((path) => path === newerClaude);
+    assert.equal(onNewer.length, 2, "the shared process and the agent's own process run the new version");
   });
 
   const changed = await heldTask("settings");
