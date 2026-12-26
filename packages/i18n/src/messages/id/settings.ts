@@ -1107,6 +1107,7 @@ export const messages = {
   "settings.voice.languages.title": "Bahasa pilihan",
   "settings.voice.languages.description":
     "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
+  "settings.voice.languages.liveDescription": "Suara langsung Codex memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",

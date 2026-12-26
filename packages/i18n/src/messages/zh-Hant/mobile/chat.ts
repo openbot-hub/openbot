@@ -272,6 +272,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "無法朗讀回覆。",
   "mobile.chat.liveVoice.voiceNotReady": "請在「設定 > 語音」中選擇回覆語音。",
   "mobile.chat.liveVoice.voiceMissingTitle": "回覆語音尚未就緒",
+  "mobile.chat.liveVoice.languageTitle": "語言不對？",
+  "mobile.chat.liveVoice.languageBody":
+    "如果即時語音把你的話寫成了錯誤的語言，請選擇你說的語言。下次通話會按這種語言來聽。",
+  "mobile.chat.liveVoice.languageAction": "選擇語言",
   "mobile.chat.liveVoice.voiceModelMissing": "要開始語音對話，請在「設定 > 語音」中下載語音模型。",
   "mobile.chat.liveVoice.languageUnsupported": "Supertonic 3 無法朗讀這種語言。請在「設定 > 語音」中選擇其他回覆語音。",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs 不接受此 API 金鑰。",

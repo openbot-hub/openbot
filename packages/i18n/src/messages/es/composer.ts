@@ -125,6 +125,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "El dictado detecta el idioma por sí mismo, en 25 idiomas europeos como el inglés. Para otro idioma, o si tus palabras salen en el idioma equivocado, elige tu idioma. El dictado usa entonces un modelo más grande ({size}) y el texto aparece cuando te detienes.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",
+  "composer.voice.liveLanguageNotice":
+    "Si la voz en directo escribió tus palabras en el idioma equivocado, elige el idioma que hablas. Tu próxima llamada ya lo esperará.",
   "composer.send.saveQueued": "Guardar mensaje en cola",
   "composer.send.voice": "Enviar mensaje de voz",
   "composer.send.message": "Enviar mensaje",

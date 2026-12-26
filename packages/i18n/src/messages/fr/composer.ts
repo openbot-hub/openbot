@@ -131,6 +131,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, choisissez votre langue. La dictée utilise alors un modèle plus grand ({size}), et le texte s’affiche après l’arrêt.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.liveLanguageNotice":
+    "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
   "composer.send.message": "Envoyer le message",

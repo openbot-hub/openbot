@@ -276,6 +276,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "Não foi possível ler a resposta em voz alta.",
   "mobile.chat.liveVoice.voiceNotReady": "Escolha uma voz em Ajustes > Voz.",
   "mobile.chat.liveVoice.voiceMissingTitle": "A voz de resposta não está pronta",
+  "mobile.chat.liveVoice.languageTitle": "Idioma errado?",
+  "mobile.chat.liveVoice.languageBody":
+    "Se a voz ao vivo escreveu suas palavras no idioma errado, escolha o idioma que você fala. Sua próxima chamada já vai esperar por ele.",
+  "mobile.chat.liveVoice.languageAction": "Escolher idioma",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Para iniciar uma conversa por voz, baixe o modelo de voz em Ajustes > Voz.",
   "mobile.chat.liveVoice.languageUnsupported": "O Supertonic 3 não lê este idioma. Escolha outra voz em Ajustes > Voz.",

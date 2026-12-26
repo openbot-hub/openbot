@@ -1094,6 +1094,7 @@ export const messages = {
   "settings.voice.languages.title": "Bevorzugte Sprachen",
   "settings.voice.languages.description":
     "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
+  "settings.voice.languages.liveDescription": "Die Codex-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
   "settings.voice.languages.dialogDescription":
     "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können.",

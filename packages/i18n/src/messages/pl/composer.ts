@@ -127,6 +127,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dyktowanie samo rozpoznaje język spośród 25 języków europejskich, na przykład angielskiego. Dla innego języka albo gdy Twoje słowa pojawiają się w złym języku, wybierz swój język. Dyktowanie użyje wtedy większego modelu ({size}), a tekst pojawi się po zatrzymaniu.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.liveLanguageNotice":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
   "composer.send.saveQueued": "Zapisz wiadomość z kolejki",
   "composer.send.voice": "Wyślij wiadomość głosową",
   "composer.send.message": "Wyślij wiadomość",

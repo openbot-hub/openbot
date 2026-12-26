@@ -280,6 +280,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "Non è stato possibile leggere la risposta ad alta voce.",
   "mobile.chat.liveVoice.voiceNotReady": "Scegli una voce in Impostazioni > Voce.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voce di risposta non è pronta",
+  "mobile.chat.liveVoice.languageTitle": "Lingua sbagliata?",
+  "mobile.chat.liveVoice.languageBody":
+    "Se la voce dal vivo ha scritto le tue parole nella lingua sbagliata, scegli la lingua che parli. La prossima chiamata se la aspetterà.",
+  "mobile.chat.liveVoice.languageAction": "Scegli la lingua",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Per avviare una conversazione vocale, scarica il modello vocale in Impostazioni > Voce.",
   "mobile.chat.liveVoice.languageUnsupported":

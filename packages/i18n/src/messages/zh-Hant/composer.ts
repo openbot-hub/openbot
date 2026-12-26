@@ -117,6 +117,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "聽寫會在英語等 25 種歐洲語言中自動識別語言。如果你說其他語言，或者文字變成了錯誤的語言，請選擇你的語言。聽寫隨後會使用更大的模型（{size}），文字會在你停止後顯示。",
   "composer.voice.languageNotice.action": "我說其他語言",
+  "composer.voice.liveLanguageNotice":
+    "如果即時語音把你的話寫成了錯誤的語言，請選擇你說的語言。下次通話會按這種語言來聽。",
   "composer.send.saveQueued": "儲存排隊中的訊息",
   "composer.send.voice": "發出語音訊息",
   "composer.send.message": "發出訊息",

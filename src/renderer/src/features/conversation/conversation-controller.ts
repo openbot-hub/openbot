@@ -44,6 +44,7 @@ import type {
   ConversationTarget,
   RightPanelMode,
   SidebarFilePreview,
+  VoiceLanguageOffer,
   VoiceLiveTranscript,
 } from "./conversation-types";
 import type { PromptSuggestion } from "./prompt-suggestions";
@@ -299,7 +300,7 @@ export function createStableConversationState(
   const [voiceStopNotice, setVoiceStopNotice] = createSignal<(ConversationTarget & { notice: VoiceStopNotice }) | null>(
     null,
   );
-  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<VoiceLanguageOffer | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );

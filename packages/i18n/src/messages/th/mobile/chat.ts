@@ -269,6 +269,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "อ่านคำตอบออกเสียงไม่ได้",
   "mobile.chat.liveVoice.voiceNotReady": "เลือกเสียงตอบกลับใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.voiceMissingTitle": "เสียงตอบกลับยังไม่พร้อม",
+  "mobile.chat.liveVoice.languageTitle": "ภาษาผิดหรือไม่",
+  "mobile.chat.liveVoice.languageBody":
+    "หากเสียงสดเขียนคำพูดของคุณเป็นภาษาที่ผิด ให้เลือกภาษาที่คุณพูด การโทรครั้งถัดไปจะคาดว่าได้ยินภาษานั้น",
+  "mobile.chat.liveVoice.languageAction": "เลือกภาษา",
   "mobile.chat.liveVoice.voiceModelMissing": "หากต้องการเริ่มการสนทนาด้วยเสียง ให้ดาวน์โหลดโมเดลเสียงใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.languageUnsupported": "Supertonic 3 อ่านภาษานี้ไม่ได้ เลือกเสียงตอบกลับอื่นใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs ไม่ยอมรับคีย์ API",

@@ -129,6 +129,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, kies je je taal. Dicteren gebruikt dan een groter model ({size}), en de tekst verschijnt pas na het stoppen.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
+  "composer.voice.liveLanguageNotice":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
   "composer.send.message": "Bericht sturen",

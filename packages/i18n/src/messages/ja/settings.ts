@@ -1053,6 +1053,7 @@ export const messages = {
   "settings.voice.languages.title": "優先する言語",
   "settings.voice.languages.description":
     "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
+  "settings.voice.languages.liveDescription": "Codex ライブ音声は、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
   "settings.voice.languages.dialogDescription": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
   "settings.voice.languages.search": "言語を検索",

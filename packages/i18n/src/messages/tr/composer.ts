@@ -129,6 +129,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa dilinizi seçin. Dikte o zaman daha büyük bir model ({size}) kullanır ve metin durduktan sonra görünür.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
+  "composer.voice.liveLanguageNotice":
+    "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
   "composer.send.saveQueued": "Sıradaki mesajı kaydet",
   "composer.send.voice": "Sesli mesajı gönder",
   "composer.send.message": "Mesajı gönder",

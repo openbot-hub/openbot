@@ -120,6 +120,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "ההכתבה מזהה את השפה בעצמה, ב-25 שפות אירופיות כמו אנגלית. לשפה אחרת, או כשהמילים שלך יוצאות בשפה הלא נכונה, יש לבחור את השפה שלך. ההכתבה תשתמש אז במודל גדול יותר ({size}), והטקסט יופיע אחרי שעוצרים.",
   "composer.voice.languageNotice.action": "שפה אחרת",
+  "composer.voice.liveLanguageNotice":
+    "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
   "composer.send.saveQueued": "שמירת ההודעה בתור",
   "composer.send.voice": "שליחת הודעה קולית",
   "composer.send.message": "שליחת הודעה",

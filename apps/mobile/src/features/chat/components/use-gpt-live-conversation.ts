@@ -52,6 +52,7 @@ interface GptLiveConversationInput {
   keepWords: (words: string) => void;
   serverId: string;
   onPhoneVoice: () => void;
+  onHeardCallEnd: () => void;
 }
 
 interface GptLiveState {
@@ -159,6 +160,7 @@ function createController({
   let ending: GoodbyeWait | null = null;
   let startedAt = 0;
   let turns = 0;
+  let heardUser = false;
 
   const update = (change: Partial<GptLiveState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
@@ -462,6 +464,7 @@ function createController({
     exiting = true;
     release();
     update({ exit: "cancel" });
+    if (heardUser) input().onHeardCallEnd();
     void haptics.selection();
     mobileAnalytics.track("voice_conversation_action", {
       action: "end",
@@ -492,6 +495,7 @@ function createController({
         if (!exiting) failEnded(event.error);
         return;
       }
+      if (event.role === "user" && event.text.trim()) heardUser = true;
       if (event.role === "user") heard = event.final ? event.text : heard + event.text;
       else said = event.final ? event.text : said + event.text;
       if ((event.role === "user") === (phase !== "speaking")) showCaption();
@@ -523,6 +527,7 @@ function createController({
       muted = false;
       startedAt = performance.now();
       turns = 0;
+      heardUser = false;
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       presence.set(withTiming(1, PRESENCE_OPEN));

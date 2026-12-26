@@ -1173,6 +1173,7 @@ export const messages = {
   "settings.voice.languages.title": "اللغات المفضلة",
   "settings.voice.languages.description":
     "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
+  "settings.voice.languages.liveDescription": "يتوقع صوت Codex المباشر سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
   "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
   "settings.voice.languages.search": "ابحث عن لغات",
