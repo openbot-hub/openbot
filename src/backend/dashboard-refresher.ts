@@ -23,6 +23,23 @@ const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RUNNING = 2;
 const MAX_BACKOFF_MS = 3_600_000;
 const START_SPACING_MS = 500;
+const POWERSHELL_COMMANDS_THAT_RUN_OTHERS = "'Invoke-Expression', 'Invoke-Command', 'Start-Job', 'Start-Process'";
+const POWERSHELL_UTF8_START = [
+  "& { param($script) try {",
+  "$others = $script.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.Extent.StartLineNumber -gt 1 }, $true) | Where-Object {",
+  "$name = $_.GetCommandName(); $found = if ($name) { $ExecutionContext.InvokeCommand.GetCommand($name, 'All') };",
+  "if ($found -is [System.Management.Automation.AliasInfo]) { $found = $ExecutionContext.InvokeCommand.GetCommand($found.Definition, 'All') };",
+  "$builtIn = $found -is [System.Management.Automation.CmdletInfo] -or ($found.Module -and $found.Module.ModuleBase.StartsWith($PSHOME, 'OrdinalIgnoreCase'));",
+  `-not $builtIn -or $found.Name -in ${POWERSHELL_COMMANDS_THAT_RUN_OTHERS} -or ($found.Name -eq 'Get-Content' -and "$_" -notmatch '\\s-Enc') };`,
+  "$text = $script.Extent.Text; $text = $text.Substring($text.IndexOf([char]10));",
+  "if (-not $others -and $text -notmatch 'Encoding\\]::|Process\\]|\\s-Enc\\w*[\\s:]+(?!utf8)') { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }",
+  "} catch {} } $MyInvocation.MyCommand.ScriptBlock.Ast\n",
+].join(" ");
+const MUST_START_POWERSHELL_SCRIPT =
+  /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
+const REPLACEMENT_CHARACTER = "\uFFFD";
+export const WINDOWS_OUTPUT_HELP =
+  "On Windows, print UTF-8: put [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); at the start of the command, and $env:PYTHONUTF8 = '1'; before Python. Read UTF-8 files with -Encoding UTF8, and save a .ps1 file as UTF-8 with a byte order mark.";
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
@@ -56,6 +73,8 @@ interface Slot {
 
 type CommandFailure = Error & { code?: string | number | null; killed?: boolean };
 
+class UnreadableOutputError extends Error {}
+
 export function runShellCommand(run: DashboardCommandRun): Promise<string> {
   const { command, context, timeout, signal } = run;
   if (PROVIDER_PROCESS_GROUP)
@@ -69,24 +88,38 @@ export function runShellCommand(run: DashboardCommandRun): Promise<string> {
   return runPowerShellCommand(run);
 }
 
+function withUtf8Output(command: string): string {
+  return MUST_START_POWERSHELL_SCRIPT.test(command) ? command : `${POWERSHELL_UTF8_START}${command}`;
+}
+
+function readUtf8Output(output: Buffer): string {
+  const text = new TextDecoder().decode(output);
+  if (text.includes(REPLACEMENT_CHARACTER))
+    throw new UnreadableOutputError(`The command printed text that OpenBot cannot read. ${WINDOWS_OUTPUT_HELP}`);
+  return text;
+}
+
 function runPowerShellCommand({ command, context, timeout, signal }: DashboardCommandRun): Promise<string> {
   return new Promise((resolve, reject) => {
     let timedOut = false;
+    const script = withUtf8Output(command);
     const child = execFile(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", command],
+      ["-NoProfile", "-NonInteractive", "-Command", script],
       {
         env: context.env,
         maxBuffer: OUTPUT_LIMIT,
         windowsHide: true,
-        encoding: "utf8",
+        encoding: "buffer",
         ...(context.cwd === undefined ? {} : { cwd: context.cwd }),
       },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", stopTree);
-        if (!error) return resolve(stdout);
-        reject(timedOut ? Object.assign(error, { killed: true }) : error);
+        if (!error) return resolve(Promise.try(readUtf8Output, stdout));
+        const message = error.message.replace(script, () => command);
+        const failure = Object.assign(error, { message, stderr: stderr.toString("utf8") });
+        reject(timedOut ? Object.assign(failure, { killed: true }) : failure);
       },
     );
     limitProcessOutputDrain(child);
@@ -115,6 +148,7 @@ export function dashboardCommandEnvironment(path: string | null): NodeJS.Process
 
 export function commandFailure(error: unknown): DashboardRefreshFailure {
   const failure: CommandFailure = error instanceof Error ? error : new Error(String(error));
+  if (failure instanceof UnreadableOutputError) return "output";
   if (failure instanceof RangeError || failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "output";
   if (failure.killed) return "timeout";
   if (typeof failure.code === "number") return "exit";
