@@ -856,6 +856,11 @@ import {
   REMOTE_CHAT_CONTENT_ROUTES,
 } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import {
+  decodeRoutineCalendarPage,
+  ROUTINE_CALENDAR_PAGE_ROUTE,
+  ROUTINE_CALENDAR_PAGES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
+import {
   decodeRoutineCalendarResponse,
   ROUTINE_CALENDAR_CAPABILITY,
   ROUTINE_CALENDAR_ROUTES,
@@ -1056,7 +1061,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { AgentTaskConversations } from "@openbot/team-client/agent-task-conversations";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
-import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
+import { buildRoutineCalendar, readCalendarRecords } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { updateCustomProvider } from "@openbot/team-client/team-admin-requests";
 import { vaultCsvParts } from "@openbot/team-client/vault-csv-parts";
@@ -30224,6 +30229,75 @@ try {
         list(field(large.body, "routines")).length === 0 &&
         decodeRoutineCalendarResponse(large.body) === null,
       [summary(large)],
+    );
+
+    const releasedRoutines = routineRecords;
+    const daily = releasedRoutines.find((routine) => routine.id === "routine-ada");
+    assert.ok(daily?.trigger.kind === "schedule", "The fake host has no daily routine.");
+    const dailyTrigger = daily.trigger;
+    const often = (id: string, fields: Partial<OwnedRoutineRecord>): OwnedRoutineRecord => ({
+      ...daily,
+      id,
+      name: id,
+      trigger: {
+        ...dailyTrigger,
+        id: `trigger-${id}`,
+        routineId: id,
+        schedule: { kind: "interval", amount: 4, unit: "minutes", anchorAt: new Date(start).toISOString() },
+      },
+      ...fields,
+    });
+    const endsAt = new Date(start + 60 * 60_000).toISOString();
+    const endedAt = new Date(start - 2 * day).toISOString();
+    routineRecords = [
+      ...releasedRoutines,
+      often("routine-open", {}),
+      often("routine-ends", { endsAt }),
+      often("routine-done", { active: false, endsAt, ended: { at: endedAt, reason: "done" } }),
+    ];
+    const ending = await call("POST", ROUTINE_CALENDAR_ROUTES.calendar, {
+      token: owner.sessionToken,
+      ...onCalendar,
+      json: future,
+    });
+    const page = (kind: "records" | "week") =>
+      call("POST", ROUTINE_CALENDAR_PAGE_ROUTE, {
+        token: owner.sessionToken,
+        ...onCalendar,
+        capabilities: [ROUTINE_CALENDAR_PAGES_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+        json: { ...future, kind },
+      });
+    const records = await page("records");
+    const week = await page("week");
+    routineRecords = releasedRoutines;
+    const recordsPage = decodeRoutineCalendarPage(records.body);
+    const clientCalendar = (routines: typeof recordsPage.routines) =>
+      Effect.runPromise(readCalendarRecords(future, () => Effect.succeed({ ...recordsPage, routines })));
+    const withoutEnd = recordsPage.routines.map(({ endsAt: _endsAt, ...routine }) => routine);
+    const counts = (runs: readonly { routineId: string }[]) =>
+      ["routine-open", "routine-ends", "routine-done"].map((id) => runs.filter((run) => run.routineId === id).length);
+    const hostCounts = counts(calendarOf(ending.body).runs);
+    const clientCounts = counts((await clientCalendar(recordsPage.routines)).runs);
+    const olderCounts = counts((await clientCalendar(withoutEnd)).runs);
+    const weekDays = decodeRoutineCalendarPage(week.body).days.map((entry) => entry.count);
+    const sentEnds = recordsPage.routines.flatMap((routine) => (routine.endsAt ? [[routine.id, routine.endsAt]] : []));
+    check(
+      "a routine has no scheduled run at or after its end time and an ended routine has none, in the calendar of the host, on its pages and in the calendar that a client makes from the records; without the optional end time a client shows the runs as before",
+      ending.status === 200 &&
+        records.status === 200 &&
+        week.status === 200 &&
+        isDeepStrictEqual(hostCounts, [1080, 15, 0]) &&
+        isDeepStrictEqual(clientCounts, hostCounts) &&
+        isDeepStrictEqual(olderCounts, [1080, 1080, 1080]) &&
+        (weekDays[0] ?? 0) - (weekDays[1] ?? 0) === 15 &&
+        isDeepStrictEqual(
+          new Map(sentEnds.map(([id, end]) => [id, end])),
+          new Map([
+            ["routine-ends", endsAt],
+            ["routine-done", endedAt],
+          ]),
+        ),
+      [summary(ending), summary(records), summary(week), hostCounts, clientCounts, olderCounts, weekDays, sentEnds],
     );
   }
 

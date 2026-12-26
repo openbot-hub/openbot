@@ -6,6 +6,7 @@ import type {
   RoutineRun,
   RoutineSchedule,
 } from "@openbot/contracts/ipc";
+import { calendarEndsAt } from "@openbot/team-client/routine-calendar";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -27,8 +28,10 @@ export function mockRoutineCalendar(
       if (at >= from && at < to)
         runs.push({ id: run.id, routineId: routine.id, at: run.scheduledFor, status: run.status });
     }
+    const endsAt = calendarEndsAt(routine);
+    const end = endsAt === undefined ? to : Math.min(to, Date.parse(endsAt));
     let at = Date.parse(routine.trigger.nextRunAt);
-    for (let count = 0; count < MAX_RUNS && at < to; ) {
+    for (let count = 0; count < MAX_RUNS && at < end; ) {
       if (at >= from && at >= now) {
         const iso = new Date(at).toISOString();
         runs.push({ id: `${routine.id}@${iso}`, routineId: routine.id, at: iso, status: "scheduled" });
@@ -40,14 +43,18 @@ export function mockRoutineCalendar(
     }
   }
   return {
-    routines: all.map((routine) => ({
-      id: routine.id,
-      name: routine.name,
-      owner: { kind: "agent", agentId: routine.agentId },
-      active: routine.active,
-      timezone: routine.timezone,
-      schedule: routine.trigger.schedule,
-    })),
+    routines: all.map((routine) => {
+      const endsAt = calendarEndsAt(routine);
+      return {
+        id: routine.id,
+        name: routine.name,
+        owner: { kind: "agent", agentId: routine.agentId },
+        active: routine.active,
+        timezone: routine.timezone,
+        schedule: routine.trigger.schedule,
+        ...(endsAt ? { endsAt } : {}),
+      };
+    }),
     runs,
   };
 }

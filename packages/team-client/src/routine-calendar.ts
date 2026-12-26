@@ -39,6 +39,10 @@ export interface RoutineCalendarSource<E> {
   runs(owner: RoutineCalendarOwner, routineId: string, limit: number): Effect.Effect<RoutineRunFields[], E>;
 }
 
+export function calendarEndsAt(routine: Pick<RoutineFields, "endsAt" | "ended">): string | undefined {
+  return routine.ended?.at ?? routine.endsAt;
+}
+
 export const visitRoutineCalendar = Effect.fn("RoutineCalendar.visit")(function* <E>(
   range: CalendarRange,
   now: Date,
@@ -77,6 +81,7 @@ export const visitRoutineCalendar = Effect.fn("RoutineCalendar.visit")(function*
                   .runs(owner, routine.id, INPUT_LIMITS.routineRunsPage)
                   .pipe(Effect.catchIf(isReplyTooLarge, () => Effect.succeed([])))
               : [];
+            const endsAt = calendarEndsAt(routine);
             return {
               routine: {
                 id: routine.id,
@@ -85,6 +90,7 @@ export const visitRoutineCalendar = Effect.fn("RoutineCalendar.visit")(function*
                 active: routine.active,
                 timezone: routine.timezone,
                 schedule: routine.trigger.schedule,
+                ...(endsAt ? { endsAt } : {}),
               },
               history,
             };
@@ -165,14 +171,15 @@ function sequence(count: number, at: (index: number) => number): Occurrences {
 
 export function calendarOccurrences(range: CalendarRange, now: Date) {
   const start = Math.max(range.from.getTime() - 1, now.getTime());
-  const end = range.to.getTime();
+  const rangeEnd = range.to.getTime();
   const empty = sequence(0, () => Number.NaN);
   const known = new Map<string, Occurrences>();
   let retained = 0;
   return (routine: RoutineCalendarRoutine, limit?: number): Occurrences => {
+    const { schedule, timezone, endsAt } = routine;
+    const end = endsAt === undefined ? rangeEnd : Math.min(rangeEnd, Date.parse(endsAt));
     if (start >= end - 1) return empty;
-    const { schedule, timezone } = routine;
-    const key = JSON.stringify([timezone, schedule, limit]);
+    const key = JSON.stringify([timezone, schedule, limit, end]);
     const cached = known.get(key);
     if (cached) return cached;
     let result = empty;
@@ -187,7 +194,8 @@ export function calendarOccurrences(range: CalendarRange, now: Date) {
         return empty;
       }
     } else {
-      const times = upcomingOccurrences(schedule, timezone, start, range, limit)?.map((date) => date.getTime()) ?? [];
+      const open = { from: range.from, to: new Date(end) };
+      const times = upcomingOccurrences(schedule, timezone, start, open, limit)?.map((date) => date.getTime()) ?? [];
       result = sequence(times.length, (i) => times[i] ?? Number.NaN);
       retained += times.length;
     }

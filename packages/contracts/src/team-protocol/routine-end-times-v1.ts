@@ -9,7 +9,7 @@ export const ROUTINE_END_TIMES_ROUTES = {
   set: "/v1/routine-end-times/set",
 } as const;
 
-const endTime = (value: unknown) => {
+export const endTime = (value: unknown) => {
   if (!isRoutineEndTime(value)) throw new Error("Invalid routine end time.");
   return value;
 };

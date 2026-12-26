@@ -378,6 +378,7 @@ export interface RoutineCalendarRoutine {
   active: boolean;
   timezone: string;
   schedule: RoutineSchedule;
+  endsAt?: string;
 }
 
 export type RoutineCalendarRunStatus = RoutineRunStatus | "scheduled";
@@ -428,7 +429,8 @@ function isRoutineCalendarRoutine(value: unknown): value is RoutineCalendarRouti
     isRoutineCalendarOwner(value.owner) &&
     isBoolean(value.active) &&
     isString(value.timezone) &&
-    isRoutineSchedule(value.schedule)
+    isRoutineSchedule(value.schedule) &&
+    (value.endsAt === undefined || isRoutineEndTime(value.endsAt))
   );
 }
 

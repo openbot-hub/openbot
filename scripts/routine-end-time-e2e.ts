@@ -14,6 +14,7 @@ import type {
   UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
@@ -25,6 +26,7 @@ import { AgentWaits } from "../src/backend/agent-waits/agent-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { readRoutineCalendarRows } from "../src/backend/routine-store";
 import { RoutineTimer } from "../src/backend/routine-timer";
 import { parseLocalCreateRoutine, parseLocalUpdateRoutine } from "../src/main/ipc/agent-inputs";
 import { routineTestThreads } from "./routine-test-threads";
@@ -596,6 +598,61 @@ try {
     assert.equal(deliveries(watch.id), 0, "The restart starts no catch-up model turn after the end time.");
     assert.equal(routine(watch.id).ended?.reason, "cutoff");
     return { missed: missed.map((run) => ({ from: run.scheduledFor, ...run.missed })), ended: routine(watch.id).ended };
+  });
+
+  await step("The calendar shows no run at or after the end of a routine", async () => {
+    const now = at("19:20");
+    setSystemTime(now);
+    const everyTenMinutes: RoutineSchedule = {
+      kind: "interval",
+      amount: 10,
+      unit: "minutes",
+      anchorAt: now.toISOString(),
+    };
+    const endsAt = at("20:00").toISOString();
+    const interval = create("Interval until eight", endsAt, everyTenMinutes);
+    const sameSchedule = create("Interval with no end", undefined, everyTenMinutes);
+    const custom = create("Quarter hours until eight", endsAt);
+    const paused = create("Paused until eight", endsAt, everyTenMinutes);
+    personUpdate({ routineId: paused.id, active: false });
+    const done = create("Done before eight", endsAt, everyTenMinutes);
+    await agentTool(COMPLETE_ROUTINE_TOOL, { routineId: done.id });
+    assert.equal(routine(done.id).ended?.reason, "done");
+    const { database, agentId } = current();
+    const range = { from: at("00:00"), to: new Date(at("00:00").getTime() + 3 * 86_400_000) };
+    const read = (batch: boolean) =>
+      Effect.runPromise(
+        buildRoutineCalendar(range, now, {
+          ...(batch
+            ? {
+                batch: (owners, historyRange) => readRoutineCalendarRows(database, owners, historyRange),
+              }
+            : {}),
+          owners: () => Effect.succeed([{ kind: "agent", agentId }]),
+          routines: () => Effect.sync(() => current().scheduler.list(agentId)),
+          runs: () => Effect.succeed([]),
+        }),
+      );
+    const timesOf = (calendar: Awaited<ReturnType<typeof read>>, id: string) =>
+      calendar.runs.filter((run) => run.routineId === id && run.status === "scheduled").map((run) => run.at);
+    const beforeEight = ["19:30", "19:40", "19:50"].map((time) => at(time).toISOString());
+    for (const calendar of [await read(true), await read(false)]) {
+      assert.deepEqual(timesOf(calendar, interval.id), beforeEight);
+      assert.deepEqual(timesOf(calendar, paused.id), beforeEight);
+      assert.deepEqual(timesOf(calendar, custom.id), [at("19:30").toISOString(), at("19:45").toISOString()]);
+      assert.deepEqual(timesOf(calendar, done.id), []);
+      assert.ok(
+        timesOf(calendar, sameSchedule.id).length > 2 * 144,
+        "A routine with no end time fills each later day.",
+      );
+      assert.ok(
+        calendar.routines.some((row) => row.id === done.id),
+        "The calendar still lists the ended routine.",
+      );
+    }
+    personUpdate({ routineId: interval.id, endsAt: null });
+    assert.ok(timesOf(await read(true), interval.id).length > 2 * 144, "With no end time the runs show again.");
+    return { interval: beforeEight, done: [] };
   });
 
   report.passed = true;

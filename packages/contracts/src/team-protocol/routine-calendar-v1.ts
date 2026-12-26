@@ -14,6 +14,7 @@ import {
   string,
   variant,
 } from "./admin-wire";
+import { endTime } from "./routine-end-times-v1";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
 export const ROUTINE_CALENDAR_CAPABILITY = "routine-calendar-v1";
@@ -34,14 +35,17 @@ const owner = variant({
   channel: fields({ kind: oneOf("channel"), channelId: identifier }),
 });
 
-export const calendarRoutine = fields({
-  id: identifier,
-  name: string(INPUT_LIMITS.routineName),
-  owner,
-  active: boolean,
-  timezone: string(128),
-  schedule,
-});
+export const calendarRoutine = fields(
+  {
+    id: identifier,
+    name: string(INPUT_LIMITS.routineName),
+    owner,
+    active: boolean,
+    timezone: string(128),
+    schedule,
+  },
+  { endsAt: endTime },
+);
 
 const RUN_STATUSES = [
   "scheduled",

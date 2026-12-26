@@ -1819,16 +1819,19 @@ export function readRoutineCalendarRows(
 ): CalendarRow[] {
   const result: CalendarRow[] = [];
   for (const tables of [ROUTINE_TABLES.agent, ROUTINE_TABLES.channel]) {
-    const { ownerKind, routineTable, triggerTable, ownerColumn, runTable } = tables;
+    const { ownerKind, routineTable, triggerTable, ownerColumn, runTable, endTimeColumns } = tables;
     const ids = owners
       .filter((owner) => owner.kind === ownerKind)
       .map((owner) => (owner.kind === "agent" ? owner.agentId : owner.channelId));
     if (!ids.length) continue;
     const selected = JSON.stringify(ids);
+    const endsAtColumn = endTimeColumns
+      ? "COALESCE(CASE WHEN r.active = 0 THEN r.ended_at END, r.ends_at) AS ends_at"
+      : "NULL AS ends_at";
     const rows = databaseRows(
       cachedStatement(
         database.connection,
-        `SELECT r.routine_id, r.${ownerColumn} AS owner_id, r.name, r.active, r.timezone, t.schedule_json
+        `SELECT r.routine_id, r.${ownerColumn} AS owner_id, r.name, r.active, r.timezone, t.schedule_json, ${endsAtColumn}
        FROM json_each(?) AS o CROSS JOIN ${routineTable} AS r ON r.${ownerColumn}=o.value
        JOIN ${triggerTable} AS t ON t.routine_id=r.routine_id
        ORDER BY o.key, r.updated_at DESC, r.routine_id`,
@@ -1865,6 +1868,7 @@ export function readRoutineCalendarRows(
     for (const row of rows) {
       const id = requiredStringColumn(row, "routine_id");
       const ownerId = requiredStringColumn(row, "owner_id");
+      const endsAt = optionalStringColumn(row, "ends_at");
       result.push({
         routine: {
           id,
@@ -1873,6 +1877,7 @@ export function readRoutineCalendarRows(
           timezone: requiredStringColumn(row, "timezone"),
           schedule: scheduleColumn(row),
           owner: ownerKind === "agent" ? { kind: "agent", agentId: ownerId } : { kind: "channel", channelId: ownerId },
+          ...(endsAt ? { endsAt } : {}),
         },
         history: histories.get(id) ?? [],
       });
