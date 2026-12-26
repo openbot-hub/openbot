@@ -422,9 +422,13 @@ an issue in `openbot-hub/openbot`, for any signed-in account, three times a minu
 (`feedback-owner.ts`): a random value and an HMAC of it and the account ID, with a key that HKDF derives
 from the app key. `POST /v1/feedback/withdraw` takes `{ number }` and, for the account whose mark ends
 the text, deletes its comments on that issue or moves its issue to `FEEDBACK_WITHDRAWN_REPOSITORY`, a
-private repository where the app has Issues write access. GitHub keeps every earlier version of an
+private repository of the same owner. GitHub keeps every earlier version of an
 edited text, so the route never edits. Without that variable, an issue answers 503
-`feedback_withdraw_unavailable`; a comment can still go. A new app key makes the earlier marks invalid.
+`feedback_withdraw_unavailable`; a comment can still go. To set it up, create the private repository, add
+it to the installation of the GitHub App, which needs Issues and Contents write access, set the variable
+on the production Worker, then remove one open and one closed test report from the app. GitHub refuses
+the move with Issues write access only, so only the token of the move also asks for Contents write
+access. A new app key makes the earlier marks invalid.
 With no key, the route answers 503, the app gives the GitHub form link instead, and the desktop acts
 as the signed-in user. In GitHub Actions the secret is
 `OPENBOT_GITHUB_APP_PRIVATE_KEY`, because GitHub refuses secret names that start with `GITHUB_`.

@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { FEEDBACK_REPOSITORY } from "@openbot/contracts/feedback";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { feedbackOwner } from "../apps/auth-api/src/server/feedback-owner";
 import { GitHubInstallationTokens } from "../apps/auth-api/src/server/github-installation-tokens";
 
@@ -108,6 +108,82 @@ comments.push({ id: 61, author_association: "NONE", user: { login: "github-actio
 assert.deepEqual(await status(), { kind: "done", version: "0.94.0" });
 issue.state = "open";
 assert.deepEqual(await status(), { kind: "open" });
+const privateRepo = `${repo.split("/")[0]}/withdrawn-feedback`;
+const tokenRequestSchema = Schema.Struct({
+  repositories: Schema.Array(Schema.String),
+  permissions: Schema.Record(Schema.String, Schema.String),
+});
+type TokenRequest = typeof tokenRequestSchema.Type;
+const withdraw = async (issueSender: typeof owner, target: string | null) => {
+  const minted: TokenRequest[] = [];
+  const body = await Effect.runPromise(issueSender.mark("Report"));
+  const comment = await Effect.runPromise(owner.mark("Same problem"));
+  let moved = false;
+  let deleted = false;
+  const service = new GitHubInstallationTokens({
+    clientId: "test",
+    privateKey: key,
+    fetch: async (url, init) => {
+      if (url === `${repoUrl}/installation`) return Response.json({ id: 1 });
+      if (url.endsWith("/installations/1/access_tokens")) {
+        minted.push(Schema.decodeUnknownSync(tokenRequestSchema)(JSON.parse(String(init.body))));
+        return Response.json({ token: `token-${minted.length}`, expires_at: "2030-01-01T00:00:00Z" });
+      }
+      const used = minted[Number(new Headers(init.headers).get("Authorization")?.split("token-")[1]) - 1];
+      assert.ok(used);
+      if (url === `${repoUrl}/issues/17`)
+        return Response.json({ node_id: "issue", repository_url: repoUrl, body, user: app });
+      if (url.startsWith(`${repoUrl}/issues/17/comments?`))
+        return Response.json([{ id: 40, body: comment, user: app }]);
+      if (url === `${repoUrl}/issues/comments/40` && init.method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url === `https://api.github.com/repos/${privateRepo}`) return Response.json({ node_id: "private" });
+      if (url === "https://api.github.com/graphql") {
+        const reachesBoth = [repo, privateRepo].every((name) => used.repositories.includes(name.split("/")[1] ?? ""));
+        if (!reachesBoth || used.permissions.issues !== "write" || used.permissions.contents !== "write")
+          return Response.json({ errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] });
+        moved = true;
+        return Response.json({ data: { transferIssue: { issue: { number: 1 } } } });
+      }
+      throw new Error("Unexpected request");
+    },
+  });
+  const result = await Effect.runPromise(Effect.result(service.withdrawFeedback(repo, 17, owner.sentBy, target)));
+  return {
+    outcome: result._tag === "Success" ? result.success : result.failure.code,
+    moved,
+    deleted,
+    permissions: minted.map((token) => token.permissions),
+  };
+};
+const issuesOnly = { issues: "write" };
+const withdrawals = {
+  issue: await withdraw(owner, privateRepo),
+  issueWithoutPrivateRepository: await withdraw(owner, null),
+  commentWithoutPrivateRepository: await withdraw(other, null),
+};
+assert.deepEqual(withdrawals, {
+  issue: {
+    outcome: "issue",
+    moved: true,
+    deleted: false,
+    permissions: [issuesOnly, { issues: "write", contents: "write" }],
+  },
+  issueWithoutPrivateRepository: {
+    outcome: "feedback_withdraw_unavailable",
+    moved: false,
+    deleted: false,
+    permissions: [issuesOnly],
+  },
+  commentWithoutPrivateRepository: {
+    outcome: "comment",
+    moved: false,
+    deleted: true,
+    permissions: [issuesOnly],
+  },
+});
 const out = resolve(".openbot-build/feedback-github-e2e");
 mkdirSync(out, { recursive: true });
 writeFileSync(
@@ -118,6 +194,7 @@ writeFileSync(
       ownReportComments: posted.length,
       otherReporterCommentRefused: true,
       statuses: ["open", "known", "known with original", "done", "done with version", "not planned", "other reporter"],
+      withdrawals,
       ignored: [
         "outside reporter",
         "moved issue",
