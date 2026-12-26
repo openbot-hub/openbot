@@ -108,7 +108,26 @@ const REGISTRATION_FORBIDDEN = {
   error_description:
     "Dynamic client registration is not supported. Only pre-registered MCP trusted partners are allowed.",
 };
-type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap" | "rateLimited" | "connectionLost";
+const FAILED_REGISTRATIONS = [
+  "rateLimited",
+  "connectionLost",
+  "botProtection",
+  "webPage",
+  "noClient",
+  "otherSite",
+] as const;
+type FailedRegistration = (typeof FAILED_REGISTRATIONS)[number];
+type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap" | FailedRegistration;
+
+function failRegistration(kind: FailedRegistration, response: ServerResponse): void {
+  if (kind === "connectionLost") response.socket?.destroy();
+  else if (kind === "rateLimited") json(response, 429, { error: "too_many_requests" });
+  else if (kind === "botProtection") json(response, 403, {}, { "cf-mitigated": "challenge" });
+  else if (kind === "otherSite") json(response, 307, {}, { location: "http://127.0.0.1:9/register" });
+  else if (kind === "noClient") json(response, 201, { status: "ok" });
+  else response.writeHead(200, { "content-type": "text/html" }).end("<html>Maintenance</html>");
+}
+
 type AccountRefusal = "forbidden" | "insufficientScope" | "anonymousStream";
 
 const DROPBOX_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback", "http://127.0.0.1"];
@@ -180,8 +199,8 @@ export async function fakeServer(
         state.registrationScopes.push(asked.scope ?? null);
         const id = `e2e-client-${state.registrations.length}`;
         state.redirects.push(`register ${asked.redirect_uris.join(" ")}`);
-        if (registrationForbidden === "connectionLost") return void request.socket.destroy();
-        if (registrationForbidden === "rateLimited") return json(response, 429, { error: "too_many_requests" });
+        const failed = FAILED_REGISTRATIONS.find((kind) => kind === registrationForbidden);
+        if (failed) return failRegistration(failed, response);
         if (registrationForbidden) {
           const path = URL.parse(asked.redirect_uris[0] ?? "")?.pathname;
           if (registrationForbidden === "namecheap")
@@ -1308,15 +1327,14 @@ async function main(): Promise<void> {
         ...savedClient,
         storedClientForgotten: true,
       }),
-      await runCase("rate-limited-registration-uses-the-saved-client", ["none"], 1, {
-        ...savedClient,
-        registrationForbidden: "rateLimited",
-      }),
-      await runCase("unanswered-registration-uses-the-saved-client", ["none"], 1, {
-        ...savedClient,
-        registrationForbidden: "connectionLost",
-      }),
     ];
+    for (const registrationForbidden of FAILED_REGISTRATIONS)
+      savedClientCases.push(
+        await runCase(`failed-registration-uses-the-saved-client-${registrationForbidden}`, ["none"], 1, {
+          ...savedClient,
+          registrationForbidden,
+        }),
+      );
     for (const entry of savedClientCases) {
       check(entry, entry.attempts[0]?.error === null, `the sign-in failed: ${entry.attempts[0]?.error}`);
       check(entry, entry.redirects.join() === savedSignIn.join(), `the addresses were ${entry.redirects.join()}`);

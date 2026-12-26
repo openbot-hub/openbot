@@ -1438,10 +1438,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       if (!saved) return send(input, init);
       try {
         const response = await send(input, init);
-        if (response.ok) return response;
+        if (await registersClient(response)) return response;
         await response.body?.cancel();
       } catch (error) {
-        if (!signInServerUnreached(error)) throw error;
+        if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       }
       this.#registrationPending = false;
       return Response.json(saved, { status: 201 });
@@ -2248,6 +2248,17 @@ async function replacesRedirectAddress(response: Response, sent: RequestInit): P
 async function refusesRedirectAddress(response: Response): Promise<boolean> {
   const error = await registrationErrorCode(response);
   return error === "invalid_redirect_uri" || error === "invalid_client_metadata" || error === "invalid_request";
+}
+
+async function registersClient(response: Response): Promise<boolean> {
+  if (!response.ok) return false;
+  const reply = OAuthClientInformationFullSchema.safeParse(
+    await response
+      .clone()
+      .json()
+      .catch(() => null),
+  );
+  return reply.success;
 }
 
 const registrationReplySchema = z.record(z.string(), z.unknown());
