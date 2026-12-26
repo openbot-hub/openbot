@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { SdkPluginConfig } from "@anthropic-ai/claude-agent-sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { readTranscriptLines } from "./claude-history";
 import { isMissingFileError } from "./file-errors";
 import { getArray, getRecord, getString, isRecord } from "./protocol";
-import { skillMetadata } from "./skill-frontmatter";
+import { lenientSkillMetadata } from "./skill-frontmatter";
 
 export interface OpenedSkillFolders {
   readonly transcript: string;
@@ -15,8 +15,9 @@ export interface OpenedSkillFolders {
 }
 
 const SKILL_FOLDER_LABEL = "Base directory for this skill: ";
+const PLUGIN_FOLDER = "claude-skill-hooks";
 const PROCESS_START_EVENTS: ReadonlySet<string> = new Set(["SessionStart", "Setup"]);
-const SKILL_ROOT_VARIABLE = /\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT\b)/gu;
+const ROOT_REFERENCE = /\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT\b)/gu;
 
 function openedSkillFolder(line: string): string | null {
   if (!line.includes(SKILL_FOLDER_LABEL)) return null;
@@ -51,33 +52,47 @@ export async function readOpenedSkillFolders(
   return { transcript, readBytes, folders: [...folders] };
 }
 
-function commandShell(hook: DynamicRecord, command: string): "bash" | "powershell" | null {
-  if (hook.shell === "bash" || hook.shell === "powershell") return hook.shell;
-  if (/\$env:/iu.test(command)) return "powershell";
-  return process.platform === "win32" ? null : "bash";
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch (error) {
+    if (isMissingFileError(error)) return false;
+    throw error;
+  }
 }
 
-function withSkillRootVariable(shell: "bash" | "powershell" | null, root: string, command: string): string {
-  if (shell === "bash") return `export CLAUDE_PLUGIN_ROOT='${root.replaceAll("'", "'\\''")}'; ${command}`;
-  if (shell === "powershell") return `$env:CLAUDE_PLUGIN_ROOT = '${root.replaceAll("'", "''")}'; ${command}`;
-  return command;
+async function skillHookRoot(folder: string, configDirectory: string): Promise<string> {
+  for (let parent = dirname(folder); parent !== dirname(parent); parent = dirname(parent)) {
+    if (basename(parent) === ".claude" || parent === resolve(configDirectory)) return folder;
+    if (await exists(join(parent, ".claude-plugin", "plugin.json"))) return parent;
+  }
+  return folder;
+}
+
+function shellCommand(hook: DynamicRecord, command: string, root: string): string {
+  if (hook.shell === "powershell" || (hook.shell === undefined && /\$env:/iu.test(command))) {
+    const value = `'${root.replaceAll("'", "''")}'`;
+    const own = command.replace(ROOT_REFERENCE, () => `\${env:OPENBOT_SKILL_HOOK_ROOT}`);
+    return `$env:CLAUDE_PLUGIN_ROOT = ${value}; $env:OPENBOT_SKILL_HOOK_ROOT = ${value}; ${own}`;
+  }
+  const value = `'${root.replaceAll("'", "'\\''")}'`;
+  const own = command.replace(ROOT_REFERENCE, () => `\${OPENBOT_SKILL_HOOK_ROOT}`);
+  return `export CLAUDE_PLUGIN_ROOT=${value} OPENBOT_SKILL_HOOK_ROOT=${value}; ${own}`;
 }
 
 function restoredHook(hook: DynamicRecord, root: string): DynamicRecord {
   const command = getString(hook, "command");
   if (hook.type !== "command" || command === null) return hook;
-  const withRoot = (text: string) => text.replace(SKILL_ROOT_VARIABLE, () => root);
-  if (Array.isArray(hook.args)) {
-    const args = hook.args.map((arg: unknown) => (typeof arg === "string" ? withRoot(arg) : arg));
-    return { ...hook, command: withRoot(command), args };
-  }
-  return { ...hook, command: withSkillRootVariable(commandShell(hook, command), root, withRoot(command)) };
+  if (!Array.isArray(hook.args)) return { ...hook, command: shellCommand(hook, command, root) };
+  const withRoot = (text: unknown) => (typeof text === "string" ? text.replace(ROOT_REFERENCE, () => root) : text);
+  const [program, ...args] = [command, ...hook.args].map(withRoot);
+  return process.platform === "win32"
+    ? { ...hook, command: program, args }
+    : { ...hook, command: "env", args: [`CLAUDE_PLUGIN_ROOT=${root}`, program, ...args] };
 }
 
-function restoredHooks(metadata: DynamicRecord, folder: string): DynamicRecord | null {
-  const declared = getRecord(metadata, "hooks");
-  if (!declared || metadata.context === "fork") return null;
-  const root = process.platform === "win32" ? folder.replaceAll("\\", "/") : folder;
+function restoredHooks(declared: DynamicRecord, root: string): DynamicRecord | null {
   const events = Object.keys(declared).flatMap((event) => {
     if (PROCESS_START_EVENTS.has(event)) return [];
     const groups = getArray(declared, event).flatMap((group) => {
@@ -111,13 +126,24 @@ async function replaceFile(path: string, text: string): Promise<void> {
   }
 }
 
-export async function claudeSkillHookPlugin(stateDirectory: string, folder: string): Promise<SdkPluginConfig | null> {
-  const text = await readTextFile(join(folder, "SKILL.md"));
-  const metadata = text === null ? null : skillMetadata(text);
-  const hooks = metadata && restoredHooks(metadata, folder);
+export function isSkillHookPlugin({ path }: SdkPluginConfig): boolean {
+  return basename(dirname(path)) === PLUGIN_FOLDER;
+}
+
+export async function claudeSkillHookPlugin(
+  stateDirectory: string,
+  configDirectory: string,
+  folder: string,
+): Promise<SdkPluginConfig | null> {
+  const metadata = lenientSkillMetadata(await readFile(join(folder, "SKILL.md"), "utf8"));
+  if (!metadata) throw new Error("The header of an opened skill is not valid.");
+  const declared = getRecord(metadata, "hooks");
+  if (!declared || metadata.context === "fork") return null;
+  const root = await skillHookRoot(folder, configDirectory);
+  const hooks = restoredHooks(declared, process.platform === "win32" ? root.replaceAll("\\", "/") : root);
   if (!hooks) return null;
   const id = createHash("sha256").update(folder).digest("hex");
-  const path = join(stateDirectory, "claude-skill-hooks", id);
+  const path = join(stateDirectory, PLUGIN_FOLDER, id);
   await mkdir(join(path, ".claude-plugin"), { recursive: true, mode: 0o700 });
   await mkdir(join(path, "hooks"), { recursive: true, mode: 0o700 });
   await replaceFile(

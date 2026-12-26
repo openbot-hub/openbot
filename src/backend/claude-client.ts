@@ -147,7 +147,12 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
-import { claudeSkillHookPlugin, type OpenedSkillFolders, readOpenedSkillFolders } from "./claude-skill-hooks";
+import {
+  claudeSkillHookPlugin,
+  isSkillHookPlugin,
+  type OpenedSkillFolders,
+  readOpenedSkillFolders,
+} from "./claude-skill-hooks";
 import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
@@ -1772,6 +1777,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#cacheTtls.delete(threadId);
       this.#adoptedCopies.delete(threadId);
       this.#turnEndUsage.delete(threadId);
+      this.#openedSkillFolders.delete(threadId);
     }
     if (!runtime) return;
     yield* this.#threads.close(runtime).pipe(toProviderClientOperationError);
@@ -2731,7 +2737,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!opened) return [];
     this.#openedSkillFolders.set(threadId, opened);
     const plugins = yield* Effect.forEach(opened.folders, (folder) =>
-      providerCall(() => claudeSkillHookPlugin(stateDirectory, folder)).pipe(Effect.catch(withoutHooks)),
+      providerCall(() => claudeSkillHookPlugin(stateDirectory, this.#configDirectory(), folder)).pipe(
+        Effect.catch(withoutHooks),
+      ),
     );
     return plugins.filter((plugin) => plugin !== null);
   });
@@ -2840,7 +2848,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
     const sideloadFlagsRefused = this.#sideloadFlagsRefused;
     const skillHookPlugins =
-      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration && !sideloadFlagsRefused
+      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration
         ? yield* this.#openedSkillHookPlugins(stateDirectory, threadId, config.cwd)
         : [];
     const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? []), ...skillHookPlugins].filter(
@@ -3815,8 +3823,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         promptSuggestions: _promptSuggestions,
         includePartialMessages: _includePartialMessages,
         extraArgs,
+        plugins = [],
         ...options
       } = live;
+      const copyPlugins = plugins.filter((plugin) => !isSkillHookPlugin(plugin));
       const { "mcp-config": _mcpConfig, ...args } = extraArgs ?? {};
       const input = new AsyncMessageQueue();
       const claudeQuery = yield* Effect.acquireRelease(
@@ -3826,6 +3836,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             options: {
               ...options,
               ...(Object.keys(args).length > 0 ? { extraArgs: args } : {}),
+              ...(copyPlugins.length > 0 ? { plugins: copyPlugins } : {}),
               resume: copyId,
               persistSession: true,
               hooks: { SessionStart: [lostSkillsAfterCompaction()] },
