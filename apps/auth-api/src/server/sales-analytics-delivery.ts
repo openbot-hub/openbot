@@ -282,7 +282,9 @@ export class SalesAnalyticsDelivery {
           uncertain: 0,
           pending: rows.length,
         };
-        if (!this.#clientId || !this.#clientSecret) return summary;
+        const clientId = this.#clientId;
+        const clientSecret = this.#clientSecret;
+        if (!clientId || !clientSecret) return summary;
 
         const identified = new Set<string>();
         for (const row of rows) {
@@ -291,9 +293,9 @@ export class SalesAnalyticsDelivery {
           summary.claimed += 1;
           if (claimed.profile_id && !identified.has(claimed.profile_id) && isPaidEvent(claimed)) {
             identified.add(claimed.profile_id);
-            await this.#identify(claimed.profile_id);
+            await this.#identify(claimed.profile_id, clientId, clientSecret);
           }
-          const outcome = await this.#send(claimed);
+          const outcome = await this.#send(claimed, clientId, clientSecret);
           await this.#recordOutcome(claimed, outcome, now);
           summary[outcome.status] += 1;
         }
@@ -304,10 +306,7 @@ export class SalesAnalyticsDelivery {
     });
   }
 
-  async #identify(profileId: string): Promise<void> {
-    const clientId = this.#clientId;
-    const clientSecret = this.#clientSecret;
-    if (!clientId || !clientSecret) return;
+  async #identify(profileId: string, clientId: string, clientSecret: string): Promise<void> {
     try {
       const email = await readAccountEmail(this.#database, profileId);
       if (!email) return;
@@ -328,7 +327,7 @@ export class SalesAnalyticsDelivery {
     }
   }
 
-  async #send(row: LedgerEvent): Promise<DeliveryOutcome> {
+  async #send(row: LedgerEvent, clientId: string, clientSecret: string): Promise<DeliveryOutcome> {
     let properties: SalesAnalyticsProperties;
     try {
       const parsed = JSON.parse(row.properties_json);
@@ -346,11 +345,6 @@ export class SalesAnalyticsDelivery {
 
     let response: Response;
     try {
-      const clientId = this.#clientId;
-      const clientSecret = this.#clientSecret;
-      if (!clientId || !clientSecret) {
-        return { status: "uncertain", httpStatus: null, retryAt: null, error: "credentials_unavailable" };
-      }
       response = await this.#fetch(`${OPENPANEL_API_URL}/track`, {
         method: "POST",
         headers: {

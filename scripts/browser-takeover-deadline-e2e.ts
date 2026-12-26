@@ -2105,7 +2105,7 @@ try {
   await step(
     "a saved login that OpenBot does not fill tells the waiting agent why, one time, and keeps the card (#27732)",
     async () => {
-      const saved = { id: "openbot:hkid", website: "https://other-site.test" };
+      const saved = { id: "openbot:hkid" };
       let connected = true;
       const skipRegistry = new AttentionRegistry({
         conversation: {
@@ -2137,13 +2137,9 @@ try {
         lateAnswerTarget: () => ({}),
         passwordVault: {
           connected: () => connected,
-          loginsFor: (origin) =>
-            Effect.succeed(
-              origin === saved.website
-                ? [{ id: saved.id, title: "Other site", username: null, hasOneTimePassword: false }]
-                : [],
-            ),
-          secretFor: (_loginId, origin) => Effect.succeed(origin === saved.website ? VAULT_SECRET : null),
+          loginsFor: () =>
+            Effect.succeed([{ id: saved.id, title: "No password", username: null, hasOneTimePassword: false }]),
+          secretFor: () => Effect.succeed(null),
         },
       });
       const signIn = (turnId: string, loginId?: string) => {
@@ -2175,20 +2171,20 @@ try {
         assert(card, "no card is open");
         await runCauseEffect(skipRegistry.respondToBrowserTakeover({ requestId: card.requestId, decision: "cancel" }));
       };
-      const otherSite = answerOf(await signIn("turn-skip-1", saved.id));
-      assert.equal(otherSite.status, "waiting");
-      assert.match(otherSite.vaultSkipped ?? "", /^OpenBot did not fill saved login openbot:hkid: /);
-      assert.match(otherSite.vaultSkipped ?? "", /not available to this agent/);
-      assert.match(otherSite.vaultSkipped ?? "", /the user can type the value in it or cancel it/);
+      const noPassword = answerOf(await signIn("turn-skip-1", saved.id));
+      assert.equal(noPassword.status, "waiting");
+      assert.match(noPassword.vaultSkipped ?? "", /^OpenBot did not fill saved login openbot:hkid: /);
+      assert.match(noPassword.vaultSkipped ?? "", /the saved login has no password for this site/);
+      assert.match(noPassword.vaultSkipped ?? "", /the user can type the value in it or cancel it/);
       assert.doesNotMatch(
-        otherSite.vaultSkipped ?? "",
+        noPassword.vaultSkipped ?? "",
         /list_logins/,
         "the waiting note tells the agent to call list_logins",
       );
-      assert.match(otherSite.next ?? "", /Call submit_secret again now/);
+      assert.match(noPassword.next ?? "", /Call submit_secret again now/);
       const card = skipRegistry.runtimeAttention().pendingBrowserTakeovers[0];
       assert(card?.secret, "the card for typing the value is not open");
-      assert.equal(card.vaultSkip, undefined, "the card got a new reason line");
+      assert.equal(card.vaultSkip, "no-secret", "the card does not say why the login was not filled");
       const again = answerOf(await signIn("turn-skip-1", saved.id));
       assert.equal(again.status, "waiting");
       assert.equal(again.vaultSkipped, undefined, "the agent got the reason two times");
@@ -2206,7 +2202,7 @@ try {
       assert.equal(unnamed.status, "waiting");
       assert.equal(unnamed.vaultSkipped, undefined, "a call with no saved login got a saved-login note");
       await closeCard();
-      return { otherSite, again, notConnected, unnamed };
+      return { noPassword, again, notConnected, unnamed };
     },
   );
 
@@ -2366,7 +2362,7 @@ try {
     },
   );
 
-  await step("a login of another site gives the agent the two sites, not a wrong id (#38803)", async () => {
+  await step("a login of another site names both sites, an unknown id gets no card (#38803, #41419)", async () => {
     const root = await mkdtemp(join(tmpdir(), "openbot-other-site-login-e2e-"));
     try {
       const vault = new VaultService({
@@ -2476,6 +2472,14 @@ try {
             }),
           ),
         );
+      const openCards = () => siteRegistry.runtimeAttention().pendingBrowserTakeovers.length;
+      const returned = async (turnId: string, loginId: string) => {
+        const answer = await submit(turnId, loginId);
+        assert.equal(answer.success, false, `the unknown id ${loginId} was not returned to the agent as an error`);
+        assert.equal(openCards(), 0, `a password card opened for the unknown id ${loginId}`);
+        assert.match(answer.next ?? "", /call submit_secret without loginId so that the user types/u);
+        return answer.next ?? "";
+      };
       const refused = async (turnId: string, loginId: string) => {
         const waiting = await submit(turnId, loginId);
         assert.equal(waiting.status, "waiting");
@@ -2487,6 +2491,8 @@ try {
       };
 
       assert((await listed("turn-site-1")).includes(own), "list_logins does not show the login on its own site");
+      const withoutPrefix = await returned("turn-site-1", own.slice("openbot:".length));
+      assert.match(withoutPrefix, /exactly as list_logins shows it, with its prefix, for example openbot:/u);
       assert.equal((await submit("turn-site-1", own)).status, "completed", "the login did not fill on its own site");
       page.url = "https://signin.idp.test/login?token=abc";
       const otherSite = await refused("turn-site-2", own);
@@ -2500,20 +2506,19 @@ try {
       }
       assert.match(otherSite.closed, /is correct/u);
       assert.match(otherSite.closed, /With status completed, the user did this step in the password card/u);
-      const missing = await refused("turn-site-3", "openbot:missing");
-      assert.match(missing.closed, /no saved login for this site has the id openbot:missing\. Call list_logins/u);
-      const notShared = await refused("turn-site-4", hidden);
-      assert.equal(notShared.closed, missing.closed.replace("openbot:missing", hidden), "a hidden login was confirmed");
-      assert.doesNotMatch(notShared.waiting + notShared.closed, /hidden\.test/u, "a hidden login gave its website");
-      const manager = await refused("turn-site-5", "bitwarden:1");
-      assert.match(manager.waiting, /The field is on https:\/\/signin\.idp\.test\./u);
-      assert.match(manager.closed, /has the id bitwarden:1\./u);
-      assert.match(manager.closed, /The field is on https:\/\/signin\.idp\.test\. .* can be saved for another site/u);
+      const missing = await returned("turn-site-3", "openbot:missing");
+      assert.match(missing, /no saved login for this site has the id openbot:missing\. Call list_logins/u);
+      const notShared = await returned("turn-site-4", hidden);
+      assert.equal(notShared, missing.replace("openbot:missing", hidden), "a hidden login was confirmed");
+      assert.doesNotMatch(notShared, /hidden\.test/u, "a hidden login gave its website");
+      const manager = await returned("turn-site-5", "bitwarden:1");
+      assert.match(manager, /has the id bitwarden:1\./u);
+      assert.match(manager, /The field is on https:\/\/signin\.idp\.test\. .* can be saved for another site/u);
       routine = true;
       const inRoutine = await submit("turn-site-6", own);
       assert.match(inRoutine.next ?? "", /saved for https:\/\/app\.shop\.test.*This is a routine run/u);
-      assert.equal(siteRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "a routine got a card");
-      return { otherSite, missing, notShared, manager, inRoutine };
+      assert.equal(openCards(), 0, "a routine got a card");
+      return { withoutPrefix, otherSite, missing, notShared, manager, inRoutine };
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -2868,9 +2873,13 @@ try {
       );
       assert(!attention.some((entry) => entry.startsWith("needs:")), "the routine was marked as waiting for the user");
       routineFill = undefined;
-      const { call: chatCall } = await settled("turn-chat-unknown-login", "openbot:missing");
+      const cardsBefore = cards();
+      const { call: unknownInChat } = await settled("turn-chat-unknown-login", "openbot:missing");
+      assert.equal(cards(), cardsBefore, "a password card opened in a chat for an unknown saved login");
+      assert.equal(answerOf(await unknownInChat).success, false, "the unknown saved login was reported as a success");
+      const { call: chatCall } = await settled("turn-chat-unknown-login");
       const card = vaultRegistry.runtimeAttention().pendingBrowserTakeovers[0];
-      assert(card?.secret, "a chat lost the password card for an unknown saved login");
+      assert(card?.secret, "a chat has no password card after an unknown saved login");
       await runCauseEffect(
         vaultRegistry.respondToBrowserSecret({
           requestId: card.requestId,

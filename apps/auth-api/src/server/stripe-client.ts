@@ -777,8 +777,7 @@ export class StripeClient {
       : null;
     const fallback = input.referralCouponId ? withDiscount(body, "coupon", input.referralCouponId) : body;
     const session = yield* promotionCodeId
-      ? // A code whose restrictions this order does not meet (a first order only, a minimum amount, other
-        create(withDiscount(body, "promotion_code", promotionCodeId)).pipe(
+      ? create(withDiscount(body, "promotion_code", promotionCodeId)).pipe(
           Effect.catchIf(isRefusedPromotionCode, () => create(fallback)),
         )
       : create(fallback);
@@ -1353,7 +1352,6 @@ export const verifyStripeSignature = Effect.fn("verifyStripeSignature")(function
   header: string | null,
   secret: string,
   now = Date.now(),
-  toleranceSeconds = SIGNATURE_TOLERANCE_SECONDS,
 ) {
   if (!header || !secret) return false;
   let timestamp: string | null = null;
@@ -1367,7 +1365,7 @@ export const verifyStripeSignature = Effect.fn("verifyStripeSignature")(function
     else if (name === "v1" && /^[0-9a-f]{64}$/u.test(value)) signatures.push(value);
   }
   if (!timestamp || !/^\d{1,12}$/u.test(timestamp) || signatures.length === 0) return false;
-  if (Math.abs(now / 1_000 - Number(timestamp)) > toleranceSeconds) return false;
+  if (Math.abs(now / 1_000 - Number(timestamp)) > SIGNATURE_TOLERANCE_SECONDS) return false;
   const key = yield* Effect.tryPromise({
     try: () => importHmacSha256Key(secret, "sign"),
     catch: () => new StripeTransportError({}),

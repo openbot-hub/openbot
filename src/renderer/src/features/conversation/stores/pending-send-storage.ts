@@ -1,5 +1,6 @@
 import { isAttachmentSummary } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { saveLocalStorageToDisk } from "../../../local-storage-save";
 import type { ComposerDraft, ConversationTarget } from "../conversation-types";
 
 const STORAGE_PREFIX = "openbot:pending-send:";
@@ -26,6 +27,7 @@ export type SavedSendRead = { entry: SavedSend } | "missing" | "unavailable";
 export function writeSavedSend(send: SavedSend): boolean {
   try {
     window.localStorage.setItem(`${STORAGE_PREFIX}${send.clientMessageId}`, JSON.stringify(send));
+    saveLocalStorageToDisk();
     return true;
   } catch {
     return false;
@@ -45,6 +47,7 @@ export function readSavedSend(clientMessageId: string): SavedSendRead {
 export function deleteSavedSend(clientMessageId: string): void {
   try {
     window.localStorage.removeItem(`${STORAGE_PREFIX}${clientMessageId}`);
+    saveLocalStorageToDisk();
   } catch {}
 }
 

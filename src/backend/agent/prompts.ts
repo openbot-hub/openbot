@@ -1407,7 +1407,6 @@ export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
   "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
 export type SavedLoginSkip =
-  | "unavailable"
   | "not-connected"
   | "field-kind"
   | "code-field-kind"
@@ -1416,8 +1415,6 @@ export type SavedLoginSkip =
   | "unreadable";
 
 const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
-  unavailable:
-    "it is not a saved login that this agent can use on this site. The website on the login can be a different site, or the login is not available to this agent",
   "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
   "field-kind": "the field target is not a password field",
   "code-field-kind": "the field targets are not code fields",
@@ -1446,15 +1443,11 @@ export function otherSiteLoginNote(loginId: string, login: OtherSiteLogin): stri
 export function unknownLoginNote(loginId: string, fieldSite: string): string {
   const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
   if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
-  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here.`;
+  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here: tell the user this reason.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
   return loginWaitNote(loginId, SAVED_LOGIN_SKIP_REASONS[skip]);
-}
-
-export function unknownLoginWaitNote(loginId: string, fieldSite: string): string {
-  return loginWaitNote(loginId, `${SAVED_LOGIN_SKIP_REASONS.unavailable}. The field is on ${fieldSite}`);
 }
 
 export function otherSiteLoginWaitNote(loginId: string, login: OtherSiteLogin): string {

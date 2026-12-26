@@ -26,6 +26,7 @@ import { createSignal, createStore, For, onCleanup, Show, untrack } from "solid-
 import { createScrollFades } from "../../components/createScrollFades";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
+import { pauseOtherAudio } from "../conversation/audio-playback";
 import { ImageLightbox, type ImageLightboxOpening } from "../conversation/ImageLightbox";
 import { VideoPlayer } from "../conversation/VideoPlayer";
 import { usePictureShape } from "./picture-shape";
@@ -560,7 +561,14 @@ export function AssetNode(props: { id: string; file?: string }) {
               <Show
                 when={clip() === "video"}
                 fallback={
-                  <audio class="wfn-asset-audio" controls preload="metadata" src={url()} aria-label={fileName()}>
+                  <audio
+                    class="wfn-asset-audio"
+                    controls
+                    preload="metadata"
+                    src={url()}
+                    aria-label={fileName()}
+                    onPlay={(event) => pauseOtherAudio(event.currentTarget)}
+                  >
                     <track kind="captions" />
                   </audio>
                 }

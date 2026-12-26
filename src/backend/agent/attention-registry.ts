@@ -188,7 +188,6 @@ import {
   UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
   uiBlockPromptResult,
   unknownLoginNote,
-  unknownLoginWaitNote,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
   VAULT_WEBSITE_INVALID,
@@ -903,6 +902,7 @@ interface PendingBrowserTakeover {
   submitting?: boolean;
   vaultLoginId?: string;
   vaultSkipped?: string;
+  loginUnknown?: true;
   vaultWaitNote?: string;
   savedLoginFits?: true;
   personCompleted?: true;
@@ -2766,6 +2766,13 @@ export class AttentionRegistry {
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
+          } else if (pending.loginUnknown) {
+            pending.resolve(
+              browserTakeoverError(
+                `${pending.vaultSkipped} When no listed login fits, call submit_secret without loginId so that the user types the password or code in a card.`,
+              ),
+            );
+            this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else if (pending.request.vaultSkip === "agent-script" && getString(args, "loginId")) {
             pending.resolve(
               browserTakeoverError(
@@ -4358,21 +4365,17 @@ export class AttentionRegistry {
         login.several ? { card: "login-choice" } : {},
       );
     if (login.unknown) {
-      const card: { card?: BrowserVaultSkipReason } = login.otherLogins ? { card: "login-choice" } : {};
       const website = this.#vaultLoginWebsite(login.loginId, agentId);
       if (website !== undefined) {
         const otherSite = { website, fieldSite: request.origin };
         pending.vaultWaitNote = otherSiteLoginWaitNote(login.loginId, otherSite);
         return skip("other-site-login", otherSiteLoginNote(login.loginId, otherSite), {
           loginId: login.loginId,
-          ...card,
+          ...(login.otherLogins ? { card: "login-choice" } : {}),
         });
       }
-      pending.vaultWaitNote = unknownLoginWaitNote(login.loginId, request.origin);
-      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), {
-        loginId: login.loginId,
-        ...card,
-      });
+      pending.loginUnknown = true;
+      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), { loginId: login.loginId });
     }
     if (!login.secret) {
       waitNote(login.listUnread ? "unreadable" : kind === "password" ? "no-password" : "no-authenticator-key");
