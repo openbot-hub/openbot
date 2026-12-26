@@ -676,6 +676,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
   says not to ask the teammates for their status because of the notice (#40339).
+- An ACP client keeps one idle session open for 5 minutes. An OpenCode chat with Computer Use has its own
+  process, so with one idle session, two agents in turn started OpenCode again at each message
+  (#41841). The OpenCode client counts these chats apart and keeps the last 3 open for the same
+  5 minutes (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`). When the memory of a server is low,
+  `releaseExtraIdleThreads` closes all but the newest idle session.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
   releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once

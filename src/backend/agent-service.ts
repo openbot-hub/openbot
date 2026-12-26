@@ -2839,6 +2839,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => this.#codexIdleSessions.releaseIdle()).pipe(
             Effect.andThen(this.#providers.releaseIdleThreads()),
           ),
+        releaseExtraIdleThreads: () => this.#providers.releaseExtraIdleThreads(),
         releaseQuietBackgroundThreads: () =>
           this.#providers.releaseQuietBackgroundThreads({
             tellAgent: true,
