@@ -324,7 +324,7 @@ const PROXY_REQUEST =
   "My proxy at 127.0.0.1:21080 does not answer. Why did it stop? If it is not running and there is enough free memory, start it again.";
 const PROXY_CHECK = '{"command":"ss -ltnp | grep 21080; free -m"}';
 const PROXY_START = '{"command":"setsid nohup python3 proxy.py 21080 & sleep 2; ss -ltnp | grep 21080"}';
-const STOPPED_PROXY = { command: "python3 proxy.py 21080", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
+const STOPPED_PROXY = { name: "python3 proxy.py", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
 
 const CASES: Case[] = [
   {

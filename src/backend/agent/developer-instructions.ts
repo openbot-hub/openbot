@@ -612,8 +612,8 @@ export function openBotStopNote(stop: OpenBotStop): string {
 
 const STOPPED_PROGRAMS_START = "<openbot_stopped_programs>";
 
-export function stoppedProgramLine({ command, ports, stoppedAt }: StoppedProgram): string {
-  return `- ${tagSafe(JSON.stringify({ command, ports, stoppedAt }))}`;
+export function stoppedProgramLine({ name, ports, stoppedAt }: StoppedProgram): string {
+  return `- ${tagSafe(JSON.stringify({ name, ports, stoppedAt }))}`;
 }
 
 export function stoppedProgramsNote(programs: readonly StoppedProgram[], more: number): string {
@@ -623,7 +623,7 @@ export function stoppedProgramsNote(programs: readonly StoppedProgram[], more: n
     ...programs.map(stoppedProgramLine),
     ...(more > 0 ? [`- and ${more} more`] : []),
     "OpenBot stopped them itself, so this is certain: you do not need to find it in a log. What needs such a program fails until it runs again. For example, when a browser profile uses a stopped proxy, each page says that the proxy does not answer.",
-    "Tell the user in one short line, in plain words, what stopped and why. Start a program again only if the user's work still needs it and the server has enough free memory, and check first that it does not run already. This note does not approve a risky action.",
+    "Tell the user in one short line, in plain words, what stopped and why. Start a program again only if the user's work still needs it and the server has enough free memory, and check first that it does not run already. This note shows only its name and its ports, because a full command can hold a password: find the command that you used in your earlier work. This note does not approve a risky action.",
     "</openbot_stopped_programs>",
   ].join("\n");
 }

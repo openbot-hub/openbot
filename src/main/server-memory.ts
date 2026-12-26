@@ -2,7 +2,6 @@ import { constants, readFileSync } from "node:fs";
 import { access, readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { getPriority, setPriority } from "node:os";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { isSecretName } from "@openbot/logging";
 import { Deferred, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryKind, HostMemoryLevel, HostProcessLimit } from "../backend/host-memory";
@@ -48,7 +47,7 @@ interface StoppedAgentProcess {
 }
 
 export interface LeftProgram {
-  command: string;
+  name: string;
   folder: string;
   ports: number[];
 }
@@ -568,45 +567,38 @@ const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
   return programs;
 });
 
-const CREDENTIAL_OPTION = /^(?:k|p)$|(?:auth|pass|pwd|psk|key|creds?|phrase)$/iu;
-const ACCOUNT_OPTION = /^u$|(?:user|login|account)$/iu;
-const SHORT_LOGIN_OPTION = /^[ac]$/iu;
-const NAME_AND_SECRET = /^[^\s:/]+:\S+$/u;
-const COMMAND_LINE_LIMIT = 4096;
-const SECRET_BEFORE_HOST = /([^\s:/@=]+:)[^\s/@]+@/gu;
+const SCRIPT_RUNNER = /^(?:python|pypy|node|nodejs|bun|deno|ruby|perl|php|java|bash|dash|zsh|sh)[\d.]*$/u;
+const SCRIPT_FILE = /^(?:\.{0,2}\/|[\w.-]+\/)|\.(?:py|pyz|[cm]?[jt]sx?|sh|rb|pl|php|jar)$/u;
+const PLAIN_NAME = /^[\w.+-]{1,64}$/u;
 
-function holdsCredential(option: string, value: string): boolean {
-  const name = option.replace(/^-+/u, "");
-  return (
-    isSecretName(name) ||
-    CREDENTIAL_OPTION.test(name) ||
-    (ACCOUNT_OPTION.test(name) && value.includes(":")) ||
-    (SHORT_LOGIN_OPTION.test(name) && NAME_AND_SECRET.test(value))
-  );
+function plainName(path: string | undefined): string | null {
+  const name = path?.split(/\s/u)[0]?.split("/").at(-1);
+  return name && PLAIN_NAME.test(name) ? name : null;
 }
 
-export function maskedCommandLine(line: string): string {
-  const parts = line.slice(0, COMMAND_LINE_LIMIT).split("\0");
-  if (line.length > COMMAND_LINE_LIMIT) parts.pop();
-  return parts
-    .map((part, index) => {
-      const option = /^(-[^=]+)=(.+)$/su.exec(part);
-      if (option?.[1] && option[2] && holdsCredential(option[1], option[2])) return `${option[1]}=[redacted]`;
-      const previous = parts[index - 1];
-      return part && previous?.startsWith("-") && !previous.includes("=") && holdsCredential(previous, part)
-        ? "[redacted]"
-        : part.replace(SECRET_BEFORE_HOST, "$1[redacted]@");
-    })
-    .join(" ")
-    .trim();
+export function leftProgramName(commandLine: string, processName: string): string {
+  const [executable, ...parts] = commandLine.split("\0");
+  const program = plainName(executable) ?? plainName(processName) ?? "program";
+  if (!SCRIPT_RUNNER.test(program)) return program;
+  const first = parts.findIndex((part) => part === "-m" || !part.startsWith("-"));
+  const part = parts[first];
+  if (part === "-m") {
+    const module = parts[first + 1];
+    return module && PLAIN_NAME.test(module) && /^python|^pypy/u.test(program) ? `${program} -m ${module}` : program;
+  }
+  const script = part && SCRIPT_FILE.test(part) && !/\s/u.test(part) ? plainName(part) : null;
+  return script ? `${program} ${script}` : program;
 }
 
 const readLeftProgram = Effect.fn("ServerMemory.readLeftProgram")(function* ({ pid, name }: ProcessEntry) {
   const folder = yield* optionalMemoryIO(() => readlink(`/proc/${pid}/cwd`));
   if (folder === null) return null;
   const line = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/cmdline`, "utf8"));
-  const command = line === null ? name : maskedCommandLine(line) || name;
-  return { command, folder, ports: yield* readListeningPorts(pid) } satisfies LeftProgram;
+  return {
+    name: leftProgramName(line ?? "", name),
+    folder,
+    ports: yield* readListeningPorts(pid),
+  } satisfies LeftProgram;
 });
 
 const readListeningPorts = Effect.fn("ServerMemory.readListeningPorts")(function* (pid: number) {

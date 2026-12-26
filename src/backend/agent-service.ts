@@ -8064,7 +8064,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   noteStoppedProgram(agentId: string, program: StoppedProgram): void {
-    this.#turn.stoppedPrograms.add(agentId, { ...program, command: this.#mcp.redact(program.command) });
+    this.#turn.stoppedPrograms.add(agentId, { ...program, name: this.#mcp.redact(program.name) });
   }
 
   readonly deleteAgentHistory = Effect.fn("AgentService.deleteAgentHistory")(function* (

@@ -2,7 +2,7 @@ import { redactText } from "@openbot/logging";
 import { type StopNote, stoppedProgramsNote } from "./developer-instructions";
 
 export interface StoppedProgram {
-  readonly command: string;
+  readonly name: string;
   readonly ports: readonly number[];
   readonly stoppedAt: string;
 }
@@ -15,10 +15,10 @@ export interface StoppedProgramsNote extends StopNote {
 const KEPT_PROGRAMS = 50;
 const NAMED_PROGRAMS = 5;
 const RECENT_PROGRAMS = 5;
-const COMMAND_LENGTH = 200;
+const NAME_LENGTH = 200;
 
-function shownCommand(command: string): string {
-  return redactText(command).replace(/\s+/gu, " ").trim().slice(0, COMMAND_LENGTH);
+function shownName(name: string): string {
+  return redactText(name).replace(/\s+/gu, " ").trim().slice(0, NAME_LENGTH);
 }
 
 export class StoppedPrograms {
@@ -26,8 +26,10 @@ export class StoppedPrograms {
   readonly #told = new Map<string, readonly StoppedProgram[]>();
 
   add(agentId: string, stopped: StoppedProgram): void {
-    const program = { ...stopped, command: shownCommand(stopped.command) };
-    const others = (this.#programs.get(agentId) ?? []).filter(({ command }) => command !== program.command);
+    const program = { ...stopped, name: shownName(stopped.name) };
+    const others = (this.#programs.get(agentId) ?? []).filter(
+      ({ name, ports }) => name !== program.name || ports.join() !== program.ports.join(),
+    );
     this.#programs.set(agentId, [...others, program].slice(-KEPT_PROGRAMS));
   }
 
@@ -47,11 +49,11 @@ export class StoppedPrograms {
     this.#keepTold(agentId, note.named);
   }
 
-  addTold(agentId: string, commands: readonly string[]): void {
+  addTold(agentId: string, names: readonly string[]): void {
     const stoppedAt = new Date().toISOString();
     this.#keepTold(
       agentId,
-      commands.map((command) => ({ command: shownCommand(command), ports: [], stoppedAt })),
+      names.map((name) => ({ name: shownName(name), ports: [], stoppedAt })),
     );
   }
 

@@ -3320,8 +3320,8 @@ export async function createApplicationServices({
     tables,
   });
   providerRuntimes.setRunningExecutables(() => service.runningExecutables());
-  tellAgentOfStoppedProgram = ({ command, folder, ports }) => {
-    const program = { command, ports, stoppedAt: new Date().toISOString() };
+  tellAgentOfStoppedProgram = ({ name, folder, ports }) => {
+    const program = { name, ports, stoppedAt: new Date().toISOString() };
     Effect.runFork(
       agentOfFolder(folder, service.listAgents()).pipe(
         Effect.tap((agentId) =>
