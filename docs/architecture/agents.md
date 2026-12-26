@@ -2478,7 +2478,9 @@ report and the agent writes no answer text. It then starts no plan continuation,
 import adds no answer. The checklist of the turn stays in the chat (#41267): it continues the work of
 an earlier turn, whose older checklist would else look like the current state. The same applies to a
 late teammate result and a channel result that end this way. A quiet turn for a routine run, a
-teammate update or an open wait still drops its checklist. For the report of a failed or stopped task, or of a task with files, the tool
+teammate update or an open wait still drops its checklist. When the plan before a kept checklist waited
+for the user or stopped, the request of the quiet turn also gets the mark `planWaits`, so the open steps
+go on after the user's reply. For the report of a failed or stopped task, or of a task with files, the tool
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
 way gets the hint in its prompt.
 
