@@ -239,7 +239,6 @@ import {
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isCodexRefusedCompaction,
-  isCodexRefusedImage,
   isLostSessionRefusal,
   isNonActionableCodexWarning,
   isSearchTool,
@@ -249,6 +248,7 @@ import {
   openBotTool,
   refusedRequestFailure,
   refusedSessionFailure,
+  refusesSentPicture,
   refusesUnreadableFile,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
@@ -5440,7 +5440,7 @@ export class TurnLifecycle {
         (taskTurn || !this.#conversation.isExecutionThread(snapshot.threadId)) &&
         (deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) ||
           this.#mayRetryAlone(deliveries)) &&
-        !(isCodexRefusedImage(running.client.provider, reportedError ?? "") && failedTurnImages(deliveries).length > 0);
+        !(refusesSentPicture(running.client.provider, reportedError ?? "") && failedTurnImages(deliveries).length > 0);
       if (runsAgainAfterRefusal && !(compactionRefused ? running.wroteOutput : running.produced)) {
         if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(

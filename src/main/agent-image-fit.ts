@@ -31,7 +31,7 @@ function hasNoVisiblePixel(bitmap: Buffer): boolean {
   return true;
 }
 
-export function fitImageForAgent(bytes: Uint8Array): ImageFitResult {
+export function fitImageForAgent(bytes: Uint8Array, unchangedUpToBytes = 0): ImageFitResult {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const jpeg = file[0] === 0xff && file[1] === 0xd8;
   const png = file.length >= 24 && file.subarray(0, 8).equals(PNG_SIGNATURE);
@@ -40,13 +40,14 @@ export function fitImageForAgent(bytes: Uint8Array): ImageFitResult {
   if (facts.pixels > MAX_PIXELS) return "tooLarge";
   if (facts.pixels === 0) return "unsupported";
   const source = nativeImage.createFromBuffer(file);
-  if (source.isEmpty()) return "unsupported";
+  if (source.isEmpty()) return "damaged";
   const { width, height } = source.getSize();
   const { orientation } = facts;
   const turned = orientation >= 5 && orientation <= 8;
   const sourceWidth = turned ? height : width;
   const sourceHeight = turned ? width : height;
-  if (Math.max(width, height) <= MAX_EDGE && file.length <= MAX_KEPT_BYTES && !STORED_PIXEL[orientation]) {
+  const fits = Math.max(width, height) <= MAX_EDGE && file.length <= MAX_KEPT_BYTES && !STORED_PIXEL[orientation];
+  if (fits || file.length <= unchangedUpToBytes) {
     const dataUrl = `data:image/${jpeg ? "jpeg" : "png"};base64,${file.toString("base64")}`;
     return { dataUrl, width, height, sourceWidth, sourceHeight };
   }
