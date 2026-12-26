@@ -192,22 +192,29 @@ function single<Entity>(list: readonly Entity[]): Entity {
 function listSpec<Entity>(
   base: { readonly name: string; readonly scoped?: boolean },
   key: (entity: Entity) => string,
-  read: (row: unknown) => Entity,
+  readBatch: (rows: readonly unknown[]) => Entity[],
   compare?: (left: Entity, right: Entity) => number,
-  readBatch?: (rows: readonly unknown[]) => Entity[],
 ): SyncCollectionSpec<Entity> {
   return {
     name: base.name,
     ...(base.scoped ? { scoped: true } : {}),
     key,
-    decode: read,
-    ...(readBatch ? { decodeBatch: readBatch } : {}),
+    decode: (row) => single(readBatch([row])),
+    decodeBatch: readBatch,
     ...(compare ? { compare } : {}),
   };
 }
 
-function snapshotSpec<Entity>(base: { readonly name: string }, read: (row: unknown) => Entity) {
-  return listSpec(base, () => SYNC_SNAPSHOT_KEY, read);
+function snapshotSpec<Entity>(
+  base: { readonly name: string; readonly scoped?: boolean },
+  read: (row: unknown) => Entity,
+): SyncCollectionSpec<Entity> {
+  return {
+    name: base.name,
+    ...(base.scoped ? { scoped: true } : {}),
+    key: () => SYNC_SNAPSHOT_KEY,
+    decode: read,
+  };
 }
 
 function compareText(left: string, right: string): number {
@@ -687,9 +694,6 @@ export class RemoteServerSync {
       listSpec(
         CHANNELS_SYNC_COLLECTION,
         (channel) => channel.id,
-        (row) =>
-          single(decodeAsHttp({ method: "GET", path: CHANNEL_ROUTES.list, body: [row] }, decodeChannelSummaries)),
-        undefined,
         (rows) => decodeAsHttp({ method: "GET", path: CHANNEL_ROUTES.list, body: rows }, decodeChannelSummaries),
       ),
     ),
@@ -703,11 +707,6 @@ export class RemoteServerSync {
         listSpec(
           AGENTS_SYNC_COLLECTION,
           (agent) => agent.id,
-          (row) =>
-            single(
-              decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agents.all, body: [row] }, decodeAgentSummaries),
-            ),
-          undefined,
           (rows) => decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agents.all, body: rows }, decodeAgentSummaries),
         ),
       { order: new PrependedOrder() },
@@ -772,18 +771,6 @@ export class RemoteServerSync {
       listSpec(
         CONVERSATION_READS_SYNC_COLLECTION,
         (entry) => entry.agentId,
-        (row) => {
-          if (!isDynamicRecord(row) || typeof row.agentId !== "string") throw new Error("Invalid sync row.");
-          const { agentId, ...state } = row;
-          const reads = decodeAsHttp(
-            { method: "GET", path: TEAM_API_ROUTES.agents.conversationReads, body: { [agentId]: state } },
-            decodeConversationReadStates,
-          );
-          const decoded = reads[agentId];
-          if (!decoded || Object.keys(reads).length !== 1) throw new Error("Invalid sync row.");
-          return { agentId, state: decoded };
-        },
-        undefined,
         (rows) => {
           const entries = new Map<string, object>();
           for (const row of rows) {
@@ -812,13 +799,9 @@ export class RemoteServerSync {
       listSpec<Routine>(
         ROUTINES_SYNC_COLLECTION,
         (routine) => routine.id,
-        (row) =>
-          single(
-            decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agent.routines(agentId), body: [row] }, decodeRoutines),
-          ),
-        newestFirst,
         (rows) =>
           decodeAsHttp({ method: "GET", path: TEAM_API_ROUTES.agent.routines(agentId), body: rows }, decodeRoutines),
+        newestFirst,
       ),
     ),
   );
@@ -831,19 +814,12 @@ export class RemoteServerSync {
         listSpec<WorkflowSummary>(
           WORKFLOWS_SYNC_COLLECTION,
           (workflow) => workflow.id,
-          (row) =>
-            single(
-              decodeAsHttp(
-                { method: "POST", path: WORKFLOWS_ROUTES.list, body: { workflows: [row] } },
-                decodeRemoteWorkflowList,
-              ),
-            ),
-          newestFirst,
           (rows) =>
             decodeAsHttp(
               { method: "POST", path: WORKFLOWS_ROUTES.list, body: { workflows: rows } },
               decodeRemoteWorkflowList,
             ),
+          newestFirst,
         ),
       LAZY,
     ),
@@ -857,19 +833,12 @@ export class RemoteServerSync {
         listSpec(
           CRM_CUSTOMERS_SYNC_COLLECTION,
           (customer) => customer.id,
-          (row) =>
-            single(
-              decodeAsHttp(
-                { method: "POST", path: CRM_ROUTES.customers, body: { customers: [row], next: null } },
-                decodeRemoteCrmCustomerPage,
-              ).customers,
-            ),
-          (left, right) => left.number - right.number,
           (rows) =>
             decodeAsHttp(
               { method: "POST", path: CRM_ROUTES.customers, body: { customers: rows, next: null } },
               decodeRemoteCrmCustomerPage,
             ).customers,
+          (left, right) => left.number - right.number,
         ),
       LAZY,
     ),

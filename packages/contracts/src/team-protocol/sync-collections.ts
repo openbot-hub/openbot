@@ -15,8 +15,8 @@ import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "../ipc-side
 import { isSidebarPinsSnapshot, type SidebarPinsSnapshot } from "../ipc-sidebar-pins";
 import { decodeWorkflowSummary, type WorkflowSummary } from "../ipc-workflows";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
-import { toCurrentAgentKeys, toWireAgentKeysObjectForPath } from "./current-agent-keys";
-import type { TeamProtocolV1JsonObject, TeamProtocolV1JsonValue } from "./v1";
+import { toCurrentAgentKeys } from "./current-agent-keys";
+import type { TeamProtocolV1JsonValue } from "./v1";
 
 export interface SyncCollectionSpec<Entity> {
   readonly name: string;
@@ -58,11 +58,6 @@ function isWireJson(value: unknown): value is TeamProtocolV1JsonValue {
 function currentKeys(value: unknown, label: string): TeamProtocolV1JsonValue {
   if (!isWireJson(value)) throw new Error(`Invalid ${label}.`);
   return toCurrentAgentKeys(value);
-}
-
-export function wireSyncBody(path: string, value: unknown): TeamProtocolV1JsonObject {
-  if (!isDynamicRecord(value) || !isWireJson(value)) throw new Error("Invalid sync body.");
-  return toWireAgentKeysObjectForPath(path, value);
 }
 
 export function wireDecoder<Entity>(
