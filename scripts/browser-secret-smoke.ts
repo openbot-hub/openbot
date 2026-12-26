@@ -943,7 +943,7 @@ const SECOND_FACTOR_INPUT = '<input type="text" name="key" maxlength="6">';
 
 const SECOND_FACTOR_FIELDS = [
   ["whmcs", `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</form>`, true],
-  ["text-outside-form", `<p>${SECOND_FACTOR_TEXT}</p><form>${SECOND_FACTOR_INPUT}</form>`, true],
+  ["text-outside-form", `<section><p>${SECOND_FACTOR_TEXT}</p><form>${SECOND_FACTOR_INPUT}</form></section>`, true],
   [
     "backup-link",
     `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<a href="#">Login using a backup code</a></form>`,
@@ -987,35 +987,59 @@ const SECOND_FACTOR_FIELDS = [
   ],
   ["pin-name", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="tel" name="pin" maxlength="6"></form>`, false],
   ["pin-text", `<form><p>Two-step verification. Enter your account PIN.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "newsletter-form",
+    `<section><form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</form><form><input name="news"></form></section>`,
+    true,
+  ],
+  [
+    "email-beside-forms",
+    `<section><p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form><form><input name="news"></form></section>`,
+    false,
+  ],
+  [
+    "text-messages",
+    `<form><p>Two-step verification. Check your text messages for the code.</p>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  ["text-you", `<form><p>Two-step verification. We will text you a code.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["inbox", `<form><p>Two-step verification. Check your inbox.</p>${SECOND_FACTOR_INPUT}</form>`, false],
 ] as const;
 
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
-  await checkCodeFields(
+  const fields = await fillableCodeFields(
     browser,
     "translated-codes",
-    TRANSLATED_CODE_FIELDS.map(([id, , , fillable]) => [id, fillable]),
+    TRANSLATED_CODE_FIELDS.map((_, index) => `#field-${index}`),
+  );
+  await reportCodeFields(
+    "translated-codes",
+    TRANSLATED_CODE_FIELDS.map(([id, , , expected], index) => ({ id, expected, fillable: fields[index] })),
   );
 }
 
 async function runSecondFactorFieldScenario(browser: BrowserHost): Promise<void> {
-  await checkCodeFields(
-    browser,
-    "second-factor-codes",
-    SECOND_FACTOR_FIELDS.map(([id, , fillable]) => [id, fillable]),
-  );
+  const results: CodeFieldResult[] = [];
+  for (const [index, [id, , expected]] of SECOND_FACTOR_FIELDS.entries()) {
+    const [fillable] = await fillableCodeFields(browser, `second-factor-codes?field=${index}`, ["#field"]);
+    results.push({ id, expected, fillable });
+  }
+  await reportCodeFields("second-factor-codes", results);
 }
 
-async function checkCodeFields(
-  browser: BrowserHost,
-  page: "translated-codes" | "second-factor-codes",
-  expected: ReadonlyArray<readonly [id: string, fillable: boolean]>,
-): Promise<void> {
+interface CodeFieldResult {
+  id: string;
+  expected: boolean;
+  fillable: boolean | undefined;
+}
+
+async function fillableCodeFields(browser: BrowserHost, path: string, selectors: string[]): Promise<boolean[]> {
   const tab = await runCauseEffect(
-    browser.open(`https://authentication.openbot.test/${page}`, "secret-thread", "secret-agent"),
+    browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
   );
-  const fields: Record<string, boolean> = {};
+  const fillable: boolean[] = [];
   try {
-    for (const [index, [id]] of expected.entries()) {
+    for (const selector of selectors) {
       const handoff = await runCauseEffect(
         browser.prepareSecret({
           namespace: "openbot_browser",
@@ -1023,28 +1047,33 @@ async function checkCodeFields(
           threadId: "secret-thread",
           ownerAgentId: "secret-agent",
           turnId: "secret-turn",
-          callId: `${page}-${id}`,
+          callId: `${path}-${selector}`,
           arguments: {
             tabId: tab.id,
             method: "authenticator",
-            targets: [{ kind: "css", selector: `#field-${index}` }],
+            targets: [{ kind: "css", selector }],
             submission: "enter",
           },
         }),
       );
       handoff.cancel();
-      fields[id] = handoff.vaultFillable;
+      fillable.push(handoff.vaultFillable);
     }
   } finally {
     await runCauseEffect(browser.close(tab.id));
   }
+  return fillable;
+}
+
+async function reportCodeFields(name: string, results: CodeFieldResult[]): Promise<void> {
+  const wrong = results.filter(({ expected, fillable }) => fillable !== expected).map(({ id }) => id);
+  const fields = Object.fromEntries(results.map(({ id, fillable }) => [id, fillable]));
   await mkdir(".openbot-build", { recursive: true });
-  const wrong = expected.filter(([id, fillable]) => fields[id] !== fillable).map(([id]) => id);
   await writeFile(
-    `.openbot-build/browser-secret-${page}.json`,
+    `.openbot-build/browser-secret-${name}.json`,
     JSON.stringify({ status: wrong.length === 0 ? "passed" : "issues_found", wrong, fields }, null, 2),
   );
-  if (wrong.length > 0) throw new Error(`Fields of ${page} were classified wrongly: ${wrong.join(", ")}.`);
+  if (wrong.length > 0) throw new Error(`Fields of ${name} were classified wrongly: ${wrong.join(", ")}.`);
 }
 
 async function runNewPasswordFieldScenario(browser: BrowserHost): Promise<void> {
@@ -1344,13 +1373,13 @@ export async function runSecretHandoffScenario(
         ).join("")}</body>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
-    if (url.pathname === "/second-factor-codes")
+    if (url.pathname === "/second-factor-codes") {
+      const html = SECOND_FACTOR_FIELDS[Number(url.searchParams.get("field"))]?.[1] ?? "";
       return new Response(
-        `<!doctype html><meta charset="utf-8"><body>${SECOND_FACTOR_FIELDS.map(
-          ([, html], index) => `<section>${html.replace("<input", `<input id="field-${index}"`)}</section>`,
-        ).join("")}</body>`,
+        `<!doctype html><meta charset="utf-8"><body>${html.replace("<input", '<input id="field"')}</body>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
+    }
     if (url.pathname === "/signup")
       return new Response(
         `<!doctype html><body>
