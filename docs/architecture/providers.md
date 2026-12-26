@@ -1984,7 +1984,8 @@ program file, and refuses a path that contains `!`: `failed to format agentapi s
 (checked with 1.5.31, 1.6.1 and 1.6.4). The CLI is in the user folder, so on Windows a user name with `!` stopped
 each command (#38880). `!` in the workspace or in `~/.gemini` does no harm. For such a path,
 `prepareAntigravityLaunchPath` (`src/backend/antigravity-launch-path.ts`) makes a hard link to the program file in
-`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder is made empty
+`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder
+(`src/backend/windows-link-folder.ts`) is made empty
 in the user's home folder and then moved, because a move on one volume keeps the permissions of the home folder:
 a folder made in `%ProgramData%` lets other users of the computer add files. It is a hard link and not a junction,
 because a program that starts through a junction can see the target path (it does under Wine). When the link cannot be
