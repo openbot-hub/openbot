@@ -15,12 +15,13 @@ import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routi
 import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import { errorReference } from "@openbot/user-errors/reference";
 import { Effect } from "effect";
-import { type CalendarDay, calendarDayOf } from "./routine-calendar-dates";
+import { dayFinder } from "./routine-calendar-dates";
 import { intervalMilliseconds, nextValidRoutineOccurrence, validateStoredRoutineSchedule } from "./routine-schedule";
+
+export { dayFinder };
 
 const PARALLEL_REQUESTS = 8;
 const HOST_CALENDAR_SPLITS = 3;
-const DAY_BUCKET_MS = 15 * 60_000;
 
 export interface CalendarRow {
   routine: RoutineCalendarRoutine;
@@ -123,18 +124,6 @@ export const buildRoutineCalendar = Effect.fn("RoutineCalendar.build")(function*
   );
   return calendar;
 });
-
-export function dayFinder(timeZone: string): (at: number) => CalendarDay {
-  const days = new Map<number, CalendarDay>();
-  return (at) => {
-    const bucket = Math.floor(at / DAY_BUCKET_MS);
-    const known = days.get(bucket);
-    if (known) return known;
-    const day = calendarDayOf(new Date(bucket * DAY_BUCKET_MS), timeZone);
-    days.set(bucket, day);
-    return day;
-  };
-}
 
 function isReplyTooLarge(error: unknown): boolean {
   return errorReference(error)?.endsWith("/413/response_too_large") ?? false;

@@ -11,6 +11,7 @@ import {
   calendarMonthStart,
   calendarWeekStart,
   clockChangeDay,
+  dayFinder,
 } from "@openbot/team-client/routine-calendar-dates";
 import {
   Alert,
@@ -83,6 +84,7 @@ export interface RoutineCalendarProps {
 }
 
 interface CalendarEntry {
+  at: number;
   run: RoutineCalendarRun;
   routine: RoutineCalendarRoutine;
   agents: RoutineCalendarAgent[];
@@ -136,23 +138,28 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
   const visibleDays = createMemo(() => daysFor(state.anchor, state.view));
 
   const entries = createMemo(() => {
-    const routines = new Map(props.routines.map((routine) => [routine.id, routine]));
     const agents = new Map(props.agents.map((agent) => [agent.id, agent]));
+    const routines = new Map(
+      props.routines.map((routine) => [
+        routine.id,
+        { routine, agents: routine.agentIds.flatMap((id) => agents.get(id) ?? []) },
+      ]),
+    );
     const result: CalendarEntry[] = [];
     for (const run of props.runs) {
       const routine = routines.get(run.routineId);
       if (!routine) continue;
-      const runAgents = routine.agentIds.flatMap((id) => agents.get(id) ?? []);
-      result.push({ run, routine, agents: runAgents });
+      result.push({ run, at: Date.parse(run.at), ...routine });
     }
-    return result.sort((left, right) => Date.parse(left.run.at) - Date.parse(right.run.at));
+    return result.sort((left, right) => left.at - right.at);
   });
 
   const entriesByDay = createMemo(() => {
     const byDay = new Map<CalendarDay, CalendarEntry[]>();
+    const dayOf = dayFinder(props.timeZone);
     const pausedDays = new Set<string>();
     for (const entry of entries()) {
-      const day = calendarDayOf(new Date(entry.run.at), props.timeZone);
+      const day = dayOf(entry.at);
       if (entry.run.status === "paused") {
         const pausedDay = `${entry.routine.id}@${day}`;
         if (pausedDays.has(pausedDay)) continue;
@@ -165,11 +172,15 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
     return byDay;
   });
 
-  const upcoming = createMemo(() =>
-    entries()
-      .filter((entry) => entry.run.status === "active" && Date.parse(entry.run.at) >= props.now.getTime())
-      .slice(0, UPCOMING_LIMIT),
-  );
+  const upcoming = createMemo(() => {
+    const now = props.now.getTime();
+    const next: CalendarEntry[] = [];
+    for (const entry of entries()) {
+      if (entry.run.status === "active" && entry.at >= now) next.push(entry);
+      if (next.length === UPCOMING_LIMIT) break;
+    }
+    return next;
+  });
 
   const outsideMonth = (day: CalendarDay) =>
     state.view === "month" && calendarMonthStart(day) !== calendarMonthStart(state.anchor);

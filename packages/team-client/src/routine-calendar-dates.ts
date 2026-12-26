@@ -51,6 +51,20 @@ export function calendarDayOf(instant: Date, timeZone: string): CalendarDay {
   return dayFromUtc(new Date(Date.UTC(clock.year, clock.month - 1, clock.day)));
 }
 
+const DAY_BUCKET_MS = 15 * 60_000;
+
+export function dayFinder(timeZone: string): (at: number) => CalendarDay {
+  const days = new Map<number, CalendarDay>();
+  return (at) => {
+    const bucket = Math.floor(at / DAY_BUCKET_MS);
+    const known = days.get(bucket);
+    if (known) return known;
+    const day = calendarDayOf(new Date(bucket * DAY_BUCKET_MS), timeZone);
+    days.set(bucket, day);
+    return day;
+  };
+}
+
 export function calendarHourOf(instant: Date, timeZone: string): number {
   return wallClock(instant, timeZone).hour;
 }
