@@ -1576,6 +1576,7 @@ export class DrainScheduler {
       if (startsOwnThreadTurn)
         unreadReplies = this.#mailbox
           .unreadReplies(agent.id, laneId)
+          .filter(({ delivery: reply }) => !this.#keepsOwnRetry(reply.id))
           .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
           .slice(0, UNREAD_REPLIES_IN_TURN);
       const stopNoteFor = (providerThreadId: string) => {
@@ -1805,7 +1806,6 @@ export class DrainScheduler {
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
       yield* this.#saveRepliesUnread(unreadReplies, false);
-      yield* this.#answerLostReplies(unreadReplies);
       for (const item of batch) this.#replyRetry.forget(item.delivery.id);
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
       const reminded = batch[openThreadsItem]?.delivery.id;
@@ -2068,14 +2068,12 @@ export class DrainScheduler {
                 Effect.andThen(
                   Effect.suspend(() =>
                     this.#mailbox.getDelivery(delivery.id)?.delivery.turnId
-                      ? this.#answerLostReplies(unreadReplies)
+                      ? Effect.void
                       : this.#saveRepliesUnread(unreadReplies, true).pipe(
                           Effect.andThen(
-                            Effect.suspend(() =>
-                              this.#answerLostReplies(
-                                unreadReplies.filter(({ delivery: reply }) => !this.#scheduleReplyRetry(reply)),
-                              ),
-                            ),
+                            Effect.sync(() => {
+                              for (const reply of unreadReplies) this.#scheduleReplyRetry(reply.delivery);
+                            }),
                           ),
                         ),
                   ),
@@ -2279,7 +2277,10 @@ export class DrainScheduler {
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
           onSuccess: (requesterIds) => {
-            for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
+            for (const requesterId of requesterIds) {
+              this.#mailboxSync.emitQueue(requesterId);
+              this.scheduleDrain(requesterId);
+            }
           },
         }),
       );
@@ -2358,12 +2359,8 @@ export class DrainScheduler {
       );
   }
 
-  #answerLostReplies(replies: readonly DeliveryContext[]): Effect.Effect<void> {
-    return Effect.forEach(
-      replies,
-      ({ delivery }) => this.#answerFailedRequest(delivery.id, delivery.recipientAgentId),
-      { discard: true },
-    );
+  #keepsOwnRetry(replyId: string): boolean {
+    return this.#replyRetry.retryAt(replyId) !== null && this.#mailbox.answersHandedOnRequest(replyId);
   }
 
   #inCurrentChat({ delivery }: DeliveryContext, threadId: string): boolean {

@@ -8074,7 +8074,7 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
-  for (const handover of ["text", "reply", "failure", "two helpers"] as const)
+  for (const handover of ["text", "reply", "failure", "failed report", "two helpers"] as const)
     await check(`a request that a teammate passes on waits and gets its result: ${handover}`, async () => {
       const name = handover.replace(" ", "");
       const lead = await createAgent(`Passlead${name}`);
@@ -8088,7 +8088,11 @@ try {
           recipientAgentIds: [helper.id],
           text: plan({
             steps: [],
-            answer: `Built. ${plan({ steps: [], answer: `Part ${index + 1} is ready.` })}`,
+            answer: `Built. ${plan({
+              steps: [],
+              answer: `Part ${index + 1} is ready.`,
+              ...(handover === "failed report" ? { cutOff: "The model is broken." } : {}),
+            })}`,
             holdUntil: releases[index] ?? "",
             ...(handover === "failure" ? { cutOff: "The model is broken." } : {}),
           }),
@@ -8143,10 +8147,16 @@ try {
       }
       await writeFile(releases[count - 1] ?? "", "");
       const result = await waitFor("the result", () => incoming()[1]);
-      const expected = { text: "Part 1 is ready.", reply: "Part 1 is ready.", failure: "Done." };
-      assert.equal(
-        result.text,
-        handover === "two helpers" ? "Part 1 is ready.\n\nPart 2 is ready." : expected[handover],
+      const expected = {
+        text: "Part 1 is ready.",
+        reply: "Part 1 is ready.",
+        failure: "Done.",
+        "failed report": "Status: blocked",
+        "two helpers": "Part 1 is ready.\n\nPart 2 is ready.",
+      };
+      assert.equal(handover === "failed report" ? result.text.split("\n")[0] : result.text, expected[handover]);
+      await waitFor("the lead to read the result", () =>
+        current.service.listQueue(lead.id).deliveries.every(({ status }) => ended(status)),
       );
       await waitFor("the end of the wait", () => !current.mailbox.awaitsTeammate(lead.id, null, null));
       return { result: result.text };

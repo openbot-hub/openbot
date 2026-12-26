@@ -7208,7 +7208,10 @@ export class TurnLifecycle {
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
           onSuccess: (requesterIds) => {
-            for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
+            for (const requesterId of requesterIds) {
+              this.#mailboxSync.emitQueue(requesterId);
+              this.#hooks.scheduleDrain(requesterId);
+            }
           },
         }),
       );
