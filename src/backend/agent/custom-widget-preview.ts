@@ -204,7 +204,11 @@ function progressHtml(node: Extract<WidgetNode, { type: "progress" }>, context: 
   return `<div style="${style({ position: "relative", width: size, height: size, display: "flex", "align-items": "center", "justify-content": "center", "flex-shrink": "0" })}">${ring}<div style="position:relative">${label}</div></div>`;
 }
 
-function stackHtml(node: Extract<WidgetNode, { children: WidgetNode[] }>, context: RenderContext): string {
+function stackHtml(
+  node: Extract<WidgetNode, { children: WidgetNode[] }>,
+  context: RenderContext,
+  parent: WidgetNode["type"] | "root",
+): string {
   const children = node.children.map((child) => nodeHtml(child, context, node.type));
   const common = {
     padding: node.padding ?? 0,
@@ -213,7 +217,7 @@ function stackHtml(node: Extract<WidgetNode, { children: WidgetNode[] }>, contex
     overflow: node.background === undefined && node.radius === undefined ? undefined : "hidden",
     "box-sizing": "border-box",
     "min-width": "0",
-    "min-height": "0",
+    "min-height": node.fill && parent === "vstack" ? "min-content" : "0",
     flex: node.fill ? "1 1 0" : undefined,
     "align-self": node.fill ? "stretch" : undefined,
   };
@@ -241,7 +245,7 @@ function nodeHtml(node: WidgetNode, context: RenderContext, parent: WidgetNode["
     case "vstack":
     case "hstack":
     case "zstack":
-      return stackHtml(node, context);
+      return stackHtml(node, context, parent);
     case "text": {
       const lines = node.lines;
       return `<div style="${style({
