@@ -76,6 +76,7 @@ export function ConversationSideThread(props: {
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
+    openChatPage,
     threadComposer,
     threadUploads,
     threadUploadFailed,
@@ -368,6 +369,13 @@ export function ConversationSideThread(props: {
             browserTabs={forOwnThread(taggableBrowserTabs)}
             threads={forOwnThread(taggableThreads)}
             onOpenTag={openTaggedReference}
+            onOpenPage={(messageId, title) =>
+              void openChatPage(messageId, title, {
+                id: props.threadId,
+                agentId: thread()?.channel ? undefined : agent()?.id,
+                messages,
+              })
+            }
             draft={draft()?.text ?? ""}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}

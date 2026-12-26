@@ -76,6 +76,7 @@ import type {
   CodexLiveVoice,
   ConnectorMessagingPlatform,
   ConversationFileSearchPage,
+  ConversationMessage,
   ConversationSearchPage,
   ConversationSnapshot,
   CreateRoutineInput,
@@ -1081,6 +1082,11 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
     stillFocused: () => boolean,
   ) => Promise<boolean>;
+  readConversationMessage: (
+    agentId: string,
+    messageId: string,
+    serverId: string,
+  ) => Promise<ConversationMessage | null>;
   loadLatestMessages: (agentId: string, serverId?: string) => Promise<void>;
   loadOlderMessages: (agentId: string, serverId?: string) => Promise<void>;
   respondToPrompt: (agentId: string, input: RespondToPromptInput) => Promise<void>;

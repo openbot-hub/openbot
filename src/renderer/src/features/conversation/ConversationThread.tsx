@@ -69,6 +69,7 @@ export function ConversationThread() {
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
+    openChatPage,
     threadComposer,
     threadUploads,
     threadUploadFailed,
@@ -363,6 +364,14 @@ export function ConversationThread() {
             browserTabs={taggableBrowserTabs()}
             threads={taggableThreads()}
             onOpenTag={openTaggedReference}
+            onOpenPage={(messageId, title) => {
+              const threadId = props.threads?.open?.id;
+              void openChatPage(
+                messageId,
+                title,
+                threadId === undefined ? undefined : { id: threadId, agentId: props.agent?.id, messages },
+              );
+            }}
             draft={draft()?.text ?? ""}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}

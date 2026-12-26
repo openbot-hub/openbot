@@ -243,6 +243,7 @@ export function ConversationTimeline() {
     openWorkspaceFile,
     openQuote,
     openTaggedReference,
+    openChatPage,
     pendingSendFor,
     pendingSendsHeldByFailed,
     presentedQueueDeliveries,
@@ -2091,6 +2092,7 @@ export function ConversationTimeline() {
                             }
                             onOpenQuote={openQuote}
                             onOpenTag={openTaggedReference}
+                            onOpenPage={(messageId, title) => void openChatPage(messageId, title)}
                             onDownload={(attachment) => attachmentAction(attachment, "download")}
                             mediaSource={runtime.attachmentMedia}
                             imageCopies={imageCopies()}

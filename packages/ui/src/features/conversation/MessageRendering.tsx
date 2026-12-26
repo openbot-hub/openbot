@@ -293,6 +293,7 @@ export function MessageBody(props: {
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
+  onOpenPage?: ((messageId: string, title: string) => void) | undefined;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
   imageCopies?: ImageCopies | undefined;
@@ -762,6 +763,7 @@ export function MessageBody(props: {
                   onOpenWorkspaceFile={props.onOpenWorkspaceFile}
                   onOpenQuote={props.onOpenQuote}
                   onOpenTag={props.onOpenTag}
+                  onOpenPage={props.onOpenPage}
                   pages={props.pages}
                   streaming={streamingBody.revealing()}
                   arriving={arriving()}

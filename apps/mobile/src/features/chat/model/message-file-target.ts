@@ -1,4 +1,5 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
+import { chatPageMessageId } from "@openbot/contracts/chat-page-links";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { parseFinishedChatMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
 
@@ -111,6 +112,7 @@ function messageLinkFileTarget(href: string, agentId: string | undefined): Messa
 }
 
 export function isMessageFileLink(href: string): boolean {
+  if (chatPageMessageId(href) !== null) return true;
   return !webLink(href) && !isMaskedLinkTarget(href) && workspaceLinkPath(fileUrlPath(href) ?? href) !== null;
 }
 
