@@ -5652,9 +5652,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ? []
         : [{ name, server: asStartedInChat(server, cwd, environment) }];
     });
-    const renewed = yield* Effect.filter(failed, ({ server }) => answersMcpClient(server, ACP_FAILED_MCP_CHECK_MS), {
-      concurrency: "unbounded",
-    });
+    const renewed = yield* Effect.filter(
+      failed,
+      ({ server }) => answersMcpClient(server, ACP_FAILED_MCP_CHECK_MS, this.#scope),
+      {
+        concurrency: "unbounded",
+      },
+    );
     for (const { name } of renewed) {
       const key = directoryMcpServerKey(cwd, name);
       this.#directoryMcpReconnects.set(key, (this.#directoryMcpReconnects.get(key) ?? 0) + 1);

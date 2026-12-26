@@ -27,7 +27,7 @@ import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import crossSpawn from "cross-spawn";
-import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
@@ -676,6 +676,7 @@ const connectAndCountEffect = Effect.fnUntraced(function* (
   onChallenge: (challenge: McpChallenge) => void,
   checkTool?: McpToolRule,
   onAnswer?: (answer: McpSignInAnswer) => void,
+  onListed?: () => void,
 ) {
   return yield* countOverEffect(timeoutMs, () => {
     const client = new Client(PROBE_CLIENT_INFO, { capabilities: {} });
@@ -684,7 +685,13 @@ const connectAndCountEffect = Effect.fnUntraced(function* (
       listTools: (params, options) => client.request({ method: "tools/list", params }, LISTED_TOOLS_PAGE, options),
       close: () => client.close(),
     };
-    return { client: lister, transport, connect: (signal) => client.connect(transport, { signal }), checkTool };
+    return {
+      client: lister,
+      transport,
+      connect: (signal) => client.connect(transport, { signal }),
+      checkTool,
+      onListed,
+    };
   });
 });
 
@@ -735,15 +742,18 @@ interface ProbeConnection {
   transport: Pick<Transport, "close">;
   connect: (signal: AbortSignal) => Promise<void>;
   checkTool?: McpToolRule | undefined;
+  onListed?: (() => void) | undefined;
 }
 
 const countOverEffect = Effect.fnUntraced(function* (timeoutMs: number, open: () => ProbeConnection) {
   return yield* Effect.acquireUseRelease(
     Effect.try({ try: open, catch: (cause) => new McpProbeFailure({ cause }) }),
-    ({ client, transport, connect, checkTool }) =>
+    ({ client, transport, connect, checkTool, onListed }) =>
       Effect.gen(function* () {
         yield* probeIo(connect).pipe(Effect.mapError((failure) => unreadableInitialize(failure, transport)));
-        return yield* countToolsEffect(client, checkTool);
+        const listed = yield* countToolsEffect(client, checkTool);
+        onListed?.();
+        return listed;
       }).pipe(
         Effect.timeoutOrElse({
           duration: timeoutMs,
@@ -970,8 +980,22 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
 export const answersMcpClient = Effect.fn("McpProbe.answersClient")(function* (
   server: ResolvedMcpServer,
   timeoutMs: number,
+  scope: Scope.Scope,
 ) {
-  return Result.isSuccess(yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {})));
+  const answered = Deferred.makeUnsafe<boolean>();
+  const settle = (answers: boolean) => Deferred.doneUnsafe(answered, Exit.succeed(answers));
+  yield* connectAndCountEffect(
+    server,
+    timeoutMs,
+    null,
+    () => {},
+    undefined,
+    undefined,
+    () => settle(true),
+  ).pipe(Effect.ignore, Effect.ensuring(Effect.sync(() => settle(false))), Effect.forkIn(scope));
+  return yield* Deferred.await(answered).pipe(
+    Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.succeed(false) }),
+  );
 });
 
 export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* (
