@@ -105,8 +105,9 @@ export function inspectSkillFile(skillFile: Uint8Array | undefined, names: reado
   if (!isDynamicRecord(metadata)) throw new Error(sourceText("error.skill.metadataInvalid"));
   const name = isString(metadata.name) ? metadata.name.trim() : "";
   const description = isString(metadata.description) ? metadata.description.trim() : "";
-  if (!name || name.length > 80 || !description || description.length > SKILL_DESCRIPTION_MAX_LENGTH)
-    throw new Error(sourceText("error.skill.nameAndDescriptionRequired"));
+  if (!name || name.length > 80 || !description) throw new Error(sourceText("error.skill.nameAndDescriptionRequired"));
+  if (description.length > SKILL_DESCRIPTION_MAX_LENGTH)
+    throw new Error(sourceText("error.skill.descriptionLength", { limit: SKILL_DESCRIPTION_MAX_LENGTH }));
   return { name, description, slug: slugify(name), files: [...names].sort() };
 }
 
@@ -189,7 +190,7 @@ function unzipSkill(bytes: Uint8Array, filter: UnzipFileFilter): Record<string, 
 const TOP_LEVEL_VALUE = /^([A-Za-z][\w-]*):[ \t]+(\S.*)$/u;
 const NOT_PLAIN = /^["'|>[{&*!%@`#]/u;
 
-function parsesAsYaml(text: string): boolean {
+export function parsesAsYaml(text: string): boolean {
   try {
     parseYaml(text);
     return true;

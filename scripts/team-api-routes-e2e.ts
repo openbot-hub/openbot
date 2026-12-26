@@ -4233,6 +4233,9 @@ const GITHUB_SKILL_FILES: Record<string, string> = {
   "skills/docx/SKILL.md": "---\nname: docx\ndescription: Write Word documents.\n---\n\n# DOCX\n",
   "skills/docx/nested/SKILL.md": "---\nname: nested\ndescription: A skill inside a skill.\n---\n",
   "docs/guide.md": "# Guide\n",
+  "broken/long/SKILL.md": `---\nname: long\ndescription: ${"a".repeat(1_025)}\n---\n`,
+  "broken/yaml/SKILL.md": "---\nname: yaml\ndescription: [beta] Does X\n---\n",
+  "broken/alias/SKILL.md": "---\nname: alias\ndescription: *beta\n---\n",
 };
 const githubFetches: string[] = [];
 const githubReader = githubSkillSource(async (url) => {
@@ -13002,6 +13005,23 @@ try {
         errorIs(empty, 409, sourceText("error.skill.githubNoSkills", { folder: "acme/skills/docs" })) &&
         errorIs(invalid, 409, sourceText("error.skill.githubLinkInvalid")),
       { missing: summary(missing), empty: summary(empty), invalid: summary(invalid) },
+    );
+
+    const readBroken = (folder: string) =>
+      call("POST", GITHUB_SKILLS_ROUTES.read, {
+        ...v9,
+        token: adaToken,
+        json: { link: `https://github.com/acme/skills/tree/main/broken/${folder}` },
+      });
+    const long = await readBroken("long");
+    const yaml = await readBroken("yaml");
+    const alias = await readBroken("alias");
+    check(
+      "a skill with a long description or frontmatter that is not YAML gets its own translated reason",
+      errorIs(long, 409, sourceText("error.skill.descriptionLength", { limit: 1_024 })) &&
+        errorIs(yaml, 409, sourceText("error.skill.frontmatterInvalid")) &&
+        errorIs(alias, 409, sourceText("error.skill.frontmatterInvalid")),
+      { long: summary(long), yaml: summary(yaml), alias: summary(alias) },
     );
 
     const skillId = `github:acme/skills@${GITHUB_COMMIT}:skills/pdf`;
