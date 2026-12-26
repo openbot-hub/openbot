@@ -51,13 +51,10 @@ export function parseStoredJson<Value>(path: string, contents: string, decode: (
 
 export const setAsideDamagedFile = Effect.fn("AtomicFile.setAsideDamaged")(function* (path: string) {
   const kept = `${path}.corrupt-${Date.now()}`;
-  return yield* Effect.promise(() =>
+  yield* Effect.promise(() =>
     rename(path, kept)
       .catch(() => copyFile(path, kept))
-      .then(
-        () => true,
-        () => false,
-      ),
+      .catch(() => undefined),
   );
 });
 
