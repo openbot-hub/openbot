@@ -231,10 +231,8 @@ interface PlannedJob {
   job: Omit<CreditMediaJobRequest, "jobId">;
   inputs: Inputs;
   cost: number;
-  freeNote: string | null;
+  note: string | null;
 }
-
-const failure = (message: string) => openBotToolFailure(message);
 
 const STILL_MAKING_NOTE =
   "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
@@ -416,7 +414,7 @@ function plannedJob(
   if (requestProblem) return requestProblemText(model, requestProblem);
   const cost = creditMediaCost(model, job);
   if (cost === null) return `${model.id} has no price for this request. Choose another resolution or model.`;
-  return { model, job, inputs, cost, freeNote: null };
+  return { model, job, inputs, cost, note: null };
 }
 
 function settingChoices(model: CreditMediaModel, args: JobArguments): JobArguments[] {
@@ -489,8 +487,24 @@ function freeNoteText(asked: PlannedJob, free: PlannedJob): string {
   return `The free credits were too few for ${askedName}, so OpenBot used ${used}, which also takes free credits.`;
 }
 
-function freeNote(planned: PlannedJob): { note?: string } {
-  return planned.freeNote === null ? {} : { note: planned.freeNote };
+const CARD_SETTINGS = ["model", "aspect", "resolution", "duration"] as const;
+
+function cardChangeText(offered: PlannedJob, chosen: PlannedJob): string | null {
+  const changes = CARD_SETTINGS.flatMap((setting) => {
+    const from = offered.job[setting];
+    const to = chosen.job[setting];
+    return from === null || to === null || from === to ? [] : [`${setting} from ${from} to ${to}`];
+  });
+  if (offered.model.audio && chosen.model.audio && offered.job.audio !== chosen.job.audio)
+    changes.push(chosen.job.audio ? "sound from off to on" : "sound from on to off");
+  if (changes.length === 0) return null;
+  const silenceLost = offered.model.audio && !offered.job.audio && !chosen.model.audio;
+  const sound = silenceLost ? ` ${chosen.model.id} has no sound setting, so the video can have sound.` : "";
+  return `The user changed this on the approval card: ${changes.join(", ")}.${sound} This is the user's choice, so do not make the first version again unless the user asks.`;
+}
+
+function noteOf(planned: PlannedJob): { note?: string } {
+  return planned.note === null ? {} : { note: planned.note };
 }
 
 function choiceOf(planned: PlannedJob): MediaApprovalChoice {
@@ -683,7 +697,7 @@ export class CreditMediaTools {
   readonly handle = Effect.fn("CreditMediaTools.handle")(function* (this: CreditMediaTools, call: CreditMediaToolCall) {
     const media = this.#options.media();
     if (call.tool === LIST_MEDIA_MODELS_TOOL) {
-      if (!media?.available()) return failure(sourceText("error.billing.mediaSignInRequired"));
+      if (!media?.available()) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
       return yield* this.#list(media, call);
     }
     const run = startRun(call, call.tool === GENERATE_IMAGE_TOOL ? "image" : "video");
@@ -700,13 +714,13 @@ export class CreditMediaTools {
   ) {
     if (!media?.available()) {
       run.facts.outcome = "unavailable";
-      return failure(sourceText("error.billing.mediaSignInRequired"));
+      return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     }
     if (run.facts.kind === "image") {
       const parsed = generateImageToolSchema.safeParse(call.arguments, { reportInput: true });
       if (!parsed.success) {
         run.facts.outcome = "invalid";
-        return failure(z.prettifyError(parsed.error));
+        return openBotToolFailure(z.prettifyError(parsed.error));
       }
       const { images, ...args } = parsed.data;
       return yield* this.#generate(media, call, run, args, { first: null, last: null, references: images ?? [] });
@@ -714,7 +728,7 @@ export class CreditMediaTools {
     const parsed = generateVideoToolSchema.safeParse(call.arguments, { reportInput: true });
     if (!parsed.success) {
       run.facts.outcome = "invalid";
-      return failure(z.prettifyError(parsed.error));
+      return openBotToolFailure(z.prettifyError(parsed.error));
     }
     const { firstFrame, lastFrame, images, ...args } = parsed.data;
     return yield* this.#generate(media, call, run, args, {
@@ -744,7 +758,7 @@ export class CreditMediaTools {
     call: CreditMediaToolCall,
   ) {
     const parsed = listMediaModelsToolSchema.safeParse(call.arguments ?? {}, { reportInput: true });
-    if (!parsed.success) return failure(z.prettifyError(parsed.error));
+    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const kind = parsed.data.kind;
     const [models, balance] = yield* Effect.all([media.models(), media.balance()], { concurrency: "unbounded" });
     return openBotToolResult({
@@ -781,24 +795,24 @@ export class CreditMediaTools {
     if (typeof asked === "string") {
       run.facts.outcome = "invalid";
       run.facts.agentModel = args.model ?? null;
-      return failure(asked);
+      return openBotToolFailure(asked);
     }
     run.facts.agentModel = asked.model.id;
     notePlan(run, asked);
     const free = yield* this.#freeInstead(media, models, kind, args, asked);
     if (free && args.model !== undefined) {
       run.facts.outcome = "short";
-      return failure(freeOfferText(call.tool, asked, free.spendable, free.planned));
+      return openBotToolFailure(freeOfferText(call.tool, asked, free.spendable, free.planned));
     }
-    const first = free ? { ...free.planned, freeNote: freeNoteText(asked, free.planned) } : asked;
+    const first = free ? { ...free.planned, note: freeNoteText(asked, free.planned) } : asked;
     if (free) notePlan(run, first);
     const held = yield* this.#holdUntilFunded(media, call, run, first.model, first.cost);
-    if (typeof held === "string") return failure(held);
+    if (typeof held === "string") return openBotToolFailure(held);
     const paying = held ?? media;
     const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
     if (read._tag === "Failure") {
       run.facts.outcome = "input_failed";
-      return failure(read.failure.message);
+      return openBotToolFailure(read.failure.message);
     }
     const files = read.success;
     let planned = first;
@@ -817,21 +831,21 @@ export class CreditMediaTools {
       };
       if (!approval.accepted) {
         run.facts.outcome = approval.via === null ? "stopped" : "declined";
-        return failure(sourceText("error.agent.creditMediaDeclined"));
+        return openBotToolFailure(sourceText("error.agent.creditMediaDeclined"));
       }
       if (approval.choice) {
         const chosen = plannedJob(models, kind, argumentsOf(args.prompt, approval.choice), inputs, defaultModels);
         if (typeof chosen === "string") {
           run.facts.outcome = "invalid";
-          return failure(chosen);
+          return openBotToolFailure(chosen);
         }
         notePlan(run, chosen);
         const chosenFunded = yield* this.#funded(paying, chosen);
         if (chosenFunded) {
           run.facts.outcome = "short";
-          return failure(chosenFunded);
+          return openBotToolFailure(chosenFunded);
         }
-        planned = chosen;
+        planned = { ...chosen, note: cardChangeText(first, chosen) ?? first.note };
       }
     }
     return yield* this.#delivered(paying, call, run, { jobId: randomUUID(), planned, roles, files, key });
@@ -850,7 +864,7 @@ export class CreditMediaTools {
       Date.now() - earlier.at <= UNFINISHED_JOB_MS ? yield* Effect.result(paidBy.unfinished(earlier.jobId)) : null;
     if (live?._tag === "Failure") {
       run.facts.outcome = "failed";
-      return failure(live.failure.message);
+      return openBotToolFailure(live.failure.message);
     }
     this.#unfinished.delete(key);
     if (!live?.success) return null;
@@ -947,7 +961,7 @@ export class CreditMediaTools {
         Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       );
     }
-    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE });
+    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE, ...noteOf(running.planned) });
   });
 
   #remember(paidBy: CreditMediaWorkflows, job: Delivery) {
@@ -979,7 +993,7 @@ export class CreditMediaTools {
     if (made._tag === "Failure") {
       run.facts.outcome = "failed";
       this.#remember(media, delivery);
-      return failure(made.failure.message);
+      return openBotToolFailure(made.failure.message);
     }
     const { bytes, mimeType, credits } = made.success;
     run.facts.charged = credits;
@@ -1016,7 +1030,7 @@ export class CreditMediaTools {
     if (shown._tag === "Failure") {
       run.facts.outcome = "not_saved";
       this.#remember(media, delivery);
-      return failure(sourceText("error.agent.creditMediaNotSaved"));
+      return openBotToolFailure(sourceText("error.agent.creditMediaNotSaved"));
     }
     run.facts.outcome = "generated";
     const file = shown.success === null ? {} : { file: shown.success };
@@ -1028,7 +1042,7 @@ export class CreditMediaTools {
       duration: planned.job.duration,
       resolution: planned.job.resolution,
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     });
   });
 
@@ -1124,7 +1138,7 @@ export class CreditMediaTools {
       credits,
       ...(size ?? {}),
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     };
     const fitted = this.#options.fitImage?.(bytes);
     if (!fitted || typeof fitted === "string") return openBotToolResult(summary);

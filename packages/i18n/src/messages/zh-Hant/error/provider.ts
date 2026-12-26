@@ -15,6 +15,7 @@ export const messages = {
   "error.provider.acpSignInLost": "{provider} 的登入已失效，OpenBot 已結束其程序。請重新發送訊息。",
   "error.provider.acpRefusedUntilRestart": "{provider} 拒絕了一條訊息，OpenBot 已結束其程序。請重新發送訊息。",
   "error.provider.acpServerLost": "{provider} 的連線已斷開。請重新發送訊息。",
+  "error.provider.accountCheckFailed": "無法驗證 {provider}。將保留現有連線。",
   "error.provider.acpServerLostEnded": "{provider} 的連線已斷開，OpenBot 已結束其程序。",
   "error.provider.acpModelLimited": "{provider} 目前無法執行此模型。請稍後再試，或選擇其他模型。",
   "error.provider.acpProviderFailed": "{provider} 自身出現錯誤，回覆已停止。請重新發送訊息，或選擇其他模型。",
@@ -103,10 +104,15 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "無法安裝執行環境，因為另一個程式正開啟著它的檔案。請關閉該程式後重試。",
   "error.provider.runtimeInstallFailed":
     "下載已完成，但 OpenBot 無法安裝這些檔案。防毒軟體或其他程式可能阻止了它們。請重試。",
+  "error.provider.runtimeStartTimedOut":
+    "下載已完成，但程式未能及時啟動。電腦可能正忙。請重試。如果再次出現此問題，請重新啟動執行 OpenBot 的電腦。",
+  "error.provider.runtimeFilesNotInstalled":
+    "下載已完成，但 OpenBot 無法在這台電腦上安裝這些檔案。請重試。如果錯誤仍然出現，請向 OpenBot 報告問題。",
   "error.provider.runtimeSetupFailed": "OpenBot 無法完成設定。請重試。",
   "error.provider.metadataHttp": "執行環境後設資料下載失敗，HTTP {status}。",
   "error.provider.metadataIntegrity": "執行環境後設資料未通過完整性檢查。",
   "error.provider.diskSpace": "磁碟可用空間不足，無法安裝此供應商。",
+  "error.provider.storageLimit": "OpenBot 在這台電腦上已達到儲存上限。請釋放一些空間，然後重試。",
   "error.provider.unexpectedVersion": "供應商執行環境返回了意外的版本。",
   "error.provider.metadataNoData": "執行環境後設資料下載沒有返回資料。",
   "error.provider.metadataTooLarge": "執行環境後設資料太大。",
@@ -268,6 +274,8 @@ export const messages = {
     "OpenCode 沒有使用你在 OpenBot 中儲存的金鑰，而是使用了 OpenCode 自己儲存的另一個 OpenCode Go 金鑰，OpenCode Go 拒絕了該金鑰。要刪除該金鑰，請在執行該代理的電腦上的終端中執行 `opencode auth logout opencode-go`，然後選擇該金鑰。之後再試一次。",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go 拒絕了該請求。新的 API 金鑰無法解決此問題。你的 OpenCode Go 方案可能未啟用，或者 OpenCode Go 可能遮蔽了你的網路：某些服務會遮蔽 VPN、代理或某些國家/地區。請在 OpenCode Console 中確認方案已啟用，或關閉 VPN，然後重試。你也可以選擇其他模型。",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go 拒絕了該請求。請在 OpenCode Console 中檢查你的方案和 API 金鑰，或選擇其他模型。\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode 無法完成這一輪，因為它的本機服務失敗了。請重試。如果錯誤仍然出現，請在「設定」中重新連線 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -348,6 +356,7 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
+  "error.provider.programNotAllowed": "這台電腦不允許 OpenBot 從其資料資料夾啟動程式。請讓管理這台電腦的人允許此操作。",
   "error.provider.programRefused": "這台電腦的作業系統無法啟動該供應商。請使用其他供應商。",
   "error.provider.programRefusedUpdate": "這台電腦的作業系統無法啟動 {provider} 的新版本。OpenBot 會繼續使用目前版本。",
   "error.provider.largeMemoryPages":
@@ -798,7 +807,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型供應商。",
   "error.provider.museNoActiveTurn": "Muse Code 沒有可引導的目前輪次。",
   "error.provider.museInvalidProtocol": "Muse Code 的協定響應無效。",
-  "error.provider.museNotStarted": "Muse Code 沒有啟動。",
   "error.provider.museNativeWindows": "Muse Code 在 Windows 上需要原生執行檔。",
   "error.provider.museStartTimeout": "Muse Code 初始化等待超時。",
   "error.provider.museStartStopped": "Muse Code 在初始化期間停止了。",

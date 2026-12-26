@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} がメッセージを拒否したため、OpenBot がそのプロセスを終了しました。メッセージをもう一度送信してください。",
   "error.provider.acpServerLost": "{provider} の接続が切れました。メッセージをもう一度送信してください。",
+  "error.provider.accountCheckFailed": "{provider} を確認できませんでした。既存の接続を維持します。",
   "error.provider.acpServerLostEnded": "{provider} の接続が切れたため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpModelLimited":
     "{provider} は現在このモデルを実行できません。しばらくしてからもう一度試すか、別のモデルを選んでください。",
@@ -122,10 +123,16 @@ export const messages = {
     "別のプログラムがランタイムのファイルを開いているため、インストールできませんでした。そのプログラムを閉じてから、もう一度お試しください。",
   "error.provider.runtimeInstallFailed":
     "ダウンロードは完了しましたが、OpenBot はファイルをインストールできませんでした。ウイルス対策ソフトや別のプログラムがファイルをブロックしている可能性があります。もう一度お試しください。",
+  "error.provider.runtimeStartTimedOut":
+    "ダウンロードは完了しましたが、プログラムが時間内に起動しませんでした。コンピューターの負荷が高い可能性があります。もう一度お試しください。再び起きる場合は、OpenBot を実行しているコンピューターを再起動してください。",
+  "error.provider.runtimeFilesNotInstalled":
+    "ダウンロードは完了しましたが、OpenBot はこのコンピューターにファイルをインストールできませんでした。もう一度お試しください。エラーが続く場合は、OpenBot に問題を報告してください。",
   "error.provider.runtimeSetupFailed": "OpenBot はセットアップを完了できませんでした。もう一度お試しください。",
   "error.provider.metadataHttp": "ランタイムのメタデータのダウンロードが HTTP {status} で失敗しました。",
   "error.provider.metadataIntegrity": "ランタイムのメタデータが整合性チェックに失敗しました。",
   "error.provider.diskSpace": "このプロバイダーに必要な空きディスク容量が足りません。",
+  "error.provider.storageLimit":
+    "OpenBot はこのコンピューターでのストレージ上限に達しました。空き容量を増やしてから、もう一度お試しください。",
   "error.provider.unexpectedVersion": "プロバイダーのランタイムが予期しないバージョンを返しました。",
   "error.provider.metadataNoData": "ランタイムのメタデータのダウンロードでデータが返されませんでした。",
   "error.provider.metadataTooLarge": "ランタイムのメタデータが大きすぎます。",
@@ -318,6 +325,8 @@ export const messages = {
     "OpenCode は OpenBot に保存したキーを使いませんでした。OpenCode が自身で保持している別の OpenCode Go キーを使い、OpenCode Go がそのキーを拒否しました。そのキーを削除するには、エージェントを実行しているコンピューターのターミナルで `opencode auth logout opencode-go` を実行し、そのキーを選んでください。その後、もう一度お試しください。",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go がリクエストを拒否しました。新しい API キーでは解決しません。OpenCode Go のプランが有効でないか、OpenCode Go がお使いのネットワークをブロックしている可能性があります。一部のサービスは VPN、プロキシ、または一部の国をブロックします。OpenCode Console でプランが有効か確認するか、VPN をオフにしてから、もう一度お試しください。別のモデルを選ぶこともできます。",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go がリクエストを拒否しました。OpenCode Console でプランと API キーを確認するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode のローカルサービスが失敗したため、このターンを完了できませんでした。もう一度お試しください。エラーが続く場合は、設定で OpenCode を再接続してください。",
   "error.provider.opencodeStorageFailure":
@@ -402,6 +411,8 @@ export const messages = {
     "OpenBot のリアルタイム CPU 制限が 0 のため、Linux がプロバイダーを停止しました。この制限はシステムから来ています。rtkit をインストールして起動し (`rtkit-daemon`)、`systemctl --user restart xdg-desktop-portal` を実行してから OpenBot を再起動してください。rtkit がない間は、xdg-desktop-portal を再起動するだけでは解決しません。",
   "error.provider.cpuUnsupported":
     "このコンピューターのプロセッサーでは、このプロバイダーを実行できません。別のプロバイダーを使用してください。",
+  "error.provider.programNotAllowed":
+    "このコンピューターでは、OpenBot がデータフォルダーからプログラムを起動することが許可されていません。このコンピューターの管理者に許可を依頼してください。",
   "error.provider.programRefused":
     "このコンピューターのオペレーティングシステムでは、このプロバイダーを起動できません。別のプロバイダーを使用してください。",
   "error.provider.programRefusedUpdate":
@@ -922,7 +933,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code が予期しないモデルプロバイダーを返しました。",
   "error.provider.museNoActiveTurn": "Muse Code には方向を修正できる実行中のターンがありません。",
   "error.provider.museInvalidProtocol": "Muse Code が無効なプロトコル応答を返しました。",
-  "error.provider.museNotStarted": "Muse Code が起動しませんでした。",
   "error.provider.museNativeWindows": "Windows では Muse Code にネイティブの実行ファイルが必要です。",
   "error.provider.museStartTimeout": "Muse Code の初期化がタイムアウトしました。",
   "error.provider.museStartStopped": "Muse Code が初期化中に停止しました。",

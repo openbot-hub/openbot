@@ -120,7 +120,7 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     kind: "local",
     id: "parakeet-tdt-0.6b-v3",
     name: "Parakeet TDT 0.6B v3",
-    bytes: 670_478_772,
+    bytes: 671_607_391,
     supportsLanguage: false,
     livePreview: true,
   },
@@ -820,9 +820,10 @@ export interface GeminiLiveStop {
 }
 
 export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
+export const GEMINI_LIVE_LONG_ANSWER_MARK = "[long answer]";
 
 export type GeminiLiveEvent =
-  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
+  | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string; more?: boolean }
   | { type: "ended"; sessionId: string; error: string | null };
 
 export interface SpeechModelStatus extends Omit<VoiceModelStatus, "modelId"> {

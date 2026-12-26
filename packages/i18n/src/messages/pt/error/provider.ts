@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "O {provider} recusou uma mensagem, então o OpenBot encerrou o processo dele. Envie sua mensagem de novo.",
   "error.provider.acpServerLost": "O {provider} perdeu a conexão. Envie sua mensagem de novo.",
+  "error.provider.accountCheckFailed": "Não foi possível verificar {provider}. A conexão existente foi mantida.",
   "error.provider.acpServerLostEnded": "O {provider} perdeu a conexão, então o OpenBot encerrou o processo dele.",
   "error.provider.acpModelLimited":
     "O {provider} não pode executar este modelo agora. Tente de novo em instantes ou escolha outro modelo.",
@@ -120,10 +121,16 @@ export const messages = {
     "Não foi possível instalar o ambiente de execução porque outro programa está com os arquivos dele abertos. Feche esse programa e tente de novo.",
   "error.provider.runtimeInstallFailed":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos. Um antivírus ou outro programa pode bloqueá-los. Tente novamente.",
+  "error.provider.runtimeStartTimedOut":
+    "O download terminou, mas o programa não iniciou a tempo. O computador pode estar ocupado. Tente novamente. Se isso acontecer de novo, reinicie o computador que executa o OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "O download terminou, mas o OpenBot não conseguiu instalar os arquivos neste computador. Tente novamente. Se o erro continuar, relate o problema ao OpenBot.",
   "error.provider.runtimeSetupFailed": "O OpenBot não conseguiu concluir a configuração. Tente novamente.",
   "error.provider.metadataHttp": "O download dos metadados do runtime falhou com HTTP {status}.",
   "error.provider.metadataIntegrity": "Os metadados do runtime falharam na verificação de integridade.",
   "error.provider.diskSpace": "Falta espaço livre em disco para este provedor.",
+  "error.provider.storageLimit":
+    "O OpenBot atingiu seu limite de armazenamento neste computador. Libere espaço e tente novamente.",
   "error.provider.unexpectedVersion": "O runtime do provedor retornou uma versão inesperada.",
   "error.provider.metadataNoData": "O download dos metadados do runtime não retornou dados.",
   "error.provider.metadataTooLarge": "Os metadados do ambiente de execução são grandes demais.",
@@ -313,6 +320,8 @@ export const messages = {
     "O OpenCode não usou a chave que você salvou no OpenBot. Ele usou outra chave do OpenCode Go que o próprio OpenCode guarda, e o OpenCode Go recusou essa chave. Para remover essa chave, execute `opencode auth logout opencode-go` em um terminal no computador que executa o agente e escolha a chave. Depois, tente novamente.",
   "error.provider.opencodeGoRequestRefused":
     "O OpenCode Go recusou a solicitação. Uma nova chave de API não resolve isso. Seu plano do OpenCode Go pode não estar ativo, ou o OpenCode Go pode bloquear sua rede: alguns serviços bloqueiam VPNs, proxies ou alguns países. Verifique se o seu plano está ativo no OpenCode Console ou desative a VPN e tente novamente. Você também pode escolher outro modelo.",
+  "error.provider.opencodeGoRefusalReason":
+    "O OpenCode Go recusou a solicitação. Verifique seu plano e sua chave de API no OpenCode Console ou escolha outro modelo.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "O OpenCode não conseguiu concluir este turno porque o serviço local dele falhou. Tente novamente. Se o erro continuar, reconecte o OpenCode em Configurações.",
   "error.provider.opencodeStorageFailure":
@@ -398,6 +407,8 @@ export const messages = {
     "O Linux parou o provedor porque o OpenBot tem um limite de CPU em tempo real igual a 0. O limite vem do seu sistema. Instale e inicie o rtkit (`rtkit-daemon`), execute `systemctl --user restart xdg-desktop-portal` e depois reinicie o OpenBot. Reiniciar apenas o xdg-desktop-portal não resolve enquanto o rtkit estiver ausente.",
   "error.provider.cpuUnsupported":
     "O processador deste computador não consegue executar este provedor. Use outro provedor.",
+  "error.provider.programNotAllowed":
+    "Este computador não permite que o OpenBot inicie programas da pasta de dados dele. Peça à pessoa que gerencia este computador para permitir.",
   "error.provider.programRefused":
     "O sistema operacional deste computador não consegue iniciar este provedor. Use outro provedor.",
   "error.provider.programRefusedUpdate":
@@ -900,7 +911,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "O Muse Code retornou um provedor de modelo inesperado.",
   "error.provider.museNoActiveTurn": "O Muse Code não tem um turno ativo para orientar.",
   "error.provider.museInvalidProtocol": "O Muse Code retornou uma resposta de protocolo inválida.",
-  "error.provider.museNotStarted": "O Muse Code não iniciou.",
   "error.provider.museNativeWindows": "O Muse Code exige um executável nativo no Windows.",
   "error.provider.museStartTimeout": "A inicialização do Muse Code expirou.",
   "error.provider.museStartStopped": "O Muse Code parou durante a inicialização.",

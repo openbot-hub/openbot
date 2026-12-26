@@ -162,10 +162,7 @@ class Store {
         this.program(),
         true,
         this.prefersInstalled,
-      ).pipe(
-        Effect.mapError((cause) => ({ cause })),
-        Effect.result,
-      ),
+      ).pipe(Effect.result),
     );
     const cli = Result.isSuccess(found) ? found.success.cli : null;
     this.manager.setSystemVersion("codex", cli?.source === "system" ? cli.version : null);
@@ -281,6 +278,15 @@ try {
     await store.resolveCli();
     await store.statusEvent();
     await store.expect("a pinned copy that Linux refuses is repaired", REPAIRED);
+  });
+
+  await withStore(new Store("pinned-codex-start-denied", [oldCodex], false, pinnedLock), async (store) => {
+    const lockedInterpreter = join(root, "locked-interpreter");
+    writeFileSync(lockedInterpreter, "", { mode: 0o600 });
+    store.damage(Buffer.from(`#!${lockedInterpreter}\n`));
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that may not start is repaired", REPAIRED);
   });
 
   await withStore(new Store("pinned-codex-manifest", [oldCodex], false, pinnedLock), async (store) => {

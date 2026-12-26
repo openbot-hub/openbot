@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider} отклонил сообщение, поэтому OpenBot завершил его процесс. Отправьте сообщение ещё раз.",
   "error.provider.acpServerLost": "{provider} потерял соединение. Отправьте сообщение ещё раз.",
+  "error.provider.accountCheckFailed": "Не удалось проверить {provider}. Текущее подключение сохранено.",
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
   "error.provider.acpModelLimited":
     "{provider} сейчас не может запустить эту модель. Повторите попытку чуть позже или выберите другую модель.",
@@ -117,10 +118,16 @@ export const messages = {
     "Не удалось установить среду выполнения: другая программа держит её файлы открытыми. Закройте её и повторите попытку.",
   "error.provider.runtimeInstallFailed":
     "Загрузка завершена, но OpenBot не смог установить файлы. Их может блокировать антивирус или другая программа. Повторите попытку.",
+  "error.provider.runtimeStartTimedOut":
+    "Загрузка завершена, но программа не успела запуститься. Возможно, компьютер перегружен. Повторите попытку. Если это повторится, перезагрузите компьютер, на котором работает OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Загрузка завершена, но OpenBot не смог установить файлы на этот компьютер. Повторите попытку. Если ошибка повторяется, сообщите о проблеме в OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot не смог завершить настройку. Повторите попытку.",
   "error.provider.metadataHttp": "Не удалось скачать метаданные среды выполнения: HTTP {status}.",
   "error.provider.metadataIntegrity": "Проверка целостности метаданных среды выполнения не пройдена.",
   "error.provider.diskSpace": "Для этого провайдера не хватает свободного места на диске.",
+  "error.provider.storageLimit":
+    "OpenBot достиг своего лимита хранилища на этом компьютере. Освободите место, затем повторите попытку.",
   "error.provider.unexpectedVersion": "Среда выполнения провайдера сообщила неожиданную версию.",
   "error.provider.metadataNoData": "При скачивании метаданных среды выполнения не получено данных.",
   "error.provider.metadataTooLarge": "Метаданные среды выполнения чрезмерно велики.",
@@ -303,6 +310,8 @@ export const messages = {
     "OpenCode не использовал ключ, сохранённый в OpenBot. Он использовал другой ключ OpenCode Go, который OpenCode хранит сам, и OpenCode Go отклонил этот ключ. Чтобы удалить этот ключ, выполните `opencode auth logout opencode-go` в терминале на компьютере, где работает агент, и выберите ключ. Затем повторите попытку.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go отклонил запрос. Новый API-ключ это не исправит. Возможно, ваш план OpenCode Go не активен или OpenCode Go блокирует вашу сеть: некоторые сервисы блокируют VPN, прокси или некоторые страны. Проверьте в OpenCode Console, что план активен, или отключите VPN, затем повторите попытку. Также можно выбрать другую модель.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go отклонил запрос. Проверьте свой план и API-ключ в OpenCode Console или выберите другую модель.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode не смог завершить этот ход: сбой его локальной службы. Повторите попытку. Если ошибка повторяется, подключите OpenCode заново в настройках.",
   "error.provider.opencodeStorageFailure":
@@ -392,6 +401,8 @@ export const messages = {
     "Linux остановил провайдера, потому что у OpenBot ограничение процессорного времени реального времени равно 0. Это ограничение задаёт ваша система. Установите и запустите rtkit (`rtkit-daemon`), выполните `systemctl --user restart xdg-desktop-portal`, затем перезапустите OpenBot. Один перезапуск xdg-desktop-portal не поможет, пока rtkit не установлен.",
   "error.provider.cpuUnsupported":
     "Процессор этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.programNotAllowed":
+    "Этот компьютер не разрешает OpenBot запускать программы из его папки данных. Попросите человека, который управляет этим компьютером, разрешить это.",
   "error.provider.programRefused":
     "Операционная система этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
   "error.provider.programRefusedUpdate":
@@ -897,7 +908,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code вернул неожиданного провайдера модели.",
   "error.provider.museNoActiveTurn": "У Muse Code нет активного хода, который можно направить.",
   "error.provider.museInvalidProtocol": "Muse Code вернул некорректный ответ протокола.",
-  "error.provider.museNotStarted": "Muse Code не запустился.",
   "error.provider.museNativeWindows": "В Windows для Muse Code нужен нативный исполняемый файл.",
   "error.provider.museStartTimeout": "Истекло время инициализации Muse Code.",
   "error.provider.museStartStopped": "Muse Code остановился во время инициализации.",

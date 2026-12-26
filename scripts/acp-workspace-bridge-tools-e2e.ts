@@ -12,7 +12,6 @@ import {
   COPILOT_ACP_FLAVOR,
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
-  DEFAULT_ACP_FLAVOR,
   KIMI_CLI_ACP_FLAVOR,
   MISTRAL_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
@@ -21,7 +20,6 @@ import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { openBotTool, toolActivity, toolUsage, toThreadItem } from "../src/backend/agent/thread-items";
 import { checkAgentFolders, confinedReadsAllowed } from "../src/backend/agent/workspace-sandbox";
 import type { AgentClient } from "../src/backend/agent-client";
-import { runCauseEffect } from "../src/backend/effect-boundary";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -29,7 +27,16 @@ import {
   getString,
   type ThreadItem,
 } from "../src/backend/protocol";
-import { installFakeAgent, readJsonl, runTurn, stopClients } from "./provider-fakes/host";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import {
+  idleAttentionOptions,
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-workspace-bridge-tools-e2e");
 
@@ -132,19 +139,13 @@ const KIMI_CLI_CARD_CALLS = [
 
 const KIMI_CLI_CALLS = [...KIMI_CLI_CARDLESS_CALLS, ...KIMI_CLI_CARD_CALLS];
 
-const USER_MCP_SERVER: McpServerConfig = {
+const USER_MCP_SERVER = mcpServerConfig({
   id: "github",
   name: "GitHub",
   transport: "stdio",
-  enabled: true,
   command: "/bin/sh",
   args: ["-c", "sleep 120"],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
+});
 
 const {
   mcpServersLoadWithSession: _waitsForMcpServers,
@@ -209,6 +210,8 @@ const MISTRAL_OTHER_CALLS = [
   { toolCallId: "vibe-github", title: "mcp_github.create_issue", kind: "other", untitledPermission: true },
   { toolCallId: "vibe-edit", title: "mcp_openbot.send_message", kind: "edit", untitledPermission: true },
 ];
+
+const MISTRAL_COMMAND = { toolCallId: "vibe-shell", title: "bash: ls", kind: "execute", untitledPermission: true };
 
 const ACCENTED_FOLDER = "Résumés";
 
@@ -406,27 +409,18 @@ function copilotApprovals(name: string): AnswerRequest {
   const { agent, sharedRoot } = copilotFolders(name);
   let asking: AgentClient | undefined;
   const registry = new AttentionRegistry({
+    ...idleAttentionOptions,
     conversation: {
       agentForThread: () => agent.id,
       publicThreadId: (_agentId, threadId) => threadId,
       ensureSnapshot: (agentId, threadId) => ({ agentId, threadId, activeTurnId: null, revision: 0, messages: [] }),
       emitConversation: () => {},
     },
-    browser: {
-      listTabs: () => [],
-      toolCanUseTab: () => false,
-      beginTakeover: () => Effect.succeed(false),
-      endTakeover: () => {},
-    },
-    hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
-    routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
     workspaceSandboxed: () => true,
     confinedReadsAllowed: (_agentId, _threadId, paths) => confinedReadsAllowed(agent, sharedRoot, paths),
     emit: (event) => {
       if (event.type === "approval") asking?.respond(event.approval.requestId, { permissions: {}, scope: "turn" });
     },
-    emitError: () => {},
-    emitRuntimeSnapshot: () => {},
   });
   return (client, request) => {
     asking = client;
@@ -481,6 +475,7 @@ interface Report {
   cursorWebUnconfined?: Run;
   cursorWebOtherFlavor?: Run;
   mistral?: Run;
+  mistralUnconfined?: Run;
   sandbox?: Run;
   copilot?: Record<string, Run>;
   failure?: string;
@@ -550,11 +545,7 @@ async function run(
     answer(client, request);
   });
   client.start();
-  const response = await runCauseEffect(
-    client.request("thread/start", { cwd: workspace, dynamicTools: DYNAMIC_TOOLS }, (value) => value),
-  );
-  const threadId = getString(getRecord(response, "thread"), "id");
-  assert.ok(threadId, "thread/start answers a thread id.");
+  const threadId = await startThread(client, { cwd: workspace, dynamicTools: DYNAMIC_TOOLS });
   const turn = await runTurn(client, threadId, { timeoutMs: 20_000 });
   const outcomes = Object.fromEntries(
     (await readJsonl<{ event: string; text: string; outcome: string }>(log))
@@ -565,8 +556,6 @@ async function run(
 }
 
 try {
-  await mkdir(OUT, { recursive: true });
-
   const confined = await run("confined", true);
   report.confined = confined;
   assert.equal(confined.status, "completed", "The confined turn completes.");
@@ -621,7 +610,7 @@ try {
   assert.ok(shell, "The shell call has a tool item.");
   assert.equal(openBotTool(shell), null, "A shell command is not read as an OpenBot tool.");
 
-  const otherUnconfined = await run("other-flavor-unconfined", false, DEFAULT_ACP_FLAVOR);
+  const otherUnconfined = await run("other-flavor-unconfined", false, {});
   report.otherUnconfined = otherUnconfined;
   assert.equal(otherUnconfined.status, "completed", "The unconfined turn of another flavor completes.");
   assert.equal(
@@ -630,7 +619,7 @@ try {
     "Another flavor without Workspace only keeps a card for each request.",
   );
 
-  const otherFlavor = await run("other-flavor", true, DEFAULT_ACP_FLAVOR);
+  const otherFlavor = await run("other-flavor", true, {});
   report.otherFlavor = otherFlavor;
   assert.equal(otherFlavor.status, "completed", "The turn of another confined flavor completes.");
   for (const call of ALL_CALLS) {
@@ -698,7 +687,7 @@ try {
   for (const call of CURSOR_OTHER_CALLS)
     assert.equal(cursor.outcomes[call.toolCallId], "reject", `${call.toolCallId} keeps its card.`);
 
-  const cursorOtherFlavor = await run("cursor-other-flavor", true, DEFAULT_ACP_FLAVOR, CURSOR_BRIDGE_CALLS);
+  const cursorOtherFlavor = await run("cursor-other-flavor", true, {}, CURSOR_BRIDGE_CALLS);
   report.cursorOtherFlavor = cursorOtherFlavor;
   assert.equal(
     cursorOtherFlavor.status,
@@ -759,7 +748,7 @@ try {
     "Without Workspace only, each Cursor web request keeps its card.",
   );
 
-  const cursorWebOtherFlavor = await run("cursor-web-other-flavor", true, DEFAULT_ACP_FLAVOR, CURSOR_WEB_CALLS);
+  const cursorWebOtherFlavor = await run("cursor-web-other-flavor", true, {}, CURSOR_WEB_CALLS);
   report.cursorWebOtherFlavor = cursorWebOtherFlavor;
   assert.deepEqual(
     cursorWebOtherFlavor.cards,
@@ -779,6 +768,31 @@ try {
   for (const call of MISTRAL_OTHER_CALLS)
     assert.equal(mistral.outcomes[call.toolCallId], "reject", `${call.toolCallId} keeps its card.`);
   assert.equal(mistral.cards.length, MISTRAL_OTHER_CALLS.length, "Only the other Mistral calls show a card.");
+
+  const mistralUnconfined = await run("mistral-unconfined", false, MISTRAL_ACP_FLAVOR, [
+    ...MISTRAL_BRIDGE_CALLS,
+    ...MISTRAL_OTHER_CALLS,
+    MISTRAL_COMMAND,
+  ]);
+  report.mistralUnconfined = mistralUnconfined;
+  assert.equal(mistralUnconfined.status, "completed", "The unconfined Mistral turn completes.");
+  for (const call of MISTRAL_BRIDGE_CALLS)
+    assert.equal(
+      mistralUnconfined.outcomes[call.toolCallId],
+      "allow",
+      `${call.toolCallId} runs without a card at Ask first.`,
+    );
+  for (const call of [...MISTRAL_OTHER_CALLS, MISTRAL_COMMAND])
+    assert.equal(
+      mistralUnconfined.outcomes[call.toolCallId],
+      "reject",
+      `${call.toolCallId} keeps its card at Ask first.`,
+    );
+  assert.equal(
+    mistralUnconfined.cards.length,
+    MISTRAL_OTHER_CALLS.length + 1,
+    "At Ask first, only Mistral calls that are not OpenBot tools show a card.",
+  );
 
   const sandbox = await run("sandbox", true, ANTIGRAVITY_ACP_FLAVOR, sandboxCalls("sandbox"), [], true);
   report.sandbox = sandbox;
@@ -827,7 +841,7 @@ try {
     "Without Workspace only, each Copilot path request goes to the approval policy.",
   );
   assert.deepEqual(
-    await copilotRun("copilot-other-flavor", DEFAULT_ACP_FLAVOR),
+    await copilotRun("copilot-other-flavor", {}),
     [],
     "Another agent that sends the same request keeps its card.",
   );
@@ -838,7 +852,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopClients(clients);
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const output = await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(output);
 }

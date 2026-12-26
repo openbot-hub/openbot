@@ -15,6 +15,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpRefusedUntilRestart":
     "{provider} refused a message, so OpenBot ended its process. Send your message again.",
   "error.provider.acpServerLost": "{provider} lost its connection. Send your message again.",
+  "error.provider.accountCheckFailed": "Could not verify {provider}. Keeping the existing connection.",
   "error.provider.acpServerLostEnded": "{provider} lost its connection, so OpenBot ended its process.",
   "error.provider.acpModelLimited":
     "{provider} cannot run this model now. Try again in a moment, or choose another model.",
@@ -115,10 +116,15 @@ export const messages = defineMessages("error.provider", {
     "The runtime could not be installed because another program has its files open. Close it and try again.",
   "error.provider.runtimeInstallFailed":
     "The download is complete, but OpenBot could not install the files. Antivirus software or another program can block them. Try again.",
+  "error.provider.runtimeStartTimedOut":
+    "The download is complete, but the program did not start in time. The computer may be busy. Try again. If this happens again, restart the computer that runs OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "The download is complete, but OpenBot could not install the files on this computer. Try again. If the error continues, report the problem to OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot could not finish the setup. Try again.",
   "error.provider.metadataHttp": "Runtime metadata download failed with HTTP {status}.",
   "error.provider.metadataIntegrity": "Runtime metadata failed its integrity check.",
   "error.provider.diskSpace": "There is not enough free disk space for this provider.",
+  "error.provider.storageLimit": "OpenBot reached its storage limit on this computer. Free some space, then try again.",
   "error.provider.unexpectedVersion": "Provider runtime returned an unexpected version.",
   "error.provider.metadataNoData": "Runtime metadata download returned no data.",
   "error.provider.metadataTooLarge": "Runtime metadata is too large.",
@@ -299,6 +305,8 @@ export const messages = defineMessages("error.provider", {
     "OpenCode did not use the key that you saved in OpenBot. It used a different OpenCode Go key that OpenCode keeps itself, and OpenCode Go refused that key. To remove that key, run `opencode auth logout opencode-go` in a terminal on the computer that runs the agent, and choose the key. Then try again.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go refused the request. A new API key does not fix this. Your OpenCode Go plan may not be active, or OpenCode Go may block your network: some services block VPNs, proxies or some countries. Make sure that your plan is active in OpenCode Console, or turn off the VPN, then try again. You can also choose a different model.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go refused the request. Check your plan and API key in OpenCode Console, or choose another model.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode could not complete this turn because its local service failed. Try again. If the error continues, reconnect OpenCode in Settings.",
   "error.provider.opencodeStorageFailure":
@@ -383,6 +391,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.realtimeLimitZero":
     "Linux stopped the provider because OpenBot has a real-time CPU limit of 0. The limit comes from your system. Install and start rtkit (`rtkit-daemon`), run `systemctl --user restart xdg-desktop-portal`, then restart OpenBot. Restarting xdg-desktop-portal alone does not help while rtkit is missing.",
   "error.provider.cpuUnsupported": "The processor of this computer cannot run this provider. Use a different provider.",
+  "error.provider.programNotAllowed":
+    "This computer does not let OpenBot start programs from its data folder. Ask the person who manages this computer to allow it.",
   "error.provider.programRefused":
     "The operating system of this computer cannot start this provider. Use a different provider.",
   "error.provider.programRefusedUpdate":
@@ -877,7 +887,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.museUnexpectedProvider": "Muse Code returned an unexpected model provider.",
   "error.provider.museNoActiveTurn": "Muse Code has no active turn to steer.",
   "error.provider.museInvalidProtocol": "Muse Code returned an invalid protocol response.",
-  "error.provider.museNotStarted": "Muse Code did not start.",
   "error.provider.museNativeWindows": "Muse Code requires a native executable on Windows.",
   "error.provider.museStartTimeout": "Muse Code initialization timed out.",
   "error.provider.museStartStopped": "Muse Code stopped during initialization.",

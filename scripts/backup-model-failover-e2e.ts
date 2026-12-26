@@ -60,6 +60,7 @@ const PRIMARY: AgentModelId = defaultProviderModel("claude");
 const BACKUP: AgentModelId = PRIMARY === "claude-sonnet-5-5" ? "claude-opus-5-5" : "claude-sonnet-5-5";
 const PROVIDER_ERROR =
   'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
+const LONG_PROVIDER_ERROR = `The model service is overloaded. ${"Many requests wait for an answer now. ".repeat(8)}Choose another model.`;
 const CONNECTION_ERROR = "API Error: Connection error.";
 const STALLED = sourceText("error.agent.turnStalled", { provider: "Hermes" });
 const NAMED_FAILURES = [
@@ -106,6 +107,7 @@ const defaultClaudeConfig = join(home, ".claude");
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
 process.env.HOME = home;
+delete process.env.ANTHROPIC_BASE_URL;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = defaultClaudeConfig;
 process.env.OPENBOT_CODEX_PATH = codexExecutable;
@@ -419,6 +421,10 @@ const turn = (message) => {
       result({ is_error: true, result: ${JSON.stringify(RATE_LIMITED)} });
     };
     refuse();
+    return;
+  }
+  if (input.includes("long-provider-error")) {
+    result({ is_error: true, result: ${JSON.stringify(LONG_PROVIDER_ERROR)} });
     return;
   }
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
@@ -754,7 +760,6 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           undefined,
           undefined,
           undefined,
-          undefined,
           () => accountEnvironment,
         )
       : new ClaudeAgentClient(cli);
@@ -1047,7 +1052,16 @@ const teammateToolResult = z.object({
   deliveries: z
     .array(z.object({ id: z.string(), queuedBecause: z.string().optional(), note: z.string().optional() }))
     .default([]),
-  agents: z.array(z.object({ id: z.string(), status: z.string(), queuedBecause: z.string().optional() })).default([]),
+  agents: z
+    .array(
+      z.object({
+        id: z.string(),
+        status: z.string(),
+        queuedBecause: z.string().optional(),
+        limitResetsAt: z.string().optional(),
+      }),
+    )
+    .default([]),
 });
 let codexTools: ((tool: string, args: unknown) => Promise<z.infer<typeof teammateToolResult>>) | null = null;
 
@@ -1613,6 +1627,51 @@ try {
     assert.deepEqual(errorsFor(forbidden.id, since), [], "No error shows for the moved turn.");
     await restart();
     return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a provider error says why no backup model took over", async () => {
+    const missed = await withBackup("NoBackupReady");
+    await runCauseEffect(service.updateAgent({ agentId: missed.id, backupModels: automaticBackups }));
+    const reason = sourceText("error.agent.backupNoteAtLimit", { detail: "" });
+    try {
+      failing([PRIMARY, BACKUP]);
+      const since = events.length;
+      const chat = await send(missed.id, "work with no ready backup");
+      assert.equal(chat.status, "failed", "The message fails when each model fails.");
+      assert.ok(chat.error?.endsWith(reason), `The message says why no backup took over: ${chat.error}`);
+      assert.notEqual(chat.error, reason, "The message keeps the provider's error.");
+      const alert = errorsFor(missed.id, since).at(-1);
+      assert.equal(alert?.type === "error" && alert.message, chat.error, "The chat alert shows the same text.");
+      const { id: routineId } = service.createRoutine({
+        agentId: missed.id,
+        name: "Morning check",
+        instruction: "Check the orders.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      await runCauseEffect(service.testRoutine({ agentId: missed.id, routineId }));
+      const run = await waitFor("the routine run to end", () => {
+        const [latest] = service.listRoutineRuns({ agentId: missed.id, routineId });
+        return latest?.status === "failed" || latest?.status === "succeeded" ? latest : null;
+      });
+      assert.equal(run.status, "failed", "The routine run fails when each model fails.");
+      assert.ok(run.error?.endsWith(reason), `The run says why no backup took over: ${run.error}`);
+      failing([]);
+      const spent = await send(missed.id, "capped-credits-out with no ready backup");
+      assert.equal(spent.status, "failed", "The message fails when the credits are spent.");
+      assert.match(spent.error ?? "", /No backup model (?:took over|was ready)/u, "A spent balance also says why.");
+      const long = await send(missed.id, "long-provider-error with no ready backup");
+      assert.equal(
+        long.error,
+        sourceText("error.agent.backupNoteShort", { detail: LONG_PROVIDER_ERROR }),
+        "A long error stays whole and gets the short reason.",
+      );
+      return { chat: chat.error, routine: run.error, spent: spent.error, long: long.error };
+    } finally {
+      failing([]);
+      await restart();
+    }
   });
 
   await check("a local file permission error keeps the agent on its model", async () => {
@@ -3543,7 +3602,6 @@ try {
         assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
         return agentOf(agentId).provider;
       };
-      const ownModel = () => ownCodex();
       try {
         used(40);
         const agent = await createCodex("Low usage", { ...automaticBackups, switchAtPercentLeft: 10 });
@@ -3568,7 +3626,7 @@ try {
         const left = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
         assert.deepEqual(left, [
           sourceText("status.agent.modelSwitchedForLowUsage", {
-            previous: ownModel(),
+            previous: ownCodex(),
             percent: 10,
             model: `Claude · ${modelName(PRIMARY)}`,
           }),
@@ -3608,7 +3666,7 @@ try {
         );
         failing([]);
         const reserve = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
-        assert.deepEqual(reserve, [sourceText("status.agent.modelReturnedWithoutBackup", { model: ownModel() })]);
+        assert.deepEqual(reserve, [sourceText("status.agent.modelReturnedWithoutBackup", { model: ownCodex() })]);
 
         moveClock(11 * 60_000);
         await restart();
@@ -3635,7 +3693,7 @@ try {
         await readAgain(agent.id, 0, "early-end");
         assert.equal(await work(agent.id, "early-back"), "codex", "The agent goes back when usage is available.");
         const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
-        assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownModel() }));
+        assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownCodex() }));
         await readAgain(agent.id, "92+85", "early-two-windows");
         assert.equal(await work(agent.id, "early-short-low"), "claude", "The low short window moves the agent.");
         await readAgain(agent.id, "0+85", "early-short-reset");
@@ -5841,6 +5899,81 @@ try {
     await restart();
     return { note: receipt.note };
   });
+
+  for (const [name, resetKnown] of [
+    ["LimitedKnown", true],
+    ["LimitedUnknown", false],
+  ] as const)
+    await check(`a message to an agent at a usage limit tells the sender why (${name})`, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      const limitEnd = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
+      try {
+        await createCodex(`${name} Lead`);
+        const callTool = codexTools;
+        assert.ok(callTool, "The Codex agent ran a turn.");
+        const agent = await create(name);
+        await waitFor(`the first turn of ${name} to end`, () =>
+          service.listQueue(agent.id).deliveries.every(({ status }) => status === "completed"),
+        );
+        const other = await createCodex(`${name} Other`);
+        if (resetKnown) writeFileSync(usageWindowFile, String(limitEnd));
+        else writeFileSync(usageReadModeFile, "fail");
+        await submit(other.id, `usage-empty case:${name.toLowerCase()}`);
+        await waitFor("the usage limit to hold the model", () =>
+          service
+            .getRuntimeSnapshot()
+            .usageLimits?.some(({ agentId, resetsAt }) => agentId === other.id && (resetsAt !== null) === resetKnown),
+        );
+        const sendWork = async (text: string) => {
+          const { deliveries } = await callTool("send_message", {
+            recipientAgentIds: [agent.id],
+            text,
+            expectsReply: false,
+          });
+          assert.ok(deliveries[0], "The message has a delivery.");
+          return deliveries[0];
+        };
+        const listed = async () => (await callTool("list_agents", {})).agents.find(({ id }) => id === agent.id);
+        const completed = (deliveryId: string) => () =>
+          mailbox.getDelivery(deliveryId)?.delivery.status === "completed";
+
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+        const waiting = await sendWork("waits for the reset");
+        assert.equal(waiting.queuedBecause, "usage-limit");
+        const row = await listed();
+        assert.equal(row?.status, "queued");
+        assert.equal(row?.queuedBecause, "usage-limit");
+        if (resetKnown) {
+          const until = Date.parse(row?.limitResetsAt ?? "");
+          assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The row gives the reset time.");
+          assert.ok(waiting.note?.includes(row?.limitResetsAt ?? "none"), "The note gives the reset time.");
+        } else assert.equal(row?.limitResetsAt, undefined, "An unknown reset gives no time.");
+
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "claude", model: PRIMARY }));
+        await waitFor("the message to run on the other provider", completed(waiting.id));
+        assert.equal((await listed())?.queuedBecause, undefined, "No reason stays.");
+
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: agent.id,
+            provider: "codex",
+            model: CODEX_MODEL,
+            backupModels: { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+          }),
+        );
+        const moved = await sendWork("runs on the backup");
+        assert.equal(moved.queuedBecause, undefined, "The sender gets no reason, because the backup takes over.");
+        await waitFor("the message to run on the backup", completed(moved.id));
+        return { note: waiting.note, limitResetsAt: row?.limitResetsAt ?? null };
+      } finally {
+        writeFileSync(usageWindowFile, "");
+        await rm(usageReadModeFile, { force: true });
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
 
   failing([]);
   const idleAgents = service

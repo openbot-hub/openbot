@@ -15,6 +15,7 @@ export const messages = {
   "error.provider.acpSignInLost": "فقد {provider} تسجيل دخوله، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpRefusedUntilRestart": "رفض {provider} رسالة، لذا أنهى OpenBot عمليته. أرسل رسالتك مرة أخرى.",
   "error.provider.acpServerLost": "فقد {provider} اتصاله. أرسل رسالتك مرة أخرى.",
+  "error.provider.accountCheckFailed": "تعذّر التحقق من {provider}. سيبقى الاتصال الحالي كما هو.",
   "error.provider.acpServerLostEnded": "فقد {provider} اتصاله، لذا أنهى OpenBot عمليته.",
   "error.provider.acpModelLimited":
     "لا يستطيع {provider} تشغيل هذا النموذج الآن. حاول مرة أخرى بعد قليل، أو اختر نموذجًا آخر.",
@@ -108,10 +109,16 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "تعذّر تثبيت بيئة التشغيل لأن برنامجًا آخر يفتح ملفاتها. أغلقه وأعد المحاولة.",
   "error.provider.runtimeInstallFailed":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات. قد يحظرها برنامج مكافحة الفيروسات أو برنامج آخر. حاول مرة أخرى.",
+  "error.provider.runtimeStartTimedOut":
+    "اكتمل التنزيل، لكن البرنامج لم يبدأ في الوقت المحدد. قد يكون الحاسوب مشغولًا. حاول مرة أخرى. إذا تكرر ذلك، فأعد تشغيل الحاسوب الذي يشغّل OpenBot.",
+  "error.provider.runtimeFilesNotInstalled":
+    "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات على هذا الكمبيوتر. حاول مرة أخرى. إذا استمر الخطأ، فأبلغ OpenBot بالمشكلة.",
   "error.provider.runtimeSetupFailed": "تعذّر على OpenBot إكمال الإعداد. حاول مرة أخرى.",
   "error.provider.metadataHttp": "فشل تنزيل بيانات تعريف بيئة التشغيل برمز HTTP {status}.",
   "error.provider.metadataIntegrity": "فشلت بيانات تعريف بيئة التشغيل في فحص السلامة.",
   "error.provider.diskSpace": "لا توجد مساحة قرص فارغة كافية لهذا المزوّد.",
+  "error.provider.storageLimit":
+    "بلغ OpenBot حد التخزين المخصص له على هذا الكمبيوتر. وفّر بعض المساحة، ثم حاول مرة أخرى.",
   "error.provider.unexpectedVersion": "أرجعت بيئة تشغيل المزوّد إصدارًا غير متوقع.",
   "error.provider.metadataNoData": "لم يُرجع تنزيل بيانات تعريف بيئة التشغيل أي بيانات.",
   "error.provider.metadataTooLarge": "بيانات تعريف بيئة التشغيل كبيرة جدًا.",
@@ -287,6 +294,8 @@ export const messages = {
     "لم يستخدم OpenCode المفتاح الذي حفظته في OpenBot. استخدم مفتاح OpenCode Go آخر يحتفظ به OpenCode بنفسه، ورفض OpenCode Go هذا المفتاح. لإزالة هذا المفتاح، شغّل `opencode auth logout opencode-go` في طرفية على الكمبيوتر الذي يشغّل الوكيل، واختر المفتاح. ثم حاول مرة أخرى.",
   "error.provider.opencodeGoRequestRefused":
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
+  "error.provider.opencodeGoRefusalReason":
+    "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":
@@ -377,6 +386,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "أوقف Linux المزوّد لأن حد وقت المعالج في الوقت الحقيقي لدى OpenBot هو 0. يأتي هذا الحد من نظامك. ثبّت rtkit وشغّله (`rtkit-daemon`)، ثم نفّذ `systemctl --user restart xdg-desktop-portal`، ثم أعد تشغيل OpenBot. إعادة تشغيل xdg-desktop-portal وحدها لا تكفي ما دام rtkit غير مثبّت.",
   "error.provider.cpuUnsupported": "لا يمكن لمعالج هذا الكمبيوتر تشغيل هذا المزوّد. استخدم مزوّدًا آخر.",
+  "error.provider.programNotAllowed":
+    "لا يسمح هذا الكمبيوتر لـ OpenBot بتشغيل البرامج من مجلد بياناته. اطلب من الشخص الذي يدير هذا الكمبيوتر السماح بذلك.",
   "error.provider.programRefused": "لا يمكن لنظام تشغيل هذا الكمبيوتر تشغيل هذا المزوّد. استخدم مزوّدًا آخر.",
   "error.provider.programRefusedUpdate":
     "لا يمكن لنظام تشغيل هذا الكمبيوتر تشغيل الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
@@ -857,7 +868,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "أرجع Muse Code مزوّد نموذج غير متوقع.",
   "error.provider.museNoActiveTurn": "لا يوجد لدى Muse Code دور نشط لتوجيهه.",
   "error.provider.museInvalidProtocol": "أرجع Muse Code استجابة بروتوكول غير صالحة.",
-  "error.provider.museNotStarted": "لم يبدأ Muse Code.",
   "error.provider.museNativeWindows": "يتطلب Muse Code ملفًا تنفيذيًا أصليًا على Windows.",
   "error.provider.museStartTimeout": "انتهت مهلة تهيئة Muse Code.",
   "error.provider.museStartStopped": "توقف Muse Code أثناء التهيئة.",

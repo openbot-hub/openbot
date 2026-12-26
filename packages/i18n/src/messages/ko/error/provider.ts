@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpRefusedUntilRestart":
     "{provider}이(가) 메시지를 거부하여 OpenBot이 프로세스를 종료했습니다. 메시지를 다시 보내세요.",
   "error.provider.acpServerLost": "{provider}의 연결이 끊겼습니다. 메시지를 다시 보내세요.",
+  "error.provider.accountCheckFailed": "{provider}을(를) 확인할 수 없었어요. 기존 연결을 유지합니다.",
   "error.provider.acpServerLostEnded": "{provider}의 연결이 끊겨 OpenBot이 프로세스를 종료했습니다.",
   "error.provider.acpModelLimited":
     "{provider}에서 지금 이 모델을 실행할 수 없습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.",
@@ -117,10 +118,16 @@ export const messages = {
     "다른 프로그램이 런타임 파일을 열고 있어서 설치할 수 없었어요. 해당 프로그램을 닫은 후 다시 시도해 주세요.",
   "error.provider.runtimeInstallFailed":
     "다운로드는 완료되었지만 OpenBot이 파일을 설치하지 못했어요. 백신 프로그램이나 다른 프로그램이 파일을 차단할 수 있어요. 다시 시도해 주세요.",
+  "error.provider.runtimeStartTimedOut":
+    "다운로드는 완료되었지만 프로그램이 제시간에 시작되지 않았어요. 컴퓨터가 바쁜 것 같아요. 다시 시도해 주세요. 같은 문제가 또 생기면 OpenBot을 실행하는 컴퓨터를 다시 시작해 주세요.",
+  "error.provider.runtimeFilesNotInstalled":
+    "다운로드는 완료되었지만 OpenBot이 이 컴퓨터에 파일을 설치하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 OpenBot에 문제를 신고해 주세요.",
   "error.provider.runtimeSetupFailed": "OpenBot이 설정을 마치지 못했어요. 다시 시도해 주세요.",
   "error.provider.metadataHttp": "런타임 메타데이터 다운로드가 HTTP {status}(으)로 실패했어요.",
   "error.provider.metadataIntegrity": "런타임 메타데이터가 무결성 검사에 실패했어요.",
   "error.provider.diskSpace": "이 제공자를 설치할 디스크 공간이 부족해요.",
+  "error.provider.storageLimit":
+    "OpenBot이 이 컴퓨터의 저장 공간 한도에 도달했어요. 공간을 비운 후 다시 시도해 주세요.",
   "error.provider.unexpectedVersion": "제공자 런타임이 예상하지 못한 버전을 반환했어요.",
   "error.provider.metadataNoData": "런타임 메타데이터 다운로드에서 데이터가 반환되지 않았어요.",
   "error.provider.metadataTooLarge": "런타임 메타데이터가 너무 커요.",
@@ -306,6 +313,8 @@ export const messages = {
     "OpenCode가 OpenBot에 저장한 키를 사용하지 않았습니다. OpenCode가 직접 보관하는 다른 OpenCode Go 키를 사용했고, OpenCode Go가 그 키를 거부했습니다. 그 키를 삭제하려면 에이전트를 실행하는 컴퓨터의 터미널에서 `opencode auth logout opencode-go`를 실행하고 그 키를 선택하세요. 그런 다음 다시 시도하세요.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go가 요청을 거부했습니다. 새 API 키로는 해결되지 않습니다. OpenCode Go 플랜이 활성 상태가 아니거나 OpenCode Go가 네트워크를 차단했을 수 있습니다. 일부 서비스는 VPN, 프록시 또는 일부 국가를 차단합니다. OpenCode Console에서 플랜이 활성 상태인지 확인하거나 VPN을 끈 다음 다시 시도하세요. 다른 모델을 선택할 수도 있습니다.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go가 요청을 거부했어요. OpenCode Console에서 플랜과 API 키를 확인하거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "로컬 서비스 오류로 OpenCode가 이 턴을 완료하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 설정에서 OpenCode를 다시 연결하세요.",
   "error.provider.opencodeStorageFailure":
@@ -389,6 +398,8 @@ export const messages = {
     "OpenBot의 실시간 CPU 제한이 0이어서 Linux가 공급자를 중지했습니다. 이 제한은 시스템에서 옵니다. rtkit을 설치하고 시작한 다음(`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal`을 실행하고 OpenBot을 다시 시작하세요. rtkit이 없으면 xdg-desktop-portal만 다시 시작해서는 해결되지 않습니다.",
   "error.provider.cpuUnsupported":
     "이 컴퓨터의 프로세서에서는 이 제공자를 실행할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programNotAllowed":
+    "이 컴퓨터에서는 OpenBot이 데이터 폴더의 프로그램을 시작할 수 없어요. 이 컴퓨터를 관리하는 사람에게 허용해 달라고 요청해 주세요.",
   "error.provider.programRefused":
     "이 컴퓨터의 운영 체제에서는 이 제공자를 시작할 수 없어요. 다른 제공자를 사용해 주세요.",
   "error.provider.programRefusedUpdate":
@@ -890,7 +901,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",
   "error.provider.museNoActiveTurn": "Muse Code에 방향을 지시할 진행 중인 턴이 없어요.",
   "error.provider.museInvalidProtocol": "Muse Code가 올바르지 않은 프로토콜 응답을 반환했어요.",
-  "error.provider.museNotStarted": "Muse Code가 시작되지 않았어요.",
   "error.provider.museNativeWindows": "Muse Code에는 Windows용 네이티브 실행 파일이 필요해요.",
   "error.provider.museStartTimeout": "Muse Code 초기화 시간이 초과되었어요.",
   "error.provider.museStartStopped": "Muse Code가 초기화 중에 중지되었어요.",
