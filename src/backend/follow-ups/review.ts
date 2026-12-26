@@ -7,7 +7,7 @@ import {
   type FollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpInstant, followUpLocalDate, isOldFollowUp } from "@openbot/team-client/follow-ups";
+import { followUpInstant, followUpLocalDate, followUpRank, isOldFollowUp } from "@openbot/team-client/follow-ups";
 import { Effect, Schema } from "effect";
 import { backgroundModel, followUpCheckModel, withBackgroundEffort } from "../agent/background-model";
 import type { MemoryReviewOptions } from "../agent/memory-review";
@@ -25,6 +25,7 @@ import { type FollowUpEntry, type FollowUpSignal, type FollowUpState, mailPairs,
 
 const limits = FOLLOW_UP_LIMITS;
 const HISTORY_PLACES = 10;
+const CLOSED_ITEMS = 160;
 const text = (max: number) => Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
 const Quote = {
   source: Schema.Int,
@@ -358,9 +359,11 @@ function sameFinding(a: FollowUpItem, b: FollowUpItem): boolean {
   return a.dueAt === b.dueAt && a.topic === b.topic && normalized(a.title) === normalized(b.title);
 }
 
+const isOpen = ({ item }: FollowUpEntry) => item.state === "open";
+
 export function itemCapacity(state: FollowUpState): number {
   const stopped = state.unwatched?.reduce((total, entry) => total + entry.items.length, 0) ?? 0;
-  return Math.max(0, limits.items - (state.parked?.items.length ?? 0) - stopped);
+  return Math.max(0, limits.items - (state.parked?.items.filter(isOpen).length ?? 0) - stopped);
 }
 
 const withinDay = (at: string | undefined, now: number) => !!at && Date.parse(at) + DAY > now;
@@ -394,38 +397,59 @@ interface RoomOptions {
   redact: (text: string) => string;
   needed?: number;
   keepIds?: ReadonlySet<string>;
-  keepMeetings?: boolean;
 }
 
 export function makeRoom(
   items: readonly FollowUpEntry[],
-  { state, now, redact, needed = 1, keepIds, keepMeetings }: RoomOptions,
+  { state, now, redact, needed = 1, keepIds }: RoomOptions,
 ): readonly FollowUpEntry[] {
-  const capacity = itemCapacity(state);
-  const open = items.filter(({ item }) => item.state === "open").length;
-  const overflow = open + needed - capacity;
-  const quiet = items
-    .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, state.settings.timezone))
-    .sort((a, b) => Number(!a.item.dueAt) - Number(!b.item.dueAt) || byAge(a, b));
-  const settled = quiet.filter(({ item }) => !withinDay(item.updatedAt, now));
-  const reserved = Math.min(HISTORY_PLACES, Math.floor(capacity / 8));
-  const moving = new Set((settled.length < overflow ? quiet : settled).slice(0, Math.max(0, overflow + reserved)));
-  const moved = items.map((entry) =>
-    moving.has(entry)
-      ? { ...editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact), retired: true }
-      : entry,
-  );
-  const leaving = new Set(
-    moved
-      .filter(({ item, calendar }) => item.state !== "open" && !(keepMeetings && calendar))
-      .sort((a, b) => Number(!!a.calendar) - Number(!!b.calendar) || byAge(a, b))
-      .slice(0, Math.max(0, moved.length + needed - capacity)),
-  );
-  return moved.filter((entry) => !leaving.has(entry));
+  const { timezone } = state.settings;
+  const overflow = items.filter(isOpen).length + needed - itemCapacity(state);
+  let kept = items;
+  if (overflow > 0) {
+    const day = localTime(now, timezone).slice(0, 10);
+    const quiet = items
+      .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, timezone))
+      .map((entry) => ({
+        entry,
+        rank: followUpRank(entry.item, now, day),
+        recent: Number(!isOldFollowUp(entry.item, timezone, now)),
+      }))
+      .sort((a, b) => a.rank - b.rank || a.recent - b.recent || byAge(a.entry, b.entry));
+    const unseen = quiet.filter(({ rank }) => rank === 0).length;
+    const moving = new Set(
+      quiet.slice(0, Math.max(overflow, Math.min(unseen, overflow + HISTORY_PLACES))).map(({ entry }) => entry),
+    );
+    if (moving.size)
+      kept = items.map((entry) =>
+        moving.has(entry)
+          ? { ...editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact), retired: true }
+          : entry,
+      );
+  }
+  const closed = kept.filter((entry) => !isOpen(entry) && !entry.calendar);
+  if (closed.length <= CLOSED_ITEMS) return kept;
+  const leaving = new Set(closed.sort(byAge).slice(0, closed.length - CLOSED_ITEMS));
+  return kept.filter((entry) => !leaving.has(entry));
+}
+
+export function freePlaces(items: readonly FollowUpEntry[], state: FollowUpState): number {
+  return Math.max(0, itemCapacity(state) - items.filter(isOpen).length);
 }
 
 export function hasRoom(state: FollowUpState, now: number, redact: (text: string) => string): boolean {
-  return makeRoom(state.items, { state, now, redact }).length < itemCapacity(state);
+  return freePlaces(makeRoom(state.items, { state, now, redact }), state) > 0;
+}
+
+export function shownItems(entries: readonly FollowUpEntry[], now: number): readonly FollowUpEntry[] {
+  if (entries.length <= limits.items) return entries;
+  const order = (entry: FollowUpEntry) => {
+    if (isOpen(entry)) return 0;
+    if (entry.retired) return 2;
+    return withinDay(entry.item.updatedAt, now) ? 1 : 3;
+  };
+  const shown = new Set([...entries].sort((a, b) => order(a) - order(b) || byAge(b, a)).slice(0, limits.items));
+  return entries.filter((entry) => shown.has(entry));
 }
 
 export function insertEntry(
@@ -447,7 +471,7 @@ export function insertEntry(
   )
     return items;
   const kept = makeRoom(items, options);
-  return kept.length < itemCapacity(options.state) ? [entry, ...kept] : items;
+  return freePlaces(kept, options.state) > 0 ? [entry, ...kept] : items;
 }
 
 export function safeItem(item: FollowUpItem, redact: (text: string) => string, previous?: FollowUpItem): FollowUpItem {

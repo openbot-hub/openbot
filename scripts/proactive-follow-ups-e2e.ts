@@ -2967,15 +2967,10 @@ try {
       ["Cancelled call", "Late call"],
     );
     const afterFull = stored.read(owner)?.items ?? [];
-    assert.equal(afterFull.length, FOLLOW_UP_LIMITS.items);
-    assert.ok(beforeFull.items.every(({ item }) => afterFull.some((entry) => entry.item.id === item.id)));
-    assert.deepEqual(
-      closedItems
-        .filter(({ item }) => !afterFull.some((entry) => entry.item.id === item.id))
-        .map(({ item }) => item.id),
-      [`closed-${closedCount - 1}`],
+    assert.ok(
+      [...beforeFull.items, ...closedItems].every(({ item }) => afterFull.some((entry) => entry.item.id === item.id)),
     );
-    pass("A full list drops its oldest closed item for a new meeting and keeps every meeting");
+    pass("A new meeting gets a place when closed items fill the list, and every meeting and closed item stays");
 
     const pullLink = "https://github.com/example/project/pull/14";
     const quietEntries = (count: number): FollowUpEntry[] =>
@@ -2990,8 +2985,8 @@ try {
           evidence: `Quiet task ${index}.`,
           state: "open" as const,
           dueAt: null,
-          updatedAt: iso(now - DAY - index * MINUTE),
-          sourceAt: iso(now - DAY - index * MINUTE),
+          updatedAt: iso(now - 3 * DAY - index * MINUTE),
+          sourceAt: iso(now - 3 * DAY - index * MINUTE),
         },
       }));
     const fill = (items: readonly FollowUpEntry[]) => {
@@ -3004,6 +2999,18 @@ try {
       ask(id, text);
       await settle(HOUR);
       return host.list(owner).items.some((item) => item.messageId === id && item.state === "open");
+    };
+    const kept = (entries: readonly FollowUpEntry[]) => {
+      const ids = new Set(stored.read(owner)?.items.map(({ item }) => item.id));
+      return entries.every(({ item }) => ids.has(item.id));
+    };
+    const savedItems = () => {
+      const row = controlsDb.connection
+        .prepare(
+          "SELECT json_array_length(state_json, '$.items') AS total FROM proactive_follow_ups WHERE member_id = ?",
+        )
+        .get(owner);
+      return Number(row?.total);
     };
     const openCount = () => stored.read(owner)?.items.filter(({ item }) => item.state === "open").length;
     const meetings = beforeFull.items.filter(({ calendar, item }) => calendar && item.state === "open");
@@ -3018,41 +3025,85 @@ try {
       [lastQuiet - 5]: (entry) => ({ ...entry, item: { ...entry.item, source: "github", evidence: pullLink } }),
       0: (entry) => ({ ...entry, item: { ...entry.item, dueAt: iso(now - 3 * DAY) } }),
     };
-    fill([...meetings, ...quiet.map((entry, index) => guarded[index]?.(entry) ?? entry)]);
+    const mixed = [...meetings, ...quiet.map((entry, index) => guarded[index]?.(entry) ?? entry)];
+    fill(mixed.slice(0, 75));
+    assert.equal(await askFull("room-one", "I will send the Madrid order."), true);
+    assert.equal(openCount(), 76);
+    pass("A list with free places keeps all its open items when a new request arrives");
+    fill(mixed);
     assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
     assert.equal(await askFull("full-one", "I will send the Lisbon contract."), true);
-    assert.equal(openCount(), FOLLOW_UP_LIMITS.items - 10);
-    assert.equal(stored.read(owner)?.items.length, FOLLOW_UP_LIMITS.items);
+    assert.equal(kept(mixed), true);
+    assert.equal(savedItems(), FOLLOW_UP_LIMITS.items);
+    assert.ok(host.list(owner).items.length <= FOLLOW_UP_LIMITS.items);
     for (const { item } of meetings) assert.equal(saved(item.id)?.item.state, "open");
     for (let index = lastQuiet; index > lastQuiet - 6; index--)
       assert.equal(saved(`quiet-${index}`)?.item.state, "open");
-    assert.notEqual(saved("quiet-0")?.item.state, "open");
-    assert.equal(saved("quiet-1")?.item.state, "open");
-    const inHistory = stored.read(owner)?.items.filter(({ item }) => item.state === "dismissed") ?? [];
-    assert.equal(inHistory.length, 10);
-    const reopened = inHistory[0]?.item.id ?? "";
+    assert.equal(saved("quiet-0")?.item.state, "open");
+    const inHistory = host.list(owner).items.filter((item) => item.state === "dismissed");
+    assert.equal(inHistory.length, 11);
+    const reopened = inHistory[0]?.id ?? "";
     host.change(owner, { kind: "item", id: reopened, action: "reopen" });
     assert.equal(await askFull("full-two", "I will send the Oslo invoice."), true);
     assert.equal(saved(reopened)?.item.state, "open");
-    assert.equal(openCount(), FOLLOW_UP_LIMITS.items - 10);
     pass(
-      "An almost full list moves its oldest quiet items to History for new requests, where they can be reopened. It keeps meetings, pins, edits, snoozes, future dates and GitHub items",
+      "A full list moves its oldest quiet items to History for new requests, where they can be reopened. It keeps meetings, pins, edits, snoozes, future dates, GitHub items and overdue items that Today can show",
     );
-    const future = (entry: FollowUpEntry): FollowUpEntry => ({
-      ...entry,
-      item: { ...entry.item, dueAt: iso(now + 9 * DAY).slice(0, 10) },
-    });
+    const cities = ["Turin", "Bergen", "Malmo"];
+    fill([...meetings, ...quiet]);
+    for (const [index, city] of cities.entries()) ask(`batch-${index}`, `I will send the ${city} order.`);
+    await settle(HOUR);
+    const openIds = host.list(owner).items.flatMap((item) => (item.state === "open" ? [item.messageId] : []));
+    assert.ok(cities.every((_, index) => openIds.includes(`batch-${index}`)));
+    assert.equal(kept([...meetings, ...quiet]), true);
+    const calendarBefore = calendarCheck;
+    const invited = Array.from({ length: 10 }, (_, index) => ({
+      ...meeting,
+      id: `event-batch-${index}`,
+      title: `Batch call ${index}`,
+      startAt: iso(now + 20 * HOUR + index * MINUTE),
+    }));
+    const allQuiet = [
+      ...quiet,
+      ...meetings.map((entry, index) => ({
+        ...entry,
+        calendar: undefined,
+        item: {
+          ...entry.item,
+          id: `extra-${index}`,
+          source: "chat" as const,
+          messageId: quiet[index]?.item.messageId ?? null,
+          evidence: quiet[index]?.item.evidence ?? "",
+          dueAt: null,
+          updatedAt: iso(now - 3 * DAY),
+        },
+      })),
+    ];
+    fill(allQuiet);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    calendarCheck = { kind: "events", events: invited };
+    await settle(3 * HOUR);
+    assert.equal(
+      controls().events.filter(({ title, state }) => state === "open" && /^Batch call/u.test(title)).length,
+      10,
+    );
+    assert.equal(kept(allQuiet), true);
+    calendarCheck = calendarBefore;
+    pass("Ten new meetings or three requests in one check delete no open item of a full list");
     const fresh = (entry: FollowUpEntry): FollowUpEntry => ({ ...entry, item: { ...entry.item, updatedAt: iso(now) } });
-    fill(quiet.slice(0, 72).map((entry, index) => (index < 2 ? fresh(entry) : future(entry))));
-    assert.equal(await askFull("fresh-one", "I will send the Madrid order."), true);
-    assert.deepEqual(
-      ["quiet-0", "quiet-1"].map((id) => saved(id)?.item.state),
-      ["open", "open"],
-    );
     fill([...meetings, ...quiet.map(fresh)]);
-    assert.equal(await askFull("fresh-two", "I will send the Bergen order."), true);
-    assert.equal(saved("quiet-0")?.item.state, "open");
-    assert.notEqual(saved(`quiet-${lastQuiet}`)?.item.state, "open");
+    assert.equal(await askFull("fresh-two", "I will send the Bergen contract."), true);
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    assert.equal(saved(`quiet-${lastQuiet}`)?.item.state, "dismissed");
+    const done = quiet.slice(0, 40).map(({ item }) => item.id);
+    host.controls(owner, { kind: "clear", ids: done, action: "done" });
+    assert.ok(done.every((id) => host.list(owner).items.some((item) => item.id === id)));
+    now += DAY + HOUR;
+    assert.ok(host.list(owner).items.some((item) => item.id === `quiet-${lastQuiet}` && item.state === "dismissed"));
+    now -= DAY + HOUR;
+    pass(
+      "With only recent items, a full list moves just the oldest one. History shows it again after the user closes items",
+    );
     fill([...meetings, ...quiet]);
     assert.equal(await askFull("fresh-three", "I will send the Turin order."), true);
     const retired = stored.read(owner)?.items.find((entry) => entry.retired);
@@ -3095,9 +3146,7 @@ try {
       host.list(owner).items.some((item) => item.messageId === "closing"),
       false,
     );
-    pass(
-      "Items of the last day move only when no place is free, the oldest first. A request that repeats a moved item is saved again, but not after the user reopened and closed that item",
-    );
+    pass("A request that repeats a moved item is saved again, but not after the user reopened and closed that item");
     const listFull = () =>
       followUpListFull({
         id: "home",

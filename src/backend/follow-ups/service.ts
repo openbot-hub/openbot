@@ -84,6 +84,7 @@ import {
   continuesPlan,
   followUpFailureReason,
   hasRoom,
+  makeRoom,
   mergeReview,
   Review,
   type Reviewer,
@@ -91,6 +92,7 @@ import {
   reminderTurnText,
   safeItem,
   sharesSubject,
+  shownItems,
 } from "./review";
 import {
   applyPull,
@@ -746,7 +748,9 @@ export class FollowUps implements RoutineDueSource {
         },
       );
     }
-    state = keepCleared(this.#validSources(memberId, state));
+    state = this.#validSources(memberId, state);
+    const items = makeRoom(state.items, { state, now: this.#now(), redact: this.options.redact, needed: 0 });
+    state = keepCleared(items === state.items ? state : { ...state, items });
     if (state.issue === "budget") {
       const now = this.#now();
       const primary = this.#assistance.store.read(memberId, now)?.settings.agentId;
@@ -835,7 +839,10 @@ export class FollowUps implements RoutineDueSource {
     const { mailboxes, githubAvailable } = this.#connections(memberId);
     const now = this.#now();
     const topics = state.settings.topics;
-    const items = selectedItems(state).filter((entry) => !entry.calendar);
+    const items = shownItems(
+      selectedItems(state).filter((entry) => !entry.calendar),
+      now,
+    );
     const issue = state.issue === "mail" && !state.pending.some((signal) => signal.mail) ? null : state.issue;
     const showPulls = state.settings.github && topics.includes("waiting");
     const inUse = new Set([...(state.settings.agentIds ?? []), ...items.map((entry) => entry.item.agentId)]);
@@ -1194,7 +1201,8 @@ export class FollowUps implements RoutineDueSource {
           const { id, agentId, title, reason, state: status, snoozedUntil } = safeItem(item, redact);
           return [{ id, agentId, title, reason, startAt: item.dueAt, state: status, snoozedUntil }];
         })
-        .sort((a, b) => a.startAt.localeCompare(b.startAt)),
+        .sort((a, b) => a.startAt.localeCompare(b.startAt))
+        .slice(0, FOLLOW_UP_LIMITS.items),
       cleared: state.cleared ? { count: state.cleared.items.length, at: state.cleared.at } : null,
     };
   }

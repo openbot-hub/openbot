@@ -730,17 +730,21 @@ and its done or snooze state. A Google Calendar read uses the Google app allowan
 Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
 client offers Undo for one hour. Clear does not stop reviews that wait.
 
-The list holds 80 items, with meetings and closed items. Released clients refuse a longer list. The host
-keeps the last 10 places for History (`makeRoom` in `src/backend/follow-ups/review.ts`). When a new item
-would take one of them, the host moves quiet open items to History as dismissed. The user can reopen
-them until newer items take their places. A quiet item has no date, or its date passed more than a day
-ago. It is not a meeting, a GitHub item, pinned, snoozed or edited, it has no active reply check, and in
-the last day it was not reopened and gave no alert. An item that changed in the last day moves only when
-all places hold open items. Items with an old date move first, then the items with the oldest change.
-When all places are taken, the closed item with the oldest change leaves. If no item can move, open
-items use the last 10 places too. When these are also taken, the host does not save new items,
-`proactivity_items` says that the list is full, and the agent gets no permission to promise a check-in
-(#41356). The page shows its own notice when it counts 80 open items and meetings.
+The list has 80 places for open items and meetings, and a client reads 80 items. Released clients refuse
+a longer list. When all 80 places hold open items, a new item moves the oldest quiet open item to History
+as dismissed, where the user can reopen it (`makeRoom` in `src/backend/follow-ups/review.ts`). A quiet
+item has no date, or its date passed more than a day ago. It is not a meeting, a GitHub item, pinned,
+snoozed or edited, it has no active reply check, and in the last day it was not reopened and gave no
+alert. Items that Today cannot show move first. Up to 10 more of these move at the same time, so History
+has places for them. If no item can move, the host does not save the new item, `proactivity_items` says
+that the list is full, and the agent gets no permission to promise a check-in (#41356). The page shows
+its own notice when it counts 80 open items and meetings.
+
+The host keeps up to 160 closed items for 30 days, and the oldest one leaves first. History shows as many
+as fit in the 80 items that a client reads: the items closed in the last day, then the items that the
+host moved, then the others. A moved item that does not fit shows after the user closes other items. The
+saved record holds at most 80 items in `items`, so an older version can read it, and the others in
+`olderItems`.
 
 The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
 snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
