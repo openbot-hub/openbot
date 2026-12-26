@@ -6182,6 +6182,13 @@ export class ProviderRuntime implements ProviderPort {
     return true;
   });
 
+  #relistsWhileRunning(provider: AgentProvider): boolean {
+    const relists = BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning;
+    if (typeof relists !== "function") return relists === true;
+    const cli = this.#cli.get(provider);
+    return cli !== undefined && relists(cli);
+  }
+
   readonly #rereadModels = Effect.fn("ProviderRuntime.rereadModels")(function* (this: ProviderRuntime) {
     if (this.#hooks.isStopping() || this.#status.phase !== "ready") return;
     const now = Date.now();
@@ -6189,10 +6196,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#modelsReadAt = now;
     yield* this.#rereadAccountModels().pipe(Effect.forkIn(this.#scope));
     const providers = [...this.#clients.keys()].filter(
-      (provider) =>
-        BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning &&
-        !this.#off.has(provider) &&
-        !this.#relisting.has(provider),
+      (provider) => this.#relistsWhileRunning(provider) && !this.#off.has(provider) && !this.#relisting.has(provider),
     );
     if (providers.length === 0) return;
     const errorSerialAtStart = this.#errorSerial;
@@ -6231,7 +6235,7 @@ export class ProviderRuntime implements ProviderPort {
     const accounts = new Map<string, AgentProvider>();
     for (const { client, accountId } of this.#confined.values()) {
       if (accountId === null || this.#off.has(client.provider)) continue;
-      if (requireProviderDriver(client.provider).catalog?.relistWhileRunning) accounts.set(accountId, client.provider);
+      if (this.#relistsWhileRunning(client.provider)) accounts.set(accountId, client.provider);
     }
     return Effect.forEach(
       accounts,

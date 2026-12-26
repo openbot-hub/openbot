@@ -2697,6 +2697,16 @@ Kimi Code can convert the names itself. A failed or slow check leaves the app av
 check waits up to 10 seconds and does not launch a local command outside a confined agent.
 A change to the server settings starts a new check.
 
+`kimi acp` lists the models that Kimi Code saved in its `config.toml`. Kimi Code 2.11.0 and earlier save
+that list only at a sign-in or in the Kimi terminal app, so a model that Kimi adds later stays out, also
+after a restart (#40711). The fix in Kimi Code
+([MoonshotAI/kimi-code#6989](https://github.com/MoonshotAI/kimi-code/pull/6989)) gets the list in the
+background after the start, so the first list can still be old. The Kimi driver sets
+`relistWhileRunning` for Kimi Code 2.x, so OpenBot reads the saved list again about every 10 minutes
+while Kimi runs. It does not do this for Kimi CLI 1.x, which cannot delete the session of each read and
+would keep one more in the user's Kimi folder every time. OpenBot does not run `kimi login` to update
+the list: with a refused sign-in, that command clears the saved token and starts a new device sign-in.
+
 Kimi CLI 1.x can return `end_turn` with no output after an HTTP error. Kimi Code 2.x can report
 HTTP 403 as an authentication error. `kimi-turn-failure.ts` checks up to 128 KiB at the end of
 the local log for 1.x or the session's event file for 2.x. It takes only the HTTP status from a
