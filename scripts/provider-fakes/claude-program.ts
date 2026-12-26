@@ -1,4 +1,4 @@
-export interface ClaudeProgramOptions {
+interface ClaudeProgramOptions {
   version: string;
   body: string;
   onMessage?: string;

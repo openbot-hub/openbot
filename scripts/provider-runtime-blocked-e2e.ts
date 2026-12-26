@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import lockValue from "../native-runtime.lock.json";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
 import { parseAgentRuntimeLock } from "./agent-runtime-lock";
+import { nextRuntimeStatus } from "./provider-fakes/managed-runtime";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-runtime-blocked-e2e");
 const WAIT_MS = 15_000;
@@ -93,30 +94,6 @@ async function writeCopy(versionRoot: string, version: string, executable: strin
     files: { [`bin/${executable}`]: sha256(text), LICENSE: sha256(LICENSE) },
   };
   await writeFile(join(versionRoot, "openbot-install.json"), `${JSON.stringify(record)}\n`);
-}
-
-function nextStatus(
-  manager: ProviderRuntimeManager,
-  label: string,
-  check: (snapshot: ProviderRuntimeSnapshot) => boolean,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), WAIT_MS);
-    const listener = (snapshot: ProviderRuntimeSnapshot) => {
-      if (!check(snapshot)) return;
-      clearTimeout(timer);
-      manager.off("status", listener);
-      resolve();
-    };
-    manager.on("status", listener);
-  });
-}
-
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
 }
 
 const managers: ProviderRuntimeManager[] = [];
@@ -229,10 +206,11 @@ async function startCopilot(name: string, options: { installed: boolean; newest:
     await runCauseEffect(manager.checkForUpdates()).catch(() => undefined);
     const busy = () => ["downloading", "finishing"].includes(manager.getStatus().providers.copilot.phase);
     if (busy())
-      await nextStatus(
+      await nextRuntimeStatus(
         manager,
         "the Copilot update to end",
         (snapshot) => !["downloading", "finishing"].includes(snapshot.providers.copilot.phase),
+        WAIT_MS,
       );
     return view(manager);
   };
@@ -279,7 +257,7 @@ async function runCrashedVersion(): Promise<Record<string, CrashView>> {
   const failing = await startCopilot("failed-without-crash", { installed: true, newest: FAILING_PROGRAM });
   views.withoutCrash = await failing.checkAndSettle(await failing.open());
   assert.equal(views.withoutCrash.offer, COPILOT_BROKEN, "a version that did not crash stays offered");
-  assert.equal(await exists(failing.recordPath), false, "a version that did not crash is not saved");
+  assert.equal(existsSync(failing.recordPath), false, "a version that did not crash is not saved");
   return views;
 }
 
@@ -289,29 +267,30 @@ try {
   const blocked = await startManager("blocked", [BLOCKED_VERSION]);
   const versionBefore = version(blocked.manager);
   assert.equal(versionBefore, BLOCKED_VERSION, "the newest verified copy runs at start");
-  const movedBack = nextStatus(
+  const movedBack = nextRuntimeStatus(
     blocked.manager,
     "the move back to the pinned OpenCode",
     (snapshot) =>
       snapshot.providers.opencode.phase === "ready" && snapshot.providers.opencode.version === pinnedVersion,
+    WAIT_MS,
   );
   blocked.manager.startUpdateChecks();
   await movedBack;
   await runCauseEffect(blocked.manager.downloadAndWait("opencode"));
   const versionAfter = version(blocked.manager);
-  const blockedCopyKept = await exists(blocked.blockedRoot);
+  const blockedCopyKept = existsSync(blocked.blockedRoot);
   await runCauseEffect(blocked.manager.stop());
   const restarted = await blocked.open();
   const versionAfterRestart = version(restarted);
   await blocked.leaveBlockedCopy();
   restarted.startUpdateChecks();
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
-  const copyInUseKept = await exists(blocked.blockedRoot);
+  const copyInUseKept = existsSync(blocked.blockedRoot);
   const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   await utimes(blocked.blockedRoot, old, old);
   restarted.setRunningExecutables(() => [join(blocked.blockedRoot, "bin", "opencode")]);
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
-  const agentCopyKept = await exists(blocked.blockedRoot);
+  const agentCopyKept = existsSync(blocked.blockedRoot);
   restarted.setRunningExecutables(() => []);
   await runCauseEffect(restarted.checkForUpdates()).catch(() => undefined);
   report.blocked = {
@@ -321,7 +300,7 @@ try {
     versionAfterRestart,
     copyInUseKept,
     agentCopyKept,
-    unusedCopyKept: await exists(blocked.blockedRoot),
+    unusedCopyKept: existsSync(blocked.blockedRoot),
   };
   assert.equal(versionAfter, pinnedVersion, "a copy on a blocked version moves back to the pinned one");
   assert.equal(blockedCopyKept, false, "the blocked copy goes after the move back");
@@ -337,7 +316,7 @@ try {
   report.notBlocked = {
     versionBefore: notBlockedBefore,
     versionAfter: version(notBlocked.manager),
-    blockedCopyKept: await exists(notBlocked.blockedRoot),
+    blockedCopyKept: existsSync(notBlocked.blockedRoot),
   };
   assert.equal(report.notBlocked.versionAfter, BLOCKED_VERSION, "a newer copy that is not blocked stays");
 
@@ -349,7 +328,7 @@ try {
   report.userCli = {
     versionBefore: userCliBefore,
     versionAfter: version(userCli.manager),
-    blockedCopyKept: await exists(userCli.blockedRoot),
+    blockedCopyKept: existsSync(userCli.blockedRoot),
   };
   assert.equal(report.userCli.versionAfter, BLOCKED_VERSION, "OpenBot leaves OpenCode alone next to a user's CLI");
 
