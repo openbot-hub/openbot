@@ -27,6 +27,7 @@ const FILE_KINDS = [
 ] as const;
 const FILES_PER_AGENT = 100;
 const DOWNLOAD_DEADLINE = "2 minutes";
+const LINK_ENDED_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 410]);
 
 const LINK_ENDED =
   "The link of this file ended or is not known. Call the Sound tool get_audio_result once with the task ID of the clip, then call download_file again. Do not generate the clip again.";
@@ -84,7 +85,7 @@ const download = Effect.fn("SoundFiles.download")(function* (file: SoundFile) {
   });
   if (!response.ok) {
     yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
-    return yield* failed(response.status >= 400 && response.status < 500);
+    return yield* failed(LINK_ENDED_STATUSES.has(response.status));
   }
   const bytes = yield* readLimitedBody(response, file.size, () => failed());
   if (bytes.byteLength !== file.size || (file.mimeType === "audio/wav" && !isWav(bytes))) return yield* failed();
