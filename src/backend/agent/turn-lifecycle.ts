@@ -91,7 +91,7 @@ import type {
   CodexSubagentParent,
 } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
-import { modelAtCapacity, retryCause } from "./codex-error-cause";
+import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
@@ -276,7 +276,6 @@ const turnMetrics = createOpenBotLogger("provider-turn");
 const RETRY_NOTICE_ATTEMPTS = 3;
 const GAVE_UP_RETRY_LIMIT = 64;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
-const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
 const RETRY_COUNTS = /\b(\d+)\/(\d+)\s*$/u;
 function retryNotice(cause: CauseCode) {
   switch (cause) {
@@ -4114,7 +4113,7 @@ export class TurnLifecycle {
             getString(params, "turnId"),
             source.provider,
             details ?? message,
-            modelAtCapacity(error, details) ? CAPACITY_CAUSE : retryCause(error, details ?? message),
+            retryNoticeCause(error, message),
             modelAtCapacity(error, details),
             message,
           );

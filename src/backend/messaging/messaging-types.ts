@@ -76,7 +76,9 @@ const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
 function stallReason(error: string): string | null {
   const provider = (
-    sourceTextValues(error, "error.agent.turnStalled") ?? sourceTextValues(error, "error.agent.endpointUnreachable")
+    sourceTextValues(error, "error.agent.turnStalled") ??
+    sourceTextValues(error, "error.agent.endpointUnreachable") ??
+    sourceTextValues(error, "error.provider.serviceUnreachableTryAgain")
   )?.provider;
   if (provider !== undefined) {
     const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
