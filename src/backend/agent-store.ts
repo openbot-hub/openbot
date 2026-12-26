@@ -91,6 +91,7 @@ import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./op
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
+import { makeOpenBotFolder } from "./unusable-folder";
 
 type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean };
 type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse"> & {
@@ -347,9 +348,9 @@ export class AgentStore {
     try {
       yield* Effect.all(
         [
-          storedIO(() => mkdir(this.#agentsRoot, { recursive: true, mode: 0o700 })),
-          storedIO(() => mkdir(this.#sharedRoot, { recursive: true, mode: 0o700 })),
-          storedIO(() => mkdir(this.#downloadsRoot, { recursive: true, mode: 0o700 })),
+          makeOpenBotFolder(this.#agentsRoot),
+          makeOpenBotFolder(this.#sharedRoot),
+          makeOpenBotFolder(this.#downloadsRoot),
           storedIO(() => mkdir(this.#avatarsRoot, { recursive: true, mode: 0o700 })),
           storedIO(() => mkdir(this.#duplicationsRoot, { recursive: true, mode: 0o700 })),
           storedIO(() => mkdir(dirname(this.#statePath), { recursive: true, mode: 0o700 })),

@@ -6,6 +6,10 @@ export const messages = defineMessages("startup", {
     "{message}\n\nYour local data was not reset or overwritten. See the troubleshooting guide for recovery steps.",
   "startup.damagedDataBody":
     "The OpenBot data on this computer is damaged, and OpenBot cannot open it. Your local data was not reset or overwritten.\n\nDo not delete the OpenBot data folder. Make a copy of it before you try again. If OpenBot does not open after several tries, it shows a recovery window. There you can export the diagnostics and send the file with your report.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot needs this folder to start:\n{path}\n\nIt is a link, and OpenBot cannot open the folder that it points to:\n{target}\n\nIf that folder is on another drive, connect the drive. If you moved or renamed the folder, put it back. Then open OpenBot again.\n\nYour local data was not reset or overwritten.",
+  "startup.folderIsFileBody":
+    "OpenBot needs a folder here to start, but there is a file with this name:\n{path}\n\nMove the file to another place. If you moved or renamed the folder, put it back. Then open OpenBot again.\n\nYour local data was not reset or overwritten.",
   "startup.archiveChangedTitle": "OpenBot files were changed",
   "startup.archiveChangedBody":
     "Another program changed the OpenBot file app.asar. OpenBot runs now, but it will not open after you quit it.\n\nTo repair OpenBot, install it again. Your local data stays.",

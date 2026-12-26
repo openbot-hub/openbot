@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nJe lokale gegevens zijn niet gereset of overschreven. Bekijk de handleiding voor probleemoplossing voor herstelstappen.",
   "startup.damagedDataBody":
     "De OpenBot-gegevens op deze computer zijn beschadigd, en OpenBot kan ze niet openen. Je lokale gegevens zijn niet teruggezet of overschreven.\n\nVerwijder de OpenBot-gegevensmap niet. Maak er een kopie van voordat je het opnieuw probeert. Als OpenBot na een paar pogingen niet opent, toont het een herstelvenster. Daar kun je de diagnose exporteren en het bestand meesturen met je melding.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot heeft deze map nodig om te starten:\n{path}\n\nHet is een koppeling en OpenBot kan de map waarnaar die verwijst niet openen:\n{target}\n\nStaat die map op een andere schijf, sluit de schijf dan aan. Heb je de map verplaatst of hernoemd, zet die dan terug. Open OpenBot daarna opnieuw.\n\nJe lokale gegevens zijn niet gereset of overschreven.",
+  "startup.folderIsFileBody":
+    "OpenBot heeft hier een map nodig om te starten, maar er staat een bestand met deze naam:\n{path}\n\nVerplaats het bestand naar een andere plek. Heb je de map verplaatst of hernoemd, zet die dan terug. Open OpenBot daarna opnieuw.\n\nJe lokale gegevens zijn niet gereset of overschreven.",
   "startup.archiveChangedTitle": "OpenBot-bestanden zijn gewijzigd",
   "startup.archiveChangedBody":
     "Een ander programma heeft het OpenBot-bestand app.asar gewijzigd. OpenBot werkt nu, maar opent niet meer nadat je het afsluit.\n\nInstalleer OpenBot opnieuw om het te herstellen. Je lokale gegevens blijven bewaard.",

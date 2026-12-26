@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nData lokal Anda tidak direset atau ditimpa. Lihat langkah pemulihan di panduan pemecahan masalah.",
   "startup.damagedDataBody":
     "Data OpenBot di komputer ini rusak dan OpenBot tidak dapat membukanya. Data lokal Anda tidak direset atau ditimpa.\n\nJangan hapus folder data OpenBot. Buat salinan folder sebelum mencoba lagi. Jika OpenBot tidak terbuka setelah beberapa kali dicoba, jendela pemulihan akan muncul. Di sana Anda dapat mengekspor data diagnostik dan mengirim filenya bersama laporan Anda.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot memerlukan folder ini untuk dimulai:\n{path}\n\nFolder ini adalah tautan, dan OpenBot tidak dapat membuka folder yang ditujunya:\n{target}\n\nJika folder itu ada di drive lain, sambungkan drive tersebut. Jika Anda memindahkan atau mengganti nama folder, kembalikan seperti semula. Lalu buka OpenBot lagi.\n\nData lokal Anda tidak direset atau ditimpa.",
+  "startup.folderIsFileBody":
+    "OpenBot memerlukan folder di sini untuk dimulai, tetapi ada file dengan nama ini:\n{path}\n\nPindahkan file itu ke tempat lain. Jika Anda memindahkan atau mengganti nama folder, kembalikan seperti semula. Lalu buka OpenBot lagi.\n\nData lokal Anda tidak direset atau ditimpa.",
   "startup.archiveChangedTitle": "File OpenBot berubah",
   "startup.archiveChangedBody":
     "Program lain mengubah file app.asar milik OpenBot. OpenBot masih berjalan, tetapi tidak akan bisa dibuka lagi setelah Anda keluar.\n\nUntuk memperbaiki OpenBot, pasang ulang aplikasinya. Data lokal Anda tetap tersimpan.",

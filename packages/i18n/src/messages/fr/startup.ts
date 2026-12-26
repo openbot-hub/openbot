@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nVos données locales n’ont pas été réinitialisées ni écrasées. Consultez le guide de dépannage pour savoir comment récupérer la situation.",
   "startup.damagedDataBody":
     "Les données d’OpenBot sur cet ordinateur sont endommagées, et OpenBot ne peut pas les ouvrir. Vos données locales n’ont pas été réinitialisées ni écrasées.\n\nNe supprimez pas le dossier des données d’OpenBot. Faites-en une copie avant de réessayer. Si OpenBot ne s’ouvre pas après plusieurs essais, il affiche une fenêtre de récupération. Vous pourrez y exporter le diagnostic et envoyer le fichier avec votre rapport.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot a besoin de ce dossier pour démarrer :\n{path}\n\nC’est un lien, et OpenBot ne peut pas ouvrir le dossier vers lequel il pointe :\n{target}\n\nSi ce dossier se trouve sur un autre disque, connectez le disque. Si vous avez déplacé ou renommé le dossier, remettez-le comme avant. Ouvrez ensuite OpenBot à nouveau.\n\nVos données locales n’ont pas été réinitialisées ni écrasées.",
+  "startup.folderIsFileBody":
+    "OpenBot a besoin d’un dossier ici pour démarrer, mais un fichier porte ce nom :\n{path}\n\nDéplacez le fichier ailleurs. Si vous avez déplacé ou renommé le dossier, remettez-le comme avant. Ouvrez ensuite OpenBot à nouveau.\n\nVos données locales n’ont pas été réinitialisées ni écrasées.",
   "startup.archiveChangedTitle": "Des fichiers d’OpenBot ont été modifiés",
   "startup.archiveChangedBody":
     "Un autre programme a modifié le fichier app.asar d’OpenBot. OpenBot fonctionne maintenant, mais il ne s’ouvrira plus après sa fermeture.\n\nPour le réparer, réinstallez OpenBot. Vos données locales sont conservées.",

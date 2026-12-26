@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nYerel verilerinize dokunulmadı, silinmedi ya da üzerine yazılmadı. Kurtarma adımları için sorun giderme rehberine göz atın.",
   "startup.damagedDataBody":
     "Bu bilgisayardaki OpenBot verileri hasarlı ve OpenBot bu verileri açamıyor. Yerel verileriniz sıfırlanmadı veya üzerine yazılmadı.\n\nOpenBot veri klasörünü silmeyin. Yeniden denemeden önce klasörün bir kopyasını alın. OpenBot birkaç denemeden sonra da açılmazsa bir kurtarma penceresi gösterir. Orada tanılamayı dışa aktarabilir ve dosyayı raporunuzla gönderebilirsiniz.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot’un açılması için bu klasör gerekli:\n{path}\n\nBu bir bağlantı ve OpenBot, bağlantının gösterdiği klasörü açamıyor:\n{target}\n\nBu klasör başka bir sürücüdeyse sürücüyü bağlayın. Klasörü taşıdıysanız veya yeniden adlandırdıysanız eski hâline getirin. Ardından OpenBot’u yeniden açın.\n\nYerel verileriniz sıfırlanmadı veya üzerine yazılmadı.",
+  "startup.folderIsFileBody":
+    "OpenBot’un açılması için burada bir klasör gerekli, ancak bu ada sahip bir dosya var:\n{path}\n\nDosyayı başka bir yere taşıyın. Klasörü taşıdıysanız veya yeniden adlandırdıysanız eski hâline getirin. Ardından OpenBot’u yeniden açın.\n\nYerel verileriniz sıfırlanmadı veya üzerine yazılmadı.",
   "startup.archiveChangedTitle": "OpenBot dosyaları değiştirildi",
   "startup.archiveChangedBody":
     "Başka bir program OpenBot’un app.asar dosyasını değiştirdi. OpenBot şu an çalışıyor, ancak kapattıktan sonra açılmayacak.\n\nOnarmak için OpenBot’u yeniden yükleyin. Yerel verileriniz korunur.",

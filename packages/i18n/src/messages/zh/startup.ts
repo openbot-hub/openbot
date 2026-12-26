@@ -6,6 +6,10 @@ export const messages = {
   "startup.failedBody": "{message}\n\n你的本地数据没有被重置或覆盖。有关恢复步骤，请查看故障排除指南。",
   "startup.damagedDataBody":
     "这台电脑上的 OpenBot 数据已损坏，OpenBot 无法打开它。你的本地数据没有被重置或覆盖。\n\n请不要删除 OpenBot 数据文件夹。再次尝试之前，请先复制一份。如果多次尝试后 OpenBot 仍无法打开，它会显示恢复窗口。你可以在那里导出诊断信息，并将文件随报告一起发送。",
+  "startup.folderLinkBrokenBody":
+    "OpenBot 需要这个文件夹才能启动：\n{path}\n\n它是一个链接，但 OpenBot 无法打开它指向的文件夹：\n{target}\n\n如果那个文件夹在另一个驱动器上，请连接该驱动器。如果你移动或重命名了文件夹，请将它恢复原样。然后重新打开 OpenBot。\n\n你的本地数据没有被重置或覆盖。",
+  "startup.folderIsFileBody":
+    "OpenBot 需要此处有一个文件夹才能启动，但这里有一个同名文件：\n{path}\n\n请将该文件移到其他位置。如果你移动或重命名了文件夹，请将它恢复原样。然后重新打开 OpenBot。\n\n你的本地数据没有被重置或覆盖。",
   "startup.archiveChangedTitle": "OpenBot 文件已被更改",
   "startup.archiveChangedBody":
     "另一个程序更改了 OpenBot 的文件 app.asar。OpenBot 现在仍在运行，但退出后将无法再次打开。\n\n要修复 OpenBot，请重新安装。你的本地数据会保留。",

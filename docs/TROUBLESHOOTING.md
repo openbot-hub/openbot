@@ -314,6 +314,20 @@ On Windows, the same file is at `%APPDATA%\OpenBot\openbot.db`.
 Report the field the message names, together with the details below. The output holds your own file
 paths, so review it before you publish it.
 
+## OpenBot will not start after you moved the OpenBot folder
+
+OpenBot keeps the agent workspaces, the shared files and the downloads in the `OpenBot` folder of
+your user folder. When that folder is a link (a Windows junction or a symlink) and OpenBot cannot
+open the folder that it points to, OpenBot shows both folders and does not start. It also stops when
+a file has the name of the folder. OpenBot does not make the missing folder: your agents would then
+open with empty workspaces.
+
+1. If the folder is on another drive, connect the drive.
+2. If you moved or renamed the folder, give it its earlier place and name again. Or replace the link
+   with a link to the folder where your files are now.
+3. If a file is in the place of the folder, move the file to another place.
+4. Open OpenBot again.
+
 ## OpenBot did not open, several times in a row
 
 When one version stops before it opens several times in a row, the next start shows a recovery

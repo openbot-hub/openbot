@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nI tuoi dati locali non sono stati reimpostati né sovrascritti. Per i passaggi di ripristino, consulta la guida alla risoluzione dei problemi.",
   "startup.damagedDataBody":
     "I dati di OpenBot su questo computer sono danneggiati e OpenBot non riesce ad aprirli. I tuoi dati locali non sono stati reimpostati né sovrascritti.\n\nNon eliminare la cartella dati di OpenBot. Fanne una copia prima di riprovare. Se OpenBot non si apre dopo alcuni tentativi, mostra una finestra di ripristino. Lì puoi esportare la diagnostica e inviare il file con la tua segnalazione.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot ha bisogno di questa cartella per avviarsi:\n{path}\n\nÈ un collegamento e OpenBot non riesce ad aprire la cartella a cui punta:\n{target}\n\nSe la cartella è su un’altra unità, collega l’unità. Se hai spostato o rinominato la cartella, rimettila com’era. Poi apri di nuovo OpenBot.\n\nI tuoi dati locali non sono stati reimpostati né sovrascritti.",
+  "startup.folderIsFileBody":
+    "OpenBot ha bisogno di una cartella qui per avviarsi, ma c’è un file con questo nome:\n{path}\n\nSposta il file altrove. Se hai spostato o rinominato la cartella, rimettila com’era. Poi apri di nuovo OpenBot.\n\nI tuoi dati locali non sono stati reimpostati né sovrascritti.",
   "startup.archiveChangedTitle": "I file di OpenBot sono stati modificati",
   "startup.archiveChangedBody":
     "Un altro programma ha modificato il file app.asar di OpenBot. OpenBot ora funziona, ma non si aprirà più dopo la chiusura.\n\nPer ripararlo, installa di nuovo OpenBot. I tuoi dati locali restano.",

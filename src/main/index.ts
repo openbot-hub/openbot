@@ -49,6 +49,7 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { UnusableFolderError } from "../backend/unusable-folder";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
@@ -166,6 +167,7 @@ import {
   takeForcedShutdownHang,
   takeForcedStartFailure,
 } from "./start-attempts";
+import { unusableFolderBody } from "./start-failure-body";
 import { compatiblePreviousRelease, readDatabaseSchemaVersion } from "./start-recovery-release";
 import { openStartRecoveryWindow, type StartRecovery } from "./start-recovery-window";
 import {
@@ -2539,7 +2541,10 @@ if (!hasSingleInstanceLock) {
       const message = (error instanceof Error ? error.message : String(error)).replace(/[^\P{Cc}\n\t]/gu, "�");
       logger.error("OpenBot failed to start:", toLogValue(error));
       const damagedDatabase = isDamagedDatabaseFailure(error);
-      if (!(error instanceof NewerDatabaseError)) startAttempts?.failed("error", damagedDatabase);
+      const showsDialog = !serverMode && !hostedServer && !localServerChild;
+      const unusableFolder = error instanceof UnusableFolderError ? error : null;
+      const countsAsFailure = !(error instanceof NewerDatabaseError) && !(showsDialog && unusableFolder);
+      if (countsAsFailure) startAttempts?.failed("error", damagedDatabase);
       if (serverStartGuard) {
         const reason = startHaltReason(error);
         if (reason !== "newer_database" && !startAttempts?.failureLimitReached) {
@@ -2556,7 +2561,7 @@ if (!hasSingleInstanceLock) {
           });
         return;
       }
-      if (!serverMode && !hostedServer && !localServerChild) {
+      if (showsDialog) {
         const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
         const translate = services?.language.translate ?? translateFor(locale);
         if (error instanceof NewerDatabaseError) {
@@ -2582,9 +2587,11 @@ if (!hasSingleInstanceLock) {
         }
         dialog.showErrorBox(
           translate("startup.failedTitle"),
-          damagedDatabase
-            ? translate("startup.damagedDataBody")
-            : translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
+          unusableFolder
+            ? unusableFolderBody(translate, unusableFolder)
+            : damagedDatabase
+              ? translate("startup.damagedDataBody")
+              : translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
         );
       }
       if (localServerChild && damagedDatabase) startHaltExitCode = LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE;

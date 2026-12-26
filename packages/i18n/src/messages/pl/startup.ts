@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nTwoje lokalne dane nie zostały zresetowane ani nadpisane. Kroki przywracania znajdziesz w przewodniku rozwiązywania problemów.",
   "startup.damagedDataBody":
     "Dane OpenBot na tym komputerze są uszkodzone i OpenBot nie może ich otworzyć. Twoje lokalne dane nie zostały zresetowane ani nadpisane.\n\nNie usuwaj folderu danych OpenBot. Zrób jego kopię, zanim spróbujesz ponownie. Jeśli OpenBot nie otworzy się po kilku próbach, pokaże okno odzyskiwania. Tam możesz wyeksportować diagnostykę i wysłać plik ze zgłoszeniem.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot potrzebuje tego folderu, aby się uruchomić:\n{path}\n\nTo łącze, a OpenBot nie może otworzyć folderu, na który ono wskazuje:\n{target}\n\nJeśli ten folder jest na innym dysku, podłącz dysk. Jeśli folder został przeniesiony lub ma nową nazwę, przywróć go. Potem otwórz OpenBot ponownie.\n\nTwoje lokalne dane nie zostały zresetowane ani nadpisane.",
+  "startup.folderIsFileBody":
+    "OpenBot potrzebuje tu folderu, aby się uruchomić, ale jest tu plik o tej nazwie:\n{path}\n\nPrzenieś plik w inne miejsce. Jeśli folder został przeniesiony lub ma nową nazwę, przywróć go. Potem otwórz OpenBot ponownie.\n\nTwoje lokalne dane nie zostały zresetowane ani nadpisane.",
   "startup.archiveChangedTitle": "Pliki OpenBot zostały zmienione",
   "startup.archiveChangedBody":
     "Inny program zmienił plik app.asar OpenBot. OpenBot działa teraz, ale nie uruchomi się po zamknięciu.\n\nAby naprawić OpenBot, zainstaluj go ponownie. Twoje lokalne dane zostaną zachowane.",

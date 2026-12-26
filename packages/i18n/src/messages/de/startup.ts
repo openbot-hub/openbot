@@ -7,6 +7,10 @@ export const messages = {
     "{message}\n\nDeine lokalen Daten wurden weder zurückgesetzt noch überschrieben. Schritte zur Wiederherstellung findest du in der Anleitung zur Fehlerbehebung.",
   "startup.damagedDataBody":
     "Die OpenBot-Daten auf diesem Computer sind beschädigt, und OpenBot kann sie nicht öffnen. Deine lokalen Daten wurden weder zurückgesetzt noch überschrieben.\n\nLösche den OpenBot-Datenordner nicht. Erstelle eine Kopie davon, bevor du es erneut versuchst. Wenn OpenBot nach mehreren Versuchen nicht öffnet, zeigt es ein Wiederherstellungsfenster. Dort kannst du die Diagnosedaten exportieren und die Datei mit deinem Bericht senden.",
+  "startup.folderLinkBrokenBody":
+    "OpenBot braucht diesen Ordner zum Starten:\n{path}\n\nEr ist eine Verknüpfung, und OpenBot kann den Ordner, auf den sie verweist, nicht öffnen:\n{target}\n\nWenn dieser Ordner auf einem anderen Laufwerk liegt, verbinde das Laufwerk. Wenn du den Ordner verschoben oder umbenannt hast, mach das rückgängig. Öffne OpenBot danach erneut.\n\nDeine lokalen Daten wurden weder zurückgesetzt noch überschrieben.",
+  "startup.folderIsFileBody":
+    "OpenBot braucht hier einen Ordner zum Starten, aber es gibt eine Datei mit diesem Namen:\n{path}\n\nVerschiebe die Datei an einen anderen Ort. Wenn du den Ordner verschoben oder umbenannt hast, mach das rückgängig. Öffne OpenBot danach erneut.\n\nDeine lokalen Daten wurden weder zurückgesetzt noch überschrieben.",
   "startup.archiveChangedTitle": "OpenBot-Dateien wurden geändert",
   "startup.archiveChangedBody":
     "Ein anderes Programm hat die OpenBot-Datei app.asar geändert. OpenBot läuft jetzt, startet aber nicht mehr, wenn du es beendest.\n\nInstalliere OpenBot erneut, um es zu reparieren. Deine lokalen Daten bleiben erhalten.",
