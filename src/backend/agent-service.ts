@@ -2841,7 +2841,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             tellAgent: true,
             stopped: (threadId, work) => {
               const agentId = this.#conversation.agentForThread(threadId);
-              if (agentId) this.#turn.stoppedPrograms.addTold(agentId, work);
+              if (!agentId) return;
+              this.#turn.stoppedPrograms.addTold(
+                agentId,
+                work.map((label) => this.#mcp.redact(label)),
+              );
             },
           }),
         releaseIdleBrowserTabs: () =>
@@ -8060,7 +8064,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   noteStoppedProgram(agentId: string, program: StoppedProgram): void {
-    this.#turn.stoppedPrograms.add(agentId, program);
+    this.#turn.stoppedPrograms.add(agentId, { ...program, command: this.#mcp.redact(program.command) });
   }
 
   readonly deleteAgentHistory = Effect.fn("AgentService.deleteAgentHistory")(function* (
