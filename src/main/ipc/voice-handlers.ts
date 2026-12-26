@@ -37,6 +37,7 @@ import {
   VOICE_AGENT_PREPARE_ROUTE,
 } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import type { WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -113,6 +114,12 @@ function ownedSessions(stop: (sessionId: string) => Promise<void>) {
 }
 
 const REMOTE_LIVE_START_TIMEOUT_MS = 60_000;
+
+function serverSignInFailure<E extends { readonly cause: unknown }>(failure: E): E | { readonly cause: Error } {
+  return failure.cause instanceof Error && failure.cause.message === sourceText("error.voice.live.signIn")
+    ? { cause: new Error(sourceText("error.voice.live.serverSignIn")) }
+    : failure;
+}
 
 export function voiceIpcHandlers({
   voice,
@@ -288,20 +295,22 @@ export function voiceIpcHandlers({
               )
                 throw new Error(sourceText("error.team.liveVoiceUnsupported"));
               const started = await runCauseEffect(
-                remoteServers.request(target, LIVE_VOICE_ROUTES.start, decodeLiveVoiceSessionResponse, {
-                  method: "POST",
-                  body: {
-                    agentId: input.agentId,
-                    sdp: input.sdp,
-                    ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
-                    ...(remoteServers.supportsCapability(target, LIVE_VOICE_MODEL_CAPABILITY) ? model : {}),
-                    ...(input.taskId ? { taskId: input.taskId } : {}),
-                    ...(input.languages && remoteServers.supportsCapability(target, LIVE_VOICE_LANGUAGES_CAPABILITY)
-                      ? { languages: input.languages }
-                      : {}),
-                  },
-                  timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
-                }),
+                remoteServers
+                  .request(target, LIVE_VOICE_ROUTES.start, decodeLiveVoiceSessionResponse, {
+                    method: "POST",
+                    body: {
+                      agentId: input.agentId,
+                      sdp: input.sdp,
+                      ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
+                      ...(remoteServers.supportsCapability(target, LIVE_VOICE_MODEL_CAPABILITY) ? model : {}),
+                      ...(input.taskId ? { taskId: input.taskId } : {}),
+                      ...(input.languages && remoteServers.supportsCapability(target, LIVE_VOICE_LANGUAGES_CAPABILITY)
+                        ? { languages: input.languages }
+                        : {}),
+                    },
+                    timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
+                  })
+                  .pipe(Effect.mapError(serverSignInFailure)),
               );
               remoteSessions.set(started.sessionId, target);
               remoteCalls.set(started.sessionId, target);

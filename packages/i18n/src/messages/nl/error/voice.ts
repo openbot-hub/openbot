@@ -52,6 +52,8 @@ export const messages = {
   "error.voice.live.hostFailed":
     "De server kon live spraak niet starten. Als de server een oudere versie van OpenBot gebruikt, vraag de eigenaar dan om OpenBot op die computer bij te werken en probeer het opnieuw. Of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.signIn": "Meld je met je ChatGPT-account aan bij Codex om live spraak te gebruiken.",
+  "error.voice.live.serverSignIn":
+    "Deze server is niet aangemeld bij Codex, dus live spraak kan niet starten. Een eigenaar of beheerder kan Codex in Serverinstellingen > Providers downloaden en zich aanmelden met een ChatGPT-account.",
   "error.voice.live.chooseAccount":
     "Dit ChatGPT-account kan geen live spraak gebruiken. Kies in Instellingen → Spraak een account waarvan het abonnement spraak bevat.",
   "error.voice.live.unavailable":

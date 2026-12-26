@@ -146,7 +146,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const serverId = server?.id ?? LOCAL_SERVER_ID;
   const codexReady = untrack(
     () =>
-      codexLiveAccess(props.agentStatus.providers) !== "signIn" &&
+      (server?.kind === "remote" || codexLiveAccess(props.agentStatus.providers) !== "signIn") &&
       !codexKnownMissing(serverId, props.agentStatus.providers),
   );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
@@ -180,7 +180,7 @@ async function chooseVoiceKind(
   const remote = server?.kind === "remote";
   if (remote && chat.taskId !== null && !serverSupportsCapability(server, "live-voice-threads-v1"))
     return "transcribed";
-  const codex = (!remote || serverSupportsCapability(server, "live-voice-v1")) && codexReady;
+  const codex = codexReady && (!remote || serverSupportsCapability(server, "live-voice-v1"));
   const gemini = !remote || serverSupportsCapability(server, "gemini-live-voice-v1");
   if (!codex && !gemini) return "transcribed";
   const settings = await speechPort().voice.getSpeechSettings();

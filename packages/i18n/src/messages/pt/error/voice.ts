@@ -51,6 +51,8 @@ export const messages = {
   "error.voice.live.hostFailed":
     "O servidor não conseguiu iniciar a voz ao vivo. Se ele usar uma versão antiga do OpenBot, peça ao proprietário para atualizar o OpenBot nesse computador e tente novamente. Ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.signIn": "Inicie sessão no Codex com a sua conta ChatGPT para usar a voz ao vivo.",
+  "error.voice.live.serverSignIn":
+    "Este servidor não tem sessão iniciada no Codex, por isso a voz ao vivo não pode começar. Um proprietário ou administrador pode baixar o Codex e iniciar sessão com uma conta ChatGPT em Configurações do servidor > Provedores.",
   "error.voice.live.chooseAccount":
     "Esta conta ChatGPT não pode usar a voz ao vivo. Em Definições → Voz, escolha uma conta cujo plano inclua voz.",
   "error.voice.live.unavailable":

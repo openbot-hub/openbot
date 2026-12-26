@@ -52,6 +52,8 @@ export const messages = {
   "error.voice.live.hostFailed":
     "Le serveur n’a pas pu démarrer la voix en direct. S’il utilise une ancienne version d’OpenBot, demandez à son propriétaire de mettre à jour OpenBot sur cet ordinateur, puis réessayez. Ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.signIn": "Connectez-vous à Codex avec votre compte ChatGPT pour utiliser la voix en direct.",
+  "error.voice.live.serverSignIn":
+    "Ce serveur n'est pas connecté à Codex, la voix en direct ne peut donc pas démarrer. Un propriétaire ou un administrateur peut télécharger Codex et se connecter avec un compte ChatGPT dans Réglages du serveur > Fournisseurs.",
   "error.voice.live.chooseAccount":
     "Ce compte ChatGPT ne peut pas utiliser la voix en direct. Dans Réglages → Voix, choisissez un compte dont l'abonnement inclut la voix.",
   "error.voice.live.unavailable":

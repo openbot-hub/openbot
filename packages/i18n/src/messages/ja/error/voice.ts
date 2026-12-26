@@ -51,6 +51,8 @@ export const messages = {
   "error.voice.live.hostFailed":
     "サーバーがライブ音声を開始できませんでした。サーバーの OpenBot が古いバージョンの場合は、オーナーにそのコンピューターの OpenBot を更新するよう依頼してから、もう一度お試しください。または、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.signIn": "ライブ音声を使うには、ChatGPT アカウントで Codex にサインインしてください。",
+  "error.voice.live.serverSignIn":
+    "このサーバーは Codex にサインインしていないため、ライブ音声を開始できません。オーナーまたは管理者が、「サーバー設定 > プロバイダー」で Codex をダウンロードし、ChatGPT アカウントでサインインできます。",
   "error.voice.live.chooseAccount":
     "この ChatGPT アカウントではライブ音声を使えません。設定 → 音声で、プランに音声が含まれるアカウントを選んでください。",
   "error.voice.live.unavailable":

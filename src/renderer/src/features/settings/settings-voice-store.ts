@@ -126,9 +126,8 @@ export function createSettingsVoiceStore(active: () => boolean) {
       voice.getSpeechModelStatus(),
       voice.getSpeechSettings(),
       voice.getServer(),
-      voice.getGeminiLiveStatus(LOCAL_SERVER_ID),
     ])
-      .then(([statuses, settings, speechStatus, speechSettings, server, gemini]) => {
+      .then(([statuses, settings, speechStatus, speechSettings, server]) => {
         if (closed) return;
         for (const status of statuses) setStatus(status);
         setState((draft) => {
@@ -136,11 +135,22 @@ export function createSettingsVoiceStore(active: () => boolean) {
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
           if (revision === serverRevision) draft.server = server;
-          draft.geminiLiveKey = gemini.available;
         });
       })
       .catch((error: unknown) => {
         if (!closed) fail(error, "settings.voice.loadFailed");
+      });
+    void voice
+      .getGeminiLiveStatus(LOCAL_SERVER_ID)
+      .then(
+        (gemini) => gemini.available,
+        () => false,
+      )
+      .then((available) => {
+        if (closed) return;
+        setState((draft) => {
+          draft.geminiLiveKey = available;
+        });
       });
     return () => {
       closed = true;
