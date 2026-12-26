@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "46e4628a5377e8e5e41028cd20f83238deb4247b913f6435f836ff33ede29a86",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -289,6 +289,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "you", version: "1.0.0", featured: false },
     { slug: "zapier", version: "1.0.0", featured: false },
     { slug: "zoominfo", version: "1.0.0", featured: false },
+    { slug: "n1p", version: "1.0.0", featured: false },
   ],
 };
 
@@ -10054,6 +10055,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.zoominfo.com",
     privacyPolicyUrl: "https://www.zoominfo.com/legal/privacy-policy",
     termsUrl: "https://www.zoominfo.com/legal/terms-of-use",
+    skills: [],
+  },
+  n1p: {
+    slug: "n1p",
+    name: "N1P",
+    tagline: "Business brain for one-person businesses",
+    description:
+      "N1P is the operating system of a one-person business: the business brain (positioning, audience, offers, voice), sales copy and content. Agents read the brain, update one field at a time, save copy and content to the right N1P screens, and post updates the owner sees. Nothing is deleted for good: removed items go to the N1P trash and can be restored. Each user signs in to their own N1P account through the browser.",
+    category: "productivity",
+    creatorName: "N1P",
+    iconUrl: "https://sistema.n1p.com.br/pwa-512x512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-read-brain", text: "Read my N1P brain and tell me which fields are empty or weak." },
+      { id: "prompt-positioning", text: "Rewrite my positioning statement in N1P from what my brain already says." },
+      { id: "prompt-content", text: "Write a carousel about my main offer and save it to my N1P content library." },
+    ],
+    apps: [
+      {
+        id: "app-n1p-mcp",
+        name: "N1P",
+        description:
+          "Read the N1P business brain, update one field at a time with undo, save sales copy and content, and post updates, over N1P's MCP server with browser sign-in.",
+        iconUrl: "https://sistema.n1p.com.br/pwa-512x512.png",
+        server: {
+          name: "n1p",
+          transport: "http",
+          url: "https://sistema.n1p.com.br/mcp",
+          auth: [{ id: "n1p-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://sistema.n1p.com.br",
+    privacyPolicyUrl: "https://sistema.n1p.com.br/privacy",
+    termsUrl: "https://sistema.n1p.com.br/terms",
     skills: [],
   },
 };

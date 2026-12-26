@@ -270,6 +270,7 @@
     { "slug": "ynab", "version": "1.0.0", "featured": false },
     { "slug": "you", "version": "1.0.0", "featured": false },
     { "slug": "zapier", "version": "1.0.0", "featured": false },
-    { "slug": "zoominfo", "version": "1.0.0", "featured": false }
+    { "slug": "zoominfo", "version": "1.0.0", "featured": false },
+    { "slug": "n1p", "version": "1.0.0", "featured": false }
   ]
 }
