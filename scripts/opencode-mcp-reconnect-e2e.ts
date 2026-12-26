@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createTcpServer } from "node:net";
@@ -12,6 +13,7 @@ import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
@@ -21,6 +23,8 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-mcp-reconne
 const ENDPOINT = "spark";
 const MODEL = "agent-model";
 const SLOW_CONNECT_MS = 35_000;
+const SECRET_IN_ADDRESS = "e2e-secret-41595";
+const FAILED_APPS_LIMIT_MS = 30_000;
 const run = promisify(execFile);
 
 interface SideBySideOpen {
@@ -40,6 +44,7 @@ interface Report {
   toolResults: string[];
   replies: string[];
   sideBySideOpens: SideBySideOpen[];
+  failedApps: McpServerDrop[];
   error?: string;
 }
 
@@ -52,6 +57,7 @@ const report: Report = {
   toolResults: [],
   replies: [],
   sideBySideOpens: [],
+  failedApps: [],
 };
 
 let bridgeReady: Promise<void> | undefined;
@@ -206,6 +212,23 @@ class RemoteAppServer {
   }
 }
 
+async function startRefusingServer(status: number): Promise<{ url: string; close: () => void }> {
+  const server = createServer((request, response) => {
+    request.resume();
+    response.writeHead(status).end();
+  });
+  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("The refusing server has no port.");
+  return {
+    url: `http://127.0.0.1:${address.port}/mcp?token=${SECRET_IN_ADDRESS}`,
+    close: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+
 function mailApp(id: string, url: string): McpServerConfig {
   return {
     id,
@@ -256,6 +279,8 @@ async function startThread(client: AgentClient, cwd: string, agentId?: string): 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-mcp-reconnect-"));
 const clients: AgentClient[] = [];
 const mailServer = new RemoteAppServer();
+const refusingServers: Array<{ close: () => void }> = [];
+const reported = new EventEmitter();
 const appsOfAgent = new Map<string, McpServerConfig[]>();
 let cliPath: string | null = null;
 try {
@@ -293,6 +318,10 @@ try {
     customProviders: () => [endpoint],
     mcpServers: (agentId) => appsOfAgent.get(agentId ?? "") ?? [],
     providerStateDirectory: join(root, "provider-state"),
+    reportMcpDrops: (_provider, drops) => {
+      report.failedApps.push(...drops);
+      reported.emit("drops");
+    },
   });
   clients.push(client);
   client.on("diagnostic", (line: string) => {
@@ -352,6 +381,37 @@ try {
     await openTogether("different-apps-at-one-address", ["Mail_A", "Mail_B", "Mail_C"]);
     await openTogether("same-app-in-each-folder", ["Mail_D", "Mail_D", "Mail_D"]);
   }
+
+  mailServer.answerWhenConnected(1);
+  const unavailable = await startRefusingServer(503);
+  const locked = await startRefusingServer(401);
+  refusingServers.push(unavailable, locked);
+  const failedFolder = join(root, "failed-apps");
+  await mkdir(failedFolder, { recursive: true });
+  appsOfAgent.set("failed-apps", [
+    mailApp("Mail_Down", unavailable.url),
+    mailApp("Mail_Locked", locked.url),
+    mailApp("Mail_Closed", `http://127.0.0.1:${await freePort()}/mcp`),
+    mailApp("Mail_Works", mailUrl),
+  ]);
+  const deadline = AbortSignal.timeout(FAILED_APPS_LIMIT_MS);
+  await startThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 3) await once(reported, "drops", { signal: deadline });
+  const names = report.failedApps.map(({ name }) => name).sort();
+  assert.deepEqual(names, ["Mail_Closed", "Mail_Down", "Mail_Locked"], "Only the failed apps must be reported.");
+  const detailOf = (name: string) => report.failedApps.find((drop) => drop.name === name)?.detail ?? "";
+  assert.match(detailOf("Mail_Down"), /not available now/);
+  assert.match(detailOf("Mail_Locked"), /asks for a sign-in/);
+  assert.match(detailOf("Mail_Closed"), /could not reach/);
+  report.failedApps.length = 0;
+  await startThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 3) await once(reported, "drops", { signal: deadline });
+  assert.deepEqual(
+    report.failedApps.map(({ name }) => name).sort(),
+    names,
+    "A second chat in the same folder must report the same apps.",
+  );
+  assert.ok(!JSON.stringify(report.failedApps).includes(SECRET_IN_ADDRESS), "A report must not hold an address.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -362,6 +422,7 @@ try {
   if (cliPath) await run(cliPath, ["service", "stop"], { env: process.env }).catch(() => undefined);
   model.close();
   mailServer.close();
+  for (const server of refusingServers) server.close();
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -383,6 +383,13 @@ const ACP_WORK_HOLD_POLL_MS = 60_000;
 
 const ACP_SILENT_MCP_CHECK_MS = 20_000;
 
+const ACP_MCP_FAILURES_SETTLE_MS = 1_000;
+
+interface AcpSessionMcpFailures {
+  readonly failures: (cwd: string) => Effect.Effect<ReadonlyMap<string, string>>;
+  readonly remove: Effect.Effect<void>;
+}
+
 const idleStoppedSessions = new Set<string>();
 
 const stoppedUnsentPrompts = new Map<string, { blocks: ContentBlock[]; handoff: string | undefined }>();
@@ -878,6 +885,7 @@ export interface AcpProviderOptions {
   firstUpdateMs?: number;
   endpointCheckMs?: number;
   reportMcpDrops?: McpDropReporter | undefined;
+  sessionMcpFailures?: AcpSessionMcpFailures;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
   mcpReconnect?: McpReconnectSource | undefined;
@@ -1395,6 +1403,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           }),
         ),
       );
+    if (this.options.sessionMcpFailures) yield* this.options.sessionMcpFailures.remove;
     yield* Effect.forEach(
       leftovers,
       (path) => Effect.tryPromise(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
@@ -3345,6 +3354,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             for (const failure of early) this.#reportMcpServerFailure(thread, failure);
             this.#claimMcpStartup(thread);
             this.#checkAnnouncedMcpServers(id);
+            yield* this.#reportSessionMcpFailures(thread).pipe(Effect.forkIn(this.#scope));
             return { thread: { id } };
           } catch (error) {
             if (this.#flavor.authRequiredSignsOut && error instanceof RequestError && error.code === -32000) {
@@ -5502,6 +5512,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       },
     ]);
   }
+
+  readonly #reportSessionMcpFailures = Effect.fn("AcpAgentClient.reportSessionMcpFailures")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+  ) {
+    const source = this.options.sessionMcpFailures;
+    if (!source || thread.throwaway || thread.restore.mcpServers.length <= thread.mcp.servers.length) return;
+    yield* Effect.sleep(ACP_MCP_FAILURES_SETTLE_MS);
+    const failures = yield* source.failures(thread.cwd);
+    if (this.#threads.get(thread.id) !== thread) return;
+    for (const [name, reason] of failures) {
+      const relayReportsTimeout = thread.relayed.byName.has(name) && mcpProviderFailureKind(reason) === "timeout";
+      if (!relayReportsTimeout) this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
+    }
+  });
 
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
     this.options.reportMcpDrops?.(this.provider, [

@@ -141,6 +141,7 @@ import {
   openCodeSignInMessage,
 } from "./opencode-config";
 import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
+import { OPENCODE_MCP_STATUS_PLUGIN, openCodeMcpStatus } from "./opencode-mcp-status";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
@@ -1150,8 +1151,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       readPlanUsage: (key) => readOpenCodeGoUsage(key),
       keyCoversSomeModels: true,
     },
-    createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
+    createClient: (cli, timeout, context, confinement) => {
+      const mcpStatus = openCodeMcpStatus();
+      return new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
@@ -1191,9 +1193,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               {
                 goKey: savedGoKeyPlugin(cli, context),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                mcpStatus: writeOpenCodePlugin(OPENCODE_MCP_STATUS_PLUGIN, context.providerStateDirectory, cli.version),
               },
             ),
             ...keyEnv,
+            ...mcpStatus.env,
             ...(confinement ? OPENCODE_CONFINED_ENV : {}),
           };
         },
@@ -1258,6 +1262,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         mcpServers: context.mcpServers,
         fitImage: context.fitImage,
         reportMcpDrops: context.reportMcpDrops,
+        ...(openCodeLoadsPlugins(cli.version) ? { sessionMcpFailures: mcpStatus } : {}),
         mcpToolRuntimes: context.mcpToolRuntimes,
         mcpEndpoint: context.mcpEndpoint,
         mcpReconnect: context.mcpReconnect,
@@ -1269,7 +1274,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         steer: steerAcpSession,
         steers: acpSessionSteers,
         history: context.history?.("opencode"),
-      }),
+      });
+    },
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
         launchProcess: context.launchProcess,

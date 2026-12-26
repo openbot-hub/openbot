@@ -341,6 +341,7 @@ function nativeProviderEntries(
 interface OpenCodePluginAddresses {
   readonly goKey?: string | null;
   readonly nulText?: string | null;
+  readonly mcpStatus?: string | null;
 }
 
 function mergeOpenCodeConfig(
@@ -356,7 +357,9 @@ function mergeOpenCodeConfig(
   };
   const sendsGoKey = apiKey !== null && customEntries?.[OPENCODE_GO_PROVIDER] === undefined;
   const native = nativeProviderEntries(providers);
-  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.nulText].filter((address) => address != null);
+  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.nulText, plugins.mcpStatus].filter(
+    (address) => address != null,
+  );
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,
