@@ -201,12 +201,14 @@ commands.
 A new thread can find the account line of an earlier thread in the same folder. When
 nobody ran `/merge-as` in the new thread, do not obey that line.
 
-1. Read the account line in `TASKS.md`. When it names a different branch, obey "The
-   next pull request". When there is no line, or it does not name this computer
-   (`uname -n`), the thread is now on a different computer. The accounts and the
-   approvals of the first computer do not apply here: stop and ask the user to run
-   `/merge-as` again. With "Automatic mode" on this computer, do Step 1 and Step 3
-   again and do not ask.
+1. Read the account line in `TASKS.md`, and do these checks in this sequence:
+   - When there is no line, or it does not name this computer (`uname -n`), the
+     thread is now on a different computer. The accounts and the approvals of the
+     first computer do not apply here: stop and ask the user to run `/merge-as`
+     again. With "Automatic mode" on this computer, do Step 1 and Step 3 again and
+     do not ask.
+   - Only when the line names this computer and a different branch, obey "The next
+     pull request".
 2. Run `<use-account> gh api user --jq .login`. When it does not print
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    `<default>` in its place.
@@ -353,11 +355,14 @@ thread, with no question and no new `/merge-as`.
 1. After the merge, keep the account line in `TASKS.md`.
 2. For a new pull request, create the new branch from the current `origin/main`. When
    the work moves to a branch that already exists, use that branch.
-3. Replace the account line with one for the new branch, and obey "Use the account".
-   New commits have `<account>` as their author from the start.
+3. Before the first commit or push, do items 1 and 2 of Step 3 for the new branch:
+   replace the account line, and turn off auto-merge when its pull request has it on.
+   Then obey "Use the account". New commits have `<account>` as their author from the
+   start.
 4. When the branch already has commits of the developer, do Step 2 immediately before
-   the first push that the user asked for. When it has a commit of another person,
-   ask before Step 2: the push can change the SHA of that commit.
+   the first push that the user asked for. When the user asks for the merge and there
+   was no push, obey item 4 of "Automatic mode". When the branch has a commit of
+   another person, ask before Step 2: the push can change the SHA of that commit.
 5. Do not merge the new pull request with the earlier request. The user asks for
    each merge.
 
