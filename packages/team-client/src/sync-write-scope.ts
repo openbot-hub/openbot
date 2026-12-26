@@ -81,6 +81,8 @@ import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-
 import { EMAIL_LINK_ROUTES, EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { GEMINI_LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/hermes-import-v1";
@@ -118,6 +120,7 @@ import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/o
 import { PASSWORD_MANAGERS_ROUTES } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_ROUTES } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
+import { ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROMPT_CACHE_TTL_ROUTES } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
 import { PROMPT_SUGGESTION_ROUTES } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -412,6 +415,9 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CONNECTORS_ROUTES.githubStatus,
   CONNECTORS_ROUTES.githubRepositories,
   CONNECTORS_ROUTES.messagingOverview,
+  FOLLOW_UP_ROUTES.list,
+  FOLLOW_UP_CONTROLS_ROUTES.list,
+  ASSISTANCE_ROUTES.list,
   ONEPASSWORD_CONNECTOR_ROUTES.status,
   BITWARDEN_CONNECTOR_ROUTES.status,
   PASSWORD_MANAGERS_ROUTES.list,
@@ -444,6 +450,8 @@ export const READ_POSTS: ReadonlySet<string> = new Set([
 
 const UNSYNCED_POSTS: ReadonlySet<string> = new Set([
   FOCUS_USE_ROUTES.ping,
+  FOLLOW_UP_ROUTES.status,
+  FOLLOW_UP_ROUTES.server,
   COMPUTER_ACTIVITY_ROUTES.report,
   CLIENT_BROWSER_ROUTES.presence,
   CLIENT_BROWSER_ROUTES.result,
