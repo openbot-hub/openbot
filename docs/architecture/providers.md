@@ -455,7 +455,8 @@ refresh path. No-op profile saves do not unload sessions. Logs count provider-se
 reason and Claude configuration restarts, without conversation text.
 
 When a new Bun is ready, `refreshAfterToolRuntimeReady` closes the idle sessions and keeps them. The
-next message resumes the same session with the current MCP servers (#41968). An app, skill or access
+next message resumes the same session with the current MCP servers (#41968). A session with running
+background work stays open, and the refresh waits for the work to end. An app, skill or access
 change that waits for the same chat wins, in both orders, and starts a new session. Codex always
 starts a new session. Kimi does so when its saved MCP set differs, because the set has the Bun folder.
 

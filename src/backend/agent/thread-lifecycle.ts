@@ -2408,16 +2408,18 @@ export class ThreadLifecycle {
     startingDeliveryIds: ReadonlySet<string>,
   ) {
     if (!this.#mayRefreshSessions(agent, startingDeliveryIds)) return;
-    const reloads = RUNTIME_RELOADED_ON_RESUME.has(agent.provider);
-    const waitsForBackground = reloads && !this.#mcpRuntimeRefreshes.has(agent.id);
+    const reloadProvider = RUNTIME_RELOADED_ON_RESUME.has(agent.provider) ? agent.provider : null;
+    const waitsForBackground = reloadProvider !== null && !this.#mcpRuntimeRefreshes.has(agent.id);
     for (const [threadId, session] of pending.sessions) {
+      const keeps = session.provider !== "codex" && keepsSession(pending, threadId);
       const busy =
-        this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId)));
+        this.#activeTurnOf(agent.id, threadId) ||
+        (keeps && this.#listsBackgroundWork(session.externalSessionId)) ||
+        ((keeps || waitsForBackground) && (yield* this.#runsBackgroundWork(threadId)));
       if (this.#pendingRuntimeRefreshes.get(agent.id) !== pending) return;
       if (this.#store.database.activeProviderSession(threadId, session.provider)?.id === session.id) {
         if (busy) continue;
-        const resumes = reloads || (agent.provider !== "codex" && keepsSession(pending, threadId));
-        yield* this.#refreshThreadRuntime(threadId, resumes ? agent.provider : null);
+        yield* this.#refreshThreadRuntime(threadId, keeps ? session.provider : reloadProvider);
       }
       pending.sessions.delete(threadId);
     }
@@ -2427,6 +2429,11 @@ export class ThreadLifecycle {
       this.#store.clearSessionSettingReset(agent.id, sessionSettingsIdentity(agent));
     }
   });
+
+  #listsBackgroundWork(externalThreadId: string): boolean {
+    const client = this.#conversation.openClientFor(externalThreadId);
+    return client?.backgroundWorkThreads?.().includes(externalThreadId) === true;
+  }
 
   readonly runsBackgroundWorkIn = Effect.fn("ThreadLifecycle.runsBackgroundWorkIn")(function* (
     this: ThreadLifecycle,

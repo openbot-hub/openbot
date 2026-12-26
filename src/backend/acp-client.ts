@@ -1632,7 +1632,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#showCommandWait(thread, false);
       yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
     }
-    idleStoppedSessions.delete(sessionId);
+    if (!resumes) idleStoppedSessions.delete(sessionId);
   });
 
   readonly deleteThread = Effect.fn("AcpAgentClient.deleteThread")(function* (

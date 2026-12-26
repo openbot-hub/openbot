@@ -54,6 +54,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { CODEX_PLACEHOLDER_COMMAND, codexMcpServerKey } = await import("../src/backend/mcp-provider-shapes");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
+const { SESSION_RELOAD_NOTE } = await import("../src/backend/agent/developer-instructions");
 const { localSkillLearner } = await import("../src/main/local-skill-learner");
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
@@ -952,6 +953,7 @@ try {
           newSessions > 0,
           `${name}: wrong history in the ${chat} chat.`,
         );
+        assert.equal(prompt.text.includes(SESSION_RELOAD_NOTE), newSessions === 0, `${name}: wrong restart note.`);
       }
     }
   });
