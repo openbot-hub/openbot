@@ -287,6 +287,7 @@ export type TeamApiMcpServers = Pick<
 >;
 
 export type TeamApiMcpServerOwners = Pick<McpServerOwnersStore, "addedBy" | "add" | "remove" | "entries"> & {
+  googleDrafts?: Map<string, { id: string; expires: number }>;
   level?(mcpServerId: string, memberId: string): McpAccessLevel;
 };
 
@@ -294,7 +295,11 @@ export type TeamApiMcpAccess = McpAccessControl;
 
 export interface TeamApiMcpNewServerScope {
   managedAgentIds(memberId: string): string[];
-  limit(mcpServerId: string, agents: readonly string[]): Effect.Effect<void, PreferenceFileFailure>;
+  limit(
+    mcpServerId: string,
+    agents: readonly string[],
+    privateAccount?: boolean,
+  ): Effect.Effect<void, PreferenceFileFailure>;
 }
 
 export type TeamApiMcpSignIns = Pick<

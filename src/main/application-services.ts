@@ -4681,7 +4681,8 @@ export async function createApplicationServices({
           .pipe(Effect.andThen(sameMcpAgents(before, change.access.agents) ? Effect.void : Effect.suspend(refresh)));
       }),
     remove: (mcpServerId) => mcpAccessStore.remove(mcpServerId),
-    limitNewServer: (mcpServerId, agents) => mcpAccessStore.limitNewServer(mcpServerId, agents),
+    limitNewServer: (mcpServerId, agents, privateAccount) =>
+      mcpAccessStore.limitNewServer(mcpServerId, agents, privateAccount),
     memberServersLimited: () => mcpAccessStore.memberServersLimited(),
     limitMemberServers: (limits) => mcpAccessStore.limitMemberServers(limits),
   };

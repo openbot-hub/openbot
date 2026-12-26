@@ -30,7 +30,7 @@ import type {
   TeamApiSignInRelay,
 } from "./dependencies";
 import { HttpError } from "./http-error";
-import { requireMcpAccess, requireOwnMcpAddress } from "./mcp-member-access";
+import { memberGoogleDraft, requireMcpAccess, requireOwnMcpAddress } from "./mcp-member-access";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { nullableString, readJson, requireAdmin, stringField } from "./request-helpers";
 import { requireRoomForAccount } from "./route-provider-accounts";
@@ -91,18 +91,23 @@ export async function routeSignInRelay(
   if (!memberRoute) requireAdmin(member);
   const access = memberRoute ? requireMcpAccess(member, capabilities, owners) : null;
   const body = await readJson(request);
+  const mcpInput = () => {
+    const input = parseTestMcpServer(body);
+    const rows = mcpServers?.listMcpServers() ?? [];
+    const config = memberGoogleDraft(access, rows, input.config, "start") ?? input.config;
+    requireOwnMcpAddress(access, rows, config.url);
+    return { config };
+  };
   switch (url.pathname) {
     case SIGN_IN_RELAY_RETURN_ROUTES.mcpStart: {
-      const input = parseTestMcpServer(body);
       const client = MCP_SIGN_IN_RETURN_CLIENTS.find((candidate) => candidate === stringField(body, "client"));
       if (!client) throw new HttpError(400, sourceText("error.team.signInRelayUnsupported"));
-      requireOwnMcpAddress(access, mcpServers?.listMcpServers() ?? [], input.config.url);
+      const input = mcpInput();
       return json(200, await runCauseEffect(relay.startMcpReturn(member.id, input, client)));
     }
     case SIGN_IN_RELAY_DEEP_LINK_ROUTES.mcpStart:
     case SIGN_IN_RELAY_ROUTES.mcpStart: {
-      const input = parseTestMcpServer(body);
-      requireOwnMcpAddress(access, mcpServers?.listMcpServers() ?? [], input.config.url);
+      const input = mcpInput();
       return json(
         200,
         await runCauseEffect(relay.startMcp(member.id, input, deepLink ? MCP_OAUTH_REDIRECT_URL : undefined)),

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   canAdministerServer,
   MASKED_MCP_SECRET,
@@ -6,6 +7,7 @@ import {
   type McpServerConfig,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
+import { mcpAccountFragment, mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { MCP_MEMBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
 import { mcpOAuthAccountKey, normalizeResource } from "../../backend/mcp-oauth-provider";
@@ -83,9 +85,46 @@ export function seesMcpServer(access: McpMemberAccess, mcpServerId: string): boo
   return !access || memberLevel(access, mcpServerId) !== "none";
 }
 
+const googleApps = new Map([
+  ["https://gmailmcp.googleapis.com/mcp/v1", "gmail"],
+  ["https://calendarmcp.googleapis.com/mcp/v1", "google-calendar"],
+]);
+
+// The phone sends the same unqualified catalog entry at relay start and after consent.
+// Bind those requests on this host. Never let the caller choose a sibling's account key.
+export function memberGoogleDraft(
+  access: McpMemberAccess,
+  servers: readonly McpServerConfig[],
+  config: McpServerConfig,
+  phase: "start" | "save",
+): McpServerConfig | null {
+  const drafts = access?.owners.googleDrafts;
+  if (!access || !drafts || config.id || config.transport !== "http" || config.headers.length) return null;
+  const name = googleApps.get(config.url);
+  if (!name || config.name !== name) return null;
+  const now = Date.now();
+  for (const [key, draft] of drafts) if (draft.expires <= now) drafts.delete(key);
+  const key = JSON.stringify([access.memberId, config.url]);
+  if (phase === "start") {
+    if (seesMcpAddress(access, servers, config.url)) return null;
+    drafts.set(key, { id: randomUUID(), expires: now + 15 * 60_000 });
+  }
+  const draft = drafts.get(key);
+  if (!draft) return null;
+  if (phase === "save") drafts.delete(key);
+  const url = mcpAccountUrl(config.url, draft.id);
+  if (servers.some((row) => row.transport === "http" && signInKey(row.url) === url)) throw notYours();
+  return { ...config, name: `${name}-${draft.id.slice(0, 8)}`, url };
+}
+
 export function seesMcpAddress(access: McpMemberAccess, servers: readonly McpServerConfig[], url: string): boolean {
   if (!access) return true;
   const address = serverAddress(url);
+  // A saved, separately owned account never grants access to the bare Google URL.
+  if (googleApps.has(address) && mcpAccountFragment(url)) {
+    const matching = servers.filter((row) => row.transport === "http" && signInKey(row.url) === signInKey(url));
+    if (matching.length === 1 && matching[0] && access.owners.addedBy(matching[0].id, access.memberId)) return true;
+  }
   return !servers.some(
     (server) =>
       server.transport === "http" && serverAddress(server.url) === address && memberLevel(access, server.id) === "none",

@@ -1055,6 +1055,7 @@ interface TeamProtocolIssue {
 
 export class TeamApiServer {
   readonly #options: Omit<TeamApiOptions, "sidebarLayout"> & { sidebarLayout: TeamApiSidebarLayout };
+  readonly #googleDrafts = new Map<string, { id: string; expires: number }>();
   readonly #rateLimits = new Map<string, RateEntry>();
   readonly #eventClients = new Map<Ws.WebSocket, EventClientState>();
   readonly #clientReconnects = new Map<string, string>();
@@ -4133,7 +4134,7 @@ export class TeamApiServer {
     if (!mcpAccess) return undefined;
     return {
       managedAgentIds: (memberId) => this.#managedAgentIds(memberId),
-      limit: (mcpServerId, agents) => mcpAccess.limitNewServer(mcpServerId, agents),
+      limit: (mcpServerId, agents, privateAccount) => mcpAccess.limitNewServer(mcpServerId, agents, privateAccount),
     };
   }
 
@@ -4169,6 +4170,7 @@ export class TeamApiServer {
     const { mcpServerOwners: owners, mcpAccess } = this.#options;
     if (!owners || !mcpAccess) return owners;
     return {
+      googleDrafts: this.#googleDrafts,
       addedBy: (mcpServerId, memberId) => owners.addedBy(mcpServerId, memberId),
       entries: () => owners.entries(),
       add: (mcpServerId, memberId) => owners.add(mcpServerId, memberId),
