@@ -18,7 +18,7 @@ const SKILL_FOLDER_LABEL = "Base directory for this skill: ";
 const PLUGIN_FOLDER = "claude-skill-hooks";
 const PROCESS_START_EVENTS: ReadonlySet<string> = new Set(["SessionStart", "Setup"]);
 const INSTALLED_PLUGIN = /^.*[\\/]plugins[\\/]cache(?:[\\/][^\\/]+){3}(?=[\\/])/u;
-const OWN_SKILLS = /[\\/]\.claude[\\/]skills[\\/]/u;
+const OWN_SKILLS = /[\\/]\.claude[\\/]skills$/u;
 const ROOT_REFERENCE = /\$(?:\{CLAUDE_PLUGIN_ROOT\}|CLAUDE_PLUGIN_ROOT\b)/gu;
 
 function openedSkillFolder(line: string): string | null {
@@ -68,9 +68,10 @@ async function skillHookRoot(folder: string, configDirectory: string): Promise<s
   const installedPlugin = INSTALLED_PLUGIN.exec(folder)?.[0];
   if (installedPlugin) return installedPlugin;
   const skills = dirname(folder);
-  if (OWN_SKILLS.test(folder) || skills === resolve(configDirectory, "skills")) return folder;
-  for (let parent = skills; parent !== dirname(parent); parent = dirname(parent))
+  for (let parent = skills; parent !== dirname(parent); parent = dirname(parent)) {
     if (await exists(join(parent, ".claude-plugin", "plugin.json"))) return parent;
+    if (OWN_SKILLS.test(parent) || parent === resolve(configDirectory, "skills")) return folder;
+  }
   return basename(skills) === "skills" ? dirname(skills) : folder;
 }
 

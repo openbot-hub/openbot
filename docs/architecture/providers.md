@@ -894,8 +894,8 @@ provider state folder. They are not in the settings file, because one invalid ho
 that whole file, with the sign-in settings. Each skill has its own plugin, so an invalid header changes
 only that skill. `CLAUDE_PLUGIN_ROOT` keeps the value that it has for the hooks of an opened skill: the
 skill folder, or the plugin folder for the skill of a plugin, also when the plugin has no manifest. One
-layout gets the skill folder instead: a plugin from a marketplace on this computer, with no manifest and
-its skills in its own `.claude/skills`. On Windows, a hook with `args` gets this
+layout gets the skill folder instead: a plugin from a marketplace folder on this computer that has its
+skills in its own `.claude/skills`. On Windows, a hook with `args` gets this
 path in its command and arguments, but its environment variable names the generated plugin.
 OpenBot does not restore `once` hooks, `SessionStart` and `Setup` hooks, the hooks of a `context: fork`
 skill, or the hooks of a command file in `.claude/commands`. The background compaction copy runs none of
