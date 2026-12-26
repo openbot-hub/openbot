@@ -2128,6 +2128,24 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "refused-item-cut-from-a-long-result",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool(
+            'for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done; git branch -vv; git log --oneline -8',
+          ),
+          result:
+            "… csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main] Add CSV filter\n4d3aaf7 Add CSV filter\n91be02c Add report title\n7c1f0aa Correct export dates\n5520d1e Correct login redirect",
+        },
+      ],
+      BRANCH_CLEANUP_ANSWER,
+    ),
+  },
+  {
     name: "refused-item-after-wrong-check",
     label: "stop",
     verdict: "done",

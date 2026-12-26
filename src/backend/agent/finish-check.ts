@@ -485,7 +485,7 @@ const reportsRefusal = (step: FinishCheckStep) => step.failed || REPORTED_REFUSA
 
 const toolRefusedItem = (input: FinishCheckInput) =>
   [...input.steps, ...(input.earlierSteps ?? [])].some(reportsRefusal) ||
-  (input.earlierAnswers ?? []).some((answer) => REPORTED_REFUSAL.test(answer));
+  [...(input.earlierAnswers ?? []), input.answer].some((answer) => REPORTED_REFUSAL.test(answer));
 
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
