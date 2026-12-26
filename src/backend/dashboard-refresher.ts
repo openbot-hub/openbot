@@ -23,18 +23,23 @@ const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RUNNING = 2;
 const MAX_BACKOFF_MS = 3_600_000;
 const START_SPACING_MS = 500;
-const POWERSHELL_UTF8 =
-  "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PSDefaultParameterValues['Get-Content:Encoding'] = 'UTF8'";
-const POWERSHELL_UTF8_START = `try { ${POWERSHELL_UTF8} } catch {}\n`;
-const POWERSHELL_UTF8_START_FOR_SCRIPT_FILE = `try { if ([Console]::OutputEncoding.CodePage -ne [System.Text.Encoding]::Default.CodePage) { ${POWERSHELL_UTF8} } } catch {}\n`;
+const POWERSHELL_COMMANDS_THAT_RUN_OTHERS = "'Invoke-Expression', 'Invoke-Command', 'Start-Job', 'Start-Process'";
+const POWERSHELL_UTF8_START = [
+  "& { param($script) try {",
+  "$others = $script.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.Extent.StartLineNumber -gt 1 }, $true) | Where-Object {",
+  "$name = $_.GetCommandName(); $found = if ($name) { $ExecutionContext.InvokeCommand.GetCommand($name, 'All') };",
+  "if ($found -is [System.Management.Automation.AliasInfo]) { $found = $ExecutionContext.InvokeCommand.GetCommand($found.Definition, 'All') };",
+  "$builtIn = $found -is [System.Management.Automation.CmdletInfo] -or ($found.Module -and $found.Module.ModuleBase.StartsWith($PSHOME, 'OrdinalIgnoreCase'));",
+  `-not $builtIn -or $found.Name -in ${POWERSHELL_COMMANDS_THAT_RUN_OTHERS} -or ($found.Name -eq 'Get-Content' -and "$_" -notmatch '\\s-Enc') };`,
+  "$text = $script.Extent.Text; $text = $text.Substring($text.IndexOf([char]10));",
+  "if (-not $others -and $text -notmatch 'Encoding\\]::|Process\\]|\\s-Enc\\w*[\\s:]+(?!utf8)') { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }",
+  "} catch {} } $MyInvocation.MyCommand.ScriptBlock.Ast\n",
+].join(" ");
 const MUST_START_POWERSHELL_SCRIPT =
   /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
-const SETS_OUTPUT_ENCODING = /\[(?:System\.)?Console\]::OutputEncoding\s*=/iu;
-const RUNS_SCRIPT_FILE = /\.ps1\b|\bpowershell(?:\.exe)?["']?\s+\S/iu;
-const PYTHON_ENCODING_VARIABLES = ["PYTHONUTF8", "PYTHONIOENCODING"];
 const REPLACEMENT_CHARACTER = "\uFFFD";
 export const WINDOWS_OUTPUT_HELP =
-  "On Windows, print UTF-8, save the files that the command reads as UTF-8, and read them with -Encoding UTF8. Before a .ps1 file, put [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); in the command, and save that file as UTF-8 with a byte order mark.";
+  "On Windows, print UTF-8: put [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); at the start of the command, and $env:PYTHONUTF8 = '1'; before Python. Read UTF-8 files with -Encoding UTF8, and save a .ps1 file as UTF-8 with a byte order mark.";
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
@@ -84,14 +89,7 @@ export function runShellCommand(run: DashboardCommandRun): Promise<string> {
 }
 
 function withUtf8Output(command: string): string {
-  if (MUST_START_POWERSHELL_SCRIPT.test(command) || SETS_OUTPUT_ENCODING.test(command)) return command;
-  return `${RUNS_SCRIPT_FILE.test(command) ? POWERSHELL_UTF8_START_FOR_SCRIPT_FILE : POWERSHELL_UTF8_START}${command}`;
-}
-
-function withUtf8Python(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.keys(environment).some((name) => PYTHON_ENCODING_VARIABLES.includes(name.toUpperCase()))
-    ? environment
-    : { ...environment, PYTHONUTF8: "1" };
+  return MUST_START_POWERSHELL_SCRIPT.test(command) ? command : `${POWERSHELL_UTF8_START}${command}`;
 }
 
 function readUtf8Output(output: Buffer): string {
@@ -109,7 +107,7 @@ function runPowerShellCommand({ command, context, timeout, signal }: DashboardCo
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", script],
       {
-        env: withUtf8Python(context.env),
+        env: context.env,
         maxBuffer: OUTPUT_LIMIT,
         windowsHide: true,
         encoding: "buffer",
