@@ -191,20 +191,19 @@ function webHostAdmin(
   routineFailureHoldsEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
-  const eventRoutines = webEventRoutinesApi(
-    (...args) => request()(...args),
-    routineRecoveryEnabled,
-    webhookTestsEnabled,
-    webhookSenderSecretEnabled,
-    routineRunPlaceEnabled,
-    routinesOnceEnabled,
-    routinePauseReasonsEnabled,
-    webhookAgentSecretEnabled,
-    webhookDomainEnabled,
-    routineEndTimesEnabled,
-    routineFailureHoldsEnabled,
-    routinesOnceTimezoneEnabled,
-  );
+  const eventRoutines = webEventRoutinesApi((...args) => request()(...args), {
+    recovery: routineRecoveryEnabled,
+    tests: webhookTestsEnabled,
+    senderSecret: webhookSenderSecretEnabled,
+    runPlaces: routineRunPlaceEnabled,
+    once: routinesOnceEnabled,
+    pauseReasons: routinePauseReasonsEnabled,
+    agentSecret: webhookAgentSecretEnabled,
+    domain: webhookDomainEnabled,
+    endTimes: routineEndTimesEnabled,
+    failureHolds: routineFailureHoldsEnabled,
+    onceTimezone: routinesOnceTimezoneEnabled,
+  });
   const memorySource = webMemorySourceApi(request, onHostEvent, signInReturnEnabled, memorySourceSelfHostedEnabled);
   const emailSend: AgentEmailSendCalls = {
     read: (agentId) => request()("POST", AGENT_EMAIL_SEND_ROUTES.settings, decodeAgentEmailSendSettings, { agentId }),

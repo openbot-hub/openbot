@@ -322,19 +322,18 @@ async function openService(name: string, startKey: string | null, startVariables
     const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
     const deliveryId = receipt.deliveries.at(-1)?.id;
     assert.ok(deliveryId, `No delivery for "${text}".`);
-    for (const deadline = Date.now() + 15_000; ; ) {
+    const ended = await waitFor(`"${text}" to end`, () => {
       const delivery = mailbox.getDelivery(deliveryId)?.delivery;
       if (delivery?.status === "completed" || delivery?.status === "failed")
-        return { deliveryId, status: delivery.status, error: delivery.error ?? null, turns: turnsWith(text) };
-      if (
+        return { status: delivery.status, error: delivery.error ?? null };
+      const waits =
         delivery?.status === "queued" &&
         agents.listQueue(agentId).hold?.reason === "sign-in" &&
-        turnsWith("").length > triesBefore
-      )
-        return { deliveryId, status: "waiting" as const, error: await lastFailure(agentId), turns: turnsWith(text) };
-      if (Date.now() > deadline) throw new Error(`Timed out waiting for "${text}" to end.`);
-      await new Promise((done) => setTimeout(done, 25));
-    }
+        turnsWith("").length > triesBefore;
+      return waits ? { status: "waiting" as const, error: null } : null;
+    });
+    const error = ended.status === "waiting" ? await lastFailure(agentId) : ended.error;
+    return { deliveryId, status: ended.status, error, turns: turnsWith(text) };
   };
   const statusOf = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.status;
   const lastNotice = async (agentId: string) =>

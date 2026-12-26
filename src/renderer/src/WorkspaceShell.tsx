@@ -59,6 +59,7 @@ import { serversPort } from "./features/servers/servers-port";
 import { WorkspaceServerRail } from "./features/servers/WorkspaceServerRail";
 import { createKeepAwakeOffer } from "./features/settings/keep-awake-offer";
 import { useSettings } from "./features/settings/settings-context";
+import { createOpenAnswerDrafts } from "./features/sidebar/open-requests";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { usePresence } from "./features/team/team-context";
@@ -259,6 +260,7 @@ export function WorkspaceShell(props: {
     billingDetails: appPort().billing,
     errorMessage: (error) => errorMessage(error, t("server.paywall.checkoutFailed")),
   });
+  const answerDrafts = createOpenAnswerDrafts(() => activeServer()?.id);
   const fullScreenServer = () => planScreenShown() || paywall.server() !== null;
   const sidebarShown = () => !secondaryWindow && !fullScreenServer();
   const topRowControls = () => {
@@ -615,7 +617,11 @@ export function WorkspaceShell(props: {
             <Show when={!secondaryWindow}>
               <WorkspaceServerRail />
               <Show when={!fullScreenServer() && !noServers()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} primaryAgent={followUps.primary()} />
+                <WorkspaceSidebar
+                  peopleEnabled={activePeopleEnabled()}
+                  primaryAgent={followUps.primary()}
+                  answerDrafts={answerDrafts}
+                />
               </Show>
             </Show>
           }

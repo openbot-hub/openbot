@@ -1155,21 +1155,27 @@ try {
     return { shown: shownSince(from) };
   });
 
-  await step("A restart keeps the reminders of a joined server, with no new burst", async () => {
-    const fixture = reminderFixture();
-    const question = prompt(70);
+  const reminderQuestion = (requestId: number) => {
+    const question = prompt(requestId);
     assert.ok(question.type === "prompt");
     const { type: _type, ...pending } = question;
-    const snapshot = (open: boolean) => ({
-      status: { state: "ready" },
+    const snapshot = (open: boolean): AgentRuntimeSnapshot => ({
       agents: [],
-      activity: [],
-      conversations: [],
+      activeTurns: [],
+      work: [],
+      latestMessages: [],
+      failedTurns: [],
       pendingPrompts: open ? [pending] : [],
       pendingApprovals: [],
       pendingBrowserTakeovers: [],
       attentionComplete: true,
     });
+    return { question, snapshot };
+  };
+
+  await step("A restart keeps the reminders of a joined server, with no new burst", async () => {
+    const fixture = reminderFixture();
+    const { question, snapshot } = reminderQuestion(70);
     const count = () => fixture.remoteReminders.length;
     const saved = async (matches: (requests: { sent: number }[]) => boolean) => {
       while (!matches(fixture.store.get().requests)) await new Promise((resolve) => setImmediate(resolve));
@@ -1238,20 +1244,7 @@ try {
       });
       return { held, sent, reminders };
     };
-    const question = prompt(90);
-    assert.ok(question.type === "prompt");
-    const { type: _type, ...pending } = question;
-    const snapshot = (open: boolean): AgentRuntimeSnapshot => ({
-      agents: [],
-      activeTurns: [],
-      work: [],
-      latestMessages: [],
-      failedTurns: [],
-      pendingPrompts: open ? [pending] : [],
-      pendingApprovals: [],
-      pendingBrowserTakeovers: [],
-      attentionComplete: true,
-    });
+    const { question, snapshot } = reminderQuestion(90);
     const storedHosts = () =>
       [...stored]
         .filter(([key]) => key.startsWith("openbot.web.request-reminders:"))

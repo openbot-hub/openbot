@@ -11,12 +11,9 @@ import { SidebarWaitIcon } from "./SidebarAgentIndicator";
 import { SIDEBAR_WAIT_TITLE } from "./sidebar-filtering";
 import type { SidebarOpenRequest, SidebarOpenRequests as SidebarOpenRequestsModel } from "./sidebar-open-requests";
 
-type AnswerDrafts = Record<string, string>;
-
 export function SidebarOpenRequests(props: { model: SidebarOpenRequestsModel; title: string }) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
-  const drafts = new Map<string, AnswerDrafts>();
   return (
     <Popover.Root open={open()} onOpenChange={setOpen} placement="right-start" gutter={14}>
       <Popover.Trigger
@@ -34,18 +31,14 @@ export function SidebarOpenRequests(props: { model: SidebarOpenRequestsModel; ti
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="ui-action-menu sidebar-open-requests" aria-label={t("sidebar.openRequests.title")}>
-          <OpenRequestList model={props.model} drafts={drafts} onClose={() => setOpen(false)} />
+          <OpenRequestList model={props.model} onClose={() => setOpen(false)} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
 }
 
-function OpenRequestList(props: {
-  model: SidebarOpenRequestsModel;
-  drafts: Map<string, AnswerDrafts>;
-  onClose: () => void;
-}) {
+function OpenRequestList(props: { model: SidebarOpenRequestsModel; onClose: () => void }) {
   const now = createClock();
   const fades = createScrollFades();
   onSettled(() => fades.stop);
@@ -68,7 +61,6 @@ function OpenRequestList(props: {
             now={now()}
             expanded={request().answerable && expandedId() === request().id}
             onToggle={() => setExpandedId((current) => (current === request().id ? null : request().id))}
-            drafts={props.drafts}
             onOpen={() => {
               props.onClose();
               props.model.onOpen(request());
@@ -85,7 +77,6 @@ function OpenRequestRow(props: {
   request: SidebarOpenRequest;
   now: number;
   expanded: boolean;
-  drafts: Map<string, AnswerDrafts>;
   onToggle: () => void;
   onOpen: () => void;
 }) {
@@ -143,19 +134,19 @@ function OpenRequestRow(props: {
         <CardAgent agent={props.request.agent}>
           <div class="sidebar-open-request-card">
             <Show when={question()}>
-              {(current) => (
-                <QuestionPromptBubble
-                  questions={current().questions}
-                  sendShortcut={props.model.sendShortcut}
-                  drafts={untrack(() => props.drafts.get(current().id))}
-                  onDraftsChange={(drafts) => {
-                    if (drafts) props.drafts.set(current().id, drafts);
-                    else props.drafts.delete(current().id);
-                  }}
-                  onSubmit={(answers) => props.model.onAnswer(current(), answers)}
-                  onOpenLink={props.model.onOpenLink}
-                />
-              )}
+              {(current) => {
+                const draft = untrack(() => props.model.answerDraft(current()));
+                return (
+                  <QuestionPromptBubble
+                    questions={current().questions}
+                    sendShortcut={props.model.sendShortcut}
+                    drafts={draft.value}
+                    onDraftsChange={draft.keep}
+                    onSubmit={(answers) => props.model.onAnswer(current(), answers)}
+                    onOpenLink={props.model.onOpenLink}
+                  />
+                );
+              }}
             </Show>
             <Show when={approval()}>
               {(current) => (

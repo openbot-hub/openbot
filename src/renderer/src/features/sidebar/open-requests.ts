@@ -9,7 +9,11 @@ import {
 import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
 import type { AgentProfile } from "@openbot/ui/data";
 import { approvalWait, questionWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
+import type {
+  OpenAnswerDraft,
+  SidebarOpenQuestion,
+  SidebarOpenRequest,
+} from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
 
@@ -102,6 +106,22 @@ export function createOpenRequests(input: OpenRequestsInput) {
     items,
     placeOf: (request: SidebarOpenRequest): OpenRequestPlace | undefined =>
       placeOf({ agentId: request.agent.id, threadId: request.threadId })?.target,
+  };
+}
+
+export type OpenAnswerDrafts = (request: SidebarOpenQuestion) => OpenAnswerDraft;
+
+export function createOpenAnswerDrafts(serverId: Accessor<string | undefined>): OpenAnswerDrafts {
+  const kept = new Map<string, Record<string, string>>();
+  return (request) => {
+    const key = JSON.stringify([serverId() ?? null, request.id, request.questions]);
+    return {
+      value: kept.get(key),
+      keep: (typed) => {
+        if (typed) kept.set(key, typed);
+        else kept.delete(key);
+      },
+    };
   };
 }
 

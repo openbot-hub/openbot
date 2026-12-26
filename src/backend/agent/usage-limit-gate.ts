@@ -1020,9 +1020,12 @@ export class UsageLimitGate {
 
   #announce(agentId: string, limit: UsageLimit): void {
     if (limit.backupWait || this.#announced.has(limit.provider)) return;
-    const waiting = this.#heldAgents(limit).filter((agent) => this.#hooks.waits(agent.id));
+    const reached = [limit, ...this.#sharedKeys(limit).flatMap(({ key }) => this.#limits.get(key) ?? [])];
+    const waiting = reached
+      .flatMap((shared) => this.#heldAgents(shared))
+      .filter((agent) => this.#hooks.waits(agent.id));
     const shown = waiting.find((agent) => agent.id === agentId) ?? waiting[0];
-    limit.unannounced = !shown;
+    for (const shared of reached) shared.unannounced = !shown;
     if (!shown) return;
     this.#announced.add(limit.provider);
     this.#hooks.emit({

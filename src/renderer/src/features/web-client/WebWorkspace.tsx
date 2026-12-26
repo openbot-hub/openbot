@@ -546,7 +546,7 @@ import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-sug
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
 import { createSettingsShortcut } from "../settings/settings-shortcut";
 import { createCommunityCardVisibility } from "../sidebar/community-card";
-import { createOpenRequests } from "../sidebar/open-requests";
+import { createOpenAnswerDrafts, createOpenRequests } from "../sidebar/open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
@@ -3223,19 +3223,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const hostId = workspace.state.host?.hostId;
     if (hostId) chatHistory.userOpens({ hostId, kind, id });
   }
-  const webhookRoutines = webEventRoutinesApi(
-    (...args) => hostRequest()(...args),
-    routineRecoveryEnabled,
-    undefined,
-    undefined,
-    undefined,
-    routinesOnceEnabled,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    routinesOnceTimezoneEnabled,
-  );
+  const webhookRoutines = webEventRoutinesApi((...args) => hostRequest()(...args), {
+    recovery: routineRecoveryEnabled,
+    once: routinesOnceEnabled,
+    onceTimezone: routinesOnceTimezoneEnabled,
+  });
   createRoutineTimezonePrompt(() => {
     const current = server();
     if (current?.state !== "online" || !workspace.runtime.admin || !eventsEnabled()) return [];
@@ -3978,6 +3970,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     channels.close();
     await workspace.select(id);
   }
+  const answerDrafts = createOpenAnswerDrafts(() => workspace.state.host?.hostId);
   const openRequests = createOpenRequests({
     serverId: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : undefined),
     waits: threadWaits,
@@ -5016,6 +5009,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       channelWaits={sidebarChannelWaitStates()}
                       openRequests={{
                         items: openRequests.items(),
+                        answerDraft: answerDrafts,
                         media: mediaApproval,
                         sendShortcut: deviceSendShortcut(),
                         onAnswer: (request, answers) =>

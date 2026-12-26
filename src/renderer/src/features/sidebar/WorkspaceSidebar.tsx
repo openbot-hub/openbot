@@ -65,7 +65,7 @@ import { createNeighborAgentShortcuts, createNumberedShortcuts } from "../window
 import { useWrapped } from "../wrapped/wrapped-context";
 import { createCommunityCardVisibility } from "./community-card";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
-import { createOpenRequests } from "./open-requests";
+import { createOpenRequests, type OpenAnswerDrafts } from "./open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
@@ -73,7 +73,11 @@ import { useSidebar } from "./sidebar-context";
 const MOBILE_APP_DISMISSED_STORAGE_KEY = "openbot:mobile-app-card-dismissed";
 const CHROME_EXTENSION_DISMISSED_STORAGE_KEY = "openbot:chrome-extension-card-dismissed";
 
-export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?: SidebarPrimaryAgent | undefined }) {
+export function WorkspaceSidebar(props: {
+  peopleEnabled: boolean;
+  primaryAgent?: SidebarPrimaryAgent | undefined;
+  answerDrafts: OpenAnswerDrafts;
+}) {
   const { t, errorMessage } = useText();
   const layout = useLayout();
   const platform = usePlatform();
@@ -439,6 +443,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
             ? undefined
             : {
                 items: openRequests.items(),
+                answerDraft: props.answerDrafts,
                 media: mediaApproval,
                 sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
                 onAnswer: (request, answers) =>

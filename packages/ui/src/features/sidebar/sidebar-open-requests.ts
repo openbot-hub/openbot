@@ -24,10 +24,16 @@ export type SidebarOpenRequest = SidebarOpenRequestBase &
 export type SidebarOpenQuestion = Extract<SidebarOpenRequest, { kind: "question" }>;
 export type SidebarOpenApproval = Extract<SidebarOpenRequest, { kind: "approval" }>;
 
+export interface OpenAnswerDraft {
+  value: Record<string, string> | undefined;
+  keep: (typed: Record<string, string> | undefined) => void;
+}
+
 export interface SidebarOpenRequests {
   items: readonly SidebarOpenRequest[];
   media?: MediaApprovalControls | undefined;
   sendShortcut?: SendShortcut | undefined;
+  answerDraft: (request: SidebarOpenQuestion) => OpenAnswerDraft;
   onAnswer: (request: SidebarOpenQuestion, answers: Record<string, string[]>) => Promise<boolean>;
   onRespond: (request: SidebarOpenApproval, decision: "accept" | "decline") => Promise<boolean>;
   onOpen: (request: SidebarOpenRequest) => void;

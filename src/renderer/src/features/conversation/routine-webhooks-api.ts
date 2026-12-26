@@ -119,20 +119,24 @@ export function desktopEventRoutinesApi(
   };
 }
 
+type EventRoutinesPart =
+  | "recovery"
+  | "tests"
+  | "senderSecret"
+  | "runPlaces"
+  | "once"
+  | "pauseReasons"
+  | "agentSecret"
+  | "domain"
+  | "endTimes"
+  | "failureHolds"
+  | "onceTimezone";
+
 export function webEventRoutinesApi(
   request: TeamApiRequest,
-  recovery: () => boolean = () => false,
-  tests: () => boolean = () => false,
-  senderSecret: () => boolean = () => false,
-  runPlaces: () => boolean = () => false,
-  once: () => boolean = () => false,
-  pauseReasons: () => boolean = () => false,
-  agentSecret: () => boolean = () => false,
-  domain: () => boolean = () => false,
-  endTimes: () => boolean = () => false,
-  failureHolds: () => boolean = () => false,
-  onceTimezone: () => boolean = () => false,
+  enabled: Partial<Record<EventRoutinesPart, () => boolean>> = {},
 ): EventRoutinesApi {
+  const has = (part: EventRoutinesPart) => enabled[part]?.() ?? false;
   const run = <A>(effect: Effect.Effect<A, { readonly cause: unknown }>): Promise<A> =>
     runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
   const listRuns = (input: ListEventRoutineRunsInput) => run(listEventRoutineRuns(request, input));
@@ -145,26 +149,36 @@ export function webEventRoutinesApi(
   };
   return {
     get listRuns() {
-      return recovery() ? listRuns : undefined;
+      return has("recovery") ? listRuns : undefined;
     },
     get sendTestEvent() {
-      return tests() ? sendTestEvent : undefined;
+      return has("tests") ? sendTestEvent : undefined;
     },
     get setSecret() {
-      return senderSecret() ? setSecret : undefined;
+      return has("senderSecret") ? setSecret : undefined;
     },
     get giveSecretToAgent() {
-      return agentSecret() ? giveSecretToAgent : undefined;
+      return has("agentSecret") ? giveSecretToAgent : undefined;
     },
     get webhookDomain() {
-      return domain() ? webhookDomain : undefined;
+      return has("domain") ? webhookDomain : undefined;
     },
     getStatus: () => run(getEventStatus(request)),
     listRoutines: (input) =>
       run(
-        listEventRoutines(request, input, recovery(), runPlaces(), once(), pauseReasons(), endTimes(), failureHolds()),
+        listEventRoutines(
+          request,
+          input,
+          has("recovery"),
+          has("runPlaces"),
+          has("once"),
+          has("pauseReasons"),
+          has("endTimes"),
+          has("failureHolds"),
+        ),
       ),
-    saveRoutine: (input) => run(saveEventRoutine(request, input, recovery(), runPlaces(), once(), onceTimezone())),
+    saveRoutine: (input) =>
+      run(saveEventRoutine(request, input, has("recovery"), has("runPlaces"), has("once"), has("onceTimezone"))),
     deleteRoutine: (input) => run(deleteEventRoutine(request, input)),
     testRoutine: (input) => run(testEventRoutine(request, input)),
     rotateSecret: (input) => run(rotateEventRoutineSecret(request, input)),

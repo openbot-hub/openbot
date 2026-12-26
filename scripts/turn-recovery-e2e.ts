@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,7 +19,7 @@ import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/turn-recovery-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-turn-recovery-"));
@@ -304,10 +304,7 @@ interface TurnRecord {
 }
 
 function turnsOf(name: string): TurnRecord[] {
-  return completeLines(readFileSync(turnLog, "utf8"))
-    .filter(Boolean)
-    .map((line): TurnRecord => JSON.parse(line))
-    .filter((turn) => turn.name === name);
+  return readJsonLines<TurnRecord>(turnLog).filter((turn) => turn.name === name);
 }
 
 function openService() {
