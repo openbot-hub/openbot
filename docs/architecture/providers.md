@@ -454,6 +454,11 @@ native session or restarting its query. Standing instruction or access changes r
 refresh path. No-op profile saves do not unload sessions. Logs count provider-session starts by
 reason and Claude configuration restarts, without conversation text.
 
+When a new Bun is ready, `refreshAfterToolRuntimeReady` closes the idle sessions and keeps them. The
+next message resumes the same session with the current MCP servers (#41968). An app, skill or access
+change that waits for the same chat wins, in both orders, and starts a new session. Codex always
+starts a new session. Kimi does so when its saved MCP set differs, because the set has the Bun folder.
+
 Memory refresh behavior remains unchanged. The Codex fake-provider test proves that updated
 instructions are sent on resume; it does not prove native model adoption. Claude prompt snapshots
 stay off so they cannot freeze changed profile or memory text.

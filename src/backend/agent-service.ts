@@ -4603,6 +4603,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.ensuring(this.#restartForRetiredMcpServers()));
   }
 
+  refreshAfterToolRuntimeReady(): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.refreshAfterToolRuntimeReady().pipe(Effect.ensuring(this.#restartForRetiredMcpServers()));
+  }
+
   #restartForRetiredMcpServers(): Effect.Effect<void> {
     return this.#providers
       .restartForRetiredMcpServers()
