@@ -2408,7 +2408,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         recoverRoutineReport: (deliveryId) => this.#recoverRoutineReport(deliveryId),
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
-        relayHeldAnswers: (deliveryId) => this.#relayHeldAnswers(deliveryId),
+        relayHeldAnswers: (deliveryId, note) => this.#relayHeldAnswers(deliveryId, note),
         startInProgress: (deliveryId) => this.#drain.startInProgress(deliveryId),
         questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
       },
@@ -3001,7 +3001,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             );
         },
-        relayHeldAnswers: (deliveryId) => this.#relayHeldAnswers(deliveryId),
+        relayHeldAnswers: (deliveryId, note) => this.#relayHeldAnswers(deliveryId, note),
         continuationsSettled: (agentId, deliveryIds) =>
           Effect.forEach(
             deliveryIds,
@@ -10958,7 +10958,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
       yield* endedByUser
         ? this.cancelQueuedMessage(task.agentId, message.deliveryId)
-        : this.#cancelQueued(task.agentId, message.deliveryId);
+        : this.#cancelQueued(task.agentId, message.deliveryId).pipe(
+            Effect.tap(() => this.#relayHeldAnswers(message.deliveryId)),
+          );
     const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;
     if (turnId) {
       const tellsStarter = endedByUser && this.#mailbox.teammateStarter(task.agentId, task.taskId) !== null;
@@ -11190,7 +11192,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     yield* this.#cancelQueued(agentId, deliveryId);
     const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
-    if (!messageId || this.#mailbox.teammateThreadOfRequest(agentId, messageId) === undefined) return;
+    if (!messageId || this.#mailbox.teammateThreadOfRequest(agentId, messageId) === undefined)
+      return yield* this.#relayHeldAnswers(deliveryId);
     const requesterIds = yield* this.#mailbox
       .answerFailedRequest(
         deliveryId,
@@ -11206,6 +11209,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailboxSync.emitQueue(requesterId);
       this.#drain.scheduleDrain(requesterId);
     }
+    yield* this.#relayHeldAnswers(deliveryId);
   }).bind(this);
 
   #cancelQueued(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
@@ -11214,13 +11218,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
       ),
       Effect.tap(() => Effect.sync(() => this.#returnClosedQuestions(agentId, deliveryId))),
-      Effect.tap(() => this.#relayHeldAnswers(deliveryId)),
     );
   }
 
-  #relayHeldAnswers(deliveryId: string): Effect.Effect<void> {
+  #relayHeldAnswers(deliveryId: string, note: Effect.Effect<void> = Effect.void): Effect.Effect<void> {
     return this.#turn
-      .relayHeldAnswers(deliveryId)
+      .relayHeldAnswers(deliveryId, note)
       .pipe(Effect.catch((failure) => Effect.sync(() => this.#emitError("failed_request_answer_failed", failure))));
   }
 

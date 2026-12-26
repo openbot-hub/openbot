@@ -272,6 +272,10 @@ const namedCalls = (calls, text) => {
   const named = /recipientAgentIds \\["([^"]+)"\\], replyToMessageId "([^"]+)"/.exec(text);
   return named ? JSON.parse(JSON.stringify(calls).replaceAll("$REQUESTER", named[1]).replaceAll("$REQUEST", named[2])) : [...calls];
 };
+const planned = (text) => {
+  const named = /<<PLAN([\\s\\S]*?)PLAN>>/.exec(text.split("--- current message ---").at(-1).split("--- collaborator message ---").at(-1));
+  return named ? JSON.parse(named[1]) : [];
+};
 const callNext = (turn) => {
   const approval = turn.approvals.shift();
   if (approval !== undefined) {
@@ -308,7 +312,7 @@ const answer = (message) => {
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const next = text.includes(NOTE) ? (scripts.get(params.threadId) || [])[0] : undefined;
+      const next = text.includes(NOTE) ? (scripts.get(params.threadId) || [])[0] : text.includes(CHECK) ? undefined : planned(text)[0];
       if (next && next.refusesStart) return write({ id: message.id, error: { code: -32000, message: "The provider refused this turn." } });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
@@ -332,8 +336,7 @@ const answer = (message) => {
       }
       const note = text.includes(NOTE);
       if (!note) {
-        const named = /<<PLAN([\\s\\S]*?)PLAN>>/.exec(text.split("--- current message ---").at(-1).split("--- collaborator message ---").at(-1));
-        scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
+        scripts.set(params.threadId, planned(text));
       }
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [] };
       log({ method: "turn", threadId: params.threadId, turnId, note, text });
@@ -7870,7 +7873,7 @@ try {
     return { steerFallback: current.mailbox.getDelivery(question)?.delivery.steerFallback ?? null };
   });
 
-  for (const ending of ["stop", "cancel", "failed report"] as const)
+  for (const ending of ["stop", "cancel", "failed report", "failed start"] as const)
     await check(`the finished part of a passed-on request is not lost: ${ending}`, async () => {
       const name = ending.replace(" ", "");
       const lead = await createAgent(`Partlead${name}`);
@@ -7882,7 +7885,7 @@ try {
         arguments: { recipientAgentIds: [to], text },
       });
       const busy =
-        ending === "cancel"
+        ending === "cancel" || ending === "failed start"
           ? await send(helpers[1].id, `Other work. ${plan({ steps: [], answer: "Other done.", holdUntil: release })}`)
           : null;
       const lastReport = plan({ steps: [], answer: "Part 2 is ready.", cutOff: "The model is broken." });
@@ -7891,7 +7894,15 @@ try {
         answer: "Two helpers have it.",
         calls: [
           ask(helpers[0].id, plan({ steps: [], answer: `Built. ${plan({ steps: [], answer: "Part 1 is ready." })}` })),
-          ask(helpers[1].id, plan({ steps: [], answer: `Built. ${lastReport}`, holdUntil: release })),
+          ask(
+            helpers[1].id,
+            plan({
+              steps: [],
+              answer: `Built. ${lastReport}`,
+              holdUntil: release,
+              ...(ending === "failed start" ? { refusesStart: true } : {}),
+            }),
+          ),
         ],
       });
       await settled(
@@ -7907,7 +7918,7 @@ try {
           .listQueue(helpers[1].id)
           .deliveries.find(
             ({ sender, status, turnId }) =>
-              sender.kind === "agent" && (ending === "cancel" ? status === "queued" : status === "running" && turnId),
+              sender.kind === "agent" && (busy ? status === "queued" : status === "running" && turnId),
           ),
       );
       await waitFor("the teammate to read the first part", () =>
@@ -7924,6 +7935,13 @@ try {
         await writeFile(release, "");
         await settled(busy);
       }
+      await waitFor("the end of all work", () =>
+        [lead.id, middle.id, helpers[1].id].every((id) =>
+          current.service.listQueue(id).deliveries.every(({ status }) => ended(status)),
+        ),
+      );
+      const received = chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
+      assert.equal(received.length, ending === "failed report" ? 3 : 2, "The lead gets the part one time.");
       return { parts: gets("Part 1 is ready."), notes: gets("Status: blocked") };
     });
 

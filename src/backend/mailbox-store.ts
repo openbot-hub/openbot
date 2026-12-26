@@ -298,9 +298,7 @@ function isActiveDelivery(delivery: StoredDelivery): boolean {
 const HANDED_ON_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
 
 type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string } };
-
 type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
-
 type HandedOnResult = { requestId: string; requesterId: string; heldTurnIds: string[] };
 
 interface ConversationIndexEntry {
@@ -1865,9 +1863,7 @@ export class MailboxStore {
   }
 
   #turnAsking(agentId: string, reply: StoredMessage): string | null {
-    if (!isTeammateReply(reply)) return null;
-    if (isAnswer(reply)) return this.#turnBehind(agentId, reply.id, undefined);
-    const request = this.#answeredRequestOf(agentId, reply);
+    const request = isTeammateReply(reply) ? this.#answeredRequestOf(agentId, reply) : undefined;
     return (request && this.#sourceTurnIds().get(request.id)) ?? null;
   }
 
@@ -1932,10 +1928,8 @@ export class MailboxStore {
 
   handedOnResults(agentId: string, messageIds: readonly string[]): HandedOnResult[] {
     const requests = messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id));
-    return this.#releasedResults(
-      agentId,
-      requests.filter(({ id }) => !messageIds.includes(id)),
-    );
+    const earlier = requests.filter(({ id }) => !messageIds.includes(id));
+    return this.#releasedResults(agentId, earlier);
   }
 
   heldResultsAfter(deliveryId: string): (HandedOnResult & { agentId: string })[] {
@@ -2646,7 +2640,6 @@ export class MailboxStore {
     selectedStoredMessages.reverse();
     const messages: ConversationMessage[] = [];
     const holders = this.#requestHolders();
-    const handedOn = this.#handedOnCheck();
     for (const message of selectedStoredMessages) {
       const deliveries = deliveriesByMessage.get(message.id) ?? [];
       const onlyToSelf = deliveries.length > 0 && deliveries.every((delivery) => delivery.recipientAgentId === agentId);
@@ -2673,7 +2666,7 @@ export class MailboxStore {
               return {
                 id: delivery.id,
                 recipientAgentId: delivery.recipientAgentId,
-                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders, handedOn),
+                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders),
                 position: delivery.position,
                 error: delivery.error,
               };
@@ -4430,12 +4423,10 @@ export class MailboxStore {
     delivery: Pick<QueueDelivery, "id" | "messageId" | "recipientAgentId" | "status">,
     expectsReply: boolean,
     holders: ReadonlyMap<string, ReadonlySet<string>> = this.#requestHolders(),
-    handedOn: HandedOnCheck = this.#handedOnCheck(),
   ): QueueDeliveryStatus {
     if (!expectsReply) return delivery.status;
     if (delivery.status === "completed")
-      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders) ||
-        (!this.hasReplyFrom(delivery.recipientAgentId, delivery.messageId) && handedOn(delivery))
+      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders)
         ? "running"
         : "completed";
     const working = delivery.status === "starting" || delivery.status === "running";

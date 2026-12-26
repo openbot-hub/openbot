@@ -6344,9 +6344,9 @@ export class TurnLifecycle {
               ? !block.stopsConversation
               : failureCause === "content_blocked" || CONTENT_BLOCKED_REPLY.test(reportedError ?? ""));
           for (const { delivery } of deliveries) {
-            if (this.#mailbox.answersHandedOnRequest(delivery.id)) yield* this.relayHeldAnswers(delivery.id);
-            yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
-            yield* this.relayHeldAnswers(delivery.id);
+            const { id } = delivery;
+            const note = this.#answerFailedRequest(agentId, id, temporary, evidence, stoppedByUser, blocked);
+            yield* this.relayHeldAnswers(id, note);
           }
           yield* this.#relayTaskResults(
             agentId,
@@ -7334,7 +7334,10 @@ export class TurnLifecycle {
   readonly relayHeldAnswers = Effect.fn("TurnLifecycle.relayHeldAnswers")(function* (
     this: TurnLifecycle,
     deliveryId: string,
+    note: Effect.Effect<void>,
   ) {
+    const beforeNote = this.#mailbox.answersHandedOnRequest(deliveryId);
+    if (!beforeNote) yield* note;
     for (const { agentId, requestId, requesterId, heldTurnIds } of this.#mailbox.heldResultsAfter(deliveryId)) {
       const turnId = heldTurnIds.at(-1);
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
@@ -7343,6 +7346,7 @@ export class TurnLifecycle {
       const answers = writtenAnswers(this.#store.database.readConversation(agentId, threadId).messages, heldTurnIds);
       if (answers.length > 0) yield* this.#sendResult(agentId, turnId, requestId, requesterId, answers.join("\n\n"));
     }
+    if (beforeNote) yield* note;
   });
 
   readonly #relayHandedOnResults = Effect.fn("TurnLifecycle.relayHandedOnResults")(function* (

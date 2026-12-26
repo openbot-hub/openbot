@@ -189,7 +189,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string, laneId: string | null): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
-  relayHeldAnswers(deliveryId: string): Effect.Effect<void>;
+  relayHeldAnswers(deliveryId: string, note?: Effect.Effect<void>): Effect.Effect<void>;
   continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   routineRunOpen(deliveryId: string): boolean;
@@ -2272,9 +2272,7 @@ export class DrainScheduler {
 
   #giveUpStart(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
     this.#replyRetry.forget(deliveryId);
-    return this.relayHeldAnswers(deliveryId).pipe(
-      Effect.andThen(this.#answerFailedRequest(deliveryId, agentId, temporary)),
-    );
+    return this.#hooks.relayHeldAnswers(deliveryId, this.#answerFailedRequest(deliveryId, agentId, temporary));
   }
 
   #answerFailedRequest(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
