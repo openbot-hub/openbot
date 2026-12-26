@@ -765,7 +765,9 @@ try {
   const skippedNote =
     process.platform === "darwin"
       ? undefined
-      : `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: grok ${GROK_MODEL} (account default). Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that. To keep Workspace only, add a backup model from Claude or ChatGPT.`;
+      : `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: grok ${GROK_MODEL} (account default). Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that.`;
+  const noneWorksNote =
+    skippedNote && `${skippedNote} To keep Workspace only, add a backup model from Claude or ChatGPT.`;
   const ownNote = `codex ${MODEL} (account default) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
   const fullAccess = await saveBackups("Grok backup with Full access", [grokBackup, codexBackup]);
   pass(
@@ -795,7 +797,7 @@ try {
   const bothNotes = await saveBackups("own model and Grok backup", [{ provider: "codex", model: MODEL }, grokBackup]);
   pass(
     "update_profile keeps the note about the agent's own model beside the note about skipped backups",
-    bothNotes.success && bothNotes.body?.note === [ownNote, skippedNote].filter(Boolean).join(" "),
+    bothNotes.success && bothNotes.body?.note === [ownNote, noneWorksNote].filter(Boolean).join(" "),
     bothNotes.text,
   );
   const usable = await saveBackups("usable backup with Workspace only", [codexBackup]);

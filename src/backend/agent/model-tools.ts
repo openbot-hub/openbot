@@ -556,9 +556,12 @@ function namedChoice(choice: AgentModelChoice): string {
 
 export function skippedBackupsNote(agent: Pick<AgentSummary, "access" | "backupModels">): string | null {
   if (!workspaceAccessEnforced(agent)) return null;
-  const skipped = (agent.backupModels?.order ?? []).filter((choice) => workspaceOnlyUnavailable(choice.provider));
+  const order = agent.backupModels?.order ?? [];
+  const skipped = order.filter((choice) => workspaceOnlyUnavailable(choice.provider));
   if (skipped.length === 0) return null;
-  return `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: ${skipped.map(namedChoice).join(", ")}. Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that. To keep Workspace only, add a backup model from Claude or ChatGPT.`;
+  const otherWay =
+    skipped.length === order.length ? " To keep Workspace only, add a backup model from Claude or ChatGPT." : "";
+  return `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: ${skipped.map(namedChoice).join(", ")}. Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that.${otherWay}`;
 }
 
 export function ownBackupNote(own: AgentModelChoice, returnsToOwn: boolean): string {
