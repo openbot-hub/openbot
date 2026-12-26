@@ -489,6 +489,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Gagal membagikan gambar",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Berbagi banyak gambar memerlukan aplikasi versi terbaru.",
   "mobile.chat.fileGallery.count": { other: "{count} file" },
+  "mobile.chat.fileGallery.seeAll": { other: "Lihat semua {count} file" },
+  "mobile.chat.fileGallery.position": "{current} dari {total}",
   "mobile.chat.fileGallery.options": "Opsi file",
   "mobile.chat.fileGallery.downloadAll": "Unduh semua",
   "mobile.chat.fileGallery.download": "Unduh {name}",

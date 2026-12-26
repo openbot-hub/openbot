@@ -95,6 +95,7 @@ import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { REPLY_DELAYS_MS, RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
+import type { StoppedProgramsNote } from "./stopped-programs";
 import {
   isCodexCompactionRefusal,
   isCodexHistoryLocked,
@@ -194,6 +195,8 @@ export interface DrainHooks {
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
   clearStopNote(threadId: string, sent: StopNote | undefined): void;
+  stoppedProgramsNote(agentId: string): StoppedProgramsNote | undefined;
+  stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   startRequestedChannelContext(agentId: string, channelId: string): Effect.Effect<void>;
@@ -1581,23 +1584,24 @@ export class DrainScheduler {
       const sentHandoffs = new Map<string, string>();
       let acceptRoutineContext: (() => void) | undefined;
       const sentStopNotes = new Map<string, StopNote>();
-      if (
+      const startsOwnThreadTurn =
         !reminder &&
         planNote === undefined &&
         !channelDelivery &&
         !messagingDelivery &&
         !ownSession &&
-        !batch.some((item) => isSlashCommand(item.delivery.text))
-      )
+        !batch.some((item) => isSlashCommand(item.delivery.text));
+      const stoppedPrograms = startsOwnThreadTurn ? this.#hooks.stoppedProgramsNote(agent.id) : undefined;
+      if (startsOwnThreadTurn)
         unreadReplies = this.#mailbox
           .unreadReplies(agent.id, laneId)
           .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
           .slice(0, UNREAD_REPLIES_IN_TURN);
       const stopNoteFor = (providerThreadId: string) => {
-        const stopNote = this.#hooks.stopNote(providerThreadId);
-        if (!stopNote || reminder) return {};
-        sentStopNotes.set(providerThreadId, stopNote);
-        return { openBotStopNote: stopNote.text };
+        const stopNote = reminder ? undefined : this.#hooks.stopNote(providerThreadId);
+        if (stopNote) sentStopNotes.set(providerThreadId, stopNote);
+        const notes = [stopNote, stoppedPrograms].flatMap((note) => (note ? [note.text] : []));
+        return notes.length > 0 ? { openBotStopNote: notes.join("\n") } : {};
       };
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
@@ -1809,6 +1813,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
+      if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

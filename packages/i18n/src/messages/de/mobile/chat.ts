@@ -473,6 +473,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Bilder konnten nicht geteilt werden",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Zum Teilen mehrerer Bilder wird die neueste Version der App benötigt.",
   "mobile.chat.fileGallery.count": { one: "{count} Datei", other: "{count} Dateien" },
+  "mobile.chat.fileGallery.seeAll": { one: "Alle {count} Datei ansehen", other: "Alle {count} Dateien ansehen" },
+  "mobile.chat.fileGallery.position": "{current} von {total}",
   "mobile.chat.fileGallery.options": "Dateioptionen",
   "mobile.chat.fileGallery.downloadAll": "Alle laden",
   "mobile.chat.fileGallery.download": "{name} laden",

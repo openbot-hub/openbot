@@ -477,6 +477,7 @@ import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
+import type { StoppedProgram } from "./agent/stopped-programs";
 import type { StudioShareHost } from "./agent/studio-share";
 import { openStudioStarter } from "./agent/studio-starter";
 import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
@@ -1564,6 +1565,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#conversation.requireKnownAgent(agentId);
         },
         isSideThread: (agentId, taskId) => this.#tasks.isSideThread(agentId, taskId),
+        wokenWaitClosed: (agentId, turnId, wakeDeliveryId) => {
+          const answer = this.#turn.wokenWaitClosed(agentId, turnId, wakeDeliveryId);
+          if (answer === "answer-due") this.#tools.reopenQuietRoutineRun(turnId);
+          return answer;
+        },
       },
     });
     this.#routines = new RoutineScheduler({
@@ -2836,7 +2842,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.andThen(this.#providers.releaseIdleThreads()),
           ),
         releaseQuietBackgroundThreads: () =>
-          this.#providers.releaseQuietBackgroundThreads({ tellAgent: hostMemory?.host === "computer" }),
+          this.#providers.releaseQuietBackgroundThreads({
+            tellAgent: true,
+            stopped: (threadId, work) => {
+              const agentId = this.#conversation.agentForThread(threadId);
+              if (!agentId) return;
+              this.#turn.stoppedPrograms.addTold(
+                agentId,
+                work.map((label) => this.#mcp.redact(label)),
+              );
+            },
+          }),
         releaseIdleBrowserTabs: () =>
           Effect.suspend(
             () =>
@@ -3007,6 +3023,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
         clearStopNote: (threadId, sent) => this.#turn.clearStopNote(threadId, sent),
+        stoppedProgramsNote: (agentId) => this.#turn.stoppedPrograms.note(agentId),
+        stoppedProgramsTold: (agentId, note) => this.#turn.stoppedPrograms.told(agentId, note),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
         startRequestedNewChat: (agentId, queuedRuns) =>
           this.#startRequestedNewChat(agentId, queuedRuns).pipe(Effect.asVoid),
@@ -8051,6 +8069,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#memoryReview.chatCleared(agentId);
   }, Effect.uninterruptible).bind(this);
 
+  noteStoppedProgram(agentId: string, program: StoppedProgram): void {
+    this.#turn.stoppedPrograms.add(agentId, { ...program, name: this.#mcp.redact(program.name) });
+  }
+
   readonly deleteAgentHistory = Effect.fn("AgentService.deleteAgentHistory")(function* (
     this: AgentService,
     agentId: string,
@@ -12940,6 +12962,7 @@ const MODEL_SWITCH_CAUSES = [
   ["error.provider.opencodeContextFull", "status.agent.modelSwitchCauseContextFull"],
   ["error.agent.turnStalled", "status.agent.modelSwitchCauseStalled"],
   ["error.provider.acpServerLost", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.serviceUnreachableTryAgain", "status.agent.modelSwitchCauseConnectionLost"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
 function modelSwitchCause(failure: string): string | null {

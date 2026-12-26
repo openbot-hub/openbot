@@ -2005,15 +2005,14 @@ export class RoutineScheduler implements RoutineDueSource {
         }),
       );
       yield* routineStep(validateRecipient);
-      const waitThread = yield* routineStep(() => {
-        const waitTaskId = waitId ? this.#waits.sideThreadOfWait(agent.id, waitId) : null;
-        return waitTaskId ? this.#hooks.waitThread(agent.id, waitTaskId) : null;
-      });
+      const waitChat = yield* routineStep(() => (waitId ? this.#waits.chatOfWait(agent.id, waitId) : undefined));
+      const waitThread = yield* routineStep(() => (waitChat ? this.#hooks.waitThread(agent.id, waitChat) : null));
       const mainChat =
-        !waitThread &&
-        record?.runIn === "chat" &&
-        this.#hooks.hasOwnModel?.(run.agentId, run.routineId) !== true &&
-        (yield* routineStep(() => this.#routines.mainChatRoutineIds(agent.id, run.routineId).has(run.routineId)));
+        waitChat === null ||
+        (!waitThread &&
+          record?.runIn === "chat" &&
+          this.#hooks.hasOwnModel?.(run.agentId, run.routineId) !== true &&
+          (yield* routineStep(() => this.#routines.mainChatRoutineIds(agent.id, run.routineId).has(run.routineId))));
       const thread = mainChat
         ? null
         : (waitThread ??

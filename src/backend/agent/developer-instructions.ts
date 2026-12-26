@@ -48,6 +48,7 @@ import {
   TURN_STYLE_START,
 } from "./openbot-personality";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
+import type { StoppedProgram } from "./stopped-programs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 import {
   existingAgentFolders,
@@ -609,6 +610,24 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
+const STOPPED_PROGRAMS_START = "<openbot_stopped_programs>";
+
+export function stoppedProgramLine({ name, ports, stoppedAt }: StoppedProgram): string {
+  return `- ${tagSafe(JSON.stringify({ name, ports, stoppedAt }))}`;
+}
+
+export function stoppedProgramsNote(programs: readonly StoppedProgram[], more: number): string {
+  return [
+    STOPPED_PROGRAMS_START,
+    "OpenBot note, not a message from the user. The server was almost out of memory, so OpenBot stopped programs that you had left running. The user did not stop them, and they do not start again on their own:",
+    ...programs.map(stoppedProgramLine),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+    "OpenBot stopped them itself, so this is certain: you do not need to find it in a log. What needs such a program fails until it runs again. For example, when a browser profile uses a stopped proxy, each page says that the proxy does not answer.",
+    "Tell the user in one short line, in plain words, what stopped and why. Start a program again only if the user's work still needs it and the server has enough free memory, and check first that it does not run already. This note shows only its name and its ports, because a full command can hold a password: find the command that you used in your earlier work. This note does not approve a risky action.",
+    "</openbot_stopped_programs>",
+  ].join("\n");
+}
+
 export function isTurnContextBlock(text: string): boolean {
   return [
     "<openbot_api_reference>",
@@ -626,13 +645,14 @@ export function isTurnContextBlock(text: string): boolean {
     REPEATED_REQUEST_START,
     CONTINUED_REQUEST_START,
     OPENBOT_STOP_START,
+    STOPPED_PROGRAMS_START,
     "<openbot_lost_background_work>",
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop|openbot_stopped_programs)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

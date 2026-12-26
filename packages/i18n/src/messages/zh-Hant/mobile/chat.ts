@@ -447,6 +447,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "無法分享圖片",
   "mobile.chat.imageGallery.shareNeedsUpdate": "分享多張圖片需要最新版本的應用。",
   "mobile.chat.fileGallery.count": { other: "{count} 個檔案" },
+  "mobile.chat.fileGallery.seeAll": { other: "檢視全部 {count} 個檔案" },
+  "mobile.chat.fileGallery.position": "{current}/{total}",
   "mobile.chat.fileGallery.options": "檔案選項",
   "mobile.chat.fileGallery.downloadAll": "全部下載",
   "mobile.chat.fileGallery.download": "下載 {name}",
