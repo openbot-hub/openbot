@@ -224,6 +224,8 @@ export const messages = {
   "error.backend.routineRunGone": "Esta ejecución de la rutina ya no existe.",
   "error.backend.routineProviderFailures":
     "Las solicitudes al proveedor fallaron en las últimas tres ejecuciones programadas de «{name}». La programación sigue activa. Revisa el historial de ejecuciones y el modelo del agente.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Las solicitudes al proveedor fallaron en las últimas tres ejecuciones programadas de «{name}». OpenBot la ejecuta con menos frecuencia hasta que una ejecución funcione. Revisa el historial de ejecuciones y el modelo del agente.",
   "error.backend.routineRunFailedNoReason":
     "La ejecución se detuvo con un error, pero no llegó ningún motivo. Abre la ejecución para ver qué hizo el agente.",
   "error.backend.routineRunNotStarted":

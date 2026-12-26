@@ -711,6 +711,15 @@ export const messages = {
   "mobile.agent.add.providerSetupAsk":
     "Vraag de eigenaar van de server hem in te stellen en probeer het daarna opnieuw.",
   "mobile.agent.add.openProviders": "Aanbieders openen",
+  "mobile.agent.add.connecting": "Verbinden met {server}. OpenBot maakt de agent zodra er verbinding is.",
+  "mobile.agent.add.otherProvider": "{unavailable} is niet klaar op deze server. Deze agent gebruikt {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Er is geen aanbieder klaar op deze server. Log in bij een aanbieder of gebruik een gratis model.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Er is geen aanbieder klaar op deze server. Vraag de eigenaar van de server om er een in te stellen.",
+  "mobile.agent.add.useFreeModel": "Gratis model gebruiken",
+  "mobile.agent.add.useOther": "{provider} gebruiken",
+  "mobile.agent.add.useOtherHint": "Je kunt nu {provider} gebruiken voor deze agent.",
   "mobile.agent.edit.loading": "Agent laden…",
   "mobile.agent.edit.gone": "Deze agent is niet meer beschikbaar op deze host.",
   "mobile.agent.edit.failed": "OpenBot kan deze agent niet bijwerken.",

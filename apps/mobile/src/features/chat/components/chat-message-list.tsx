@@ -7,6 +7,7 @@ import { keptPlacedChatPages, type PlacedChatPages, withChatPageTitles } from "@
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentModelChoice,
+  type AgentRuntimeSilentTurn,
   type AttachmentSummary,
   agentProviderName,
   type BrowserTakeoverRequest,
@@ -60,6 +61,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ChatActivityGroup } from "@/features/chat/components/chat-activity-group";
 import { ChatActivityRow, type ChatActivitySpec } from "@/features/chat/components/chat-activity-row";
 import { ChatAppSuggestion, ChatMcpSignIn } from "@/features/chat/components/chat-app-suggestion";
@@ -140,6 +142,7 @@ import {
 } from "@/features/settings/model/message-color";
 import { useRoutineCollapsePreference } from "@/features/settings/model/routine-collapse";
 import { stopReadAloud } from "@/features/voice/model/message-reading";
+import { useSilentTurn } from "@/features/workspace/components/use-agent-activity";
 import { useConnectionAppearance } from "@/features/workspace/components/use-connection-appearance";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
@@ -2057,6 +2060,94 @@ function ProviderSilenceNotice({ provider, minutes }: { provider: string; minute
   );
 }
 
+function SilentTurnNotice({
+  provider,
+  turn,
+  serverId,
+  canSend,
+}: {
+  provider: string;
+  turn: AgentRuntimeSilentTurn;
+  serverId: string;
+  canSend: boolean;
+}) {
+  const { t, errorMessage } = useText();
+  const canRetry = useMobileWorkspaceSelector((workspace) => workspace.canRetryTurn(serverId)) && turn.retry;
+  const retryTurn = useMobileWorkspaceSelector((workspace) => workspace.retryTurn);
+  const interruptTurn = useMobileWorkspaceSelector((workspace) => workspace.interruptTurn);
+  const [running, setRunning] = useState<"retry" | "stop" | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const start = (action: "retry" | "stop") => {
+    if (running) return;
+    void haptics.selection();
+    setRunning(action);
+    setFailure(null);
+    const request =
+      action === "retry"
+        ? retryTurn(serverId, { agentId: turn.agentId, turnId: turn.turnId })
+        : interruptTurn(turn.agentId, turn.turnId, serverId);
+    request
+      .catch((error: unknown) => {
+        void haptics.notification("error");
+        setFailure(
+          errorMessage(
+            error,
+            t(action === "retry" ? "mobile.chat.failure.retryFailed" : "mobile.chat.composer.stopFailed"),
+          ),
+        );
+      })
+      .finally(() => setRunning(null));
+  };
+  if (!canSend)
+    return (
+      <View className="items-end gap-1.5 pb-3">
+        <ChatAgentNotice icon={Clock} tone="muted" text={t("mobile.chat.noAnswerTitle")} />
+      </View>
+    );
+  const detail = canRetry
+    ? t("mobile.chat.noAnswerRetry", { provider })
+    : t("mobile.chat.noAnswerWorked", { provider });
+  return (
+    <View className="items-end gap-1.5 pb-3">
+      <ChatAgentNotice icon={Clock} tone="muted" text={`${t("mobile.chat.noAnswerTitle")}. ${detail}`} />
+      <View className="flex-row items-center gap-2">
+        {canRetry ? (
+          <Button
+            size="sm"
+            variant="tertiary"
+            className="rounded-full"
+            isDisabled={running !== null}
+            onPress={() => start("retry")}
+          >
+            {running === "retry" ? <Spinner size="sm" /> : null}
+            <Button.Label className="font-sans font-semibold">{t("common.retry")}</Button.Label>
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          variant="tertiary"
+          className="rounded-full"
+          isDisabled={running !== null}
+          onPress={() => start("stop")}
+        >
+          {running === "stop" ? <Spinner size="sm" /> : null}
+          <Button.Label className="font-sans font-semibold">{t("mobile.chat.noAnswerStop")}</Button.Label>
+        </Button>
+      </View>
+      {failure ? (
+        <Typography.Paragraph
+          type="body-xs"
+          accessibilityRole="alert"
+          numberOfLines={4}
+          className="px-1 text-danger-text"
+        >
+          {failure}
+        </Typography.Paragraph>
+      ) : null}
+    </View>
+  );
+}
+
 function NoAnswerNotice({ text }: { text: string }) {
   const { sourceText } = useText();
   return <ChatAgentNotice icon={MessageCircleX} tone="muted" text={sourceText(text)} />;
@@ -2170,7 +2261,8 @@ export const ChatMessageList = memo(function ChatMessageList({
   pullGesture,
   setTouchedPress,
 }: ChatMessageListProps) {
-  const { t, format, sourceText } = useText();
+  const { t, format, sourceText, errorMessage } = useText();
+  const updateAgentRoutine = useMobileWorkspaceSelector((workspace) => workspace.updateAgentRoutine);
   const isFocused = useIsFocused();
   const timeOffset = useSharedValue(0);
   const timeWidth = useMessageTimeWidth();
@@ -2696,16 +2788,46 @@ export const ChatMessageList = memo(function ChatMessageList({
       ? (provider: AgentProviderId) =>
           router.push({ pathname: "/server-settings/provider", params: { serverId: target.serverId, provider } })
       : null;
-    if (target.kind !== "agent") return { openSkills: null, openInstructions: null, openProvider };
+    if (target.kind !== "agent")
+      return { openSkills: null, openInstructions: null, openProvider, openRoutine: null, resumeRoutine: null };
     const params = { agentId: target.id, serverId: target.serverId };
+    const openRoutine = routineChat?.openRoutine ?? null;
     return {
       openSkills: () => router.push({ pathname: "/agent-info/[agentId]/skills", params }),
       openInstructions: canManageInstructions
         ? () => router.push({ pathname: "/agent-info/[agentId]/instructions", params })
         : null,
       openProvider,
+      openRoutine,
+      resumeRoutine:
+        openRoutine &&
+        ((routineId) => {
+          updateAgentRoutine({ agentId: target.id, routineId, active: true }, target.serverId)
+            .then(() => {
+              void haptics.notification("success");
+              openRoutine(routineId);
+            })
+            .catch((cause: unknown) =>
+              showFailureAlert(
+                cause,
+                "routine",
+                t("mobile.agent.record.changeFailedTitle"),
+                errorMessage(cause, t("mobile.agent.record.saveFailed")),
+              ),
+            );
+        }),
     };
-  }, [target.kind, target.id, target.serverId, canManageInstructions, canManageProviders]);
+  }, [
+    target.kind,
+    target.id,
+    target.serverId,
+    canManageInstructions,
+    canManageProviders,
+    routineChat,
+    updateAgentRoutine,
+    t,
+    errorMessage,
+  ]);
   const routineRowType = useCallback(
     (message: VisibleMessage) => rowType(message, routineGroupsState),
     [routineGroupsState],
@@ -2825,7 +2947,10 @@ export const ChatMessageList = memo(function ChatMessageList({
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const silenceProvider = target.kind === "agent" ? agentsById.get(target.id)?.provider : undefined;
   const silenceTurnId = activity?.turnId ?? activeTurnId;
+  const hostSilentTurn = useSilentTurn(target.serverId, silenceTurnId);
+  const silentTurn = online && silenceProvider !== undefined ? hostSilentTurn : null;
   const watchesProvider =
+    hostSilentTurn === undefined &&
     silenceProvider !== undefined &&
     silenceTurnId !== null &&
     online &&
@@ -2842,7 +2967,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       : null,
   );
   const silentProviderName =
-    providerSilentMinutes !== null && silenceProvider ? agentProviderName(silenceProvider) : null;
+    (providerSilentMinutes !== null || silentTurn) && silenceProvider ? agentProviderName(silenceProvider) : null;
   const activitySpec = (activity?: MobileAgentActivity): ChatActivitySpec | null => {
     const latestThinking = messages.findLast(
       (message) => message.kind === "thinking" && message.turnId === (activity?.turnId ?? activeTurnId),
@@ -3166,6 +3291,15 @@ export const ChatMessageList = memo(function ChatMessageList({
           ))}
         </View>
       </Animated.View>
+      {silentTurn && silenceProvider ? (
+        <SilentTurnNotice
+          key={silentTurn.turnId}
+          provider={agentProviderName(silenceProvider)}
+          turn={silentTurn}
+          serverId={target.serverId}
+          canSend={canSend}
+        />
+      ) : null}
       {silentProviderName && providerSilentMinutes !== null ? (
         <ProviderSilenceNotice provider={silentProviderName} minutes={providerSilentMinutes} />
       ) : null}

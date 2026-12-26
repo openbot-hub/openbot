@@ -9,7 +9,15 @@ import {
   THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
-import { AGENT_PROVIDERS, type AgentEvent, type AgentProviderId, defaultProviderModel } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentProviderId,
+  defaultProviderModel,
+  isAgentProvider,
+  isAgentStatus,
+  isClientAgentModelOption,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord as isRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
@@ -32,6 +40,7 @@ import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Effect } from "effect";
+import { newAgentReadiness } from "../apps/mobile/src/features/agents/model/new-agent-readiness";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
@@ -220,6 +229,7 @@ async function create(
   token: string,
   marker: string,
   operationId?: unknown,
+  runtime?: { provider: string; model: string },
 ): Promise<{ status: number; id: string | null }> {
   const response = await call("POST", TEAM_API_ROUTES.agents.all, {
     token,
@@ -230,10 +240,30 @@ async function create(
       avatarHue: null,
       initialMessage: `Say hello. ${marker}`,
       ...(operationId === undefined ? {} : { operationId }),
+      ...runtime,
     },
   });
   const id = isRecord(response.body) && typeof response.body.id === "string" ? response.body.id : null;
   return { status: response.status, id };
+}
+
+async function phoneReadiness(token: string, brokenProvider: string | null = null) {
+  const status = await call("GET", TEAM_API_ROUTES.agents.status, { token });
+  const models = await call("GET", TEAM_API_ROUTES.agents.models, { token });
+  assert.ok(isAgentStatus(status.body), "The host sent no provider status.");
+  assert.ok(Array.isArray(models.body) && models.body.every(isClientAgentModelOption), "The host sent no models.");
+  return newAgentReadiness({
+    providers: status.body.providers?.map((row) =>
+      row.id === brokenProvider
+        ? { ...row, state: "error" as const, message: sourceText("error.provider.hermesNotStarted") }
+        : row,
+    ),
+    models: models.body.flatMap(({ provider, ...model }) =>
+      isAgentProvider(provider) ? [{ ...model, provider }] : [],
+    ),
+    defaultProvider: "codex",
+    isSavedEndpoint: null,
+  });
 }
 
 function agentIds(): string[] {
@@ -412,6 +442,15 @@ try {
     assert.equal(agentIds().length - before, 1, "The host made more than one agent.");
     assert.deepEqual(sent, { messages: 1, turns: 1 }, "The host sent the initial message more than once.");
     return { id, newAgents: agentIds().length - before, ...sent };
+  });
+
+  await step("a retry with a different automatic model gives the first agent", async () => {
+    const before = agentIds().length;
+    const result = await create(ownerToken, "first", operationId, { provider: "claude", model: "sonnet" });
+    assert.equal(result.status, 201);
+    assert.equal(result.id, first.id, "A different model made a second agent.");
+    assert.equal(agentIds().length, before);
+    return { id: result.id };
   });
 
   await step("the same operationId from a different member makes that member's own agent", async () => {
@@ -599,35 +638,87 @@ try {
 
   const provider = "ChatGPT";
   const PROVIDER_STATES = [
-    { state: "signed-out", status: 409, error: sourceText("error.agent.providerNotConnected", { provider }) },
-    { state: "off", status: 409, error: sourceText("error.provider.off", { provider }) },
-    { state: "no-models", status: 409, error: sourceText("error.agent.noStartingModelInSettings", { provider }) },
-    { state: "missing", status: 409, error: sourceText("error.provider.codexMissing") },
-    { state: "broken", status: 500, error: sourceText("error.team.requestFailed") },
+    {
+      state: "signed-out",
+      status: 409,
+      error: sourceText("error.agent.providerNotConnected", { provider }),
+      phone: "blocked",
+    },
+    { state: "off", status: 409, error: sourceText("error.provider.off", { provider }), phone: "ready" },
+    {
+      state: "no-models",
+      status: 409,
+      error: sourceText("error.agent.noStartingModelInSettings", { provider }),
+      phone: "blocked",
+    },
+    { state: "missing", status: 409, error: sourceText("error.provider.codexMissing"), phone: "blocked" },
+    { state: "broken", status: 500, error: sourceText("error.team.requestFailed"), phone: "ready" },
   ] as const;
   for (const expected of PROVIDER_STATES)
-    await step(`provider ${expected.state}: the host refuses a new agent with ${expected.status}`, async () => {
-      await stopHost();
-      if (expected.state === "missing") rmSync(fakeCodex);
-      else await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-      await writeFile(fakeState, expected.state);
-      host = await startHost(join(root, `user-data-${expected.state}`), expected.state === "off" ? [] : ["codex"]);
-      const token = await login(call, OWNER);
-      const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
-        token,
-        body: {
-          name: "Refused",
-          description: "",
-          avatarSeed: "refused",
-          avatarHue: null,
-          initialMessage: "Say hello.",
-        },
-      });
-      assert.deepEqual(refused, { status: expected.status, body: { error: expected.error } });
-      assert.equal(JSON.stringify(refused).includes(PRIVATE_REASON), false, "The host sent an unknown reason.");
-      assert.equal(agentIds().length, 0, "The refused create left an agent.");
-      return refused;
-    });
+    await step(
+      `provider ${expected.state}: the host refuses with ${expected.status}, the phone is ${expected.phone}`,
+      async () => {
+        await stopHost();
+        if (expected.state === "missing") rmSync(fakeCodex);
+        else await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+        await writeFile(fakeState, expected.state);
+        host = await startHost(join(root, `user-data-${expected.state}`), expected.state === "off" ? [] : ["codex"]);
+        const token = await login(call, OWNER);
+        const readiness = await phoneReadiness(token);
+        assert.equal(readiness.state, expected.phone, "The phone showed the wrong provider state before the create.");
+        const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
+          token,
+          body: {
+            name: "Refused",
+            description: "",
+            avatarSeed: "refused",
+            avatarHue: null,
+            initialMessage: "Say hello.",
+          },
+        });
+        assert.deepEqual(refused, { status: expected.status, body: { error: expected.error } });
+        assert.equal(JSON.stringify(refused).includes(PRIVATE_REASON), false, "The host sent an unknown reason.");
+        assert.equal(agentIds().length, 0, "The refused create left an agent.");
+        return { ...refused, readiness };
+      },
+    );
+
+  await step("the default provider is signed out: the phone offers the provider that runs", async () => {
+    await stopHost();
+    await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+    await writeFile(fakeState, "signed-out");
+    await writeFile(fakeClaudeState, "signed-in");
+    host = await startHost(join(root, "user-data-other-provider"), ["codex", "claude"]);
+    const token = await login(call, OWNER);
+    const body = { name: "Other", description: "", avatarSeed: "other", avatarHue: null, initialMessage: "Say hello." };
+    const refused = await call("POST", TEAM_API_ROUTES.agents.all, { token, body });
+    assert.equal(refused.status, 409, "The host used another provider without a choice.");
+    const readiness = await phoneReadiness(token);
+    assert.equal(readiness.state, "other", JSON.stringify(readiness));
+    assert.equal(readiness.other?.provider, "claude");
+    const created = await call("POST", TEAM_API_ROUTES.agents.all, { token, body: { ...body, ...readiness.other } });
+    assert.equal(created.status, 201, `The create with the offered provider returned ${created.status}.`);
+    assert.equal(agentIds().length, 1);
+    return { withoutChoice: refused, readiness, withChoice: created.status };
+  });
+
+  await step("the default provider is turned off: the phone offers the provider that runs, or is blocked", async () => {
+    await stopHost();
+    host = await startHost(join(root, "user-data-default-off"), ["claude"]);
+    const running = await phoneReadiness(await login(call, OWNER));
+    assert.equal(running.state, "other", JSON.stringify(running));
+    assert.equal(running.other?.provider, "claude");
+    await stopHost();
+    await writeFile(fakeClaudeState, "signed-out");
+    host = await startHost(join(root, "user-data-default-off-signed-out"), ["claude"]);
+    const blocked = await phoneReadiness(await login(call, OWNER));
+    assert.deepEqual(blocked, { state: "blocked", other: null, freeModels: true });
+    const brokenFallback = await phoneReadiness(await login(call, OWNER), "hermes");
+    assert.equal(brokenFallback.state, "blocked", JSON.stringify(brokenFallback));
+    const brokenDefault = await phoneReadiness(await login(call, OWNER), "codex");
+    assert.equal(brokenDefault.state, "ready", JSON.stringify(brokenDefault));
+    return { running, blocked, brokenFallback, brokenDefault };
+  });
 
   await step("a starter opens while no AI is connected", async () => {
     await stopHost();
@@ -655,7 +746,9 @@ try {
     host = await startHost(join(root, "user-data-signed-out"));
     const created = await create(await login(call, OWNER), "signed-in");
     assert.equal(created.status, 201);
-    return { status: created.status };
+    const readiness = await phoneReadiness(await login(call, OWNER));
+    assert.deepEqual(readiness, { state: "ready", other: null });
+    return { status: created.status, readiness };
   });
 
   const claudeRefused = {

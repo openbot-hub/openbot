@@ -42,6 +42,7 @@ export interface ServersPort {
   >;
   servers: Pick<
     OpenBotDesktopApi["servers"],
+    | "accountServerIds"
     | "getPresenceFor"
     | "join"
     | "list"

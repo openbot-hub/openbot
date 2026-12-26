@@ -26,6 +26,7 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routinePausedNotice,
   routineRunConversationEvent,
   settingLinkEvent,
   signInFailureProvider,
@@ -451,6 +452,9 @@ function chatActionMarker(
     };
   if (isNoAnswerNotice(message) || isTurnFailureNotice(message))
     return { kind: "no-answer", text: message.text, timestamp: message.createdAt };
+  const pausedRoutine = routinePausedNotice(message);
+  if (pausedRoutine)
+    return { kind: "routine-paused", ...pausedRoutine, text: message.text, timestamp: message.createdAt };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider)
     return { kind: "sign-in-failure", provider: signInProvider, text: message.text, timestamp: message.createdAt };

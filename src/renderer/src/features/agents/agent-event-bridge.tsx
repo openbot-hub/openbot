@@ -23,6 +23,7 @@ import {
   reconcileQueuesWithRuntimeWork,
   workOutsideMainChat,
 } from "@openbot/team-client/dynamic-island-coordinator";
+import { routinePausedAlert } from "@openbot/team-client/routine-failure-text";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
@@ -81,6 +82,7 @@ import {
   reconcileAttentionApprovals,
   reconcileAttentionPrompts,
   sameData,
+  silentTurnsById,
   withListedPrompts,
   withoutAttention,
 } from "./agent-runtime-snapshot";
@@ -154,6 +156,7 @@ export function AgentEventBridge() {
     setTurnStepLines,
     setFailedTurns,
     setUsageLimits,
+    setSilentTurns,
     setSubagentTurns,
     setBackgroundWork,
     setUsageLimitedModels,
@@ -519,6 +522,13 @@ export function AgentEventBridge() {
         });
         return;
       }
+      case "routine-paused": {
+        const agent = agentList().find((candidate) => candidate.id === event.agentId);
+        if (!agent?.notifications || soundLevel(event.agentId) === "nothing" || platform.secondaryWindow) return;
+        if (!platform.appFocused() || isAgentChatOpen(event.agentId)) return;
+        toast.error(agent.name, { description: routinePausedAlert(currentText().t, event.name, event.reason) });
+        return;
+      }
       case "model-switch-error": {
         const agent = agentList().find((candidate) => candidate.id === event.agentId);
         if (!agent || platform.secondaryWindow) return;
@@ -711,6 +721,8 @@ export function AgentEventBridge() {
     setFailedModels((current) => keepEqualList(current, [...(snapshot.failedModels ?? [])]));
     setAgentFailedModels((current) => keepEqualList(current, [...(snapshot.agentFailedModels ?? [])]));
     setAgentsWithPoolRoom((current) => keepEqualList(current, [...(snapshot.agentsWithPoolRoom ?? [])]));
+    const silentTurns = snapshot.silentTurns && silentTurnsById(snapshot.silentTurns);
+    setSilentTurns((current) => (current && silentTurns ? keepEqualRecord(current, silentTurns) : silentTurns));
     setAgentsWaitingForBackup((current) => keepEqualList(current, [...(snapshot.agentsWaitingForBackup ?? [])]));
     setSubagentTurns((current) =>
       keepEqualRecord(

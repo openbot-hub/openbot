@@ -123,6 +123,12 @@ export const messages = {
   "settings.showInDock.description": "关闭后，只有在 OpenBot 窗口打开时，Dock 中才会显示图标。",
   "settings.keepAwake.title": "让这台电脑保持唤醒",
   "settings.keepAwake.description": "电脑接通电源时，自动化任务会按时运行。显示器仍可关闭。",
+  "settings.keepAwakeOffer.title": "接通电源时让这台电脑保持唤醒吗？",
+  "settings.keepAwakeOffer.body":
+    "只有这台电脑处于唤醒状态时，你的手机和成员才能联系你的智能体。显示器仍可关闭。使用电池或合上盖子时，电脑仍可能休眠。",
+  "settings.keepAwakeOffer.accept": "保持唤醒",
+  "settings.keepAwakeOffer.decline": "不用了",
+  "settings.keepAwakeOffer.accepted": "接通电源时，这台电脑会保持唤醒。你可以在“设置”>“通用”中更改。",
   "settings.keepAwakeOnBattery.title": "使用电池时也保持唤醒",
   "settings.keepAwakeOnBattery.description": "使用电池供电时也让电脑保持唤醒。电池耗电会更快。",
   "settings.restoreWorkspace.title": "启动时回到上次的工作区",
@@ -726,7 +732,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot 更新失败。",
   "settings.updates.autoInstall.title": "自动安装新版本",
   "settings.updates.autoInstall.description":
-    "助手空闲时，OpenBot 会重启并安装已下载的更新。你服务器的成员会短暂断开连接。",
+    "你不在电脑前且助手空闲时，OpenBot 会重启并安装已下载的更新。有未保存的文本时，它会等待，并且绝不会要求输入密码。你服务器的成员会短暂断开连接。",
   "settings.updates.idleRestart.title": "重新启动 OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 OpenBot 会重启。自动化任务在此之前会照常运行。",
   "settings.updates.idleRestart.updateDescription":

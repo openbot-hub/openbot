@@ -550,6 +550,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "正在等待未傳送的訊息",
   "mobile.chat.outbox.retryHeld": "重試未傳送的訊息",
   "mobile.chat.outbox.failed": "傳送失敗",
+  "mobile.chat.outbox.expired": "這條訊息已等待超過 24 小時。現在傳送嗎？",
+  "mobile.chat.outbox.sendNow": "立即傳送",
   "mobile.chat.outbox.cancelSend": "取消傳送",
   "mobile.chat.outbox.menuHint": "顯示此訊息的選項。",
   "mobile.chat.outbox.unconfirmed": "尚未確認。請先檢視對話，然後長按該訊息進行編輯或取消。",
@@ -615,6 +617,11 @@ export const messages = {
   "mobile.chat.providerSilent": {
     other: "{provider} 已有 {count} 分鐘沒有傳送任何更新。",
   },
+  "mobile.chat.noAnswerTitle": "尚無回覆",
+  "mobile.chat.noAnswerRetry": "{provider} 已有幾分鐘沒有傳送任何內容。重試會停止本輪並重新發送你的訊息。",
+  "mobile.chat.noAnswerWorked":
+    "{provider} 已有幾分鐘沒有傳送任何內容。智慧體可能已經完成了部分工作，因此無法重試。請等待或將其停止。",
+  "mobile.chat.noAnswerStop": "停止",
   "mobile.chat.thinking.titleLive": "正在思考",
   "mobile.chat.thinking.titleDone": "思考了 {duration}",
   "mobile.chat.thinking.summary": "思考了 {duration} · {steps}",

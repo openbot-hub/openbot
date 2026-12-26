@@ -114,6 +114,8 @@ export class AttachmentLimitError extends Error {
 export interface ComposerActionsDeps {
   props: ConversationProps;
   agentReady: () => boolean;
+  canSend: () => boolean;
+  sendsLater: () => boolean;
   attachmentBusy: (target?: ConversationTarget) => boolean;
   uploadFailed: () => boolean;
   refuseUpload: AttachmentUploadStore["refuse"];
@@ -909,9 +911,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       !deps.props.channel &&
       !welcomeRuns(target) &&
       !hostSteers() &&
+      !deps.sendsLater() &&
       (Boolean(deps.props.activeTurnId) ||
         deps.orderedQueuedDeliveries().length > 0 ||
-        deps.pendingSends.list(target).some((send) => send.state !== "failed"))
+        deps.pendingSends.list(target).some((send) => send.state !== "failed" && send.state !== "expired"))
     );
   }
 
@@ -937,28 +940,36 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const voiceRecordingDraftId = voice?.recordingDraftId ?? null;
     const dictatedSent = claimDictatedSend(target);
     const spoken = voice !== undefined;
-    const input = { draft, text, retrySafe, voiceRecordingDraftId, spoken, queued, sentDuringWelcome };
-    deps.pendingSends.add(target, input, async (pending) => {
-      rememberAttachmentKinds(pending.draft.attachments);
-      const sentFromOldMessages = onScreen() && deps.props.discontinuous === true;
-      const result = await send(
-        pending.text,
-        pending.draft.attachments.map((item) => item.id),
-        pending.draft.replyToMessageId,
-        target,
-        pending.clientMessageId,
-        pending.voiceRecordingDraftId ?? undefined,
-        pending.spoken,
-      );
-      if ("messageId" in result) {
-        dictatedSent?.(result.messageId);
-        if (steer && onScreen()) steerQueued?.(result.messageId);
-        if (sentFromOldMessages && onScreen()) void deps.leaveOldMessages();
-      } else {
+    const channel = Boolean(deps.props.channel);
+    const input = { channel, draft, text, retrySafe, voiceRecordingDraftId, spoken, queued, sentDuringWelcome };
+    deps.pendingSends.add(target, input, {
+      deliver: async (pending) => {
+        rememberAttachmentKinds(pending.draft.attachments);
+        const sentFromOldMessages = onScreen() && deps.props.discontinuous === true;
+        const result = await send(
+          pending.text,
+          pending.draft.attachments.map((item) => item.id),
+          pending.draft.replyToMessageId,
+          target,
+          pending.clientMessageId,
+          pending.voiceRecordingDraftId ?? undefined,
+          pending.spoken,
+        );
+        if ("messageId" in result) {
+          dictatedSent?.(result.messageId);
+          if (steer && onScreen()) steerQueued?.(result.messageId);
+          if (sentFromOldMessages && onScreen()) void deps.leaveOldMessages();
+        }
+        return result;
+      },
+      online: () => {
+        const current = deps.props.server;
+        return current?.id === target.serverId && (current.kind !== "remote" || current.state === "online");
+      },
+      onFailed: () => {
         playActionSound("error");
         voice?.onFailed();
-      }
-      return result;
+      },
     });
   }
 
@@ -1033,7 +1044,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.stopVoiceRecording();
       return;
     }
-    if (voiceHoldsSend() || !deps.agentReady()) return;
+    if (voiceHoldsSend() || !deps.canSend()) return;
     dropVoiceStartBeforeSend(deps.currentDraft());
     void submitMessage();
   }

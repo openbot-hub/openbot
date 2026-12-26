@@ -180,6 +180,8 @@ export const messages = {
   "error.backend.routineRunGone": "該自動化任務的此次執行已不存在。",
   "error.backend.routineProviderFailures":
     "「{name}」最近三次定時執行時，向供應商傳送的請求均失敗。計劃仍處於啟用狀態。請檢查執行歷史記錄和智慧體的模型。",
+  "error.backend.routineProviderFailuresSlowed":
+    "「{name}」最近三次定時執行時，向供應商傳送的請求均失敗。在有一次執行成功之前，OpenBot 會降低其執行頻率。請檢查執行歷史記錄和智慧體的模型。",
   "error.backend.routineRunFailedNoReason": "執行因錯誤而停止，但沒有收到原因。開啟這次執行，檢視智慧體做了什麼。",
   "error.backend.routineRunNotStarted": "OpenBot 無法開啟智慧體的資料夾，因此這次執行沒有開始。",
   "error.backend.turnNotStarted": "供應商沒有開始這一輪。",

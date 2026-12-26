@@ -28,10 +28,12 @@ import { mobileTranslateFor } from "@openbot/i18n/mobile";
 import { redactText, toLogValue } from "@openbot/logging";
 import {
   type AgentNotificationChannel,
+  type AgentNotificationContent,
   agentEventCanNotify,
   agentEventRequestThread,
   agentNotificationLevel,
   notificationForAgentEvent,
+  notificationForRequestReminder,
   notificationForSignInWait,
   notificationForUsageLimit,
   plainPreview,
@@ -47,6 +49,7 @@ import {
   notificationKindForAgentEvent,
   notificationRulesAllow,
   notificationRulesAllowMutableKind,
+  notificationTargetMuted,
 } from "@openbot/team-client/notification-rules";
 import {
   type PushNotificationContent,
@@ -55,6 +58,11 @@ import {
   pushNotificationKeys,
   sealPushNotification,
 } from "@openbot/team-client/push-notification-seal";
+import {
+  type ReminderRequest,
+  type RequestReminder,
+  reminderRequestAgentId,
+} from "@openbot/team-client/request-reminders";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { McpSignInWait, ProviderSignInWait, ProviderSignInWaits } from "../backend/agent/provider-sign-in-waits";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
@@ -66,6 +74,7 @@ import { LONGEST_AWAY_MS, notificationRulesAwayAfterMs } from "./notification-ru
 import type { PushNotificationStore, PushTarget, StoredPushRegistration } from "./push-notification-store";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import { markerExclusionsForCapabilities } from "./team-api/request-helpers";
+import { workflowNoticeText } from "./workflow-notice-text";
 
 const ANSWER_PAGE_SIZE = 20;
 export const DESKTOP_USE_MS = 30 * 1000;
@@ -138,6 +147,7 @@ interface PushNotificationOptions {
     agents: ReadonlyMap<string, ServerNotificationLevel>;
   };
   memberRules?(memberId: string): NotificationRules | null;
+  requestReminderSent?(reminder: RequestReminder): void;
   atHostComputer(memberId: string, event: AgentEvent | null, awayAfterMs: number): boolean;
   liveActivityShows(
     sessionId: string,
@@ -162,6 +172,14 @@ export interface PushNotificationSubject {
   agentId: string;
   kind: PushNotificationKind;
   sideThread?: boolean;
+}
+
+interface ReminderSubject {
+  request: ReminderRequest;
+  event: Exclude<ReminderRequest, { type: "provider-sign-in-wait" }> | null;
+  agentId: string;
+  kind: PushNotificationKind;
+  channel: AgentNotificationChannel | null;
 }
 
 interface NotifiedReply {
@@ -300,6 +318,96 @@ export class PushNotificationService {
     if (registration.stored.threadReplies === replies) return;
     registration.stored = { ...registration.stored, threadReplies: replies };
     this.#save();
+  }
+
+  remind(reminder: RequestReminder): void {
+    if (!this.#running) return;
+    const requests = reminder.requests.map(({ request }) => this.#reminderSubject(request));
+    let sent = false;
+    for (const registration of this.#registrations.values()) {
+      const notice = this.#reminderNotice(registration, requests);
+      if (!notice) continue;
+      sent = true;
+      Effect.runFork(
+        this.#send(registration, notice.content, notice.shortBody).pipe(
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+      );
+    }
+    if (sent) this.#options.requestReminderSent?.(reminder);
+  }
+
+  #reminderSubject(request: ReminderRequest): ReminderSubject {
+    const event = request.type === "provider-sign-in-wait" ? null : request;
+    const threadId = event ? agentEventRequestThread(event) : null;
+    return {
+      request,
+      event,
+      agentId: reminderRequestAgentId(request),
+      kind: (event ? eventSubject(event, false)?.kind : null) ?? "sign-in",
+      channel: threadId ? (this.#options.channelForThread?.(threadId) ?? null) : null,
+    };
+  }
+
+  #reminderNotice(
+    registration: Registration,
+    requests: readonly ReminderSubject[],
+  ): { content: PushNotificationContent; shortBody: string } | null {
+    const { value, memberId } = registration.stored;
+    if (registration.stored.platform !== "android" && registration.stored.value.token === null) return null;
+    const now = this.#now();
+    const reached = requests.filter(({ request, event, agentId }) =>
+      this.#reaches(registration, request, agentId, {
+        desktopNotifies: event !== null,
+        hostEvent: event,
+        now,
+        only: registration,
+      }),
+    );
+    if (reached.length === 0) return null;
+    const agents = this.#options.agents.listAgents();
+    const hidden = new Set(agents.filter((agent) => agent.hiddenAt !== undefined).map((agent) => agent.id));
+    const rules = this.#options.memberRules?.(memberId) ?? null;
+    const chosen = this.#options.memberLevels?.(memberId);
+    const translate = translateFor(resolveLocale("system", value.locale));
+    const shows = registration.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY);
+    const fixed: AgentNotificationContent[] = [];
+    const previews: AgentNotificationContent[] = [];
+    let kind: PushNotificationKind | null = null;
+    for (const subject of reached) {
+      const { request, event, agentId } = subject;
+      const userHidden = hidden.has(agentId);
+      const target = { agentId, channelId: subject.channel?.id ?? null };
+      const ruleKind = event ? notificationKindForAgentEvent(event) : ("sign-in" as const);
+      if (
+        rules &&
+        (!ruleKind ||
+          notificationTargetMuted(rules, target, now) ||
+          !notificationRulesAllow(rules, { kind: ruleKind, ...target }, "phone", now, userHidden))
+      )
+        continue;
+      const level = rules
+        ? "all"
+        : agentNotificationLevel(chosen?.server ?? value.level, chosen?.agents ?? null, agentId, userHidden);
+      const channel = shows ? subject.channel : null;
+      const notice =
+        request.type === "provider-sign-in-wait"
+          ? notificationForSignInWait(request, agents, translate, level)
+          : notificationForAgentEvent(request, agents, translate, level, null, channel);
+      if (!notice) continue;
+      const preview =
+        event && value.preview
+          ? notificationForAgentEvent(event, agents, translate, level, { reply: null, redact: redactText }, channel)
+          : null;
+      fixed.push(notice);
+      previews.push(preview ?? notice);
+      kind ??= subject.kind;
+    }
+    const short = notificationForRequestReminder(fixed, agents, translate);
+    const notice = notificationForRequestReminder(previews, agents, translate);
+    if (!short || !notice || !kind) return null;
+    const { agentId, threadId, title, body } = notice;
+    return { content: { serverId: value.serverId, agentId, threadId, kind, title, body }, shortBody: short.body };
   }
 
   setVoiceCall(sessionId: string, agentIds: readonly string[], threadIds: readonly string[]): void {
@@ -453,6 +561,7 @@ export class PushNotificationService {
           stored.value.liveActivityStartedAt === null ? null : stored.value.liveActivityStartedAt * 1_000;
         if (
           event.type !== "error" &&
+          event.type !== "routine-paused" &&
           this.#options.liveActivityShows(sessionId, subject, sound ? { sound } : null, startedAt)
         )
           continue;
@@ -646,6 +755,7 @@ export class PushNotificationService {
     const allows = this.#options.workflowAllows;
     if (!detail || !allows) return;
     const approval = notice.kind === "approval";
+    const needsUser = approval || notice.kind === "failed";
     const now = this.#now();
     const targets = (only ? [only] : [...this.#registrations.values()]).filter((registration) => {
       const { memberId, protocol } = registration.stored;
@@ -673,14 +783,14 @@ export class PushNotificationService {
       const level = this.#options.memberLevels?.(memberId).server ?? value.level;
       if (rules) {
         const target = {
-          kind: approval ? ("approval" as const) : ("workflow" as const),
+          kind: notice.kind === "output" ? ("workflow" as const) : notice.kind,
           agentId: null,
           channelId: null,
         };
         if (!notificationRulesAllow(rules, target, "phone", now)) continue;
-      } else if (approval ? level === "nothing" : level !== "all") continue;
+      } else if (needsUser ? level === "nothing" : level !== "all") continue;
       const translate = translateFor(resolveLocale("system", value.locale));
-      const fallback = approval ? translate("notification.workflowApproval") : translate("notification.workflowOutput");
+      const fallback = workflowNoticeText(translate, notice.kind);
       const content: PushNotificationContent = {
         serverId: value.serverId,
         agentId: notice.workflowId,
@@ -1007,6 +1117,8 @@ function eventSubject(event: AgentEvent, sideThread: boolean): PushNotificationS
       return { agentId: event.approval.agentId, kind: "approval" };
     case "browser-takeover-requested":
       return { agentId: event.request.agentId, kind: "browser" };
+    case "routine-paused":
+      return { agentId: event.agentId, kind: "failed" };
     case "error":
       return event.agentId ? { agentId: event.agentId, kind: "failed" } : null;
     default:

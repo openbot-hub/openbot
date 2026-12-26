@@ -222,6 +222,12 @@ export const messages = {
     "Il tuo messaggio non è partito. Invialo subito a un altro modello oppure attendi fino a {reset}.",
   "chat.usageLimit.body":
     "Il tuo messaggio non è partito. Invialo subito a un altro modello oppure attendi la fine del limite.",
+  "chat.usageLimit.connectBodyReset":
+    "Il tuo messaggio non è partito. Partirà da solo: {reset}. Per inviarlo subito, accedi a un altro provider.",
+  "chat.usageLimit.connectBody":
+    "Il tuo messaggio non è partito. Partirà da solo alla fine del limite. Per inviarlo subito, accedi a un altro provider.",
+  "chat.usageLimit.connect": "Accedi a un altro provider",
+  "chat.usageLimit.continued": "Messaggio inviato a {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} non ha ancora iniziato questo lavoro. Passa {name} a un altro modello ora oppure attendi fino a {reset}.",
   "chat.usageLimit.channelBody":
@@ -582,10 +588,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Impossibile eliminare il messaggio",
   "chat.errorStatus.send": "Impossibile inviare il messaggio",
   "chat.send.failed": "Invio non riuscito",
+  "chat.send.connectionLost": "La connessione al server si è interrotta. Seleziona «Riprova» per inviarlo di nuovo.",
   "chat.send.unconfirmed": "Invio non confermato. Prima di rimandarlo, guarda nella chat.",
   "chat.send.edit": "Modifica",
   "chat.send.dismiss": "Sposta nella casella del messaggio",
   "chat.send.waitingForFailed": "In attesa del messaggio non inviato",
+  "chat.send.held": "Verrà inviato quando {server} tornerà",
+  "chat.send.expired": "Questo messaggio ha atteso più di 24 ore. Inviarlo ora?",
+  "chat.send.now": "Invia ora",
   "chat.history.olderFailed": "Impossibile caricare i messaggi meno recenti.",
   "chat.messageUnavailable": "Il messaggio non esiste più.",
   "chat.activity.workingIn": "Lavora in {channel}",

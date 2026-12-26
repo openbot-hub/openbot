@@ -276,8 +276,8 @@ import {
   TEAM_AGENT_ACTIVITY_CAPABILITY,
   TEAM_CHANNEL_ATTENTION_CAPABILITY,
   TEAM_CONTEXT_USAGE_CAPABILITY,
-  TEAM_CURRENT_CAPABILITIES,
   TEAM_HISTORY_EXTENT_CAPABILITY,
+  TEAM_HOST_CAPABILITIES,
   TEAM_MEMORY_CHANGES_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
   TEAM_SUBAGENTS_CAPABILITY,
@@ -602,6 +602,7 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
@@ -840,6 +841,7 @@ import { routeRetention } from "./team-api/route-retention";
 import { routeRoutineCalendar, routeRoutineCalendarWorkflows } from "./team-api/route-routine-calendar";
 import { routeRoutineCheckScripts } from "./team-api/route-routine-check-scripts";
 import { routeRoutineEndTimes } from "./team-api/route-routine-end-times";
+import { routeRoutineFailureHolds } from "./team-api/route-routine-failure-holds";
 import { routeRoutineFlows } from "./team-api/route-routine-flows";
 import { routeRoutineModels } from "./team-api/route-routine-models";
 import { routeRoutinePauseReasons } from "./team-api/route-routine-pause-reasons";
@@ -1345,6 +1347,10 @@ export class TeamApiServer {
       }),
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  activeVoiceCallCount(): number {
+    return this.#liveVoiceSessions.all().length + this.#geminiLiveSessions.all().length;
   }
 
   connectedClientCount(): number {
@@ -2007,6 +2013,11 @@ export class TeamApiServer {
       )
         return;
       if (
+        (await routeRoutineFailureHolds(context, this.#options.agents, this.#options.routineRunPlaces, hidden)) ===
+        "handled"
+      )
+        return;
+      if (
         (await routeRoutineCheckScripts(context, this.#options.agents, this.#options.routineRunPlaces, hidden)) ===
         "handled"
       )
@@ -2546,6 +2557,7 @@ export class TeamApiServer {
         backgroundWork: capabilities.has(AGENT_BACKGROUND_WORK_CAPABILITY),
         planSteps: capabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
         workingAgents: capabilities.has(AGENT_WORKING_LIST_CAPABILITY),
+        silentTurns: capabilities.has(WORK_RECOVERY_CAPABILITY),
         usageTertiary: capabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
         usageGroups: capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
         usageReadFailed: capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
@@ -2558,6 +2570,7 @@ export class TeamApiServer {
         queueWelcome: capabilities.has(QUEUE_WELCOME_CAPABILITY),
         errorLink: capabilities.has(AGENT_ERROR_LINK_CAPABILITY),
         turnRetry: capabilities.has(AGENT_TURN_RETRY_CAPABILITY),
+        signInRetry: capabilities.has(WORK_RECOVERY_CAPABILITY),
         deltaItemType: capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
         uiBlocks: capabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
         subagents: capabilities.has(TEAM_SUBAGENTS_CAPABILITY),
@@ -4261,7 +4274,7 @@ export class TeamApiServer {
 
   #servedCapabilities(protocol: number | null): string[] {
     const expanded = protocol !== null && protocol >= 7;
-    return teamCapabilitiesVisibleToProtocol(TEAM_CURRENT_CAPABILITIES, protocol ?? TEAM_PROTOCOL_V1).filter(
+    return teamCapabilitiesVisibleToProtocol(TEAM_HOST_CAPABILITIES, protocol ?? TEAM_PROTOCOL_V1).filter(
       (capability) => {
         if (!expanded && !legacyTeamCapabilities([capability]).length) return false;
         if (
@@ -4569,7 +4582,8 @@ export class TeamApiServer {
           return this.#options.admin?.routineResults !== undefined;
         if (capability === ROUTINE_RUN_COMMAND_CAPABILITY) return this.#options.admin?.routineRunCommand !== undefined;
         if (capability === ROUTINE_RUN_PLACE_CAPABILITY) return this.#options.routineRunPlaces !== undefined;
-        if (capability === ROUTINE_PAUSE_REASONS_CAPABILITY) return this.#options.routineRunPlaces !== undefined;
+        if (capability === ROUTINE_PAUSE_REASONS_CAPABILITY || capability === WORK_RECOVERY_CAPABILITY)
+          return this.#options.routineRunPlaces !== undefined;
         if (capability === ROUTINE_CHECK_SCRIPTS_CAPABILITY) return this.#options.routineRunPlaces !== undefined;
         if (capability === ROUTINE_END_TIMES_CAPABILITY) return this.#options.routineRunPlaces !== undefined;
         if (capability === ROUTINE_MODELS_CAPABILITY) return this.#options.routineRunPlaces !== undefined;
@@ -4956,6 +4970,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   AGENT_BACKGROUND_WORK_CAPABILITY,
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_WORKING_LIST_CAPABILITY,
+  WORK_RECOVERY_CAPABILITY,
   TEAM_USAGE_GROUPS_CAPABILITY,
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
@@ -5027,6 +5042,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "message-pins-changed") return MESSAGE_PINS_CAPABILITY;
   if (event.type === "model-switch-error") return MODEL_SWITCH_ERROR_CAPABILITY;
   if (event.type === "usage-limit-reached") return USAGE_LIMIT_EVENT_CAPABILITY;
+  if (event.type === "routine-paused") return WORK_RECOVERY_CAPABILITY;
   if (event.type === "prompt-suggestion") return PROMPT_SUGGESTION_CAPABILITY;
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;

@@ -235,6 +235,12 @@ export const messages = {
   "chat.usageLimit.onHold": "Pesan ditahan",
   "chat.usageLimit.bodyReset": "Pesan Anda belum diproses. Kirim ke model lain sekarang atau tunggu hingga {reset}.",
   "chat.usageLimit.body": "Pesan Anda belum diproses. Kirim ke model lain sekarang atau tunggu hingga batas direset.",
+  "chat.usageLimit.connectBodyReset":
+    "Pesan Anda belum diproses. Pesan akan dimulai sendiri pada {reset}. Untuk mengirimnya sekarang, masuk ke penyedia lain.",
+  "chat.usageLimit.connectBody":
+    "Pesan Anda belum diproses. Pesan akan dimulai sendiri saat batas direset. Untuk mengirimnya sekarang, masuk ke penyedia lain.",
+  "chat.usageLimit.connect": "Masuk ke penyedia lain",
+  "chat.usageLimit.continued": "Pesan dikirim ke {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} belum memulai pekerjaan ini. Alihkan {name} ke model lain sekarang atau tunggu hingga {reset}.",
   "chat.usageLimit.channelBody":
@@ -541,10 +547,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Gagal menghapus pesan",
   "chat.errorStatus.send": "Gagal mengirim pesan",
   "chat.send.failed": "Tidak terkirim",
+  "chat.send.connectionLost": "Koneksi ke server terputus. Pilih Coba lagi untuk mengirimnya lagi.",
   "chat.send.unconfirmed": "Belum dikonfirmasi. Periksa obrolan sebelum mengirim lagi.",
   "chat.send.edit": "Edit",
   "chat.send.dismiss": "Pindahkan ke kotak pesan",
   "chat.send.waitingForFailed": "Menunggu pesan yang tidak terkirim",
+  "chat.send.held": "Akan dikirim saat {server} kembali",
+  "chat.send.expired": "Pesan ini sudah menunggu lebih dari 24 jam. Kirim sekarang?",
+  "chat.send.now": "Kirim sekarang",
   "chat.history.olderFailed": "Gagal memuat pesan lama.",
   "chat.messageUnavailable": "Pesan ini tidak lagi tersedia.",
   "chat.activity.workingIn": "Bekerja di {channel}",

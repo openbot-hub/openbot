@@ -323,6 +323,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Folder agen ini tidak ada di komputer ini.",
   "error.agent.terminalFailed": "Terminal gagal dimulai.",
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",
+  "error.agent.retryAfterWork":
+    "Agen sudah melakukan sebagian pekerjaan di giliran ini. Hentikan, lalu kirim ulang pesannya.",
+  "error.agent.retryWorksAgain": "Agen bekerja lagi. Pesan tidak dikirim ulang.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
 } as const satisfies PartialTranslation<typeof source>;

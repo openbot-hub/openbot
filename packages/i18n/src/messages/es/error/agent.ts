@@ -315,6 +315,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "La carpeta de este agente no está en este equipo.",
   "error.agent.terminalFailed": "No se pudo iniciar la terminal.",
   "error.agent.retryUnavailable": "Este turno no se puede reintentar ahora.",
+  "error.agent.retryAfterWork":
+    "El agente ya hizo parte del trabajo en este turno. Detenlo y vuelve a enviar el mensaje.",
+  "error.agent.retryWorksAgain": "El agente vuelve a trabajar. El mensaje no se envió de nuevo.",
   "error.agent.retryModelUnavailable": "Este modelo no está disponible ahora para este agente.",
   "error.agent.memorySourceAccount": "Primero inicia sesión en la app de memoria para este agente.",
 } as const satisfies PartialTranslation<typeof source>;

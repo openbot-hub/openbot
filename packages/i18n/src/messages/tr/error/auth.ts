@@ -25,6 +25,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Hesap hizmeti geçersiz bir sunucu kodu döndürdü.",
   "error.auth.invalidAccountDeletion": "Hesap hizmeti geçersiz bir hesap silme durumu döndürdü.",
   "error.auth.codeNotSent": "OpenBot oturum açma kodunu gönderemedi.",
+  "error.auth.computerLinkLimit": "Bu e-postayı çok fazla istediniz. Daha sonra yeniden deneyin.",
+  "error.auth.computerLinkUnavailable": "Bu hesap hizmeti e-posta gönderemiyor.",
+  "error.auth.computerLinkFailed": "OpenBot e-postayı gönderemedi. Daha sonra yeniden deneyin.",
   "error.auth.emailUndeliverable":
     "Bu adrese gönderilen e-posta geri döndü. Adresi kontrol edin veya başka bir e-posta kullanın.",
   "error.auth.hostedServerSessionProtected":

@@ -26,6 +26,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "アカウントサービスが無効なサーバーコードを返しました。",
   "error.auth.invalidAccountDeletion": "アカウントサービスが無効なアカウント削除の状態を返しました。",
   "error.auth.codeNotSent": "OpenBot がサインインコードを送信できませんでした。",
+  "error.auth.computerLinkLimit": "このメールのリクエスト回数が多すぎます。しばらくしてからお試しください。",
+  "error.auth.computerLinkUnavailable": "このアカウントサービスはメールを送信できません。",
+  "error.auth.computerLinkFailed": "OpenBot がメールを送信できませんでした。しばらくしてからお試しください。",
   "error.auth.emailUndeliverable":
     "このアドレスへのメールは届きませんでした。アドレスを確認するか、別のメールアドレスを使ってください。",
   "error.auth.hostedServerSessionProtected":

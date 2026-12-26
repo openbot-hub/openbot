@@ -12,7 +12,7 @@ import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-st
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
-import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
+import { createWorkflows, type WorkflowNotice, type WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { makeCheck } from "./e2e-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-schedule-e2e");
@@ -40,6 +40,8 @@ const trigger = (schedule: RoutineSchedule | undefined): WorkflowNode => ({
   ...(schedule ? { schedule } : {}),
 });
 const modelPrompts: string[] = [];
+const notices: WorkflowNotice[] = [];
+let modelFails = false;
 const changeListeners = new Set<() => void>();
 const nextChange = () =>
   new Promise<void>((resolve) => {
@@ -98,11 +100,13 @@ async function open() {
       sendHandoff: () => Effect.fail({ cause: new Error("No agent step runs in this test.") }),
       stopDelivery: () => Effect.void,
       generateText: (request) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           modelPrompts.push(request.prompt);
-          return "Summary.";
+          return modelFails ? Effect.die(new Error("The test model failed.")) : Effect.succeed("Summary.");
         }),
-      notify: () => {},
+      notify: (notice) => {
+        notices.push(notice);
+      },
       connectionOn: () => false,
       post: () => Effect.die(new Error("No output posts in this test.")),
       changed: () => {
@@ -196,9 +200,55 @@ async function waitingTriggers(app: Awaited<ReturnType<typeof open>>) {
   }
 }
 
+async function failingWorkflow(start: Awaited<ReturnType<typeof open>>) {
+  let app = start;
+  const before = clock;
+  const detail = await runCauseEffect(
+    app.workflows.create({ title: "Fails for days", graph: modelGraph(EVERY_15, ZONE) }),
+  );
+  const id = detail.summary.id;
+  const failed = () => notices.filter((notice) => notice.kind === "failed" && notice.workflowId === id).length;
+  const passes = async (count: number, fails: boolean) => {
+    modelFails = fails;
+    for (let index = 0; index < count; index += 1) {
+      clock = new Date(clock.getTime() + 15 * 60_000);
+      const known = (await app.runsOf(id)).length;
+      await app.fire();
+      await until(async () => {
+        const runs = await app.runsOf(id);
+        return runs.length > known && runs[0]?.status === (fails ? "failed" : "done");
+      }, "the run ends");
+    }
+  };
+  await passes(3, true);
+  check("a failing workflow gives one notice", failed() === 1, failed());
+  await close();
+  app = await open();
+  await passes(2, true);
+  check("a restart in the middle gives no second notice", failed() === 1, failed());
+  await passes(1, false);
+  await passes(1, true);
+  check("a workflow that changes between good and bad gives one notice each day", failed() === 1, failed());
+  await passes(1, false);
+  clock = new Date(clock.getTime() + 24 * 60 * 60_000);
+  await passes(1, true);
+  check("a new failure after a success and one day gives a new notice", failed() === 2, failed());
+  const shown = notices.find((notice) => notice.kind === "failed");
+  check(
+    "the notice names the workflow and has no error text",
+    shown?.workflowTitle === "Fails for days" && shown.text === "",
+  );
+  modelFails = false;
+  await runCauseEffect(app.workflows.remove(id));
+  clock = before;
+  modelPrompts.length = 0;
+  return app;
+}
+
 try {
   let app = await open();
   await waitingTriggers(app);
+  app = await failingWorkflow(app);
   const quarter = await runCauseEffect(app.workflows.create({ title: "Every quarter hour" }));
   const quarterId = quarter.summary.id;
   const saved = await runCauseEffect(

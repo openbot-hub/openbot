@@ -2456,7 +2456,12 @@ default on) and can cancel a restart that waits. The host still advertises the c
 setting is off, so the client can show why. A Host Manager tenant refuses the routes. The client
 reads the status again every second while a check, a download or a restart runs. An admin can also
 set the host's automatic download and automatic install when idle through the settings route; an
-automatic install is a schedule with no requester.
+automatic install is a schedule with no requester. It is on by default in the desktop app and off by
+default on a self-installed server. In the desktop app it also waits for the person at the computer and
+checks the release again before the install (`src/main/unattended-update-policy.ts`, see
+[Automatic installs](../RELEASING.md#automatic-installs)). Members get no `waiting` notice for it,
+because it can wait for days; they get the `restarting` notice. `waitingFor` in `host-update-v1` shows
+the added reasons as other work.
 
 `server-update-flow.tsx` reads the update status once on each connection of a member with update access.
 The sidebar header then shows an update button next to the server name. Each time the user enters a server
@@ -2873,6 +2878,18 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   webhook) and removes the order metadata from the server subscription. The 0 trial invoice is a
   `first_purchase` sales fact of 0, and the charge on the trial end is a `renewal`. Apps before the
   promotion ignore `trialEnd`; Stripe Checkout still shows the trial.
+- Default billing interval: the account service decides if an order starts with monthly or yearly
+  billing. `BillingService.defaultInterval()` uses a hash of the account ID and the test name
+  (`apps/auth-api/src/server/checkout-interval.ts`), so each surface shows the same default. The
+  optional field `defaultInterval` carries it in `GET /v1/me/license`, in the hosted server plans and
+  in the data of the pricing page. An app that does not know the field, and an app with an older
+  account service, start with yearly billing. The Worker setting `CHECKOUT_DEFAULT_INTERVAL` ends the
+  test with no client release: `month` or `year` gives that default to everyone. No value splits the
+  accounts 50/50. A choice of the user, and an order link that names its interval, win over the
+  default. The server never replaces the interval of an order.
+  Run `bun apps/auth-api/scripts/checkout-interval-e2e.ts` to check this; the report is in
+  `.openbot-build/checkout-interval/`. [ANALYTICS.md](../../ANALYTICS.md#default-billing-interval-test)
+  tells how to read the result.
 - The 1-user tier refuses `POST /v1/me/license/users` with 409 `license_one_user`.
   `POST /v1/me/license/plan` sells upgrades only: Starter to Team monthly or yearly, and
   Team monthly to yearly. It bills the difference now (`always_invoice`,

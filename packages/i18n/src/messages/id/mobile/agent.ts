@@ -697,6 +697,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "Buka Penyedia untuk menyiapkannya, lalu buat agen lagi.",
   "mobile.agent.add.providerSetupAsk": "Minta pemilik server menyiapkannya, lalu coba lagi.",
   "mobile.agent.add.openProviders": "Buka Penyedia",
+  "mobile.agent.add.connecting": "Menghubungkan ke {server}. OpenBot akan membuat agen setelah terhubung.",
+  "mobile.agent.add.otherProvider": "{unavailable} belum siap di server ini. Agen ini akan menggunakan {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Tidak ada penyedia yang siap di server ini. Masuk ke salah satunya, atau gunakan model gratis.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Tidak ada penyedia yang siap di server ini. Minta pemilik server untuk menyiapkannya.",
+  "mobile.agent.add.useFreeModel": "Gunakan model gratis",
+  "mobile.agent.add.useOther": "Gunakan {provider}",
+  "mobile.agent.add.useOtherHint": "Anda dapat menggunakan {provider} untuk agen ini sekarang.",
   "mobile.agent.edit.loading": "Memuat agen…",
   "mobile.agent.edit.gone": "Agen ini tidak lagi tersedia di host ini.",
   "mobile.agent.edit.failed": "OpenBot gagal memperbarui agen ini.",

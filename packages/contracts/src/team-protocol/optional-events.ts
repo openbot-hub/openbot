@@ -60,6 +60,7 @@ import { type QuietTurnCompletedEvent, quietTurnEvent } from "./quiet-turn-v1";
 import { type RemoteChatContentEvent, remoteChatContentEvent } from "./remote-chat-content-v1";
 import { routineCardTaskEvent, withRoutineCardThreadEvent } from "./routine-cards-v1";
 import { type RoutineFlowsEvent, routineFlowsEvent } from "./routine-flows-v1";
+import { type RoutinePausedEvent, routinePausedEvent } from "./routine-paused-event-v1";
 import {
   type RoutineThreadTurnCompletedEvent,
   routineThreadTurnEvent,
@@ -118,6 +119,7 @@ export type OptionalTeamEvent =
   | MessagePinsEvent
   | ModelSwitchErrorEvent
   | UsageLimitReachedEvent
+  | RoutinePausedEvent
   | PromptSuggestionEvent
   | OpenBotCreditsEvent
   | ProviderAccountsEvent
@@ -191,6 +193,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??
     usageLimitReachedEvent(value) ??
+    routinePausedEvent(value) ??
     promptSuggestionEvent(value) ??
     openBotCreditsEvent(value) ??
     providerAccountsEvent(value) ??

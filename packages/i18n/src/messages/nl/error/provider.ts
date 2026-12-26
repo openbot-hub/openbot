@@ -351,6 +351,8 @@ export const messages = {
     "Het abonnement van de modelaanbieder accepteert maar {limit} tokens per minuut. Dit bericht heeft {requested} tokens nodig, omdat het ook de instructies en tools van de agent bevat. Wachten of een korter bericht lost dit niet op. Kies een ander model, of een groter abonnement in het account van de aanbieder.",
   "error.provider.opencodeFreeLimit":
     "De gratis OpenCode-modellen hebben hun gebruikslimiet bereikt. Alle gratis modellen delen deze limiet. Plak een OpenCode Go-sleutel in de OpenCode-instellingen om door te gaan, of kies een model van een andere aanbieder.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "De gratis OpenCode-modellen hebben hun gebruikslimiet bereikt. Alle gratis modellen delen deze limiet. Je werkruimte heeft OpenCode Go. Kies een OpenCode Go-model of een model van een andere aanbieder om door te gaan.",
   "error.provider.opencodeFreeLimitResetMinutes": {
     one: "De gratis OpenCode-modellen hebben hun gedeelde gebruikslimiet bereikt. Die is niet aan een account gekoppeld en wordt over ongeveer {count} minuut gereset. Plak een OpenCode Go-sleutel in de OpenCode-instellingen om nu door te gaan, of kies een model van een andere aanbieder.",
     other:

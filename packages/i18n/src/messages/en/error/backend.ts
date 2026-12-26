@@ -206,6 +206,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.routineRunGone": "This routine run no longer exists.",
   "error.backend.routineProviderFailures":
     "Provider requests failed in the last three scheduled runs of “{name}”. The schedule is still active. Check the run history and the agent’s model.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Provider requests failed in the last three scheduled runs of “{name}”. OpenBot runs it less often until a run succeeds. Check the run history and the agent’s model.",
   "error.backend.routineRunFailedNoReason":
     "The run stopped with an error, but no reason came with it. Open the run to see what the agent did.",
   "error.backend.routineRunNotStarted": "OpenBot could not open the agent's folder, so this run did not start.",

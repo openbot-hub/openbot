@@ -298,6 +298,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "مجلد هذا الوكيل ليس على هذا الكمبيوتر.",
   "error.agent.terminalFailed": "تعذّر تشغيل الطرفية.",
   "error.agent.retryUnavailable": "لا يمكن إعادة هذه الجولة الآن.",
+  "error.agent.retryAfterWork": "أنجز الوكيل بعض العمل في هذه الجولة بالفعل. أوقفه، ثم أرسل الرسالة مرة أخرى.",
+  "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
 } as const satisfies PartialTranslation<typeof source>;

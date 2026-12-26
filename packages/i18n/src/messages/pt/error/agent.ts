@@ -308,6 +308,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "A pasta deste agente não está neste computador.",
   "error.agent.terminalFailed": "Não foi possível iniciar o terminal.",
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",
+  "error.agent.retryAfterWork": "O agente já fez parte do trabalho neste turno. Pare-o e envie a mensagem novamente.",
+  "error.agent.retryWorksAgain": "O agente voltou a trabalhar. A mensagem não foi enviada novamente.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
 } as const satisfies PartialTranslation<typeof source>;

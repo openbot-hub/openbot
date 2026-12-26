@@ -720,6 +720,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "في انتظار الرسالة التي لم تُرسل",
   "mobile.chat.outbox.retryHeld": "إعادة محاولة إرسال الرسالة التي لم تُرسل",
   "mobile.chat.outbox.failed": "لم يُرسل",
+  "mobile.chat.outbox.expired": "انتظرت هذه الرسالة أكثر من 24 ساعة. هل تريد إرسالها الآن؟",
+  "mobile.chat.outbox.sendNow": "إرسال الآن",
   "mobile.chat.outbox.cancelSend": "عدم الإرسال",
   "mobile.chat.outbox.menuHint": "يعرض خيارات هذه الرسالة.",
   "mobile.chat.outbox.unconfirmed": "غير مؤكد. تحقق من الدردشة، ثم المس الرسالة مع الاستمرار لتعديلها أو إلغائها.",
@@ -789,6 +791,12 @@ export const messages = {
     many: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
     other: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
   },
+  "mobile.chat.noAnswerTitle": "لا توجد إجابة بعد",
+  "mobile.chat.noAnswerRetry":
+    "لم يرسل {provider} أي شيء منذ عدة دقائق. تؤدي إعادة المحاولة إلى إيقاف هذا الدور وإرسال رسالتك مرة أخرى.",
+  "mobile.chat.noAnswerWorked":
+    "لم يرسل {provider} أي شيء منذ عدة دقائق. لا يمكن إعادة المحاولة لأن الوكيل ربما أنجز بعض العمل بالفعل. انتظر، أو أوقفه.",
+  "mobile.chat.noAnswerStop": "إيقاف",
   "mobile.chat.thinking.titleLive": "جارٍ التفكير",
   "mobile.chat.thinking.titleDone": "فكّر لمدة {duration}",
   "mobile.chat.thinking.summary": "فكّر لمدة {duration} · {steps}",

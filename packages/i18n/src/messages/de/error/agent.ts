@@ -337,6 +337,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Der Ordner dieses Agenten ist nicht auf diesem Computer.",
   "error.agent.terminalFailed": "Das Terminal konnte nicht starten.",
   "error.agent.retryUnavailable": "Dieser Durchgang kann jetzt nicht wiederholt werden.",
+  "error.agent.retryAfterWork":
+    "Der Agent hat in diesem Durchgang schon etwas erledigt. Stoppe ihn und sende die Nachricht dann erneut.",
+  "error.agent.retryWorksAgain": "Der Agent arbeitet wieder. Die Nachricht wurde nicht erneut gesendet.",
   "error.agent.retryModelUnavailable": "Dieses Modell ist für diesen Agenten gerade nicht verfügbar.",
   "error.agent.memorySourceAccount": "Melde dich zuerst für diesen Agenten bei der Gedächtnis-App an.",
 } as const satisfies PartialTranslation<typeof source>;

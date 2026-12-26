@@ -31,6 +31,8 @@ type TestHooks = Partial<
     | "routineThread"
     | "forkRun"
     | "checkScriptSkips"
+    | "routineRunsOn"
+    | "signInFailed"
     | "endNoticeShown"
   >
 >;
@@ -119,7 +121,7 @@ const defaultProfile = {
 
 interface ProfileOptions {
   profile?: typeof defaultProfile;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips" | "routineRunsOn" | "signInFailed">;
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {

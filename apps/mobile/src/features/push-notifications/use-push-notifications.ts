@@ -298,18 +298,18 @@ export function usePushNotifications({
     attempt,
   ]);
 
-  useEffect(() => {
-    const sent = registered.current;
-    return () => {
+  useEffect(
+    () => () => {
       if (retry.current) clearTimeout(retry.current);
       retry.current = null;
-      for (const [serverId, { removed }] of sent) {
-        if (!removed) void postRef.current(serverId, ROUTES.remove, {}).catch(() => undefined);
-      }
-      sent.clear();
-      try {
-        native?.removeKeys();
-      } catch {}
-    };
-  }, []);
+      registered.current.clear();
+    },
+    [],
+  );
+}
+
+export function resetPushNotifications(): void {
+  try {
+    native?.removeKeys();
+  } catch {}
 }

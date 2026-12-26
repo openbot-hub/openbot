@@ -176,6 +176,27 @@ export const messages = {
     "Darf ich dir Bescheid geben, wenn ich eine Aufgabe fertig habe oder deine Antwort brauche?",
   "onboarding.chat.notify.yes": "Ja, benachrichtige mich",
   "onboarding.chat.notify.no": "Nein, ich schaue selbst nach",
+  "onboarding.chat.morning.question": "Soll ich das morgens noch einmal machen?",
+  "onboarding.chat.morning.detail": "Erstes Mal: {when}. Letztes Mal: {last}. Du kannst es jederzeit stoppen.",
+  "onboarding.chat.morning.yes": "Ja, mach das jeden Morgen",
+  "onboarding.chat.morning.done": "Fertig. Nächstes Mal: {when}.",
+  "onboarding.chat.morning.saved": "Fertig. Es ist gespeichert.",
+  "onboarding.chat.morning.end": "Letztes Mal: {date}.",
+  "onboarding.chat.morning.endMissing":
+    "Es ist gespeichert, aber ohne letzten Tag. OpenBot versucht erneut, den letzten Tag festzulegen.",
+  "onboarding.chat.morning.local":
+    "Dieser Computer muss an und OpenBot geöffnet sein. Schläft er zu dieser Zeit, erledige ich die Aufgabe, sobald er aufwacht.",
+  "onboarding.chat.morning.remote":
+    "Der Computer, auf dem {server} läuft, muss an und OpenBot geöffnet sein. Schläft er zu dieser Zeit, erledige ich die Aufgabe, sobald er aufwacht.",
+  "onboarding.chat.morning.phone": "Ergebnis auf mein Handy",
+  "onboarding.chat.morning.time": "Uhrzeit ändern",
+  "onboarding.chat.morning.weekly": "Lieber einmal pro Woche",
+  "onboarding.chat.morning.undo": "Rückgängig",
+  "onboarding.chat.morning.ok": "Passt so",
+  "onboarding.chat.morning.failed": "Das hat nicht geklappt.",
+  "onboarding.chat.morning.retry": "Versuch es noch einmal.",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nDas wiederholt eine Aufgabe aus unserem Chat. Nutze, was du schon weißt, und frag nicht noch einmal. Nenne mir nur, was seit dem letzten Mal neu ist. Wenn es nichts Neues gibt, antworte mit einer kurzen Zeile.",
   "onboarding.chat.phone.question": "Möchtest du auch von deinem Handy aus mit mir sprechen?",
   "onboarding.chat.phone.no": "Jetzt nicht",
   "onboarding.chat.phone.later": "Du kannst den QR-Code in unserem Chat öffnen.",

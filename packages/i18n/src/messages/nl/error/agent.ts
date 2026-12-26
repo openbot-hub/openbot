@@ -330,6 +330,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",
+  "error.agent.retryAfterWork":
+    "De agent heeft in deze beurt al werk gedaan. Stop de agent en stuur het bericht daarna opnieuw.",
+  "error.agent.retryWorksAgain": "De agent werkt weer. Het bericht is niet opnieuw verzonden.",
   "error.agent.retryModelUnavailable": "Dit model is nu niet beschikbaar voor deze agent.",
   "error.agent.memorySourceAccount": "Log eerst in bij de geheugen-app voor deze agent.",
 } as const satisfies PartialTranslation<typeof source>;

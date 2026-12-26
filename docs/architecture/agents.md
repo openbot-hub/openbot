@@ -1075,6 +1075,42 @@ A joined host serves the reasons on the optional `routine-pause-reasons-v1` capa
 in `src/main/team-api/route-routine-pause-reasons.ts`), which the remote adapters merge into their lists
 as they merge the run places. A client of an older host shows only "Paused".
 
+### Routines that fail again and again
+
+`routine-failure-streak.ts` keeps one failure streak for each routine and decides if OpenBot must slow or
+pause it. Only failed runs of the schedule count. A successful run, also a manual one, ends the streak. A change
+to the routine also ends it. Missed runs, interrupted runs, cancelled runs and runs that the check script
+skipped do not count and do not end the streak. A manual run always starts.
+
+From the third failure, the scheduler skips the scheduled times that are before the next permitted
+time. It never adds a time, so a daily routine stays daily. The last step repeats.
+
+| Kind of failure | Wait after failure 3, 4, 5, ... | OpenBot pauses the routine after |
+| --- | --- | --- |
+| Sign-in, credits or plan, model not available | 30 min, 1 h, 2 h, 4 h, 8 h, 12 h | 3 failures and 1 day |
+| Other | 30 min, 1 h, 2 h, 4 h, 8 h, 12 h | 5 failures and 3 days |
+| The agent reported a failure | 15 min, 30 min, 1 h | 7 failures and 7 days |
+| Network, provider or usage limit | 15 min, 30 min, 1 h | 10 failures and 14 days |
+| A mix of kinds | The steps of the newest kind | 10 failures and 14 days |
+
+The wait starts at the scheduled time of the failed run. When a usage limit has an earlier reset time, the
+wait ends at that time. The streak is a `routine.failure-streak` event with one command receipt for each
+routine, which the next failure replaces. Thus it needs no migration and a restart does not change it. When
+OpenBot pauses a routine, it records a `routine.paused-after-failures` event, adds one marker to the chat of
+the agent and emits the agent event `routine-paused`, which makes one desktop or phone notification. The
+marker has one button: sign in, change the model, open the routine, or turn it on again. A sign-in on
+the account that failed, or an answer from that account, turns the routine on again. A sign-in on another
+account of the same provider does not. A change to another model or account also turns it on. Resume starts
+at the next scheduled time.
+
+The Routines settings show the hold. A joined host serves it on the optional
+`work-recovery-v1` capability
+(`packages/contracts/src/team-protocol/routine-failure-holds-v1.ts`, host route
+`src/main/team-api/route-routine-failure-holds.ts`), and sends `routine-paused` only to a client that
+knows it. A client of an older host shows "Paused" and gets no notification.
+
+A schedule that runs once, a webhook routine and a channel routine are not slowed and not paused.
+
 `AgentTasks.routineThread` creates a thread on the first run. The unique index from migration
 54 keeps one thread per routine and agent, including archived threads. A later run opens the
 same thread and updates its title unless a user renamed it. Deleting a routine archives its
@@ -1803,6 +1839,16 @@ as the desktop does: "Parent / Name", a folder icon, and the unread count of a c
 folder hides the folders in it. With the capability, its folder menu has "New folder inside" and
 "Move to" (`nest`). An instance transfer creates each folder at the top level, because its
 file has no field for the parent.
+
+The heading of the "Needs you" group on the desktop and the web client shows how many requests wait on
+the selected server. It opens a list of all of them, the longest wait first, from every agent, thread
+and channel (`SidebarOpenRequests` in `packages/ui`, `createOpenRequests` in
+`src/renderer/src/features/sidebar/open-requests.ts`). The user answers a question or an approval in
+the list with the card of the chat, or opens the chat. A browser takeover only opens the chat. The list
+is made from the runtime state, so an answer on any device removes the row. The age comes from the host:
+`askedAt` of an attention queue item (`work-recovery-v1`) is the time of the request. A host
+without that capability gives `updatedAt`, the time of the task, and a host without
+`attention-queue-v1` gives no age.
 
 On the desktop app, ⌘1-9 (Ctrl+1-9 on Windows and Linux) opens the first nine agents in the
 order that the user arranged: pinned agents, then the folders (`sidebarAgentOrder`). The "Needs you"

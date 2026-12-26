@@ -232,6 +232,7 @@ import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { isCompactCommand, slashCommandName } from "./slash-command";
 import { startInOwnTurn } from "./start-gate";
+import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -1525,6 +1526,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   canReleaseProcess(): boolean {
     return !this.runsBackgroundWork();
+  }
+
+  turnSilence(threadId: string, turnId: string): TurnSilence | null {
+    const runtime = this.#threads.get(threadId);
+    const turn = runtime?.activeTurn;
+    if (!runtime || !turn || turn.id !== turnId || turn.stopRequested || turn.stalled) return null;
+    if (turn.personRequests > 0 || this.#waitsForPerson(threadId, turnId)) return null;
+    if (turn.toolCalls.size > 0 || turn.hostToolCalls.size > 0 || turn.hostRequests > 0) return null;
+    if (runtime.compacting) return null;
+    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
   }
 
   runsBackgroundWork(): boolean {

@@ -56,6 +56,7 @@ import type {
   SetupHistoryProvider,
   TelemetryPreference,
   UninstallSkillInput,
+  UnsavedWorkKind,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
 } from "@openbot/contracts/ipc";
@@ -102,6 +103,7 @@ import {
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
   SETUP_HISTORY_PROVIDERS,
+  UNSAVED_WORK_KINDS,
 } from "@openbot/contracts/ipc";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
@@ -293,12 +295,22 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
   return input;
 }
 
+export function parseUnsavedWork(input: unknown): UnsavedWorkKind[] {
+  if (!Array.isArray(input) || input.length > UNSAVED_WORK_KINDS.length)
+    throw new Error("A list of unsaved work is required.");
+  return input.map((kind) => {
+    if (!isOneOf(UNSAVED_WORK_KINDS, kind)) throw new Error("A kind of unsaved work is required.");
+    return kind;
+  });
+}
+
 const APP_BEHAVIOR_SWITCHES = [
   "launchAtLogin",
   "keepRunningInBackground",
   "showInDock",
   "keepAwake",
   "keepAwakeOnBattery",
+  "keepAwakeOfferAnswered",
   "useGpu",
 ] as const;
 

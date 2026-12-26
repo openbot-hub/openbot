@@ -564,9 +564,16 @@ try {
     events.emit("event", reply(AGENT_A, "turn-6"));
     state.failedTurns = [{ agentId: AGENT_B, turnId: "turn-7" }];
     events.emit("event", failure(AGENT_B, "turn-7"));
+    events.emit("event", {
+      type: "routine-paused",
+      agentId: AGENT_B,
+      routineId: "routine-1",
+      name: "Morning report",
+      reason: "sign-in",
+    });
     events.emit("event", failure(AGENT_A, "turn-8"));
     const said = await sendsUntil(IPHONE, from, `failed ${AGENT_A}`);
-    assert.deepEqual(said, [`reply ${AGENT_A}`, `failed ${AGENT_A}`]);
+    assert.deepEqual(said, [`reply ${AGENT_A}`, `failed ${AGENT_B}`, `failed ${AGENT_A}`]);
     return { said };
   });
 

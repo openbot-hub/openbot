@@ -312,6 +312,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "이 에이전트의 폴더가 이 컴퓨터에 없습니다.",
   "error.agent.terminalFailed": "터미널을 시작할 수 없습니다.",
   "error.agent.retryUnavailable": "지금은 이 턴을 다시 시도할 수 없습니다.",
+  "error.agent.retryAfterWork": "에이전트가 이 턴에서 이미 일부 작업을 했습니다. 중지한 다음 메시지를 다시 보내세요.",
+  "error.agent.retryWorksAgain": "에이전트가 다시 작업 중입니다. 메시지를 다시 보내지 않았습니다.",
   "error.agent.retryModelUnavailable": "지금은 이 에이전트에서 이 모델을 사용할 수 없습니다.",
   "error.agent.memorySourceAccount": "먼저 이 에이전트의 메모리 앱에 로그인하세요.",
 } as const satisfies PartialTranslation<typeof source>;

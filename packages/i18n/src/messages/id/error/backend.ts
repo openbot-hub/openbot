@@ -215,6 +215,8 @@ export const messages = {
   "error.backend.routineRunGone": "Pelaksanaan rutinitas ini sudah tidak ada.",
   "error.backend.routineProviderFailures":
     "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. Jadwal masih aktif. Periksa riwayat pelaksanaan dan model agen.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. OpenBot lebih jarang menjalankannya sampai ada pelaksanaan yang berhasil. Periksa riwayat pelaksanaan dan model agen.",
   "error.backend.routineRunFailedNoReason":
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
   "error.backend.routineRunNotStarted":

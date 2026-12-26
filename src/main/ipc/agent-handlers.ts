@@ -30,6 +30,7 @@ import {
   isAgentModelOption,
   LOCAL_SERVER_ID,
   type NotificationScope,
+  openRequestTimes,
   parseAgentAnalyticsInput,
   parseAgentVoiceChanges,
   parseAskSideQuestion,
@@ -164,6 +165,11 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import {
+  ATTENTION_QUEUE_CAPABILITY,
+  ATTENTION_QUEUE_ROUTES,
+  decodeAttentionQueueResponse,
+} from "@openbot/contracts/team-protocol/attention-queue-v1";
 import {
   BROWSER_SECRET_VAULT_CAPABILITY,
   BROWSER_SECRET_VAULT_ROUTES,
@@ -1186,6 +1192,19 @@ export function agentIpcHandlers({
             threads.map(({ id }) => id),
           );
           return threads;
+        },
+      }),
+      listOpenRequestTimes: scopedQueryHandler({
+        local: () => service.openRequestTimes(),
+        remote: async (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, ATTENTION_QUEUE_CAPABILITY)) return [];
+          const queue = await runCauseEffect(
+            remoteServers.request(serverId, ATTENTION_QUEUE_ROUTES.list, decodeAttentionQueueResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+          return openRequestTimes(queue.items);
         },
       }),
       channelThreadCommand: scopedHandler(parseChannelThreadCommand, {

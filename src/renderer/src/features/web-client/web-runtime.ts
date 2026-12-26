@@ -351,6 +351,7 @@ import {
   WORKSPACE_PATH_FIND_ROUTE,
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import { matchingSourceKeys } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
 import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
@@ -1132,7 +1133,7 @@ export function createWebWorkspaceRuntime(
           (upload ? uploadFailure(result) : null) ??
           slowExport(path, result) ??
           currentText().t("webClient.error.requestIncomplete"),
-        result.status === undefined ? (result.reference ?? null) : referenceFrom("http", result.status),
+        result.status === undefined ? unsentReference(result) : referenceFrom("http", result.status),
       );
     return result.body;
   }
@@ -2658,6 +2659,11 @@ function uploadFailure(result: RemoteTeamCommandResult): string | null {
   const keys = matchingSourceKeys(result.error.trim());
   const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
   return key ? currentText().t(key) : null;
+}
+
+function unsentReference(result: RemoteTeamCommandResult): string | null {
+  const dropped = !result.ok && result.error === sourceText("error.remote.serverDisconnected");
+  return result.reference ?? (dropped ? referenceFrom("http", 503, "remote_disconnected") : null);
 }
 
 function slowExport(path: string, result: RemoteTeamCommandResult): string | null {

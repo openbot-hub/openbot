@@ -564,6 +564,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "送信されなかったメッセージを待っています",
   "mobile.chat.outbox.retryHeld": "送信されなかったメッセージを再試行",
   "mobile.chat.outbox.failed": "未送信",
+  "mobile.chat.outbox.expired": "このメッセージは24時間以上待っていました。今すぐ送信しますか？",
+  "mobile.chat.outbox.sendNow": "今すぐ送信",
   "mobile.chat.outbox.cancelSend": "送信しない",
   "mobile.chat.outbox.menuHint": "このメッセージのオプションを表示します。",
   "mobile.chat.outbox.unconfirmed":
@@ -631,6 +633,12 @@ export const messages = {
   "mobile.chat.providerSilent": {
     other: "{provider} からの更新が {count} 分間ありません。",
   },
+  "mobile.chat.noAnswerTitle": "まだ応答がありません",
+  "mobile.chat.noAnswerRetry":
+    "{provider} から数分間何も届いていません。再試行すると、このターンを停止してメッセージをもう一度送信します。",
+  "mobile.chat.noAnswerWorked":
+    "{provider} から数分間何も届いていません。エージェントがすでに一部の作業を行った可能性があるため、再試行できません。待つか、停止してください。",
+  "mobile.chat.noAnswerStop": "停止",
   "mobile.chat.thinking.titleLive": "思考中",
   "mobile.chat.thinking.titleDone": "{duration}思考",
   "mobile.chat.thinking.summary": "{duration}思考 · {steps}",

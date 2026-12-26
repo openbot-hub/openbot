@@ -101,6 +101,13 @@ adding a module or moving ownership between workspaces.
   joined server (`src/main/remote-picture-cache.ts`,
   `src/renderer/src/features/web-client/web-agent-pictures.ts`), so the saved workspace shows the agent
   pictures while the host is offline. Sign-out, server removal and the end of access delete it.
+  It also keeps the messages that wait for an offline server or a lost connection, with their text and
+  the names and IDs of their attachments
+  (`src/renderer/src/features/conversation/stores/pending-send-storage.ts`), and the last time that each
+  joined server was online (`src/renderer/src/features/servers/server-last-online.ts`). A message is
+  deleted when it is sent, edited or removed. Sign-out, server removal and the sign-in of another account
+  delete the messages; sign-out deletes the times. When the session of the desktop app expires, the
+  messages stay until the same account signs in again. Decided by the developer on 2026-12-24.
   It also keeps one drawing of the last OpenBot window for the start animation
   (`src/renderer/src/features/window/startup-window-store.ts`): positions and sizes, the server ID and
   small agent and server pictures, with no text. Sign-out and server removal delete it.

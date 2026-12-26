@@ -1,3 +1,4 @@
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,6 +22,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { Effect } from "effect";
+import { HostAnalytics, type HostOpenPanelClient } from "../src/main/analytics";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser } from "./provider-fakes/host";
@@ -280,6 +282,32 @@ const callNext = (turn) => {
 `,
 });
 
+type SentEvent = { name: string; properties: NonNullable<Parameters<HostOpenPanelClient["track"]>[1]> };
+
+function analyticsRecorder(options: Partial<ConstructorParameters<typeof HostAnalytics>[0]> = {}) {
+  const sent: SentEvent[] = [];
+  const analytics = new HostAnalytics(
+    {
+      enabled: true,
+      trackingEnabled: true,
+      appVersion: "0.0.0",
+      platform: "darwin",
+      resolveOwner: () => ({ id: "account-1", email: "owner@example.test" }),
+      resolveAgent: (agentId) => agents.listAgents().find((agent) => agent.id === agentId) ?? null,
+      ...options,
+    },
+    () => ({
+      setGlobalProperties: () => {},
+      identify: async () => {},
+      clear: () => {},
+      track: async (name, properties = {}) => {
+        sent.push({ name, properties: { ...properties } });
+      },
+    }),
+  );
+  return { analytics, sent };
+}
+
 interface LogEntry {
   method: string;
   threadId?: string;
@@ -368,15 +396,21 @@ agents.on("event", (event) => {
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-async function createAgent(name: string) {
+async function createAgent(name: string, welcome = false) {
   const agent = await runCauseEffect(
-    agents.createAgent({
-      name,
-      description: "Checks failed routine runs.",
-      avatarSeed: name.toLowerCase(),
-      avatarHue: null,
-      initialMessage: "Hello.",
-    }),
+    agents.createAgent(
+      {
+        name,
+        description: "Checks failed routine runs.",
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "Hello.",
+      },
+      undefined,
+      undefined,
+      undefined,
+      welcome,
+    ),
   );
   await waitFor(`${name}'s thread`, () => store.list().find((entry) => entry.id === agent.id)?.threadId);
   await waitFor(`${name}'s first turn`, () =>
@@ -2857,6 +2891,107 @@ try {
     stepTasks().every((task) => task.state === "closed"),
     stepTasks(),
   );
+
+  const recorder = analyticsRecorder({
+    isGreetingTurn: (turnId) => agents.isGreetingTurn(turnId),
+    resolveRoutineRun: (agentId, routineId, runId) => {
+      const run = agents.listRoutineRuns({ agentId, routineId }).find((item) => item.id === runId);
+      if (!run) return null;
+      const failure = run.status === "failed" ? agents.routineRunFailure(runId) : null;
+      return { runKind: run.kind, runSource: run.source ?? null, triggerType: "daily", failure };
+    },
+  });
+  const earlierAgents = new Set(store.list().map((agent) => agent.id));
+  const eventAgent = (event: AgentEvent) =>
+    event.type === "conversation" ? event.snapshot.agentId : "agentId" in event ? event.agentId : undefined;
+  agents.on("event", (event) => {
+    if (!earlierAgents.has(eventAgent(event) ?? "")) recorder.analytics.handleAgentEvent(event);
+  });
+  agents.on("threadTurn", (event) => {
+    if (!earlierAgents.has(event.agentId)) recorder.analytics.handleThreadTurn(event);
+  });
+  agents.on("failure", (failure) => {
+    if (!earlierAgents.has(failure.agentId ?? "")) recorder.analytics.handleFailure(failure);
+  });
+  const sentTurns = () =>
+    recorder.sent
+      .filter((event) => event.name === "system_turn_started" || event.name === "system_turn_completed")
+      .map(({ name, properties }) =>
+        [name === "system_turn_started" ? "started" : "completed", properties.origin, properties.status]
+          .filter(Boolean)
+          .join(" "),
+      );
+  const takeTurns = async (label: string, count: number) => {
+    await waitFor(label, () => sentTurns().length >= count);
+    const turns = sentTurns();
+    recorder.sent.splice(0);
+    return turns;
+  };
+  const measured = await createAgent("Measured", true);
+  const greetingTurns = await takeTurns("the greeting in analytics", 2);
+  pass(
+    "The greeting of a new agent has its own origin in analytics",
+    JSON.stringify(greetingTurns) === JSON.stringify(["started greeting", "completed greeting completed"]),
+    greetingTurns,
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: measured.id, text: "Are you free?" }));
+  const userTurns = await takeTurns("the user turn in analytics", 2);
+  pass(
+    "A message of the user keeps the user origin",
+    JSON.stringify(userTurns) === JSON.stringify(["started user", "completed user completed"]),
+    userTurns,
+  );
+  for (const runIn of ["thread", "chat"] as const) {
+    const routine = createRoutine(measured.id, `Measured ${runIn}`, "Check the disk. PROVIDER-FAIL", runIn);
+    const started = await runCauseEffect(agents.testRoutine({ agentId: measured.id, routineId: routine.id }));
+    await settledRun(`measured ${runIn}`, started);
+    const runEvent = await waitFor(`the ${runIn} routine run in analytics`, () =>
+      recorder.sent.find((event) => event.name === "system_routine_run"),
+    );
+    pass(
+      `A failed ${runIn} routine run sends its cause as a code`,
+      runEvent.properties.status === "failed" &&
+        runEvent.properties.cause_code === "unknown" &&
+        runEvent.properties.failure_source === "turn",
+      runEvent,
+    );
+    const turns = await takeTurns(`the ${runIn} routine turn in analytics`, 2);
+    pass(
+      `A ${runIn} routine turn is sent one time with the routine origin`,
+      JSON.stringify(turns) === JSON.stringify(["started routine", "completed routine failed"]),
+      turns,
+    );
+  }
+
+  const busy = analyticsRecorder();
+  const sendTurn = (turnId: string, origin: "routine" | "user") => {
+    const turn = { agentId: measured.id, threadId: "thread-busy", turnId, origin };
+    busy.analytics.handleThreadTurn({ type: "turn-started", ...turn });
+    busy.analytics.handleThreadTurn({ type: "turn-completed", status: "completed", ...turn });
+  };
+  try {
+    setSystemTime(new Date("2031-03-03T09:00:00.000Z"));
+    for (let turn = 0; turn < 60; turn += 1) sendTurn(`first-hour-${turn}`, "routine");
+    sendTurn("thread-reply", "user");
+    setSystemTime(new Date("2031-03-03T10:00:00.000Z"));
+    sendTurn("second-hour", "routine");
+    await waitFor(
+      "the turns of the second hour",
+      () =>
+        busy.sent.some((event) => event.name === "system_turn_started" && event.properties.skipped_count === 40) &&
+        busy.sent.length >= 42,
+    );
+  } finally {
+    setSystemTime();
+  }
+  pass(
+    "A routine that runs each minute sends at most 20 turns an hour, and the next turn has the skipped count",
+    busy.sent.length === 42 &&
+      busy.sent.filter((event) => event.name === "system_turn_completed").length === 21 &&
+      busy.sent.every((event) => event.properties.origin === "routine"),
+    busy.sent.length,
+  );
+
   for (const place of ["MAIN", "SIDE", "RUN"]) {
     const limited = await createAgent(`Limited-${place.toLowerCase()}`);
     const answer = `The deploy result after the limit in ${place}.`;

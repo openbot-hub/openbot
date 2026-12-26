@@ -692,6 +692,15 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "제공자를 열어 설정한 다음 에이전트를 다시 만들어 주세요.",
   "mobile.agent.add.providerSetupAsk": "서버 소유자에게 설정을 요청한 다음 다시 시도해 주세요.",
   "mobile.agent.add.openProviders": "제공자 열기",
+  "mobile.agent.add.connecting": "{server}에 연결 중입니다. 연결되면 OpenBot이 에이전트를 만듭니다.",
+  "mobile.agent.add.otherProvider":
+    "이 서버에서 {unavailable}을(를) 사용할 준비가 되지 않았습니다. 이 에이전트는 {provider}을(를) 사용합니다.",
+  "mobile.agent.add.noProviderReady":
+    "이 서버에 준비된 제공자가 없습니다. 제공자에 로그인하거나 무료 모델을 사용하세요.",
+  "mobile.agent.add.noProviderReadyAsk": "이 서버에 준비된 제공자가 없습니다. 서버 소유자에게 설정을 요청하세요.",
+  "mobile.agent.add.useFreeModel": "무료 모델 사용",
+  "mobile.agent.add.useOther": "{provider} 사용",
+  "mobile.agent.add.useOtherHint": "이 에이전트에 지금 {provider}을(를) 사용할 수 있습니다.",
   "mobile.agent.edit.loading": "에이전트 불러오는 중…",
   "mobile.agent.edit.gone": "이 에이전트는 이 호스트에서 더 이상 사용할 수 없어요.",
   "mobile.agent.edit.failed": "OpenBot이 이 에이전트를 업데이트하지 못했어요.",

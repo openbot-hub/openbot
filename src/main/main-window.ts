@@ -63,7 +63,7 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
-import { isMacDockHidden, keepDockWhileWindowShows, showMacDock } from "./mac-dock";
+import { isMacDockHidden, keepDockWhileWindowShows, showMacDock, startMacDockWithoutWindow } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
   keepPanelStationary,
@@ -84,6 +84,7 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
+import type { StartWindowState } from "./unattended-update-policy";
 import type { UpdateService } from "./update-service";
 import { followWindowGlass, glassWindowOptions } from "./window-appearance";
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
@@ -398,8 +399,10 @@ export function createMainWindowController({
       await earlyEntryHold?.released;
       if (window.isDestroyed()) return;
       performance.mark("openbot:window-ready");
+      const startState = takeQuietStart();
       if (startWindowsShow(developmentRemoteRole, developmentTestClientEnabled)) {
-        if (backgroundWindows) window.showInactive();
+        if (startState) presentQuietly(window, startState);
+        else if (backgroundWindows) window.showInactive();
         else window.show();
       }
     });
@@ -1361,6 +1364,7 @@ export function sendComputerUseHighlightPlacement(
 
 let windowsKeptHidden = false;
 let backgroundWindows = false;
+let quietStart: StartWindowState | null = null;
 const pendingFullScreenHides = new WeakMap<BrowserWindow, () => void>();
 
 function cancelFullScreenHide(window: BrowserWindow): void {
@@ -1375,7 +1379,30 @@ export function openWindowsInBackground(): void {
 }
 
 export function windowsOpenInBackground(): boolean {
-  return backgroundWindows;
+  return backgroundWindows || quietStart !== null;
+}
+
+export function startQuietly(window: StartWindowState): void {
+  quietStart = window;
+}
+
+function presentQuietly(window: BrowserWindow, state: StartWindowState): void {
+  if (window.isVisible() || window.isMinimized()) return;
+  if (state === "hidden") startMacDockWithoutWindow();
+  else if (state === "minimized") window.minimize();
+  else window.showInactive();
+}
+
+function takeQuietStart(): StartWindowState | null {
+  const window = quietStart;
+  quietStart = null;
+  return window;
+}
+
+export function describeWindowState(window: BrowserWindow | null): StartWindowState {
+  if (!window || window.isDestroyed()) return "hidden";
+  if (window.isMinimized()) return "minimized";
+  return window.isVisible() ? "visible" : "hidden";
 }
 
 export function startWindowsShow(

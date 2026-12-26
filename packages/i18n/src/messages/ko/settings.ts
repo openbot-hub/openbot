@@ -126,6 +126,13 @@ export const messages = {
   "settings.showInDock.description": "끄면 OpenBot 창이 열려 있을 때만 Dock에 아이콘이 표시돼요.",
   "settings.keepAwake.title": "이 컴퓨터를 절전 모드로 전환하지 않기",
   "settings.keepAwake.description": "컴퓨터가 전원에 연결되어 있으면 루틴이 제시간에 실행돼요. 화면은 꺼질 수 있어요.",
+  "settings.keepAwakeOffer.title": "전원에 연결된 동안 이 컴퓨터를 절전 모드로 전환하지 않을까요?",
+  "settings.keepAwakeOffer.body":
+    "이 컴퓨터가 깨어 있을 때만 휴대폰과 멤버가 에이전트에 연결할 수 있어요. 화면은 꺼질 수 있어요. 배터리를 사용하거나 덮개를 닫으면 컴퓨터가 절전 모드로 전환될 수 있어요.",
+  "settings.keepAwakeOffer.accept": "절전 방지",
+  "settings.keepAwakeOffer.decline": "괜찮아요",
+  "settings.keepAwakeOffer.accepted":
+    "전원에 연결된 동안 이 컴퓨터는 절전 모드로 전환되지 않아요. 설정 > 일반에서 바꿀 수 있어요.",
   "settings.keepAwakeOnBattery.title": "배터리 사용 중에도 적용",
   "settings.keepAwakeOnBattery.description":
     "배터리 전원일 때도 컴퓨터를 절전 모드로 전환하지 않아요. 배터리가 더 빨리 닳아요.",
@@ -753,7 +760,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot을 업데이트할 수 없어요.",
   "settings.updates.autoInstall.title": "업데이트 자동 설치",
   "settings.updates.autoInstall.description":
-    "에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 서버 멤버의 연결이 잠시 끊겨요.",
+    "컴퓨터 앞에 없고 에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 저장되지 않은 텍스트가 있으면 기다리고, 비밀번호를 묻지 않아요. 서버 멤버의 연결이 잠시 끊겨요.",
   "settings.updates.idleRestart.title": "OpenBot 다시 시작",
   "settings.updates.idleRestart.relaunchDescription":
     "에이전트가 작업하지 않을 때 OpenBot이 다시 시작돼요. 그때까지 루틴은 계속 실행돼요.",

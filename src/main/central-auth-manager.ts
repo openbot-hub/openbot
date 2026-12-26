@@ -619,6 +619,18 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  readonly accountHasPhone = Effect.fn("CentralAuth.accountHasPhone")(
+    function* (this: CentralAuthManager): Effect.fn.Return<boolean, CentralAuthOperationError, CentralAuthTransport> {
+      const result = yield* this.#authorizedRequestEffect(
+        "/v1/mobile-auth/devices",
+        { method: "GET" },
+        decodeMobileConnectedDevices,
+      );
+      return result.devices.some((device) => device.platform === "ios" || device.platform === "android");
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   readonly listAccountSessions = Effect.fn("CentralAuth.listAccountSessions")(
     function* (this: CentralAuthManager) {
       const result = yield* this.#authorizedRequestEffect(

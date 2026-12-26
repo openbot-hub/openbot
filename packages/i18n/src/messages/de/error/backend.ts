@@ -227,6 +227,8 @@ export const messages = {
   "error.backend.routineRunGone": "Dieser Routinelauf existiert nicht mehr.",
   "error.backend.routineProviderFailures":
     "Bei den letzten drei geplanten Ausführungen von „{name}“ sind Anfragen an den Anbieter fehlgeschlagen. Der Zeitplan ist weiterhin aktiv. Prüfe den Verlauf und das Modell des Agenten.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Bei den letzten drei geplanten Ausführungen von „{name}“ sind Anfragen an den Anbieter fehlgeschlagen. OpenBot führt sie seltener aus, bis eine Ausführung erfolgreich ist. Prüfe den Verlauf und das Modell des Agenten.",
   "error.backend.routineRunFailedNoReason":
     "Der Lauf wurde mit einem Fehler beendet, aber ohne Grund. Öffne den Lauf, um zu sehen, was der Agent getan hat.",
   "error.backend.routineRunNotStarted":

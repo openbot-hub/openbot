@@ -98,6 +98,7 @@ import {
   routineActiveSaveInput,
   routineEndLabel,
   routineEndTimePassed,
+  routineFailureHoldLabel,
   routineListSummary,
   routineListTimeZone,
   routinePausedByRunLabel,
@@ -912,6 +913,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     }
   }
 
+  const editedHoldLabel = () => {
+    const id = draft()?.id;
+    const routine = id ? routines().find((candidate) => candidate.id === id) : undefined;
+    return routine && routineFailureHoldLabel(routine, text);
+  };
+
   function showRoutine(routine: RoutineEditorRecord, active: boolean): void {
     setRoutines((items) =>
       items.map((item) =>
@@ -1185,7 +1192,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   return (
-    <div class="agent-routines-settings">
+    <div class="agent-routines-settings" data-own-save={dirty() ? "pending" : "done"}>
       <header class="settings-panel-header agent-routines-header">
         <Button
           variant="ghost"
@@ -1274,6 +1281,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 </Show>
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small class="agent-routine-wrapped-line">{reason()}</small>}
+                                </Show>
+                                <Show when={routineFailureHoldLabel(routine(), text)}>
+                                  {(hold) => <small class="agent-routine-wrapped-line">{hold()}</small>}
                                 </Show>
                                 <Show when={routineEndLabel(routine(), text)}>
                                   {(ending) => <small>{ending()}</small>}
@@ -1390,6 +1400,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   </Show>
                 </div>
               </div>
+              <Show when={editedHoldLabel()}>
+                {(hold) => (
+                  <Text as="p" variant="caption" tone="muted">
+                    {hold()}
+                  </Text>
+                )}
+              </Show>
 
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>

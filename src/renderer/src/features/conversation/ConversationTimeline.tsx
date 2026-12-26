@@ -140,6 +140,7 @@ import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { RoutineChatCard } from "./RoutineChatCard";
 import { createChatWebhookRoutines, RoutineWebhookChatCard } from "./RoutineWebhookChatCard";
+import { createRoutineFix } from "./routine-fix";
 import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routine-run-failures";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import { ServerInstallChatCard } from "./ServerInstallChatCard";
@@ -260,6 +261,7 @@ export function ConversationTimeline() {
     thinkingAfterStep,
     providerOffline,
     providerSilentMinutes,
+    silentTurn,
     agentProviderName,
     replyJump,
     replyToMessage,
@@ -339,12 +341,13 @@ export function ConversationTimeline() {
       </Show>
     );
   }
-  const { t, format } = useText();
+  const text = useText();
+  const { t, format } = text;
   const controller = useConversationController();
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
-    const waiting = providerSilentMinutes() !== null || providerOffline();
+    const waiting = providerSilentMinutes() !== null || silentTurn() !== null || providerOffline();
     return waiting ? agentProviderName() : undefined;
   };
   const placedPage = (messageId: string, replyId: string) => {
@@ -843,6 +846,11 @@ export function ConversationTimeline() {
       ? (provider: AgentProviderId) => void signIn(provider)
       : undefined;
   };
+  const routineFix = createRoutineFix(props, {
+    channel: Boolean(channel),
+    openRoutine: openRoutineSettings,
+    text,
+  });
   const keepWorkingAction = (message: AgentMessage | undefined) => {
     const marker = message?.actionMarker;
     return !channel &&
@@ -1331,8 +1339,9 @@ export function ConversationTimeline() {
                 const replySpeed = () => (playerKind() === "reply" ? speechSpeed() : undefined);
                 const replySpeedChange = () => (playerKind() === "reply" ? cycleSpeechSpeed : undefined);
                 const pendingState = () => {
-                  const state = pendingSend()?.state;
-                  return state === "failed" || state === "waiting" ? state : "sending";
+                  const send = pendingSend();
+                  if (send?.state === "waiting") return send.held && !pendingSendsHeldByFailed() ? "held" : "waiting";
+                  return send?.state === "failed" || send?.state === "expired" ? send.state : "sending";
                 };
                 const pendingRestorable = () => {
                   const send = pendingSend();
@@ -1459,6 +1468,7 @@ export function ConversationTimeline() {
                                                                         }
                                                                         onSignInProvider={signInAction(message())}
                                                                         onKeepWorking={keepWorkingAction(message())}
+                                                                        routineFix={routineFix}
                                                                       />
                                                                     }
                                                                   >
@@ -2119,6 +2129,7 @@ export function ConversationTimeline() {
                                     state={pendingState()}
                                     updateRequired={Boolean(providerUpdateRequired())}
                                     heldByFailed={pendingSendsHeldByFailed()}
+                                    serverName={props.server?.name}
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
@@ -2278,6 +2289,7 @@ export function ConversationTimeline() {
                   options={ask().options}
                   rememberable={ask().rememberable}
                   workspaceOnlyNote={ask().workspaceOnlyNote}
+                  onConnect={ask().onConnect}
                   onSend={ask().onSend}
                   onWait={ask().onWait}
                 />

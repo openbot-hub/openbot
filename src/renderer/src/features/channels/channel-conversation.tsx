@@ -15,6 +15,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, untrack } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
 import { channelAwaitingReplies } from "../../awaiting-replies";
+import { isConnectionDrop } from "../../ui-errors";
 import type {
   AgentSettingsRequest,
   ConversationChannelSource,
@@ -205,7 +206,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     _target?: unknown,
     clientMessageId?: string,
   ): Promise<SendMessageResult> {
-    if (!env.connectionReady()) return { error: t("error.kind.network") };
+    if (!env.connectionReady()) return { error: t("error.kind.network"), notDelivered: true };
     if (readOnly()) return { error: t("error.backend.channelArchived") };
     const baseline = page()?.throughSequence ?? null;
     const sequenceBefore = baseline ?? 0;
@@ -228,7 +229,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       return messageId ? { messageId } : { unconfirmed: true };
     } catch (error) {
       const details = errorDetails(error, t("chat.errorStatus.send"));
-      return { error: details.message, reference: details.reference };
+      const failure = { error: details.message, reference: details.reference };
+      return isConnectionDrop(error) ? { ...failure, connectionDrop: true } : failure;
     }
   }
 
@@ -268,6 +270,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     loading: () => selected() && channels.state.loading,
     name: () => parentName() ?? page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
+    sendsLater: () => !channels.isDraft(channelId) && !readOnly(),
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";

@@ -75,6 +75,7 @@ import { createTurnSteps } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import type { TaskEvent, TasksSource } from "./tasks-port";
 
@@ -239,6 +240,7 @@ export function TasksView(props: TasksViewProps) {
       else delete byTask[key];
     });
   }
+  reportUnsavedWork("tasks", () => (state.draft.trim() !== "" || state.startFiles.length > 0 ? ["draft"] : []));
 
   const setText = (key: string, text: string) => updateDraft(key, { text });
   const rowFilesOf = (key: string) => rowAttachments(textOf(key), filesOf(key));

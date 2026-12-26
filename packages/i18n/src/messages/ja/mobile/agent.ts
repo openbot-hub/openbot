@@ -702,6 +702,16 @@ export const messages = {
   "mobile.agent.add.providerSetupManage": "プロバイダーを開いて設定してから、もう一度エージェントを作成してください。",
   "mobile.agent.add.providerSetupAsk": "サーバーのオーナーに設定を依頼してから、もう一度お試しください。",
   "mobile.agent.add.openProviders": "プロバイダーを開く",
+  "mobile.agent.add.connecting": "{server} に接続しています。接続が完了すると、OpenBot がエージェントを作成します。",
+  "mobile.agent.add.otherProvider":
+    "このサーバーでは {unavailable} の準備ができていません。このエージェントは {provider} を使用します。",
+  "mobile.agent.add.noProviderReady":
+    "このサーバーには準備ができたプロバイダーがありません。プロバイダーにサインインするか、無料モデルを使用してください。",
+  "mobile.agent.add.noProviderReadyAsk":
+    "このサーバーには準備ができたプロバイダーがありません。サーバーの所有者に設定を依頼してください。",
+  "mobile.agent.add.useFreeModel": "無料モデルを使用",
+  "mobile.agent.add.useOther": "{provider} を使用",
+  "mobile.agent.add.useOtherHint": "このエージェントには今すぐ {provider} を使用できます。",
   "mobile.agent.edit.loading": "エージェントを読み込んでいます…",
   "mobile.agent.edit.gone": "このエージェントは、このホストで利用できなくなりました。",
   "mobile.agent.edit.failed": "OpenBot はこのエージェントを更新できませんでした。",

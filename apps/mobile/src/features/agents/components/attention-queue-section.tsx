@@ -732,6 +732,7 @@ function ItemBlock({
   const pending = actions.pendingId === item.id;
   const [menuKey, setMenuKey] = useState(0);
   const title = item.title || t(KIND_STATE[kind]);
+  const shownTime = item.askedAt ?? item.updatedAt;
   const canArchive = archivable(entry) && !offline;
   const canMarkReadNow = actions.markRead !== null && readable(entry) && !offline;
   const onMenu = (id: string) => {
@@ -764,7 +765,7 @@ function ItemBlock({
             >
               {title}
             </Typography.Paragraph>
-            {item.updatedAt ? <ChatRowTime label={formatUpdatedAt(item.updatedAt)} /> : null}
+            {shownTime ? <ChatRowTime label={formatUpdatedAt(shownTime)} /> : null}
           </View>
           {item.summary ? (
             <Typography.Paragraph

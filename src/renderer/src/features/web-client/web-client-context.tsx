@@ -7,6 +7,7 @@ import type {
   AgentContextState,
   AgentEvent,
   AgentRuntimeApproval,
+  AgentRuntimeSilentTurn,
   AgentStatus,
   AgentVoiceEntry,
   BrowserControlState,
@@ -96,7 +97,8 @@ import {
   reorderQueueEdit,
   steerQueueEdit,
 } from "../../queue-optimistic";
-import { sameData } from "../agents/agent-runtime-snapshot";
+import { isConnectionDrop } from "../../ui-errors";
+import { sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -230,6 +232,7 @@ interface WebWorkspaceState {
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
   workingAgentIds: string[];
+  silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -263,6 +266,7 @@ interface WebWorkspaceState {
     hostProtocol: { minimum: number; maximum: number };
   } | null;
   hostsLoaded: boolean;
+  hostsListed: boolean;
   hostsLoading: boolean;
   hostsError: UserErrorDetails | null;
   revocationRevision: number;
@@ -283,6 +287,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.contextStates = {};
   draft.backgroundWork = {};
   draft.workingAgentIds = [];
+  draft.silentTurns = undefined;
   draft.threadContextStates = {};
   draft.takeovers = [];
   draft.browserControlState = { sessions: [] };
@@ -362,6 +367,7 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     workingAgentIds: [],
+    silentTurns: undefined,
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -389,6 +395,7 @@ export function createWebWorkspace(
     connectionSequences: {},
     incompatibility: null,
     hostsLoaded: cachedHosts.length > 0,
+    hostsListed: false,
     hostsLoading: false,
     hostsError: null,
     revocationRevision: 0,
@@ -810,6 +817,7 @@ export function createWebWorkspace(
               ]),
             );
             draft.workingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+            draft.silentTurns = event.snapshot.silentTurns && silentTurnsById(event.snapshot.silentTurns);
           });
           readWholeApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
@@ -1373,6 +1381,7 @@ export function createWebWorkspace(
           setState((draft) => {
             draft.hosts = hosts;
             draft.hostsLoaded = true;
+            draft.hostsListed = true;
           });
           return;
         }
@@ -1416,6 +1425,7 @@ export function createWebWorkspace(
           }
           draft.hosts = hosts;
           draft.hostsLoaded = true;
+          draft.hostsListed = true;
           draft.hostsError = null;
         });
         for (const left of leftHostIds) if (!hosts.some((host) => host.hostId === left)) leftHostIds.delete(left);
@@ -2392,9 +2402,9 @@ export function createWebWorkspace(
     clientMessageId?: string,
     voiceRecordingDraftId?: string,
     spoken?: boolean,
-  ): Promise<{ messageId: string } | { error: string }> {
+  ): Promise<{ messageId: string } | { error: string; connectionDrop?: true; notDelivered?: true }> {
     const { t, errorMessage } = currentText();
-    if (state.status !== "online") return { error: t("chat.errorStatus.send") };
+    if (state.status !== "online") return { error: t("chat.errorStatus.send"), notDelivered: true };
     if (text.length > INPUT_LIMITS.messageText) return { error: t("webClient.error.messageTooLong") };
     const current = generation;
     const sender = props.accountId;
@@ -2411,7 +2421,8 @@ export function createWebWorkspace(
         spoken,
       );
     } catch (error) {
-      return { error: errorMessage(error, t("webClient.error.deliveryUnconfirmed")) };
+      const message = errorMessage(error, t("webClient.error.deliveryUnconfirmed"));
+      return isConnectionDrop(error) ? { error: message, connectionDrop: true } : { error: message };
     }
     if (current === generation && !disposed)
       refresh().catch((error: unknown) => {

@@ -184,6 +184,11 @@ import {
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+  type RoutineFailureHoldEntry,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
+import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_ROUTES,
   type RoutinePauseReasonEntry,
@@ -1230,6 +1235,22 @@ export function listRoutinePauseReasons(request: TeamApiRequest, agentId: string
   return request("POST", ROUTINE_PAUSE_REASONS_ROUTES.list, decodeRoutinePauseReasons, { agentId });
 }
 
+export function withRoutineFailureHolds<R extends { id: string; active: boolean }>(
+  routines: readonly R[],
+  entries: readonly RoutineFailureHoldEntry[],
+): R[] {
+  if (entries.length === 0) return [...routines];
+  const holdOf = new Map(entries.map((entry) => [entry.routineId, entry.hold]));
+  return routines.map((routine) => {
+    const failureHold = holdOf.get(routine.id);
+    return failureHold && routine.active === (failureHold.state === "slowed") ? { ...routine, failureHold } : routine;
+  });
+}
+
+export function listRoutineFailureHolds(request: TeamApiRequest, agentId: string): Promise<RoutineFailureHoldEntry[]> {
+  return request("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, { agentId }).catch(() => []);
+}
+
 export function teamAgentRoutinesApi(
   request: TeamApiRequest,
   runPlaces: () => boolean = () => false,
@@ -1237,6 +1258,7 @@ export function teamAgentRoutinesApi(
   pauseReasons: () => boolean = () => false,
   checkScripts: () => boolean = () => false,
   endTimes: () => boolean = () => false,
+  failureHolds: () => boolean = () => false,
 ): TeamAgentRoutinesApi {
   const send: RoutinesOncePost = (path, decode, body) => request("POST", path, decode, body);
   const withRunPlace = async (
@@ -1254,7 +1276,7 @@ export function teamAgentRoutinesApi(
     return { ...routine, runIn: place.runIn };
   };
   const listRoutines = async (agentId: string): Promise<Routine[]> => {
-    const [list, places, reasons, extra, scripts, ends] = await Promise.all([
+    const [list, places, reasons, extra, scripts, ends, holds] = await Promise.all([
       request("GET", TEAM_API_ROUTES.agent.routines(agentId), decodeRoutines),
       runPlaces()
         ? request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId })
@@ -1267,13 +1289,17 @@ export function teamAgentRoutinesApi(
       endTimes()
         ? request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }).catch(() => [])
         : Promise.resolve([]),
+      failureHolds() ? listRoutineFailureHolds(request, agentId) : Promise.resolve([]),
     ]);
-    return withRoutineEndTimes(
-      withRoutineCheckScripts(
-        [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
-        scripts,
+    return withRoutineFailureHolds(
+      withRoutineEndTimes(
+        withRoutineCheckScripts(
+          [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
+          scripts,
+        ),
+        ends,
       ),
-      ends,
+      holds,
     );
   };
   const requireEndTimes = (endsAt: string | null | undefined) => {

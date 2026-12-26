@@ -1320,6 +1320,46 @@ const Conversation = createSimpleContext({
       const serverId = target?.serverId ?? activeServerId();
       if (!agentId || (!body.trim() && attachmentDraftIds.length === 0 && !voiceRecordingDraftId))
         return { error: currentText().t("chat.errorStatus.send") };
+      const result = await sendMessageToAgent(
+        agentId,
+        body,
+        attachmentDraftIds,
+        replyToMessageId,
+        serverId,
+        clientMessageId,
+        voiceRecordingDraftId,
+        spoken,
+      );
+      markReadThroughSent(agentId, result, serverId);
+      return result;
+    }
+
+    async function deliverHeldMessage(
+      ...message: Parameters<typeof sendMessageToAgent>
+    ): Promise<AgentSendMessageResult> {
+      const [agentId, , , , serverId = activeServerId()] = message;
+      const result = await sendMessageToAgent(...message);
+      if (serverId === activeServerId() && isAgentChatReadable(agentId)) markReadThroughSent(agentId, result, serverId);
+      return result;
+    }
+
+    function markReadThroughSent(agentId: string, result: AgentSendMessageResult, serverId: string): void {
+      if (!("messageId" in result)) return;
+      markAgentMessagesRead(agentId, result.messageId, serverId).catch((error: unknown) => {
+        reportAutomaticReadFailure(agentId, error, serverId);
+      });
+    }
+
+    async function sendMessageToAgent(
+      agentId: string,
+      body: string,
+      attachmentDraftIds: string[],
+      replyToMessageId: string | null = null,
+      serverId = activeServerId(),
+      clientMessageId?: string,
+      voiceRecordingDraftId?: string,
+      spoken?: boolean,
+    ): Promise<AgentSendMessageResult> {
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       const attachmentKinds = takeAttachmentKinds(attachmentDraftIds);
@@ -1350,11 +1390,7 @@ const Conversation = createSimpleContext({
         });
         noteAgentMessageSent();
         noteSocialFollowMessageSent();
-        const messageId = receipt.deliveries[0]?.id ?? receipt.messageId;
-        markAgentMessagesRead(agentId, messageId, serverId).catch((error: unknown) => {
-          reportAutomaticReadFailure(agentId, error, serverId);
-        });
-        return { messageId };
+        return { messageId: receipt.deliveries[0]?.id ?? receipt.messageId };
       } catch (error) {
         analytics.track("message_send", {
           ...(properties ?? {}),
@@ -1366,7 +1402,8 @@ const Conversation = createSimpleContext({
           failure_code: "send_failed",
         });
         const { t, errorMessage } = currentText();
-        return { error: errorMessage(error, t("chat.errorStatus.send")) };
+        const message = errorMessage(error, t("chat.errorStatus.send"));
+        return isConnectionDrop(error) ? { error: message, connectionDrop: true } : { error: message };
       }
     }
 
@@ -1668,6 +1705,7 @@ const Conversation = createSimpleContext({
       searchAgentMessages,
       searchAgentThreadMessages,
       sendMessage,
+      deliverHeldMessage,
       markAgentMessagesRead,
       markAgentMessagesUnread,
       deleteAgentMessage,

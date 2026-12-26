@@ -46,10 +46,14 @@ export class ConnectionUnavailableError extends Error {}
 
 export class ConnectionWaits {
   readonly #resuming = new Set<string>();
+  readonly #connecting = new Set<string>();
   readonly #waits = new Map<string, Set<ConnectionWait>>();
 
   whenConnected = (serverId: string): Promise<void> =>
     this.#resuming.has(serverId) ? this.whenOnlineAgain(serverId) : Promise.resolve();
+
+  whenReady = (serverId: string): Promise<void> =>
+    this.#connecting.has(serverId) ? this.whenOnlineAgain(serverId) : this.whenConnected(serverId);
 
   whenOnlineAgain = (serverId: string): Promise<void> =>
     new Promise<void>((resolve, reject) => {
@@ -61,6 +65,11 @@ export class ConnectionWaits {
   setResuming(serverId: string, resuming: boolean): void {
     if (resuming) this.#resuming.add(serverId);
     else this.#resuming.delete(serverId);
+  }
+
+  setConnecting(serverId: string, connecting: boolean): void {
+    if (connecting) this.#connecting.add(serverId);
+    else this.#connecting.delete(serverId);
   }
 
   settle = (serverId: string, error: Error | null): void => {
@@ -75,11 +84,13 @@ export class ConnectionWaits {
 
   drop(serverId: string, error: Error): void {
     this.#resuming.delete(serverId);
+    this.#connecting.delete(serverId);
     this.settle(serverId, error);
   }
 
   dropAll(error: Error): void {
     for (const serverId of [...this.#waits.keys()]) this.settle(serverId, error);
     this.#resuming.clear();
+    this.#connecting.clear();
   }
 }

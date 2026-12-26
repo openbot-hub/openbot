@@ -125,6 +125,12 @@ export const messages = {
   "settings.showInDock.description": "כשהאפשרות כבויה, סמל ה-Dock מוצג רק כשחלון של OpenBot פתוח.",
   "settings.keepAwake.title": "השארת המחשב הזה ער",
   "settings.keepAwake.description": "שגרות רצות בזמן כשהמחשב מחובר לחשמל. התצוגה עדיין יכולה להיכבות.",
+  "settings.keepAwakeOffer.title": "להשאיר את המחשב הזה ער כשהוא מחובר לחשמל?",
+  "settings.keepAwakeOffer.body":
+    "הטלפון שלך והחברים יכולים להגיע לסוכנים שלך רק כשהמחשב הזה ער. המסך עדיין יכול להיכבות. על סוללה או כשהמכסה סגור, המחשב עדיין יכול לעבור למצב שינה.",
+  "settings.keepAwakeOffer.accept": "להשאיר ער",
+  "settings.keepAwakeOffer.decline": "לא, תודה",
+  "settings.keepAwakeOffer.accepted": "המחשב הזה נשאר ער כשהוא מחובר לחשמל. אפשר לשנות זאת בהגדרות > כללי.",
   "settings.keepAwakeOnBattery.title": "גם על סוללה",
   "settings.keepAwakeOnBattery.description": "השארת המחשב ער גם בעבודה על סוללה. הסוללה מתרוקנת מהר יותר.",
   "settings.restoreWorkspace.title": "שחזור סביבת העבודה האחרונה בהפעלה",
@@ -783,7 +789,7 @@ export const messages = {
   "settings.updates.actionFailed": "לא ניתן לעדכן את OpenBot.",
   "settings.updates.autoInstall.title": "התקנת עדכונים אוטומטית",
   "settings.updates.autoInstall.description":
-    "OpenBot מופעל מחדש לתוך עדכון שהורד כשהסוכנים אינם פעילים. חברים בשרתים שלך מנותקים לזמן קצר.",
+    "OpenBot מופעל מחדש לתוך עדכון שהורד כשאינך ליד המחשב והסוכנים אינם פעילים. הוא ממתין כל עוד יש טקסט שלא נשמר, ואף פעם לא מבקש סיסמה. חברים בשרתים שלך מנותקים לזמן קצר.",
   "settings.updates.idleRestart.title": "הפעלה מחדש של OpenBot",
   "settings.updates.idleRestart.relaunchDescription": "OpenBot מופעל מחדש כשאף סוכן לא עובד. שגרות ממשיכות לרוץ עד אז.",
   "settings.updates.idleRestart.updateDescription":

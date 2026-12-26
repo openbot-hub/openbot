@@ -222,6 +222,8 @@ export const messages = {
   "error.backend.routineRunGone": "Deze routine-uitvoering bestaat niet meer.",
   "error.backend.routineProviderFailures":
     "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. Het schema is nog actief. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. OpenBot voert deze minder vaak uit tot een uitvoering lukt. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
   "error.backend.routineRunFailedNoReason":
     "De run is gestopt met een fout, maar zonder reden. Open de run om te zien wat de agent deed.",
   "error.backend.routineRunNotStarted": "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart.",

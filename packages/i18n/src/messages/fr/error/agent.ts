@@ -323,6 +323,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Le dossier de cet agent n’est pas sur cet ordinateur.",
   "error.agent.terminalFailed": "Le terminal n’a pas pu démarrer.",
   "error.agent.retryUnavailable": "Ce tour ne peut pas être relancé maintenant.",
+  "error.agent.retryAfterWork":
+    "L’agent a déjà effectué une partie du travail dans ce tour. Arrêtez-le, puis renvoyez le message.",
+  "error.agent.retryWorksAgain": "L’agent travaille à nouveau. Le message n’a pas été renvoyé.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
 } as const satisfies PartialTranslation<typeof source>;

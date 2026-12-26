@@ -1,4 +1,9 @@
-import { parseBillingPlanChangePreview, parseBillingSessionUrl, parseBillingState } from "@openbot/contracts/billing";
+import {
+  parseBillingPaymentDue,
+  parseBillingPlanChangePreview,
+  parseBillingSessionUrl,
+  parseBillingState,
+} from "@openbot/contracts/billing";
 import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type CreditMediaCatalog, parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
 import {
@@ -7,7 +12,7 @@ import {
   parseCreditRedeemResult,
   parseCreditsState,
 } from "@openbot/contracts/credits";
-import type { LicenseDesktopApi } from "@openbot/contracts/ipc";
+import type { BillingDesktopApi, LicenseDesktopApi } from "@openbot/contracts/ipc";
 import {
   PRICING_ORDER_PARAMS,
   type PricingOrder,
@@ -20,6 +25,7 @@ import {
 import { readPromotionCode } from "@openbot/contracts/promotion-code";
 import { parseReferralState } from "@openbot/contracts/referral";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import type { BillingDetailsCalls } from "@openbot/ui/features/billing/BillingDetailsFields";
 import type { BillingCalls } from "@openbot/ui/features/billing/billing-store";
 import type { CreditsCalls } from "@openbot/ui/features/credits/credits-store";
@@ -29,7 +35,9 @@ import { currentText } from "@openbot/ui/text";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DETAILS_SAVE_TIMEOUT_MS = 30_000;
 
-export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls & BillingDetailsCalls {
+export function createWebBillingCalls(
+  accountFetch: typeof fetch,
+): BillingCalls & BillingDetailsCalls & Pick<BillingDesktopApi, "getPaymentDue"> {
   const request = browserRequest(accountFetch);
 
   async function details(body?: string) {
@@ -40,26 +48,31 @@ export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls 
       "PUT",
       body === undefined ? REQUEST_TIMEOUT_MS : DETAILS_SAVE_TIMEOUT_MS,
     );
-    if (!value) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+    if (!value) throw new Error(sourceText("error.billing.invalidResponse"));
     return value;
   }
 
   async function openStripe(path: string, body: string): Promise<void> {
     const url = await request(path, parseBillingSessionUrl, body);
-    if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
+    if (!url) throw new Error(sourceText("error.billing.notStripePage"));
     window.location.assign(url);
   }
 
   return {
     async getState() {
       const state = await request("v1/me/billing", parseBillingState);
-      if (!state) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
       return state;
+    },
+    async getPaymentDue() {
+      const due = await request("v1/me/billing/payment-due", parseBillingPaymentDue);
+      if (!due) throw new Error(sourceText("error.billing.invalidResponse"));
+      return due;
     },
     openPortal: (portal) => openStripe("v1/me/billing/portal", JSON.stringify(portal)),
     async buyStorage(storage) {
       const state = await request("v1/me/billing/storage", parseBillingState, JSON.stringify(storage));
-      if (!state) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
       return state;
     },
     async previewPlanChange(change) {
@@ -68,17 +81,17 @@ export function createWebBillingCalls(accountFetch: typeof fetch): BillingCalls 
         parseBillingPlanChangePreview,
         JSON.stringify(change),
       );
-      if (!preview) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!preview) throw new Error(sourceText("error.billing.invalidResponse"));
       return preview;
     },
     async changePlan(change) {
       const state = await request("v1/me/billing/plan", parseBillingState, JSON.stringify(change));
-      if (!state) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
       return state;
     },
     async requestPlanMove(move) {
       const state = await request("v1/me/billing/plan/move", parseBillingState, JSON.stringify(move));
-      if (!state) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
       return state;
     },
     getDetails: () => details(),
@@ -91,7 +104,7 @@ export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDeskto
 
   async function state(path: string, body?: string) {
     const license = await request(path, parseLicenseState, body);
-    if (!license) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+    if (!license) throw new Error(sourceText("error.billing.invalidResponse"));
     return license;
   }
 
@@ -99,13 +112,13 @@ export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDeskto
     getState: () => state("v1/me/license"),
     async claimReminder(accountId) {
       const claimed = await request("v1/me/license/reminder", parseLicenseReminderClaim, JSON.stringify({ accountId }));
-      if (claimed === null) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (claimed === null) throw new Error(sourceText("error.billing.invalidResponse"));
       return claimed;
     },
     async openCheckout(checkout) {
       const body = JSON.stringify({ ...checkout, ...savedPromotionCode() });
       const url = await request("v1/me/license/checkout", parseLicenseCheckoutUrl, body);
-      if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
+      if (!url) throw new Error(sourceText("error.billing.notStripePage"));
       window.location.assign(url);
     },
     setUsers: (users) => state("v1/me/license/users", JSON.stringify(users)),
@@ -119,7 +132,7 @@ export function createWebCreditsCalls(accountFetch: typeof fetch): CreditsCalls 
 
   async function state(path: string, body?: string) {
     const credits = await request(path, parseCreditsState, body);
-    if (!credits) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+    if (!credits) throw new Error(sourceText("error.billing.invalidResponse"));
     return credits;
   }
 
@@ -127,18 +140,18 @@ export function createWebCreditsCalls(accountFetch: typeof fetch): CreditsCalls 
     getState: () => state("v1/me/credits"),
     async getActivity() {
       const activity = await request("v1/me/credits/activity", parseCreditActivity);
-      if (!activity) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!activity) throw new Error(sourceText("error.billing.invalidResponse"));
       return activity;
     },
     async openCheckout(checkout) {
       const url = await request("v1/me/credits/checkout", parseCreditCheckoutUrl, JSON.stringify(checkout));
-      if (!url) throw new Error(currentText().sourceText("error.billing.notStripePage"));
+      if (!url) throw new Error(sourceText("error.billing.notStripePage"));
       window.location.assign(url);
     },
     transfer: (transfer) => state("v1/me/credits/transfer", JSON.stringify(transfer)),
     async redeem(redeem) {
       const result = await request("v1/me/credits/redeem", parseCreditRedeemResult, JSON.stringify(redeem));
-      if (!result) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!result) throw new Error(sourceText("error.billing.invalidResponse"));
       return result;
     },
   };
@@ -150,7 +163,7 @@ export async function readCreditCatalog(accountFetch: typeof fetch): Promise<Cre
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const catalog = response.ok ? parseCreditMediaCatalog(await response.json().catch(() => null)) : null;
-  if (!catalog) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+  if (!catalog) throw new Error(sourceText("error.billing.invalidResponse"));
   return catalog;
 }
 
@@ -160,7 +173,7 @@ export function createWebReferralCalls(accountFetch: typeof fetch): ReferralCall
     async getState(page) {
       const query = new URLSearchParams({ filter: page.filter, page: String(page.page) });
       const state = await request(`v1/me/referrals?${query.toString()}`, parseReferralState);
-      if (!state) throw new Error(currentText().sourceText("error.billing.invalidResponse"));
+      if (!state) throw new Error(sourceText("error.billing.invalidResponse"));
       return state;
     },
   };
@@ -201,8 +214,6 @@ function errorMessage(value: unknown): string {
     return value.error.message;
   return currentText().t("webClient.error.requestFailed");
 }
-
-export const WEB_APP_BILLING_PARAM = "billing";
 
 const WEB_APP_START_PARAM = "start";
 export interface WebAppStart {

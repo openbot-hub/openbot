@@ -129,6 +129,13 @@ export const messages = {
   "settings.keepAwake.title": "Nie usypiaj komputera",
   "settings.keepAwake.description":
     "Rutyny działają o czasie, gdy komputer jest podłączony do zasilania. Ekran nadal może się wyłączyć.",
+  "settings.keepAwakeOffer.title": "Nie usypiać komputera, gdy jest podłączony do zasilania?",
+  "settings.keepAwakeOffer.body":
+    "Telefon i członkowie mogą połączyć się z Twoimi agentami tylko wtedy, gdy ten komputer nie śpi. Ekran nadal może się wyłączyć. Na baterii lub z zamkniętą pokrywą komputer nadal może się uśpić.",
+  "settings.keepAwakeOffer.accept": "Nie usypiaj",
+  "settings.keepAwakeOffer.decline": "Nie, dziękuję",
+  "settings.keepAwakeOffer.accepted":
+    "Ten komputer nie uśpi się, gdy jest podłączony do zasilania. Możesz to zmienić w Ustawienia > Ogólne.",
   "settings.keepAwakeOnBattery.title": "Także na baterii",
   "settings.keepAwakeOnBattery.description": "Nie usypiaj komputera także na baterii. Bateria rozładuje się szybciej.",
   "settings.restoreWorkspace.title": "Przywracaj ostatni obszar roboczy po uruchomieniu",
@@ -835,7 +842,7 @@ export const messages = {
   "settings.updates.actionFailed": "Nie udało się zaktualizować OpenBot.",
   "settings.updates.autoInstall.title": "Instaluj aktualizacje automatycznie",
   "settings.updates.autoInstall.description":
-    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy agenci są bezczynni. Członkowie twoich serwerów zostają na krótko rozłączeni.",
+    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy nie ma cię przy komputerze, a agenci są bezczynni. Czeka, dopóki jest niezapisany tekst, i nigdy nie pyta o hasło. Członkowie twoich serwerów zostają na krótko rozłączeni.",
   "settings.updates.idleRestart.title": "Uruchom ponownie OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot uruchamia się ponownie, gdy żaden agent nie pracuje. Do tego czasu rutyny nadal się wykonują.",

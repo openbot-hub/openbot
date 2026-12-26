@@ -1203,6 +1203,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                             {t("mobile.agent.home.noServersBody")}
                           </Typography.Paragraph>
                         </View>
+                        <Button size="md" onPress={onboarding.setUpComputer}>
+                          <Button.Label>{t("mobile.onboarding.computer.title")}</Button.Label>
+                        </Button>
                         <Button size="md" variant="secondary" onPress={openDrawer}>
                           <Button.Label>{t("mobile.agent.home.openServers")}</Button.Label>
                         </Button>

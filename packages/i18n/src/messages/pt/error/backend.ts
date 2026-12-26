@@ -223,6 +223,8 @@ export const messages = {
   "error.backend.routineRunGone": "Esta execução da rotina não existe mais.",
   "error.backend.routineProviderFailures":
     "As solicitações ao provedor falharam nas últimas três execuções agendadas de “{name}”. O agendamento continua ativo. Confira o histórico de execuções e o modelo do agente.",
+  "error.backend.routineProviderFailuresSlowed":
+    "As solicitações ao provedor falharam nas últimas três execuções agendadas de “{name}”. O OpenBot a executa com menos frequência até que uma execução dê certo. Confira o histórico de execuções e o modelo do agente.",
   "error.backend.routineRunFailedNoReason":
     "A execução parou com um erro, mas nenhum motivo foi informado. Abra a execução para ver o que o agente fez.",
   "error.backend.routineRunNotStarted":

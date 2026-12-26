@@ -2102,7 +2102,9 @@ button.chat-action-target:active,
   overflow-wrap: normal;
 }
 
-.pending-send-status[data-state="waiting"] .pending-send-label {
+.pending-send-status[data-state="waiting"] .pending-send-label,
+.pending-send-status[data-state="held"] .pending-send-label,
+.pending-send-status[data-state="expired"] .pending-send-label {
   color: var(--openbot-text-muted);
 }
 

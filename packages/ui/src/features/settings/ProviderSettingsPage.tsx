@@ -2440,7 +2440,7 @@ function EnvironmentSection(props: {
               }}
             >
               <Item class="settings-modal-row provider-environment-row">
-                <div class="provider-environment-fields">
+                <div class="provider-environment-fields" data-own-save={dirty() ? "pending" : "done"}>
                   <Input
                     size="sm"
                     class="provider-environment-mono"
@@ -2600,6 +2600,7 @@ function ModelsSection(props: { control: ProviderModelVisibilityControl }) {
         </Show>
         <Show when={total() > 0}>
           <Input
+            role="searchbox"
             aria-label={t("provider.settings.modelsSearch")}
             placeholder={t("provider.settings.modelsSearch")}
             value={query()}

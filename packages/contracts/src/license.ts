@@ -263,6 +263,7 @@ export interface LicenseState {
   coveredBy: LicenseCoverage[];
   bundle?: boolean;
   trialEnd?: number;
+  defaultInterval?: BillingInterval;
 }
 
 export interface LicenseCheckoutRequest {
@@ -391,6 +392,7 @@ export function parseLicenseState(value: unknown): LicenseState | null {
     coveredBy,
     ...(isBoolean(value.bundle) ? { bundle: value.bundle } : {}),
     ...(isNumber(value.trialEnd) && Number.isSafeInteger(value.trialEnd) ? { trialEnd: value.trialEnd } : {}),
+    ...(isOneOf(BILLING_INTERVALS, value.defaultInterval) ? { defaultInterval: value.defaultInterval } : {}),
   };
 }
 

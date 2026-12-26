@@ -13,7 +13,7 @@ import {
 } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
-import { AppUpdater } from "electron-updater/out/AppUpdater";
+import { AppUpdater, type DownloadExecutorResult, type DownloadUpdateOptions } from "electron-updater/out/AppUpdater";
 import { parseUpdateInfo } from "electron-updater/out/providers/Provider";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
@@ -39,6 +39,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/update-rollout-e2e");
 const RELEASE_TAG = "v0.67.0";
 const VERSION = RELEASE_TAG.slice(1);
+const [MAJOR, MINOR] = VERSION.split(".");
+const laterVersion = `${MAJOR}.${Number(MINOR) + 1}.0`;
 const INSTALLS = 2000;
 const OWNER: TeamMemberSummary = {
   id: "member-owner",
@@ -86,12 +88,19 @@ class ProbeUpdater extends AppUpdater {
     return result.isUpdateAvailable;
   }
 
-  protected doDownloadUpdate(): never {
+  protected doDownloadUpdate(_options: DownloadUpdateOptions): Promise<DownloadExecutorResult> {
     throw new Error("The rollout check downloads nothing.");
   }
 
   quitAndInstall(): void {
     throw new Error("The rollout check installs nothing.");
+  }
+}
+
+class DownloadedProbeUpdater extends ProbeUpdater {
+  protected override doDownloadUpdate(options: DownloadUpdateOptions): Promise<DownloadExecutorResult> {
+    this.emit("update-downloaded", { ...options.updateInfoAndProvider.info, downloadedFile: "" });
+    return Promise.resolve({ updateFile: "" });
   }
 }
 
@@ -282,6 +291,7 @@ const serviceResults: Record<
   }
 > = {};
 let earlyAccessSwitch: Awaited<ReturnType<typeof earlyAccessTurnedOn>> | null = null;
+let automaticInstallChecks: Awaited<ReturnType<typeof downloadedReleaseChecks>> | null = null;
 try {
   for (const feed of feeds) {
     process.env.TEST_UPDATER_ARCH = feed.arch;
@@ -342,8 +352,6 @@ try {
   }
   const { inside, outside } = placed;
   assert.ok(inside && outside);
-  const [major, minor] = VERSION.split(".");
-  const laterVersion = `${major}.${Number(minor) + 1}.0`;
   served.set(
     "/latest-linux.yml/later10/latest-linux.yml",
     setStagingPercentage(original("latest-linux.yml"), 10).replace(/^version: .*$/m, `version: ${laterVersion}`),
@@ -356,6 +364,21 @@ try {
   serviceResults.earlyOutsideAt10 = await serviceChecks(outside, "0.66.0", feedUrl("10"), undefined, true);
   serviceResults.earlyOutsideAt0 = await serviceChecks(outside, "0.66.0", feedUrl("0"), undefined, true);
   earlyAccessSwitch = await earlyAccessTurnedOn(outside, "0.66.0", feedUrl("10"));
+  automaticInstallChecks = await downloadedReleaseChecks(inside, outside, "0.66.0");
+  assert.deepEqual(automaticInstallChecks, {
+    offered: null,
+    paused: "not_offered",
+    pausedRequired: "not_offered",
+    offeredAgain: null,
+    withdrawn: "not_offered",
+    feedDown: "check_failed",
+    justReleased: "too_new",
+    justReleasedRequired: null,
+    outsideRollout: "outside_rollout",
+    outsideRolloutRequired: null,
+    superseded: "superseded",
+    afterSuperseded: { phase: "available", availableVersion: laterVersion },
+  });
   assert.deepEqual(serviceResults.outsideAt10, {
     automatic: "up-to-date",
     staged: VERSION,
@@ -402,6 +425,7 @@ const report = {
   electronUpdaterChecks: updaterResults,
   updateServiceChecks: serviceResults,
   earlyAccessSwitch,
+  automaticInstallChecks,
   ok: true,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
@@ -550,6 +574,61 @@ async function earlyAccessTurnedOn(userData: string, version: string, feedUrl: s
   } finally {
     await Effect.runPromise(update.dispose());
     await Effect.runPromise(service.stop());
+  }
+}
+
+async function downloadedReleaseChecks(inside: string, outside: string, version: string) {
+  const path = "/latest-linux.yml/downloaded/latest-linux.yml";
+  const feedUrl = `http://127.0.0.1:${server.port}/latest-linux.yml/downloaded/`;
+  const staged = (percentage: number) => setStagingPercentage(original("latest-linux.yml"), percentage);
+  const changed = (key: string, value: string) =>
+    staged(10).replace(new RegExp(`^${key}: .*$`, "m"), `${key}: ${value}`);
+  const withDownload = async (userData: string) => {
+    served.set(path, staged(10));
+    const updater = new DownloadedProbeUpdater(userData, version, "linux");
+    updater.setFeedURL({ provider: "generic", url: feedUrl });
+    const service = new UpdateService(updater, {
+      currentVersion: version,
+      enabled: true,
+      autoDownload: false,
+      beforeInstall: async () => undefined,
+      platform: "linux",
+      initialCheckDelayMs: 3_600_000,
+    });
+    service.start();
+    await Effect.runPromise(service.checkForUpdates());
+    await Effect.runPromise(service.downloadUpdate());
+    assert.equal(service.getStatus().phase, "ready", "the release is downloaded");
+    const refusal = (body: string | null, required = false) => {
+      if (body === null) served.delete(path);
+      else served.set(path, body);
+      return Effect.runPromise(service.findReleaseRefusal({ required, minimumAgeMs: 12 * 60 * 60 * 1000 }));
+    };
+    return { service, refusal };
+  };
+  const install = await withDownload(inside);
+  const other = await withDownload(outside);
+  const releasedNow = changed("releaseDate", `'${new Date().toISOString()}'`);
+  try {
+    const results = {
+      offered: await install.refusal(staged(10)),
+      paused: await install.refusal(staged(0)),
+      pausedRequired: await install.refusal(staged(0), true),
+      offeredAgain: await install.refusal(staged(10)),
+      withdrawn: await install.refusal(changed("version", version)),
+      feedDown: await install.refusal(null),
+      justReleased: await install.refusal(releasedNow),
+      justReleasedRequired: await install.refusal(releasedNow, true),
+      outsideRollout: await other.refusal(staged(10)),
+      outsideRolloutRequired: await other.refusal(staged(10), true),
+    };
+    assert.equal(install.service.getStatus().phase, "ready", "a refusal keeps the downloaded release for the person");
+    const superseded = await install.refusal(changed("version", laterVersion));
+    const { phase, availableVersion } = install.service.getStatus();
+    return { ...results, superseded, afterSuperseded: { phase, availableVersion } };
+  } finally {
+    await Effect.runPromise(install.service.stop());
+    await Effect.runPromise(other.service.stop());
   }
 }
 

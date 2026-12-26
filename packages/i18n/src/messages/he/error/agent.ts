@@ -296,6 +296,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "התיקייה של הסוכן הזה לא נמצאת במחשב הזה.",
   "error.agent.terminalFailed": "לא ניתן היה להפעיל את המסוף.",
   "error.agent.retryUnavailable": "אי אפשר לנסות שוב את התור הזה עכשיו.",
+  "error.agent.retryAfterWork": "הסוכן כבר ביצע חלק מהעבודה בתור הזה. עצור אותו ושלח שוב את ההודעה.",
+  "error.agent.retryWorksAgain": "הסוכן שוב עובד. ההודעה לא נשלחה שוב.",
   "error.agent.retryModelUnavailable": "המודל הזה לא זמין עכשיו לסוכן הזה.",
   "error.agent.memorySourceAccount": "יש להתחבר קודם לאפליקציית הזיכרון עבור הסוכן הזה.",
 } as const satisfies PartialTranslation<typeof source>;

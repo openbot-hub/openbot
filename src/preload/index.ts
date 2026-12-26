@@ -92,6 +92,7 @@ import {
   decodeMediaApprovalCreditsSetting,
   decodeMediaApprovalRead,
   decodeMessagingInstallFinished,
+  decodeOpenRequestTimes,
   decodeOptionalBrowserComputerSharing,
   decodeOptionalBrowserProxyList,
   decodeOptionalComputerAccessSetting,
@@ -236,6 +237,7 @@ import {
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
   decodeBillingDetails,
+  decodeBillingPaymentDue,
   decodeBillingPlanChangePreview,
   decodeBillingState,
   decodeBitwardenConnectorStatus,
@@ -489,6 +491,7 @@ import {
   decodeSkillPage,
 } from "./skills-decoding";
 import {
+  decodeAccountServerIds,
   decodeDirectConversationPage,
   decodeDirectMessage,
   decodeDirectReadState,
@@ -813,6 +816,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   channelCommand: decodeChannel,
   deleteChannel: decodeVoid,
   listChannelThreads: decodeChannelSideThreads,
+  listOpenRequestTimes: decodeOpenRequestTimes,
   channelThreadCommand: decodeVoid,
   deleteChannelMessage: decodeVoid,
   setChannelImage: decodeChannel,
@@ -912,6 +916,7 @@ const agentFoldersGroup = bridgeGroup(IPC_ENDPOINTS.agentFolders, {
 
 const serversGroup = bridgeGroup(IPC_ENDPOINTS.servers, {
   list: decodeServers,
+  accountServerIds: decodeAccountServerIds,
   select: decodeServers,
   reorder: decodeServers,
   setMuted: decodeServers,
@@ -1470,6 +1475,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   billing: bridgeGroup(IPC_ENDPOINTS.billing, {
     getState: decodeBillingState,
+    getPaymentDue: decodeBillingPaymentDue,
     openPortal: decodeVoid,
     buyStorage: decodeBillingState,
     previewPlanChange: decodeBillingPlanChangePreview,
@@ -2034,6 +2040,7 @@ const openbotApi: OpenBotDesktopApi = {
     restartWhenIdle: decodeUpdateStatus,
     cancelIdleRestart: decodeUpdateStatus,
     restartNow: decodeUpdateStatus,
+    setUnsavedWork: decodeVoid,
     event: decodeUpdateStatus,
     preference: decodeUpdatePreference,
   }),

@@ -306,6 +306,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Folderu tego agenta nie ma na tym komputerze.",
   "error.agent.terminalFailed": "Nie udało się uruchomić terminala.",
   "error.agent.retryUnavailable": "Tej tury nie można teraz ponowić.",
+  "error.agent.retryAfterWork":
+    "Agent wykonał już część pracy w tej turze. Zatrzymaj go, a potem wyślij wiadomość ponownie.",
+  "error.agent.retryWorksAgain": "Agent znowu pracuje. Wiadomość nie została wysłana ponownie.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
 } as const satisfies PartialTranslation<typeof source>;

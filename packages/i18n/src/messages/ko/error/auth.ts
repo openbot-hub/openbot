@@ -23,6 +23,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "계정 서비스가 올바르지 않은 서버 코드를 반환했어요.",
   "error.auth.invalidAccountDeletion": "계정 서비스가 올바르지 않은 계정 삭제 상태를 반환했어요.",
   "error.auth.codeNotSent": "OpenBot이 로그인 코드를 보내지 못했어요.",
+  "error.auth.computerLinkLimit": "이 이메일을 너무 많이 요청했어요. 나중에 다시 시도하세요.",
+  "error.auth.computerLinkUnavailable": "이 계정 서비스는 이메일을 보낼 수 없어요.",
+  "error.auth.computerLinkFailed": "OpenBot이 이메일을 보내지 못했어요. 나중에 다시 시도하세요.",
   "error.auth.emailUndeliverable": "이 주소로 보낸 이메일이 반송되었어요. 주소를 확인하거나 다른 이메일을 사용하세요.",
   "error.auth.hostedServerSessionProtected":
     "이 서버의 세션은 연결을 해제할 수 없어요. 서버를 삭제하려면 결제를 열어 주세요.",

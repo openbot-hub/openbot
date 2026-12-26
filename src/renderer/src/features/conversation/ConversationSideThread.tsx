@@ -349,6 +349,7 @@ export function ConversationSideThread(props: {
       <Show when={shown()}>
         {(current) => (
           <AgentThreadView
+            draftSaved
             sendShortcut={deviceSendShortcut(view.platform)}
             readOnly={threads()?.readOnly}
             routineTasks={threads()?.tasks}

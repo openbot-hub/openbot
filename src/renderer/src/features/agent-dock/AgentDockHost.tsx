@@ -97,6 +97,7 @@ import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import { agentDockPort } from "./agent-dock-port";
 import {
   type AgentDockPlacement,
@@ -912,6 +913,8 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
 }
 
 function WindowAgentDock(props: { serverId: string }) {
+  const [unsavedDraft, setUnsavedDraft] = createSignal(false);
+  reportUnsavedWork("window-agent-dock", () => (unsavedDraft() ? ["draft"] : []));
   const { selectAgent } = useNavigation();
   const channels = useChannels();
   const { openAppSettings } = useSettings();
@@ -941,6 +944,9 @@ function WindowAgentDock(props: { serverId: string }) {
       availableChannels={dock.availableChannels()}
       chat={dock.chat}
       onOpenChange={dock.openChat}
+      onUnsavedDraftChange={(unsaved) => {
+        setUnsavedDraft(unsaved);
+      }}
       onAdd={dock.add}
       onRemove={dock.remove}
       onMove={dock.move}

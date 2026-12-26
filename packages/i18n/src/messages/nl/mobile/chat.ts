@@ -531,6 +531,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Wacht op het niet-verstuurde bericht",
   "mobile.chat.outbox.retryHeld": "Het niet-verstuurde bericht opnieuw proberen",
   "mobile.chat.outbox.failed": "Niet verstuurd",
+  "mobile.chat.outbox.expired": "Dit bericht heeft meer dan 24 uur gewacht. Nu versturen?",
+  "mobile.chat.outbox.sendNow": "Nu versturen",
   "mobile.chat.outbox.cancelSend": "Niet versturen",
   "mobile.chat.outbox.menuHint": "Toont de opties voor dit bericht.",
   "mobile.chat.outbox.unconfirmed":
@@ -600,6 +602,12 @@ export const messages = {
     one: "{provider} heeft al {count} minuut geen update gestuurd.",
     other: "{provider} heeft al {count} minuten geen update gestuurd.",
   },
+  "mobile.chat.noAnswerTitle": "Nog geen antwoord",
+  "mobile.chat.noAnswerRetry":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen stopt deze beurt en stuurt je bericht nog een keer.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen kan niet, omdat de agent misschien al iets heeft gedaan. Wacht, of stop de agent.",
+  "mobile.chat.noAnswerStop": "Stoppen",
   "mobile.chat.thinking.titleLive": "Nadenken",
   "mobile.chat.thinking.titleDone": "{duration} nagedacht",
   "mobile.chat.thinking.summary": "{duration} nagedacht · {steps}",

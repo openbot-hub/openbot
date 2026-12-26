@@ -236,6 +236,12 @@ export const messages = defineMessages("chat", {
   "chat.usageLimit.onHold": "Message on hold",
   "chat.usageLimit.bodyReset": "Your message has not started. Send it to another model now, or wait until {reset}.",
   "chat.usageLimit.body": "Your message has not started. Send it to another model now, or wait until the limit ends.",
+  "chat.usageLimit.connectBodyReset":
+    "Your message has not started. It starts by itself at {reset}. To send it now, sign in to another provider.",
+  "chat.usageLimit.connectBody":
+    "Your message has not started. It starts by itself when the limit ends. To send it now, sign in to another provider.",
+  "chat.usageLimit.connect": "Sign in to another provider",
+  "chat.usageLimit.continued": "Message sent to {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} has not started this work. Move {name} to another model now, or wait until {reset}.",
   "chat.usageLimit.channelBody":
@@ -548,10 +554,14 @@ export const messages = defineMessages("chat", {
   "chat.errorStatus.deleteMessage": "Could not delete the message",
   "chat.errorStatus.send": "Could not send the message",
   "chat.send.failed": "Not sent",
+  "chat.send.connectionLost": "The connection to the server stopped. Select Retry to send it again.",
   "chat.send.unconfirmed": "Not confirmed. Check the chat before you send it again.",
   "chat.send.edit": "Edit",
   "chat.send.dismiss": "Move to the message box",
   "chat.send.waitingForFailed": "Waits for the message that was not sent",
+  "chat.send.held": "Will be sent when {server} is back",
+  "chat.send.expired": "This message waited for more than 24 hours. Send it now?",
+  "chat.send.now": "Send now",
   "chat.history.olderFailed": "Older messages could not load.",
   "chat.messageUnavailable": "This message is no longer available.",
   "chat.activity.workingIn": "Working in {channel}",

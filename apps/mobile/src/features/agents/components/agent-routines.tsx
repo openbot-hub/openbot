@@ -19,7 +19,7 @@ import { type MobileText, useText } from "@/shared/lib/text";
 import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
 import { isWebhookRoutine, type RoutineRecord, saveRoutineActive } from "./agent-record-editor";
 import { RoutineActiveSwitch } from "./routine-active-switch";
-import { routineEndText, routineEndTimePassed } from "./routine-end-time";
+import { routineEndText, routineEndTimePassed, routineFailureHoldText } from "./routine-end-time";
 import { routineDaysText } from "./routine-schedule-fields";
 import { TRIGGER_TEXT } from "./routine-trigger-picker";
 
@@ -120,6 +120,7 @@ function RoutineCard({
   const [success, muted] = useCSSVariable(["--openbot-success-text", "--openbot-text-grouped-secondary"]);
   const completed = routineCompleted(routine);
   const endPassed = routineEndTimePassed(routine);
+  const holdText = routineFailureHoldText(routine, text);
   const Icon = completed ? CircleCheck : isWebhookRoutine(routine) ? Webhook : AlarmClock;
   const summary = [routineSummary(routine, completed, text), routineEndText(routine, text)]
     .filter((part) => part !== null)
@@ -129,7 +130,7 @@ function RoutineCard({
       <View className="flex-row items-center gap-3 pr-4">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${routine.name}, ${summary}`}
+          accessibilityLabel={[routine.name, summary, holdText].filter(Boolean).join(", ")}
           className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-3 pl-4"
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           onPress={() => {
@@ -143,6 +144,11 @@ function RoutineCard({
             <Typography.Paragraph type="body-xs" numberOfLines={3} className="text-grouped-secondary">
               {summary}
             </Typography.Paragraph>
+            {holdText ? (
+              <Typography.Paragraph type="body-xs" className="text-warning-text">
+                {holdText}
+              </Typography.Paragraph>
+            ) : null}
             {endPassed ? (
               <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
                 {text.t("mobile.agent.record.endTime.resumeHint")}

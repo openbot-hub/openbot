@@ -1,12 +1,14 @@
 import {
   isRoutineEnded,
   isRoutineEndTime,
+  isRoutineFailureHold,
   isRoutinePausedByRun,
   isRoutineRunFields,
   isRoutineSchedule,
   ROUTINE_MISSED_POLICIES,
   ROUTINE_RUN_PLACES,
   type RoutineEnded,
+  type RoutineFailureHold,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
   type RoutinePausedByRun,
@@ -72,6 +74,7 @@ export interface EventRoutine {
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
   pausedByRun?: RoutinePausedByRun;
+  failureHold?: RoutineFailureHold;
   endsAt?: string;
   ended?: RoutineEnded;
   createdAt: string;
@@ -269,6 +272,7 @@ function isEventRoutine(value: unknown): value is EventRoutine {
     (value.missedPolicy === undefined || isOneOf(ROUTINE_MISSED_POLICIES, value.missedPolicy)) &&
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
+    (value.failureHold === undefined || isRoutineFailureHold(value.failureHold)) &&
     (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
     (value.ended === undefined || isRoutineEnded(value.ended)) &&
     isTimestamp(value.createdAt) &&

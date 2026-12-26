@@ -25,6 +25,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "Le service de compte a renvoyé un code de serveur invalide.",
   "error.auth.invalidAccountDeletion": "Le service de compte a renvoyé un état de suppression de compte invalide.",
   "error.auth.codeNotSent": "OpenBot n’a pas pu envoyer le code de connexion.",
+  "error.auth.computerLinkLimit": "Vous avez demandé cet e-mail trop de fois. Réessayez plus tard.",
+  "error.auth.computerLinkUnavailable": "Ce service de comptes ne peut pas envoyer d'e-mails.",
+  "error.auth.computerLinkFailed": "OpenBot n'a pas pu envoyer l'e-mail. Réessayez plus tard.",
   "error.auth.emailUndeliverable":
     "Les e-mails envoyés à cette adresse sont rejetés. Vérifiez l’adresse ou utilisez une autre adresse e-mail.",
   "error.auth.hostedServerSessionProtected":

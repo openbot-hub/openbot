@@ -300,6 +300,7 @@ export class DrainScheduler {
   readonly #requeuedAtLimit = new Set<string>();
   readonly #settingsHolds = new Map<string, number>();
   readonly #providerTurnHolds = new Set<string>();
+  readonly #refusedSignIns = new Map<string, { agentId: string; provider: AgentProvider }>();
   readonly #taskTurnPasses = new Map<string, Set<string>>();
   readonly #busyRetries = new Map<string, SessionRetry>();
   readonly #stoppedTurnRechecks = new Map<string, object>();
@@ -578,7 +579,7 @@ export class DrainScheduler {
     }
     if (
       agent &&
-      this.#providers.signInRequired(agent.provider) &&
+      this.#signInMissing(agent, this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
       this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
       (ownRun !== null || !this.#leavesMoveUp(agentId, agent.model, undefined))
     )
@@ -677,12 +678,62 @@ export class DrainScheduler {
   waitsForMissingSignIn(agentId: string): boolean {
     const agent = this.#store.get(agentId);
     if (!agent) return false;
-    const provider = agent.provider;
-    if (!this.#providers.signInRequired(provider) || this.#providers.signInRecheckPending(provider)) return false;
+    if (this.#providers.signInRecheckPending(agent.provider)) return false;
     return [null, ...this.#mailbox.queuedTaskIds(agentId)].some((taskId) => {
       const next = this.#mailbox.nextQueued(agentId, taskId);
-      return next !== null && this.#waitsForSignIn(next.delivery) && this.#ownRun({ agentId, taskId }) === null;
+      return (
+        next !== null &&
+        this.#signInMissing(agent, next.delivery) &&
+        this.#waitsForSignIn(next.delivery) &&
+        this.#ownRun({ agentId, taskId }) === null
+      );
     });
+  }
+
+  hasWorkForSignIn(agentId: string, provider: AgentProvider): boolean {
+    const taskIds = new Set([null, ...this.#tasks.openTaskIds(agentId), ...this.#mailbox.queuedTaskIds(agentId)]);
+    return [...taskIds].some(
+      (taskId) =>
+        this.#laneProvider({ agentId, taskId }) === provider &&
+        (this.#mailbox.laneActive(agentId, taskId) ||
+          this.#mailbox
+            .laneQueuedIds(agentId, taskId, true)
+            .some((id) => this.#waitsForSignIn(this.#mailbox.getDelivery(id)?.delivery))),
+    );
+  }
+
+  ownSignInRefused(agent: AgentSummary): boolean {
+    return runAccountOf(agent).accountId === null && this.#providers.ownCredentialRefused(agent.provider);
+  }
+
+  holdForSignIn(agentId: string, provider: AgentProvider, deliveryIds: readonly string[]): void {
+    for (const id of [...this.#refusedSignIns.keys()])
+      if (this.#mailbox.getDelivery(id)?.delivery.status !== "queued") this.#refusedSignIns.delete(id);
+    for (const id of deliveryIds) this.#refusedSignIns.set(id, { agentId, provider });
+  }
+
+  trySignInAgain(agentId: string): void {
+    for (const [id, held] of this.#refusedSignIns) if (held.agentId === agentId) this.#refusedSignIns.delete(id);
+  }
+
+  releaseEndedSignInRefusals(): void {
+    const released = new Set<string>();
+    for (const [id, { agentId, provider }] of this.#refusedSignIns) {
+      if (this.#providers.ownCredentialRefused(provider) || this.#providers.signInRequired(provider)) continue;
+      this.#refusedSignIns.delete(id);
+      released.add(agentId);
+    }
+    this.scheduleDrains([...released]);
+  }
+
+  #signInMissing(agent: AgentSummary, delivery: DeliveryContext["delivery"] | undefined): boolean {
+    const provider = agent.provider;
+    if (this.#providers.signInRequired(provider)) return true;
+    return (
+      delivery !== undefined &&
+      this.#refusedSignIns.get(delivery.id)?.provider === provider &&
+      this.ownSignInRefused(agent)
+    );
   }
 
   ownChatHold(agentId: string): string | null {
@@ -2175,6 +2226,7 @@ export class DrainScheduler {
           const startReason = this.#startReason(recipient, error);
           const plainReason = startReason ?? this.#plainStartFailure(delivery.recipientAgentId, detail);
           const shownReason = providerStartFailed && delivery.sender.kind === "routine" ? plainReason : reason;
+          this.#routines.noteFailureCause(delivery.id, classifyFailure(error));
           yield* this.#mailbox.markTerminal(delivery.id, "failed", shownReason).pipe(toDeliveryStartFailed);
           for (const { delivery: companion } of batch) {
             if (companion.id !== delivery.id)

@@ -315,6 +315,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.terminalNoAgent": "The folder of this agent is not on this computer.",
   "error.agent.terminalFailed": "The terminal could not start.",
   "error.agent.retryUnavailable": "This turn cannot be retried now.",
+  "error.agent.retryAfterWork": "The agent already did some work in this turn. Stop it, then send the message again.",
+  "error.agent.retryWorksAgain": "The agent works again. The message was not sent again.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
 });

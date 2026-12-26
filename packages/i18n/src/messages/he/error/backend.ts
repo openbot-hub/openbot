@@ -193,6 +193,8 @@ export const messages = {
   "error.backend.routineRunGone": "הרצת השגרה הזו כבר אינה קיימת.",
   "error.backend.routineProviderFailures":
     "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. התזמון עדיין פעיל. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
+  "error.backend.routineProviderFailuresSlowed":
+    "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. OpenBot מריץ אותה לעיתים רחוקות יותר עד שהרצה תצליח. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
   "error.backend.routineRunFailedNoReason":
     "ההרצה נעצרה עם שגיאה, אך לא התקבלה סיבה. פתחו את ההרצה כדי לראות מה הסוכן עשה.",
   "error.backend.routineRunNotStarted": "OpenBot לא הצליח לפתוח את התיקייה של הסוכן, ולכן ההרצה הזו לא התחילה.",

@@ -300,7 +300,6 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
-import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -324,11 +323,7 @@ import {
   ATTACHMENT_RANGES_CAPABILITY,
   attachmentRangePath,
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
-import {
-  ATTENTION_QUEUE_CAPABILITY,
-  ATTENTION_QUEUE_ROUTES,
-  decodeAttentionQueueResponse,
-} from "@openbot/contracts/team-protocol/attention-queue-v1";
+import { ATTENTION_QUEUE_CAPABILITY, ATTENTION_QUEUE_ROUTES, decodeAttentionQueueResponse } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
   BACKGROUND_PROCESSES_CAPABILITY,
@@ -465,7 +460,6 @@ import {
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
   decodeTeamProtocolSupportExpanded,
-  TEAM_CURRENT_CAPABILITIES,
   TEAM_HISTORY_EXTENT_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
   TEAM_USAGE_GROUPS_CAPABILITY,
@@ -875,6 +869,7 @@ import {
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-pause-reasons-v1";
+import { ROUTINE_FAILURE_HOLDS_ROUTES } from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
 import {
   ROUTINE_RESULTS_CAPABILITY,
@@ -1045,6 +1040,8 @@ import {
   SHARED_TABLE_ROWS_ROUTE,
 } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
@@ -2371,8 +2368,10 @@ const SERVER_RECAP_FIXTURE: ServerRecap = {
 
 let runningTurns: RunningTurnStepsEvent[] = [];
 
+const CLIENT_CAPABILITIES = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+
 const capabilitiesWithout = (removed: string) =>
-  TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== removed);
+  CLIENT_CAPABILITIES.filter((capability) => capability !== removed);
 
 const agentFailure = (operation: string, cause: Error) => Effect.fail(new AgentLifecycleFailed({ operation, cause }));
 
@@ -2988,6 +2987,7 @@ const fakeAgents: TeamApiAgents = {
         { id: `picture-${agentId}`, name: "page.png", size: 2048, mimeType: "image/png", width: 640, height: 480 },
       ],
       updatedAt: "2026-12-03T10:00:00.000Z",
+      askedAt: "2026-12-03T10:05:00.000Z",
     }));
   },
   pendingPrompts: () => {
@@ -5579,7 +5579,7 @@ try {
   ): Promise<[Reply, Reply]> {
     const newest = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol,
-      ...(expanded ? { headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES) } : {}),
+      ...(expanded ? { headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES) } : {}),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: protocol - 1 });
     const offered: readonly Json[] = expanded
@@ -5916,7 +5916,7 @@ try {
     const changed = { enabled: !initial };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
-      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
     const before = await call("POST", routes.settings, { ...setup, json: {} });
@@ -8166,7 +8166,7 @@ try {
     newerSocket.socket.close();
     await newerSocket.closed;
 
-    const largeList = await openAgentListSocket([...TEAM_CURRENT_CAPABILITIES], adaToken);
+    const largeList = await openAgentListSocket([...CLIENT_CAPABILITIES], adaToken);
     const manyAgents = Array.from({ length: 150 }, (_, index) =>
       agent(`agent-many-${index}`, `Many ${index}`, "claude", "claude-sonnet-4-5"),
     );
@@ -8903,7 +8903,7 @@ try {
       decodeHostProviderAccountUsage(
         codec?.response(route, reply.status, reply.body, { providerAccountUsage: "receive" }),
       );
-    const withUsage = await read(TEAM_CURRENT_CAPABILITIES);
+    const withUsage = await read(CLIENT_CAPABILITIES);
     const withoutUsage = await read(capabilitiesWithout(PROVIDER_ACCOUNT_USAGE_CAPABILITY));
     const v9 = await call("POST", route, {
       token: adaToken,
@@ -13445,7 +13445,7 @@ try {
 
   {
     const path = TEAM_API_ROUTES.agent.queue("agent-ada");
-    const withHold = teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES);
+    const withHold = teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES);
     const read = (headers?: Record<string, string>, protocol: number = TEAM_PROTOCOL_V10) =>
       call("GET", path, { token: bobToken, protocol, ...(headers ? { headers } : {}) });
     queueSnapshotHold = { agentId: "agent-ada", hold: { reason: "provider-restart", provider: "claude" } };
@@ -13497,7 +13497,7 @@ try {
       signIn.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, signIn.body) : null;
     check(
       "a client with queue-hold-sign-in-v1 reads that the queue waits for provider sign-in, and its decoder keeps it",
-      TEAM_CURRENT_CAPABILITIES.includes(QUEUE_HOLD_SIGN_IN_CAPABILITY) &&
+      CLIENT_CAPABILITIES.includes(QUEUE_HOLD_SIGN_IN_CAPABILITY) &&
         signIn.status === 200 &&
         isDeepStrictEqual(field(signIn.body, "hold"), signInHold) &&
         isQueueSnapshot(signInDecoded) &&
@@ -13525,11 +13525,11 @@ try {
     const read = (headers?: Record<string, string>, protocol: number = TEAM_PROTOCOL_V10) =>
       call("GET", path, { token: bobToken, protocol, ...(headers ? { headers } : {}) });
     queueSnapshotWelcomeAgentId = "agent-ada";
-    const welcome = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const welcome = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES));
     const without = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(QUEUE_WELCOME_CAPABILITY)));
     const older = await read(undefined, TEAM_PROTOCOL_V9);
     queueSnapshotWelcomeAgentId = null;
-    const done = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const done = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES));
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const hostCapabilities = decodeTeamProtocolSupportExpanded(compatibility.body).capabilities;
     const queueWelcome = supportsQueueWelcome(TEAM_PROTOCOL_V10, hostCapabilities);
@@ -13622,7 +13622,7 @@ try {
         ? (body.limits.find((limit) => isDynamicRecord(limit) && limit.id === "antigravity") ?? { groups: "no limit" })
             .groups
         : "no limits";
-    const grouped = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const grouped = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES));
     const plain = await read(
       teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(TEAM_USAGE_GROUPS_CAPABILITY)),
     );
@@ -13678,7 +13678,7 @@ try {
       isDynamicRecord(body) && Array.isArray(body.limits)
         ? (body.limits.find((limit) => isDynamicRecord(limit) && limit.id === "grok") ?? null)
         : "no limits";
-    const withFlag = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES));
+    const withFlag = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES));
     const plain = await read(
       teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(TEAM_USAGE_READ_FAILED_CAPABILITY)),
     );
@@ -13727,7 +13727,7 @@ try {
       isDynamicRecord(body) && Array.isArray(body.limits)
         ? (body.limits.find((limit) => isDynamicRecord(limit) && limit.id === "grok") ?? null)
         : "no limits";
-    const withReason = await read(TEAM_CURRENT_CAPABILITIES);
+    const withReason = await read(CLIENT_CAPABILITIES);
     const withoutReason = await read(capabilitiesWithout(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY));
     const decoded =
       withReason.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, withReason.body) : null;
@@ -13798,8 +13798,8 @@ try {
       isDynamicRecord(body) && Array.isArray(body.limits)
         ? body.limits.filter((limit) => isDynamicRecord(limit) && (limit.id === "openrouter" || limit.id === "deepseek"))
         : "no limits";
-    const admin = await read(adaToken, TEAM_CURRENT_CAPABILITIES);
-    const member = await read(bobToken, TEAM_CURRENT_CAPABILITIES);
+    const admin = await read(adaToken, CLIENT_CAPABILITIES);
+    const member = await read(bobToken, CLIENT_CAPABILITIES);
     const olderAdmin = await read(adaToken, capabilitiesWithout(TEAM_USAGE_MONEY_CAPABILITY));
     const v9Admin = await call("GET", path, { token: adaToken, protocol: TEAM_PROTOCOL_V9 });
     const decoded =
@@ -13822,7 +13822,7 @@ try {
   }
 
   {
-    const currentHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES);
+    const currentHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES);
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
       headers: currentHeaders,
@@ -17038,7 +17038,7 @@ try {
     const setup = { token: adaToken, protocol: TEAM_PROTOCOL_V10, capabilities: [CACHE_EXPIRY_COMPACTION_CAPABILITY] };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
-      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES),
     });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
     const before = await call("POST", CACHE_EXPIRY_COMPACTION_ROUTES.settings, { ...setup, json: {} });
@@ -17090,7 +17090,7 @@ try {
     const advertised = async () => {
       const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
         protocol: TEAM_PROTOCOL_V10,
-        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES),
       });
       const { capabilities } = decodeTeamProtocolSupportExpanded(compatibility.body);
       return {
@@ -17231,7 +17231,7 @@ try {
       const settled = next("bots-changed");
       return { socket, events, settled };
     };
-    const computer = await heard(TEAM_CURRENT_CAPABILITIES);
+    const computer = await heard(CLIENT_CAPABILITIES);
     const phone = await heard(TEAM_WATCH_CAPABILITIES);
     for (const listener of agentEventListeners) {
       listener({ type: "queue-changed", snapshot: { agentId: game.id, deliveries: [] } });
@@ -17240,7 +17240,7 @@ try {
     const settled = await Promise.all([computer.settled, phone.settled]);
     computer.socket.close();
     phone.socket.close();
-    const computerList = await listed(TEAM_CURRENT_CAPABILITIES);
+    const computerList = await listed(CLIENT_CAPABILITIES);
     const phoneList = await listed(TEAM_WATCH_CAPABILITIES);
     const phoneGame = await listed(TEAM_WATCH_CAPABILITIES, TEAM_API_ROUTES.agent.queue(game.id));
     const hiddenFromPush = server.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, adaId);
@@ -17254,7 +17254,7 @@ try {
         !ids(phoneList.body).includes(game.id) &&
         phoneGame.status === 404 &&
         hiddenFromPush.has(game.id) &&
-        !server.hiddenAgentIds(TEAM_PROTOCOL_V10, new Set(TEAM_CURRENT_CAPABILITIES), adaId).has(game.id) &&
+        !server.hiddenAgentIds(TEAM_PROTOCOL_V10, new Set(CLIENT_CAPABILITIES), adaId).has(game.id) &&
         settled.every(Boolean) &&
         names(computer.events) &&
         !names(phone.events),
@@ -18271,7 +18271,7 @@ try {
           headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [...capabilities]),
         });
       const [current, without, older] = await Promise.all([
-        read(TEAM_CURRENT_CAPABILITIES),
+        read(CLIENT_CAPABILITIES),
         read(capabilitiesWithout(AGENT_CHANNEL_REQUESTS_CAPABILITY)),
         call("GET", path, { base: at, token: adaToken, protocol: TEAM_PROTOCOL_V9 }),
       ]).finally(() => {
@@ -23743,6 +23743,66 @@ try {
   }
 
   {
+    const capabilities = [AGENT_HIDDEN_CAPABILITY, WORK_RECOVERY_CAPABILITY];
+    const slowed = { state: "slowed", kind: "temporary", failures: 4, nextAt: "2026-11-15T08:30:00.000Z" } as const;
+    const paused = { state: "paused", kind: "sign-in", failures: 3, nextAt: null } as const;
+    const unchanged = routineRecords;
+    routineRecords = routineRecords.map((routine) => ({
+      ...routine,
+      active: routine.id !== "routine-hook",
+      failureHold: routine.id === "routine-hook" ? paused : slowed,
+    }));
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const advertised = (response: { body: Json }) => list(field(response.body, "capabilities"));
+    check(
+      "the host advertises work-recovery-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      advertised(compatibility).includes(WORK_RECOVERY_CAPABILITY) &&
+        !advertised(older).includes(WORK_RECOVERY_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const json = { agentId: "agent-ada" };
+    const unsupported = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, { token: bobToken, json });
+    const member = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, { token: bobToken, json, capabilities });
+    const admin = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, { token: adaToken, json, capabilities });
+    check(
+      "the failure hold list without the capability gets 400; a member reads the hold of a schedule routine, and an admin also reads the hold of a webhook routine",
+      errorIs(unsupported, 400, sourceText("error.team.routineFailureHoldsUnsupported")) &&
+        isDeepStrictEqual(member.body, { routines: [{ routineId: "routine-ada", ...slowed }] }) &&
+        isDeepStrictEqual(admin.body, {
+          routines: [
+            { routineId: "routine-ada", ...slowed },
+            { routineId: "routine-hook", ...paused },
+          ],
+        }),
+      [summary(unsupported), summary(member), summary(admin)],
+    );
+    const released = await call("GET", TEAM_API_ROUTES.agent.routines("agent-ada"), { token: bobToken });
+    const missing = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-none" },
+      capabilities,
+    });
+    const hiddenAgent = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-pi" },
+      capabilities,
+      protocol: 6,
+    });
+    routineRecords = unchanged;
+    const healthy = await call("POST", ROUTINE_FAILURE_HOLDS_ROUTES.list, { token: adaToken, json, capabilities });
+    check(
+      "the released routine list has no failure hold, an unknown or hidden agent gets 404, and a routine that OpenBot does not hold is not listed",
+      released.status === 200 &&
+        !JSON.stringify(released.body).includes("failureHold") &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(hiddenAgent, 404, sourceText("error.team.agentNotFound")) &&
+        isDeepStrictEqual(healthy.body, { routines: [] }),
+      [summary(released), summary(missing), summary(hiddenAgent), summary(healthy)],
+    );
+  }
+
+  {
     const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_CHECK_SCRIPTS_CAPABILITY];
     const unchanged = routineRecords;
     routineRecords = routineRecords.map((routine) =>
@@ -26489,6 +26549,21 @@ try {
         queue.items.every((item) => shown.includes(item.agentId) && item.pictures.length === 1),
       { status: listed.status, shown, items: queue.items.length },
     );
+    const timed = await call("POST", ATTENTION_QUEUE_ROUTES.list, {
+      token: bobToken,
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [ATTENTION_QUEUE_CAPABILITY, WORK_RECOVERY_CAPABILITY],
+      json: {},
+    });
+    const timedQueue = timed.status === 200 ? decodeAttentionQueueResponse(timed.body) : { items: [] };
+    check(
+      "the time of a request goes only to a client that asks for it, and the task time keeps its meaning",
+      timedQueue.items.length === queue.items.length &&
+        timedQueue.items.every((item) => item.askedAt === "2026-12-03T10:05:00.000Z") &&
+        list(field(listed.body, "items")).every((item) => field(item, "askedAt") === undefined) &&
+        [...timedQueue.items, ...queue.items].every((item) => item.updatedAt === "2026-12-03T10:00:00.000Z"),
+      { timed: summary(timed), items: timedQueue.items.length },
+    );
     accessLevels = { revision: 97, everyone: { "agent-ada": "none" }, roles: [] };
     const blocked = await call("POST", ATTENTION_QUEUE_ROUTES.list, { token: bobToken, ...v10, json: {} });
     accessLevels = { revision: 98, everyone: {}, roles: [] };
@@ -27001,6 +27076,55 @@ try {
         with: withCapability.filter(isLimitReached),
         without: withoutCapability.map((event) => event.type),
       },
+    );
+  }
+
+  {
+    const pausedRoutine = {
+      type: "routine-paused" as const,
+      agentId: "agent-ada",
+      routineId: "routine-ada",
+      name: "Morning report",
+      reason: "sign-in" as const,
+    };
+    const isPausedRoutine = (event: DynamicRecord) => event.type === "routine-paused";
+    const emitPausedRoutine = () => {
+      for (const listener of agentEventListeners) listener(pausedRoutine);
+    };
+    const withCapability = await openEventSocket([WORK_RECOVERY_CAPABILITY]);
+    const withoutCapability = await openEventSocket(null);
+    let pauseArrived = false;
+    for (let attempt = 0; attempt < 20 && !pauseArrived; attempt += 1) {
+      emitPausedRoutine();
+      pauseArrived = await withCapability.arrived(isPausedRoutine, 250);
+    }
+    emitPausedRoutine();
+    for (const listener of agentEventListeners)
+      listener({ type: "conversation-invalidated", agentId: "agent-ada", revision: 91_003 });
+    const barrier = await withoutCapability.arrived(
+      (event) => event.type === "conversation-invalidated" && event.revision === 91_003,
+      5_000,
+    );
+    withCapability.socket.close();
+    withoutCapability.socket.close();
+    check(
+      "a routine that OpenBot paused reaches a client with work-recovery-v1, and no older client",
+      pauseArrived &&
+        withCapability.events.filter(isPausedRoutine).every((event) => isDeepStrictEqual(event, pausedRoutine)) &&
+        barrier &&
+        !withoutCapability.events.some(isPausedRoutine),
+      {
+        with: withCapability.events.filter(isPausedRoutine),
+        without: withoutCapability.events.map((event) => event.type),
+      },
+    );
+    check(
+      "a client shows a pause reason of a later host as another cause",
+      isDeepStrictEqual(optionalTeamEvent({ ...pausedRoutine, reason: "a-later-reason" }), {
+        ...pausedRoutine,
+        reason: "other",
+      }),
+      optionalTeamEvent({ ...pausedRoutine, reason: "a-later-reason" }),
     );
   }
 
@@ -27808,7 +27932,7 @@ try {
     const namingEvent = agentTasksEvent({ type: "agent-tasks-changed", snapshot: naming.body });
     check(
       "a thread that gets its title shows the naming flag only to a client with agent-thread-naming-v1, and the event decoder keeps it",
-      TEAM_CURRENT_CAPABILITIES.includes(AGENT_THREAD_NAMING_CAPABILITY) &&
+      CLIENT_CAPABILITIES.includes(AGENT_THREAD_NAMING_CAPABILITY) &&
         naming.status === 200 &&
         field(naming.body, "tasks", 1, "id") === "task-idle" &&
         field(naming.body, "tasks", 1, "naming") === true &&

@@ -306,6 +306,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "Папки этого агента нет на этом компьютере.",
   "error.agent.terminalFailed": "Не удалось запустить терминал.",
   "error.agent.retryUnavailable": "Этот ход сейчас нельзя повторить.",
+  "error.agent.retryAfterWork":
+    "Агент уже выполнил часть работы в этом ходе. Остановите его и отправьте сообщение ещё раз.",
+  "error.agent.retryWorksAgain": "Агент снова работает. Сообщение не было отправлено повторно.",
   "error.agent.retryModelUnavailable": "Эта модель сейчас недоступна для этого агента.",
   "error.agent.memorySourceAccount": "Сначала войдите в приложение памяти для этого агента.",
 } as const satisfies PartialTranslation<typeof source>;

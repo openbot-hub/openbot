@@ -278,6 +278,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "此助手的資料夾不在這台電腦上。",
   "error.agent.terminalFailed": "無法啟動終端。",
   "error.agent.retryUnavailable": "現在無法重試此輪。",
+  "error.agent.retryAfterWork": "代理在此輪中已經完成了部分工作。請先停止，然後重新發送訊息。",
+  "error.agent.retryWorksAgain": "代理已恢復工作。訊息沒有重新發送。",
   "error.agent.retryModelUnavailable": "此代理現在無法使用該模型。",
   "error.agent.memorySourceAccount": "請先為此助手登入記憶應用。",
 } as const satisfies PartialTranslation<typeof source>;

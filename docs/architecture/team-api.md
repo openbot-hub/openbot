@@ -190,6 +190,11 @@ pending callers immediately; peer generations reject late callbacks from a super
 The persisted hosting preference is restored on startup in both the normal desktop and the
 development host. Starting the development HTTP API alone does not publish WebRTC; Mobile Connect
 needs the published host. The separate development test-client role never auto-publishes.
+A computer that never published itself does it once without a click when the signed-in account has a
+phone and no other server (`src/main/waiting-phone-host.ts`): the phone waits in its setup for this
+computer. OpenBot checks at start, after sign-in and when a window gets the focus, with a longer
+pause after each check (1, 5, 15, 60, then 120 minutes). A system notice tells the
+user and says how to stop it. A computer that the user unpublished stays unpublished, and an account that already has a server gets no second one.
 Mobile Connect tickets and QR codes bind the started host ID and SHA-256 public-key fingerprint.
 Mobile verifies that binding at redemption and against the directory, pins the key, and selects
 that host rather than the first account-owned desktop. Legacy unbound QR codes require regeneration.
@@ -524,8 +529,14 @@ names that it does not serve. The full set is `(baseline - absent) + capabilitie
 lists are the `OpenBot-Capabilities` and `OpenBot-Absent-Capabilities` headers; over WebRTC they are
 the `capabilities` and `absent` keys of `http.request`, and the marker `capability-baseline-v1` says
 that a request has the two lists. `capabilities` also keeps `long-capability-lists-v1`, so a host of
-protocol 9 reads a protocol 10 request as protocol 9. A host ignores an unknown name in `absent`
-and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
+protocol 9 reads a protocol 10 request as protocol 9. `capabilities` can have at most 256 names, and
+a released peer refuses a longer list with `protocol_error`, so parts of one feature that ship
+together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
+the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
+one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
+(`sync-only-reload-v1`), and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`).
+Put a released name in one of these sets only when no release in the support window reads it on the
+other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for

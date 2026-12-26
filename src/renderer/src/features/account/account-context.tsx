@@ -12,6 +12,10 @@ import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
+import { clearSavedSends } from "../conversation/stores/pending-send-storage";
+import { forgetFirstRun } from "../first-morning/first-morning-store";
+import { clearServerLastOnline } from "../servers/server-last-online";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
 
 type MobileConnectAction = DesktopAnalyticsProperties<"mobile_connect_action">["action"];
@@ -155,6 +159,9 @@ const Auth = createSimpleContext({
       try {
         const state = await accountPort().auth.logout();
         analytics.track("account_sign_out", { result: "succeeded" });
+        clearSavedSends();
+        clearServerLastOnline();
+        forgetFirstRun();
         applyCentralAuthState(state);
       } catch (error) {
         analytics.track("account_sign_out", {
@@ -258,14 +265,15 @@ const Auth = createSimpleContext({
       return trackMobileConnect("code_shown", () => accountPort().auth.createMobileConnect());
     }
 
-    async function listMobileConnectedDevices(serverId: string) {
+    async function listMobileConnectedDevices(serverId: string, onThisComputer: boolean) {
       const devices = await accountPort().auth.listMobileConnectedDevices(serverId);
       const ids = new Set(devices.map((device) => device.sessionId));
       const known = knownMobileDevices;
       if (known?.serverId === serverId) {
         for (const id of ids) {
-          if (!known.ids.has(id))
-            desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (known.ids.has(id)) continue;
+          desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
+          if (onThisComputer) requestKeepAwakeOffer();
         }
       }
       knownMobileDevices = { serverId, ids };

@@ -549,6 +549,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "正在等待未发送的消息",
   "mobile.chat.outbox.retryHeld": "重试未发送的消息",
   "mobile.chat.outbox.failed": "发送失败",
+  "mobile.chat.outbox.expired": "这条消息已等待超过 24 小时。现在发送吗？",
+  "mobile.chat.outbox.sendNow": "立即发送",
   "mobile.chat.outbox.cancelSend": "取消发送",
   "mobile.chat.outbox.menuHint": "显示此消息的选项。",
   "mobile.chat.outbox.unconfirmed": "尚未确认。请先查看对话，然后长按该消息进行编辑或取消。",
@@ -613,6 +615,11 @@ export const messages = {
   "mobile.chat.providerSilent": {
     other: "{provider} 已有 {count} 分钟没有发送任何更新。",
   },
+  "mobile.chat.noAnswerTitle": "尚无回复",
+  "mobile.chat.noAnswerRetry": "{provider} 已有几分钟没有发送任何内容。重试会停止本轮并重新发送你的消息。",
+  "mobile.chat.noAnswerWorked":
+    "{provider} 已有几分钟没有发送任何内容。智能体可能已经完成了部分工作，因此无法重试。请等待或将其停止。",
+  "mobile.chat.noAnswerStop": "停止",
   "mobile.chat.thinking.titleLive": "正在思考",
   "mobile.chat.thinking.titleDone": "思考了 {duration}",
   "mobile.chat.thinking.summary": "思考了 {duration} · {steps}",

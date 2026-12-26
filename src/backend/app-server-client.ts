@@ -55,6 +55,7 @@ import {
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { createDiagnosticStream } from "./stderr-diagnostics";
+import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 import { endProcessTree } from "./windows-process-tree";
 
 interface PendingRequest {
@@ -726,6 +727,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     } else if (running) running.items.add(itemId);
     else if (this.#linuxSandboxTurns.has(turnKey))
       this.#linuxSandboxCommands.set(turnKey, { threadId, items: new Set([itemId]) });
+  }
+
+  turnSilence(threadId: string, turnId: string): TurnSilence | null {
+    const key = JSON.stringify([threadId, turnId]);
+    const clock = this.#turnClocks.get(key);
+    if (!clock || clock.persistent || clock.openItems.size > 0 || !this.#canEndStalledTurn(key, clock)) return null;
+    return turnSilenceSince(clock.lastActivityAt, clock.responding ? CODEX_TURN_STALL_MS : TURN_SILENCE_NOTICE_MS);
   }
 
   runsBackgroundWork(): boolean {

@@ -188,7 +188,12 @@ The main handler decodes bounded counts only; `ResourceMonitor` buffers them and
 at the next sample. The same channel carries the main window's `workspaceReady` flag:
 `StartupTiming` (`src/main/startup-timing.ts`) reads the time on the main clock and sends one
 `system_startup` per main process from the `openbot:*` startup marks. It keeps the last start in
-`startup-history.json` to tell a cold start from a warm one. Turn timing comes from the drain
+`startup-history.json` to tell a cold start from a warm one. The time before Electron is ready has its
+own parts: `before_main_ms` (process creation to the main clock), `main_entry_ms` (`start.ts` runs),
+`main_loaded_ms` (`index.ts` and its imports are read and compiled), `system_certificates_ms` and
+`main_setup_ms`. Electron is ready only after the main module ended, so a static import in the main
+process delays every start. Load a library that only one action needs with `import()`, as `AgentMeet`
+does with `meet-avatar.ts`. Turn timing comes from the drain
 scheduler and `TurnLifecycle`, which keep the queue pick, the provider start and the first output of
 each turn until `HostAnalytics` takes them at `turn-completed`.
 

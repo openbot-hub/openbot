@@ -239,6 +239,20 @@
   white-space: nowrap;
 }
 
+.agent-queue-limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding-block-start: var(--queue-row-gutter);
+  padding-inline-end: var(--queue-row-inset-end);
+}
+
+.agent-queue-limit .agent-queue-hold {
+  min-width: 0;
+  padding-block-start: 0;
+}
+
 .virtual-chat-row > .agent-queue-hold {
   white-space: normal;
 }

@@ -14,6 +14,7 @@ import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
 import { saveLocalStorageToDisk } from "../../local-storage-save";
+import { reportUnsavedWork } from "../updates/unsaved-work";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -134,6 +135,10 @@ interface ConversationResources {
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
 
+function hasDraftContent(draft: ComposerDraft): boolean {
+  return draft.text.trim() !== "" || draft.attachments.length > 0;
+}
+
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
   persistDrafts = true,
@@ -180,7 +185,7 @@ export function createStableConversationState(
       );
     },
   );
-  const pendingSends = createPendingSendStore();
+  const pendingSends = createPendingSendStore(persistDrafts ? "restore" : "window");
   const attachmentUploads = createAttachmentUploadStore();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
   const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
@@ -314,6 +319,24 @@ export function createStableConversationState(
     version: keptVoiceRecordingsVersion,
     changed: () => setKeptVoiceRecordingsVersion((version) => version + 1),
   };
+  const hasUnsavedDraft = () => {
+    const agents = Object.values(drafts());
+    const channelsAndThreads = [...Object.values(channelDrafts()), ...Object.values(threadDrafts())];
+    const all = [...agents, ...channelsAndThreads];
+    return (
+      attachmentUploads.any() ||
+      Object.values(pendingSends.unsentDrafts())
+        .flat()
+        .some((unsent) => !persistDrafts || unsent.channel) ||
+      channelsAndThreads.some((draft) => draft.attachments.length > 0) ||
+      all.some((draft) => hasDraftContent(draft) && (!persistDrafts || draft.replyToMessageId !== null))
+    );
+  };
+  reportUnsavedWork("conversation", () => {
+    keptVoiceRecordingsVersion();
+    const unsaved = keptVoiceRecordings.entries.size > 0 || hasUnsavedDraft();
+    return [...(unsaved ? (["draft"] as const) : []), ...(voicePhase() === "idle" ? [] : (["voice"] as const))];
+  });
   createEffect(conversationErrors, (errors) => {
     const restored: Record<string, string> = {};
     for (const [key, kept] of keptVoiceRecordings.entries) {
@@ -578,6 +601,17 @@ export function createServerConversationState(keepSidePanelFiles = false, deskto
   const [sideQuestions, setSideQuestions] = createStore<Record<string, SideQuestionState>>({});
   const [chatBrowserWindowBridges, setChatBrowserWindowBridges] = createSignal(0);
   const voiceSessions = createVoiceSessions();
+  reportUnsavedWork("voice-sessions", () => (voiceSessions.activeChat() === null ? [] : ["voice"]));
+  reportUnsavedWork("tasks-page", () =>
+    Object.values(tasksPageDrafts)
+      .flatMap((drafts) => Object.values(drafts))
+      .some((draft) => draft.text.trim() !== "" || draft.attachments.length > 0)
+      ? ["draft"]
+      : [],
+  );
+  reportUnsavedWork("side-questions", () =>
+    Object.values(sideQuestions).some((question) => question.draft.trim() !== "") ? ["draft"] : [],
+  );
 
   return {
     tasksPageDrafts,

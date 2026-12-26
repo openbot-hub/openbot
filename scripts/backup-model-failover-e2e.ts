@@ -583,7 +583,13 @@ function execute(thread, params, reply) {
       notify("error", { turnId, message, causeCode: "provider_internal_error" });
       return finish("failed");
     }
-    if (current.includes("silent-stall") || current.includes("plain-stall")) {
+    if (current.includes("silent-stall") || current.includes("plain-stall") || current.includes("worked-stall")) {
+      if (current.includes("worked-stall"))
+        item({
+          command: "save-checkpoint " + caseId, exitCode: 0, cwd: params.cwd,
+          aggregatedOutput: "checkpoint-result=" + caseId, status: "completed",
+          id: randomUUID(), type: "commandExecution"
+        });
       const marked = current.includes("silent-stall") ? { silentWithoutWork: true } : {};
       notify("error", { turnId, message: ${JSON.stringify(STALLED)}, causeCode: "stalled", stoppedBy: "openbot", ...marked });
       return finish("failed");
@@ -2282,13 +2288,30 @@ try {
     return { notes: seen };
   });
 
-  await check("a stalled turn without the no-work mark stays on its model", async () => {
+  await check("a stalled turn that showed no work moves to the backup without the provider's mark", async () => {
     await restart();
     const agent = await createCodex("Plain stall", automaticBackups);
     const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
     const beforeClaude = turns().length;
     const outcome = await send(agent.id, "plain-stall: answer the question.");
+    assert.equal(outcome.status, "completed", `The message completes on the backup: ${outcome.error}`);
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "Codex gets the message once.");
+    assert.equal(turns().length, beforeClaude + 1, "The backup model runs the message once.");
+    assert.equal(agentOf(agent.id).provider, "claude", "The agent is on its backup model.");
+    assert.deepEqual(errorsFor(agent.id, since), [], "The stall error does not show.");
+    return outcome;
+  });
+
+  await check("a stalled turn that did work stays on its model and does not run again", async () => {
+    await restart();
+    const agent = await createCodex("Worked stall", automaticBackups);
+    const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+    const beforeClaude = turns().length;
+    const outcome = await send(agent.id, "worked-stall: answer the question.");
     assert.equal(outcome.status, "failed", "The message fails.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "Codex does not do the work twice.");
     assert.equal(turns().length, beforeClaude, "No backup model runs the message.");
     assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
@@ -2296,12 +2319,14 @@ try {
     return { shown };
   });
 
-  await check("without a backup, a silent turn shows the stall", async () => {
+  await check("without a backup, a silent turn runs once more and then shows the stall", async () => {
     await restart();
     const agent = await createCodex("Silent stall alone");
     const since = events.length;
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
     const outcome = await send(agent.id, "silent-stall: answer the question.");
     assert.equal(outcome.status, "failed", "The message fails.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 2, "Codex gets the message two times.");
     assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its own model.");
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
     assert.deepEqual(shown, [STALLED], "The chat shows the stall once.");
@@ -3154,20 +3179,55 @@ try {
     );
   }
 
-  await check("a refused sign-in skips a backup on the same account and shows the error", async () => {
-    await restart();
-    const agent = await withBackup("SameAccountRefuser");
+  await check("a refused sign-in keeps the message for a retry on another provider", async () => {
     failing([]);
+    writeFileSync(usageWindowFile, "");
+    writeFileSync(usageReadModeFile, "used:0");
+    await restart();
+    await waitFor(
+      "Codex to be ready",
+      () =>
+        service.listModels().some((option) => option.provider === "codex") &&
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === "available"),
+    );
+    const agent = await withBackup("SameAccountRefuser");
+    const { threadId } = agentOf(agent.id);
     const since = events.length;
     const before = turns().length;
-    const outcome = await send(agent.id, "refused-key work");
-    assert.equal(outcome.status, "failed", "The message fails.");
+    const deliveryId = await submit(agent.id, "refused-key work");
+    const status = () => mailbox.getDelivery(deliveryId)?.delivery.status;
+    await waitFor("the refused message to fail", () => status() === "failed");
     const models = modelsSince(before);
     assert.deepEqual(models, [PRIMARY], "No backup on the refused account runs.");
-    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent stays on its own model.");
-    const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
-    assert.equal(shown.length, 1, "The user sees the sign-in error.");
-    return { models, shown };
+    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent does not change its provider by itself.");
+    const [shown, ...more] = errorsFor(agent.id, since);
+    assert.ok(shown?.type === "error" && more.length === 0, "The user sees the sign-in error once.");
+    const offer = shown.retry;
+    assert.ok(offer?.cause === "sign-in", "The error offers a retry for the sign-in.");
+    assert.ok(
+      offer.models.length > 0 && offer.models.every((choice) => choice.provider !== "claude"),
+      `The retry offers only other sign-ins: ${JSON.stringify(offer.models)}`,
+    );
+    const model = offer.models.find((choice) => choice.provider === "codex");
+    assert.ok(model, `The other provider that is signed in is on the list: ${JSON.stringify(offer.models)}`);
+    const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+    await runCauseEffect(service.retryTurn({ agentId: agent.id, turnId: offer.turnId, model }));
+    await waitFor("the message to run on the other provider", () => status() === "completed");
+    assert.equal(
+      readJsonLines<CodexTurn>(codexLog).length,
+      beforeCodex + 1,
+      "The other provider gets the message once.",
+    );
+    assert.equal(turns().length, before + 1, "Claude does not get the message again.");
+    assert.equal(agentOf(agent.id).threadId, threadId, "The agent keeps its thread.");
+    const again = await runCauseEffect(service.retryTurn({ agentId: agent.id, turnId: offer.turnId, model })).then(
+      () => "started",
+      () => "refused",
+    );
+    assert.equal(again, "refused", "A second retry does not run the message again.");
+    assert.equal(readJsonLines<CodexTurn>(codexLog).length, beforeCodex + 1, "The second retry starts no turn.");
+    writeFileSync(usageReadModeFile, "");
+    return { models, offer };
   });
 
   await check("a refused sign-in moves to a backup on another account and tells the user", async () => {

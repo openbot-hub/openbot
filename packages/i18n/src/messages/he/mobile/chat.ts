@@ -566,6 +566,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "ממתין להודעה שלא נשלחה",
   "mobile.chat.outbox.retryHeld": "נסה שוב לשלוח את ההודעה שלא נשלחה",
   "mobile.chat.outbox.failed": "לא נשלח",
+  "mobile.chat.outbox.expired": "ההודעה הזו חיכתה יותר מ-24 שעות. לשלוח אותה עכשיו?",
+  "mobile.chat.outbox.sendNow": "שליחה עכשיו",
   "mobile.chat.outbox.cancelSend": "לא לשלוח",
   "mobile.chat.outbox.menuHint": "מציג את האפשרויות להודעה הזו.",
   "mobile.chat.outbox.unconfirmed":
@@ -634,6 +636,12 @@ export const messages = {
     two: "{provider} לא שלח עדכון במשך שתי דקות.",
     other: "{provider} לא שלח עדכון במשך {count} דקות.",
   },
+  "mobile.chat.noAnswerTitle": "אין עדיין תשובה",
+  "mobile.chat.noAnswerRetry":
+    "{provider} לא שלח דבר במשך כמה דקות. ניסיון חוזר עוצר את התור הזה ושולח שוב את ההודעה שלך.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} לא שלח דבר במשך כמה דקות. אי אפשר לנסות שוב כי ייתכן שהסוכן כבר ביצע חלק מהעבודה. אפשר להמתין או לעצור אותו.",
+  "mobile.chat.noAnswerStop": "עצירה",
   "mobile.chat.thinking.titleLive": "חושב",
   "mobile.chat.thinking.titleDone": "חשב במשך {duration}",
   "mobile.chat.thinking.summary": "חשב במשך {duration} · {steps}",

@@ -202,6 +202,7 @@ export interface AgentDockProps {
   availableChannels: readonly AgentDockChannel[];
   chat: (seat: AgentDockSeatRef) => AgentDockChatModel;
   onOpenChange?: ((seat: AgentDockSeatRef | null) => void) | undefined;
+  onUnsavedDraftChange?: ((unsaved: boolean) => void) | undefined;
   onAdd: (seat: AgentDockSeatRef) => void;
   onRemove: (seat: AgentDockSeatRef) => void;
   onSend: (seat: AgentDockSeatRef, text: string, attachmentDraftIds: string[]) => Promise<AgentDockSendResult>;
@@ -1108,6 +1109,24 @@ export function AgentDock(props: AgentDockProps) {
     },
     (request) => {
       if (request) untrack(() => openChat(agentDockSeatKey(request)));
+    },
+  );
+
+  const reachableKeys = createMemo(
+    () =>
+      new Set([
+        ...props.seats.map((seat) => agentDockSeatKey(seatRef(seat))),
+        ...props.available.map((agent) => agentDockSeatKey({ kind: "agent", id: agent.id })),
+        ...props.availableChannels.map((channel) => agentDockSeatKey({ kind: "channel", id: channel.id })),
+      ]),
+  );
+  const hasUnsavedDraft = createMemo(() =>
+    Object.entries(state.drafts).some(([id, text]) => text.trim() !== "" && reachableKeys().has(id)),
+  );
+  createEffect(
+    () => ({ unsaved: hasUnsavedDraft(), report: untrack(() => props.onUnsavedDraftChange) }),
+    ({ unsaved, report }) => {
+      report?.(unsaved);
     },
   );
 

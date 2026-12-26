@@ -139,6 +139,7 @@ const gate = new UsageLimitGate({
     signInCoversAccount: () => false,
     readsUsage: () => true,
     offeredNoMore: () => undefined,
+    sharedModels: () => [],
   },
 });
 const held = () => gate.limitedModels().some((limit) => limit.model === FABLE);

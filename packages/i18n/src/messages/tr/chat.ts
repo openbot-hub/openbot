@@ -212,6 +212,12 @@ export const messages = {
   "chat.usageLimit.bodyReset":
     "Mesajınız başlamadı. Şimdi başka bir modele gönderin veya {reset} zamanına kadar bekleyin.",
   "chat.usageLimit.body": "Mesajınız başlamadı. Şimdi başka bir modele gönderin veya sınır bitene kadar bekleyin.",
+  "chat.usageLimit.connectBodyReset":
+    "Mesajınız başlamadı. Kendiliğinden başlayacak: {reset}. Şimdi göndermek için başka bir sağlayıcıda oturum açın.",
+  "chat.usageLimit.connectBody":
+    "Mesajınız başlamadı. Sınır bitince kendiliğinden başlayacak. Şimdi göndermek için başka bir sağlayıcıda oturum açın.",
+  "chat.usageLimit.connect": "Başka sağlayıcıda oturum aç",
+  "chat.usageLimit.continued": "Mesaj {model} modeline gönderildi",
   "chat.usageLimit.channelBodyReset":
     "{name} bu işe henüz başlamadı. {name} adlı üyeyi şimdi başka bir modele geçirin veya {reset} saatine kadar bekleyin.",
   "chat.usageLimit.channelBody":
@@ -544,10 +550,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Mesaj silinemedi",
   "chat.errorStatus.send": "Mesaj gönderilemedi",
   "chat.send.failed": "Gönderilmedi",
+  "chat.send.connectionLost": 'Sunucu bağlantısı kesildi. Yeniden göndermek için "Tekrar dene"yi seçin.',
   "chat.send.unconfirmed": "Onaylanmadı. Yeniden göndermeden önce sohbeti kontrol edin.",
   "chat.send.edit": "Düzenle",
   "chat.send.dismiss": "Mesaj kutusuna taşı",
   "chat.send.waitingForFailed": "Gönderilemeyen mesajı bekliyor",
+  "chat.send.held": "{server} geri geldiğinde gönderilecek",
+  "chat.send.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
+  "chat.send.now": "Şimdi gönder",
   "chat.history.olderFailed": "Eski mesajlar yüklenemedi.",
   "chat.messageUnavailable": "Bu mesaja artık ulaşılamıyor.",
   "chat.activity.workingIn": "{channel} kanalında çalışıyor",

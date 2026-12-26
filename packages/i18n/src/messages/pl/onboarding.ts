@@ -171,6 +171,27 @@ export const messages = {
   "onboarding.chat.notify.question": "Czy mam dać ci znać, gdy skończę zadanie lub będę potrzebować twojej odpowiedzi?",
   "onboarding.chat.notify.yes": "Tak, powiadamiaj mnie",
   "onboarding.chat.notify.no": "Nie, sprawdzę bez powiadomień",
+  "onboarding.chat.morning.question": "Zrobić to znowu rano?",
+  "onboarding.chat.morning.detail": "Pierwszy raz: {when}. Ostatni raz: {last}. Możesz to zatrzymać w każdej chwili.",
+  "onboarding.chat.morning.yes": "Tak, rób to co rano",
+  "onboarding.chat.morning.done": "Gotowe. Następny raz: {when}.",
+  "onboarding.chat.morning.saved": "Gotowe. Zapisane.",
+  "onboarding.chat.morning.end": "Ostatni raz: {date}.",
+  "onboarding.chat.morning.endMissing":
+    "Zapisane, ale bez ostatniego dnia. OpenBot spróbuje ponownie ustawić ostatni dzień.",
+  "onboarding.chat.morning.local":
+    "Ten komputer musi być włączony, a OpenBot otwarty. Jeśli komputer będzie wtedy uśpiony, wykonam zadanie po wybudzeniu.",
+  "onboarding.chat.morning.remote":
+    "Komputer, na którym działa {server}, musi być włączony, a OpenBot otwarty. Jeśli będzie wtedy uśpiony, wykonam zadanie po wybudzeniu.",
+  "onboarding.chat.morning.phone": "Wyślij wynik na mój telefon",
+  "onboarding.chat.morning.time": "Zmień godzinę",
+  "onboarding.chat.morning.weekly": "Raczej raz w tygodniu",
+  "onboarding.chat.morning.undo": "Cofnij",
+  "onboarding.chat.morning.ok": "Wygląda dobrze",
+  "onboarding.chat.morning.failed": "Nie udało się.",
+  "onboarding.chat.morning.retry": "Spróbuj ponownie.",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nTo powtórka zadania z naszego czatu. Użyj tego, co już wiesz, i nie pytaj ponownie. Podaj tylko to, co nowe od ostatniego razu. Jeśli nie ma nic nowego, odpowiedz jednym krótkim zdaniem.",
   "onboarding.chat.phone.question": "Chcesz rozmawiać ze mną także z telefonu?",
   "onboarding.chat.phone.no": "Nie teraz",
   "onboarding.chat.phone.later": "Kod QR otworzysz w naszym czacie.",

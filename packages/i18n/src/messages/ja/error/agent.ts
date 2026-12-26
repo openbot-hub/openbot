@@ -323,6 +323,9 @@ export const messages = {
   "error.agent.terminalNoAgent": "このエージェントのフォルダーはこのコンピューターにありません。",
   "error.agent.terminalFailed": "ターミナルを起動できませんでした。",
   "error.agent.retryUnavailable": "このターンは今は再試行できません。",
+  "error.agent.retryAfterWork":
+    "エージェントはこのターンですでに一部の作業を行いました。停止してから、メッセージをもう一度送信してください。",
+  "error.agent.retryWorksAgain": "エージェントが作業を再開しました。メッセージは再送信されていません。",
   "error.agent.retryModelUnavailable": "このモデルは今このエージェントで使用できません。",
   "error.agent.memorySourceAccount": "先にこのエージェントでメモリーアプリにサインインしてください。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -104,6 +104,7 @@ import type {
   ReadProviderHistory,
 } from "./provider-history";
 import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
+import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
@@ -382,6 +383,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     super();
     this.provider = options.keyProvider?.id ?? "pi";
   }
+  turnSilence(threadId: string, turnId: string): TurnSilence | null {
+    const turn = this.#threads.get(threadId)?.turn;
+    if (!turn || turn.id !== turnId || turn.finishing || turn.stopped || turn.stalled) return null;
+    if (turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) return null;
+    return turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS);
+  }
+
   get running(): boolean {
     return this.#running;
   }

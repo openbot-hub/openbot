@@ -21,6 +21,9 @@ export const messages = {
   "error.auth.invalidServerClaim": "บริการบัญชีส่งการอ้างสิทธิ์เซิร์ฟเวอร์ที่ไม่ถูกต้องกลับมา",
   "error.auth.invalidAccountDeletion": "บริการบัญชีส่งสถานะการลบบัญชีที่ไม่ถูกต้องกลับมา",
   "error.auth.codeNotSent": "OpenBot ไม่สามารถส่งรหัสลงชื่อเข้าใช้ได้",
+  "error.auth.computerLinkLimit": "คุณขออีเมลนี้บ่อยเกินไป ลองอีกครั้งภายหลัง",
+  "error.auth.computerLinkUnavailable": "บริการบัญชีนี้ส่งอีเมลไม่ได้",
+  "error.auth.computerLinkFailed": "OpenBot ส่งอีเมลไม่ได้ ลองอีกครั้งภายหลัง",
   "error.auth.emailUndeliverable": "อีเมลที่ส่งไปยังที่อยู่นี้ถูกตีกลับ ตรวจสอบที่อยู่หรือใช้อีเมลอื่น",
   "error.auth.hostedServerSessionProtected":
     "ไม่สามารถยกเลิกการเชื่อมต่อเซสชันของเซิร์ฟเวอร์นี้ได้ หากต้องการลบเซิร์ฟเวอร์ ให้เปิดการเรียกเก็บเงิน",

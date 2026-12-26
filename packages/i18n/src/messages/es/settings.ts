@@ -130,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "Mantener el ordenador activo",
   "settings.keepAwake.description":
     "Las rutinas se ejecutan a tiempo mientras el ordenador está conectado a la corriente. La pantalla puede apagarse.",
+  "settings.keepAwakeOffer.title": "¿Mantener el ordenador activo mientras está enchufado?",
+  "settings.keepAwakeOffer.body":
+    "Tu teléfono y los miembros solo pueden acceder a tus agentes mientras este ordenador está activo. La pantalla puede apagarse. Con batería o con la tapa cerrada, el ordenador aún puede entrar en reposo.",
+  "settings.keepAwakeOffer.accept": "Mantener activo",
+  "settings.keepAwakeOffer.decline": "No, gracias",
+  "settings.keepAwakeOffer.accepted":
+    "Este ordenador permanece activo mientras está enchufado. Puedes cambiarlo en Ajustes > General.",
   "settings.keepAwakeOnBattery.title": "También con batería",
   "settings.keepAwakeOnBattery.description":
     "Mantener el ordenador activo también con batería. La batería se agota antes.",
@@ -810,7 +817,7 @@ export const messages = {
   "settings.updates.actionFailed": "No se pudo actualizar OpenBot.",
   "settings.updates.autoInstall.title": "Instalar actualizaciones automáticamente",
   "settings.updates.autoInstall.description":
-    "OpenBot se reinicia con la actualización descargada cuando los agentes están inactivos. Los miembros de tus servidores se desconectan brevemente.",
+    "OpenBot se reinicia con la actualización descargada cuando no estás en el ordenador y los agentes están inactivos. Espera mientras haya texto sin guardar y nunca pide una contraseña. Los miembros de tus servidores se desconectan brevemente.",
   "settings.updates.idleRestart.title": "Reiniciar OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot se reinicia en cuanto ningún agente esté trabajando. Mientras tanto, las rutinas siguen funcionando.",

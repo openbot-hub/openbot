@@ -130,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "Houd deze computer wakker",
   "settings.keepAwake.description":
     "Routines starten op tijd zolang de computer op netstroom is aangesloten. Het scherm kan nog steeds uitgaan.",
+  "settings.keepAwakeOffer.title": "Deze computer wakker houden als hij aan de stroom hangt?",
+  "settings.keepAwakeOffer.body":
+    "Je telefoon en leden kunnen je agents alleen bereiken als deze computer wakker is. Het scherm kan nog steeds uitgaan. Op de accu of met de klep dicht kan de computer nog steeds in slaap gaan.",
+  "settings.keepAwakeOffer.accept": "Wakker houden",
+  "settings.keepAwakeOffer.decline": "Nee, bedankt",
+  "settings.keepAwakeOffer.accepted":
+    "Deze computer blijft wakker als hij aan de stroom hangt. Je kunt dit wijzigen in Instellingen > Algemeen.",
   "settings.keepAwakeOnBattery.title": "Ook op batterij",
   "settings.keepAwakeOnBattery.description":
     "Houd de computer ook op batterijstroom wakker. De batterij loopt dan sneller leeg.",
@@ -788,7 +795,7 @@ export const messages = {
   "settings.updates.actionFailed": "Kan OpenBot niet bijwerken.",
   "settings.updates.autoInstall.title": "Installeer updates automatisch",
   "settings.updates.autoInstall.description":
-    "OpenBot start opnieuw met een gedownloade update wanneer de agents inactief zijn. Leden van je servers worden kort losgekoppeld.",
+    "OpenBot start opnieuw met een gedownloade update wanneer je niet achter de computer zit en de agents inactief zijn. OpenBot wacht zolang er niet-opgeslagen tekst is en vraagt nooit om een wachtwoord. Leden van je servers worden kort losgekoppeld.",
   "settings.updates.idleRestart.title": "OpenBot opnieuw starten",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot start opnieuw op als geen enkele agent aan het werk is. Routines blijven tot dan draaien.",

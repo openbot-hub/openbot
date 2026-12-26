@@ -176,6 +176,28 @@ export const messages = {
     "Puis-je vous prévenir quand j'ai fini une tâche ou que j'ai besoin de votre réponse ?",
   "onboarding.chat.notify.yes": "Oui, prévenez-moi",
   "onboarding.chat.notify.no": "Je vérifie moi-même",
+  "onboarding.chat.morning.question": "Dois-je le refaire le matin ?",
+  "onboarding.chat.morning.detail":
+    "Première fois : {when}. Dernière fois : {last}. Vous pouvez arrêter à tout moment.",
+  "onboarding.chat.morning.yes": "Oui, chaque matin",
+  "onboarding.chat.morning.done": "C’est fait. Prochaine fois : {when}.",
+  "onboarding.chat.morning.saved": "C’est fait. C’est enregistré.",
+  "onboarding.chat.morning.end": "Dernière fois : {date}.",
+  "onboarding.chat.morning.endMissing":
+    "C’est enregistré, mais sans dernier jour. OpenBot réessaie de définir le dernier jour.",
+  "onboarding.chat.morning.local":
+    "Cet ordinateur doit être allumé et OpenBot ouvert. S’il est en veille à cette heure, je fais la tâche à son réveil.",
+  "onboarding.chat.morning.remote":
+    "L’ordinateur qui exécute {server} doit être allumé et OpenBot ouvert. S’il est en veille à cette heure, je fais la tâche à son réveil.",
+  "onboarding.chat.morning.phone": "Recevoir le résultat sur mon téléphone",
+  "onboarding.chat.morning.time": "Changer l’heure",
+  "onboarding.chat.morning.weekly": "Plutôt une fois par semaine",
+  "onboarding.chat.morning.undo": "Annuler",
+  "onboarding.chat.morning.ok": "C’est parfait",
+  "onboarding.chat.morning.failed": "Cela n’a pas fonctionné.",
+  "onboarding.chat.morning.retry": "Réessayez.",
+  "onboarding.chat.morning.instruction":
+    "{task}\n\nCeci répète une tâche de notre discussion. Utilise ce que tu sais déjà et ne repose pas de questions. Dis-moi seulement ce qui est nouveau depuis la dernière fois. S’il n’y a rien de nouveau, réponds par une courte ligne.",
   "onboarding.chat.phone.question": "Voulez-vous aussi me parler depuis votre téléphone ?",
   "onboarding.chat.phone.no": "Plus tard",
   "onboarding.chat.phone.later": "Vous pourrez ouvrir le code QR depuis notre discussion.",

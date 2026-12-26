@@ -210,6 +210,12 @@ export const messages = {
     "Votre message n’a pas démarré. Envoyez-le maintenant à un autre modèle, ou attendez jusqu’à {reset}.",
   "chat.usageLimit.body":
     "Votre message n’a pas démarré. Envoyez-le maintenant à un autre modèle, ou attendez la fin de la limite.",
+  "chat.usageLimit.connectBodyReset":
+    "Votre message n’a pas démarré. Il démarrera tout seul : {reset}. Pour l’envoyer maintenant, connectez-vous à un autre fournisseur.",
+  "chat.usageLimit.connectBody":
+    "Votre message n’a pas démarré. Il démarrera tout seul à la fin de la limite. Pour l’envoyer maintenant, connectez-vous à un autre fournisseur.",
+  "chat.usageLimit.connect": "Se connecter à un autre fournisseur",
+  "chat.usageLimit.continued": "Message envoyé à {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} n’a pas commencé ce travail. Passez {name} à un autre modèle maintenant, ou attendez {reset}.",
   "chat.usageLimit.channelBody":
@@ -544,10 +550,15 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Impossible de supprimer le message",
   "chat.errorStatus.send": "Impossible d’envoyer le message",
   "chat.send.failed": "Non envoyé",
+  "chat.send.connectionLost":
+    "La connexion au serveur s’est interrompue. Sélectionnez « Réessayer » pour l’envoyer à nouveau.",
   "chat.send.unconfirmed": "Non confirmé. Vérifiez la discussion avant de l’envoyer à nouveau.",
   "chat.send.edit": "Modifier",
   "chat.send.dismiss": "Déplacer vers la zone de message",
   "chat.send.waitingForFailed": "En attente du message non envoyé",
+  "chat.send.held": "Sera envoyé au retour de {server}",
+  "chat.send.expired": "Ce message a attendu plus de 24 heures. L’envoyer maintenant ?",
+  "chat.send.now": "Envoyer",
   "chat.history.olderFailed": "Les messages plus anciens n’ont pas pu être chargés.",
   "chat.messageUnavailable": "Ce message n’est plus disponible.",
   "chat.activity.workingIn": "Travaille dans {channel}",

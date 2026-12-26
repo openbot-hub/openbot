@@ -187,6 +187,8 @@ import {
   nextBrowserProfileHue,
   normalizeMcpConfig,
   type OpenBotDesktopApi,
+  openRequestId,
+  openRequestTimes,
   type PinnedMessage,
   type PinnedMessagesSnapshot,
   PLAN_CONTINUATION_ITEM_TYPE,
@@ -246,6 +248,7 @@ import {
   defaultAssistanceSettings,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { nextRoutineOccurrence } from "@openbot/team-client/routine-schedule";
 import {
   AGENT_IMPORT_PREVIEW,
   AGENT_IMPORT_SKILL,
@@ -644,6 +647,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     showInDock: true,
     keepAwake: false,
     keepAwakeOnBattery: false,
+    keepAwakeOfferAnswered: false,
     quitGuard: "working",
     useGpu: true,
     useGpuAtStart: true,
@@ -1580,6 +1584,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   }): Routine {
     const now = new Date().toISOString();
     const routineId = crypto.randomUUID();
+    const nextRunAt = nextRoutineOccurrence(input.schedule, input.timezone, new Date()).toISOString();
     return {
       id: routineId,
       agentId: input.agentId,
@@ -1596,7 +1601,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         id: crypto.randomUUID(),
         routineId,
         schedule: input.schedule,
-        nextRunAt: new Date(Date.now() + 3_600_000).toISOString(),
+        nextRunAt,
         createdAt: now,
         updatedAt: now,
       },
@@ -4434,6 +4439,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       respondToCreditsHold: async () => null,
       setCreditsAskMuted: async () => undefined,
       readCreditsAskMuted: async () => ({ muted: false }),
+      listOpenRequestTimes: async () =>
+        openRequestTimes(
+          (runtimeSnapshot?.pendingPrompts ?? []).map((prompt) => ({
+            id: openRequestId("question", prompt.agentId, prompt.requestId),
+            kind: "question",
+            updatedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+          })),
+        ),
       listPendingPrompts: async () => (runtimeSnapshot ? clone(runtimeSnapshot.pendingPrompts) : []),
       respondToBrowserSecret: async (input) => {
         for (const listener of agentListeners)
@@ -4509,6 +4522,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         emit(updateListeners, updateStatus);
         return clone(updateStatus);
       },
+      setUnsavedWork: async () => undefined,
       onEvent: (listener) => {
         updateListeners.add(listener);
         return () => updateListeners.delete(listener);

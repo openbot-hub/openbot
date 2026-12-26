@@ -341,6 +341,7 @@ export function ConversationThread() {
             />
           </Show>
           <AgentThreadView
+            draftSaved
             readOnly={current().threads.readOnly}
             routineTasks={current().threads.tasks}
             loadThreadMessage={current().threads.loadThreadMessage}

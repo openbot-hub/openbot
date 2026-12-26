@@ -143,11 +143,13 @@ function waitingState(
 
 const TAKEOVER_WAIT: SidebarChannelWait = { kind: "waiting", reason: "takeover", detail: null };
 
-function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
+export function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
   return { kind: "waiting", reason: "question", detail: questions?.[0]?.question.trim() || null };
 }
 
-function approvalWait(approval: Pick<SidebarApproval, "command" | "reason" | "permissions">): SidebarChannelWait {
+export function approvalWait(
+  approval: Pick<SidebarApproval, "command" | "reason" | "permissions">,
+): SidebarChannelWait {
   const command = approval.command?.trim() || null;
   const reason = approval.reason?.trim() || null;
   return { kind: "waiting", reason: "approval", detail: approval.permissions ? reason || command : command || reason };

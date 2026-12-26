@@ -276,6 +276,8 @@ export const messages = {
   "error.agent.terminalNoAgent": "此助手的文件夹不在这台电脑上。",
   "error.agent.terminalFailed": "无法启动终端。",
   "error.agent.retryUnavailable": "现在无法重试此轮。",
+  "error.agent.retryAfterWork": "代理在此轮中已经完成了部分工作。请先停止，然后重新发送消息。",
+  "error.agent.retryWorksAgain": "代理已恢复工作。消息没有重新发送。",
   "error.agent.retryModelUnavailable": "此代理现在无法使用该模型。",
   "error.agent.memorySourceAccount": "请先为此助手登录记忆应用。",
 } as const satisfies PartialTranslation<typeof source>;

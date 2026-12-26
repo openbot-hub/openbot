@@ -125,6 +125,13 @@ export const messages = defineMessages("settings", {
   "settings.keepAwake.title": "Keep this computer awake",
   "settings.keepAwake.description":
     "Routines run on time while the computer is connected to power. The display can still turn off.",
+  "settings.keepAwakeOffer.title": "Keep this computer awake while it is plugged in?",
+  "settings.keepAwakeOffer.body":
+    "Your phone and members can reach your agents only while this computer is awake. The screen can still turn off. On battery, or with the lid closed, the computer can still go to sleep.",
+  "settings.keepAwakeOffer.accept": "Keep awake",
+  "settings.keepAwakeOffer.decline": "No, thanks",
+  "settings.keepAwakeOffer.accepted":
+    "This computer stays awake while it is plugged in. You can change this in Settings > General.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
     "Keep the computer awake on battery power too. The battery runs down faster.",
@@ -772,7 +779,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.actionFailed": "Could not update OpenBot.",
   "settings.updates.autoInstall.title": "Install updates automatically",
   "settings.updates.autoInstall.description":
-    "OpenBot restarts into a downloaded update when the agents are idle. Members of your servers are disconnected for a short time.",
+    "OpenBot restarts into a downloaded update when you are away from the computer and the agents are idle. It waits while text is unsaved, and never asks for a password. Members of your servers are disconnected for a short time.",
   "settings.updates.idleRestart.title": "Restart OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot restarts when no agent works. Routines continue to run until then.",

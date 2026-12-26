@@ -1,10 +1,11 @@
-import type {
-  AgentApproval,
-  AgentRuntimePrompt,
-  AgentTask,
-  AttachmentSummary,
-  BrowserTakeoverRequest,
-  ConversationMessage,
+import {
+  type AgentApproval,
+  type AgentRuntimePrompt,
+  type AgentTask,
+  type AttachmentSummary,
+  type BrowserTakeoverRequest,
+  type ConversationMessage,
+  openRequestId,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import {
@@ -28,6 +29,7 @@ export interface AttentionQueueSources {
     approvals: readonly AgentApproval[];
     takeovers: readonly BrowserTakeoverRequest[];
   };
+  askedAt: (requestId: string | number) => number | null;
   unread: (task: AgentTask) => boolean;
   latestReply: (agentId: string, threadId: string) => ConversationMessage | null;
   turnAttachments: (agentId: string, threadId: string, turnId: string, limit: number) => ConversationMessage[];
@@ -107,7 +109,15 @@ function threadItem(sources: AttentionQueueSources, task: AgentTask): AttentionQ
 
 function waitItem(
   context: AgentContext,
-  wait: { id: string; kind: AttentionQueueKind; agentId: string; threadId: string; title: string; summary: string },
+  wait: {
+    id: string;
+    kind: AttentionQueueKind;
+    agentId: string;
+    threadId: string;
+    title: string;
+    summary: string;
+    askedAt: number | null;
+  },
 ): AttentionQueueItem {
   const task =
     wait.threadId === context.mainThreadId
@@ -123,6 +133,7 @@ function waitItem(
     summary: clip(wait.summary, ATTENTION_QUEUE_SUMMARY_LIMIT),
     pictures: [],
     updatedAt: task?.updatedAt ?? null,
+    ...(wait.askedAt === null ? {} : { askedAt: new Date(wait.askedAt).toISOString() }),
   };
 }
 
@@ -141,7 +152,7 @@ function approvalText(approval: AgentApproval): { title: string; summary: string
 }
 
 const newestFirst = (left: AttentionQueueItem, right: AttentionQueueItem) =>
-  (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "");
+  (right.askedAt ?? right.updatedAt ?? "").localeCompare(left.askedAt ?? left.updatedAt ?? "");
 
 export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQueueItem[] {
   const contexts = new Map<string, AgentContext>(
@@ -153,10 +164,11 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
       return context
         ? [
             waitItem(context, {
-              id: `prompt:${prompt.agentId}:${prompt.requestId}`,
+              id: openRequestId("question", prompt.agentId, prompt.requestId),
               kind: "question",
               agentId: prompt.agentId,
               threadId: prompt.threadId,
+              askedAt: sources.askedAt(prompt.requestId),
               ...promptText(prompt),
             }),
           ]
@@ -167,10 +179,11 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
       return context
         ? [
             waitItem(context, {
-              id: `approval:${approval.agentId}:${approval.requestId}`,
+              id: openRequestId("approval", approval.agentId, approval.requestId),
               kind: "approval",
               agentId: approval.agentId,
               threadId: approval.threadId,
+              askedAt: sources.askedAt(approval.requestId),
               ...approvalText(approval),
             }),
           ]
@@ -181,10 +194,11 @@ export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQu
       return context
         ? [
             waitItem(context, {
-              id: `takeover:${takeover.agentId}:${takeover.requestId}`,
+              id: openRequestId("takeover", takeover.agentId, takeover.requestId),
               kind: "takeover",
               agentId: takeover.agentId,
               threadId: takeover.threadId,
+              askedAt: sources.askedAt(takeover.requestId),
               title: "",
               summary: "",
             }),

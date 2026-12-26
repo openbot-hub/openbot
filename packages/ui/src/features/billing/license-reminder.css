@@ -156,6 +156,11 @@
   color: var(--openbot-text-secondary);
 }
 
+.license-reminder .license-reminder-price {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-semibold);
+}
+
 .license-reminder ul {
   display: grid;
   gap: var(--openbot-space-4);

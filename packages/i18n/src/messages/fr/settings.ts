@@ -131,6 +131,13 @@ export const messages = {
   "settings.keepAwake.title": "Empêcher la mise en veille",
   "settings.keepAwake.description":
     "Les routines s’exécutent à l’heure tant que l’ordinateur est branché. L’écran peut quand même s’éteindre.",
+  "settings.keepAwakeOffer.title": "Garder cet ordinateur actif lorsqu’il est branché ?",
+  "settings.keepAwakeOffer.body":
+    "Votre téléphone et les membres ne peuvent joindre vos agents que si cet ordinateur est actif. L’écran peut toujours s’éteindre. Sur batterie ou capot fermé, l’ordinateur peut toujours se mettre en veille.",
+  "settings.keepAwakeOffer.accept": "Garder actif",
+  "settings.keepAwakeOffer.decline": "Non, merci",
+  "settings.keepAwakeOffer.accepted":
+    "Cet ordinateur reste actif lorsqu’il est branché. Vous pouvez modifier ce choix dans Réglages > Général.",
   "settings.keepAwakeOnBattery.title": "Aussi sur batterie",
   "settings.keepAwakeOnBattery.description":
     "Garder l’ordinateur éveillé aussi sur batterie. La batterie se décharge plus vite.",
@@ -817,7 +824,7 @@ export const messages = {
   "settings.updates.actionFailed": "Impossible de mettre à jour OpenBot.",
   "settings.updates.autoInstall.title": "Installer les mises à jour automatiquement",
   "settings.updates.autoInstall.description":
-    "OpenBot redémarre sur une mise à jour téléchargée quand les agents sont inactifs. Les membres de vos serveurs sont déconnectés brièvement.",
+    "OpenBot redémarre sur une mise à jour téléchargée quand vous n’êtes pas devant l’ordinateur et que les agents sont inactifs. Il attend tant que du texte n’est pas enregistré et ne demande jamais de mot de passe. Les membres de vos serveurs sont déconnectés brièvement.",
   "settings.updates.idleRestart.title": "Redémarrer OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot redémarre dès qu’aucun agent ne travaille. Les routines continuent de s’exécuter jusque-là.",

@@ -564,6 +564,8 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "Gönderilemeyen mesajı bekliyor",
   "mobile.chat.outbox.retryHeld": "Gönderilemeyen mesajı yeniden dene",
   "mobile.chat.outbox.failed": "Gönderilmedi",
+  "mobile.chat.outbox.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
+  "mobile.chat.outbox.sendNow": "Şimdi gönder",
   "mobile.chat.outbox.cancelSend": "Gönderme",
   "mobile.chat.outbox.menuHint": "Bu mesajın seçeneklerini gösterir.",
   "mobile.chat.outbox.unconfirmed":
@@ -632,6 +634,12 @@ export const messages = {
     one: "{provider} {count} dakikadır bir şey göndermedi.",
     other: "{provider} {count} dakikadır bir şey göndermedi.",
   },
+  "mobile.chat.noAnswerTitle": "Henüz yanıt yok",
+  "mobile.chat.noAnswerRetry":
+    "{provider} birkaç dakikadır bir şey göndermedi. Tekrar denemek bu turu durdurur ve mesajınızı yeniden gönderir.",
+  "mobile.chat.noAnswerWorked":
+    "{provider} birkaç dakikadır bir şey göndermedi. Ajan işin bir kısmını yapmış olabileceği için tekrar denenemez. Bekleyin veya durdurun.",
+  "mobile.chat.noAnswerStop": "Durdur",
   "mobile.chat.thinking.titleLive": "Düşünüyor",
   "mobile.chat.thinking.titleDone": "{duration} düşündü",
   "mobile.chat.thinking.summary": "{duration} düşündü · {steps}",
