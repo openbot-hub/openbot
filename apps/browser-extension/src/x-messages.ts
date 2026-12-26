@@ -11,6 +11,7 @@ export const X_OFFSCREEN_MESSAGE = "openbot-x-offscreen";
 export const X_PANEL_MESSAGE = "openbot-x-panel";
 export const PANEL_PORT = "openbot-panel";
 export const PANEL_WINDOW_MESSAGE = "openbot-panel-window:";
+export const PANEL_VISIBILITY_MESSAGE = "openbot-panel-visibility:";
 export const OPEN_X_CHAT_MESSAGE = "openbot-open-x-chat";
 export const OUTBOX_FLUSH_MESSAGE = "openbot-x-outbox-flush";
 export const STORAGE_MESSAGE = "openbot-storage";

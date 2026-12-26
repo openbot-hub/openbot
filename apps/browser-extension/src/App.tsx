@@ -54,6 +54,7 @@ import {
   OPEN_X_CHAT_MESSAGE,
   OUTBOX_FLUSH_MESSAGE,
   PANEL_PORT,
+  PANEL_VISIBILITY_MESSAGE,
   PANEL_WINDOW_MESSAGE,
   X_PANEL_MESSAGE,
   type XSendResult,
@@ -474,9 +475,11 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     let closed = false;
     let port: chrome.runtime.Port | null = null;
     let windowId: number | null = null;
+    const reportVisibility = () => port?.postMessage(`${PANEL_VISIBILITY_MESSAGE}${document.visibilityState}`);
     const holdPort = () => {
       if (closed) return;
       port = chrome.runtime.connect({ name: PANEL_PORT });
+      reportVisibility();
       void reportPanelWindow(port).then(
         (id) => {
           windowId = id;
@@ -486,9 +489,13 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       port.onMessage.addListener((message: unknown) => {
         if (message === OPEN_X_CHAT_MESSAGE && view.status === "ready") void openChatFromX();
       });
-      port.onDisconnect.addListener(() => window.setTimeout(holdPort, 1_000));
+      port.onDisconnect.addListener(() => {
+        port = null;
+        window.setTimeout(holdPort, 1_000);
+      });
     };
     holdPort();
+    document.addEventListener("visibilitychange", reportVisibility);
     const fromX = (
       message: unknown,
       sender: chrome.runtime.MessageSender,
@@ -535,6 +542,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       chrome.runtime.onMessage.removeListener(fromX);
       closed = true;
       port?.disconnect();
+      document.removeEventListener("visibilitychange", reportVisibility);
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("online", networkBack);
       window.removeEventListener("focus", panelFocused);

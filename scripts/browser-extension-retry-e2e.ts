@@ -162,6 +162,7 @@ let transientPhase: {
   ticketSessions: string[];
 } | null = null;
 let closedSignalPhase: { panelSignalOpens: number } | null = null;
+let coveredPanelPhase: { visible: number; covered: number; shownAgain: number } | null = null;
 let askPhase: { downloads: number; stored: string[]; afterOneAnswer: string[]; afterAllAnswers: number } | null = null;
 let restartPhase: { attemptsBefore: number; attemptsAfter: Record<string, number>; waits: boolean } | null = null;
 let passed = false;
@@ -238,6 +239,98 @@ function storedPosts(worker: Worker): Promise<{ id: string; attempts: number; ne
   return worker.evaluate<{ id: string; attempts: number; nextAt: number }[]>(
     `chrome.storage.local.get(${JSON.stringify(OUTBOX_KEY)}).then((items) => items[${JSON.stringify(OUTBOX_KEY)}] ?? [])`,
   );
+}
+
+const OTHER_PANEL_FILES = {
+  "manifest.json": JSON.stringify({
+    manifest_version: 3,
+    name: "Other panel",
+    version: "1.0",
+    permissions: ["sidePanel"],
+    side_panel: { default_path: "other.html" },
+    background: { service_worker: "worker.js" },
+  }),
+  "other.html": "<!doctype html><title>Other panel</title>",
+  "worker.js": "",
+};
+
+async function runCoveredPanelPhase(): Promise<void> {
+  const folder = mkdtempSync(resolve(tmpdir(), "openbot-extension-panels-"));
+  const other = resolve(folder, "other");
+  mkdirSync(other);
+  for (const [name, content] of Object.entries(OTHER_PANEL_FILES)) writeFileSync(resolve(other, name), content);
+  const browser = await chromium.launchPersistentContext(resolve(folder, "profile"), {
+    ...(browserExecutable ? { executablePath: browserExecutable } : { channel: "chromium" }),
+    args: [`--disable-extensions-except=${dist},${other}`, `--load-extension=${dist},${other}`],
+  });
+  try {
+    const workers = await until(
+      "both extension workers",
+      async () => browser.serviceWorkers(),
+      (found) => found.length === 2,
+    );
+    const otherWorker = workers.find((entry) => entry.url().endsWith("/worker.js"));
+    const worker = workers.find((entry) => entry !== otherWorker);
+    assert.ok(worker && otherWorker, "Both extensions must run.");
+    await signIn(worker, "retry-e2e-panels");
+    const page = await browser.newPage();
+    await page.goto(`chrome-extension://${new URL(worker.url()).host}/microphone.html`);
+    const otherPage = await browser.newPage();
+    await otherPage.goto(`chrome-extension://${new URL(otherWorker.url()).host}/other.html`);
+    const site = await browser.newPage();
+    await site.goto(`${apiUrl}/page`);
+    const tab = await worker.evaluate<{ id: number; windowId: number }>(
+      `chrome.tabs.query({ url: "${apiUrl}/page" }).then(([found]) => ({ id: found.id, windowId: found.windowId }))`,
+    );
+    const openPanel = async (opener: typeof page) => {
+      const cdp = await browser.newCDPSession(opener);
+      const expression = `chrome.sidePanel.open({ windowId: ${tab.windowId} })`;
+      const opened = await cdp.send("Runtime.evaluate", { expression, userGesture: true, awaitPromise: true });
+      assert.equal(opened.exceptionDetails, undefined, "Chrome must open the side panel.");
+    };
+    const notifications = () =>
+      worker.evaluate<number>("chrome.notifications.getAll().then((all) => Object.keys(all).length)");
+    const notificationsOfAsk = async () => {
+      const id = crypto.randomUUID();
+      const command = page.evaluate<{ error?: string }>(
+        `chrome.runtime.sendMessage(${JSON.stringify({
+          kind: "openbot-browser-run",
+          event: {
+            type: "client-browser-command",
+            id,
+            agentId: "retry-e2e-agent",
+            agentName: "Retry agent",
+            command: { kind: "snapshot", tabId: String(tab.id) },
+          },
+          labels: { title: "Ask", body: "Ask", working: "Work", takeOver: "Take", userControl: "User", done: "Done" },
+        })})`,
+      );
+      const [ask] = await until(
+        "the site question",
+        () => storedAsks(worker),
+        (asks) => asks.length === 1,
+      );
+      await new Promise((done) => setTimeout(done, 1_000));
+      const shown = await notifications();
+      await page.evaluate(
+        `void chrome.runtime.sendMessage(${JSON.stringify({ kind: "openbot-browser-answer", id: ask?.id, choice: "deny" })}).catch(() => undefined)`,
+      );
+      assert.equal((await command).error, "The person denied it.");
+      await until("no notification after the answer", notifications, (count) => count === 0);
+      return shown;
+    };
+    await openPanel(page);
+    await site.bringToFront();
+    const visible = await until("no notification with OpenBot in view", notificationsOfAsk, (count) => count === 0);
+    await openPanel(otherPage);
+    const covered = await until("a notification with OpenBot covered", notificationsOfAsk, (count) => count === 1);
+    await openPanel(page);
+    const shownAgain = await until("no notification with OpenBot back", notificationsOfAsk, (count) => count === 0);
+    coveredPanelPhase = { visible, covered, shownAgain };
+  } finally {
+    await browser.close().catch(() => undefined);
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 async function runAskPhase(worker: Worker, extensionId: string): Promise<void> {
@@ -513,7 +606,7 @@ try {
   signalClosesWithoutError = false;
 
   const failures: string[] = [];
-  for (const run of [() => runAskPhase(worker, extensionId), () => runRestartPhase(worker)])
+  for (const run of [() => runAskPhase(worker, extensionId), () => runRestartPhase(worker), runCoveredPanelPhase])
     await run().catch((error: unknown) => failures.push(String(error)));
   assert.deepEqual(failures, []);
 
@@ -527,6 +620,7 @@ try {
     cache: cachePhase,
     closedSignal: closedSignalPhase,
     asks: askPhase,
+    coveredPanel: coveredPanelPhase,
     restart: restartPhase,
     listRequests: lists,
     passed,
