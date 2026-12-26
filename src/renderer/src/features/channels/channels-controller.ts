@@ -42,6 +42,7 @@ interface ChannelsState {
   selectedId: string | null;
   page: ChannelPage | null;
   loading: boolean;
+  olderLoadingId: string | null;
   pending: boolean;
   error: string | null;
   errorReference: string | null;
@@ -156,6 +157,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     drafts: [],
     listed: false,
     ...initialChannelView(null),
+    olderLoadingId: null,
     pending: false,
     error: null,
     errorReference: null,
@@ -736,6 +738,9 @@ export function createChannelsController(env: ChannelsEnvironment) {
     const beforeSequence = state.page?.olderCursor;
     const account = env.scopeKey();
     if (!channelId || !beforeSequence) return;
+    setState((state) => {
+      state.olderLoadingId = channelId;
+    });
     try {
       const older = await env.port().agent.readChannel({ channelId, beforeSequence });
       if (!disposed && account === env.scopeKey() && state.selectedId === channelId)
@@ -753,6 +758,11 @@ export function createChannelsController(env: ChannelsEnvironment) {
       if (!disposed && account === env.scopeKey() && state.selectedId === channelId)
         setState((state) => {
           Object.assign(state, failure(error, "channel.error.loadOlder"));
+        });
+    } finally {
+      if (!disposed)
+        setState((state) => {
+          if (state.olderLoadingId === channelId) state.olderLoadingId = null;
         });
     }
   }

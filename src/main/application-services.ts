@@ -248,7 +248,7 @@ import {
   backgroundCompactionControl,
   createBackgroundCompactionPreferenceStore,
 } from "./background-compaction-preference-store";
-import { listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
+import { agentOfFolder, listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -421,7 +421,7 @@ import { LicenseDesktopService } from "./license-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { LINUX_DESKTOP_APP_ID } from "./linux-desktop-entry";
+import { LINUX_DESKTOP_APP_ID, runsGnomeShell } from "./linux-desktop-entry";
 import { type HyprlandWorkAreas, watchHyprlandWorkAreas } from "./linux-hyprland-overlay";
 import { takePortalScreenshot } from "./linux-screenshot-portal";
 import {
@@ -595,7 +595,13 @@ import { ScreenCapturer } from "./screen-capture";
 import type { SecretStorageCipher } from "./secret-storage-cipher";
 import type { SelectionSpeech } from "./selection-speech";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
-import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, CgroupProcessLimit, ServerMemory } from "./server-memory";
+import {
+  AGENT_PROCESS_VARIABLE,
+  agentProcessEnvironment,
+  CgroupProcessLimit,
+  type LeftProgram,
+  ServerMemory,
+} from "./server-memory";
 import { ServerMode, type ServerModeEnvironment } from "./server-mode";
 import { ServerPersonalityPreferenceStore } from "./server-personality-preference-store";
 import { ServerSetupPage } from "./server-setup-page";
@@ -1979,13 +1985,16 @@ export async function createApplicationServices({
     (agentId) => computerUseHighlightAgent(store.get(agentId)).agent?.color ?? null,
   );
   teardown.push(TEARDOWN_ORDER.clientComputer, "the shared computers of members", () => clientComputer.dispose());
+  let tellAgentOfStoppedProgram: ((program: LeftProgram) => void) | null = null;
   const hostMemory =
     hostedServer || serverModeEnvironment
       ? new ServerMemory({
           hostedPlan: hostedServer !== null,
           onError: (message, error) => logger.warn(message, toLogValue(error)),
-          onAgentProcessStopped: (stopped) =>
-            logger.warn("Stopped a leftover agent process to free memory.", { ...stopped }),
+          onAgentProcessStopped: (stopped, program) => {
+            logger.warn("Stopped a leftover agent process to free memory.", { ...stopped });
+            if (program) tellAgentOfStoppedProgram?.(program);
+          },
         })
       : null;
   const agentRuntimeDirectory = app.isPackaged
@@ -2740,6 +2749,7 @@ export async function createApplicationServices({
       process.platform,
       process.platform === "win32" ? screenLocked : undefined,
       process.platform === "darwin" ? openFoldersInFinder : null,
+      cuaDriverDrivesWayland(process.platform) && runsGnomeShell(process.env),
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,
@@ -3309,6 +3319,18 @@ export async function createApplicationServices({
     tables,
   });
   providerRuntimes.setRunningExecutables(() => service.runningExecutables());
+  tellAgentOfStoppedProgram = ({ name, folder, ports }) => {
+    const program = { name, ports, stoppedAt: new Date().toISOString() };
+    Effect.runFork(
+      agentOfFolder(folder, service.listAgents()).pipe(
+        Effect.tap((agentId) =>
+          Effect.sync(() => {
+            if (agentId !== null) service.noteStoppedProgram(agentId, program);
+          }),
+        ),
+      ),
+    );
+  };
   teardown.push(TEARDOWN_ORDER.meet, "the Meet call", () => Effect.runPromise(service.stopMeet()));
   teardown.push(TEARDOWN_ORDER.service, "the agent service", () => runCauseEffect(service.stop()));
   const agentEventHandlers: Array<(event: AgentEvent) => void> = [];

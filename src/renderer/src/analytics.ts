@@ -654,6 +654,7 @@ const SAFE_FAILURE_CODES = new Set([
   "program_refused",
   "program_not_allowed",
   "runtime_install_failed",
+  "runtime_start_timed_out",
   "runtime_setup_failed",
   "cli_update_failed",
   "cli_activate_failed",

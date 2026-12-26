@@ -23,6 +23,7 @@ import { memoryChangesMessage } from "./memory-changes-message";
 import { conversationKey, type MemoryReviewCursors } from "./memory-review-cursors";
 import {
   acceptedSuggestion,
+  type MemoryReviewOperation,
   MemoryReviewResult,
   memoryReviewPrompt,
   type ReviewSkill,
@@ -44,6 +45,7 @@ import {
   writerCanRevise,
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionSaved } from "./skill-suggestion";
+import { mixesInUnknownScript, scriptsOf, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("memory-review");
 
@@ -424,7 +426,9 @@ export class MemoryReview {
       const lastStep = browsing.at(-1);
       if (lastStep) yield* options.browsing?.reviewed(agentId, lastStep.at) ?? Effect.void;
       const operations = memoryEnabled
-        ? result.operations.filter((operation) => operation.type === "add" || !hidden.has(operation.memoryId))
+        ? withoutUnknownScripts(result.operations, scriptsOf(prompt)).filter(
+            (operation) => operation.type === "add" || !hidden.has(operation.memoryId),
+          )
         : [];
       const suggestion = skillInput
         ? yield* Schema.decodeUnknownEffect(SkillReviewResult)(json).pipe(
@@ -622,6 +626,20 @@ function redactedStep(step: UserBrowsingStep, redact: (text: string) => string):
     ...(step.title === undefined ? {} : { title: redact(step.title) }),
     ...(step.name === undefined ? {} : { name: redact(step.name) }),
   };
+}
+
+function withoutUnknownScripts(
+  operations: readonly MemoryReviewOperation[],
+  scripts: WritingScripts,
+): readonly MemoryReviewOperation[] {
+  const readable = operations.filter(
+    (operation) => !("text" in operation && mixesInUnknownScript(operation.text, scripts)),
+  );
+  if (readable.length === operations.length) return operations;
+  logger.warn("Left out reviewed memories with letters of a script that the review did not contain.", {
+    count: operations.length - readable.length,
+  });
+  return readable.filter((operation) => "text" in operation);
 }
 
 function redactedMessage(message: ConversationMessage, redact: (text: string) => string): ConversationMessage {

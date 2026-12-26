@@ -462,6 +462,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartilhar várias imagens, é necessário ter a versão mais recente do app.",
   "mobile.chat.fileGallery.count": { one: "{count} arquivo", other: "{count} arquivos" },
+  "mobile.chat.fileGallery.seeAll": { one: "Ver {count} arquivo", other: "Ver todos os {count} arquivos" },
+  "mobile.chat.fileGallery.position": "{current} de {total}",
   "mobile.chat.fileGallery.options": "Opções de arquivos",
   "mobile.chat.fileGallery.downloadAll": "Baixar tudo",
   "mobile.chat.fileGallery.download": "Baixar {name}",
@@ -639,6 +641,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} s",
   "mobile.chat.thinking.minutes": "{minutes} min {seconds} s",
   "mobile.chat.thinking.statusLive": "Ao vivo · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "Ao vivo · {duration}",
   "mobile.chat.thinking.openHint": "Mostra cada pensamento deste turno",
   "mobile.chat.thinking.empty": "Nenhum pensamento para mostrar neste turno.",
   "mobile.chat.thinking.notStarted": "A resposta não começou.",

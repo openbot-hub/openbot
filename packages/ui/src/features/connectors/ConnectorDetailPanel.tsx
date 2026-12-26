@@ -15,6 +15,7 @@ import {
   type IntegrationStatus,
   UNKNOWN_STATUS,
 } from "../settings/IntegrationLayout";
+import { channelReconnecting } from "../settings/messaging-reconnect";
 import {
   ONEPASSWORD_STATUS,
   OnePasswordConnectorPanel,
@@ -45,11 +46,7 @@ import {
   whatsappAgentAnswerers,
   whatsappAgentState,
 } from "../settings/WhatsAppAgentPanel";
-import {
-  whatsappIntegrationState,
-  whatsappOrchestrator,
-  whatsappReconnecting,
-} from "../settings/WhatsAppIntegrationPanel";
+import { whatsappIntegrationState, whatsappOrchestrator } from "../settings/WhatsAppIntegrationPanel";
 
 export type ConnectorDetail =
   | { id: "github"; props: GitHubConnectorPanelProps }
@@ -167,9 +164,11 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
             ? t(text.attentionTitle, { count: state.attention })
             : workspace === undefined
               ? t(text.description)
-              : orchestrator
-                ? t(text.summaryConnected, { workspace })
-                : t(text.summaryNoAgent, { workspace }),
+              : channelReconnecting(connections)
+                ? t("connector.summaryReconnecting", { app: t(text.title) })
+                : orchestrator
+                  ? t(text.summaryConnected, { workspace })
+                  : t(text.summaryNoAgent, { workspace }),
         agents: orchestrator ? [orchestrator] : [],
       };
     }
@@ -187,9 +186,11 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
             ? t("connector.telegram.attentionTitle", { count: state.attention })
             : count === 0
               ? t("connector.telegram.description")
-              : orchestrator
-                ? t("connector.telegram.summaryConnected", { count })
-                : t("connector.telegram.summaryNoAgent", { count }),
+              : channelReconnecting(connections)
+                ? t("connector.summaryReconnecting", { app: t("connector.telegram.title") })
+                : orchestrator
+                  ? t("connector.telegram.summaryConnected", { count })
+                  : t("connector.telegram.summaryNoAgent", { count }),
         agents: orchestrator ? [orchestrator] : [],
       };
     }
@@ -224,8 +225,8 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
             ? t("connector.whatsapp.attentionTitle", { count: state.attention })
             : count === 0
               ? t("connector.whatsapp.description")
-              : whatsappReconnecting(connections)
-                ? t("connector.whatsapp.summaryReconnecting")
+              : channelReconnecting(connections)
+                ? t("connector.summaryReconnecting", { app: t("connector.whatsapp.title") })
                 : orchestrator
                   ? t("connector.whatsapp.summaryConnected", { count })
                   : t("connector.whatsapp.summaryNoAgent", { count }),
@@ -249,11 +250,7 @@ export function connectorNeedsAgent(detail: ConnectorDetail): boolean {
     case "whatsapp": {
       const { agentSetup, connections, agents } = detail.props;
       if (agentSetup && agentSetup.connections.length > 0) return false;
-      return (
-        connectionsWork(connections) &&
-        !whatsappReconnecting(connections) &&
-        whatsappOrchestrator(connections, agents) === null
-      );
+      return connectionsWork(connections) && whatsappOrchestrator(connections, agents) === null;
     }
     default:
       return false;
@@ -264,6 +261,7 @@ function connectionsWork(connections: readonly MessagingConnection[]): boolean {
   return (
     connections.length > 0 &&
     pausedChannelState(connections) === null &&
+    !channelReconnecting(connections) &&
     connections.every((connection) => channelRowKind(connection) !== "attention")
   );
 }

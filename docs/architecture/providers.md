@@ -18,6 +18,16 @@ description says to call it only when the instructions say that the setting is o
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
 
+Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
+`.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
+with a tool of this name, which the Codex CLI does not have (#40927). `agent/sound-files.ts` keeps
+the links of finished Sound results in memory for each agent. The agent gives only the file ID. The host
+downloads the file from the storage hosts of OpenAI, checks its size and its WAV header, and saves it in
+`sound-files/` in the agent's workspace. The link does not go to the agent, a log or an error. After a
+restart of OpenBot, or when the link ended, the answer sends the agent to `get_audio_result`, not to a
+new clip. A resumed Codex thread keeps the tool list of its start, so an older chat finds the tool through
+`tool_search` and `tool_call`.
+
 A Claude session of a channel thread also gets `channel_result` and `channel_reply` as direct tools,
 and names them in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Their accepted call tells the agent to end the
 turn with no more text. Without the variable, Claude Code asked the model for a visible answer, and
@@ -143,6 +153,10 @@ Stop hook (`Stop hook feedback:`) still makes a normal progress message, because
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
 `scripts/home-agent-skills-e2e.ts` tests the setup on.
+
+A `deny` rule in a Claude settings file wins over Full access: Claude refuses the command before it asks
+OpenBot, and its text names no rule. `claude-permission-rule.ts` then gives the agent a note with the rule
+and its file. It uses the `PostToolBatch` hook, because Claude runs no other tool hook after such a refusal.
 
 When the user sets `ENABLE_TOOL_SEARCH=auto` and Claude uses the first-party API, OpenBot sends
 `true`. Below its token threshold, `auto` turns tool search off, and each request then carries all
@@ -483,14 +497,22 @@ does not reuse the main chat's prompt cache: its prompt and tools are not the ch
 is billed at the full rate. It reads the agent's profile, its memories, and the conversation since the last review and after
 the latest context reset, with the side-question transcript budget. The prompt holds every
 essential memory and as many searchable memories as fit 12,000 characters: first those that share
-the most words with the reviewed conversation, then the newest. It states how many are not shown,
-so a review stays the same size at any memory limit. Chat and memory text pass through
+the most words with the reviewed conversation, then the newest. `Intl.Segmenter` finds the words of
+Thai, Lao, Khmer, Burmese, Chinese and Japanese text, which has no spaces between them. The prompt
+states how many are not shown, so a review stays the same size at any memory limit. Chat and memory text pass through
 the secret redaction before the prompt is made. The model answers `add`, `update`, `forget` and
 `archive` operations as JSON. `AgentMemories.applyReview` archives first, then commits the others as
 one turn through the checks of the memory tools: the memory limit, the essential budget, duplicates
 and the user's selections. A review does not change a memory that the user wrote or whose inclusion
 the user chose, a memory whose text changed after the review read it, or a memory whose text the
 redaction changed. A memory clear during the review drops all of its changes.
+
+An `update` with `inclusion` `essential` promotes a searchable memory. The review ignores `searchable`
+on an `update`, because Haiku adds it to ordinary corrections and it would demote essential memories.
+A review does not save a text in which less than half of the letters are of a script that is nowhere
+in its prompt, such as Arabic letters inside a Thai sentence. The model invented them. Then it also
+does not `forget` or `archive` anything, because the lost text can be the one that replaces the old
+memory. A text mainly in such a script stays: a user can type Hindi in Latin letters.
 
 ### Memory archive
 
@@ -1335,6 +1357,14 @@ Windows PowerShell in `System32`. A `shell` in the OpenCode config comes before 
 user's choice still wins. OpenCode has no variable of its own for the shell, so the commands and the
 stdio MCP servers of these agents also see this `SHELL`; GNU make on Windows reads it. Remove this
 when an OpenCode release ships anomalyco/opencode#64901.
+
+OpenCode 2.3.0 and later start each shell command through a helper process, `opencode-pty`. A helper
+that answers after 5 s makes the step fail with "opencode-pty request timed out", but the command can
+still run (anomalyco/opencode#73031, seen on Windows, #41190). On Windows, `opencode-windows-shell.ts`
+sets `OPENCODE_PTY_BIN` to a path that cannot exist, so OpenCode uses its own fallback and starts the
+command directly. A value that the user set stays. OpenCode then writes "process daemon unavailable"
+to its log for each command, and the commands of these agents see the variable. Remove this when an
+OpenCode release no longer reports a late answer as a failed command.
 
 OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog to each request of an
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
@@ -2533,7 +2563,27 @@ one MCP server of each name for the whole process, and its server fingerprint ho
 but not their values. In one shared process, each session's `openbot` call went out with the bearer
 token of the session that opened last, so OpenBot ran it in that session's chat (#9805). Vibe loads
 a session that another process created (`session/load`), so an idle session closes with its
-process and opens again in a new one. A process with one session uses about 150 MB on Linux.
+process and opens again in a new one. A process with one session of Vibe
+3.2.9 uses about 240 MB on Linux, and 485 MB with 12 MB of text.
+
+A Vibe subagent (`agents.spawn`) or background command (`process.start`) can run on after the turn, but Vibe
+reports its start step as `completed` at once and sends nothing when the work ends (#40970). `VIBE_OWN_WORK`
+(`src/backend/vibe-background-work.ts`) reads the ID of the work from that step, and its state from the
+files of Vibe in `$VIBE_HOME/logs/session/unified`: `status` in `<subagent id>/listing-summary.json`, and
+`finalized` in `<session id>/processes/<command id>/output-state.json`. For about 1 second before a subagent
+starts, its `status` is `idle`, so a subagent has ended only when OpenBot saw it run, its token count
+changed, or its `status` changed to a failure. A follow-up to a subagent (`agents.send_message`) names no
+ID, so OpenBot then checks each subagent whose `parentSessionId` is this session, and drops the ones that do
+not start in 30 seconds. OpenBot does not follow the background commands that a subagent starts. While work
+runs after a turn, `AcpAgentClient` keeps the session's process with `AcpThread.workHold`, for 4 hours at
+most, and checks the files each 5 seconds. When a file cannot be read, such as after a format change in a
+new Vibe, the process stays for 30 minutes only. When work ends, OpenBot sends `SELF_WAKE_NOTE` as a turn,
+and Vibe puts the result of the work before it, so the agent can post the result. Work that ends during a
+turn goes to the model in that turn. After a Stop, the process stays until the work ends, with no wake: Vibe
+does not stop a subagent with the turn, and starts it again when a session that stopped during it loads.
+`VIBE_DISABLED_TOOLS` turns off `cron` and `create_goal`, because they start turns that an ACP client cannot
+see. Vibe joins this list with the `disabled_tools` of the user.
+`scripts/antigravity-background-command-e2e.ts` checks the wake with a fake Vibe.
 
 Vibe 3.1.0 lists the ACP auth method `browser-auth`. Sign in calls `authenticate` with it: the CLI
 opens Mistral's sign-in page in the browser of the host and polls Mistral until the sign-in ends. It
@@ -3444,6 +3494,11 @@ that already had the login of the own sign-in can renew it. The own sign-in keep
 terminal uses it too, and its agents continue to work. While a connected added account has the same
 email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
 (`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
+The usage popover, the usage card in a chat and the plan limits of the phone name the own sign-in on the
+row of the added account, and `read_usage` gives that account `sharesQuotaWith`. They find the row from
+the released status text (`sharedLoginAccountId` in `packages/team-client/src/plan-limits.ts`), because the
+protocol 10 capability list of the web client is full. A host before v0.96.2 does not send the text, so
+its clients show no note. The two accounts stay separate in the count and in the account pool.
 `scripts/provider-account-sign-in-again-e2e.ts` covers both.
 
 ### Disconnect the own sign-in

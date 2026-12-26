@@ -56,6 +56,8 @@ export const messages = {
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",
   "error.skill.localNotFound": "המיומנות המקומית הזו לא קיימת. יש לבדוק את המזהה שלה ברשימת המיומנויות המקומיות.",
   "error.skill.localRevisionNotFound": "למיומנות המקומית הזו אין גרסה {revision}. הגרסה האחרונה שלה היא {latest}.",
+  "error.skill.localRevisionDamaged":
+    "גרסה {revision} של המיומנות הזו פגומה. יש לשמור שוב את המיומנות מהתיקייה שלה. אם זה נכשל, יש להעתיק את התיקייה שלה, להסיר את התקנת המיומנות וליצור אותה מחדש מההעתק.",
   "error.skill.localRevisionAhead":
     "גרסה {revision} של המיומנות הזו עדיין לא קיימת. הגרסה האחרונה שלה היא {latest}. יש להגדיר את expectedRevision ל-{latest}.",
   "error.skill.localRevisionChanged":

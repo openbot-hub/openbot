@@ -428,6 +428,7 @@ async function runTestConnection(
         tool: "test_mcp_server",
         agentId: "agent-a",
         threadId: "chat-a",
+        inMcpTask: false,
         arguments: { name: config.name },
         approve: () => Effect.succeed(true),
         keysFromPerson: () => Effect.succeed(true),
@@ -457,7 +458,7 @@ async function runTestConnection(
       marketplaceAppStatus(
         tools,
         { config, setupSteps: [] },
-        { agentId: "agent-a", threadId: "chat-a" },
+        { agentId: "agent-a", threadId: "chat-a", inMcpTask: false },
         () => Effect.void,
       ),
     );

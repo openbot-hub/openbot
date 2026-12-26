@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, LIBRARY_FOLDER_LIMITS, libraryFolderPath, STORAGE_LIMITS } from "@openbot/contracts/ipc";
@@ -1177,6 +1177,30 @@ try {
     const refused = await attachPath(`attach ${form}`, path);
     pass(`A Full access agent does not attach ${form}`, !refused.success, refused.text);
   }
+  const neighbor = await bare.create("Neighbor");
+  const neighborPath = join(neighbor.workspacePath, "solo.txt");
+  await writeFile(neighborPath, "neighbor\n");
+  const beforeMixed = bare.mailbox.listStoredFiles().length;
+  const [mixed] = await bare.call(
+    "attach a good file with refused files",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, neighborPath, join(bare.sharedRoot, "clip-link.txt")] },
+    { direct: true },
+  );
+  const mixedError = mixed ? refusalSchema.parse(JSON.parse(mixed.text)).error : "";
+  pass(
+    "One call with good and refused files attaches none and names each refused file with its reason",
+    mixed?.success === false &&
+      mixedError.startsWith(
+        'No file was attached. File 2 "solo.txt": the file is outside these folders. File 3 "clip-link.txt": the path is a symbolic link. The other files passed this check: attach them in a new call.',
+      ) &&
+      !mixedError.includes(root) &&
+      bare.mailbox.listStoredFiles().length === beforeMixed,
+    mixed?.text,
+  );
+  const good = await attachPath("attach the good file in a new call", soloPath);
+  pass("The good file of that call attaches in a new call", good.success, good.text);
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, access: "workspace" }));
   const confined = await attachPath("attach through a linked folder with Workspace only", linkedPath);
   pass(
@@ -1187,6 +1211,61 @@ try {
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, additionalFolders: [linkedTarget] }));
   const added = await attachPath("attach after the user added the real folder", linkedPath);
   pass("A Workspace only agent attaches the file after the user adds the real folder", added.success, added.text);
+
+  const generatedFolder = join(bare.sharedRoot, "Transfers", "generated");
+  const movedFolder = join(root, "moved-generated");
+  const savedBeforeMove = unavailableResult?.attachments[0]?.id ?? "";
+  await cp(generatedFolder, movedFolder, { recursive: true });
+  await rm(generatedFolder, { recursive: true });
+  await symlink(movedFolder, generatedFolder, "junction");
+  const attachedAfterMove = await attachPath("attach with the generated folder on a different drive", soloPath);
+  const savedAfterMove = attachedAfterMove.success
+    ? (attachedSchema.parse(JSON.parse(attachedAfterMove.text)).attachments[0]?.id ?? "")
+    : "";
+  const openStored = (id: string) => runCauseEffect(bare.mailbox.resolveAttachment(id));
+  for (const [when, id] of [
+    ["before", savedBeforeMove],
+    ["after", savedAfterMove],
+  ] as const) {
+    const opened = await openStored(id);
+    pass(
+      `A file saved ${when} the generated folder became a link opens`,
+      opened !== null && (await readFile(opened.path, "utf8")) === "solo\n",
+      JSON.stringify({ id, opened }),
+    );
+  }
+  await writeFile(join(movedFolder, savedAfterMove, "solo.txt"), "evil\n");
+  const replaced = await openStored(savedAfterMove);
+  pass("A file behind the link with other contents of the same size does not open", replaced === null);
+
+  await rm(bare.sharedRoot, { recursive: true });
+  const outside = await attachPath("attach an outside file with no Shared folder", join(root, "private.txt"));
+  pass(
+    "With no Shared folder a file outside the permitted folders is still refused",
+    !outside.success && outside.text.includes("the file is outside these folders"),
+    outside.text,
+  );
+  const [withoutShared] = await bare.call(
+    "attach with no Shared folder",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, join(linkedTarget, "clip.txt")] },
+    { direct: true },
+  );
+  const savedWithoutShared = withoutShared?.success
+    ? attachedSchema.parse(JSON.parse(withoutShared.text)).attachments
+    : [];
+  const openedWithoutShared = await Promise.all(
+    savedWithoutShared.map(async ({ id }) => {
+      const opened = await openStored(id);
+      return opened && (await readFile(opened.path, "utf8"));
+    }),
+  );
+  pass(
+    "With no Shared folder files from the workspace and an added folder attach and open",
+    openedWithoutShared.join("") === "solo\nclip\n" && existsSync(generatedFolder),
+    withoutShared?.text,
+  );
 
   const [unavailableList] = await bare.call("list on a host with no folders", solo.id, "list_library_folders", {});
   pass(

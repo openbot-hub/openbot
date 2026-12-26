@@ -276,6 +276,7 @@ export const messages = {
   "status.agent.browserActing": "Menggunakan halaman web…",
   "status.agent.browserPaying": "Mengirim pembayaran…",
   "status.agent.browserReviewing": "Meninjau halaman web…",
+  "status.agent.sharedComputerWaiting": "Menunggu {computer}. Jika ada permintaan, izinkan tindakan di sana.",
   "status.agent.memoriesSearching": "Menelusuri memori…",
   "status.agent.chatsSearching": "Menelusuri obrolan sebelumnya…",
   "status.agent.memoriesSearched": { other: "Menelusuri memori dan menemukan {count} hasil" },

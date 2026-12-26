@@ -1163,6 +1163,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "منتهي الصلاحية",
   "mobile.server.connectors.statusPaused": "متوقف مؤقتًا",
   "mobile.server.connectors.readFailed": "تعذّرت قراءة حالة هذا الاتصال.",
+  "mobile.server.connectors.helpReconnecting":
+    "يعيد OpenBot الاتصال بـ {app} تلقائيًا. وحتى ذلك الحين، لا يرد على الرسائل هناك.",
   "mobile.server.connectors.loadFailedTitle": "تعذّر تحميل هذا الموصل",
   "mobile.server.connectors.actionFailed": "تعذّر تغيير اتصال {name}. أعد المحاولة.",
   "mobile.server.connectors.openFailed": "تعذّر فتح الصفحة التي قدّمها الخادم.",
@@ -1502,7 +1504,7 @@ export const messages = {
     "يمكن فقط لدردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم المراسلة. لا يتلقى الآخرون أي رد. عند إيقافه، يرد OpenBot على الأشخاص غير المعروفين برمز.",
   "mobile.server.connectors.whatsapp.workingMessage": "رسالة «جارٍ العمل على ذلك…»",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. أوقفها لإرسال الإجابة فقط.",
+    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. عند إيقاف «رقم شخصي»، تظل الدردشة المباشرة مع شخص آخر تتلقى نصك الخاص لحالة «أُسند الطلب إلى زميل»، ورسالة قصيرة عندما يتوقف طلب أو ينتهي دون إجابة. أوقفها لإرسال الإجابة فقط.",
   "mobile.server.connectors.whatsapp.statusReactions": "تفاعلات الحالة",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "يتفاعل OpenBot بـ 👀 عند وصول رسالة، وبـ ✅ عندما تصبح الإجابة جاهزة. أوقفها لعدم إرسال أي تفاعلات.",
@@ -2203,6 +2205,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "لم يُبلغ أي مزوّد عن حدوده بعد.",
   "mobile.server.planLimits.notReported": "لا توجد قراءة للاستخدام",
   "mobile.server.planLimits.readFailed": "تعذّرت قراءة الاستخدام",
+  "mobile.server.planLimits.sameAccount": "الحساب نفسه مثل {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "الحد",
   "mobile.server.planLimits.window.weekly": "أسبوعي",

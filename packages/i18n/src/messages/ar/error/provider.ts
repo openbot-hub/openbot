@@ -109,6 +109,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "تعذّر تثبيت بيئة التشغيل لأن برنامجًا آخر يفتح ملفاتها. أغلقه وأعد المحاولة.",
   "error.provider.runtimeInstallFailed":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات. قد يحظرها برنامج مكافحة الفيروسات أو برنامج آخر. حاول مرة أخرى.",
+  "error.provider.runtimeStartTimedOut":
+    "اكتمل التنزيل، لكن البرنامج لم يبدأ في الوقت المحدد. قد يكون الحاسوب مشغولًا. حاول مرة أخرى. إذا تكرر ذلك، فأعد تشغيل الحاسوب الذي يشغّل OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "اكتمل التنزيل، لكن تعذّر على OpenBot تثبيت الملفات على هذا الكمبيوتر. حاول مرة أخرى. إذا استمر الخطأ، فأبلغ OpenBot بالمشكلة.",
   "error.provider.runtimeSetupFailed": "تعذّر على OpenBot إكمال الإعداد. حاول مرة أخرى.",

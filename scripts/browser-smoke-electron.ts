@@ -349,6 +349,8 @@ const server = createServer((request, response) => {
       "/file-input-article": `${hidden}<button>Read</button><p>${"Long article text. ".repeat(20)}</p>`,
       "/file-input-long": `${hidden}${Array.from({ length: 200 }, (_, index) => `<p><button>Row ${index + 1}</button></p>`).join("")}`,
       "/file-input-label": `<label for="file">Choose file</label><input id="file" type="file" aria-label="Report" onchange="document.querySelector('label').textContent = this.files[0].name; document.body.dataset.uploads = Number(document.body.dataset.uploads ?? 0) + 1">`,
+      "/file-input-drop": `<body style="margin:0"><div style="height:120px">Drop files here</div><p>No chooser</p><script>document.querySelector('div').addEventListener('click', () => { const input = document.createElement('input'); input.type = 'file'; input.onchange = () => { document.body.dataset.files = (document.body.dataset.files ?? '') + input.files[0].name + ';'; }; input.click(); });</script>`,
+      "/file-input-frame": `<body style="margin:0"><iframe style="border:0;width:600px;height:300px" src="http://${url.searchParams.get("host")}/file-input-drop"></iframe>`,
     };
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(pages[url.pathname]);
@@ -4721,10 +4723,63 @@ async function runFileInputPagesScenario(browser: BrowserHost, origin: string, t
   await callBrowserTool(browser, "upload_files", { tabId: tab.id, target, paths: [path] });
   report.sameRefUploadsTwice = (await contents.executeJavaScript("document.body.dataset.uploads", true)) === "2";
   await runCauseEffect(browser.close(tab.id));
+  Object.assign(report, await pointUploadReport(browser, new URL(origin).port, path));
   await mkdir(".openbot-build", { recursive: true });
   await writeFile(".openbot-build/browser-file-input-pages.json", JSON.stringify(report, null, 2));
   if (Object.values(report).includes(false))
     throw new Error(`A file input changed how a page is read: ${JSON.stringify(report)}`);
+}
+
+async function pointUploadReport(browser: BrowserHost, port: string, path: string): Promise<Record<string, boolean>> {
+  const uploads = new BrowserUploads({
+    browser,
+    attachments: {
+      openSources: (_agentId, paths) =>
+        attachmentCall(() =>
+          Promise.all(paths.map(async (source) => ({ path: source, handle: await open(source, constants.O_RDONLY) }))),
+        ),
+    },
+    isStopping: () => false,
+    hasTakeover: () => false,
+  });
+  const upload = (tabId: string, y: number) => {
+    browserToolCall += 1;
+    return runCauseEffect(
+      uploads.uploadFiles("smoke-bot", {
+        threadId: "smoke-thread",
+        turnId: `point-upload-${browserToolCall}`,
+        callId: `point-upload-call-${browserToolCall}`,
+        ownerAgentId: "smoke-bot",
+        namespace: "openbot_browser",
+        tool: "upload_files",
+        arguments: { tabId, target: { kind: "point", x: 60, y }, paths: [path], timeoutMs: 2_000 },
+      }),
+    );
+  };
+  const page = `a.app.localhost:${port}`;
+  const frameHosts = {
+    page: null,
+    sameOrigin: page,
+    sameSite: `b.app.localhost:${port}`,
+    crossSite: `127.0.0.1:${port}`,
+  };
+  const report: Record<string, boolean> = {};
+  for (const [name, host] of Object.entries(frameHosts)) {
+    const url = `http://${page}/${host ? `file-input-frame?host=${host}` : "file-input-drop"}`;
+    const { tab, contents } = await openTabWithContents(browser, url, "smoke-thread", "smoke-bot");
+    await waitForPresentedFrame(contents);
+    const first = await upload(tab.id, 60);
+    const second = await upload(tab.id, 60);
+    const noChooser = await upload(tab.id, 145);
+    const frame = host ? contents.mainFrame.frames[0] : contents.mainFrame;
+    const files = await frame?.executeJavaScript("document.body.dataset.files", true);
+    report[`${name}PointUploads`] = first.success && second.success && files === "report.txt;report.txt;";
+    report[`${name}PointWithoutChooserFails`] =
+      !noChooser.success && toolError(noChooser).includes("did not open a file chooser");
+    await runCauseEffect(browser.close(tab.id));
+  }
+  await runCauseEffect(uploads.dispose());
+  return report;
 }
 
 async function runDoubleClickScenario(browser: BrowserHost, origin: string): Promise<void> {

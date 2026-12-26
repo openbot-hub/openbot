@@ -63,6 +63,8 @@ export const messages = {
     "Deze lokale vaardigheid bestaat niet. Controleer de ID in de lijst met lokale vaardigheden.",
   "error.skill.localRevisionNotFound":
     "Deze lokale vaardigheid heeft geen revisie {revision}. De nieuwste revisie is {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Revisie {revision} van deze vaardigheid is beschadigd. Sla de vaardigheid opnieuw op vanuit de map. Als dat mislukt, kopieer de map, verwijder de vaardigheid en maak deze opnieuw vanuit de kopie.",
   "error.skill.localRevisionAhead":
     "Revisie {revision} van deze vaardigheid bestaat nog niet. De nieuwste revisie is {latest}. Zet expectedRevision op {latest}.",
   "error.skill.localRevisionChanged":

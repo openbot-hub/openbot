@@ -91,6 +91,7 @@ export const messages = {
   "conversation.threads.waitingCount": "ממתינים לך: {count}",
   "conversation.threads.allUnread": "כל השרשורים, תשובות חדשות",
   "conversation.threads.notShownCount": { one: "שרשור אחד", two: "שני שרשורים", other: "{count} שרשורים" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "שרשורים פתוחים",
   "conversation.threads.current": "שרשור: {title}",
   "conversation.threads.actions": "פעולות שרשור",

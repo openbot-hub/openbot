@@ -481,6 +481,7 @@
     "./team-protocol/agent-task-continued-answer-v1": "./src/team-protocol/agent-task-continued-answer-v1.ts",
     "./team-protocol/agent-task-conversation-changes-v1": "./src/team-protocol/agent-task-conversation-changes-v1.ts",
     "./team-protocol/agent-task-steps-v1": "./src/team-protocol/agent-task-steps-v1.ts",
+    "./team-protocol/running-turn-steps-v1": "./src/team-protocol/running-turn-steps-v1.ts",
     "./team-protocol/agent-thread-requests-events-v1": "./src/team-protocol/agent-thread-requests-events-v1.ts",
     "./team-protocol/agent-thread-unread-v1": "./src/team-protocol/agent-thread-unread-v1.ts",
     "./team-protocol/large-agent-lists-v1": "./src/team-protocol/large-agent-lists-v1.ts",

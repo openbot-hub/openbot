@@ -2537,7 +2537,52 @@ async function run() {
     );
 
     await reactionStep(
-      "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430), and no notice goes out as the owner (#36771)",
+      "direct turns: a provider warning after NO_REPLY posts nothing, and a real answer after NO_REPLY is posted (#40796)",
+      async () => {
+        const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+        const sentBefore = phone.sent.length;
+        const ask = async (turnId: string, answer: string) => {
+          const asked = message({ chat, text: `question for ${turnId}` });
+          phone.current().receive([asked]);
+          const id = asked.key.id ?? "";
+          await finishMessage(chat, id, turnId, answer);
+          return id;
+        };
+        const reacted = (messageId: string, text: string) =>
+          phone.sent.some(
+            (sent) =>
+              "react" in sent.content && sent.content.react.key?.id === messageId && sent.content.react.text === text,
+          );
+        const warnings = [
+          "⚠️ The model returned only a silence marker for a message that needed a reply. Try again or rephrase.",
+          "⚠ 返答が必要なメッセージに対して、モデルは沈黙マーカーのみを返しました。もう一度試すか、言い換えてください。",
+        ];
+        const quietIds = [
+          await ask("turn-warning-first", `NO_REPLY\n\n${warnings[0]}`),
+          await ask("turn-warning-second", `NO_REPLY\r\n\r\n${warnings[1]}\r\n`),
+        ];
+        const answers = ["NO_REPLY\n\nThe kitchen closes at nine.", "The kitchen is open.\n\n⚠️ It closes at nine."];
+        for (const [index, answer] of answers.entries()) await ask(`turn-real-answer-${index}`, answer);
+        const texts = () =>
+          phone.sent
+            .slice(sentBefore)
+            .flatMap((sent) =>
+              sent.jid === chat && "text" in sent.content && typeof sent.content.text === "string"
+                ? [sent.content.text]
+                : [],
+            );
+        await until(() => texts().includes(answers[1] ?? ""), "the answer that ends with a warning line", 30_000);
+        assert.deepEqual(texts(), answers, "The contact got a provider warning, or lost a real answer.");
+        for (const id of quietIds) {
+          assert.ok(reacted(id, ""), "A quiet turn with a provider warning kept its received reaction.");
+          assert.ok(!reacted(id, "✅"), "A quiet turn with a provider warning got the done reaction.");
+        }
+        return { posted: texts() };
+      },
+    );
+
+    await reactionStep(
+      "quiet turns: a teammate handoff or a reply posted in the turn gets ✅, an ignored message does not (#29430), no notice goes out as the owner (#36771), and a contact gets no teammate notice (#41006)",
       async () => {
         const direct = `${MENU_CONTACT}@s.whatsapp.net`;
         const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
@@ -2569,6 +2614,7 @@ async function run() {
           const input = message({
             chat,
             text: group ? `@${OWNER} please check order ${count}` : `please check order ${count}`,
+            fromMe: chat === OWNER_JID,
             ...(group ? { participant: "48600100903@s.whatsapp.net", mentions: [OWNER_JID] } : {}),
           });
           const id = input.key.id;
@@ -2578,16 +2624,17 @@ async function run() {
           await until(() => reactionsTo(id).includes("👀"), "the received reaction of the quiet turn");
           const link = agents.messaging.store.linkByKey(connectionId(agents), chat, group ? id : "dm");
           assert.ok(link);
-          const request = mailbox
-            .unresolvedMessagingDeliveries(link.linkId)
-            .find((entry) => mailbox.messagingOrigin(entry.delivery.id)?.platformMessageId === id);
+          const request = mailbox.unresolvedMessagingDeliveries(link.linkId).find((entry) => {
+            const asked = mailbox.messagingOrigin(entry.delivery.id);
+            return asked?.platformMessageId === id || asked?.mergedMessageIds?.includes(id);
+          });
           const origin = request && mailbox.messagingOrigin(request.delivery.id);
           assert.ok(origin);
           const turn = { agentId: link.agentId, threadId: link.threadId, turnId: `turn-quiet-${count}` };
           const scope = Effect.runSync(Scope.make());
           await runCauseEffect(mailbox.markStarting(request.delivery.id));
           agents.messaging.event({ type: "turn-started", ...turn }, scope);
-          const statusKey = `${link.linkId}:${id}`;
+          const statusKey = `${link.linkId}:${origin.platformMessageId}`;
           await until(() => openStatus(statusKey), "the saved status of the quiet turn");
           await during({ link, turn, origin });
           if (answer !== null) {
@@ -2608,7 +2655,7 @@ async function run() {
           }
           await runCauseEffect(mailbox.markTerminal(request.delivery.id, "completed", null));
           agents.messaging.event({ type: "turn-completed", ...turn, status: "completed" }, scope);
-          await until(() => !openStatus(statusKey), "the end of the quiet turn");
+          await until(() => !openStatus(statusKey), "the end of the quiet turn", 30_000);
           return reactionsTo(id);
         };
         const handOff =
@@ -2703,7 +2750,46 @@ async function run() {
           agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.account);
           agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.saved);
           await check("direct turn with no answer keeps its notice", direct, ignore, { done: true, texts: 1 }, null);
-          await check("direct handoff keeps its status text", direct, handOff("open"), { done: true, texts: 1 });
+          const silent = { done: true, texts: 0 };
+          await check("direct handoff", direct, handOff("open"), silent);
+          await check("direct handoff with no answer", direct, handOff("open"), silent, null);
+          await check("direct handoff with no answer, fast teammate", direct, handOff("completed"), silent, null);
+          const { texts } = await runCauseEffect(messaging.statusMessages(OWNER_STATUS));
+          const ownText = "One moment, a colleague checks this.";
+          await runCauseEffect(messaging.statusMessages({ ...OWNER_STATUS, texts: { ...texts, delegated: ownText } }));
+          await check("direct handoff, own text", direct, handOff("open"), { done: true, texts: 1 });
+          assert.equal(phone.textsTo(direct).at(-1), ownText);
+          await check(
+            "direct handoff with no answer, own text",
+            direct,
+            handOff("open"),
+            { done: true, texts: 1 },
+            null,
+          );
+          assert.equal(phone.textsTo(direct).at(-1), ownText);
+          await runCauseEffect(messaging.statusMessages({ ...OWNER_STATUS, texts }));
+          await check(
+            "direct turn with no answer, a teammate works on an earlier message",
+            direct,
+            ignore,
+            { done: true, texts: 1 },
+            null,
+          );
+          assert.equal(phone.textsTo(direct).at(-1), "OpenBot finished without a written answer.");
+          const ownChatStart = phone.sent.length;
+          await quietTurn(OWNER_JID, handOff("open"), null);
+          assert.ok(
+            phone.sent
+              .slice(ownChatStart)
+              .some(
+                ({ jid, content }) =>
+                  jid === OWNER_JID &&
+                  "text" in content &&
+                  typeof content.text === "string" &&
+                  content.text.startsWith("Teammate Helper "),
+              ),
+            "The owner's own chat lost the teammate notice.",
+          );
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
           await check("personal number, group handoff", HANDOFF_GROUP, handOff("open"), { done: true, texts: 0 });
           await check("personal number, direct handoff", direct, handOff("open"), { done: true, texts: 0 });

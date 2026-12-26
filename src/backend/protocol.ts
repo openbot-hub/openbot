@@ -180,6 +180,7 @@ export interface ThreadItem {
   text?: string;
   content?: Array<{ type: string; text?: string }>;
   status?: string;
+  returnedPicture?: boolean;
   [key: string]: unknown;
 }
 

@@ -32,8 +32,8 @@ function withoutToolSearchOverride(options: Options): Options {
 }
 
 function withoutResumeWait(options: Options): Options {
-  if (!options.env?.MCP_CONNECTION_NONBLOCKING) return options;
-  const { MCP_CONNECTION_NONBLOCKING: _removed, ...env } = options.env;
+  if (!options.env?.CLAUDE_CODE_MCP_STARTUP_WAIT_MS) return options;
+  const { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: _removed, ...env } = options.env;
   return { ...options, env };
 }
 

@@ -120,6 +120,8 @@ export const messages = {
     "Runtime gagal diinstal karena program lain sedang membuka filenya. Tutup program itu dan coba lagi.",
   "error.provider.runtimeInstallFailed":
     "Unduhan selesai, tetapi OpenBot gagal menginstal file. Antivirus atau program lain mungkin memblokirnya. Coba lagi.",
+  "error.provider.runtimeStartTimedOut":
+    "Unduhan selesai, tetapi program tidak mulai tepat waktu. Komputer mungkin sibuk. Coba lagi. Jika ini terjadi lagi, mulai ulang komputer yang menjalankan OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "Unduhan selesai, tetapi OpenBot gagal menginstal file di komputer ini. Coba lagi. Jika kesalahan berlanjut, laporkan masalah ini ke OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot gagal menyelesaikan penyiapan. Coba lagi.",

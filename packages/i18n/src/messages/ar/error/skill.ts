@@ -55,6 +55,8 @@ export const messages = {
   "error.skill.localNoRevisions": "لا توجد مراجعات منشورة للمهارة المحلية.",
   "error.skill.localNotFound": "هذه المهارة المحلية غير موجودة. تحقّق من معرّفها في قائمة المهارات المحلية.",
   "error.skill.localRevisionNotFound": "لا توجد للمهارة المحلية المراجعة {revision}. أحدث مراجعة لها هي {latest}.",
+  "error.skill.localRevisionDamaged":
+    "المراجعة {revision} من هذه المهارة تالفة. احفظ المهارة مجددًا من مجلدها. إذا فشل ذلك، فانسخ مجلدها، ثم أزل تثبيت المهارة وأنشئها من جديد من النسخة.",
   "error.skill.localRevisionAhead":
     "المراجعة {revision} لهذه المهارة غير موجودة بعد. أحدث مراجعة لها هي {latest}. اضبط expectedRevision على {latest}.",
   "error.skill.localRevisionChanged":

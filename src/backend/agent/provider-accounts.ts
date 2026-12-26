@@ -15,6 +15,7 @@ import {
   type AgentModelOption,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isCustomProviderApiKeyText,
   MAX_PROVIDER_ACCOUNTS,
   type ProviderAccountCodeLoginStart,
   type ProviderAccountCodeLoginStatus,
@@ -36,6 +37,7 @@ import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
 import type { ProcessLaunch } from "../process-launch";
 import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../protocol";
+import { keyCheckFailureText } from "../provider-api-key-checks";
 import { ProviderSignInError } from "../provider-client-effects";
 import {
   type BuiltInProviderDriver,
@@ -66,6 +68,7 @@ import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess }
 import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 
 const logger = createOpenBotLogger("provider-accounts");
+const keyCheckLogger = createOpenBotLogger("provider-key-check");
 
 const ACCOUNT_CHECK_TTL_MS = 5 * 60_000;
 const ACCOUNT_CLI_CONCURRENCY = 4;
@@ -624,6 +627,8 @@ export class ProviderAccounts {
       return yield* accountFailure(sourceText("error.provider.accountsUnsupported", { provider: name }));
     if (!this.#host.cli(provider))
       return yield* accountFailure(sourceText("error.provider.accountNeedsConnection", { provider: name }));
+    if (!isCustomProviderApiKeyText(key))
+      return yield* accountFailure(sourceText("error.provider.keyInvalidCharacters"));
     const added = accountId === null;
     const account = added
       ? yield* this.#store
@@ -1267,9 +1272,9 @@ export class ProviderAccounts {
       const variables = this.#host.providerVariables(provider);
       const accepted = yield* (key ? checkKey(key, variables) : Effect.succeed(false)).pipe(
         Effect.mapError((error) => {
-          logger.warn("A provider did not answer a key check.", {
+          keyCheckLogger.warn("A provider did not answer a key check.", {
             provider,
-            message: this.#message(provider, error.cause),
+            message: this.#message(provider, keyCheckFailureText(error.cause, key)),
           });
           return accountFailure(sourceText("error.provider.accountKeyUnreachable", { provider: name }));
         }),

@@ -225,6 +225,7 @@ export class CuaDriverRuntime {
   #socketWatch: ReturnType<typeof setInterval> | null = null;
   readonly #socketRepair = new RepairPace();
   readonly #captureRepair = new RepairPace();
+  readonly #stuckInputRepair = new RepairPace();
   readonly #blockedCaptures = new Set<CuaCaptureOutcome["target"]>();
   #busyRepairTimer: ReturnType<typeof setTimeout> | null = null;
   #lastToolCallAt: number | null = null;
@@ -717,6 +718,10 @@ export class CuaDriverRuntime {
       this.#inputWorked = true;
       return;
     }
+    if (outcome === "stuck") {
+      this.#restartStuckInput();
+      return;
+    }
     if (!cuaDriverDrivesWayland(this.#options.platform)) return;
     if (outcome === "lost" && this.#inputWorked) {
       this.#inputWorked = false;
@@ -724,6 +729,28 @@ export class CuaDriverRuntime {
     } else if (outcome === "dead") {
       this.#scheduleInputRestart("dead");
     }
+  }
+
+  #restartStuckInput(): void {
+    const child = this.#child;
+    if (!child || this.#options.platform !== "win32") return;
+    Effect.runFork(
+      this.#checks
+        .withPermit(
+          Effect.gen({ self: this }, function* () {
+            if (this.#child !== child || this.#options.quitting?.()) return;
+            if (this.#stuckInputRepair.waits(this.#now(), null)) {
+              this.#options.onDiagnostic?.(
+                "OpenBot: an input action did not finish, but the Computer Use driver restarted recently, so it waits.\n",
+              );
+              return;
+            }
+            yield* this.#tap.giveUpWaitingCalls();
+            yield* this.#restartAndCheck("an input action did not finish, which blocks all later ones");
+          }),
+        )
+        .pipe(Effect.catch(() => Effect.void)),
+    );
   }
 
   #now(): number {

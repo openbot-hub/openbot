@@ -1570,9 +1570,11 @@ go to Settings > Proactivity > Sources and select Edit next to the server. On a 
 Settings > Proactivity > Proactivity data.
 A Proactivity alert has no source text or draft.
 Other members do not get your list. A person with access to the server's database can read its data.
-OpenBot removes completed and dismissed items after 30 days. It can remove them earlier when the list
-is full. When you clear the list, the server keeps the cleared items for one day so that you can
-restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
+OpenBot removes completed and dismissed items after 30 days. It removes the oldest ones earlier when it
+has more than 160 of them. When the list is full, a new item moves the oldest open items that have no
+date, or that are more than a day past their date, to History, where you can reopen them. History shows
+the items that fit, and older ones show after you close other items. When you clear the list, the server
+keeps the cleared items for one day so that you can restore them. Pinned open items stay until you unpin or close them or remove their source. Other open
 items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
 lose access to it, the server keeps that agent's items out of your list until the agent is
 available again. They still expire on their dates, and deletion of the agent removes them. Delete
@@ -1581,15 +1583,17 @@ It leaves your chats and personal account settings in place.
 
 Saved agent memories, their inclusion settings, and their full-text search index stay in the local
 SQLite database. Essential memories enter the agent's provider instructions within a fixed size
-limit. Other saved memories reach the provider only when the agent retrieves them with a memory
-tool. Search runs locally and does not use an external search or embedding service. Memory content
-is not included in analytics; provider output uses the application's secret redaction. After every
-20 turns of an agent's chat or side thread, after 15 minutes with no new turn, when the user clears
-the chat, and when the user closes a side thread, OpenBot sends the agent's profile, its essential
-memories, the saved memories that relate most to the conversation, and the new part of the
-conversation, with secrets redacted, to the agent's own provider, on the agent's model or on the
-provider's lower-priced default model, which proposes memory changes. Nothing else receives them.
-Server settings > General > Memory review sets the number of turns (10, 20 or 40) for the agents of
+limit. Other saved memories reach the provider when the agent retrieves them with a memory tool, and
+when you ask a side question: it sends the essential memories and the newest others, up to 48 KiB,
+with secrets redacted, to the agent's own provider. Search runs locally and does not use an external
+search or embedding service. Memory content is not included in analytics; provider output uses the
+application's secret redaction. After every 20 turns of an agent's chat or side thread, after 15
+minutes with no new turn, when the user clears the chat, and when the user closes a side thread,
+OpenBot sends the agent's profile, its essential memories, the saved memories that relate most to
+the conversation, and the new part of the conversation, with secrets redacted, to the agent's own
+provider, on the agent's model or on the provider's lower-priced default model, which proposes
+memory changes. Nothing else receives them. Server settings > General > Memory review sets the
+number of turns (10, 20 or 40) for the agents of
 the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
 server can change it.
 
