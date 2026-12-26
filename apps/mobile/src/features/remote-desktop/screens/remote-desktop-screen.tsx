@@ -52,11 +52,10 @@ import {
 } from "@/shared/ui/icons";
 import {
   endRemoteDesktopSession,
+  openRemoteDesktopSession,
   type RemoteDesktopHost,
   type RemoteDesktopViewerSession,
-  readRemoteDesktopHost,
   selectRemoteDesktopDisplay,
-  startRemoteDesktopSession,
 } from "../model/remote-desktop-api";
 import {
   receiveRemoteDesktopStats,
@@ -212,14 +211,12 @@ export function RemoteDesktopScreen() {
       const connection = remoteDesktopConnection(serverId);
       if (!connection) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.offline") });
       try {
-        const host = await readRemoteDesktopHost(connection);
-        if (!current()) return;
-        if (!host.ready) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
-        const session = await startRemoteDesktopSession(connection);
+        const { host, session } = await openRemoteDesktopSession(connection);
         if (!current()) {
-          await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
+          if (session) await endRemoteDesktopSession(connection, session.id).catch(() => undefined);
           return;
         }
+        if (!session) return setPhase({ type: "failed", message: t("mobile.server.remoteDesktop.notReady") });
         running.current.sessionId = session.id;
         const proxy = await startViewerProxy(
           connection,

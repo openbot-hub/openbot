@@ -297,7 +297,7 @@
     }
   },
   "remoteDesktop": {
-    "recipeVersion": 22,
+    "recipeVersion": 23,
     "sunshine": {
       "sourceMode": "upstream-with-patch",
       "repository": "https://github.com/LizardByte/Sunshine.git",
@@ -355,7 +355,7 @@
       "licenseSha256": "8b1ba204bb69a0ade2bfcf65ef294a920f6bb361b317dba43c7ef29d96332b9b",
       "patch": {
         "path": "vendor/remote-desktop/patches/moonlight-web-stream-v2.10.0-openbot.patch",
-        "sha256": "1b74f3612a92c82fb8d220480641f8b72ff5ad5622ebd699f1c06f8a7dfa052f"
+        "sha256": "4616c6f593f8804a75a940fa7388f6279193942d6388fa396e7ddfb00d9b70ee"
       },
       "overrides": [],
       "submodules": {},
@@ -380,31 +380,7 @@
       "win32-x64": ["sunshine.exe", "web-server.exe", "streamer.exe"],
       "linux-x64": ["sunshine", "web-server", "streamer"]
     },
-    "releaseArtifacts": {
-      "darwin-arm64": {
-        "asset": "remote-desktop-runtime-darwin-arm64.tar.gz",
-        "sha256": "e123a5c55076ec4e869939e3acff8e67277940033c83abe0e1104941dbde5709"
-      },
-      "darwin-x64": {
-        "asset": "remote-desktop-runtime-darwin-x64.tar.gz",
-        "sha256": "49b955557167d988a963e2d1413a7da2ead3c0a0d7f5d65451e07d648529aeef"
-      },
-      "win32-x64": {
-        "asset": "remote-desktop-runtime-win32-x64.tar.gz",
-        "sha256": "ed229a5efeac6ab5c19858daf12fdb9096d2a9b782ef5dcb2b5a842acbe30f71"
-      },
-      "linux-x64": {
-        "asset": "remote-desktop-runtime-linux-x64.tar.gz",
-        "sha256": "7f79ff617ca53bedc6da483e4559af89ee74f2065835bcc770ecb2886c022d88"
-      }
-    },
-    "artifactRelease": {
-      "repository": "openbot-hub/openbot",
-      "tag": "remote-desktop-runtime-da136638e4388628272c34443a97c6aef7551a1a3e9d9444b024e7e0f9543411",
-      "inputDigest": "da136638e4388628272c34443a97c6aef7551a1a3e9d9444b024e7e0f9543411",
-      "manifestAsset": "remote-desktop-runtime-manifest.json",
-      "manifestSha256": "eba7b0d02c2872baeecaf4a4a2b6849ebb36cc985c0d8c18dd6a43d591e4a1cb"
-    }
+    "releaseArtifacts": {}
   },
   "bun": {
     "registry": "https://registry.npmjs.org",
