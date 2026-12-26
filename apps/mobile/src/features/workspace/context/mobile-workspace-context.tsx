@@ -1794,13 +1794,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const eligible = () => context.isCurrent() && foregroundRef.current && activeServerIdRef.current === serverId;
       const reading = () => conversationStore.hasObserved() || channelStore.hasObserved(serverId);
 
-      const readPage = (id: string, refresh: boolean) => {
+      const readPage = async (id: string, refresh: boolean) => {
         const path = TEAM_API_ROUTES.agent.conversationPage(id);
         const fetchPage = () => client.request("GET", `${path}?limit=${latestPageSize(id)}`, decodeConversationPage);
         const readLive = () => syncCollections.conversationLogs.read(serverId, id);
-        return conversationStore
+        const page = await conversationStore
           .loadLatest(id, fetchPage, context.isCurrent, refresh, false, readLive)
           .catch(() => null);
+        if (page && context.isCurrent()) refreshUnsettledRows(id, serverId);
+        return page;
       };
 
       const mayWarmUp = () => eligible() && !lowPowerReduces("chats");
@@ -1860,7 +1862,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       trackUntilSettled(serverLoads.current, refresh());
     },
-    [channelStore, conversationStore, liveState, persistServer, latestPageSize, syncCollections],
+    [channelStore, conversationStore, liveState, persistServer, latestPageSize, syncCollections, refreshUnsettledRows],
   );
 
   const loadServer = useCallback(
@@ -2425,6 +2427,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.serverInvites(queryScope, serverId) });
         }
         return;
+      }
+      if (event.type === "runtime-snapshot") {
+        for (const agentId of conversationStore.applyPlanSteps(event.snapshot))
+          if (conversationStore.isObserved(agentId)) refreshUnsettledRows(agentId, serverId);
       }
       const chatEvent = withoutTaskTurns(queryClient, queryScope, serverId, event);
       if (

@@ -1,6 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentEvent, ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  CONVERSATION_PLAN_ITEM_TYPE,
+  type ConversationMessage,
+  type ConversationPage,
+} from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
@@ -826,8 +831,68 @@ async function oldCopyIsNotLive() {
   unsubscribe();
 }
 
+function planRow(done: number, status: ConversationMessage["status"]): ConversationMessage {
+  return {
+    id: `${TURN}:plan`,
+    turnId: TURN,
+    author: "assistant",
+    source: "assistant",
+    itemType: CONVERSATION_PLAN_ITEM_TYPE,
+    text: "- [ ] Install",
+    createdAt: CREATED_AT,
+    status,
+    plan: {
+      explanation: null,
+      steps: ["Find", "Install", "Check"].map((text, index) => ({
+        id: String(index),
+        text,
+        status: index < done ? "completed" : index === done ? "inProgress" : "pending",
+      })),
+    },
+  };
+}
+
+function oldTasksCard() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  const unsubscribe = store.subscribe(AGENT, () => {});
+  const activeTurns = [{ agentId: AGENT, threadId: THREAD, turnId: TURN }];
+  const planSteps = (current: number) => [{ agentId: AGENT, turnId: TURN, current, total: 3 }];
+  const last = { ...replyMessage("Working."), id: "note-1" };
+  const card = () => {
+    const row = projectChatMessages(store.get(AGENT)?.messages ?? []).find((item) => item.kind === "plan");
+    return row?.kind === "plan" ? row.steps.map((step) => step.state).join(",") : null;
+  };
+  store.applyPlanSteps({ activeTurns, planSteps: planSteps(2) });
+  store.applyPage(page(10, [userMessage, planRow(1, "streaming"), last]));
+  store.applyPage({ ...page(20, [last]), pageInfo: { hasOlder: true, olderCursor: "c", olderCount: 2 } });
+  check(
+    "old Tasks card: a card with the current step is not read again",
+    !store.unsettledRowsBeforeLatest(AGENT).length,
+  );
+  check(
+    "old Tasks card: a server that sends no step causes no read",
+    !store.applyPlanSteps({ activeTurns }).length && !store.unsettledRowsBeforeLatest(AGENT).length,
+  );
+  const changed = store.applyPlanSteps({ activeTurns, planSteps: [] });
+  const asked = store.unsettledRowsBeforeLatest(AGENT);
+  check(
+    "old Tasks card: a changed step of the active run reads the card again",
+    changed.join() === AGENT && asked.join() === `${TURN}:plan`,
+    { changed, asked },
+  );
+  check("old Tasks card: the same step is not a change", !store.applyPlanSteps({ activeTurns, planSteps: [] }).length);
+  store.replaceMessage(page(20, [planRow(3, "streaming")]), `${TURN}:plan`);
+  check(
+    "old Tasks card: the card shows all steps done while the run is active, and is not read again",
+    card() === "done,done,done" && !store.unsettledRowsBeforeLatest(AGENT).length,
+    card(),
+  );
+  unsubscribe();
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
+  oldTasksCard();
   notificationCopies();
   await refreshSavedHistory();
   const failed = await failedLoads();

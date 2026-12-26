@@ -1,7 +1,10 @@
 import {
   type AgentEvent,
+  type AgentRuntimeSnapshot,
+  CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
   type ConversationPage,
+  conversationPlanStep,
   keepsEarlierMessages,
   openExchangesOutside,
 } from "@openbot/contracts/ipc";
@@ -74,6 +77,23 @@ interface LatestRead {
 
 const KEPT_MESSAGES = 50;
 
+type PlanStep = ReturnType<typeof conversationPlanStep>;
+
+interface ActivePlanStep {
+  turnId: string;
+  step: PlanStep;
+}
+
+function samePlanStep(left: PlanStep, right: PlanStep) {
+  return left?.current === right?.current && left?.total === right?.total;
+}
+
+function missedPlanStep(message: ConversationMessage, active: ActivePlanStep | undefined) {
+  if (message.itemType !== CONVERSATION_PLAN_ITEM_TYPE || !message.plan) return false;
+  if (!active || active.turnId !== message.turnId) return false;
+  return !samePlanStep(conversationPlanStep(message.plan), active.step);
+}
+
 export class MobileConversationStore {
   #entries = new Map<string, MobileConversation>();
   #pendingReplies = new Map<string, PendingReplies>();
@@ -91,6 +111,7 @@ export class MobileConversationStore {
   #cached = new Set<string>();
   readonly #prefetched = new Set<string>();
   #beforeDetach = new Map<string, ConversationPage>();
+  readonly #activePlanSteps = new Map<string, ActivePlanStep>();
 
   constructor(private schedule: (flush: () => void) => () => void) {}
 
@@ -224,6 +245,7 @@ export class MobileConversationStore {
     this.#loads.delete(agentId);
     this.#olderLoads.delete(agentId);
     this.#beforeDetach.delete(agentId);
+    this.#activePlanSteps.delete(agentId);
     this.#callListeners(agentId);
   }
 
@@ -404,16 +426,33 @@ export class MobileConversationStore {
     this.#publish(page.agentId, replayed?.entry ?? next);
   }
 
+  applyPlanSteps({ activeTurns, planSteps }: Pick<AgentRuntimeSnapshot, "activeTurns" | "planSteps">): string[] {
+    if (!planSteps) return [];
+    const changed: string[] = [];
+    for (const { agentId, turnId } of activeTurns) {
+      const step = planSteps.find((entry) => entry.agentId === agentId && entry.turnId === turnId) ?? null;
+      const known = this.#activePlanSteps.get(agentId);
+      if (known?.turnId === turnId && samePlanStep(known.step, step)) continue;
+      this.#activePlanSteps.set(agentId, { turnId, step });
+      changed.push(agentId);
+    }
+    return changed;
+  }
+
   unsettledRowsBeforeLatest(agentId: string): string[] {
     const current = this.#entries.get(agentId);
     const firstId = this.#latestPages.get(agentId)?.firstId;
     const first = current && firstId ? current.messages.findIndex((message) => message.id === firstId) : -1;
     if (!current || first <= 0) return [];
     const before = current.messages.slice(0, first);
-    const endedStreaming = before.flatMap((message) =>
-      message.status === "streaming" && message.turnId !== current.activeTurnId ? [message.id] : [],
+    const activePlanStep = this.#activePlanSteps.get(agentId);
+    const staleStreaming = before.flatMap((message) =>
+      message.status === "streaming" &&
+      (message.turnId !== current.activeTurnId || missedPlanStep(message, activePlanStep))
+        ? [message.id]
+        : [],
     );
-    return [...new Set([...openExchangesOutside(before, []), ...endedStreaming])];
+    return [...new Set([...openExchangesOutside(before, []), ...staleStreaming])];
   }
 
   replaceMessage(page: ConversationPage, messageId: string) {
