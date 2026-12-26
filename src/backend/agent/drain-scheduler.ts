@@ -1415,7 +1415,6 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
-      if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
 
       const agentNames = agentNamesById(this.#store.list());
       const tags = this.#hooks.tagReferences(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
@@ -1798,6 +1797,7 @@ export class DrainScheduler {
       if (this.#hooks.turnEndState(response.turn.id) === null) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
+      if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);

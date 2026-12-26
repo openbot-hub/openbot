@@ -937,6 +937,21 @@ try {
     routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
     assert.equal(open().length, 0, "the next run left the old question open");
     assert.deepEqual(lateAnswers, []);
+    assert.equal(routineCards.takeClosedQuestions(AGENT, THREAD).length, 1, "the agent does not learn that it closed");
+
+    const day = 24 * 60 * 60_000;
+    const asked = Date.now();
+    await askQuestion(routineCards, "routine-hold", false, { answerBeforeMs: DEADLINE_MS });
+    routineCards.clearForTurn(THREAD, "routine-hold", true);
+    assert.equal(routineCards.hasDetachedQuestionHoldingRestart(asked), true, "the question does not hold a restart");
+    assert.equal(
+      routineCards.hasDetachedQuestionHoldingRestart(asked + day),
+      false,
+      "the question of the next run started a new restart hold",
+    );
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+    routineCards.takeClosedQuestions(AGENT, THREAD);
 
     const stoppedId = showQuestion("routine-2");
     routineCards.cancelRequest(client, stoppedId, true);
@@ -946,7 +961,9 @@ try {
     assert.deepEqual(lateAnswers, [{ taskId: "routine-task", text: "> Which plan?\n\nPro" }]);
 
     const heldId = showQuestion("routine-3");
-    await new Promise((done) => setTimeout(done, USER_ANSWER_LIMIT_MS * 2));
+    const chatCards = limitedRegistry(() => ({}));
+    await askQuestion(chatCards, "turn-at-the-limit");
+    chatCards.clearPrompts();
     assert(!client.answers.has(heldId), "a provider that can wait got an early answer");
     const secretId = showQuestion("routine-4", true);
     routineCards.cancelRequest(client, secretId, true);

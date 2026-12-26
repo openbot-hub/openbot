@@ -174,6 +174,7 @@ import {
   promptQuestionsProblem,
   promptResolution,
   questionPromptText,
+  ROUTINE_CONFIRMED_ACTION_OPEN_NOTE,
   ROUTINE_DECISION_OPEN_NOTE,
   ROUTINE_QUESTION_OPEN_NOTE,
   reachedCodexApp,
@@ -325,8 +326,10 @@ function mayWaitAfterRoutineRun(pending: PendingPrompt): boolean {
 }
 
 function openCardNote(pending: PendingPrompt): string | undefined {
-  if (waitsAfterRoutineRun(pending))
+  if (waitsAfterRoutineRun(pending)) {
+    if (pending.uiBlock?.confirmed) return ROUTINE_CONFIRMED_ACTION_OPEN_NOTE;
     return asksForDecision(pending) ? ROUTINE_DECISION_OPEN_NOTE : ROUTINE_QUESTION_OPEN_NOTE;
+  }
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
   if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
   if (pending.workflowStepId) return WORKFLOW_STEP_QUESTION_OPEN_NOTE;
@@ -1123,6 +1126,7 @@ export class AttentionRegistry {
   readonly #takeoverRecoveryLimitMs: number;
   readonly #prompts = new Map<RequestId, PendingPrompt>();
   readonly #closedQuestions = new Map<string, string[]>();
+  readonly #routineQuestionsSince = new Map<string, number>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #continuedAppSignIns = new Set<string>();
@@ -3937,11 +3941,16 @@ export class AttentionRegistry {
   }
 
   closeQuestionsOfEarlierRuns(agentId: string, publicThreadId: string): void {
+    const key = closedQuestionKey(agentId, publicThreadId);
+    const unansweredSince = this.#routineQuestionsSince.get(key);
+    this.#routineQuestionsSince.delete(key);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!waitsAfterRoutineRun(pending) || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       this.#expirePrompt(requestId, pending);
+      this.#noteClosedPrompt(pending);
+      this.#routineQuestionsSince.set(key, unansweredSince ?? pending.detachedAt ?? Date.now());
       changed = true;
     }
     if (changed) this.#emitRuntimeSnapshot();
@@ -4145,7 +4154,10 @@ export class AttentionRegistry {
     clearTimeout(pending.detach?.timer);
     delete pending.detach;
     pending.detached = target;
-    pending.detachedAt = Date.now();
+    pending.detachedAt =
+      (target.untilNextRun
+        ? this.#routineQuestionsSince.get(closedQuestionKey(pending.agentId, pending.publicThreadId))
+        : undefined) ?? Date.now();
     this.#routines.markRunningForTurn(pending.turnId);
     if (pending.client.running) {
       try {
