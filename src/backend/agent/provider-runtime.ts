@@ -606,6 +606,7 @@ export class ProviderRuntime implements ProviderPort {
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
+  readonly #openStarts = new Set<ReadonlySet<AgentProvider>>();
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #idleRelease: ProviderIdleRelease | null;
   readonly #installedChosen: Set<AgentProvider>;
@@ -939,7 +940,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     if (provider === "acp")
       return yield* new ProviderOperationFailed({ cause: new Error("Invalid built-in provider.") });
-    if (on === !this.#off.has(provider)) return this.status();
+    if (on === !this.#off.has(provider)) return false;
     if (!on) {
       const assigned =
         this.#hooks.isProviderAssignedToListedAgent?.(provider) ?? this.#hooks.isProviderAssigned(provider);
@@ -968,7 +969,6 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (on) {
       this.#off.delete(provider);
-      yield* this.refreshProvider(provider);
     } else {
       this.#resetRestarts(provider);
       this.#tryInstalledCliAgain(provider);
@@ -992,7 +992,7 @@ export class ProviderRuntime implements ProviderPort {
       const remaining = [...this.#clients.keys(), ...this.#released];
       const primary = remaining.includes(this.#preferredProvider) ? this.#preferredProvider : remaining[0];
       this.#setStatus({
-        phase: primary ? "ready" : "blocked",
+        phase: primary ? "ready" : this.#openStarts.size > 0 ? "starting" : "blocked",
         cliVersion: primary ? (this.#status.providers?.find((row) => row.id === primary)?.version ?? null) : null,
         auth: primary
           ? requireProviderDriver(primary).authState(this.#accounts.get(primary) ?? null)
@@ -1001,7 +1001,7 @@ export class ProviderRuntime implements ProviderPort {
         capabilities: { ...this.#status.capabilities, chat: primary ? "ready" : "unavailable" },
       });
     }
-    return this.status();
+    return true;
   }, Effect.uninterruptible).bind(this);
 
   readonly #resolveProviderCli = Effect.fn("ProviderRuntime.resolveCli")(function* (
@@ -1984,12 +1984,19 @@ export class ProviderRuntime implements ProviderPort {
       }),
     );
     this.#launchStartsPending = false;
+    this.#endLaunchPhase();
     yield* Deferred.done(completion, exit);
     for (const provider of starting)
       if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
     yield* this.#releaseUnusedAfterLaunch().pipe(Effect.forkIn(this.#scope));
     yield* exit;
   }).bind(this);
+
+  #endLaunchPhase(): void {
+    const startRuns = this.#clients.size > 0 || this.#released.size > 0 || this.#openStarts.size > 0;
+    if (this.#status.phase !== "starting" || startRuns || this.#hooks.isStopping()) return;
+    this.#setStatus({ phase: "blocked", message: null });
+  }
 
   #watchSignInFiles(): void {
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
@@ -5148,6 +5155,7 @@ export class ProviderRuntime implements ProviderPort {
 
     const activated: AgentProvider[] = [];
     const starting = new Set(requestedProviders);
+    this.#openStarts.add(starting);
     const results = yield* Effect.forEach(
       requestedProviders,
       (provider) => {
@@ -5362,7 +5370,7 @@ export class ProviderRuntime implements ProviderPort {
         );
       },
       { concurrency: options.concurrency ?? "unbounded" },
-    );
+    ).pipe(Effect.ensuring(Effect.sync(() => this.#openStarts.delete(starting))));
     if (options.afterStarts) yield* options.afterStarts;
     if (disposed()) return;
     for (const provider of requestedProviders) this.#released.delete(provider);
@@ -5373,7 +5381,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }
-    if (this.#clients.size === 0 && options.othersFollow) {
+    if (this.#clients.size === 0 && (options.othersFollow || this.#openStarts.size > 0)) {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }

@@ -9017,11 +9017,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   setProviderOn(provider: AgentProvider, on: boolean): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     const change = () => this.#providers.setProviderOn(provider, on);
-    return this.#providerUseChanges
-      .withPermit(on ? change() : this.#endpoints.runExclusive(change))
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "setProviderOn", cause: failure.cause })),
-      );
+    return this.#providerUseChanges.withPermit(on ? change() : this.#endpoints.runExclusive(change)).pipe(
+      Effect.flatMap((changed) =>
+        on && changed ? this.#providers.refreshProvider(provider) : Effect.sync(() => this.#providers.status()),
+      ),
+      Effect.uninterruptible,
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "setProviderOn", cause: failure.cause })),
+    );
   }
 
   refreshProviders(options: { automatic: boolean }): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
