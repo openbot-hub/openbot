@@ -665,21 +665,6 @@
   max-block-size: none;
 }
 
-.ui-block-preview[data-clamped="true"] {
-  position: relative;
-  overflow: clip;
-}
-
-.ui-block-preview[data-clamped="true"]::after {
-  position: absolute;
-  bottom: 0;
-  height: 2.5em;
-  background: linear-gradient(to bottom, transparent, var(--openbot-bg-surface));
-  content: "";
-  inset-inline: 0;
-  pointer-events: none;
-}
-
 .ui-block-preview-toggle.ui-button {
   border: 0;
   height: auto;
