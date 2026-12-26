@@ -23,11 +23,12 @@ import {
   frequencyLabel,
   offerLabel,
   primarySelection,
+  proposedPrimarySelection,
   unavailableReason,
 } from "@openbot/team-client/follow-ups";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { EditableDraft, FollowUpEvidence } from "@/features/servers/components/follow-up-draft";
@@ -266,11 +267,22 @@ function SharedLimit({
   );
 }
 
+function proposedDraft(data: AssistanceSnapshot, agentId: string | undefined): AssistanceDraft | null {
+  const selection = agentId ? proposedPrimarySelection(data, agentId) : null;
+  if (!selection) return null;
+  const draft = assistanceDraft(data);
+  return { ...draft, settings: { ...draft.settings, ...selection } };
+}
+
 function PrimaryForm({ data, snapshot, agents, serverName, serverId, assistance, pending, failure, clear }: Page) {
   const { t, format } = useText();
   const { theme } = useUniwind();
   const dark = theme === "dark";
-  const [edit, setEdit] = useState<AssistanceDraft | null>(null);
+  const { agentId } = useLocalSearchParams<{ agentId?: string }>();
+  const [edit, setEdit] = useState<AssistanceDraft | null>(() => proposedDraft(data, agentId));
+  useEffect(() => {
+    if (agentId) router.setParams({ agentId: undefined });
+  }, [agentId]);
   const [expanded, setExpanded] = useState(false);
   const initial = assistanceDraft(data);
   const draft = edit ?? initial;

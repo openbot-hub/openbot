@@ -630,6 +630,15 @@ export function primaryAgentChoice(snapshot: AssistanceSnapshot, agentId: string
   };
 }
 
+export function proposedPrimarySelection(
+  snapshot: AssistanceSnapshot,
+  agentId: string,
+): Partial<AssistanceSettings> | null {
+  const choice = snapshot.choices.find((entry) => entry.agentId === agentId);
+  if (!choice || choice.priced || snapshot.settings.agentId === agentId) return null;
+  return primarySelection(snapshot, choice.selection);
+}
+
 export function primaryAgentUndo(
   before: AssistanceSnapshot,
   latest: AssistanceSnapshot,
