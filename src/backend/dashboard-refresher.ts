@@ -23,6 +23,13 @@ const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RUNNING = 2;
 const MAX_BACKOFF_MS = 3_600_000;
 const START_SPACING_MS = 500;
+const POWERSHELL_UTF8_START =
+  "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PSDefaultParameterValues['Get-Content:Encoding'] = 'UTF8' } catch {}\n";
+const MUST_START_POWERSHELL_SCRIPT =
+  /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
+const SETS_OUTPUT_ENCODING = /\[(?:System\.)?Console\]::OutputEncoding\s*=/iu;
+const UNREADABLE_OUTPUT =
+  "The command printed text that is not UTF-8, so OpenBot cannot read it. Change the command to print UTF-8.";
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
@@ -56,6 +63,8 @@ interface Slot {
 
 type CommandFailure = Error & { code?: string | number | null; killed?: boolean };
 
+class UnreadableOutputError extends Error {}
+
 export function runShellCommand(run: DashboardCommandRun): Promise<string> {
   const { command, context, timeout, signal } = run;
   if (PROVIDER_PROCESS_GROUP)
@@ -69,24 +78,45 @@ export function runShellCommand(run: DashboardCommandRun): Promise<string> {
   return runPowerShellCommand(run);
 }
 
+function withUtf8Output(command: string): string {
+  const unchanged = MUST_START_POWERSHELL_SCRIPT.test(command) || SETS_OUTPUT_ENCODING.test(command);
+  return unchanged ? command : `${POWERSHELL_UTF8_START}${command}`;
+}
+
+function withUtf8Python(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.keys(environment).some((name) => name.toUpperCase() === "PYTHONIOENCODING")
+    ? environment
+    : { ...environment, PYTHONIOENCODING: "utf-8" };
+}
+
+function readUtf8Output(output: Buffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(output);
+  } catch {
+    throw new UnreadableOutputError(UNREADABLE_OUTPUT);
+  }
+}
+
 function runPowerShellCommand({ command, context, timeout, signal }: DashboardCommandRun): Promise<string> {
   return new Promise((resolve, reject) => {
     let timedOut = false;
     const child = execFile(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", command],
+      ["-NoProfile", "-NonInteractive", "-Command", withUtf8Output(command)],
       {
-        env: context.env,
+        env: withUtf8Python(context.env),
         maxBuffer: OUTPUT_LIMIT,
         windowsHide: true,
-        encoding: "utf8",
+        encoding: "buffer",
         ...(context.cwd === undefined ? {} : { cwd: context.cwd }),
       },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", stopTree);
-        if (!error) return resolve(stdout);
-        reject(timedOut ? Object.assign(error, { killed: true }) : error);
+        if (!error) return resolve(Promise.try(readUtf8Output, stdout));
+        const message = error.message.replace(POWERSHELL_UTF8_START, () => "");
+        const failure = Object.assign(error, { message, stderr: stderr.toString("utf8") });
+        reject(timedOut ? Object.assign(failure, { killed: true }) : failure);
       },
     );
     limitProcessOutputDrain(child);
@@ -115,6 +145,7 @@ export function dashboardCommandEnvironment(path: string | null): NodeJS.Process
 
 export function commandFailure(error: unknown): DashboardRefreshFailure {
   const failure: CommandFailure = error instanceof Error ? error : new Error(String(error));
+  if (failure instanceof UnreadableOutputError) return "output";
   if (failure instanceof RangeError || failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "output";
   if (failure.killed) return "timeout";
   if (typeof failure.code === "number") return "exit";

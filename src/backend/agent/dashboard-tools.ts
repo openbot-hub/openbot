@@ -97,7 +97,7 @@ type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
-  "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file. A routine can update the file.";
+  "Give refresh {command,everySeconds}. The command reads the source once and prints only the full card content, with no model call. With no live source, or when an update needs a model, save the values in a file in your workspace and print that file, on Windows with Get-Content -Encoding UTF8. A routine can update the file.";
 
 function listedStat(body: DashboardStatBody) {
   return {
@@ -158,7 +158,7 @@ function refreshFailureText(outcome: Exclude<DashboardRefreshOutcome, "ok">) {
     case "timeout":
       return "The command did not end in 20 seconds.";
     case "output":
-      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error.';
+      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error. On Windows the output must be UTF-8: OpenBot sets this for PowerShell and Python, so make any other program print UTF-8.';
     case "start":
       return "The command could not start.";
   }
