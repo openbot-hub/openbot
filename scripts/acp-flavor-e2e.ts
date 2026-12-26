@@ -33,6 +33,7 @@ import {
   runTurn,
   startThread,
   stopClients,
+  type TurnResult,
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
@@ -203,6 +204,24 @@ const HERMES_REFUSED_MODELS = {
   "custom:removed:qwen": "a model of an endpoint that Hermes no longer has",
 };
 const HERMES_NEVER_ASKED_MODEL = "custom:removed:qwen";
+
+const GEMINI_FLAVORS: readonly { name: string; flavor: AcpFlavor }[] = [
+  { name: "gemini", flavor: customAgentFlavor("gemini") },
+  { name: "agy", flavor: customAgentFlavor("agy") },
+];
+const GEMINI_LABEL = "Gemini";
+const ADMIN_LIMIT =
+  "You've reached your individual weekly usage limit set by your administrator. It resets in 155h9m0s. Contact your administrator if you need a higher limit.";
+const GEMINI_TURNS = [
+  {
+    prompt: "LIMIT",
+    status: "failed",
+    reply: "",
+    error: sourceText("error.provider.acpPlanUsedUp", { provider: GEMINI_LABEL }),
+  },
+  { prompt: "QUOTE", status: "completed", reply: `The log says: ${ADMIN_LIMIT}`, error: null },
+  { prompt: "HELLO", status: "completed", reply: "Done.", error: null },
+] as const;
 
 const HERMES_FAILURES = [
   ["context_overflow", "context_too_long"],
@@ -611,6 +630,7 @@ interface Report {
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
   hermesHelperSessions: HermesHelperSessions[];
+  geminiAdminLimit: (TurnResult & { flavor: string; prompt: string })[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   cursorLateSteps: Record<string, string | null>;
@@ -961,6 +981,7 @@ const report: Report = {
   hermesUnlistedModels: [],
   hermesLateReplies: [],
   hermesHelperSessions: [],
+  geminiAdminLimit: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
@@ -1342,6 +1363,30 @@ try {
         `ProviderModelNotOfferedError: ${sourceText("error.provider.acpModelNotOffered", { provider: HERMES_LABEL, model })}`,
         `${entry.name} Hermes: ${reason} keeps the clear message and can move to the backup.`,
       );
+  }
+
+  const gemini = join(root, "gemini", "bin", "gemini");
+  await installFakeAgent(gemini, "gemini-admin-limit", { FAKE_LOG: join(root, "gemini.jsonl") });
+  for (const entry of GEMINI_FLAVORS) {
+    const geminiClient = new AcpAgentClient({ executable: gemini, version: "0.40.0", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: entry.flavor,
+      argv: ["--acp"],
+      env: {},
+      label: GEMINI_LABEL,
+      signInMessage: "Sign in to the fake Gemini.",
+    });
+    clients.push(geminiClient);
+    geminiClient.start();
+    const threadId = await startThread(geminiClient, { cwd: workspace });
+    for (const turn of GEMINI_TURNS) {
+      const result = await runTurn(geminiClient, threadId, { text: turn.prompt, timeoutMs: 30_000 });
+      report.geminiAdminLimit.push({ flavor: entry.name, prompt: turn.prompt, ...result });
+      const name = `${entry.name}, ${turn.prompt}`;
+      assert.equal(result.status, turn.status, `${name}: the turn status.`);
+      assert.equal(result.reply, turn.reply, `${name}: the limit notice is not the agent's reply.`);
+      assert.equal(result.error, turn.error, `${name}: the turn error.`);
+    }
   }
 
   for (const flavor of NO_WORK_FLAVORS) {

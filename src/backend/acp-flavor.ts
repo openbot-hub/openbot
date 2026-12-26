@@ -1120,6 +1120,10 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
   failureFromReply: customReportedFailure,
 };
 
+// Gemini and Antigravity agents send this notice as their answer, not as an error.
+const ADMIN_USAGE_LIMIT =
+  /^\s*You['’]ve reached your individual [a-z]+ usage limit set by your administrator\.[\s\S]*$/u;
+
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   relayStdioMcpServers: "unconfined-working-directory",
   retriesRefusedRequestsTyped: true,
@@ -1132,6 +1136,7 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   emptyAnswerFailure: customEmptyAnswerFailure,
   turnFailure: customAgentTurnFailure,
   failureCause: customFailureCause,
+  planUsedUpChunk: ADMIN_USAGE_LIMIT,
   failureFromReply: customReportedFailure,
   restoreRefusalReplaces: true,
 };
