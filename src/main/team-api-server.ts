@@ -3415,7 +3415,7 @@ export class TeamApiServer {
         }
         const event = decodeTeamProtocolV1CurrentClientEvent(parsed);
         if (event.type === "runtime-snapshot-request" && connection.capabilities.has("agent-runtime-snapshots")) {
-          if (this.#now() >= connection.nextSnapshotRequestAt) this.#sendRunningTurnSteps(client, connection);
+          this.#sendRunningTurnSteps(client, connection);
           this.#sendRuntimeSnapshot(client, connection, true);
           return;
         }
