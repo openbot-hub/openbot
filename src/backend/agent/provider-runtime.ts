@@ -2570,11 +2570,19 @@ export class ProviderRuntime implements ProviderPort {
     return yield* accounts.connectWithCode(provider, accountId).pipe(toProviderOperationFailed);
   }).bind(this);
 
-  submitProviderAccountCodeLogin(provider: AgentProvider, accountId: string, code: string): void {
+  readonly submitProviderAccountCodeLogin = Effect.fn("ProviderRuntime.submitProviderAccountCodeLogin")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    accountId: string,
+    code: string,
+  ) {
     const accounts = this.#providerAccounts;
-    if (!accounts || provider === "acp") throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
-    accounts.submitCode(provider, accountId, code);
-  }
+    if (!accounts || provider === "acp")
+      return yield* new ProviderOperationFailed({
+        cause: new Error(sourceText("error.provider.codeLoginNotWaiting")),
+      });
+    yield* accounts.submitCode(provider, accountId, code).pipe(toProviderOperationFailed);
+  }).bind(this);
 
   providerAccountCodeLoginStatus(provider: AgentProvider, accountId: string): ProviderAccountCodeLoginStatus {
     const accounts = this.#providerAccounts;
@@ -3062,10 +3070,14 @@ export class ProviderRuntime implements ProviderPort {
       .pipe(toProviderOperationFailed);
   }, Effect.uninterruptible);
 
-  submitProviderCodeLogin(provider: AgentProvider, code: string): AgentStatus {
-    this.#cliLogin.submit(provider, code);
+  readonly submitProviderCodeLogin = Effect.fn("ProviderRuntime.submitCodeLogin")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    code: string,
+  ) {
+    yield* this.#cliLogin.submit(provider, code).pipe(toProviderOperationFailed);
     return this.status();
-  }
+  }).bind(this);
 
   readonly cancelProviderCodeLogin = Effect.fn("ProviderRuntime.cancelCodeLogin")(function* (
     this: ProviderRuntime,

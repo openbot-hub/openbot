@@ -9030,8 +9030,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  submitProviderAccountCodeLogin(provider: AgentProvider, accountId: string, code: string): void {
-    this.#providers.submitProviderAccountCodeLogin(provider, accountId, code);
+  submitProviderAccountCodeLogin(
+    provider: AgentProvider,
+    accountId: string,
+    code: string,
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#providers
+      .submitProviderAccountCodeLogin(provider, accountId, code)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: failure.cause }),
+        ),
+      );
   }
 
   providerAccountCodeLoginStatus(provider: AgentProvider, accountId: string): ProviderAccountCodeLoginStatus {
@@ -9463,8 +9473,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  submitProviderCodeLogin(provider: AgentProvider, code: string): AgentStatus {
-    return this.#providers.submitProviderCodeLogin(provider, code);
+  submitProviderCodeLogin(provider: AgentProvider, code: string): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
+    return this.#providers
+      .submitProviderCodeLogin(provider, code)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "submitProviderCodeLogin", cause: failure.cause }),
+        ),
+      );
   }
 
   cancelProviderCodeLogin(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {

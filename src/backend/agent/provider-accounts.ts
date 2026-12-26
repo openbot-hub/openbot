@@ -591,10 +591,12 @@ export class ProviderAccounts {
     };
   }).bind(this);
 
-  submitCode(provider: AgentProviderId, accountId: string, code: string): void {
-    const login = this.account(provider, accountId) ? this.#pasteLogins.get(accountId) : undefined;
-    if (!login) throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
-    login.submit(code);
+  submitCode(provider: AgentProviderId, accountId: string, code: string): Effect.Effect<void, ProviderAccountFailed> {
+    return Effect.suspend(() => {
+      const login = this.account(provider, accountId) ? this.#pasteLogins.get(accountId) : undefined;
+      if (!login) return accountFailure(sourceText("error.provider.codeLoginNotWaiting"));
+      return login.submit(code).pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })));
+    });
   }
 
   codeSignInStatus(provider: AgentProviderId, accountId: string): ProviderAccountCodeLoginStatus {

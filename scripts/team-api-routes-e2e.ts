@@ -1905,6 +1905,7 @@ const SHARED_MODEL_SPEED: AccountModelSpeed = {
   ultrafastServiceTier: "ultrafast",
 };
 const CODE_ACCOUNT = "ac0de000000000001";
+const INCOMPLETE_CODE = "paste-code-e2e-first-part";
 const REFUSED_ACCOUNT_KEY = "key_e2e_refused";
 const ACCOUNT_KEY = "key_e2e_accepted";
 
@@ -5503,7 +5504,15 @@ try {
         },
         submitProviderAccountCodeLogin: (provider, accountId, code) => {
           record("submitProviderAccountCodeLogin", { provider, accountId, code });
-          if (codeSignInAccount !== accountId) throw new Error(`The provider refused ${code}`);
+          const refusal =
+            codeSignInAccount !== accountId
+              ? `The provider refused ${code}`
+              : code === INCOMPLETE_CODE
+                ? sourceText("error.provider.codeLoginIncomplete")
+                : null;
+          return refusal === null
+            ? Effect.void
+            : Effect.fail(new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: new Error(refusal) }));
         },
         providerAccountCodeLoginStatus: (provider, accountId) => {
           record("providerAccountCodeLoginStatus", { provider, accountId });
@@ -9368,6 +9377,17 @@ try {
       json: { provider: "claude", accountId: null },
       ...v9,
     });
+    const incomplete = await call("POST", submit, {
+      token: adaToken,
+      json: { ...claude, code: INCOMPLETE_CODE },
+      ...v9,
+    });
+    check(
+      "an incomplete code is refused with the reason, and the same sign-in then takes the full code",
+      errorIs(incomplete, 409, sourceText("error.provider.codeLoginIncomplete")) &&
+        !JSON.stringify(incomplete.body).includes(INCOMPLETE_CODE),
+      [summary(incomplete)],
+    );
     const submitted = await call("POST", submit, { token: adaToken, json: { ...claude, code: pasteCode }, ...v9 });
     check(
       "an admin starts a paste sign-in and submits the code: the host gets it, and no answer carries it",

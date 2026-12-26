@@ -136,10 +136,13 @@ export class CliLoginFlow {
         };
   }, Effect.uninterruptible).bind(this);
 
-  submit(provider: AgentProvider, code: string): void {
-    const pending = this.#pending.get(provider);
-    if (!pending?.code) throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
-    pending.code.submit(code);
+  submit(provider: AgentProvider, code: string): Effect.Effect<void, CliLoginFailed> {
+    return Effect.suspend(() => {
+      const pending = this.#pending.get(provider);
+      if (!pending?.code)
+        return Effect.fail(new CliLoginFailed({ cause: new Error(sourceText("error.provider.codeLoginNotWaiting")) }));
+      return pending.code.submit(code).pipe(toCliLoginFailed);
+    });
   }
 
   readonly cancel = Effect.fn("CliLogin.cancel")(function* (

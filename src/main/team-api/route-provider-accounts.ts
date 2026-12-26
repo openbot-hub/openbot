@@ -278,7 +278,7 @@ export async function routeProviderAccountCode(
     const code = isString(body.code) ? body.code : "";
     if (code) registerSecretValue(code);
     try {
-      accounts.submitCodeSignIn(provider, requiredAccount(accountId), code);
+      await runCauseEffect(accounts.submitCodeSignIn(provider, requiredAccount(accountId), code));
     } catch (error) {
       if (error instanceof Error) throw new HttpError(409, redactText(error.message));
       throw error;

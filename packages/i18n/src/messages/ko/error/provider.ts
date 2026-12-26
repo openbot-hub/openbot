@@ -246,6 +246,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} 로그인이 완료되지 않았어요. 다시 시도해 주세요.",
   "error.provider.codeLoginNotWaiting": "코드를 기다리는 로그인이 없어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginBadCode": "로그인 페이지에 표시된 코드를 붙여넣으세요.",
+  "error.provider.codeLoginIncomplete":
+    "전체 코드가 아니에요. 로그인 페이지에서 코드 전체를 복사한 다음 다시 붙여넣으세요.",
   "error.provider.codeLoginRefused": "제공자가 코드를 수락하지 않았어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginNotFinished": "로그인이 완료되지 않았어요. 로그인을 다시 시작하세요.",
   "error.provider.codeLoginUnsupported":

@@ -208,6 +208,7 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} 没有完成登录。请重试。",
   "error.provider.codeLoginNotWaiting": "没有正在等待验证码的登录。请重新开始登录。",
   "error.provider.codeLoginBadCode": "请粘贴登录页面显示的验证码。",
+  "error.provider.codeLoginIncomplete": "验证码不完整。请从登录页面复制完整的验证码，然后重新粘贴。",
   "error.provider.codeLoginRefused": "该服务商不接受此验证码。请重新开始登录。",
   "error.provider.codeLoginNotFinished": "登录未完成。请重新开始登录。",
   "error.provider.codeLoginUnsupported": "该服务器无法通过粘贴的验证码登录。请在服务器电脑上用它的浏览器登录。",

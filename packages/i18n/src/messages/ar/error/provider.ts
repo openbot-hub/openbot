@@ -227,6 +227,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "لم يُكمل {provider} تسجيل الدخول. أعد المحاولة.",
   "error.provider.codeLoginNotWaiting": "لا يوجد تسجيل دخول ينتظر رمزًا. ابدأ تسجيل الدخول مرة أخرى.",
   "error.provider.codeLoginBadCode": "الصق الرمز الذي تعرضه صفحة تسجيل الدخول.",
+  "error.provider.codeLoginIncomplete":
+    "هذا ليس الرمز الكامل. انسخ الرمز الكامل من صفحة تسجيل الدخول، ثم الصقه مرة أخرى.",
   "error.provider.codeLoginRefused": "لم يقبل المزوّد الرمز. ابدأ تسجيل الدخول مرة أخرى.",
   "error.provider.codeLoginNotFinished": "لم يكتمل تسجيل الدخول. ابدأ تسجيل الدخول مرة أخرى.",
   "error.provider.codeLoginUnsupported":

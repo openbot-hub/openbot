@@ -173,8 +173,8 @@ export class ProviderAccountsHost {
     return this.#dependencies.service.startProviderAccountCodeLogin(provider, accountId);
   }
 
-  submitCodeSignIn(provider: AgentProviderId, accountId: string, code: string): void {
-    this.#dependencies.service.submitProviderAccountCodeLogin(provider, accountId, code);
+  submitCodeSignIn(provider: AgentProviderId, accountId: string, code: string) {
+    return this.#dependencies.service.submitProviderAccountCodeLogin(provider, accountId, code);
   }
 
   codeSignInStatus(provider: AgentProviderId, accountId: string) {

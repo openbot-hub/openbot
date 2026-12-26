@@ -246,6 +246,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} heeft het inloggen niet afgerond. Probeer het opnieuw.",
   "error.provider.codeLoginNotWaiting": "Er wacht geen inlog op een code. Start het inloggen opnieuw.",
   "error.provider.codeLoginBadCode": "Plak de code die de inlogpagina toont.",
+  "error.provider.codeLoginIncomplete":
+    "Dit is niet de volledige code. Kopieer de volledige code van de inlogpagina en plak die opnieuw.",
   "error.provider.codeLoginRefused": "De aanbieder heeft de code niet geaccepteerd. Start het inloggen opnieuw.",
   "error.provider.codeLoginNotFinished": "Het inloggen is niet voltooid. Start het inloggen opnieuw.",
   "error.provider.codeLoginUnsupported":

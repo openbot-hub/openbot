@@ -124,7 +124,7 @@ export async function routeProviders(
         return json(200, await runCauseEffect(service.startProviderCodeLogin(parsed(signInProvider, body))));
       case PROVIDERS_SIGN_IN_V3_ROUTES.codeLoginSubmit: {
         const input = parsed(codeSubmitInput, body);
-        service.submitProviderCodeLogin(input.provider, input.code);
+        await runCauseEffect(service.submitProviderCodeLogin(input.provider, input.code));
         return json(200, {});
       }
       case PROVIDERS_SIGN_IN_V3_ROUTES.codeLoginCancel:
@@ -134,7 +134,7 @@ export async function routeProviders(
         return json(200, await runCauseEffect(service.startProviderCodeLogin(parsed(hostProvider, body))));
       case PROVIDERS_V8_ROUTES.codeLoginSubmit: {
         const input = parsed(codeSubmitInputV8, body);
-        service.submitProviderCodeLogin(input.provider, input.code);
+        await runCauseEffect(service.submitProviderCodeLogin(input.provider, input.code));
         return json(200, {});
       }
       case PROVIDERS_V8_ROUTES.codeLoginCancel:
@@ -154,7 +154,7 @@ export async function routeProviders(
       case PROVIDERS_V5_ROUTES.codeLoginSubmit:
       case PROVIDERS_V4_ROUTES.codeLoginSubmit: {
         const input = parsed(codeSubmitInputV4, body);
-        service.submitProviderCodeLogin(input.provider, input.code);
+        await runCauseEffect(service.submitProviderCodeLogin(input.provider, input.code));
         return json(200, {});
       }
       case PROVIDERS_V5_ROUTES.codeLoginCancel:

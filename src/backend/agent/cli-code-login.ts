@@ -19,10 +19,12 @@ export interface CliCodeLogin {
   child: ChildProcess;
   done: Effect.Effect<void, CliCodeLoginFailed>;
   prompt: Effect.Effect<CliCodePrompt | null, CliCodeLoginFailed>;
-  submit(code: string): void;
+  submit(code: string): Effect.Effect<void, CliCodeLoginFailed>;
 }
 
 export const PROMPT_TIMEOUT_MS = 30_000;
+const CODE_ANSWER_TIMEOUT_MS = 5_000;
+const ASKS_FOR_CODE_AGAIN = /\bfull code\b[^\n]*\n|\S[^\n]*\n\s*paste (?:the authorization )?code[^\n]*>\s*$/iu;
 const MAX_OUTPUT_CHARS = 64 * 1024;
 const MAX_CODE_LENGTH = 2048;
 
@@ -105,20 +107,54 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
     child,
     done: Fiber.join(done),
     prompt: Deferred.await(prompt),
-    submit(code) {
-      if (options.flow !== "paste") throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
-      const value = normalizePastedCode(code);
-      registerSecretValue(value);
-      if (!child.stdin || child.exitCode !== null) throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
+    submit: Effect.fnUntraced(function* (code: string) {
+      const write = yield* Effect.try({
+        try: () => {
+          if (options.flow !== "paste") throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
+          const value = normalizePastedCode(code);
+          registerSecretValue(value);
+          const input = child.stdin;
+          if (!input || child.exitCode !== null) throw new Error(sourceText("error.provider.codeLoginNotWaiting"));
+          return () => input.write(`${value}${options.pipedInput ? "\n" : "\r"}`);
+        },
+        catch: (cause) => new CliCodeLoginFailed({ cause }),
+      });
       submitted = true;
-      child.stdin.write(`${value}${options.pipedInput ? "\n" : "\r"}`);
-    },
+      if (!(yield* asksForCodeAgain(child, write))) return;
+      submitted = false;
+      return yield* new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.codeLoginIncomplete")) });
+    }),
   } satisfies CliCodeLogin;
 });
 
 export class CliCodeLoginFailed extends Schema.TaggedError<CliCodeLoginFailed>()("CliCodeLoginFailed", {
   cause: Schema.Defect(),
 }) {}
+
+function asksForCodeAgain(child: ChildProcess, write: () => void): Effect.Effect<boolean> {
+  return Effect.callback<boolean>((resume) => {
+    let output = "";
+    const cleanup = () => {
+      child.stdout?.off("data", read);
+      child.stderr?.off("data", read);
+      child.off("exit", exited);
+    };
+    const finish = (again: boolean) => {
+      cleanup();
+      resume(Effect.succeed(again));
+    };
+    const exited = () => finish(false);
+    const read = (chunk: Buffer) => {
+      output = (output + chunk.toString("utf8")).slice(-MAX_OUTPUT_CHARS);
+      if (ASKS_FOR_CODE_AGAIN.test(stripTerminalCodes(output))) finish(true);
+    };
+    child.stdout?.on("data", read);
+    child.stderr?.on("data", read);
+    child.once("exit", exited);
+    write();
+    return Effect.sync(cleanup);
+  }).pipe(Effect.timeoutOrElse({ duration: CODE_ANSWER_TIMEOUT_MS, orElse: () => Effect.succeed(false) }));
+}
 
 const readCodePrompt = Effect.fnUntraced(function* (
   child: ChildProcess,
