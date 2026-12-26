@@ -128,6 +128,7 @@ export class RemoteScreenStream {
     this.#closed = true;
     this.#clearStartStep();
     this.#client?.close();
+    if (!this.#startAllowed) this.#upstream.close();
     this.#options.onClose(this.#client);
   }
 

@@ -1301,8 +1301,9 @@ before it adds one round trip. The host and the viewer do the steps at the same 
   (`endForNextViewer`), so two streams do not share the connection. Moonlight Web has no control message
   for this, and without help it notices the closed page only after up to about 30 s. It stops a streamer when
   it cannot deliver a message to the control socket. So the gateway sends `SetTransport`, which the
-  streamer answers with an offer, and closes the socket at once. A control socket that only drops does
-  not end the stream, so the picture continues.
+  streamer answers with an offer, and closes the socket at once. A streamer that still waits for an
+  answer to its last offer sends no new one, so it ends after its own timeout. A control socket that only
+  drops does not end the stream, so the picture continues.
 - OpenBot's Moonlight patch sends the first WebRTC offer with only the data channels, so the route and
   the encryption are ready while Sunshine starts. A second offer adds the video. The streamer asks
   Sunshine for a full frame when the connection is ready, so the viewer does not have to ask for it.
