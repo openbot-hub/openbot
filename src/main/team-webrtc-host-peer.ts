@@ -92,7 +92,7 @@ import {
   withNearPayments,
 } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
+import { eventSkipsMessageExtensions, optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
   addPromptAnsweringAgents,
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
@@ -184,6 +184,7 @@ import {
   decodeTeamProtocolV2EventFrame,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
+  TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES,
   type TeamProtocolV2AuthFrame,
   type TeamProtocolV2Json,
   type TeamProtocolV2RpcFrame,
@@ -1323,10 +1324,21 @@ export class TeamWebRtcHostPeer {
     socket.on("message", (data, binary) => {
       if (binary || !this.#peerId) return;
       const sequence = this.#nextEventSequence + this.#events.length;
+      const raw = data.toString();
+      if (raw.startsWith('{"type":"sync-') && Number.isSafeInteger(sequence) && sequence >= 1) {
+        const wrapped = `{"version":2,"type":"event","sequence":${sequence},"payload":${raw}}`;
+        if (
+          wrapped.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
+          Buffer.byteLength(wrapped, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
+        ) {
+          this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null });
+          return;
+        }
+      }
       let frame: string;
       let latestState: string | null;
       try {
-        const event = JSON.parse(data.toString());
+        const event = JSON.parse(raw);
         latestState = latestStateOf(event);
         const sync = decodeSyncServerMessage(event);
         const channel =
@@ -1385,39 +1397,40 @@ export class TeamWebRtcHostPeer {
                 turnStartedAt: this.#peerCapabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
               }),
         );
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY))
-          frame = withUiBlockAutoAnswers(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY))
-          frame = withUiBlockLocationRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY))
-          frame = withUiBlockHealthRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
-          frame = withUiBlockAdminActions(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
-          frame = withUiBlockArchiveThreads(frame, event);
-        if (this.#peerCapabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) frame = withReplySteps(frame, event);
-        if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
-        if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
-          frame = withPromptCloseReasons(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
-          frame = withPromptAnsweringAgents(frame, event);
-        if (this.#peerCapabilities.has(TEAMMATE_THREADS_CAPABILITY)) frame = withRecipientThreads(frame, event);
-        if (this.#peerCapabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) frame = withVoiceRecordings(frame, event);
-        if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
-          frame = withAttachmentDimensions(frame, event);
+        const skipExtensions =
+          sync !== null || (isDynamicRecord(event) && isString(event.type) && eventSkipsMessageExtensions(event.type));
+        if (!skipExtensions) {
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY))
+            frame = withUiBlockAutoAnswers(frame, event);
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY))
+            frame = withUiBlockVaultRequests(frame, event);
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY))
+            frame = withUiBlockLocationRequests(frame, event);
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY))
+            frame = withUiBlockHealthRequests(frame, event);
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
+            frame = withUiBlockAdminActions(frame, event);
+          if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
+            frame = withUiBlockArchiveThreads(frame, event);
+          if (this.#peerCapabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) frame = withReplySteps(frame, event);
+          if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
+          if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
+          if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY))
+            frame = withPromptQuestionDetails(frame, event);
+          if (this.#peerCapabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
+            frame = withPromptCloseReasons(frame, event);
+          if (this.#peerCapabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
+            frame = withPromptAnsweringAgents(frame, event);
+          if (this.#peerCapabilities.has(TEAMMATE_THREADS_CAPABILITY)) frame = withRecipientThreads(frame, event);
+          if (this.#peerCapabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) frame = withVoiceRecordings(frame, event);
+          if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
+            frame = withAttachmentDimensions(frame, event);
+        }
       } catch {
         this.#restartThreadConversations();
         return;
       }
-      this.#queueEvent({ frame, sequence, latestState });
-      const sessionId = this.#localSessionId;
-      if (sessionId && this.#eventSender !== sessionId) {
-        this.#eventSender = sessionId;
-        this.#dispatch(this.#sendEvents(sessionId));
-      }
+      this.#queueAndDispatchEvent({ frame, sequence, latestState });
     });
     socket.once("error", () => socket.close());
     socket.once("close", (_code, reason) => {
@@ -1431,6 +1444,15 @@ export class TeamWebRtcHostPeer {
       )
         this.#scheduleLocalEventsReconnect();
     });
+  }
+
+  #queueAndDispatchEvent(event: QueuedEvent): void {
+    this.#queueEvent(event);
+    const sessionId = this.#localSessionId;
+    if (sessionId && this.#eventSender !== sessionId) {
+      this.#eventSender = sessionId;
+      this.#dispatch(this.#sendEvents(sessionId));
+    }
   }
 
   #queueEvent(event: QueuedEvent): void {
