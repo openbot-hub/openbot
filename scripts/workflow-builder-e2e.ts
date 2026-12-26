@@ -609,7 +609,9 @@ try {
     });
     await waitFor("Grok to start", () => grokState() === "checking");
     const other = await setUse("openrouter", false);
-    const phase = agents.getStatus().phase;
+    const phaseAfterOff = agents.getStatus().phase;
+    const otherOn = await setUse("openrouter", true);
+    const phaseAfterOn = agents.getStatus().phase;
     const sameOff = await setUse("grok", false);
     const sameOn = await setUse("grok", true);
     const answeredFirst = !grokAnswered;
@@ -620,7 +622,10 @@ try {
     const offAfterOther = decodeProviderUseResponse(other.body);
     assert.ok(offAfterOther.includes("openrouter") && !offAfterOther.includes("grok"), JSON.stringify(other.body));
     assert.ok(answeredFirst, "The other switches answer while Grok starts.");
-    assert.equal(phase, "starting", "Turning off another provider does not end the start of Grok.");
+    assert.equal(phaseAfterOff, "starting", "Turning off another provider does not end the start of Grok.");
+    assert.equal(otherOn.status, 200, JSON.stringify(otherOn.body));
+    assert.equal(phaseAfterOn, "starting", "A failed start of another provider does not end the start of Grok.");
+    assert.equal(agents.getStatus().phase, "blocked", "No provider is ready after the last start fails.");
     assert.equal(sameOff.status, 409, JSON.stringify(sameOff.body));
     assert.ok(
       JSON.stringify(sameOff.body).includes(sourceText("error.provider.useBusy")),
@@ -629,7 +634,14 @@ try {
     assert.equal(sameOn.status, 200, JSON.stringify(sameOn.body));
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.ok(!decodeProviderUseResponse(started.body).includes("grok"), JSON.stringify(started.body));
-    return { other: other.status, phase, sameOff: sameOff.status, sameOn: sameOn.status, started: started.status };
+    return {
+      other: other.status,
+      phaseAfterOff,
+      phaseAfterOn,
+      sameOff: sameOff.status,
+      sameOn: sameOn.status,
+      started: started.status,
+    };
   });
 
   report.passed = true;

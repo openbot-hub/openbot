@@ -606,6 +606,7 @@ export class ProviderRuntime implements ProviderPort {
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
+  readonly #openStarts = new Set<ReadonlySet<AgentProvider>>();
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #idleRelease: ProviderIdleRelease | null;
   readonly #installedChosen: Set<AgentProvider>;
@@ -991,7 +992,7 @@ export class ProviderRuntime implements ProviderPort {
       const remaining = [...this.#clients.keys(), ...this.#released];
       const primary = remaining.includes(this.#preferredProvider) ? this.#preferredProvider : remaining[0];
       this.#setStatus({
-        phase: primary ? "ready" : this.#providerStarts.size > 0 ? "starting" : "blocked",
+        phase: primary ? "ready" : this.#openStarts.size > 0 ? "starting" : "blocked",
         cliVersion: primary ? (this.#status.providers?.find((row) => row.id === primary)?.version ?? null) : null,
         auth: primary
           ? requireProviderDriver(primary).authState(this.#accounts.get(primary) ?? null)
@@ -5147,6 +5148,7 @@ export class ProviderRuntime implements ProviderPort {
 
     const activated: AgentProvider[] = [];
     const starting = new Set(requestedProviders);
+    this.#openStarts.add(starting);
     const results = yield* Effect.forEach(
       requestedProviders,
       (provider) => {
@@ -5361,7 +5363,7 @@ export class ProviderRuntime implements ProviderPort {
         );
       },
       { concurrency: options.concurrency ?? "unbounded" },
-    );
+    ).pipe(Effect.ensuring(Effect.sync(() => this.#openStarts.delete(starting))));
     if (options.afterStarts) yield* options.afterStarts;
     if (disposed()) return;
     for (const provider of requestedProviders) this.#released.delete(provider);
@@ -5372,7 +5374,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }
-    if (this.#clients.size === 0 && options.othersFollow) {
+    if (this.#clients.size === 0 && (options.othersFollow || this.#openStarts.size > 0)) {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }
