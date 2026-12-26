@@ -44,6 +44,8 @@ export const messages = {
     "AppImage ファイルが移動、名前変更、または置き換えられたため、OpenBot はアップデートをインストールできません。OpenBot を終了してから、AppImage ファイルをもう一度開いてください。",
   "error.update.appImageReadOnly":
     "OpenBot は AppImage ファイルのフォルダにアップデートをインストールできません。OpenBot を終了し、AppImage ファイルをホームフォルダ内のフォルダに移動してから開き、もう一度アップデートをインストールしてください。",
+  "error.update.serverFolderReadOnly":
+    "{name} はアップデートをインストールできませんでした。OpenBot が、現在のフォルダにある自身の AppImage ファイルを置き換えられないためです。そのコンピューターで OpenBot を終了し、AppImage ファイルをホームフォルダ内のフォルダに移動して開いてから、もう一度アップデートしてください。ほかの人がそのコンピューターを管理している場合は、その人に OpenBot のアップデートを依頼してください。",
   "error.update.remoteDisabled": "このコンピューターでは、サーバー管理者からのアップデートはオフになっています。",
   "error.update.restartStarted": "OpenBot はアップデートをインストールするため、すでに再起動しています。",
   "error.update.alreadyRestarting": "OpenBot はすでに再起動しています。",

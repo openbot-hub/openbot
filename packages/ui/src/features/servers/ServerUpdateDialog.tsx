@@ -7,7 +7,7 @@ import { restartReasonKeys, restartWaitingKey } from "../updates/restart-reasons
 import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
 
 export type ServerUpdateStage = "offer" | "downloading" | "waiting" | "restarting" | "online" | "failed";
-export type ServerUpdateFailure = "download" | "install" | "restart" | "version";
+export type ServerUpdateFailure = "download" | "install" | "read-only-folder" | "restart" | "version";
 export type ServerUpdateDownload = "pending" | "running" | "done" | "failed";
 export type ServerUpdateBusy = "start" | "now" | "cancel";
 
@@ -92,6 +92,8 @@ export function ServerUpdateDialog(props: {
             return t("server.update.status.downloadFailed", { name: name() });
           case "install":
             return t("server.update.status.installFailed", { name: name() });
+          case "read-only-folder":
+            return t("error.update.serverFolderReadOnly", { name: name() });
           case "version":
             return t("server.update.dialog.notInstalled", { name: name(), current: current.currentVersion });
           default:

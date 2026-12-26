@@ -35,6 +35,8 @@ export const messages = {
     "لا يستطيع OpenBot تثبيت التحديث لأن ملف AppImage الخاص به نُقل أو أُعيدت تسميته أو استُبدل. أغلق OpenBot، ثم افتح ملف AppImage مرة أخرى.",
   "error.update.appImageReadOnly":
     "لا يستطيع OpenBot تثبيت التحديثات في مجلد ملف AppImage الخاص به. أغلق OpenBot، وانقل ملف AppImage إلى مجلد داخل مجلدك الرئيسي، ثم افتحه وثبّت التحديث مرة أخرى.",
+  "error.update.serverFolderReadOnly":
+    "تعذّر على {name} تثبيت التحديث، لأن OpenBot لا يستطيع استبدال ملف AppImage الخاص به في المجلد الموجود فيه. على ذلك الحاسوب، أغلق OpenBot، وانقل ملف AppImage إلى مجلد داخل مجلدك الرئيسي، وافتحه، ثم حدّث مرة أخرى. إذا كان شخص آخر يدير ذلك الحاسوب، فاطلب منه تحديث OpenBot.",
   "error.update.remoteDisabled": "التحديثات من مسؤولي الخوادم معطّلة على هذا الحاسوب.",
   "error.update.restartStarted": "يعيد OpenBot التشغيل بالفعل لتثبيت التحديث.",
   "error.update.alreadyRestarting": "يعيد OpenBot التشغيل بالفعل.",

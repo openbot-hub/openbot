@@ -44,6 +44,8 @@ export const messages = {
     "OpenBot kan de update niet installeren, omdat het AppImage-bestand is verplaatst, hernoemd of vervangen. Sluit OpenBot af en open het AppImage-bestand opnieuw.",
   "error.update.appImageReadOnly":
     "OpenBot kan geen updates installeren in de map van het AppImage-bestand. Sluit OpenBot af, verplaats het AppImage-bestand naar een map in je thuismap, open het en installeer de update opnieuw.",
+  "error.update.serverFolderReadOnly":
+    "{name} kan de update niet installeren, omdat OpenBot zijn AppImage-bestand niet kan vervangen in de map waar het staat. Sluit OpenBot af op die computer, verplaats het AppImage-bestand naar een map in je thuismap, open het en werk opnieuw bij. Als iemand anders die computer beheert, vraag die persoon dan om OpenBot bij te werken.",
   "error.update.remoteDisabled": "Updates door serverbeheerders staan uit op deze computer.",
   "error.update.restartStarted": "OpenBot herstart al om de update te installeren.",
   "error.update.alreadyRestarting": "OpenBot herstart al.",

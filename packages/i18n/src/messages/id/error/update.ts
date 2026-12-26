@@ -40,6 +40,8 @@ export const messages = {
     "OpenBot tidak dapat menginstal pembaruan karena file AppImage-nya dipindahkan, diganti namanya, atau diganti dengan file lain. Tutup OpenBot, lalu buka kembali file AppImage.",
   "error.update.appImageReadOnly":
     "OpenBot tidak dapat menginstal pembaruan di folder tempat file AppImage-nya berada. Tutup OpenBot, pindahkan file AppImage ke salah satu folder di dalam folder utama Anda, lalu buka file itu dan instal pembaruan lagi.",
+  "error.update.serverFolderReadOnly":
+    "{name} gagal memasang pembaruan karena OpenBot tidak dapat mengganti file AppImage-nya di folder tempat file itu berada. Di komputer tersebut, tutup OpenBot, pindahkan file AppImage ke salah satu folder di dalam folder utama Anda, buka file itu, lalu perbarui lagi. Jika orang lain mengelola komputer tersebut, minta orang itu memperbarui OpenBot.",
   "error.update.remoteDisabled": "Pembaruan dari admin server dinonaktifkan di komputer ini.",
   "error.update.restartStarted": "OpenBot sedang dimulai ulang untuk menginstal pembaruan.",
   "error.update.alreadyRestarting": "OpenBot sedang dimulai ulang.",

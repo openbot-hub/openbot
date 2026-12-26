@@ -347,6 +347,7 @@ function statusMessage({ t, format }: MobileText, snapshot: ServerUpdateSnapshot
     }
   }
   if (status.phase === "unsupported") return t("mobile.server.update.releaseUnavailable");
+  if (status.errorReason === "read-only-folder") return t("error.update.serverFolderReadOnly", { name });
   if (status.errorCode === "install_failed") return t("mobile.server.update.status.installFailed", { name });
   switch (status.phase) {
     case "checking":

@@ -33,6 +33,8 @@ export const messages = {
     "OpenBot 无法安装更新，因为它的 AppImage 文件已被移动、重命名或替换。请退出 OpenBot，然后重新打开该 AppImage 文件。",
   "error.update.appImageReadOnly":
     "OpenBot 无法在其 AppImage 文件所在的文件夹中安装更新。请退出 OpenBot，将 AppImage 文件移到主文件夹中的某个文件夹，然后打开它并重新安装更新。",
+  "error.update.serverFolderReadOnly":
+    "{name} 无法安装更新，因为 OpenBot 无法在 AppImage 文件当前所在的文件夹中替换该文件。请在那台电脑上退出 OpenBot，将 AppImage 文件移到主文件夹中的某个文件夹，打开它，然后重新更新。如果那台电脑由其他人管理，请让对方更新 OpenBot。",
   "error.update.remoteDisabled": "这台电脑已关闭来自服务器管理员的更新。",
   "error.update.restartStarted": "OpenBot 正在重启，以便安装更新。",
   "error.update.alreadyRestarting": "OpenBot 正在重启中。",
