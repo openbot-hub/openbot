@@ -10577,18 +10577,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agentId = delivery.recipientAgentId;
     const wait = this.#providerWait(agentId, deliveryId);
     if (wait) return { reason: wait.reason, endsAt: wait.reason === "usage-limit" ? wait.endsAt : null };
-    const hold = publicHold(this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId)));
-    return hold === null || hold === "usage-limit" || hold === "sign-in" || hold === "server-busy"
-      ? null
-      : { reason: hold, endsAt: null };
+    const hold = this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId));
+    const reason = hold === "task-closed" || hold === "deleting" ? null : publicHold(hold);
+    return reason && { reason, endsAt: null };
   }
 
   #threadQueue(agentId: string): { messages: number; wait: QueuedWait | null } {
     const ids = this.#mailbox
       .queuedThreadDeliveryIds(agentId)
       .filter((id) => this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(id)) !== "task-closed");
-    let wait: QueuedWait | null = null;
-    for (const id of ids) wait ??= this.queuedWait(id);
+    const waits = ids.flatMap((id) => this.queuedWait(id) ?? []);
+    const wait = waits.find(({ reason }) => reason === "sign-in" || reason === "usage-limit") ?? waits[0] ?? null;
     return { messages: ids.length, wait };
   }
 

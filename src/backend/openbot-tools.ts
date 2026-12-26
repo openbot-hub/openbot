@@ -607,7 +607,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "Local agents: name, title, description (300 chars; read_agent: all), status, queued(Thread)Messages, queuedBecause, turnStartedAt, waitingFor (approval, answer, browser), waitingForAgents, lastActivityAt, openWaits. It tracks no changed files.",
+      "List local agents: name, title, description (300 chars; read_agent: all), status, queuedMessages, queuedThreadMessages, queuedBecause, turnStartedAt, waitingFor (user), waitingForAgents, lastActivityAt, openWaits. No changed files are tracked.",
     shape: {},
   },
   {

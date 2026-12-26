@@ -3552,8 +3552,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const threadQueue = this.#hooks.threadQueue(agent.id);
-        const ownWait = queuedMessages > 0 ? this.#firstProviderWait(agent.id, queued) : threadQueue.wait;
-        const queuedWait = working ? null : ownWait;
+        const queuedWait = working ? null : (this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait);
         const limitResetsAt = queuedWait && limitResetTime(queuedWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??

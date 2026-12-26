@@ -2306,8 +2306,8 @@ description to 300 characters (`read_agent` returns all of it), its
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
 (channel work excluded), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
 that waits in a thread makes the agent `queued` and not `ready`), `queuedBecause`, `turnStartedAt`,
-`waitingFor`, and `lastActivityAt`. When only thread messages wait, `queuedBecause` can also be a
-hold of a thread, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
+`waitingFor`, and `lastActivityAt`. When no message of the main chat gives a reason, `queuedBecause` is the
+hold of a thread message, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
 uses it for a queued step (`queuedBecause`, `limitResetsAt` and a `note` that the agent must not run the step again).
 `queuedBecause` is `sign-in`, `provider-restart` or `usage-limit` when a queued message waits for the agent's provider,
 and `server-busy` when it waits for a free turn slot or for memory.
