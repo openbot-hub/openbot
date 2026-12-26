@@ -66,6 +66,8 @@ export const messages = {
     "Diese lokale Fähigkeit gibt es nicht. Prüfe ihre ID in der Liste der lokalen Fähigkeiten.",
   "error.skill.localRevisionNotFound":
     "Diese lokale Fähigkeit hat keine Überarbeitung {revision}. Die neueste Überarbeitung ist {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Überarbeitung {revision} dieser Fähigkeit ist beschädigt. Speichere die Fähigkeit noch einmal aus ihrem Ordner. Wenn das nicht klappt, deinstalliere sie und erstelle sie neu.",
   "error.skill.localRevisionAhead":
     "Die Überarbeitung {revision} dieser Fähigkeit gibt es noch nicht. Die neueste Überarbeitung ist {latest}. Setze expectedRevision auf {latest}.",
   "error.skill.localRevisionChanged":
