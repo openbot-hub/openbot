@@ -403,6 +403,10 @@ export const messages = {
     "Serwer logowania nie akceptuje jeszcze OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Połącz się w inny sposób, na przykład przez lokalny serwer MCP.",
   "error.backend.mcpRegistrationUnavailable":
     "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Aby się połączyć, zapisz ten serwer w Marketplace, Aplikacje, a potem dodaj do niego aplikację logowania.",
+  "error.backend.mcpRegistrationFailed":
+    "Serwer logowania nie zarejestrował OpenBot. Zwrócił błąd {status}. Poproś właściciela tego serwera o sprawdzenie rejestracji aplikacji, a potem zaloguj się ponownie.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "Serwer logowania nie zarejestrował OpenBot i zwrócił błąd {status}. Poproś właściciela tego serwera o sprawdzenie rejestracji aplikacji, a potem zaloguj się ponownie. Serwer odpowiedział: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "Serwer logowania nie może zarejestrować OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Aby się połączyć, otwórz ten serwer w Marketplace, Aplikacje, kliknij Testuj połączenie, a potem dodaj aplikację logowania.",
   "error.backend.mcpSignInAbandonedGeneric": "Logowanie zostało porzucone.",

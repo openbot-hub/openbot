@@ -390,6 +390,10 @@ export const messages = defineMessages("error.backend", {
     "The sign-in server does not accept OpenBot as an app yet. Your account is not the cause. Use another way to connect, such as a local MCP server.",
   "error.backend.mcpRegistrationUnavailable":
     "The sign-in server cannot register OpenBot as an app. Your account is not the cause. To connect, save this server in Marketplace, Apps, then add a sign-in app to it.",
+  "error.backend.mcpRegistrationFailed":
+    "The sign-in server did not register OpenBot. It sent error {status}. Ask the owner of that server to check its app registration, then sign in again.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "The sign-in server did not register OpenBot, and sent error {status}. Ask the owner of that server to check its app registration, then sign in again. The server said: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "The sign-in server cannot register OpenBot as an app. Your account is not the cause. To connect, open this server in Marketplace, Apps, click Test connection, then add a sign-in app.",
   "error.backend.mcpSignInAbandonedGeneric": "The sign-in was abandoned.",

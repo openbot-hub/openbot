@@ -1940,7 +1940,8 @@ async function main(): Promise<void> {
     );
     check(
       closed,
-      closed.attempts[0]?.error === "Registration is closed.",
+      closed.attempts[0]?.error ===
+        sourceText("error.backend.mcpRegistrationFailedSaid", { status: 400, detail: "Registration is closed." }),
       `the attempt reported: ${closed.attempts[0]?.error}`,
     );
     check(closed, !closed.storedClient && !closed.signedIn, "a refusal saved credentials");

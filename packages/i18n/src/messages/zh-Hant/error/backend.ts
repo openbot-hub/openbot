@@ -347,6 +347,10 @@ export const messages = {
     "該登入伺服器暫不接受 OpenBot 作為應用。這不是你的帳戶的問題。請用其他方式連線，例如本機 MCP 伺服器。",
   "error.backend.mcpRegistrationUnavailable":
     "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。要連線，請在 市場、應用 中儲存此伺服器，然後為它新增登入應用。",
+  "error.backend.mcpRegistrationFailed":
+    "登入伺服器沒有註冊 OpenBot，返回了錯誤 {status}。請讓該伺服器的管理員檢查應用註冊設定，然後重新登入。",
+  "error.backend.mcpRegistrationFailedSaid":
+    "登入伺服器沒有註冊 OpenBot，並返回了錯誤 {status}。請讓該伺服器的管理員檢查應用註冊設定，然後重新登入。伺服器的回覆：{detail}",
   "error.backend.mcpSignInAppNeeded":
     "登入伺服器無法將 OpenBot 註冊為應用，這與你的帳號無關。要連線，請在 市場、應用 中開啟此伺服器，點選 測試連線，然後新增登入應用。",
   "error.backend.mcpSignInAbandonedGeneric": "登入已被放棄。",

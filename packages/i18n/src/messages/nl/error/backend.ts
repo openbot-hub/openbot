@@ -420,6 +420,10 @@ export const messages = {
     "De inlogserver accepteert OpenBot nog niet als app. Dit ligt niet aan je account. Gebruik een andere manier om te verbinden, zoals een lokale MCP-server.",
   "error.backend.mcpRegistrationUnavailable":
     "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Sla deze server op in Marktplaats, Apps, en voeg er daarna een inlog-app aan toe om te verbinden.",
+  "error.backend.mcpRegistrationFailed":
+    "De inlogserver heeft OpenBot niet geregistreerd. Hij stuurde fout {status}. Vraag de beheerder van die server om de app-registratie te controleren en log daarna opnieuw in.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "De inlogserver heeft OpenBot niet geregistreerd en stuurde fout {status}. Vraag de beheerder van die server om de app-registratie te controleren en log daarna opnieuw in. De server meldde: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "De inlogserver kan OpenBot niet als app registreren. Dit ligt niet aan je account. Open deze server in Marktplaats, Apps, klik op Verbinding testen en voeg daarna een inlog-app toe om te verbinden.",
   "error.backend.mcpSignInAbandonedGeneric": "Het inloggen is afgebroken.",

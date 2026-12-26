@@ -420,6 +420,10 @@ export const messages = {
     "サインインサーバーはまだ OpenBot をアプリとして受け付けていません。原因はお使いのアカウントではありません。ローカル MCP サーバーなど、別の方法で接続してください。",
   "error.backend.mcpRegistrationUnavailable":
     "サインインサーバーは OpenBot をアプリとして登録できません。原因はお使いのアカウントではありません。接続するには、マーケットプレイス、アプリでこのサーバーを保存してから、サインインアプリを追加してください。",
+  "error.backend.mcpRegistrationFailed":
+    "サインインサーバーが OpenBot を登録しませんでした。エラー {status} が返されました。サーバーの管理者にアプリ登録の設定を確認してもらい、もう一度サインインしてください。",
+  "error.backend.mcpRegistrationFailedSaid":
+    "サインインサーバーが OpenBot を登録せず、エラー {status} を返しました。サーバーの管理者にアプリ登録の設定を確認してもらい、もう一度サインインしてください。サーバーの応答: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "サインインサーバーは OpenBot をアプリとして登録できません。原因はお使いのアカウントではありません。接続するには、マーケットプレイス、アプリでこのサーバーを開き、接続をテストをクリックしてから、サインインアプリを追加してください。",
   "error.backend.mcpSignInAbandonedGeneric": "サインインは中止されました。",

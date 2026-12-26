@@ -394,6 +394,10 @@ export const messages = {
     "Oturum açma sunucusu OpenBot'u henüz bir uygulama olarak kabul etmiyor. Sebep hesabınız değil. Yerel bir MCP sunucusu gibi başka bir bağlanma yolu kullanın.",
   "error.backend.mcpRegistrationUnavailable":
     "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Bağlanmak için bu sunucuyu Pazaryeri, Uygulamalar bölümünde kaydedin, ardından ona bir oturum açma uygulaması ekleyin.",
+  "error.backend.mcpRegistrationFailed":
+    "Oturum açma sunucusu OpenBot'u kaydetmedi. {status} hatasını gönderdi. Bu sunucunun sahibinden uygulama kaydını kontrol etmesini isteyin, ardından yeniden oturum açın.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "Oturum açma sunucusu OpenBot'u kaydetmedi ve {status} hatasını gönderdi. Bu sunucunun sahibinden uygulama kaydını kontrol etmesini isteyin, ardından yeniden oturum açın. Sunucunun yanıtı: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "Oturum açma sunucusu OpenBot'u uygulama olarak kaydedemiyor. Hesabınız bunun nedeni değildir. Bağlanmak için bu sunucuyu Pazaryeri, Uygulamalar bölümünde açın, Bağlantıyı test et'e tıklayın, ardından bir oturum açma uygulaması ekleyin.",
   "error.backend.mcpSignInAbandonedGeneric": "Oturum açma yarıda bırakıldı.",

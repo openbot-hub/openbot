@@ -416,6 +416,10 @@ export const messages = {
     "El servidor de inicio de sesión aún no acepta OpenBot como aplicación. Tu cuenta no es la causa. Usa otra forma de conexión, como un servidor MCP local.",
   "error.backend.mcpRegistrationUnavailable":
     "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. Para conectar, guarda este servidor en Marketplace, Apps, y después añádele una app de inicio de sesión.",
+  "error.backend.mcpRegistrationFailed":
+    "El servidor de inicio de sesión no registró OpenBot. Envió el error {status}. Pide al responsable de ese servidor que revise el registro de apps y vuelve a iniciar sesión.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "El servidor de inicio de sesión no registró OpenBot y envió el error {status}. Pide al responsable de ese servidor que revise el registro de apps y vuelve a iniciar sesión. El servidor dijo: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "El servidor de inicio de sesión no puede registrar OpenBot como aplicación. Tu cuenta no es la causa. Para conectar, abre este servidor en Marketplace, Apps, haz clic en Probar conexión y después añade una app de inicio de sesión.",
   "error.backend.mcpSignInAbandonedGeneric": "Se abandonó el inicio de sesión.",

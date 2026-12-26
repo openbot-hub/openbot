@@ -12,6 +12,7 @@ import {
   InvalidClientError,
   InvalidClientMetadataError,
   InvalidGrantError,
+  OAuthError,
   UnauthorizedClientError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import {
@@ -57,7 +58,7 @@ import {
   type UsableMcpServer,
   usableMcpServer,
 } from "./mcp-provider-shapes";
-import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
+import { mcpSecretValues, redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
 import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
@@ -618,6 +619,8 @@ function describeProbeFailure(
     return sourceText("error.backend.mcpSignInMetadataInvalid");
   if (signIn && isRegistrationRefusal(error, signIn))
     return signIn.registrationUnsupported() ? REGISTRATION_UNAVAILABLE : REGISTRATION_REFUSED;
+  const registrationFailure = signIn && describeRegistrationFailure(error, config, signIn);
+  if (registrationFailure) return registrationFailure;
   if (accountRefused) return sourceText("error.backend.mcpSignInAccountRefused");
   const status = httpStatus(error);
   if (signIn && status === 401) return sourceText("error.backend.mcpSignInNotAccepted");
@@ -1464,6 +1467,22 @@ function isRegistrationRefusal(error: unknown, signIn: McpSignIn): boolean {
   )
     return true;
   return isAccessRefusal(httpStatus(error));
+}
+
+const REGISTRATION_DETAIL_LIMIT = 300;
+
+const UNREADABLE_OAUTH_ERROR = /^HTTP \d{3}: /u;
+
+function describeRegistrationFailure(error: unknown, config: McpServerConfig, signIn: McpSignIn): string | null {
+  const status = signIn.registrationStatus();
+  if (status === null || status < 400) return null;
+  const text = error instanceof OAuthError ? error.message.replace(/\s+/gu, " ").trim() : "";
+  const unreadable = UNREADABLE_OAUTH_ERROR.test(text);
+  if (unreadable && status >= 500) return null;
+  if (!text || unreadable) return sourceText("error.backend.mcpRegistrationFailed", { status });
+  const said = redactMcpValues(text, [...mcpSecretValues([config]), ...signIn.secrets()]);
+  const detail = said.length <= REGISTRATION_DETAIL_LIMIT ? said : `${said.slice(0, REGISTRATION_DETAIL_LIMIT - 1)}…`;
+  return sourceText("error.backend.mcpRegistrationFailedSaid", { status, detail });
 }
 
 function httpStatusMessage(status: number, host: string | null): string {

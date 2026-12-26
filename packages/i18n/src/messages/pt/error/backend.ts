@@ -415,6 +415,10 @@ export const messages = {
     "O servidor de login ainda não aceita o OpenBot como app. A causa não é a sua conta. Use outra forma de conectar, como um servidor MCP local.",
   "error.backend.mcpRegistrationUnavailable":
     "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. Para conectar, salve este servidor na Loja, Apps, e depois adicione um app de login a ele.",
+  "error.backend.mcpRegistrationFailed":
+    "O servidor de login não registrou o OpenBot. Ele enviou o erro {status}. Peça ao responsável por esse servidor para verificar o registro de apps e entre de novo.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "O servidor de login não registrou o OpenBot e enviou o erro {status}. Peça ao responsável por esse servidor para verificar o registro de apps e entre de novo. O servidor disse: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "O servidor de login não consegue registrar o OpenBot como aplicativo. Sua conta não é a causa. Para conectar, abra este servidor na Loja, Apps, clique em Testar conexão e depois adicione um app de login.",
   "error.backend.mcpSignInAbandonedGeneric": "O login foi abandonado.",

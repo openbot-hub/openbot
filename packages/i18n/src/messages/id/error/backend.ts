@@ -406,6 +406,10 @@ export const messages = {
     "Server masuk belum menerima OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Gunakan cara lain untuk terhubung, misalnya server MCP lokal.",
   "error.backend.mcpRegistrationUnavailable":
     "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Untuk terhubung, simpan server ini di Marketplace > Aplikasi, lalu tambahkan aplikasi masuk ke server.",
+  "error.backend.mcpRegistrationFailed":
+    "Server masuk tidak mendaftarkan OpenBot. Server mengirim error {status}. Minta pemilik server itu memeriksa pendaftaran aplikasinya, lalu masuk lagi.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "Server masuk tidak mendaftarkan OpenBot dan mengirim error {status}. Minta pemilik server itu memeriksa pendaftaran aplikasinya, lalu masuk lagi. Pesan server: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Untuk terhubung, buka server ini di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi masuk.",
   "error.backend.mcpSignInAbandonedGeneric": "Proses masuk ditinggalkan.",

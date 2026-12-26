@@ -344,6 +344,10 @@ export const messages = {
     "该登录服务器暂不接受 OpenBot 作为应用。这不是你的账户的问题。请用其他方式连接，例如本地 MCP 服务器。",
   "error.backend.mcpRegistrationUnavailable":
     "登录服务器无法将 OpenBot 注册为应用，这与你的账号无关。要连接，请在 市场、应用 中保存此服务器，然后为它添加登录应用。",
+  "error.backend.mcpRegistrationFailed":
+    "登录服务器没有注册 OpenBot，返回了错误 {status}。请让该服务器的管理员检查应用注册设置，然后重新登录。",
+  "error.backend.mcpRegistrationFailedSaid":
+    "登录服务器没有注册 OpenBot，并返回了错误 {status}。请让该服务器的管理员检查应用注册设置，然后重新登录。服务器的回复：{detail}",
   "error.backend.mcpSignInAppNeeded":
     "登录服务器无法将 OpenBot 注册为应用，这与你的账号无关。要连接，请在 市场、应用 中打开此服务器，点击 测试连接，然后添加登录应用。",
   "error.backend.mcpSignInAbandonedGeneric": "登录已被放弃。",

@@ -421,6 +421,10 @@ export const messages = {
     "Le serveur de connexion n’accepte pas encore OpenBot comme application. Votre compte n’en est pas la cause. Utilisez un autre moyen de connexion, par exemple un serveur MCP local.",
   "error.backend.mcpRegistrationUnavailable":
     "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Pour vous connecter, enregistrez ce serveur dans Marketplace, Apps, puis ajoutez-lui une app de connexion.",
+  "error.backend.mcpRegistrationFailed":
+    "Le serveur de connexion n’a pas enregistré OpenBot. Il a envoyé l’erreur {status}. Demandez au responsable de ce serveur de vérifier l’enregistrement des applications, puis reconnectez-vous.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "Le serveur de connexion n’a pas enregistré OpenBot et a envoyé l’erreur {status}. Demandez au responsable de ce serveur de vérifier l’enregistrement des applications, puis reconnectez-vous. Le serveur indique : {detail}",
   "error.backend.mcpSignInAppNeeded":
     "Le serveur de connexion ne peut pas enregistrer OpenBot comme application. Votre compte n’en est pas la cause. Pour vous connecter, ouvrez ce serveur dans Marketplace, Apps, cliquez sur Tester la connexion, puis ajoutez une app de connexion.",
   "error.backend.mcpSignInAbandonedGeneric": "La connexion a été abandonnée.",

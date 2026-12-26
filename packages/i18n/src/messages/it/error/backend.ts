@@ -417,6 +417,10 @@ export const messages = {
     "Il server di accesso non accetta ancora OpenBot come app. La causa non è il tuo account. Usa un altro modo per connetterti, come un server MCP locale.",
   "error.backend.mcpRegistrationUnavailable":
     "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Per connetterti, salva questo server in Marketplace, App, poi aggiungi un’app di accesso.",
+  "error.backend.mcpRegistrationFailed":
+    "Il server di accesso non ha registrato OpenBot. Ha inviato l'errore {status}. Chiedi al responsabile di quel server di controllare la registrazione delle app, poi accedi di nuovo.",
+  "error.backend.mcpRegistrationFailedSaid":
+    "Il server di accesso non ha registrato OpenBot e ha inviato l'errore {status}. Chiedi al responsabile di quel server di controllare la registrazione delle app, poi accedi di nuovo. Il server ha risposto: {detail}",
   "error.backend.mcpSignInAppNeeded":
     "Il server di accesso non può registrare OpenBot come app. La causa non è il tuo account. Per connetterti, apri questo server in Marketplace, App, fai clic su Prova la connessione, poi aggiungi un’app di accesso.",
   "error.backend.mcpSignInAbandonedGeneric": "L’accesso è stato abbandonato.",
