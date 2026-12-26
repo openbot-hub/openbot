@@ -1142,7 +1142,7 @@ shows the error at once and does not wait for the 60 s limit. Other refused view
 
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's
 paste keys. Moonlight sends Cmd+V or Ctrl+V as keys and cancels them, so the browser fires no paste
-event and the host pastes its own clipboard. The gateway adds `openbot-paste.js` to Moonlight's
+event and the host pastes its own clipboard. The gateway puts its own script into Moonlight's
 `stream.html`. The script keeps the member's paste key from Moonlight, reads the paste event, and
 posts the text to `moonlight/openbot-clipboard`. Both routes are under `moonlight/` because the
 released Team API adapters forward only that family of viewer routes. The same viewer cookie or
@@ -1260,6 +1260,34 @@ or a short reconnect keeps the session. A local test session does not count.
 An extra server on the same computer (`local-server-child.ts`) runs its own gateway with its own
 policy file and no question, tray or notification. Its members are not covered by the desktop's
 settings; its owner sets its policy as on any joined server.
+
+### Start of the remote desktop stream
+
+Each request of the viewer goes through the server connection, so each step that waits for the step
+before it adds one round trip. The host and the viewer do the steps at the same time where they can:
+
+- `RemoteScreenGateway` opens Moonlight's control socket when it creates the session and sends `Init`
+  and `SetTransport` itself (`remote-screen-stream.ts`). It keeps Moonlight's messages until the viewer
+  connects. No video starts and no input is possible before the viewer grant is accepted.
+- The viewer URL is Moonlight's own `stream.html` (`remote-viewer-page.ts`), not a page that loads it.
+  Its script removes the grant from the address and sends it to `authorize` with the stream settings
+  (size, frame rate, bit rate). The host accepts the grant and starts Sunshine's stream in the same
+  request. Then the page loads the viewer files, reads the role and opens the control socket at the
+  same time. Moonlight's code takes over that socket and its messages.
+- The viewer still sends `Init`, `SetTransport` and `StartStream`. The gateway drops each one that it
+  sent itself. For a page that loads again (`4410`, or a TCP relay) and for settings other than H.264
+  with a fixed size, the gateway did not send them, so the viewer's own messages start the stream.
+- OpenBot's Moonlight patch sends the first WebRTC offer with only the data channels, so the route and
+  the encryption are ready while Sunshine starts. A second offer adds the video. The streamer asks
+  Sunshine for a full frame when the connection is ready, so the viewer does not have to ask for it.
+- The host waits 1 s, not 2 s, for a direct route before it uses a relay, and 0.2 s to 0.3 s for a
+  better direct route. A relay address needs one more round trip than a direct one, so a direct route
+  still comes first.
+- A streamer whose viewer never starts a stream stops with its session. A started stream with no
+  connection stops after 60 s.
+
+`HOST_STREAM_DEFAULTS` and the queue sizes must be the same as in Moonlight's `default_settings.js`.
+`verify-remote-desktop-runtime.ts` checks this.
 
 ### Remote desktop on the phone
 
