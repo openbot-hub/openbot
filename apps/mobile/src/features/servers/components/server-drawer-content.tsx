@@ -107,6 +107,7 @@ interface ServerDrawerContentProps {
   servers: MobileServer[];
   session: MobileSession;
   bottomInset: number;
+  cornerOverlap?: number;
   sideInset: number;
   topInset: number;
   onNavigate: (href: Href) => void;
@@ -176,6 +177,7 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
   servers,
   session,
   bottomInset,
+  cornerOverlap = 0,
   sideInset,
   topInset,
   onNavigate,
@@ -683,8 +685,20 @@ export const ServerDrawerContent = memo(function ServerDrawerContent({
           ) : null}
         </ScrollView>
       </BlurTargetView>
-      <DrawerEdgeBlur edge="top" left={-sideInset} target={blurTarget} barHeight={headerHeight} />
-      <DrawerEdgeBlur edge="bottom" left={-sideInset} target={blurTarget} barHeight={footerHeight} />
+      <DrawerEdgeBlur
+        edge="top"
+        left={-sideInset}
+        right={-cornerOverlap}
+        target={blurTarget}
+        barHeight={headerHeight}
+      />
+      <DrawerEdgeBlur
+        edge="bottom"
+        left={-sideInset}
+        right={-cornerOverlap}
+        target={blurTarget}
+        barHeight={footerHeight}
+      />
       <View
         className="absolute bottom-0 right-0 left-0 z-20 pr-6 pt-2"
         style={{ paddingBottom: Math.max(bottomInset, 12) }}
