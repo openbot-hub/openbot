@@ -263,6 +263,8 @@ function VideoViewerContent({
   const [speed, setSpeed] = useState<Speed>(1);
   const [firstFrame, setFirstFrame] = useState(false);
   const player = useVideoPlayer(uri, (created) => {
+    // expo-video defaults preservesPitch to false on Android, which shifts the pitch with the speed.
+    created.preservesPitch = true;
     created.loop = false;
     restoreMediaPlaybackAudio();
     created.play();
