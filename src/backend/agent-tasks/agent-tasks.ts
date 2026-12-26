@@ -180,6 +180,7 @@ export interface AgentTasksHooks {
   backgroundWork(agentId: string, threadId: string): boolean;
   waitsForUser(agentId: string, threadId: string): boolean;
   activeRoutineIds(agentId: string): ReadonlySet<string>;
+  awaitsChannelResult?: (agentId: string, taskId: string) => boolean;
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
@@ -1980,7 +1981,8 @@ export class AgentTasks implements TaskLanes {
       !this.#mailbox.taskBusy(task.agentId, task.taskId) &&
       (task.routineId === null ||
         (!this.#hooks.backgroundWork(task.agentId, task.threadId) &&
-          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId)))
+          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
+          !this.#hooks.awaitsChannelResult?.(task.agentId, task.taskId)))
     );
   }
 

@@ -184,6 +184,7 @@ interface StoredMessage {
   attachments: StoredAttachment[];
   voiceRecording?: StoredAttachment;
   replyToMessageId: string | null;
+  requestTurnId?: string;
   expectsReply?: false;
   welcome?: true;
   agentSetup?: true;
@@ -403,6 +404,7 @@ interface EnqueueInput {
   recipientAgentIds: string[];
   text: string;
   replyToMessageId?: string | null;
+  requestTurnId?: string;
   expectsReply?: boolean | undefined;
   welcome?: boolean;
   agentSetup?: boolean;
@@ -1112,6 +1114,7 @@ export class MailboxStore {
         attachments,
         ...(voiceRecording ? { voiceRecording } : {}),
         replyToMessageId: input.replyToMessageId ?? null,
+        ...(input.requestTurnId ? { requestTurnId: input.requestTurnId } : {}),
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
@@ -3571,7 +3574,7 @@ export class MailboxStore {
     const request = this.#answeredRequestOf(delivery.recipientAgentId, { replyToMessageId: delivery.replyToMessageId });
     if (!request || request.channelId) return null;
     const turnId = this.#sourceTurnIds().get(request.id);
-    if (!turnId || this.routineDeliveryOfRequest(delivery.recipientAgentId, request.id)) return null;
+    if (!turnId || this.#routineDeliveryOfRequest(delivery.recipientAgentId, request.id)) return null;
     return { createdAt: request.createdAt, turnId };
   }
 
@@ -3963,7 +3966,16 @@ export class MailboxStore {
     );
   }
 
-  routineDeliveryOfRequest(agentId: string, requestMessageId: string): DeliveryContext | null {
+  routineDeliveryOfAnswer(delivery: QueueDelivery): DeliveryContext | null {
+    const answer = this.#messageById(delivery.messageId);
+    if (answer?.requestTurnId)
+      return this.routineDeliveryOfTurns(delivery.recipientAgentId, [answer.requestTurnId], answer.taskId);
+    return delivery.replyToMessageId
+      ? this.#routineDeliveryOfRequest(delivery.recipientAgentId, delivery.replyToMessageId)
+      : null;
+  }
+
+  #routineDeliveryOfRequest(agentId: string, requestMessageId: string): DeliveryContext | null {
     const request = this.#messageById(requestMessageId);
     if (request?.sender.kind !== "agent" || request.sender.agentId !== agentId) return null;
     const turnId = this.#sourceTurnIds().get(request.id);
@@ -3992,7 +4004,7 @@ export class MailboxStore {
           root = delivery;
         } else {
           const request = isAnswer(message) && this.#answeredRequestOf(agentId, message);
-          const source = request && sources.get(request.id);
+          const source = message.requestTurnId ?? (request && sources.get(request.id));
           if (!source) return null;
           turns.add(source);
         }
@@ -6231,6 +6243,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.taskId === undefined || isString(value.taskId)) &&
     (value.senderTaskId === undefined || isString(value.senderTaskId)) &&
     (value.senderChannelId === undefined || isString(value.senderChannelId)) &&
+    (value.requestTurnId === undefined || isString(value.requestTurnId)) &&
     (value.heldRequestIds === undefined ||
       (Array.isArray(value.heldRequestIds) && value.heldRequestIds.every(isString))) &&
     isString(value.id) &&
