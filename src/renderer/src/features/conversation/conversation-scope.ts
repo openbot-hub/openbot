@@ -15,6 +15,7 @@ import {
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
+  modelAnswersWithoutInternet,
   multilingualVoiceModelId,
   type RetryTurnInput,
   relayableSignInLink,
@@ -708,12 +709,29 @@ export function createConversationViewScope(props: ConversationProps) {
       props.teammateThreads?.stop(row.agent.id, row.thread.taskId);
     else if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
   };
+  const agentEndpoint = () => {
+    const agent = props.agent;
+    return agent && isCustomProviderHarness(agent.provider)
+      ? customProviderOfModel(agent.model, props.customProviders ?? [])
+      : undefined;
+  };
+  const agentProviderName = () => {
+    const agent = props.agent;
+    return agent && (agentEndpoint()?.name ?? providerDisplayName(agent.provider));
+  };
+  const agentAnswersWithoutInternet = () => {
+    const endpoint = agentEndpoint();
+    const model = props.agent?.model;
+    if (props.server?.kind === "remote" || !endpoint || !model) return false;
+    return modelAnswersWithoutInternet(endpoint.baseUrl, model);
+  };
   const activity = createActivityStore({
     props,
     activeDeliveries,
     agentActivityLabels: resources.agentActivityLabels,
     turnRuntimes: resources.turnRuntimes,
-    providerName: () => agentProviderName(),
+    providerName: agentProviderName,
+    answersWithoutInternet: agentAnswersWithoutInternet,
   });
   const {
     renderedAgentActivity,
@@ -735,14 +753,6 @@ export function createConversationViewScope(props: ConversationProps) {
       if (sendingChat) setAgentActivitySpaceReserved(true);
     },
   );
-  const agentProviderName = () => {
-    const agent = props.agent;
-    if (!agent) return undefined;
-    const endpoint = isCustomProviderHarness(agent.provider)
-      ? customProviderOfModel(agent.model, props.customProviders ?? [])
-      : undefined;
-    return endpoint?.name ?? providerDisplayName(agent.provider);
-  };
   const browser = createBrowserStore({
     props,
     browserOpenRequests: resources.browserOpenRequests,

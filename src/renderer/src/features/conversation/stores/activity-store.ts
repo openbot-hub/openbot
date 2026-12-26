@@ -55,6 +55,7 @@ export interface ActivityStoreDeps {
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
   providerName: () => string | undefined;
+  answersWithoutInternet: () => boolean;
 }
 
 export function createActivityStore(deps: ActivityStoreDeps) {
@@ -360,7 +361,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   });
   const providerOffline = createMemo(() => {
     const since = offlineSince();
-    if (!waitsForProvider() || since === null) return false;
+    if (!waitsForProvider() || since === null || deps.answersWithoutInternet()) return false;
     return clock() - Math.max(since, lastTurnUpdateAt()) >= OFFLINE_SILENT_AFTER_MS;
   });
   onCleanup(() => {

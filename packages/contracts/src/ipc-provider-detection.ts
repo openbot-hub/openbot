@@ -130,6 +130,7 @@ export function isDetectionFolder(value: string): boolean {
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const OLLAMA_CLOUD_MODEL = /:(?:[^:]+-)?cloud$/iu;
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { "http:": "80", "https:": "443" };
 
 export function detectedModelServerKey(baseUrl: string): string {
@@ -143,6 +144,11 @@ export function customProviderEndpointKey(baseUrl: string): string | null {
   const port = url.port && url.port !== DEFAULT_PORTS[url.protocol] ? `:${url.port}` : "";
   const path = url.pathname.replace(/\/+$/, "");
   return `${url.protocol}//${host}${port}${path}`;
+}
+
+export function modelAnswersWithoutInternet(baseUrl: string, modelId: string): boolean {
+  const url = parseHttpUrl(baseUrl);
+  return url !== null && LOOPBACK_HOSTS.has(url.hostname) && !OLLAMA_CLOUD_MODEL.test(modelId);
 }
 
 export function sameCustomProviderOrigin(a: string, b: string): boolean {
