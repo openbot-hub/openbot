@@ -17,7 +17,7 @@ import {
 import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
-import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, type Layer, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
@@ -43,6 +43,7 @@ const logger = createOpenBotLogger("github-connector");
 
 const REFRESH_MARGIN_MS = 10 * 60_000;
 const REFRESH_CHECK_MS = 60_000;
+const CHANGED_REPOSITORY_WAIT_MS = 4_000;
 const GIT_CREDENTIAL_KEY = "credential.https://github.com.helper";
 const GIT_USE_HTTP_PATH_KEY = "credential.https://github.com.useHttpPath";
 const githubUserSchema = z.object({
@@ -113,6 +114,7 @@ export class GitHubConnectorService {
   #refreshCheck: ReturnType<typeof setInterval> | null = null;
   #generation = 0;
   #disposed = false;
+  readonly #disposing = new AbortController();
   #disposal: Deferred.Deferred<void, GitHubOperationError> | null = null;
   #queue = Semaphore.makeUnsafe(1);
   #agentAccess = false;
@@ -570,6 +572,7 @@ export class GitHubConnectorService {
     this: GitHubConnectorService,
   ): Effect.fn.Return<void, GitHubOperationError, GitHubPlatform> {
     this.#disposed = true;
+    this.#disposing.abort();
     this.#generation += 1;
     this.#pending?.controller.abort();
     this.#pending = null;
@@ -907,21 +910,52 @@ export class GitHubConnectorService {
     );
   });
 
+  readonly #repositoryChanged = Effect.fn("GitHubConnector.repositoryChanged")(function* (
+    this: GitHubConnectorService,
+    organization: string | null,
+    name: string,
+  ) {
+    if (this.#disposed) return;
+    const deadline = AbortSignal.any([AbortSignal.timeout(CHANGED_REPOSITORY_WAIT_MS), this.#disposing.signal]);
+    const renewal = yield* Effect.forEach(
+      this.#connectedRecords(),
+      (record) => this.#renewChangedRepository(record.userId, organization ?? record.login, name, deadline),
+      { concurrency: "unbounded", discard: true },
+    ).pipe((operation) => Effect.forkIn(this.#owned(operation), this.#scope));
+    yield* Fiber.await(renewal).pipe(Effect.timeoutOption(CHANGED_REPOSITORY_WAIT_MS));
+  });
+
+  readonly #renewChangedRepository = Effect.fn("GitHubConnector.renewChangedRepository")(function* (
+    this: GitHubConnectorService,
+    userId: number,
+    owner: string,
+    name: string,
+    deadline: AbortSignal,
+  ) {
+    const runtime = this.#runtime(userId);
+    const current = () => !this.#disposed && this.#runtimes.get(userId) === runtime;
+    runtime.botTokens.forget(owner, name);
+    yield* this.#serialize(() => (current() ? this.#writeRoutingFilesEffect() : Effect.void));
+    if (runtime.renewing) yield* Deferred.await(runtime.renewing).pipe(Effect.catch(() => Effect.void));
+    if (current() && !deadline.aborted) yield* this.#renewBotTokens(userId, deadline);
+  });
+
   readonly #renewBotTokens = Effect.fn("GitHubConnector.renewBotTokensAdmission")(function* (
     this: GitHubConnectorService,
     userId: number,
+    changedOnlyUntil?: AbortSignal,
   ) {
     const runtime = this.#runtime(userId);
     if (runtime.renewing) return yield* Deferred.await(runtime.renewing);
     const done = Deferred.makeUnsafe<void, GitHubOperationError>();
     runtime.renewing = done;
-    return yield* this.#runBotTokenRenewal(userId, runtime).pipe(
-      Effect.onExit((exit) => Deferred.done(done, exit)),
+    return yield* this.#runBotTokenRenewal(userId, runtime, changedOnlyUntil).pipe(
       Effect.ensuring(
         Effect.sync(() => {
           if (runtime.renewing === done) runtime.renewing = null;
         }),
       ),
+      Effect.onExit((exit) => Deferred.done(done, exit)),
     );
   });
 
@@ -929,11 +963,12 @@ export class GitHubConnectorService {
     this: GitHubConnectorService,
     userId: number,
     runtime: AccountRuntime,
+    changedOnlyUntil: AbortSignal | undefined,
   ): Effect.fn.Return<void, GitHubOperationError, GitHubPlatform> {
     const generation = this.#generation;
     const userToken = yield* this.#accessTokenFor(userId);
     if (!userToken) return;
-    if (yield* runtime.botTokens.renew(userToken)) yield* this.#refused(userToken);
+    if (yield* runtime.botTokens.renew(userToken, changedOnlyUntil)) yield* this.#refused(userToken);
     const current = yield* this.#serialize(() =>
       Effect.gen({ self: this }, function* () {
         if (
@@ -1182,6 +1217,7 @@ export class GitHubConnectorService {
       userToken: () => this.accessToken(),
       repositoryToken: (owner, name) => this.#repositoryToken(owner, name),
       canRead: (owner, name, signal) => this.#canRead(owner, name, signal),
+      repositoryChanged: (organization, name) => this.#repositoryChanged(organization, name),
       refused: (token) => this.#refused(token),
     });
     const attempt5 = yield* Effect.gen({ self: this }, function* () {

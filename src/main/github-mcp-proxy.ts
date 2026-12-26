@@ -6,6 +6,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import {
+  type CallToolRequest,
   CallToolRequestSchema,
   type CallToolResult,
   GetPromptRequestSchema,
@@ -74,6 +75,7 @@ export interface GitHubMcpProxyOptions {
   userToken: () => Effect.Effect<string | null, GitHubOperationError>;
   repositoryToken: (owner: string, name: string) => string | null;
   canRead: (owner: string, name: string, signal: AbortSignal) => Effect.Effect<boolean | null>;
+  repositoryChanged: (organization: string | null, name: string) => Effect.Effect<void>;
   refused: (token: string) => Effect.Effect<void>;
 }
 
@@ -323,7 +325,13 @@ export class GitHubMcpProxy {
           }
           if (access.revoked || !this.#pageAllowed(userToken, access)) return accessChangedResult();
           const format = textPages ? "text" : user.textTools.has(params.name) ? "optional" : "structured";
-          return this.#results.first(result, format, access);
+          const reply = this.#results.first(result, format, access);
+          const changedName = result.isError === true ? null : changedRepositoryName(params.name, args);
+          if (changedName) {
+            const organization = isString(args?.organization) && args.organization ? args.organization : null;
+            yield* this.#options.repositoryChanged(organization, changedName);
+          }
+          return reply;
         }).pipe(Effect.ensuring(Effect.sync(() => this.#activeTools.delete(access)))),
       );
     });
@@ -529,6 +537,11 @@ function addRepositoryCreationHint(result: Awaited<ReturnType<Client["callTool"]
     (item) => isDynamicRecord(item) && isString(item.text) && item.text.includes(MISSING_PERMISSION),
   );
   if (refused) addHint(result, REPOSITORY_CREATION_HINT);
+}
+
+function changedRepositoryName(tool: string, args: CallToolRequest["params"]["arguments"]): string | null {
+  const name = tool === "create_repository" ? args?.name : tool === "fork_repository" ? args?.repo : null;
+  return isString(name) ? name.replace(/[^\w.-]+/gu, "-") : null;
 }
 
 function errorTexts(result: Awaited<ReturnType<Client["callTool"]>>): string[] {
