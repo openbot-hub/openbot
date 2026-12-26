@@ -103,6 +103,7 @@ import {
 import {
   LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
   openLocalServerControl,
+  reportLocalServerStarting,
   takeLocalServerChildEnvironment,
 } from "./local-server-child";
 import { LOGO_COLOR_PREFERENCE_FILE, readSavedLogoColor } from "./logo-color-service";
@@ -1896,6 +1897,7 @@ if (!hasSingleInstanceLock) {
       const earlyRenderer =
         mainWindow && rendererEntryHold ? windows.loadRendererEarly(mainWindow, rendererEntryHold) : null;
 
+      const stopStartingReport = localServerChild ? reportLocalServerStarting() : () => undefined;
       const built = await createApplicationServices({
         mainWindow,
         windows,
@@ -1931,7 +1933,7 @@ if (!hasSingleInstanceLock) {
           app.quit();
         },
         quitting: () => quitStarted || shutdownStarted,
-      });
+      }).finally(stopStartingReport);
       services = built;
       if (built.localServers?.cleanupPending)
         void dialog.showMessageBox({

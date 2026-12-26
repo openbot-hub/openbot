@@ -430,6 +430,7 @@ import {
   LocalServerMembers,
   reportLocalServerWorkingAgents,
   startLocalServerChild,
+  writeLocalServerStarting,
 } from "./local-server-child";
 import { DefaultServer } from "./local-servers/default-server";
 import { LOCAL_SERVERS_FILE } from "./local-servers/local-server-registry";
@@ -1829,6 +1830,7 @@ export async function createApplicationServices({
             )
           : checkDatabaseIntegrityOffMainThread(databasePath, usesDatabaseHostCheck),
       usesDatabaseHostCheck ? findDamagedIndexesInHost : undefined,
+      localServerChild ? writeLocalServerStarting : undefined,
     ),
     () => agentDefaults.get(),
     defaultServerDeleted ? join(workspaceData, "workspace") : localServerChild?.agentRoot,
@@ -5765,6 +5767,7 @@ export async function createApplicationServices({
           },
           platform: process.platform,
           telemetryOff: () => telemetry.state().off,
+          onStarting: (serverId) => remoteServers.showLocalServerStarting(serverId),
         });
   if (localServers) {
     localServersForTeam = localServers;
