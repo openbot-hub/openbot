@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import {
   isLocalRecognition,
   localRecognitionSupported,
@@ -91,6 +92,7 @@ let owner: symbol | null = null;
 export function voiceDictationRunning(): boolean {
   return owner !== null || modelDictationRunning();
 }
+registerPhoneAudioUse(voiceDictationRunning);
 
 const STOP_TIMEOUT_MS = 3000;
 
@@ -221,7 +223,10 @@ function useSystemDictation({
     (delivered = true) => {
       const complete = delivered && !session.current?.ending && !session.current?.cutShort;
       if (session.current) trackTurn(session.current, transcriptionOf(session.current.options));
-      if (owner === id) owner = null;
+      if (owner === id) {
+        owner = null;
+        returnPhoneAudioSoon();
+      }
       session.current = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
       stopTimer.current = null;
@@ -413,6 +418,7 @@ function useSystemDictation({
       if (owner !== id) return;
       speechRecognition?.abort();
       owner = null;
+      returnPhoneAudioSoon();
       if (stopTimer.current) clearTimeout(stopTimer.current);
     },
     [id],

@@ -1067,6 +1067,13 @@ private final class SpeechPlayer {
     node.stop()
   }
 
+  func stopIdleEngine() {
+    guard engine === ownEngine, scheduled.isEmpty, ownEngine.isRunning else { return }
+    node.stop()
+    ownEngine.stop()
+    voiceAudioLog.notice("Reply player engine stopped")
+  }
+
   func leave(_ shared: AVAudioEngine) {
     guard engine === shared else { return }
     let wasPaused = paused
@@ -1710,6 +1717,14 @@ public class SpeechModule: Module {
       self.lock.unlock()
       let player = self.player
       player.queue.async { player.stop() }
+    }
+
+    AsyncFunction("stopIdlePlayback") { (promise: Promise) in
+      let player = self.player
+      player.queue.async {
+        player.stopIdleEngine()
+        promise.resolve(nil)
+      }
     }
 
     OnDestroy {
