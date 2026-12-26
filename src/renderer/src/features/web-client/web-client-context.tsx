@@ -426,6 +426,88 @@ export function createWebWorkspace(
   const conversationReads = new Map<string, number>();
   const aroundReads = new Map<string, number>();
   const heldDeltas = new Map<string, Array<Extract<AgentEvent, { type: "conversation-delta" }>>>();
+  const queuedDeltas: Array<Extract<AgentEvent, { type: "conversation-delta" }>> = [];
+  let stopDeltaFrame: (() => void) | null = null;
+  function cancelDeltaFrame(): void {
+    stopDeltaFrame?.();
+    stopDeltaFrame = null;
+  }
+  function scheduleDeltaFlush(): void {
+    if (stopDeltaFrame !== null) return;
+    if (document.visibilityState === "hidden" || typeof requestAnimationFrame !== "function") {
+      const timer = setTimeout(flushDeltas);
+      stopDeltaFrame = () => clearTimeout(timer);
+      return;
+    }
+    const frame = requestAnimationFrame(flushDeltas);
+    stopDeltaFrame = () => cancelAnimationFrame(frame);
+  }
+  function flushDeltas(): void {
+    cancelDeltaFrame();
+    if (disposed || queuedDeltas.length === 0) {
+      queuedDeltas.length = 0;
+      return;
+    }
+    const batch = queuedDeltas.splice(0);
+    const merged: Array<Extract<AgentEvent, { type: "conversation-delta" }>> = [];
+    for (const event of batch) {
+      if (event.agentId !== selectedId) continue;
+      const currentPage = state.conversations[event.agentId]?.page;
+      if (!currentPage) continue;
+      if (currentPage.threadId === event.threadId && event.revision <= currentPage.revision) continue;
+      const previous = merged.at(-1);
+      if (
+        previous &&
+        previous.agentId === event.agentId &&
+        previous.threadId === event.threadId &&
+        previous.turnId === event.turnId &&
+        previous.messageId === event.messageId &&
+        event.revision > previous.revision
+      ) {
+        merged[merged.length - 1] = {
+          ...previous,
+          revision: event.revision,
+          delta: previous.delta + event.delta,
+          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
+        };
+      } else merged.push(event);
+    }
+    if (merged.length === 0) return;
+    let otherThread = false;
+    setState((draft) => {
+      for (const event of merged) {
+        if (event.agentId !== selectedId) continue;
+        const item = draft.conversations[event.agentId];
+        const value = item?.page;
+        if (!value) continue;
+        if (value.threadId !== event.threadId) {
+          otherThread = true;
+          continue;
+        }
+        if (event.revision <= value.revision) continue;
+        const message = value.messages.findLast((entry) => entry.id === event.messageId);
+        if (message) {
+          message.text += event.delta;
+          message.status = "streaming";
+          if (event.itemType !== undefined && message.itemType === undefined) message.itemType = event.itemType;
+        } else if (item.around) continue;
+        else
+          value.messages.push({
+            id: event.messageId,
+            turnId: event.turnId,
+            author: "assistant",
+            source: "assistant",
+            text: event.delta,
+            createdAt: event.createdAt,
+            status: "streaming",
+            ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
+          });
+        value.revision = event.revision;
+        value.activeTurnId = event.turnId;
+      }
+    });
+    if (otherThread) void refresh();
+  }
   let selectionFrameTimer: ReturnType<typeof setTimeout> | null = null;
   function cancelSelectionSave(): void {
     if (selectionFrameTimer !== null) {
@@ -870,6 +952,7 @@ export function createWebWorkspace(
         } else if (event.type === "conversation-delta") {
           applyDelta(event);
         } else if (event.type === "turn-completed") {
+          flushDeltas();
           setState((draft) => {
             if (draft.progress[event.agentId]?.turnId === event.turnId) delete draft.progress[event.agentId];
             draft.approvals = draft.approvals.filter(
@@ -1943,6 +2026,7 @@ export function createWebWorkspace(
   }
 
   async function load(id: string, older = false, openingChat = false, limitOverride?: number) {
+    flushDeltas();
     const current = generation;
     const previous = state.conversations[id];
     if (older && previous?.trimmed) {
@@ -2056,37 +2140,8 @@ export function createWebWorkspace(
       else heldDeltas.set(event.agentId, [event]);
       return;
     }
-    let otherThread = false;
-    setState((draft) => {
-      const item = draft.conversations[event.agentId];
-      const value = item?.page;
-      if (!value) return;
-      if (value.threadId !== event.threadId) {
-        otherThread = true;
-        return;
-      }
-      if (event.revision <= value.revision) return;
-      const message = value.messages.findLast((entry) => entry.id === event.messageId);
-      if (message) {
-        message.text += event.delta;
-        message.status = "streaming";
-        if (event.itemType !== undefined && message.itemType === undefined) message.itemType = event.itemType;
-      } else if (item.around) return;
-      else
-        value.messages.push({
-          id: event.messageId,
-          turnId: event.turnId,
-          author: "assistant",
-          source: "assistant",
-          text: event.delta,
-          createdAt: event.createdAt,
-          status: "streaming",
-          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-        });
-      value.revision = event.revision;
-      value.activeTurnId = event.turnId;
-    });
-    if (otherThread) void refresh();
+    queuedDeltas.push(event);
+    scheduleDeltaFlush();
   }
   function loadQueue(id: string): void {
     const running = queueLoads.get(id);
@@ -2641,6 +2696,8 @@ export function createWebWorkspace(
     return () => {
       disposed = true;
       generation += 1;
+      cancelDeltaFrame();
+      queuedDeltas.length = 0;
       cancelSelectionSave();
       if (readsTimer) clearTimeout(readsTimer);
       readsTimer = null;
@@ -2997,6 +3054,7 @@ export function createWebWorkspace(
         });
     },
     async openSearchMessage(messageId: string): Promise<boolean> {
+      flushDeltas();
       const id = selectedId;
       const current = generation;
       if (!id) return false;
@@ -3098,6 +3156,7 @@ export function createWebWorkspace(
       return id ? run(() => load(id, true).catch(() => undefined)) : Promise.resolve();
     },
     async releaseOlder(stillAtLatest: () => boolean, oldestMessageInView: string | undefined) {
+      flushDeltas();
       const id = selectedId;
       const releases = () => {
         const item = id ? state.conversations[id] : undefined;
