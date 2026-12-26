@@ -5,7 +5,7 @@ import { Option, Schema } from "effect";
 import { mistralHomeDirectory } from "./process-confinement";
 import { isRecord } from "./protocol";
 
-export type AcpOwnWorkState = "running" | "ended" | "never-started";
+type AcpOwnWorkState = "running" | "ended" | "never-started";
 
 export interface AcpOwnWorkItem {
   readonly startedAt: number;
