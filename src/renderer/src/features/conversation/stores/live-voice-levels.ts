@@ -60,13 +60,14 @@ export function createSilentMicrophoneNotice(deps: {
   }
 
   return {
-    listen(samples: Float32Array, holding: boolean): void {
+    listen(samples: Float32Array, { holding, countsSilence }: { holding: boolean; countsSilence: boolean }): void {
       if (!samplesAreSilent(samples)) {
         silentFor = 0;
         heardSound = true;
         clear();
         return;
       }
+      if (!countsSilence) return;
       silentFor += LEVEL_INTERVAL_MS;
       if (!holding && silentFor >= SILENT_MICROPHONE_MS) show();
     },

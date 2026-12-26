@@ -792,9 +792,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       const silent = await isDigitallySilent(recording);
       if (own !== generation || disposed) return;
       if (silent) showSilentMicrophone(current.recorder.stream);
+      const nextHoldWaits = releaseWhenListening;
       if (held) await resumeReply();
       else resumeListening();
-      if (fromHold && !silent) showNoSpeechAfterHold();
+      if (fromHold && !silent && !nextHoldWaits) showNoSpeechAfterHold();
       return;
     }
     if (held) interruptByVoice();

@@ -808,8 +808,8 @@ export function createGeminiLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
-      if (analyser && step === "listening" && !muted && !ending && context?.state === "running")
-        silentMicrophone.listen(samples, talk.push());
+      if (analyser && analyser === microphoneMeter && !muted && !ending && context?.state === "running")
+        silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
       });
