@@ -3,6 +3,7 @@ import {
   type AgentSummary,
   MODEL_SWITCH_ITEM_TYPE_PREFIX,
   MODEL_SWITCH_ITEM_TYPES,
+  sameAgentModelChoice,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { databaseRow } from "../database/database-rows";
@@ -14,7 +15,7 @@ import { LaneModels, type LaneModelsOptions } from "./lane-models";
 export type ThreadSwitchCause = "usage-limit" | "provider-error";
 
 export interface ThreadModelMove {
-  wanted: AgentModelChoice;
+  left: AgentModelChoice | null;
   returnsAfter: ThreadSwitchCause | null;
 }
 
@@ -41,17 +42,20 @@ export class ThreadModels extends LaneModels {
     return this.leavesAgent(agent, threadId) ? super.lastRunAgent(agent, threadId, sessionThreadId) : agent;
   }
 
-  move(
-    agent: AgentSummary,
-    threadId: string,
-    previous: AgentModelChoice | null,
-    run: AgentModelChoice,
-  ): ThreadModelMove | null {
-    const wanted = this.wantedModel(agent, threadId);
-    if (!wanted) return null;
+  move(agent: AgentSummary, threadId: string, run: AgentSummary): ThreadModelMove | null {
+    if (!this.runsOwnModel(agent, threadId)) return null;
     const switched = this.#notedSwitch(threadId);
-    if (sameModel(wanted, run)) return switched && { wanted, returnsAfter: switched };
-    return switched && previous && sameModel(previous, run) ? null : { wanted, returnsAfter: null };
+    const last = this.lastRunModel(agent, threadId);
+    const session = last ? undefined : this.#activeSession(threadId);
+    if (!this.runsOnBackup(run)) return switched && { left: last ?? session ?? null, returnsAfter: switched };
+    const stays = last
+      ? sameAgentModelChoice(last, run)
+      : session?.provider === run.provider && session.model === run.model;
+    return switched && stays ? null : { left: this.wantedModel(agent, threadId), returnsAfter: null };
+  }
+
+  #activeSession(threadId: string): AgentModelChoice | undefined {
+    return this.#threadDatabase.listProviderSessions(threadId).findLast((session) => session.state === "active");
   }
 
   #notedSwitch(threadId: string): ThreadSwitchCause | null {
@@ -68,8 +72,4 @@ export class ThreadModels extends LaneModels {
     if (row?.item_type === MODEL_SWITCH_ITEM_TYPES["usage-limit"]) return "usage-limit";
     return row?.item_type === MODEL_SWITCH_ITEM_TYPES["provider-error"] ? "provider-error" : null;
   }
-}
-
-function sameModel(left: AgentModelChoice, right: AgentModelChoice): boolean {
-  return left.provider === right.provider && left.model === right.model;
 }

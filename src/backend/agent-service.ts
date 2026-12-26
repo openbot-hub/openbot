@@ -2962,11 +2962,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runStarted: (agent, taskId, run, messageIds) => {
           const lane = this.#laneOfTask(taskId);
           if (!lane) return;
-          const previous = lane.models.lastRunModel(agent, lane.key, lane.threadId);
+          if (lane.models === this.#threadModels) this.#noteThreadModelMove(agent, lane.threadId, run, messageIds[0]);
           lane.models.runStarted(agent, lane.key, run);
           noteThreadRun(this.#store.database.connection, lane.threadId, run, messageIds);
-          if (lane.models === this.#threadModels)
-            this.#noteThreadModelMove(agent, lane.threadId, previous, run, messageIds[0]);
         },
         runFailsOver: (agent, taskId, run) => {
           const lane = this.#laneOfTask(taskId);
@@ -7889,19 +7887,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #noteThreadModelMove(
-    agent: AgentSummary,
-    threadId: string,
-    previous: AgentModelChoice | null,
-    run: AgentSummary,
-    messageId: string | undefined,
-  ): void {
+  #noteThreadModelMove(agent: AgentSummary, threadId: string, run: AgentSummary, messageId: string | undefined): void {
     try {
-      const joined = agentModelChoice(run);
-      const move = this.#threadModels.move(agent, threadId, previous, joined);
+      const move = this.#threadModels.move(agent, threadId, run);
       if (!move) return;
-      const { reason, held } = this.#threadMoveReason(agent.id, move);
-      const left = move.returnsAfter ? (previous ?? undefined) : move.wanted;
+      const joined = agentModelChoice(run);
+      const left = move.left ?? undefined;
+      const { reason, held } = this.#threadMoveReason(agent.id, move, joined);
       const { note } = this.#describeModelSwitch(agent, joined, reason, left, held, !move.returnsAfter);
       const row = modelSwitchRow(reason, note(true), this.#modelSwitchTurn(messageId));
       this.#appendSideThreadSystemMessage(agent.id, threadId, row, "thread.model-switched");
@@ -7912,9 +7904,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #threadMoveReason(
     agentId: string,
-    { wanted, returnsAfter }: ThreadModelMove,
+    { left, returnsAfter }: ThreadModelMove,
+    joined: AgentModelChoice,
   ): { reason: ModelSwitchNote; held: ModelSwitchHold | null } {
-    const limit = usageLimitOf(wanted);
+    const limit = usageLimitOf(returnsAfter ? joined : (left ?? joined));
     if (returnsAfter === "provider-error") return { reason: "provider-error-ended", held: null };
     if (returnsAfter)
       return {
