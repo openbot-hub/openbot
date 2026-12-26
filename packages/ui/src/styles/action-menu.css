@@ -89,6 +89,7 @@
   line-height: var(--openbot-leading-lg);
   text-align: start;
   white-space: nowrap;
+  cursor: default;
   transition:
     background-color var(--openbot-duration-hover) var(--openbot-ease-out),
     color var(--openbot-duration-hover) var(--openbot-ease-out);
@@ -116,7 +117,6 @@
 .ui-action-menu:not([data-menu-layout="grid"])
   :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"])[data-disabled] {
   color: var(--openbot-text-muted);
-  cursor: default;
   opacity: 0.45;
 }
 
