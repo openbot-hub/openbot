@@ -7,7 +7,7 @@
       {
         "type": "changed",
         "items": [
-          "Długie odpowiedzi agentów zużywają mniej CPU, podczas ich odbierania. OpenBot zapisuje też mniej danych na dysku."
+          "Długie odpowiedzi agentów zużywają mniej CPU podczas ich odbierania. OpenBot zapisuje też mniej danych na dysku."
         ]
       },
       {
