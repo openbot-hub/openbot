@@ -738,7 +738,9 @@ snoozed or edited, it has no active reply check, and in the last day it was not 
 alert. Items that Today cannot show move first. Up to 10 more of these move at the same time, so History
 has places for them. If no item can move, the host does not save the new item, `proactivity_items` says
 that the list is full, and the agent gets no permission to promise a check-in (#41356). The page shows
-its own notice when it counts 80 open items and meetings.
+its own notice when it counts 80 open items and meetings. Reopen makes room in the same way, and the host
+refuses it when no item can move. Undo of Clear restores the items that fit and keeps the others in
+History.
 
 The host keeps up to 160 closed items for 30 days, and the oldest one leaves first. History shows as many
 as fit in the 80 items that a client reads: the items closed in the last day, then the items that the

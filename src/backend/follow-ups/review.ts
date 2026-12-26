@@ -361,7 +361,7 @@ function sameFinding(a: FollowUpItem, b: FollowUpItem): boolean {
 
 const isOpen = ({ item }: FollowUpEntry) => item.state === "open";
 
-export function itemCapacity(state: FollowUpState): number {
+function itemCapacity(state: FollowUpState): number {
   const stopped = state.unwatched?.reduce((total, entry) => total + entry.items.length, 0) ?? 0;
   return Math.max(0, limits.items - (state.parked?.items.filter(isOpen).length ?? 0) - stopped);
 }
@@ -427,7 +427,7 @@ export function makeRoom(
           : entry,
       );
   }
-  const closed = kept.filter((entry) => !isOpen(entry) && !entry.calendar);
+  const closed = kept.filter((entry) => !isOpen(entry) && !entry.calendar && !keepIds?.has(entry.item.id));
   if (closed.length <= CLOSED_ITEMS) return kept;
   const leaving = new Set(closed.sort(byAge).slice(0, closed.length - CLOSED_ITEMS));
   return kept.filter((entry) => !leaving.has(entry));
@@ -439,6 +439,12 @@ export function freePlaces(items: readonly FollowUpEntry[], state: FollowUpState
 
 export function hasRoom(state: FollowUpState, now: number, redact: (text: string) => string): boolean {
   return freePlaces(makeRoom(state.items, { state, now, redact }), state) > 0;
+}
+
+export function fittingItems(entries: readonly FollowUpEntry[], state: FollowUpState, now: number) {
+  const quiet = (entry: FollowUpEntry) => Number(isQuiet(entry, now, state.settings.timezone));
+  const first = [...entries].sort((a, b) => quiet(a) - quiet(b) || byAge(b, a));
+  return new Set(first.slice(0, freePlaces(state.items, state)).map(({ item }) => item.id));
 }
 
 export function shownItems(entries: readonly FollowUpEntry[], now: number): readonly FollowUpEntry[] {

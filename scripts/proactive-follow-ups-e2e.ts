@@ -3173,6 +3173,32 @@ try {
     assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
     assert.equal(listFull(), true);
     assert.equal(toolFull(), true);
+    const pinned = quiet.map((entry) => ({ ...entry, item: { ...entry.item, pinned: true } }));
+    const [firstQuiet] = quiet;
+    assert.ok(firstQuiet);
+    const closedOne = { ...firstQuiet, item: { ...firstQuiet.item, id: "closed-one", state: "done" as const } };
+    const reopenOne = () => host.change(owner, { kind: "item", id: "closed-one", action: "reopen" });
+    fill([...meetings, ...pinned, closedOne]);
+    assert.throws(reopenOne, code("invalid"));
+    assert.equal(saved("closed-one")?.item.state, "done");
+    fill([...meetings, ...quiet, closedOne]);
+    reopenOne();
+    assert.equal(saved("closed-one")?.item.state, "open");
+    assert.ok((openCount() ?? 0) <= FOLLOW_UP_LIMITS.items);
+    fill([...meetings, ...pinned]);
+    const allCleared = host.controls(owner, { kind: "clear", ids: pinned.map(({ item }) => item.id), action: "done" });
+    for (let index = 0; index < 5; index++)
+      assert.ok(await askFull(`undo-${index}`, `I will send the Porto plan ${index}.`));
+    host.controls(owner, { kind: "restore", at: allCleared.cleared?.at ?? "" });
+    assert.equal(openCount(), FOLLOW_UP_LIMITS.items);
+    const listedIds = new Set(host.list(owner).items.map((item) => item.id));
+    assert.ok(
+      stored
+        .read(owner)
+        ?.items.every(({ item, calendar }) => calendar || item.state !== "open" || listedIds.has(item.id)),
+    );
+    assert.ok(pinned.some(({ item }) => saved(item.id)?.item.state === "done"));
+    pass("Reopen and Undo never leave more than 80 open items, and the list shows each open item");
     fill(beforeFull.items);
     pass(
       "A list with only protected items stays as it is. The page counts its meetings and the agent hears that it is full",

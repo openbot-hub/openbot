@@ -82,7 +82,9 @@ import { finishWatches, matchingReply } from "./reply-watch";
 import {
   type Composer,
   continuesPlan,
+  fittingItems,
   followUpFailureReason,
+  freePlaces,
   hasRoom,
   makeRoom,
   mergeReview,
@@ -1012,11 +1014,14 @@ export class FollowUps implements RoutineDueSource {
         throw FollowUpChangeError.stale();
       if (change.kind === "edit" && target.calendar) throw FollowUpChangeError.invalid();
       if (change.kind === "edit" && target.item.updatedAt !== change.updatedAt) throw FollowUpChangeError.stale();
+      let { items } = state;
+      if (change.kind === "item" && change.action === "reopen") {
+        items = makeRoom(items, { state, now, redact: this.options.redact, keepIds: new Set([change.id]) });
+        if (!freePlaces(items, state)) throw FollowUpChangeError.invalid();
+      }
       state = {
         ...state,
-        items: state.items.map((entry) =>
-          entry === target ? editEntry(entry, change, now, this.options.redact) : entry,
-        ),
+        items: items.map((entry) => (entry === target ? editEntry(entry, change, now, this.options.redact) : entry)),
       };
     }
     this.#save(memberId, state);
@@ -1059,9 +1064,17 @@ export class FollowUps implements RoutineDueSource {
       case "restore": {
         if (state.cleared?.at !== change.at) throw FollowUpChangeError.stale();
         const saved = new Map(state.cleared.items.map((row) => [row.entry.item.id, row]));
+        const fitting = fittingItems(
+          state.items.flatMap(({ item }) => {
+            const row = saved.get(item.id);
+            return row?.updatedAt === item.updatedAt ? [row.entry] : [];
+          }),
+          state,
+          now,
+        );
         const items = state.items.map((current) => {
           const row = saved.get(current.item.id);
-          if (row?.updatedAt !== current.item.updatedAt) return current;
+          if (row?.updatedAt !== current.item.updatedAt || !fitting.has(current.item.id)) return current;
           const updatedAt = iso(Math.max(now, Date.parse(row.updatedAt) + 1));
           const dueAt = current.calendar ? current.item.dueAt : row.entry.item.dueAt;
           return { ...row.entry, item: { ...row.entry.item, dueAt, updatedAt } };
