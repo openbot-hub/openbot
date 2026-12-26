@@ -394,6 +394,10 @@ export function createGeminiLiveConversation(
     send({ toolResponse: { functionResponses } });
   }
 
+  function forgetSpokenAnswers(): void {
+    answersToResend = answersToResend.filter((answer) => answer.silent);
+  }
+
   function resendAfterRefusal(event: CloseEvent): boolean {
     const refusesContinue = !continueRefused && CONTINUE_REFUSAL.test(event.reason);
     if (!refusesContinue && (silentRefused || !SCHEDULING_REFUSAL.test(event.reason))) return false;
@@ -606,6 +610,7 @@ export function createGeminiLiveConversation(
     if (spoken && !silenced) assistantLine += spoken;
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData?.data;
+      if (audio && turnDone) forgetSpokenAnswers();
       if (audio && !silenced) {
         turnDone = false;
         interruptedTurn = false;

@@ -680,6 +680,44 @@ check(
 disposeConversation();
 await Bun.sleep(0);
 advance(5_000);
+track.enabled = true;
+const lateSocket = await startCall();
+lateSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-late", resumable: true } });
+const googleSpeaks = (to: SocketStub, text: string) => {
+  to.receive({
+    serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=" } }] }, outputTranscription: { text } },
+  });
+  to.receive({ serverContent: { turnComplete: true } });
+};
+askParts(lateSocket, "late-1");
+hostPart("late-1", "You have two mails.", true);
+googleSpeaks(lateSocket, "You have two mails.");
+hostPart("late-1", GEMINI_LIVE_ANSWERED_MARK);
+askParts(lateSocket, "late-2");
+hostPart("late-2", "I fixed a.ts.", true);
+googleSpeaks(lateSocket, "I fixed a.ts.");
+hostPart("late-2", "I fixed b.ts.");
+googleSpeaks(lateSocket, "I fixed b.ts.");
+askParts(lateSocket, "late-3");
+hostPart("late-3", "Your table is booked.", true);
+const endingsBeforeLate = endings;
+const resumedLate = new Promise<SocketStub>((resolveSocket) => {
+  socketOpened = resolveSocket;
+});
+lateSocket.emit("close", { code: 1007, reason: 'Unknown name "willContinue" at function_responses[0]' });
+const afterLateSocket = await resumedLate;
+afterLateSocket.open();
+afterLateSocket.receive({ setupComplete: {} });
+hostPart("late-3", GEMINI_LIVE_ANSWERED_MARK);
+const spokenAgain = toolResponses(afterLateSocket).filter((response) => field(response, "scheduling") !== "SILENT");
+check(
+  "a late refusal of a call with more than one result sends only the answer again that Google did not speak",
+  endings === endingsBeforeLate && isDeepStrictEqual(spokenAgain, [spokenResult("late-3", "Your table is booked.")]),
+  toolResponses(afterLateSocket),
+);
+disposeConversation();
+await Bun.sleep(0);
+advance(5_000);
 
 const heardAs = (text: string): Json[] => [speechStarts, speechEnds, transcript(text)];
 const say = (to: SocketStub, text: string) => {
