@@ -390,8 +390,8 @@ function firstFrameShapeProblem(
 }
 
 function choseAspect(args: JobArguments, offered: PlannedJob, chosen: PlannedJob): boolean {
-  if (args.aspect !== undefined) return true;
-  return chosen.job.aspect !== offered.job.aspect && chosen.job.aspect !== chosen.model.defaultAspect;
+  if (chosen.job.aspect === offered.job.aspect) return args.aspect !== undefined;
+  return chosen.model.id === offered.model.id || chosen.job.aspect !== chosen.model.defaultAspect;
 }
 
 function extensionOf(mimeType: string): string {

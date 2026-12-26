@@ -1471,6 +1471,18 @@ async function firstFrameShapeFlow() {
     { kept: cardKept.text, changed: cardChanged.text, model: cardModel.text },
   );
 
+  open([...MODELS, follows, { ...unmarked, id: "video-two-three", aspects: ["2:3", "16:9"], defaultAspect: "2:3" }]);
+  const cardFallback = await call(
+    "generate_video",
+    { ...args, model: "video-two-three", aspect: "2:3", duration: 8 },
+    { picture, choice: card },
+  );
+  check(
+    "a default shape that replaces the agent's shape after a model change on the card is not refused",
+    cardFallback.approvals.length === 1 && cardFallback.submitted?.request.model === "video-follows",
+    { text: cardFallback.text, request: cardFallback.submitted?.request },
+  );
+
   open([...MODELS, unmarked]);
   const olderCatalog = await call("generate_video", args, { picture });
   check(
