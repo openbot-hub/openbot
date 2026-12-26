@@ -303,6 +303,7 @@ import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
 import {
   backdropMessageId,
+  type QueuedWait,
   responseAttachmentMessageId,
   visualReplyFileName,
   visualReplyMessageId,
@@ -817,6 +818,7 @@ export interface OpenBotToolRouterHooks {
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   providerWait(agentId: string, deliveryId: string): ProviderWait | null;
+  threadQueue(agentId: string): { messages: number; wait: QueuedWait | null };
   personWaits(agentId: string, deliveryId: string): AgentPersonWait[];
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
@@ -3549,8 +3551,10 @@ export class OpenBotToolRouter {
         const queued = deliveries.filter((delivery) => delivery.status === "queued");
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
-        const providerWait = working ? null : this.#firstProviderWait(agent.id, queued);
-        const limitResetsAt = providerWait && limitResetTime(providerWait);
+        const threadQueue = this.#hooks.threadQueue(agent.id);
+        const ownWait = queuedMessages > 0 ? this.#firstProviderWait(agent.id, queued) : threadQueue.wait;
+        const queuedWait = working ? null : ownWait;
+        const limitResetsAt = queuedWait && limitResetTime(queuedWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3571,13 +3575,14 @@ export class OpenBotToolRouter {
             ? "deleting"
             : working
               ? "working"
-              : queuedMessages > 0
+              : queuedMessages + threadQueue.messages > 0
                 ? "queued"
                 : awaited
                   ? "waiting"
                   : "ready",
           queuedMessages,
-          ...(providerWait ? { queuedBecause: providerWait.reason } : {}),
+          ...(threadQueue.messages > 0 ? { queuedThreadMessages: threadQueue.messages } : {}),
+          ...(queuedWait ? { queuedBecause: queuedWait.reason } : {}),
           ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
@@ -6441,8 +6446,8 @@ const OWN_TURN_NOTES = {
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
   steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
 
-function limitResetTime(wait: ProviderWait): string | null {
-  return wait.reason === "usage-limit" && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
+function limitResetTime(wait: ProviderWait | QueuedWait): string | null {
+  return "endsAt" in wait && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
 }
 
 const LOW_MEMORY_NOTE =

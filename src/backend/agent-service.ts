@@ -332,7 +332,7 @@ import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } f
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
-import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
+import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
@@ -3672,6 +3672,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         providerWait: (agentId, deliveryId) => this.#providerWait(agentId, deliveryId),
+        threadQueue: (agentId) => this.#threadQueue(agentId),
         personWaits: (agentId, deliveryId) => this.#personWaits(agentId, deliveryId),
         searchWeb: (agentId, query) =>
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
@@ -10568,6 +10569,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       default:
         return null;
     }
+  }
+
+  queuedWait(deliveryId: string): QueuedWait | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.status !== "queued") return null;
+    const agentId = delivery.recipientAgentId;
+    const wait = this.#providerWait(agentId, deliveryId);
+    if (wait) return { reason: wait.reason, endsAt: wait.reason === "usage-limit" ? wait.endsAt : null };
+    const hold = publicHold(this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId)));
+    return hold === null || hold === "usage-limit" || hold === "sign-in" || hold === "server-busy"
+      ? null
+      : { reason: hold, endsAt: null };
+  }
+
+  #threadQueue(agentId: string): { messages: number; wait: QueuedWait | null } {
+    const ids = this.#mailbox
+      .queuedThreadDeliveryIds(agentId)
+      .filter((id) => this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(id)) !== "task-closed");
+    let wait: QueuedWait | null = null;
+    for (const id of ids) wait ??= this.queuedWait(id);
+    return { messages: ids.length, wait };
   }
 
   #signInHold(agentId: string): QueueHold | null {

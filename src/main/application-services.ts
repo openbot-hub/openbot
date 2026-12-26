@@ -3647,6 +3647,7 @@ export async function createApplicationServices({
         const { status, turnId, error } = found;
         return { status, turnId, error, startWait: status === "queued" ? service.deliveryStartWait(deliveryId) : null };
       },
+      queuedWait: (deliveryId) => service.queuedWait(deliveryId),
       ...turnHistory,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
       filePath: (attachmentId) =>
