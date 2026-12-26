@@ -594,10 +594,12 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the
   scroll moves nothing in it. The title, the pinned agents and the card scroll together, with no
   parallax: a layer that moves back by the scroll each frame jumps when React renders during the
-  scroll, such as when rows mount. Each row of the card is opaque. With no backdrop, Home keeps its
-  plain list. On Android the bar has no blur or solid surface over the backdrop at rest: it comes in with
-  the scroll while the big title fades out under the bar (`androidSurfaceWithTitle` of
-  `LargeTitleBar`), so the small title always reads over it. The mask of the blur follows the
+  scroll, such as when rows mount. Each row of the card is opaque, and `HomeCardTop` hangs an opaque
+  body below the rounded top, so the card stays whole with few rows or none. The list grows to the
+  full height only to center an empty message: on iOS that adds an empty scroll of the bar height.
+  With no backdrop, Home keeps its plain list. On Android the bar has no blur or solid surface over
+  the backdrop at rest: it comes in with the scroll while the big title fades out under the bar
+  (`androidSurfaceWithTitle` of `LargeTitleBar`), so the small title always reads over it. The mask of the blur follows the
   scroll (`progress` of `AndroidHeaderBlur`), and the blur keeps its full strength: a lower strength
   is grainy, a strength of 0 turns the blur off and flashes, and a fade of a parent snapped.
 - An agent page (`set_backdrop`) shows in a web view with no touches. A build without the web view
