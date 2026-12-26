@@ -339,6 +339,7 @@ export const messages = {
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
   "status.agent.vaultUpdated": "Diubah di Brankas: {name}",
   "status.agent.vaultDeleted": "Dihapus dari Brankas: {name}",
+  "status.agent.vaultPasswordNotSaved": "Kata sandi tidak disimpan ke Brankas: {name}",
   "status.agent.vaultSave": "Simpan ke Brankas",
   "status.agent.apiKeyScope.label": "Simpan untuk",
   "status.agent.apiKeyScope.vault": "Semua agen (Brankas)",

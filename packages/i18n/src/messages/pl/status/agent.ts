@@ -248,6 +248,7 @@ export const messages = {
   "status.agent.teammateAnswered": "Na to pytanie odpowiada {name}.",
   "status.agent.uiBlockClosedByMessage": "Zamknięto po nowej wiadomości",
   "status.agent.emailClosedByMessage": "E-mail nie został wysłany. Zamknięto po nowej wiadomości.",
+  "status.agent.vaultPasswordNotSaved": "Nie zapisano hasła w Sejfie: {name}",
   "status.agent.apiKeyScope.label": "Zapisz dla",
   "status.agent.apiKeyScope.vault": "Wszyscy agenci (Sejf)",
   "status.agent.apiKeyScope.agent": "Tylko ten agent",

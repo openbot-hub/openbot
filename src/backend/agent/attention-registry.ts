@@ -890,7 +890,9 @@ function enteredVaultItem(
 }
 
 const TYPED_PASSWORD_NOT_SAVED =
-  "The password was not saved in the Vault: the secure input did not complete. Tell the user in one short sentence that the password was not saved.";
+  "The password was not saved in the Vault: the page field did not keep it. Tell the user in one short sentence that the password was not saved.";
+const TYPED_PASSWORD_UNCONFIRMED =
+  "OpenBot could not confirm that the site took this password. If the user used a different password on the page, tell the user to correct this login in Server settings > Vault.";
 
 interface PendingBrowserTakeover {
   client: AgentClient;
@@ -905,7 +907,7 @@ interface PendingBrowserTakeover {
   personCompleted?: true;
   memberCompleted?: true;
   personCancelled?: true;
-  vaultNotSaved?: true;
+  typedPasswordNote?: string;
   secureInputFailed?: string;
   savedLoginNotKept?: string;
   pageReloaded?: true;
@@ -2002,6 +2004,22 @@ export class AttentionRegistry {
             return "takeover" as const;
           }),
         ),
+        Effect.tap((result) =>
+          input.saveToVault && secret.request.method === "password" && pending.vaultLoginId === undefined
+            ? this.#saveTypedPassword(
+                pending,
+                secret.request.origin,
+                input.secret,
+                result !== "takeover" && result !== "address-blocked",
+              ).pipe(
+                Effect.tap((note) =>
+                  Effect.sync(() => {
+                    pending.typedPasswordNote = note;
+                  }),
+                ),
+              )
+            : Effect.void,
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             pending.submitting = false;
@@ -2023,10 +2041,7 @@ export class AttentionRegistry {
         }
         const vault = pending.vaultLoginId
           ? `OpenBot filled saved login ${pending.vaultLoginId}; the user did not type it.`
-          : input.saveToVault && secret.request.method === "password"
-            ? yield* this.#saveTypedPassword(pending, secret.request.origin, input.secret)
-            : undefined;
-        if (this.#takeovers.get(input.requestId) !== pending) return;
+          : undefined;
         this.#resolveBrowserTakeover(input.requestId, pending, "complete", vault);
         return;
       }
@@ -2053,8 +2068,6 @@ export class AttentionRegistry {
     delete pending.vaultLoginId;
     delete pending.request.vaultSkip;
     delete pending.vaultWaitNote;
-    if (input.decision === "submit" && input.saveToVault && secret.request.method === "password")
-      pending.vaultNotSaved = true;
     if (input.decision === "submit" && pending.request.secret)
       pending.request.secret = { ...pending.request.secret, requiresReload: true };
     else delete pending.request.secret;
@@ -3247,10 +3260,23 @@ export class AttentionRegistry {
     pending: PendingBrowserTakeover,
     origin: string,
     password: string,
+    confirmed: boolean,
   ) {
-    const vault = this.#vaultItems;
-    if (!vault) return "The password was not saved: no Vault is available.";
     const { agentId, threadId, turnId } = pending.request;
+    const showNote = (text: string) => {
+      try {
+        this.#noteVaultChange(agentId, threadId, turnId, text);
+      } catch (error) {
+        logger.warn("Unable to show the Vault result of the typed password in the chat", { error: toLogValue(error) });
+      }
+    };
+    const notSaved = (reason: string) => {
+      showNote(sourceText("status.agent.vaultPasswordNotSaved", { name: new URL(origin).hostname }));
+      return reason;
+    };
+    const vault = this.#vaultItems;
+    if (!vault) return notSaved("The password was not saved: no Vault is available.");
+    if (!confirmed && isKeptValueFailure(pending.secureInputFailed)) return notSaved(TYPED_PASSWORD_NOT_SAVED);
     const call = yield* Effect.result(
       attentionStep(() => parseBrowserToolCall("submit_secret", pending.params.arguments)),
     );
@@ -3265,21 +3291,23 @@ export class AttentionRegistry {
         : undefined;
     const username = chosen?.username ?? args?.username;
     const saved = yield* Effect.result(
-      vault.saveLogin({ origin, username: username ?? "", password }, this.#vaultAgent(agentId)),
+      vault.saveLogin(
+        { origin, username: username ?? "", password, ...(confirmed ? {} : { keepOtherPassword: true }) },
+        this.#vaultAgent(agentId),
+      ),
     );
     if (Result.isFailure(saved)) {
       logger.warn("Unable to save the typed password in the Vault", { error: toLogValue(saved.failure.cause) });
-      return "The password was not saved in the Vault.";
+      return notSaved("The password was not saved in the Vault.");
     }
-    const { id, name, created, changed } = saved.success;
-    if (changed)
-      this.#noteVaultChange(
-        agentId,
-        threadId,
-        turnId,
-        sourceText(created ? "status.agent.vaultAdded" : "status.agent.vaultUpdated", { name }),
+    const { id, name, created, changed, keptOther } = saved.success;
+    if (keptOther)
+      return notSaved(
+        `The password was not saved in the Vault: OpenBot could not confirm that the site took it, and login ${id} (${name}) has a different password. Tell the user in one short sentence that the Vault still has the earlier password.`,
       );
-    return `The user saved this password in the Vault as login ${id} (${name}).`;
+    if (changed) showNote(sourceText(created ? "status.agent.vaultAdded" : "status.agent.vaultUpdated", { name }));
+    const note = `The user saved this password in the Vault as login ${id} (${name}).`;
+    return confirmed ? note : `${note} ${TYPED_PASSWORD_UNCONFIRMED}`;
   }).bind(this);
 
   readonly listVaultLogins = Effect.fn("AttentionRegistry.listVaultLogins")(function* (
@@ -4442,7 +4470,7 @@ export class AttentionRegistry {
       return;
     }
     const page = recoveredPage ?? (pending.pageReloaded === true ? "reloaded" : undefined);
-    const vaultNote = vault ?? (pending.vaultNotSaved ? TYPED_PASSWORD_NOT_SAVED : undefined);
+    const vaultNote = vault ?? pending.typedPasswordNote;
     if (pending.released && !pending.stopped && (decision === "complete" || pending.personCancelled)) {
       const lateText = sourceText(
         decision === "complete" ? "status.agent.takeoverLateCompleted" : "status.agent.takeoverLateCancelled",
