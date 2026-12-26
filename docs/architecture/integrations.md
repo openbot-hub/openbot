@@ -362,8 +362,7 @@ other places.
    [`codex-login.ts`](../../src/backend/agent/codex-login.ts) and
    [`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts).
 3. **Backend.** `resolve<X>Cli` in `src/backend/cli.ts`, the state paths in
-   `src/backend/process-confinement.ts`, `providerLabel` in `src/backend/agent/thread-items.ts` and
-   `src/backend/agent/provider-diagnostics.ts`.
+   `src/backend/process-confinement.ts`, and `src/backend/agent/provider-diagnostics.ts`.
 4. **Managed runtime** (when OpenBot installs the CLI): `native-runtime.lock.json`,
    `scripts/agent-runtime-lock.ts`, and `src/main/provider-runtime-descriptors.ts`,
    `provider-runtime-releases.ts` and `provider-runtime-manager.ts`.

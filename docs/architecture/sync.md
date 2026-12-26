@@ -382,7 +382,7 @@ does not subscribe to `conversation-meta.v1` or `channel-meta.v1`.
   as the meta collection of that viewer (`readState` is for the viewer).
 - The log gives the meta with its own `meta(viewer, param)` method, not in `latest` or `since`. The
   rows of a `shared: true` log stay shared by `teamSyncSharedKey`. The hub reads the meta for each
-  viewer after the rows and keys its per-flush cache by `teamSyncViewerKey`, so two members with
+  viewer after the rows and keys its per-flush cache by the `key` of `teamSyncViewer`, so two members with
   the same role, capabilities and hidden agents never get the `readState` of the other member. A log
   with `sharedMeta: true` (`channel-messages.v1`) shares the meta by `teamSyncSharedKey`, as
   `channel-meta.v1` does.
@@ -566,7 +566,7 @@ load, so the first load reads the synced handles and does not send the same HTTP
 2. Add the host reader. `read(viewer)` must apply the same visibility as the HTTP route; share the
    function. Return `null` when the viewer does not have the capability that the route needs.
    Encode the value with `sources.response(...)` and the HTTP method and path, so that the row is
-   the HTTP JSON. The per-flush cache key (`teamSyncViewerKey`) has the member, the role, the
+   the HTTP JSON. The per-flush cache key (the `key` of `teamSyncViewer`) has the member, the role, the
    protocol, all capabilities and the hidden agents, so viewers do not mix. Set `shared: true` only
    when the rows do not depend on the member: the hub then uses `teamSyncSharedKey` (the role, the
    protocol, the capabilities and the hidden agents), and members with the same view share one

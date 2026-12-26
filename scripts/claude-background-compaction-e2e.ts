@@ -236,8 +236,6 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
       undefined,
       undefined,
       undefined,
-      undefined,
-      undefined,
       () => calls.compactWindow,
     );
     this.readHistory = this.#real.readHistory;

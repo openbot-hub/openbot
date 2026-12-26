@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { AgentModelOption, ProviderModelSource } from "@openbot/contracts/ipc";
 import { isAgentModel, isReasoningEffort } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, registerPublicValues } from "@openbot/logging";
@@ -13,11 +14,9 @@ import {
   FALLBACK_MODELS,
   modelDisplayName,
   OPENCODE_FREE_MODEL_FALLBACKS,
-  PREFERRED_MODEL_ORDER,
   thinkingVariantsFirst,
 } from "./provider-models";
 import { isProviderTimeout } from "./provider-status";
-import { providerLabel } from "./thread-items";
 
 export type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
 
@@ -157,7 +156,7 @@ export class ModelCatalog {
       const fallback = MODEL_METADATA_FALLBACKS.find(
         (candidate) => candidate.provider === client.provider && candidate.id === server.model,
       );
-      const efforts = (server?.supportedReasoningEfforts ?? [])
+      const efforts = (server.supportedReasoningEfforts ?? [])
         .map((item) => item.reasoningEffort)
         .filter(isReasoningEffort);
       const name = modelDisplayName(
@@ -167,8 +166,9 @@ export class ModelCatalog {
         provider: client.provider,
         id: server.model,
         name,
-        description: fallback?.description ?? `${providerLabel(client.provider)} model discovered from the local CLI.`,
-        defaultReasoningEffort: isReasoningEffort(server?.defaultReasoningEffort)
+        description:
+          fallback?.description ?? `${agentProviderName(client.provider)} model discovered from the local CLI.`,
+        defaultReasoningEffort: isReasoningEffort(server.defaultReasoningEffort)
           ? server.defaultReasoningEffort
           : (fallback?.defaultReasoningEffort ?? "medium"),
         supportedReasoningEfforts: efforts.length ? efforts : (fallback?.supportedReasoningEfforts ?? ["medium"]),
@@ -201,14 +201,14 @@ export class ModelCatalog {
         provider: client.provider,
         id: keyModel.id,
         name: modelDisplayName(fallback?.name || keyModel.name),
-        description: fallback?.description ?? `${providerLabel(client.provider)} model that the API key can use.`,
+        description: fallback?.description ?? `${agentProviderName(client.provider)} model that the API key can use.`,
         defaultReasoningEffort: fallback?.defaultReasoningEffort ?? "medium",
         supportedReasoningEfforts:
           fallback?.supportedReasoningEfforts ?? (keyModel.reasoning ? ["low", "medium", "high"] : ["medium"]),
         ...(keyModel.reasoning ? {} : { reasoningEffortConfigurable: false }),
       });
     }
-    const rank = PREFERRED_MODEL_ORDER.get(client.provider) ?? (() => 0);
+    const rank = catalog.modelRank ?? (() => 0);
     const sorted = catalog.ownOrder
       ? models
       : [...models].sort((left, right) => rank(left) - rank(right) || compareModelVersions(left, right));

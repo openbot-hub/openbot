@@ -1593,10 +1593,10 @@ through the proxy of the app environment, with the dispatcher and the rules of t
 (`proxyDispatcher` in `src/backend/provider-api-key-checks.ts`). With no proxy for the request, it is the
 plain `fetch` as before.
 
-`PREFERRED_MODEL_ORDER` (in the same file) reorders that catalog, because a provider with no
+`opencodeModelRank` (`src/backend/agent/provider-models.ts`) reorders that catalog, because a provider with no
 `defaultProviderModel` runs the first model of its list and OpenCode reports the third-party
 services the user signed in to before its own — so the fallback used to pick a model behind a token
-OpenBot can neither see nor refresh. `opencodeModelRank` sorts free models first, with
+OpenBot can neither see nor refresh. It sorts free models first, with
 `OPENCODE_RECOMMENDED_FREE_MODELS` (`packages/contracts/src/agent-providers.ts`, chosen by
 `bun run bench:opencode-free-models`) ahead of the rest in their order, then OpenCode's own paid models, then everything behind a separate sign-in. Inside one
 tier the newest version comes first. The sort is stable, so the CLI's order stays between models of
@@ -2526,7 +2526,8 @@ keychain sign-in, so one of them in OpenBot's environment selects the account. T
 sign-out command: Sign out starts its ACP server and calls the ACP `logout` method
 (`acpLogout`). It cannot sign out a token from the environment. A signed-out process answers
 `session/new` with `-32000`. Not confirmed: a Linux server with no keychain service, and the form
-of Copilot's error for a lost session, which `DEFAULT_ACP_FLAVOR` reads with the `-32002` rule.
+of Copilot's error for a lost session, which OpenBot reads with the `-32002` rule of a flavor that
+sets no `sessionNotFound`.
 
 `copilotStatePaths` lets a confined process write `~/.copilot` (or `$COPILOT_HOME`), with its
 settings, instructions, hooks, skills, agents, plugins, MCP configuration and `pkg` read-only,

@@ -1165,6 +1165,12 @@ compaction turn. A message that a person types, in a routine thread or in anothe
 replace the session: it fails with the reason, so the chat does not split from the one in the other
 program.
 
+A run of a channel routine, with its handoffs to other members, also starts a new session in this
+case (#41418). A reply that a person types to a task of the run does not
+(`ChannelService.runsRoutineWithoutPerson`). A member has one session for each channel, so a message
+that a person types in the channel fails until a routine run replaced the session. The new session
+gets the complete channel packet, not a delta.
+
 When a provider session is missing or must change, the new session gets recent messages
 and results from the routine thread. This also covers threads from before session reuse.
 The host limits these excerpts to 4,000 characters. The combined limit for routine history
@@ -1511,7 +1517,7 @@ each agent call with `error.crm.off`, and the payment source sync does not run. 
 tools stay in the tool list, so the prompt does not change with the switch. The instance transfer
 does not move the switch.
 
-- `src/backend/crm/` owns the tables of migration 63 (`crm-schema.ts`). The same SQL makes the
+- `src/backend/crm/` owns the tables of migration 63. The same SQL makes the
   tables of a new database. The three built-in statuses (`lead`, `customer`, `former`) have no label,
   so the client shows the catalog name; they cannot be renamed or deleted. A customer `number` and a
   payment `number` (the invoice number) are not given again after a delete, because an agent can

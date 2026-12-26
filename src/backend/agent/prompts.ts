@@ -874,8 +874,6 @@ export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolR
 
 export const API_KEY_FIELD_ID = "key";
 
-export const API_KEY_SCOPE_FIELD_ID = UI_API_KEY_SCOPE_FIELD_ID;
-
 export const API_KEY_SCOPE_AGENT = sourceText("status.agent.apiKeyScope.agent");
 
 export function apiKeyFormSpec(input: {
@@ -901,7 +899,7 @@ export function apiKeyFormSpec(input: {
       ...(input.vault
         ? [
             {
-              id: API_KEY_SCOPE_FIELD_ID,
+              id: UI_API_KEY_SCOPE_FIELD_ID,
               kind: "segmented",
               label: sourceText("status.agent.apiKeyScope.label"),
               options: [allAgents, API_KEY_SCOPE_AGENT],

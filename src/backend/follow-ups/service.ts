@@ -1274,16 +1274,14 @@ export class FollowUps implements RoutineDueSource {
     if (!agent || this.options.sources?.soleViewer?.(memberId, agentId) !== true) return null;
     const providerKey = reviewProviderKey(agent);
     const now = this.#now();
-    const record = [...(state.posts ?? [])]
-      .reverse()
-      .find(
-        (post) =>
-          post.agentId === agentId &&
-          post.threadId === threadId &&
-          Date.parse(post.at) + POST_CONTEXT > now &&
-          post.providerKey === providerKey &&
-          (!replyTo || post.messageId === replyTo),
-      );
+    const record = state.posts.findLast(
+      (post) =>
+        post.agentId === agentId &&
+        post.threadId === threadId &&
+        Date.parse(post.at) + POST_CONTEXT > now &&
+        post.providerKey === providerKey &&
+        (!replyTo || post.messageId === replyTo),
+    );
     if (!record || (record.used && !replyTo)) return null;
     const active = state.items.filter(
       ({ item }) =>
@@ -1304,7 +1302,7 @@ export class FollowUps implements RoutineDueSource {
     if (!record.used)
       this.#save(
         memberId,
-        { ...state, posts: (state.posts ?? []).map((post) => (post === record ? { ...post, used: true } : post)) },
+        { ...state, posts: state.posts.map((post) => (post === record ? { ...post, used: true } : post)) },
         false,
       );
     const redact = this.options.redact;

@@ -810,12 +810,11 @@ async function checkLateReadAfterStop(
   return { name };
 }
 
-const READ = { ...APP_WINDOW };
 const CASES: Case[] = [
   {
     name: "unlocked read keeps a screen copy",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocked",
     pictures: [SCREEN_PNG],
     notes: 0,
@@ -824,7 +823,7 @@ const CASES: Case[] = [
   {
     name: "locked read drops a screen copy",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -833,7 +832,7 @@ const CASES: Case[] = [
   {
     name: "lock that starts during the read",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locks",
     pictures: [],
     notes: 1,
@@ -842,7 +841,7 @@ const CASES: Case[] = [
   {
     name: "lock that ends during the read",
     tool: "get_window_state",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocks",
     pictures: [],
     notes: 1,
@@ -851,7 +850,7 @@ const CASES: Case[] = [
   {
     name: "locked read keeps the app's own pixels",
     tool: "get_window_state",
-    args: { ...READ, own_pixels: true },
+    args: { ...APP_WINDOW, own_pixels: true },
     lock: "locked",
     pictures: [APP_PNG],
     notes: 0,
@@ -860,7 +859,7 @@ const CASES: Case[] = [
   {
     name: "locked picture-only read is an error",
     tool: "get_window_state",
-    args: { ...READ, include_accessibility_tree: false },
+    args: { ...APP_WINDOW, include_accessibility_tree: false },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -869,7 +868,7 @@ const CASES: Case[] = [
   {
     name: "locked read to a file names no file",
     tool: "get_window_state",
-    args: { ...READ, screenshot_out_file: FILE },
+    args: { ...APP_WINDOW, screenshot_out_file: FILE },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -878,7 +877,7 @@ const CASES: Case[] = [
   {
     name: "locked picture-only read to a file is an error",
     tool: "get_window_state",
-    args: { ...READ, include_accessibility_tree: false, screenshot_out_file: FILE },
+    args: { ...APP_WINDOW, include_accessibility_tree: false, screenshot_out_file: FILE },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -887,7 +886,7 @@ const CASES: Case[] = [
   {
     name: "locked batch drops the end read and the zoom only",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: {} },
+    args: { ...APP_WINDOW, steps: [], observe: {} },
     lock: "locked",
     pictures: [DESKTOP_PNG],
     notes: 1,
@@ -896,7 +895,7 @@ const CASES: Case[] = [
   {
     name: "locked batch keeps the app's own pixels and drops the zoom",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: { own_pixels: true } },
+    args: { ...APP_WINDOW, steps: [], observe: { own_pixels: true } },
     lock: "locked",
     pictures: [APP_PNG, DESKTOP_PNG],
     notes: 1,
@@ -905,7 +904,7 @@ const CASES: Case[] = [
   {
     name: "unlocked batch keeps all pictures",
     tool: "run_steps",
-    args: { ...READ, steps: [], observe: {} },
+    args: { ...APP_WINDOW, steps: [], observe: {} },
     lock: "unlocked",
     pictures: [SCREEN_PNG, ZOOM_JPEG, DESKTOP_PNG],
     notes: 0,
@@ -914,7 +913,7 @@ const CASES: Case[] = [
   {
     name: "locked zoom is refused",
     tool: "zoom",
-    args: READ,
+    args: APP_WINDOW,
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -923,7 +922,7 @@ const CASES: Case[] = [
   {
     name: "unlocked zoom passes",
     tool: "zoom",
-    args: READ,
+    args: APP_WINDOW,
     lock: "unlocked",
     pictures: [ZOOM_JPEG],
     notes: 0,
@@ -932,7 +931,7 @@ const CASES: Case[] = [
   {
     name: "locked check with a picture keeps its result only",
     tool: "verify_state",
-    args: { ...READ, expect: [], include_screenshot: true },
+    args: { ...APP_WINDOW, expect: [], include_screenshot: true },
     lock: "locked",
     pictures: [],
     notes: 1,
@@ -941,7 +940,7 @@ const CASES: Case[] = [
   {
     name: "locked check with no picture has no note",
     tool: "verify_state",
-    args: { ...READ, expect: [] },
+    args: { ...APP_WINDOW, expect: [] },
     lock: "locked",
     pictures: [],
     notes: 0,
@@ -950,7 +949,7 @@ const CASES: Case[] = [
   {
     name: "unlocked check keeps its picture",
     tool: "verify_state",
-    args: { ...READ, expect: [], include_screenshot: true },
+    args: { ...APP_WINDOW, expect: [], include_screenshot: true },
     lock: "unlocked",
     pictures: [SCREEN_PNG],
     notes: 0,
@@ -1004,7 +1003,7 @@ const CASES: Case[] = [
   {
     name: "locked click passes",
     tool: "click",
-    args: { ...READ, x: 10, y: 10 },
+    args: { ...APP_WINDOW, x: 10, y: 10 },
     lock: "locked",
     pictures: [],
     notes: 0,
@@ -1061,11 +1060,11 @@ async function main(): Promise<void> {
       } else answer();
     });
   });
-  const guarded = new CuaDriverActionTap(Date.now, undefined, null, false, process.platform, () => locked);
+  const guarded = new CuaDriverActionTap(Date.now, null, false, process.platform, () => locked);
   const unguarded = new CuaDriverActionTap();
-  const windowsTap = new CuaDriverActionTap(Date.now, undefined, null, false, "win32");
-  const linuxTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux");
-  const gnomeTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux", undefined, null, true);
+  const windowsTap = new CuaDriverActionTap(Date.now, null, false, "win32");
+  const linuxTap = new CuaDriverActionTap(Date.now, null, false, "linux");
+  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, true);
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -1077,7 +1076,7 @@ async function main(): Promise<void> {
       opened.push([...folders]);
     });
   };
-  const macTap = new CuaDriverActionTap(Date.now, undefined, null, false, "darwin", undefined, recordOpen);
+  const macTap = new CuaDriverActionTap(Date.now, null, false, "darwin", undefined, recordOpen);
   const clients: LineClient[] = [];
   const results: DynamicRecord[] = [];
   let passed = false;
@@ -1123,7 +1122,7 @@ async function main(): Promise<void> {
 
     locked = true;
     lockAtAnswer = true;
-    const before = read(await plainClient.call("get_window_state", READ));
+    const before = read(await plainClient.call("get_window_state", APP_WINDOW));
     assert.deepEqual(before.pictures, [SCREEN_PNG], "without the lock check the wrong picture reaches the agent");
     results.push({ name: "no lock check: the screen copy reaches the agent", pictures: before.pictures.length });
 
