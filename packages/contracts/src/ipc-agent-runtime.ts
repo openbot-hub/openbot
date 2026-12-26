@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { type AvatarHue, isAvatarHue, isAvatarSeed } from "./ipc-agent-identity";
+import { isProviderAccountId } from "./ipc-agent-status";
 import { type AgentModelChoice, isAgentModelChoice } from "./ipc-agents";
 import {
   type AgentApproval,
@@ -260,10 +261,20 @@ export interface AgentRuntimeSnapshot {
   agentFailedModels?: AgentFailedModel[];
   agentsWithPoolRoom?: string[];
   agentsWaitingForBackup?: string[];
+  agentAccounts?: AgentAccountUse[];
   subagentTurns?: Array<{ agentId: string; turnId: string }>;
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
   planSteps?: AgentRuntimePlanStep[];
   workingAgents?: Array<{ agentId: string }>;
+}
+
+export interface AgentAccountUse {
+  agentId: string;
+  accountId: string;
+}
+
+export function isAgentAccountUse(value: unknown): value is AgentAccountUse {
+  return isDynamicRecord(value) && isIdentifier(value.agentId) && isProviderAccountId(value.accountId);
 }
 
 export type AgentFailedModel = AgentModelChoice & { agentId: string };
@@ -373,6 +384,10 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
       (Array.isArray(value.agentsWaitingForBackup) &&
         value.agentsWaitingForBackup.length <= INPUT_LIMITS.hostAgents &&
         value.agentsWaitingForBackup.every(isIdentifier))) &&
+    (value.agentAccounts === undefined ||
+      (Array.isArray(value.agentAccounts) &&
+        value.agentAccounts.length <= INPUT_LIMITS.hostAgents &&
+        value.agentAccounts.every(isAgentAccountUse))) &&
     (value.subagentTurns === undefined ||
       (Array.isArray(value.subagentTurns) &&
         value.subagentTurns.length <= INPUT_LIMITS.hostAgents &&

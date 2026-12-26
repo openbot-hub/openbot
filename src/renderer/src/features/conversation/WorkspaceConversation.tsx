@@ -14,6 +14,7 @@ import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/br
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
@@ -45,7 +46,7 @@ import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
-import { withHostAccountUsage } from "../agents/host-provider-accounts";
+import { reportedAgentAccount, withHostAccountUsage } from "../agents/host-provider-accounts";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
@@ -168,6 +169,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     agentFailedModels,
     agentsWithPoolRoom,
     agentsWaitingForBackup,
+    agentAccounts,
     queues,
     workingAgentIds,
   } = useTurns();
@@ -720,6 +722,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
         poolHasRoom={(agentId) => agentsWithPoolRoom().includes(agentId)}
+        reportedAccount={(agentId) =>
+          reportedAgentAccount(
+            agentAccounts(),
+            agentId,
+            serverCanAdminister(activeServer(), PROVIDER_ACCOUNTS_CAPABILITY),
+          )
+        }
         browserTakeover={activeBrowserTakeover()}
         activeTurnId={activeAgent() ? activeTurns()[activeAgent()?.id ?? ""] : null}
         subagentTurnId={stoppableSubagentTurn(activeAgent())}

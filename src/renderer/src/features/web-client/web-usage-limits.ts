@@ -1,5 +1,6 @@
 import { type AgentModelChoice, sameAgentModelChoice } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
+import { AGENT_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-accounts-v1";
 import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
@@ -59,7 +60,7 @@ export function createWebUsageLimits(options: {
     }),
   );
   const offered = createMemo(() =>
-    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY, AGENT_BACKUP_HOLD_CAPABILITY]
+    [AGENT_USAGE_LIMIT_CAPABILITY, AGENT_POOL_ROOM_CAPABILITY, AGENT_BACKUP_HOLD_CAPABILITY, AGENT_ACCOUNTS_CAPABILITY]
       .map((capability) => workspace.state.capabilities.includes(capability))
       .join(),
   );
@@ -77,6 +78,7 @@ export function createWebUsageLimits(options: {
       ),
     poolHasRoom: (agentId: string) => (limits().agentsWithPoolRoom ?? []).includes(agentId),
     startsOnBackup: (agentId: string) => (limits().agentsWaitingForBackup ?? []).includes(agentId),
+    agentAccounts: () => limits().agentAccounts,
     waited,
     wait: (agentId: string, resetsAt: number | null) => setWaited((current) => ({ ...current, [agentId]: resetsAt })),
   };

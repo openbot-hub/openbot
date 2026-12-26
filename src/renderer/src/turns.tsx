@@ -1,4 +1,5 @@
 import type {
+  AgentAccountUse,
   AgentApproval,
   AgentContextState,
   AgentEvent,
@@ -84,6 +85,7 @@ const Turns = createSimpleContext({
     const [agentFailedModels, setAgentFailedModels] = createSignal<AgentFailedModel[]>([]);
     const [agentsWithPoolRoom, setAgentsWithPoolRoom] = createSignal<string[]>([]);
     const [agentsWaitingForBackup, setAgentsWaitingForBackup] = createSignal<string[]>([]);
+    const [agentAccounts, setAgentAccounts] = createSignal<AgentAccountUse[] | null>(null);
     const [workingAgentIds, setWorkingAgentIds] = createSignal<string[]>([]);
     const [workElsewhere, setWorkElsewhere] = createSignal<AgentRuntimeWorkItem[]>([]);
     const [waitedUsageLimits, setWaitedUsageLimits] = createSignal<Record<string, number | null>>({});
@@ -706,7 +708,9 @@ const Turns = createSimpleContext({
       agentsWithPoolRoom,
       setAgentsWithPoolRoom,
       agentsWaitingForBackup,
+      agentAccounts,
       setAgentsWaitingForBackup,
+      setAgentAccounts,
       workingAgentIds,
       setWorkingAgentIds,
       workElsewhere,

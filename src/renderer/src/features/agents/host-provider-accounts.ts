@@ -1,10 +1,12 @@
-import type {
-  AccountUsage,
-  AccountUsageLimit,
-  AgentStatus,
-  ClientAgentSummary,
-  HostProviderAccounts,
-  ServerSummary,
+import {
+  type AccountUsage,
+  type AccountUsageLimit,
+  type AgentAccountUse,
+  type AgentStatus,
+  type ClientAgentSummary,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  type HostProviderAccounts,
+  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { ProviderAccountsReload } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -42,6 +44,15 @@ export function withHostAccounts(
 
 function hostAgentAccount(host: HostProviderAccounts, agentId: string): string | undefined {
   return host.agents.find((agent) => agent.agentId === agentId)?.accountId;
+}
+
+export function reportedAgentAccount(
+  accounts: readonly AgentAccountUse[] | null | undefined,
+  agentId: string,
+  profileHasAccount: boolean,
+): string | null {
+  if (!accounts) return profileHasAccount ? DEFAULT_PROVIDER_ACCOUNT_ID : null;
+  return accounts.find((use) => use.agentId === agentId)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
 }
 
 type AgentAccount = Pick<ClientAgentSummary, "id" | "providerAccountId">;
