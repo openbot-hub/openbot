@@ -312,6 +312,90 @@ async function runMailMcpChecks() {
     assert.equal(parsed.attachments[0]?.name, "q4.pdf");
   });
 
+  await check("mail-mcp-html-detail-keeps-link-addresses", async () => {
+    const htmlMessage = {
+      id: "msg-link",
+      conversationId: "conv-link",
+      receivedDateTime: "2026-12-18T10:00:00Z",
+      body: {
+        contentType: "html",
+        content: [
+          "<p>Hello <b>team</b> &mdash; &#x1f600;</p>",
+          '<p><a href="https://example.com/unsubscribe?a=1&amp;b=2"><b>Unsubscribe</b></a></p>',
+          "<p><A title='Review > details' HREF='https://example.com/review'>Review</A></p>",
+          "<p><a href=mailto:help@example.com>Contact</a></p>",
+          "<p><a href=https://example.com/details?a=1&#38;b=2>Details</a></p>",
+          '<p><a href="https://example.com/literal?a=1&amp;amp;b=2">Literal</a></p>',
+          '<p><a href="https://example.com/?a=1&amp;b=2"><b>https://example.com/?a=1&amp;b=2</b></a></p>',
+          '<p><a href="https://example.com/new">https://example.com/old</a></p>',
+          '<p><a data-href="https://example.com/not-href">Label</a></p>',
+          `<p><a title=" href='https://example.com/fake'">Title</a></p>`,
+          '<p><a href="javascript:alert(1)">Unsafe</a></p>',
+          '<p><a href="data:text/plain,hidden">Data</a></p>',
+          '<!-- <a href="https://example.com/comment">Comment</a> -->',
+          '<script><a href="https://example.com/script">Script</a></script>',
+          '<style><a href="https://example.com/style">Style</a></style>',
+        ].join(""),
+      },
+    };
+    const textMessage = {
+      id: "msg-text",
+      conversationId: "conv-link",
+      receivedDateTime: "2026-12-18T11:00:00Z",
+      body: { contentType: "text", content: "Plain <a href=literal>text</a>" },
+    };
+    const fakeFetch: FetchLike = async (input) => {
+      const url = new URL(String(input));
+      assert.equal(url.origin, "https://graph.microsoft.com");
+      if (url.pathname.endsWith("/me/messages/msg-link")) return Response.json(htmlMessage);
+      if (url.searchParams.has("$filter")) return Response.json({ value: [textMessage, htmlMessage] });
+      return new Response(null, { status: 404 });
+    };
+
+    const expected = [
+      "Hello team — 😀",
+      "Unsubscribe (https://example.com/unsubscribe?a=1&b=2)",
+      "Review (https://example.com/review)",
+      "Contact (mailto:help@example.com)",
+      "Details (https://example.com/details?a=1&b=2)",
+      "Literal (https://example.com/literal?a=1&amp;b=2)",
+      "https://example.com/?a=1&b=2",
+      "https://example.com/old (https://example.com/new)",
+      "Label",
+      "Title",
+      "Unsafe",
+      "Data",
+    ].join("\n");
+    for (const name of ["get_message", "get_conversation"]) {
+      const response = await Effect.runPromise(
+        handleMicrosoftGraphMcpRequest(
+          OUTLOOK_MAIL_MCP_URL,
+          {
+            method: "POST",
+            headers: makeHeaders("tok-1"),
+            body: rpc("tools/call", {
+              name,
+              arguments: name === "get_message" ? { messageId: "msg-link" } : { conversationId: "conv-link" },
+            }),
+          },
+          { fetch: fakeFetch },
+        ),
+      );
+      const result = toolCallResponseSchema.parse(await response.json());
+      assert.notEqual(result.result.isError, true);
+      const payload = JSON.parse(result.result.content[0]?.text ?? "{}");
+      if (name === "get_message") {
+        assert.equal(messageDetailSchema.parse(payload).body, expected);
+      } else {
+        const conversation = z.object({ messages: z.array(messageDetailSchema) }).parse(payload);
+        assert.deepEqual(
+          conversation.messages.map((message) => message.body),
+          [expected, textMessage.body.content],
+        );
+      }
+    }
+  });
+
   await check("mail-mcp-refuses-deleting-non-draft", async () => {
     let deleted = false;
     const fakeFetch: FetchLike = async (_input, init) => {

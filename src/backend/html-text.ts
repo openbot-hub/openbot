@@ -72,12 +72,48 @@ export function decodeEntities(text: string): string {
   });
 }
 
-export function htmlToText(html: string): string {
-  const visible = withoutElements(html, /<(style|script)/giu, (name) => `[^>]*>[\\s\\S]*?</${name}>`).replace(
-    /<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu,
-    "\n",
-  );
-  return decodeEntities(replaceTags(visible, /<[^>]+>/gu, ""))
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
+function linkAddress(tag: string): string | null {
+  for (const match of tag.matchAll(/\s+([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>\x60]+)))?/gu)) {
+    if (match[1]?.toLowerCase() !== "href") continue;
+    const address = decodeEntities(match[2] ?? match[3] ?? match[4] ?? "").trim();
+    if (!/^(?:https?:\/\/|mailto:).+/iu.test(address) || /[\s<>]/u.test(address) || !URL.canParse(address)) return null;
+    if (Array.from(address).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
+    return address;
+  }
+  return null;
+}
+
+function textWithLinkAddresses(html: string): string {
+  let at = 0;
+  let text = "";
+  let address: string | null = null;
+  let labelStart = 0;
+  const end = html.lastIndexOf(">") + 1;
+  for (const match of html
+    .slice(0, end)
+    .matchAll(/<\/?[a-z][\w:-]*(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|<[^>]+>/giu)) {
+    const tag = match[0];
+    text += decodeEntities(html.slice(at, match.index));
+    at = match.index + tag.length;
+    if (/^<a(?=[\s/>])/iu.test(tag)) {
+      address = linkAddress(tag);
+      labelStart = text.length;
+    } else if (/^<\/a\s*>$/iu.test(tag)) {
+      if (address && text.slice(labelStart).trim() !== address) text += ` (${address})`;
+      address = null;
+    } else if (/^(?:<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>)$/iu.test(tag)) {
+      text += "\n";
+    }
+  }
+  return text + decodeEntities(html.slice(at));
+}
+
+export function htmlToText(html: string, options?: { keepLinkAddresses?: boolean }): string {
+  const keepLinks = options?.keepLinkAddresses;
+  const source = keepLinks ? (withoutComments(html).split("<!--", 1)[0] ?? "") : html;
+  const visible = withoutElements(source, /<(style|script)/giu, (name) => `[^>]*>[\\s\\S]*?</${name}>`);
+  const text = keepLinks
+    ? textWithLinkAddresses(visible.replace(/<(?:style|script)\b[\s\S]*$/iu, ""))
+    : decodeEntities(replaceTags(visible.replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n"), /<[^>]+>/gu, ""));
+  return text.replace(/\n{3,}/gu, "\n\n").trim();
 }
