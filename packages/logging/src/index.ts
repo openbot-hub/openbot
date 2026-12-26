@@ -178,18 +178,24 @@ export function redactText(value: string): string {
   return redact(value, true);
 }
 
+<<<<<<< origin/main
 export function redactTextKeepingUnscanned(value: string): string {
   return redact(value, true, "keep");
 }
 
+=======
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
 export function redactSecrets(value: string): string {
   return redact(value, false, "keepPastScanBound");
 }
 
+<<<<<<< origin/main
 export function redactSecretsKeepingUnscanned(value: string): string {
   return redact(value, false, "keep");
 }
 
+=======
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
 export function containsSecret(value: string): boolean {
   return redact(value, true, "keep") !== value;
 }
@@ -377,6 +383,7 @@ function jsonUnescaped(text: string): string {
   );
 }
 
+<<<<<<< origin/main
 function hidesEmail(text: string, decoded: string): boolean {
   const plain = new Map<string, number>();
   for (const email of text.match(EMAIL) ?? []) plain.set(email, (plain.get(email) ?? 0) + 1);
@@ -393,6 +400,11 @@ function hidesSecret(text: string, emails: boolean): boolean {
   if (JSON_ONLY_SECRET_SHAPE.test(decoded)) return true;
   if (decoded === text) return false;
   return applyTextRules(decoded, false) !== decoded || (emails && hidesEmail(text, decoded));
+=======
+function hidesSecret(text: string, emails: boolean): boolean {
+  const decoded = jsonUnescaped(text);
+  return JSON_ONLY_SECRET_SHAPE.test(decoded) || (decoded !== text && applyTextRules(decoded, emails) !== decoded);
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
 }
 
 function keptOrUnscanned(text: string, emails: boolean): string {
@@ -414,7 +426,14 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
     scans += 1;
     const end = findBalancedEnd(value, start);
     if (end < 0 && startsLikeJson(value, start)) {
+<<<<<<< origin/main
       if (unscanned !== "keep" || hidesSecret(value.slice(start), emails))
+=======
+      // Only logs fail closed on every unscannable fragment. Agent-visible text keeps ordinary
+      // bracketed content (#32641) and drops the fragment only when it hides a secret shape; the
+      // key-format rules still mask secrets inside the kept fragment.
+      if (unscanned === "drop" || hidesSecret(value.slice(start), emails))
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
         return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
     const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails);
@@ -422,7 +441,13 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
       if (end >= 0 && startsLikeJson(value, start)) {
         result +=
           value.slice(index, start) +
+<<<<<<< origin/main
           (unscanned === "keep" ? keptOrUnscanned(value.slice(start, end), emails) : UNSCANNED);
+=======
+          (unscanned === "drop" || hidesSecret(value.slice(start, end), emails)
+            ? UNSCANNED
+            : value.slice(start, end));
+>>>>>>> 7d69042c77092c543f38c520a2d23cbd70fc38a4
         index = end;
         continue;
       }
