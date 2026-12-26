@@ -10,6 +10,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   type QueueDelivery,
+  REACTION_ANSWER_ITEM_TYPE,
   type TeamRole,
   type WorkflowStepStartWait,
   workspaceAccessEnforced,
@@ -2558,9 +2559,11 @@ export class DrainScheduler {
             }
           : this.#mailbox.isHiddenTriggerDelivery(item.id)
             ? { itemType: AGENT_WELCOME_ITEM_TYPE }
-            : channelDelivery && this.#channels?.resumesAfterSubtasks(item.id)
-              ? { itemType: CHANNEL_RESUME_ITEM_TYPE }
-              : {}),
+            : this.#mailbox.isReactionAnswerDelivery(item.id)
+              ? { itemType: REACTION_ANSWER_ITEM_TYPE }
+              : channelDelivery && this.#channels?.resumesAfterSubtasks(item.id)
+                ? { itemType: CHANNEL_RESUME_ITEM_TYPE }
+                : {}),
         ...(item.sender.kind === "routine"
           ? {
               itemType: "routine",
