@@ -245,9 +245,18 @@ async function main() {
       tagged(`🔴 **Down** · ${down} · the machine does not answer`),
     ]);
     expect("a server that stays down sends no second alert", await run(), []);
+    world.silent = [...IGNORED];
+    expect("a machine that answers again while OpenBot starts sends no second alert", await run(), []);
     heal();
     expect("a recovery sends no message", await run(), []);
     expect("a later good check is quiet", await run(), []);
+
+    world.disconnected = [serverId(3)];
+    const restart: string[] = [];
+    for (let count = 0; count < 9; count += 1) restart.push(...(await run()).texts);
+    heal();
+    restart.push(...(await run()).texts);
+    check("a server that is back after a long update restart sends no alert", restart.length === 0, restart);
 
     world.silent.push("192.0.2.4");
     await run();
@@ -258,30 +267,21 @@ async function main() {
     world.rows.push(row(70, "leaseweb:470"));
     world.disconnected = [serverId(1), serverId(2), serverId(61), serverId(70)];
     world.silent.push("192.0.2.200");
-    await run();
+    const waiting: string[] = [];
+    for (let count = 0; count < 9; count += 1) waiting.push(...(await run()).texts);
     const reasons = await run();
     check(
-      "servers without Signal are in one alert for the team, and a server that was never connected is not",
-      reasons.texts.length === 1 &&
+      "servers without Signal and a free machine that does not answer send one alert after 10 runs, not while they can be in a restart or a reinstall",
+      waiting.length === 0 &&
+        reasons.texts.length === 1 &&
         [
-          tagged("🔴 **Down** · 3\n"),
+          tagged("🔴 **Down** · 4\n"),
           "00000001 · leaseweb:101 · OpenBot is not connected to Signal",
           "00000061 · boat · OpenBot is not connected to Signal",
+          "free pool machine · leaseweb:200 · the machine does not answer",
         ].every((part) => reasons.texts[0]?.includes(part)) &&
         reasons.texts[0]?.includes("00000070") === false,
-      reasons,
-    );
-
-    const reinstall: string[] = [];
-    for (let count = 0; count < 7; count += 1) reinstall.push(...(await run()).texts);
-    const silentPool = await run();
-    check(
-      "a free machine that does not answer sends one alert after 10 runs, not while it can be in a reinstall",
-      reinstall.length === 0 &&
-        isDeepStrictEqual(silentPool.texts, [
-          tagged("🔴 **Down** · free pool machine · leaseweb:200 · the machine does not answer"),
-        ]),
-      { reinstall, silentPool },
+      { waiting, reasons },
     );
 
     world.leaseweb.push({ id: "490", reference: "new@example.test 00000090", ip: "192.0.2.242" });
@@ -305,7 +305,7 @@ async function main() {
         "- free pool machine · leaseweb:200 · the machine does not answer · 24 h",
         "",
         "**Fixed since the last status** · 1",
-        "- starter server · 00000000 · leaseweb:100 · the machine does not answer · 6 min",
+        "- starter server · 00000000 · leaseweb:100 · OpenBot is not connected to Signal · 8 min",
       ].join("\n"),
     ]);
     check(
@@ -329,11 +329,11 @@ async function main() {
     await run();
 
     world.disconnected = [serverId(70)];
-    world.silent.push("192.0.2.201");
+    world.silent.push("192.0.2.201", "192.0.2.241");
     await run();
     expect("a server that was connected one time and a silent custom machine send an alert", await run(), [
       tagged(
-        "🔴 **Down** · 2\n- starter server · 00000070 · leaseweb:470 · OpenBot is not connected to Signal\n- custom server · leaseweb:201 · the machine does not answer",
+        "🔴 **Down** · 2\n- starter server · 00000070 · leaseweb:470 · the machine does not answer\n- custom server · leaseweb:201 · the machine does not answer",
       ),
     ]);
     heal();
@@ -365,6 +365,7 @@ async function main() {
 
     world.homesInHandoff = [HOME_US];
     world.disconnected = [serverId(6)];
+    world.silent.push("192.0.2.7");
     await run();
     expect("a server that is not found during a Signal handoff sends no alert", await run(), []);
     const connects = readFileSync(connectsFile, "utf8").trim().split("\n").toSorted();
@@ -376,7 +377,7 @@ async function main() {
     world.homesInHandoff = [];
     await run();
     expect("the alert comes when the handoff is complete", await run(), [
-      tagged("🔴 **Down** · starter server · 00000006 · leaseweb:106 · OpenBot is not connected to Signal"),
+      tagged("🔴 **Down** · starter server · 00000006 · leaseweb:106 · the machine does not answer"),
     ]);
     heal();
     await run();
@@ -416,7 +417,7 @@ async function main() {
     await run();
     const many = await run();
     check(
-      "many servers that are down come in one short message for the team",
+      "many servers that lose Signal together send one short message after 2 runs",
       many.texts.length === 1 &&
         many.texts[0]?.startsWith(tagged("🔴 **Down** · 15\n")) === true &&
         many.texts[0].endsWith("- and 5 more") &&
@@ -426,6 +427,7 @@ async function main() {
     heal();
     await run();
     world.disconnected = [serverId(7)];
+    world.silent.push("192.0.2.8");
     await run();
     world.failing = ["discord"];
     const lost = await run();
@@ -433,7 +435,7 @@ async function main() {
     world.failing = [];
     const again = await run();
     expect("the next run sends the lost message", again, [
-      tagged("🔴 **Down** · starter server · 00000007 · leaseweb:107 · OpenBot is not connected to Signal"),
+      tagged("🔴 **Down** · starter server · 00000007 · leaseweb:107 · the machine does not answer"),
     ]);
     heal();
 

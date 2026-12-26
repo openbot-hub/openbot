@@ -16,7 +16,8 @@ const CONNECTS_AT_ONCE = 40;
 const CONNECT_TIMEOUT_MS = 8_000;
 const SSH_PORT = 22;
 const HOSTS_PER_REQUEST = 1_000;
-const FAILURES_BEFORE_ALERT = { server: 2, signal: 2, unused: 10, list: 15 };
+const FAILURES_BEFORE_ALERT = { server: 2, restart: 10, signal: 2, unused: 10, list: 15 };
+const RESTARTS_AT_ONCE = 10;
 const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
@@ -41,7 +42,7 @@ type Row = z.infer<typeof rowSchema>;
 const failureSchema = z.object({
   label: z.string(),
   reason: z.string(),
-  group: z.enum(["server", "signal", "unused", "list"]),
+  group: z.enum(["server", "restart", "signal", "unused", "list"]),
   runs: z.number(),
   since: z.number(),
   alerted: z.boolean(),
@@ -79,6 +80,10 @@ interface Problem {
   reason: string;
   group: Failure["group"];
 }
+
+type Fault = Omit<Problem, "label">;
+
+const SILENT_MACHINE: Fault = { reason: "the machine does not answer", group: "server" };
 
 const connectedHostsSchema = z.object({ connected: z.array(z.string()), single: z.boolean() });
 
@@ -237,6 +242,7 @@ async function machinesThatAnswer(machines: readonly Machine[]): Promise<Set<str
   return answering;
 }
 
+const serverKey = (row: Row) => `server:${row.server_id}`;
 const serverLabel = (row: Row) => `${row.plan} server · ${row.server_id.slice(0, 8)} · ${row.operator_host ?? "boat"}`;
 
 async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise<Check> {
@@ -321,50 +327,57 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
 
   const seen = new Set(state.seen);
   const neverUp: string[] = [];
-  const recordServer = (key: string, group: Member["group"], label: string, reason: string | null) => {
-    if (reason === null) seen.add(key);
+  const recordServer = (key: string, group: Member["group"], label: string, fault: Fault | null) => {
+    if (fault === null) seen.add(key);
     members.set(key, { group, state: seen.has(key) ? "checked" : "never connected" });
     if (seen.has(key)) {
-      record(key, reason === null ? null : { label, reason, group: "server" });
+      record(key, fault && { label, ...fault });
     } else {
       known.add(key);
-      neverUp.push(`${label} · ${reason}`);
+      neverUp.push(`${label} · ${fault?.reason}`);
     }
   };
-  const disconnectedReason = (host: string | null) => {
-    if (host === null) return "OpenBot is not connected to Signal";
-    if (!machineOf.has(host) && listsAreNew.every(Boolean)) return "the provider does not list the machine";
-    if (machineOf.has(host) && !answering.has(host)) return "the machine does not answer";
-    return "OpenBot is not connected to Signal";
+  const lost = disconnected.filter((row) => seen.has(serverKey(row)));
+  const notConnected: Fault = {
+    reason: "OpenBot is not connected to Signal",
+    group: lost.length > RESTARTS_AT_ONCE ? "server" : "restart",
+  };
+  const disconnectedFault = (host: string | null): Fault => {
+    if (host === null) return notConnected;
+    if (!machineOf.has(host) && listsAreNew.every(Boolean)) {
+      return { reason: "the provider does not list the machine", group: "server" };
+    }
+    if (machineOf.has(host) && !answering.has(host)) return SILENT_MACHINE;
+    return notConnected;
   };
 
   for (const row of running) {
-    const key = `server:${row.server_id}`;
+    const key = serverKey(row);
     if (connected.has(row.server_id)) {
       recordServer(key, "Hosted servers", serverLabel(row), null);
     } else if (unclear(row)) {
       members.set(key, { group: "Hosted servers", state: "unchecked" });
       known.add(key);
     } else {
-      recordServer(key, "Hosted servers", serverLabel(row), disconnectedReason(row.operator_host));
+      recordServer(key, "Hosted servers", serverLabel(row), disconnectedFault(row.operator_host));
     }
   }
   for (const { host, kind } of unused) {
     const key = `machine:${host}`;
-    const reason = answering.has(host) ? null : "the machine does not answer";
+    const fault = answering.has(host) ? null : SILENT_MACHINE;
     if (kind === "custom" || kind === "internal") {
-      recordServer(key, "Custom and internal servers", `${kind} server · ${host}`, reason);
+      recordServer(key, "Custom and internal servers", `${kind} server · ${host}`, fault);
       continue;
     }
     members.set(key, { group: kind === "pool" ? "Free pool machines" : "Machines without a server", state: "checked" });
     const label = `${kind === "pool" ? "free pool machine" : "machine"} · ${host}`;
-    record(key, reason === null ? null : { label, reason, group: "unused" });
+    record(key, fault && { label, reason: fault.reason, group: "unused" });
   }
   state.seen = [...seen].filter((key) => known.has(key));
   return { known, checked, problems, members, neverUp };
 }
 
-const confirmed = ({ group, runs }: Failure) => runs >= FAILURES_BEFORE_ALERT[group];
+const confirmed = ({ group, runs, alerted }: Failure) => alerted || runs >= FAILURES_BEFORE_ALERT[group];
 
 function updateFailures(state: State, check: Check, now: number) {
   for (const [key, failure] of Object.entries(state.failures)) {
