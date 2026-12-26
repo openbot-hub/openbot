@@ -921,9 +921,9 @@ const MessageRow = memo(function MessageRow({
   const chipFiles = useMemo(
     () =>
       message.kind === "message" && message.author === "agent" && finishedBody && message.attachments?.length
-        ? messageChipFileNames(fileBody, fileAgentId)
+        ? messageChipFileNames(fileBody, fileAgentId, !sentMessage)
         : null,
-    [message, finishedBody, fileBody, fileAgentId],
+    [message, finishedBody, fileBody, fileAgentId, sentMessage],
   );
   const files =
     message.kind === "message"

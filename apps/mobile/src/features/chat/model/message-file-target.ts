@@ -1,6 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
-import { parseFinishedChatMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
+import { parseMessageMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
 
 export type MessageFileTarget = { kind: "shared"; path: string } | { kind: "workspace"; agentId: string; path: string };
 
@@ -122,11 +122,11 @@ export function messageTargetFileName(file: MessageFileTarget): string {
   return fileReferenceName(decodedFileUrlPath(file.path));
 }
 
-export function messageChipFileNames(body: string, agentId: string | undefined): Set<string> {
+export function messageChipFileNames(body: string, agentId: string | undefined, agentReply = true): Set<string> {
   const names = new Set<string>();
   if (!body.includes("`") && !body.includes("[") && !body.includes("<")) return names;
   const directory = messageFileDirectory(body);
-  walkChatMarkdown(parseFinishedChatMarkdown(body, true, true), (token) => {
+  walkChatMarkdown(parseMessageMarkdown(body, agentReply), (token) => {
     const link =
       token.type === "link" && typeof token.href === "string" ? messageLinkFileTargets(token.href, agentId) : null;
     const files = link
