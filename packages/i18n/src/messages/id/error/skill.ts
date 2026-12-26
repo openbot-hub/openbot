@@ -62,7 +62,7 @@ export const messages = {
   "error.skill.localRevisionNotFound":
     "Keahlian lokal ini tidak memiliki revisi {revision}. Revisi terbaru adalah {latest}.",
   "error.skill.localRevisionDamaged":
-    "Revisi {revision} dari keahlian ini rusak. Simpan lagi keahlian ini dari foldernya. Jika gagal, copot pemasangannya lalu buat lagi.",
+    "Revisi {revision} dari keahlian ini rusak. Simpan lagi keahlian ini dari foldernya. Jika gagal, salin foldernya, copot pemasangan keahlian ini, lalu buat lagi dari salinannya.",
   "error.skill.localRevisionAhead":
     "Revisi {revision} keahlian ini belum ada. Revisi terbaru adalah {latest}. Atur expectedRevision ke {latest}.",
   "error.skill.localRevisionChanged":

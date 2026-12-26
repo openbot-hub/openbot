@@ -337,7 +337,10 @@ export class LocalSkillLibrary {
       const older = (yield* this.revisions(id)).filter((revision) => revision < latest).sort((a, b) => b - a);
       for (const revision of older) {
         const readable = yield* Effect.result(this.get(id, revision));
-        if (Result.isSuccess(readable)) return readable.success;
+        if (Result.isFailure(readable)) continue;
+        if ((yield* this.list()).some((skill) => skill.slug === readable.success.slug))
+          return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
+        return readable.success;
       }
       return yield* newest.failure;
     });

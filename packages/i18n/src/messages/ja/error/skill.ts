@@ -62,7 +62,7 @@ export const messages = {
   "error.skill.localRevisionNotFound":
     "このローカルスキルにはリビジョン {revision} がありません。最新のリビジョンは {latest} です。",
   "error.skill.localRevisionDamaged":
-    "このスキルのリビジョン {revision} は破損しています。スキルのフォルダからもう一度保存してください。保存できない場合は、アンインストールして作り直してください。",
+    "このスキルのリビジョン {revision} は破損しています。スキルのフォルダからもう一度保存してください。保存できない場合は、フォルダをコピーしてからスキルをアンインストールし、コピーから作り直してください。",
   "error.skill.localRevisionAhead":
     "このスキルのリビジョン {revision} はまだありません。最新のリビジョンは {latest} です。expectedRevision を {latest} にしてください。",
   "error.skill.localRevisionChanged":

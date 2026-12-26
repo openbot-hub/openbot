@@ -511,6 +511,9 @@ async function main(): Promise<void> {
         refusal(sourceText("error.skill.localKeepName"))(await reviseFrom("drafts/renamed", revision));
         refusal(`Its latest revision is ${revision}.`)(await reviseFrom("drafts/next", revision - 1));
       }
+      const replacement = await Effect.runPromise(library.create("repair", "drafts/next"));
+      refusal(sourceText("error.skill.localNameTaken"))(await reviseFrom("drafts/next", revision));
+      await Effect.runPromise(library.delete(replacement.id));
       await writeSkill(repairWorkspace, "drafts/last", skill("Last."));
       assert.ok(Exit.isSuccess(await reviseFrom("drafts/last", revision)));
       const saved = await Effect.runPromise(library.get(id));
