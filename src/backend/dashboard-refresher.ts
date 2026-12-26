@@ -28,8 +28,11 @@ const POWERSHELL_UTF8_START =
 const MUST_START_POWERSHELL_SCRIPT =
   /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
 const SETS_OUTPUT_ENCODING = /\[(?:System\.)?Console\]::OutputEncoding\s*=/iu;
-const UNREADABLE_OUTPUT =
-  "The command printed text that is not UTF-8, so OpenBot cannot read it. Change the command to print UTF-8.";
+const RUNS_SCRIPT_FILE = /\.ps1\b/iu;
+const PYTHON_ENCODING_VARIABLES = ["PYTHONUTF8", "PYTHONIOENCODING"];
+const REPLACEMENT_CHARACTER = "\uFFFD";
+export const WINDOWS_OUTPUT_HELP =
+  "On Windows, print UTF-8, save the files that the command reads as UTF-8, and read them with -Encoding UTF8. Before a .ps1 file, put [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); in the command, and save that file as UTF-8 with a byte order mark.";
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
@@ -79,22 +82,23 @@ export function runShellCommand(run: DashboardCommandRun): Promise<string> {
 }
 
 function withUtf8Output(command: string): string {
-  const unchanged = MUST_START_POWERSHELL_SCRIPT.test(command) || SETS_OUTPUT_ENCODING.test(command);
+  const unchanged = [MUST_START_POWERSHELL_SCRIPT, SETS_OUTPUT_ENCODING, RUNS_SCRIPT_FILE].some((pattern) =>
+    pattern.test(command),
+  );
   return unchanged ? command : `${POWERSHELL_UTF8_START}${command}`;
 }
 
 function withUtf8Python(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.keys(environment).some((name) => name.toUpperCase() === "PYTHONIOENCODING")
+  return Object.keys(environment).some((name) => PYTHON_ENCODING_VARIABLES.includes(name.toUpperCase()))
     ? environment
-    : { ...environment, PYTHONIOENCODING: "utf-8" };
+    : { ...environment, PYTHONUTF8: "1" };
 }
 
 function readUtf8Output(output: Buffer): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(output);
-  } catch {
-    throw new UnreadableOutputError(UNREADABLE_OUTPUT);
-  }
+  const text = new TextDecoder().decode(output);
+  if (text.includes(REPLACEMENT_CHARACTER))
+    throw new UnreadableOutputError(`The command printed text that OpenBot cannot read. ${WINDOWS_OUTPUT_HELP}`);
+  return text;
 }
 
 function runPowerShellCommand({ command, context, timeout, signal }: DashboardCommandRun): Promise<string> {
