@@ -48,6 +48,10 @@
   animation-play-state: running, paused;
 }
 
+:root[data-openbot-ambient-motion-paused] :is(.agent-step, .agent-activity-entry .agent-activity-label) {
+  animation-duration: 0s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .agent-row-thinking-dots i,
   .team-typing-dots i,
