@@ -39,6 +39,7 @@ const logPath = join(root, "stand-in.jsonl");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
+const TOOL_REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected.";
 const PROMPT_BLOCK = "UserPromptSubmit operation blocked by hook:\n[/hooks/check.sh]: Request refused.";
 const COMPACTION_STOP =
   "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.";
@@ -98,10 +99,10 @@ const assistant = (message, content) => {
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
 };
-const toolStep = (message, id, name, input, output = "Read.") => {
+const toolStep = (message, id, name, input, output = "Read.", isError = false) => {
   assistant(message, [{ type: "tool_use", id, name, input }]);
   const uuid = randomUUID();
-  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: output }] };
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: output, is_error: isError }] };
   save({ type: "user", uuid, message: result });
   write(frame({ type: "user", uuid, message: result }));
 };
@@ -189,6 +190,23 @@ const turn = (message) => {
     toolStep(message, "toolu_bash_" + backgroundTasks.length, "Bash", { command: "sleep 600", run_in_background: true });
     write(frame({ type: "system", subtype: "background_tasks_changed", uuid: randomUUID(), tasks: backgroundTasks }));
     result(message, "");
+    return;
+  }
+  if (text.includes("CREATE-REJECTED")) {
+    const task = { subject: "Check the pier", description: "Check the pier" };
+    toolStep(message, "toolu_pier_create", "TaskCreate", task, "Task #1 created successfully: Check the pier");
+    toolStep(message, "toolu_pier_update", "TaskUpdate", { taskId: "1", status: "completed" }, "Updated task #1 status");
+    const rejected = { subject: "Check the lighthouse", description: "Check the lighthouse" };
+    toolStep(message, "toolu_rejected_create", "TaskCreate", rejected, ${JSON.stringify(TOOL_REJECTED)}, true);
+    assistant(message, [{ type: "text", text: "Done." }]);
+    result(message, "Done.");
+    return;
+  }
+  if (text.includes("CREATE-OPEN")) {
+    const task = { subject: "Check the buoys", description: "Check the buoys" };
+    toolStep(message, "toolu_open_create", "TaskCreate", task, "Task #2 created successfully: Check the buoys");
+    assistant(message, [{ type: "text", text: "Done." }]);
+    result(message, "Done.");
     return;
   }
   if (text.includes("UPDATE-WITHOUT-STATUS")) {
@@ -517,6 +535,15 @@ try {
   )
     report.failures.push(`a compaction stop with no output: ${JSON.stringify(compactionStop)}.`);
   expect("a message after a compaction stop", await runCase("AFTER-STOP"), "completed", [], "Done.");
+  const createRejected = await runCase("CREATE-REJECTED");
+  expect("a rejected task creation", createRejected, "completed", [], "Done.");
+  if (createRejected.turns !== 1)
+    report.failures.push(`a rejected task creation: ${createRejected.turns} turns ran, not 1.`);
+  const createOpen = await runCase("CREATE-OPEN");
+  if (createOpen.status !== "completed" || createOpen.turns < 2)
+    report.failures.push(
+      `a created task that stays open: ${createOpen.turns} turns ran and the message ended as ${createOpen.status}; the agent must continue.`,
+    );
   const updateWithoutStatus = await runCase("UPDATE-WITHOUT-STATUS");
   expect("a task update that names no change", updateWithoutStatus, "completed", [], "Done.");
   if (updateWithoutStatus.turns !== 1)

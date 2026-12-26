@@ -4552,7 +4552,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
       for (const { id: toolCallId, text, isError } of messageToolResults(message.message)) {
         if (!message.parent_tool_use_id) {
-          foldClaudePlanResult(runtime.plan, toolCallId, message.tool_use_result, text);
+          const plan = foldClaudePlanResult(runtime.plan, toolCallId, message.tool_use_result, text, isError);
+          if (plan) this.#emitPlan(runtime, plan);
           this.#emitSubagents(
             runtime,
             foldClaudeSubagentResult(
