@@ -32,12 +32,12 @@ const ELEVENLABS_MODELS: Partial<Record<CloudSpeechModelId, { modelId: string; l
 const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<SpeechLanguage> = new Set(["et", "lt", "lv", "sl"]);
 
 const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
-  alice: "Xb7hH8MSUJpSbSDYk0k2",
-  chris: "iP95p4xoKVk53GoZ742B",
-  eric: "cjVigY5qzO86Huf0OWal",
-  george: "JBFqnCBsd6RMkjVDRZzb",
-  jessica: "cgSgspJ2msm6clMCkdW9",
-  sarah: "EXAVITQu4vr4xnSDxMaL",
+  alice: "BFd5oBc2DDna33pSi4Gf",
+  chris: "AaOhDHYJ1XLZk74lXhdE",
+  eric: "l7kNoIfnJKPg7779LI2t",
+  george: "6WwXjDDEMyNmFG95zycZ",
+  jessica: "g7LVvkPWALzPxOQbF6OE",
+  sarah: "OZ0L6eISlOejga3XjDFt",
 };
 
 const XAI_LANGUAGES: Partial<Record<SpeechLanguage, string>> = {
