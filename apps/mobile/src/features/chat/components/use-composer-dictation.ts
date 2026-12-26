@@ -111,9 +111,13 @@ export function useComposerDictation({
 
   const discard = useCallback(() => {
     const draft = readDraftRef.current();
-    const changedElsewhere = draft !== recording.current?.draft;
+    const dictated = recording.current?.draft ?? "";
     cancel();
-    if (changedElsewhere) onDraft(draft);
+    if (draft === dictated) return;
+    const kept = recording.current?.draft ?? "";
+    if (!draft.startsWith(dictated)) return onDraft(draft);
+    const added = draft.slice(dictated.length);
+    onDraft(kept ? `${kept}${added}` : added.trimStart());
   }, [cancel, onDraft]);
 
   useEffect(() => {
