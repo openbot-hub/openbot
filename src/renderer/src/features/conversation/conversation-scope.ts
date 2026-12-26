@@ -1428,7 +1428,8 @@ export function createConversationViewScope(props: ConversationProps) {
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
     uploadFailed: (key) => attachmentUploads.hasFailed(key),
-    sendInCall: sendTypedInNewThreadCall,
+    moveUploads: attachmentUploads.move,
+    newThreadCall,
     refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
@@ -3649,7 +3650,6 @@ export function createConversationViewScope(props: ConversationProps) {
       if (unsent && threadComposer.draft(draftKey).text === unsent) threadComposer.setText(draftKey, "");
       unsent = "";
       const claim = claimDictatedSend(speaker);
-      if (!newThread.threadId()) await threadComposer.importsEnded(draftKey);
       const { sent, messageId } = await newThread.send(text, [], (threadId) => {
         if (claim) firstSpoken = { threadId, claim };
         threadComposer.moveDraft(draftKey, threadDraftKey(target, threadId));
@@ -3667,15 +3667,17 @@ export function createConversationViewScope(props: ConversationProps) {
       return sent;
     };
   }
-  function sendTypedInNewThreadCall(
-    key: string,
-    text: string,
-    attachmentDraftIds: string[],
-  ): Promise<boolean> | undefined {
+  function newThreadCall(key: string) {
     const chat = openVoiceChat();
-    if (!chat?.newThread || chat.newThread.threadId()) return undefined;
-    if (key !== newThreadDraftKey(chat.agentId, props.server?.id ?? "local")) return undefined;
-    return chat.newThread.send(text, attachmentDraftIds).then(({ sent }) => sent);
+    const newThread = chat?.newThread;
+    if (!newThread || newThread.threadId()) return undefined;
+    const target = { agentId: chat.agentId, serverId: props.server?.id ?? "local" };
+    if (key !== newThreadDraftKey(target.agentId, target.serverId)) return undefined;
+    return {
+      onSend: (text: string, attachmentDraftIds: string[]) =>
+        newThread.send(text, attachmentDraftIds).then(({ sent }) => sent),
+      draftKey: () => threadDraftKey(target, voiceChatThreadId(chat) ?? DRAFT_THREAD_ID),
+    };
   }
   async function speakToThread(chat: VoiceChat, speak: SideThread["onSpeak"], text: string): Promise<boolean> {
     const threadId = voiceChatThreadId(chat);
