@@ -7,6 +7,7 @@ const PROVIDER_LOG_PREFIXES = [
   "provider-runtime",
   "provider-runtimes",
   "provider-models",
+  "provider-key-check",
   "provider-turn",
   "acp-client",
   "agent-error",
