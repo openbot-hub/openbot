@@ -78,6 +78,7 @@ export interface BootRecoveryHooks {
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
   taskOpen(taskId: string): boolean;
+  relayHeldAnswers(deliveryId: string, note: Effect.Effect<void>): Effect.Effect<void>;
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
   redact(text: string): string;
@@ -571,7 +572,7 @@ export class BootRecovery {
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
-        const requesterId = yield* this.#mailbox
+        const note = this.#mailbox
           .answerFailedRequest(
             id,
             (taskId) => this.#hooks.taskOpen(taskId),
@@ -582,11 +583,16 @@ export class BootRecovery {
             Effect.catch((failure) =>
               Effect.sync(() => {
                 this.#hooks.emitError("failed_request_answer_failed", failure.cause, delivery.recipientAgentId);
-                return null;
+                return [];
+              }),
+            ),
+            Effect.flatMap((requesterIds) =>
+              Effect.sync(() => {
+                for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
               }),
             ),
           );
-        if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+        yield* this.#hooks.relayHeldAnswers(id, note);
       }
     }
     if (ownChat && !continuation) {

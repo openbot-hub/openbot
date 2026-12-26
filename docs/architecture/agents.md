@@ -2306,7 +2306,16 @@ does not count. An agent with no turn and no queue that waits for a teammate's r
 status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
 (`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
 and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
-result. `turnStartedAt` and `lastActivityAt` come from the provider
+result. The finish check uses the same chain (`#handedOnKeys` in `mailbox-store.ts`): Lead does not continue
+while Worker works, or while Middle reads the answer of Worker and has not written to Lead. When the last
+request of the chain has its answer and that turn of Middle ends, OpenBot sends Middle's text to Lead as a
+result (`#relayHandedOnResults`), but not when Middle wrote to Lead in that turn. Nothing else joins that
+turn, so its text answers nobody else. The chain comes from stored messages and turns, never from the text
+of a reply. When Worker fails, Middle gets a blocked note and Lead gets the result of Middle's next turn.
+When that turn of Middle fails, Lead gets the blocked note (`answerFailedRequest`). A Stop or cancel by a
+person ends the wait with no note, so that no agent starts that work again. Lead always gets Middle's texts
+for earlier answers (`relayHeldAnswers`).
+`turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
@@ -2610,7 +2619,8 @@ running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
 end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
-shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
+shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
+such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
 (`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
 (#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
