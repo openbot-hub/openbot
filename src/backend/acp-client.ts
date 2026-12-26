@@ -5528,11 +5528,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       states = yield* source.states(thread.cwd);
       if (given.every((name) => states.has(name))) break;
     }
-    if (this.#threads.get(thread.id) !== thread) return;
-    for (const [name, reason] of states) {
-      if (reason === null || thread.relayed.byName.get(name)?.awaitsAbandonedStart()) continue;
-      this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
+    for (const [name, reason] of states)
+      if (reason !== null)
+        yield* this.#reportSessionMcpFailure(thread, source, name, reason).pipe(Effect.forkIn(this.#scope));
+  });
+
+  readonly #reportSessionMcpFailure = Effect.fn("AcpAgentClient.reportSessionMcpFailure")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    source: AcpSessionMcpStates,
+    name: string,
+    firstReason: string,
+  ) {
+    const relay = thread.relayed.byName.get(name);
+    const isOpen = () => this.#threads.get(thread.id) === thread;
+    let reason: string | null | undefined = firstReason;
+    while (isOpen() && relay?.abandonedStart() === "waiting") {
+      yield* Effect.sleep(ACP_MCP_STATES_SETTLE_MS);
+      reason = (yield* source.states(thread.cwd)).get(name);
     }
+    if (!isOpen() || !reason || relay?.abandonedStart() === "reported") return;
+    this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
   });
 
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {

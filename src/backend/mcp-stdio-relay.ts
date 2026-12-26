@@ -64,7 +64,7 @@ export type RelayedMcpToolOutcome = { result: McpToolCallResult } | { error: str
 export interface StdioMcpRelay {
   url: string;
   token: string;
-  awaitsAbandonedStart: () => boolean;
+  abandonedStart: () => "none" | "waiting" | "reported";
   close: () => Effect.Effect<void, ProviderClientOperationError>;
   callTool: (name: string, args: McpToolArguments) => Effect.Effect<RelayedMcpToolOutcome | null>;
 }
@@ -117,7 +117,15 @@ const OUTPUT_DRAIN_MS = 1_000;
 
 const LEFT_SESSION_GRACE_MS = 5 * 60_000;
 
-export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (launch: StdioMcpLaunch) {
+export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (given: StdioMcpLaunch) {
+  let startReported = false;
+  const launch: StdioMcpLaunch = {
+    ...given,
+    onStartAbandoned: () => {
+      startReported = true;
+      given.onStartAbandoned?.();
+    },
+  };
   const token = randomBytes(32).toString("base64url");
   const expected = Buffer.from(`Bearer ${token}`);
   const transports = new Set<StreamableHTTPServerTransport>();
@@ -367,6 +375,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     entry.output.transport = null;
     entry.output.pending.clear();
     entry.output.kept = true;
+    startReported = false;
     starting = entry;
     entry.keptUntil ??= setTimeout(() => giveUpUnansweredStart(entry), MCP_STDIO_PROBE_TIMEOUT_MS);
     return true;
@@ -516,7 +525,10 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
-    awaitsAbandonedStart: () => starting !== null,
+    abandonedStart: () => {
+      if (starting && !starting.output.handshake?.answer) return "waiting";
+      return startReported ? "reported" : "none";
+    },
     close: () =>
       providerCall(async () => {
         closing = true;
