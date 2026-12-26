@@ -2352,6 +2352,12 @@ or under Older models; an admin cannot move a model between them. `shown: null` 
 resets a provider, and the settings route's `changed` tells the Models section to offer the reset. A
 choice for a model that the provider does not list now stays in the file.
 
+Each normal start copies the file to `openbot-model-visibility-v1.json.last-good`. When the file is
+damaged or missing at a start, OpenBot loads that copy, so the models that were off at the last normal
+start stay off (#41599). Changes after that start are not in the copy. The damaged file stays as
+`.corrupt-<time>`, and the log gets one line with no model names. A deleted file also comes back from
+the copy; "Reset to default" in the app clears the list.
+
 A model that an admin turned off stays in the model list while an agent of the server uses it, as its
 model, its next or return model, or a backup model. `model-visibility-v1` gives no sign of this, so a
 released client shows it in every picker. The host marks it `kept`, and `model-visibility-kept-v1`

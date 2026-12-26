@@ -111,8 +111,8 @@ const readOneFile = Effect.fn("VersionedJson.readOne")(function* <Value>(
       return loaded;
     }
   }
-  yield* setAsideDamagedFile(path);
-  const damaged: OneFile<Value> = { value: null, contents: null, state: "damaged" };
+  const setAside = yield* setAsideDamagedFile(path);
+  const damaged: OneFile<Value> = { value: null, contents: null, state: setAside ? "damaged" : "unreadable" };
   return damaged;
 });
 

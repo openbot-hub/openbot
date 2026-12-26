@@ -86,7 +86,10 @@ export class RemoteServerStore implements RemoteServerDirectory {
         return yield* new RemoteWorkflowError({ cause: error });
       return;
     }
-    if (isEmptyStoredFile(attempt0.success)) return yield* setAsideDamagedFile(this.#path);
+    if (isEmptyStoredFile(attempt0.success)) {
+      yield* setAsideDamagedFile(this.#path);
+      return;
+    }
     const stored = yield* remoteDecode(() => parseStoredJson(this.#path, attempt0.success, readStoredRemoteServers));
     if (!stored)
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverListUnreadable")) });
