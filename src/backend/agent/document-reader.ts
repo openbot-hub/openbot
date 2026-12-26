@@ -34,8 +34,10 @@ class DocumentReadFailed extends Schema.TaggedError<DocumentReadFailed>()("Docum
 }) {}
 
 function workerPath(): string {
-  const built = join(import.meta.dirname, "pdf-text-worker.js");
-  return existsSync(built) ? built : join(import.meta.dirname, "pdf-text-worker.ts");
+  const inOwnFolder = join(import.meta.dirname, "pdf-text-worker.js");
+  const inParentFolder = join(import.meta.dirname, "..", "pdf-text-worker.js");
+  const built = [inOwnFolder, inParentFolder].find((path) => existsSync(path));
+  return built ?? join(import.meta.dirname, "pdf-text-worker.ts");
 }
 
 function runPdfTextWorker(request: PdfTextRequest, signal: AbortSignal): Promise<PdfTextReply> {
