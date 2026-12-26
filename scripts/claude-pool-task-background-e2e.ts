@@ -279,6 +279,7 @@ const workflowTools: WorkflowTools = {
   stepSettings: unusedInCheck,
   runGraph: unusedInCheck,
   stepRanAs: unusedInCheck,
+  stepWait: unusedInCheck,
   giveAnswer: unusedInCheck,
 };
 const agents = new AgentService({

@@ -2304,7 +2304,11 @@ An agent that delegates work can follow and stop it. `openbot.list_agents` repor
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
-(channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
+(channel work excluded), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
+that waits in a thread makes the agent `queued` and not `ready`), `queuedBecause`, `turnStartedAt`,
+`waitingFor`, and `lastActivityAt`. When no message of the main chat gives a reason, `queuedBecause` is the
+hold of a thread message, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
+uses it for a queued step (`queuedBecause`, `limitResetsAt` and a `note` that the agent must not run the step again).
 `queuedBecause` is `sign-in`, `provider-restart` or `usage-limit` when a queued message waits for the agent's provider,
 and `server-busy` when it waits for a free turn slot or for memory.
 With `usage-limit`, `limitResetsAt` gives the reset time of the current account when OpenBot knows it. A turn that waits for
@@ -3213,6 +3217,16 @@ agent `DELETE` route deletes it only when the client has `agent-delete-provider-
 (`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
 shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
 the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
+
+"Delete history" of an agent chat or a channel uses the same step for the sessions of its threads
+(`AgentRemoval.deleteChatHistory`, #41979), also for the inactive ones of an earlier "New conversation".
+It lists the sessions in the same step as the delete of the rows, so a session that a new message starts
+stays, and it deletes them after they are released. The session rows stay. The last Codex session of the
+thread is archived, unless another Codex app continued it. The delete also clears the
+`provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
+does not read the deleted chat again. The host keeps the provider history when a client does not send
+`deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
+
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the

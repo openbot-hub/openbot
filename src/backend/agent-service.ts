@@ -290,7 +290,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
-import { AgentRemoval, AgentRemovalFailed, type ProviderHistoryChoice } from "./agent/agent-removal";
+import { AgentRemoval, AgentRemovalFailed, type DeletedChat, type ProviderHistoryChoice } from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
@@ -332,7 +332,7 @@ import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } f
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
-import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
+import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
@@ -3419,6 +3419,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         folderProviders: (agentId) => this.#folderProviders(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
+        chatClient: (agentId, provider) => {
+          const agent = this.#store.get(agentId);
+          return agent?.provider === provider
+            ? this.#providers.clientForAgent(agent)
+            : this.#providers.currentClient(provider);
+        },
         sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
         sessionHistoryClient: (provider) =>
           this.#providers.ensureProvider(provider).pipe(
@@ -3672,6 +3678,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         providerWait: (agentId, deliveryId) => this.#providerWait(agentId, deliveryId),
+        threadQueue: (agentId) => this.#threadQueue(agentId),
         personWaits: (agentId, deliveryId) => this.#personWaits(agentId, deliveryId),
         searchWeb: (agentId, query) =>
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
@@ -8237,6 +8244,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteAgentHistory = Effect.fn("AgentService.deleteAgentHistory")(function* (
     this: AgentService,
     agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
   ) {
     const busy = () => new ContextResetBusyError(sourceText("error.agent.waitBeforeDeleteHistory"));
     const mainChatBusy = (agent: AgentSummary) => {
@@ -8267,7 +8275,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     if (mailbox === "busy")
       return yield* new AgentLifecycleFailed({ operation: "delete agent history", cause: busy() });
-    yield* lifecycleStep("delete agent history", () =>
+    const sessions = yield* lifecycleStep("delete agent history", () =>
       this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
         const agent = this.#conversation.requireKnownAgent(agentId);
         if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
@@ -8275,7 +8283,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#conversation.forgetDeletedHistory(threadId);
         snapshot.messages = [];
         snapshot.revision = revision;
-        return { result: undefined, snapshot };
+        return { result: this.#store.database.listProviderSessions(threadId), snapshot };
       }),
     );
     this.#turn.fileHistory.forgetThread(target.threadId);
@@ -8290,7 +8298,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#messagePins.messagesDeleted(agentId);
     this.followUps.reconcile();
     yield* this.#threads.endThreadContext(target.threadId);
+    yield* lifecycleStep("delete agent history", () => this.#store.database.closeDeletedProviderSessions(sessions));
     yield* this.#memoryReview.chatCleared(agentId);
+    if (providerHistory === "delete") yield* this.#removal.deleteChatHistory([{ agentId, sessions }]);
   }, Effect.uninterruptible).bind(this);
 
   readonly compactAgentContext = Effect.fn("AgentService.compactAgentContext")(function* (
@@ -8490,7 +8500,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteChannelHistory = Effect.fn("AgentService.deleteChannelHistory")(function* (
     this: AgentService,
     channelId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
   ) {
+    const deleted: DeletedChat[] = [];
     yield* this.channels.deleteHistory(channelId, {
       busy: (contexts) => {
         const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
@@ -8501,23 +8513,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           contexts,
           ({ agentId, threadId }) =>
             Effect.gen({ self: this }, function* () {
-              yield* channelSync(() => this.#deleteChannelThreadHistory(agentId, threadId));
+              const sessions = yield* channelSync(() => this.#deleteChannelThreadHistory(agentId, threadId));
+              deleted.push({ agentId, sessions });
               this.#turn.fileHistory.forgetThread(threadId);
               yield* this.#threads.endThreadContext(threadId);
+              yield* channelSync(() => this.#store.database.closeDeletedProviderSessions(sessions));
             }),
           { discard: true },
         ),
     });
+    if (providerHistory === "delete") yield* this.#removal.deleteChatHistory(deleted);
   }, Effect.uninterruptible).bind(this);
 
-  #deleteChannelThreadHistory(agentId: string, threadId: string): void {
+  #deleteChannelThreadHistory(agentId: string, threadId: string): ProviderSession[] {
     const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
     this.#conversation.forgetDeletedHistory(threadId);
     const loaded = this.#conversation.executionSnapshot(threadId);
-    if (!loaded) return;
-    const snapshot = { ...loaded, messages: [], revision };
-    this.#conversation.setSnapshot(agentId, snapshot);
-    this.#conversation.publishConversation(snapshot);
+    if (loaded) {
+      const snapshot = { ...loaded, messages: [], revision };
+      this.#conversation.setSnapshot(agentId, snapshot);
+      this.#conversation.publishConversation(snapshot);
+    }
+    return this.#store.database.listProviderSessions(threadId);
   }
 
   #channelSessionBusy(agent: AgentSummary | undefined, threadId: string): boolean {
@@ -10557,7 +10574,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       case "stopped-turn":
         return { reason: "provider-restart", provider };
       case "usage-limit": {
-        if (run === agent && this.#usageLimitMove(agentId)) return null;
+        if (this.#movesOffLimit(agentId, deliveryId)) return null;
         const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
         return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
       }
@@ -10568,6 +10585,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       default:
         return null;
     }
+  }
+
+  queuedWait(deliveryId: string): QueuedWait | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.status !== "queued") return null;
+    const agentId = delivery.recipientAgentId;
+    const wait = this.#providerWait(agentId, deliveryId);
+    if (wait) return { reason: wait.reason, endsAt: wait.reason === "usage-limit" ? wait.endsAt : null };
+    const hold = this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId));
+    if (hold === "task-closed" || hold === "deleting" || hold === "sign-in") return null;
+    if (hold === "usage-limit" && this.#movesOffLimit(agentId, deliveryId)) return null;
+    const reason = publicHold(hold);
+    return reason && { reason, endsAt: null };
+  }
+
+  #movesOffLimit(agentId: string, deliveryId: string): boolean {
+    const agent = this.#store.get(agentId);
+    return (
+      agent !== undefined &&
+      this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId)) === agent &&
+      Boolean(this.#usageLimitMove(agentId))
+    );
+  }
+
+  #threadQueue(agentId: string): { messages: number; wait: QueuedWait | null } {
+    const ids = this.#mailbox
+      .queuedThreadDeliveryIds(agentId)
+      .filter((id) => this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(id)) !== "task-closed");
+    const waits = ids.flatMap((id) => this.queuedWait(id) ?? []);
+    const wait = waits.find(({ reason }) => reason === "sign-in" || reason === "usage-limit") ?? waits[0] ?? null;
+    return { messages: ids.length, wait };
   }
 
   #signInHold(agentId: string): QueueHold | null {

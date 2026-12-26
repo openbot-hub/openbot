@@ -954,6 +954,9 @@ server is deleted, its record stays so that the service never loses track of a s
 stores the ID and receive time of each boat webhook delivery for 7 days. The account service does
 not receive the server's conversations, files or commands, and its boat key cannot read them.
 
+A hosted server sends its OpenBot version to Signal when it connects. Signal keeps it in memory only while
+the server is connected, so that the operators can see how many servers use each version.
+
 The account service gives each sandbox a name in boat, so that an operator can find a server in the
 boat dashboard: `openbot-`, the plan, your account email with each other character as `-`, and the
 first 8 characters of the server ID, such as `openbot-starter-ada-example-com-1a2b3c4d`. boat keeps
@@ -1660,6 +1663,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   It deletes only the sessions that it recorded for that agent. Codex chats stay archived in Codex,
   and a session that a provider cannot delete at that time stays. When you delete the agent from an
   older app that is connected to a server, the server keeps this history, as that app says.
+- "Delete history" of an agent chat or a channel deletes the same provider history, only for that chat
+  or for the members' sessions in that channel. Side threads and tasks keep theirs. From an older app
+  that is connected to a server, the server keeps this history.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or

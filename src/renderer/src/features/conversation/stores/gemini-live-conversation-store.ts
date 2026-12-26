@@ -5,7 +5,12 @@ import {
   type GeminiLiveLine,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
-import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import {
+  comparableWords,
+  type GoodbyeWait,
+  voiceCallEnding,
+  waitForGoodbye,
+} from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
@@ -163,12 +168,6 @@ function joinedResult(parts: readonly string[]): string {
   const header = split.find((part) => part.header)?.header ?? "";
   return header + split.map((part) => part.text).join("\n\n");
 }
-
-const comparableWords = (text: string) =>
-  text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
 
 function speechPartLength(text: string): number {
   const part = text.slice(0, SPOKEN_LINE_LIMIT);

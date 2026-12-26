@@ -325,16 +325,6 @@ export function encodeTeamProtocolV8BaseCurrentHttpResponseValue(
   return decodeTeamProtocolV8BaseHttpResponse(method, path, status, downconvertedValue);
 }
 
-export function encodeTeamProtocolV8BaseCurrentHttpResponse(
-  method: string,
-  path: string,
-  status: number,
-  value: unknown,
-  options: { preserveSemanticTags?: boolean } = {},
-): string {
-  return JSON.stringify(encodeTeamProtocolV8BaseCurrentHttpResponseValue(method, path, status, value, options));
-}
-
 function downconvertCurrentTags(value: TeamProtocolV8BaseJsonValue, key = ""): TeamProtocolV8BaseJsonValue {
   if (isString(value)) return key === "text" || key === "preview" ? expandChatTagReferences(value) : value;
   if (Array.isArray(value)) return value.map((item) => downconvertCurrentTags(item));

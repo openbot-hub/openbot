@@ -358,21 +358,12 @@ export function MessageBody(props: {
   const generatedImageShown = createMemo(() => {
     if (!props.message.imageGeneration) return false;
     const attachment = props.message.attachments?.[0];
-    return (
-      !attachment ||
-      Boolean(attachment.previewUrl) ||
-      imageGenerationStatus(props.message.streaming, props.message.status) !== "completed"
-    );
+    return !attachment || Boolean(attachment.previewUrl) || generationStep() !== "completed";
   });
   const generatedVideoShown = createMemo(() => {
     if (!props.message.videoGeneration) return false;
     const attachment = props.message.attachments?.[0];
-    if (
-      !attachment ||
-      attachment.previewUrl ||
-      imageGenerationStatus(props.message.streaming, props.message.status) !== "completed"
-    )
-      return true;
+    if (!attachment || attachment.previewUrl || generationStep() !== "completed") return true;
     const source = props.mediaSource;
     return Boolean(source && attachment.size <= source.mediaLimit);
   });
@@ -938,6 +929,21 @@ export function MessageActions(props: {
   const { t } = useText();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const authorName = () => props.authorName ?? t("chat.message.agentFallback");
+  const ReactionOptions = (options: { emojis: readonly MessageReaction[] }) => (
+    <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
+      <For each={options.emojis}>
+        {(emoji) => (
+          <DropdownMenu.RadioItem
+            value={emoji}
+            aria-label={t("chat.actions.react", { emoji })}
+            onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
+          >
+            {emoji}
+          </DropdownMenu.RadioItem>
+        )}
+      </For>
+    </DropdownMenu.RadioGroup>
+  );
   return (
     <div
       class={["message-actions", { "message-actions-open": props.pickerOpen || menuOpen() }]}
@@ -993,19 +999,7 @@ export function MessageActions(props: {
                 aria-hidden={props.pickerOpen ? undefined : "true"}
               >
                 <div class="reaction-picker-row">
-                  <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
-                    <For each={MESSAGE_REACTIONS}>
-                      {(emoji) => (
-                        <DropdownMenu.RadioItem
-                          value={emoji}
-                          aria-label={t("chat.actions.react", { emoji })}
-                          onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
-                        >
-                          {emoji}
-                        </DropdownMenu.RadioItem>
-                      )}
-                    </For>
-                  </DropdownMenu.RadioGroup>
+                  <ReactionOptions emojis={MESSAGE_REACTIONS} />
                   <DropdownMenu.Item
                     class="reaction-more-button"
                     aria-label={t("chat.actions.moreEmoji")}
@@ -1017,19 +1011,7 @@ export function MessageActions(props: {
                 </div>
                 <Show when={props.expandedEmoji}>
                   <div class="reaction-picker-row reaction-picker-more">
-                    <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
-                      <For each={MORE_MESSAGE_REACTIONS}>
-                        {(emoji) => (
-                          <DropdownMenu.RadioItem
-                            value={emoji}
-                            aria-label={t("chat.actions.react", { emoji })}
-                            onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
-                          >
-                            {emoji}
-                          </DropdownMenu.RadioItem>
-                        )}
-                      </For>
-                    </DropdownMenu.RadioGroup>
+                    <ReactionOptions emojis={MORE_MESSAGE_REACTIONS} />
                   </div>
                 </Show>
               </DropdownMenu.Content>

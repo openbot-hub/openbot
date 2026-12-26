@@ -89,6 +89,7 @@ import {
   Scope,
   Semaphore,
 } from "effect";
+import type { QueuedWait } from "../agent/delivery-content";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
 import { coalescedPasses } from "../coalesced-passes";
@@ -353,6 +354,7 @@ export interface WorkflowsDependencies {
   store: WorkflowStore;
   runs: WorkflowRunStore;
   delivery(deliveryId: string): WorkflowDelivery | null;
+  queuedWait?: (deliveryId: string) => QueuedWait | null;
   turnAnswer(agentId: string, turnId: string): string | null;
   sendHandoff(input: {
     run: { id: string; routineId: string; routineName: string; scheduledFor: string };
@@ -525,6 +527,7 @@ interface WorkflowsShape {
   stepSettings(stepId: string): Effect.Effect<WorkflowStepSettings, WorkflowFailed>;
   runGraph(runId: string): Effect.Effect<WorkflowGraph | null, WorkflowFailed>;
   stepRanAs(stepId: string): Effect.Effect<Pick<WorkflowNode, "kind" | "fields"> | null, WorkflowFailed>;
+  stepWait(stepId: string): Effect.Effect<QueuedWait | null, WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
@@ -3048,6 +3051,15 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return { kind: step.kind, fields: { ...step.settings, [WORKFLOW_STEP_NAME_FIELD]: step.name } };
         });
 
+        const stepWait = Effect.fn("Workflows.stepWait")(function* (stepId: string) {
+          return yield* attempt(() => {
+            const step = runs.step(stepId);
+            return step?.deliveryId && queuedDelivery(step)
+              ? (dependencies.queuedWait?.(step.deliveryId) ?? null)
+              : null;
+          });
+        });
+
         const versionGraph = Effect.fn("Workflows.versionGraph")(function* (input: WorkflowVersionInput) {
           const graph = yield* attempt(() => store.versionGraph(input.workflowId, input.versionId));
           if (graph === null) return yield* refuse("missing", sourceText("error.workflow.versionMissing"));
@@ -3139,6 +3151,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           stepSettings,
           runGraph,
           stepRanAs,
+          stepWait,
           workflowOf,
           giveAnswer,
           sweep,

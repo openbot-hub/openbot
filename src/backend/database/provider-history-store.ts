@@ -13,6 +13,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement } from "./statement-cache";
 
@@ -259,6 +260,17 @@ export class ProviderHistoryStore {
         `UPDATE provider_history_imports
          SET state = ?, updated_at = ? WHERE session_id = ?`,
       ).run(state, now, sessionId);
+    });
+  }
+
+  closeDeletedSessions(sessions: readonly ProviderSession[]): void {
+    this.#transaction((db) => {
+      for (const { id, threadId, provider, externalSessionId } of sessions) {
+        this.ensureImport({ sessionId: id, threadId, provider, externalSessionId });
+        db.prepare("DELETE FROM provider_history_staging WHERE session_id = ?").run(id);
+        db.prepare("DELETE FROM provider_history_turns WHERE session_id = ?").run(id);
+        this.markImportState(id, "complete");
+      }
     });
   }
 
@@ -511,6 +523,12 @@ export class ProviderHistoryStore {
     const db = this.#core.connection;
     return withTransaction(db, () => operation(db));
   }
+}
+
+export function deleteThreadProviderHistory(db: DatabaseSync, threadId: string): void {
+  const sessions = "SELECT session_id FROM provider_history_imports WHERE thread_id = ?";
+  db.prepare(`DELETE FROM provider_history_staging WHERE session_id IN (${sessions})`).run(threadId);
+  db.prepare(`DELETE FROM provider_history_turns WHERE session_id IN (${sessions})`).run(threadId);
 }
 
 function hasCompactionSchema(db: DatabaseSync): boolean {

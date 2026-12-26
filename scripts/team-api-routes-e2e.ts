@@ -2942,8 +2942,8 @@ const fakeAgents: TeamApiAgents = {
     return Effect.void;
   },
   clearAgentContext: unused("clearAgentContext"),
-  deleteAgentHistory: (agentId) => {
-    record("deleteAgentHistory", agentId);
+  deleteAgentHistory: (agentId, providerHistory) => {
+    record("deleteAgentHistory", agentId, providerHistory);
     if (agentId === "agent-oc")
       return agentFailure(
         "delete agent history",
@@ -11388,8 +11388,8 @@ try {
       capabilities: historyCapabilities,
     });
     check(
-      "a member who manages the agent deletes the history of its chat, with an empty answer",
-      deleted.status === 200 && isDeepStrictEqual(deleted.body, {}) && isDeepStrictEqual(deletes(), [["agent-ada"]]),
+      "a member who manages the agent deletes the history of its chat, with an empty answer; a released client sends no deleteProviderHistory, so the host keeps the provider history",
+      deleted.status === 200 && isDeepStrictEqual(deleted.body, {}) && isDeepStrictEqual(deletes(), [["agent-ada", "keep"]]),
       summary(deleted),
     );
     const busy = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {
@@ -11410,15 +11410,19 @@ try {
     });
     const admin = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {
       token: adaToken,
-      json: { agentId: "agent-ada" },
+      json: { agentId: "agent-ada", deleteProviderHistory: true },
       capabilities: historyCapabilities,
     });
     accessLevels = { revision: 2, everyone: {}, roles: [] };
     check(
-      "with chat on the agent, a member gets 403 agentManageDenied; an admin deletes the history",
+      "with chat on the agent, a member gets 403 agentManageDenied; an admin deletes the history, and the provider history with deleteProviderHistory",
       errorIs(chatOnly, 403, sourceText("error.team.agentManageDenied")) &&
         admin.status === 200 &&
-        isDeepStrictEqual(deletes(), [["agent-ada"], ["agent-oc"], ["agent-ada"]]),
+        isDeepStrictEqual(deletes(), [
+          ["agent-ada", "keep"],
+          ["agent-oc", "keep"],
+          ["agent-ada", "delete"],
+        ]),
       [summary(chatOnly), summary(admin)],
     );
     const missing = await call("POST", CHAT_HISTORY_ROUTES.agentDelete, {

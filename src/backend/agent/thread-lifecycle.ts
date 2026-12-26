@@ -1047,6 +1047,20 @@ export class ThreadLifecycle {
     yield* this.#releaseOpenSession(externalThreadId, client, true);
   }, Effect.uninterruptible).bind(this);
 
+  readonly archiveDeletedChat = Effect.fn("ThreadLifecycle.archiveDeletedChat")(function* (
+    this: ThreadLifecycle,
+    sessions: readonly ProviderSession[],
+    client: AgentClient | null,
+  ) {
+    const session = sessions.findLast((candidate) => candidate.provider === "codex");
+    if (!session) return;
+    yield* this.#archiveRetries.archiveUnlessContinued(
+      session.externalSessionId,
+      this.#store.database.readLastSessionTurnId(session.id),
+    );
+    if (client?.running) yield* this.#archiveRetries.retry(client);
+  }, Effect.uninterruptible).bind(this);
+
   readonly keepCodexSession = Effect.fn("ThreadLifecycle.keepCodexSession")(function* (
     this: ThreadLifecycle,
     publicThreadId: string,

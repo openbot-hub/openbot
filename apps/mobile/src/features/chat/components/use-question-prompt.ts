@@ -1,4 +1,8 @@
-import type { AgentPromptResolution, RespondToPromptInput } from "@openbot/contracts/ipc";
+import {
+  type AgentPromptResolution,
+  answeredPromptResolution,
+  type RespondToPromptInput,
+} from "@openbot/contracts/ipc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "@/features/chat/model/chat-messages";
 import { healthRequestOf, waitsForHealthRequest } from "@/features/chat/model/health-request";
@@ -7,12 +11,7 @@ import {
   keepQuestionProgress,
   keptQuestionProgress,
 } from "@/features/chat/model/question-progress";
-import {
-  answeredPromptResolution,
-  nextUnansweredQuestion,
-  questionOpens,
-  secretQuestionsLast,
-} from "@/features/chat/model/question-prompt";
+import { nextUnansweredQuestion, questionOpens, secretQuestionsLast } from "@/features/chat/model/question-prompt";
 import { RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
