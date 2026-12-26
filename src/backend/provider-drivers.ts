@@ -708,7 +708,7 @@ interface ProviderModelCatalog {
   readonly thinkingVariantFirst?: true;
   readonly partialListAtStart?: true;
   readonly relistAfterStart?: true;
-  readonly relistWhileRunning?: true;
+  readonly relistWhileRunning?: true | ((cli: AgentCliInfo) => boolean);
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
   modelFields?(
@@ -1534,7 +1534,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       env: () => ({ ...KIMI_ENV }),
       timeoutMs: 30_000,
     }),
-    catalog: { thinkingVariantFirst: true },
+    catalog: { thinkingVariantFirst: true, relistWhileRunning: (cli) => !isPythonKimiCli(cli) },
     resolveCli: resolveKimiCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
