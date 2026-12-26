@@ -2004,19 +2004,28 @@ export class AttentionRegistry {
             return "takeover" as const;
           }),
         ),
+        Effect.tap((result) =>
+          input.saveToVault && secret.request.method === "password" && pending.vaultLoginId === undefined
+            ? this.#saveTypedPassword(
+                pending,
+                secret.request.origin,
+                input.secret,
+                result !== "takeover" && result !== "address-blocked",
+              ).pipe(
+                Effect.tap((note) =>
+                  Effect.sync(() => {
+                    pending.typedPasswordNote = note;
+                  }),
+                ),
+              )
+            : Effect.void,
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             pending.submitting = false;
           }),
         ),
       );
-      if (input.saveToVault && secret.request.method === "password" && pending.vaultLoginId === undefined)
-        pending.typedPasswordNote = yield* this.#saveTypedPassword(
-          pending,
-          secret.request.origin,
-          input.secret,
-          outcome !== "takeover" && outcome !== "address-blocked",
-        );
       if (this.#takeovers.get(input.requestId) !== pending) return;
       const pageAlert = secret.pageAlert();
       if (pageAlert !== undefined) pending.pageAlert = pageAlert;
@@ -3254,9 +3263,15 @@ export class AttentionRegistry {
     confirmed: boolean,
   ) {
     const { agentId, threadId, turnId } = pending.request;
+    const showNote = (text: string) => {
+      try {
+        this.#noteVaultChange(agentId, threadId, turnId, text);
+      } catch (error) {
+        logger.warn("Unable to show the Vault result of the typed password in the chat", { error: toLogValue(error) });
+      }
+    };
     const notSaved = (reason: string) => {
-      const name = new URL(origin).hostname;
-      this.#noteVaultChange(agentId, threadId, turnId, sourceText("status.agent.vaultPasswordNotSaved", { name }));
+      showNote(sourceText("status.agent.vaultPasswordNotSaved", { name: new URL(origin).hostname }));
       return reason;
     };
     const vault = this.#vaultItems;
@@ -3290,13 +3305,7 @@ export class AttentionRegistry {
       return notSaved(
         `The password was not saved in the Vault: OpenBot could not confirm that the site took it, and login ${id} (${name}) has a different password. Tell the user in one short sentence that the Vault still has the earlier password.`,
       );
-    if (changed)
-      this.#noteVaultChange(
-        agentId,
-        threadId,
-        turnId,
-        sourceText(created ? "status.agent.vaultAdded" : "status.agent.vaultUpdated", { name }),
-      );
+    if (changed) showNote(sourceText(created ? "status.agent.vaultAdded" : "status.agent.vaultUpdated", { name }));
     const note = `The user saved this password in the Vault as login ${id} (${name}).`;
     return confirmed ? note : `${note} ${TYPED_PASSWORD_UNCONFIRMED}`;
   }).bind(this);

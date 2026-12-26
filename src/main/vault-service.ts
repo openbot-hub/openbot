@@ -371,6 +371,7 @@ export class VaultService {
   readonly #loading = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<(state: VaultState) => void>();
   readonly #cardPayments = new Map<string, VaultCardPayment>();
+  readonly #unconfirmedPasswords = new Map<string, string>();
   #guardPersonChange: VaultChangeGuard = Effect.asVoid;
 
   constructor(options: VaultServiceOptions) {
@@ -572,7 +573,10 @@ export class VaultService {
         const login = this.#store.read().logins.find((item) => item.id === loginId);
         if (!login || !this.#allows(login, agentId) || !loginMatchesOrigin(login.website, origin))
           return Effect.succeed(null);
-        if (kind === "password") return Effect.succeed(login.password || null);
+        if (kind === "password") {
+          this.#unconfirmedPasswords.delete(loginId);
+          return Effect.succeed(login.password || null);
+        }
         const key = login.twoStepKey ? parseTwoStepKey(login.twoStepKey) : null;
         return key ? makeCode(key, Date.now()) : Effect.succeed(null);
       }),
@@ -669,11 +673,16 @@ export class VaultService {
       const matches = (item: StoredLogin) =>
         item.username === username && loginMatchesOrigin(item.website, website, website);
       const usable = record.logins.filter((item) => vaultItemAllows(item, agent.id) && matches(item));
+      const samePassword = usable.find((item) => item.password === login.password);
       const existing =
-        usable.find((item) => hasLoginHost(item.website, loginHost(website))) ??
-        usable.find((item) => item.password === login.password);
+        (login.keepOtherPassword && samePassword) ||
+        (usable.find((item) => hasLoginHost(item.website, loginHost(website))) ?? samePassword);
       const hidden = !existing && record.logins.some((item) => !vaultItemAllows(item, agent.id) && matches(item));
-      const keptOther = login.keepOtherPassword && existing !== undefined && existing.password !== login.password;
+      const keptOther =
+        login.keepOtherPassword &&
+        existing !== undefined &&
+        existing.password !== login.password &&
+        this.#unconfirmedPasswords.get(existing.id) !== existing.password;
       if (existing && (keptOther || existing.password === login.password)) {
         outcome.saved = {
           id: existing.id,
@@ -705,6 +714,8 @@ export class VaultService {
       };
       return { ...record, logins: replaceOrAdd(record.logins, stored) };
     });
+    if (outcome.saved && !login.keepOtherPassword) this.#unconfirmedPasswords.delete(outcome.saved.id);
+    else if (outcome.saved?.changed) this.#unconfirmedPasswords.set(outcome.saved.id, login.password);
     return outcome.saved ?? (yield* vaultError("error.vault.itemMissing"));
   });
 

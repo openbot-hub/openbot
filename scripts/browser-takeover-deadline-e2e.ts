@@ -1518,6 +1518,7 @@ try {
     const notes: string[] = [];
     const cards: AgentEvent[] = [];
     let stopTurn = false;
+    let failNote = false;
     let failure = "";
     const typing = new AttentionRegistry({
       ...registryOptions,
@@ -1535,13 +1536,20 @@ try {
       },
       emit: (event) => cards.push(event),
       vaultItems: vault.items,
-      noteVaultChange: (_agentId, _threadId, _turnId, text) => notes.push(text),
+      noteVaultChange: (_agentId, _threadId, _turnId, text) => {
+        if (failNote) throw new Error("the chat could not be written");
+        notes.push(text);
+      },
     });
     const shown = () => cards.filter((event) => event.type === "browser-takeover-requested").length;
     const type = async (
       username: string,
       reason: string,
-      { decision = "complete", save = true }: { decision?: "complete" | "cancel" | "stopped"; save?: boolean } = {},
+      {
+        decision = "complete",
+        save = true,
+        secret = SECRET,
+      }: { decision?: "complete" | "cancel" | "stopped"; save?: boolean; secret?: string } = {},
     ) => {
       failure = reason;
       stopTurn = decision === "stopped";
@@ -1568,14 +1576,14 @@ try {
           requestId,
           agentId: AGENT,
           decision: "submit",
-          secret: SECRET,
+          secret,
           ...(save ? { saveToVault: true } : {}),
         }),
       );
       const noted = [...notes];
       if (decision !== "stopped") await runCauseEffect(typing.respondToBrowserTakeover({ requestId, decision }));
       const answer = answerOf(await pending);
-      assert(!JSON.stringify([answer, noted]).includes(SECRET), "the agent or the chat got the secret");
+      assert(!JSON.stringify([answer, noted]).includes(secret), "the agent or the chat got the secret");
       assert.deepEqual(notes, noted, "the end of the takeover changed the Vault again");
       return { noted, vault: answer.vault };
     };
@@ -1615,6 +1623,14 @@ try {
     assert.deepEqual(other.noted, ["Password not saved to Vault: example.test"]);
     assert.match(other.vault ?? "", /has a different password/u);
 
+    await type("gus", timedOut, { secret: "e2e-mistyped-password-51" });
+    const again = await type("gus", timedOut);
+    assert.equal(await password("gus"), SECRET, "a mistyped unconfirmed password blocked the next one");
+    assert.deepEqual(again.noted, ["Changed in Vault: example.test"]);
+    const used = await type("gus", timedOut, { secret: "e2e-mistyped-password-52" });
+    assert.equal(await password("gus"), SECRET, "an unconfirmed password replaced one that OpenBot used");
+    assert.deepEqual(used.noted, ["Password not saved to Vault: example.test"]);
+
     const cut = await type("eve", "Authentication field did not keep the value.");
     assert.equal(await password("eve"), null, "a password that the field did not keep was saved");
     assert.deepEqual(cut.noted, ["Password not saved to Vault: example.test"]);
@@ -1622,8 +1638,12 @@ try {
     const off = await type("fay", timedOut, { save: false });
     assert.equal(await password("fay"), null, "a password was saved with the save box off");
     assert.deepEqual(off, { noted: [], vault: undefined });
-    assert.deepEqual(saved().sort(), ["ada", "bea", "cy", "dan"]);
-    return { done, cancelled, stopped, other, cut, off };
+    assert.deepEqual(saved().sort(), ["ada", "bea", "cy", "dan", "gus"]);
+    failNote = true;
+    const quiet = await type("hal", timedOut);
+    failNote = false;
+    assert.equal(await password("hal"), SECRET, "a failed chat note lost the password");
+    return { done, cancelled, stopped, other, again, used, cut, off, quiet };
   });
 
   await step("a premature takeover returns to the agent for a 1Password sign-in", async () => {
