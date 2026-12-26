@@ -2002,7 +2002,10 @@ export class RoutineScheduler implements RoutineDueSource {
         }),
       );
       yield* routineStep(validateRecipient);
-      const waitChat = yield* routineStep(() => (waitId ? this.#waits.chatOfWait(agent.id, waitId) : undefined));
+      const waitChat = yield* routineStep(() => {
+        const chatWaitId = waitId ?? this.#waits.onlyWaitOfRoutine(agent.id, run.routineId);
+        return chatWaitId ? this.#waits.chatOfWait(agent.id, chatWaitId, this.#deliveryIdOf(run)) : undefined;
+      });
       const waitThread = yield* routineStep(() => (waitChat ? this.#hooks.waitThread(agent.id, waitChat) : null));
       const mainChat =
         waitChat === null ||

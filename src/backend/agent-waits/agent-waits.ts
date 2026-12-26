@@ -115,10 +115,19 @@ export class AgentWaits {
     this.#changed(agentId);
   }
 
-  chatOfWait(agentId: string, waitId: string): string | null | undefined {
+  chatOfWait(agentId: string, waitId: string, runDeliveryId: string | null = null): string | null | undefined {
     const wait = this.#store.get(agentId, waitId);
-    if (!wait || (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId))) return undefined;
+    if (!wait) return undefined;
+    const { wakeDeliveryId } = wait;
+    if (wakeDeliveryId && wakeDeliveryId !== runDeliveryId && this.#isPending(wakeDeliveryId)) return undefined;
     return this.#requestChatOf(wait);
+  }
+
+  onlyWaitOfRoutine(agentId: string, routineId: string): string | null {
+    const [wait, ...others] = this.#store
+      .forRoutineRun(agentId, routineId)
+      .filter((candidate) => candidate.routineId === routineId);
+    return wait && others.length === 0 ? wait.id : null;
   }
 
   wakeForRun(

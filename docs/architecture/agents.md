@@ -1122,7 +1122,9 @@ the chat that side threads do not have: `OpenBotToolRouter` does not count a rou
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the chat from the mailbox message of the wait's request (`chatOfWait`). `RoutineScheduler` sends a run
-that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). It gives each other conversation with woken waits a
+that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). A run with no
+wait ID goes there too when exactly one open wait has its routine (`onlyWaitOfRoutine`): before, the routine's thread and the
+chat worked at the same time, and both could do the last step of the request, such as a publish (#41433). It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
 the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
 status and answer of the run (`endedRunOfWake`). A run that is queued while an
@@ -2232,6 +2234,11 @@ run opened counts for the main chat and for the thread of the routine, because t
 the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
+In a chat with no open wait, OpenBot does not know that a plan step waits for an outside event, such as the webhook of
+an MCP job. The check cannot answer "waiting" there, because nothing would wake the agent, so the plan continues. The
+note of a plan continuation (`PLAN_WAITS_FOR_EVENT_LINE`) thus tells the agent to open a wait when one of its routines
+gets the event. An agent that does not open it continues as before (#41433). Only this note has the line: the runs of
+routines and the notes after a failure use the same stop rule, but not this line.
 
 A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
 with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap

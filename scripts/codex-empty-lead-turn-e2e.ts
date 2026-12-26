@@ -216,7 +216,7 @@ const decide = (text, model) => {
     if (text.includes("continues a wait that you opened in this chat")) return { kind: "wake", mode, calls: mode === "self-close-error" ? closeWait() : [], empty: mode === "closed" || mode === "open", emptyError: mode.endsWith("-error") ? ${JSON.stringify(NO_ANSWER)} : null, fail: mode === "closed-fail", reply: "One more thing." };
     if (text.includes("Perform the task below now")) return { kind: "chat", calls: mode.startsWith("closed") ? closeWait() : [], empty: false, reply: "The check passed." };
     if (text.includes("KEEP-BUSY")) return { kind: "chat", calls: [], empty: false, hold: RELEASE + "-busy-" + mode, reply: "Here are your files." };
-    return { kind: "chat", calls: [{ tool: "await_event", arguments: { note: "The check runs.", routineId: /ROUTINE:([\\w-]+)/.exec(text)[1] } }], empty: false, reply: "I will tell you." };
+    return { kind: "chat", calls: [{ tool: "await_event", arguments: { note: "The check runs." } }], empty: false, reply: "I will tell you." };
   }
   const taskReport = /Task report from OpenBot[\\s\\S]*REPORT-SILENT mode:([a-z-]+)/.exec(text);
   if (taskReport) {
@@ -1005,7 +1005,7 @@ async function wakeBehindBusyTurn(mode: string, withBackup = false) {
     timezone: "UTC",
     schedule: { kind: "daily", time: "09:00" },
   });
-  await runCauseEffect(agents.sendMessage({ agentId, text: `WAIT-CHECK mode:${mode} ROUTINE:${routine.id}` }));
+  await runCauseEffect(agents.sendMessage({ agentId, text: `WAIT-CHECK mode:${mode}` }));
   const wait = await waitFor(`the ${mode} wait`, () => agents.listWaits(agentId).waits[0]);
   writeFileSync(`${releaseFile}-wait-${mode}`, wait.id);
   await waitFor("the agent to be idle", idle);

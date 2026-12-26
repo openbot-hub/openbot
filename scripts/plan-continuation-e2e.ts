@@ -3773,6 +3773,81 @@ try {
     return { turns: 1 };
   });
 
+  await check(
+    "a plan that waits for a webhook continues one time, opens a wait, and the routine wakes it",
+    async () => {
+      const agent = await createAgent("Renderer");
+      const waitsForWebhook = (index: number, calls: FakeTurn["calls"] = []): FakeTurn => ({
+        steps: [
+          ["Start the render", "completed"],
+          ["Publish the video when the webhook comes", "pending"],
+        ],
+        commands: [`render status ${index}`],
+        calls,
+        answer: "The render still runs. I wait for its webhook.",
+      });
+      const opensWait = { tool: "await_event", arguments: { note: "Wait for the render webhook." } };
+      const refused = await send(
+        agent.id,
+        `Render the draft. ${plan(waitsForWebhook(0), waitsForWebhook(1, [opensWait]), {
+          steps: [
+            ["Start the render", "completed"],
+            ["Publish the video when the webhook comes", "completed"],
+          ],
+          commands: ["publish draft"],
+          answer: "The draft is published.",
+        })}`,
+      );
+      assert.equal(await settled(refused), "completed", "A refused wait does not fail the request.");
+      assert.equal(current.service.listWaits(agent.id).waits.length, 0, "An agent with no routine opens no wait.");
+      const routine = current.service.createRoutine(
+        {
+          agentId: agent.id,
+          name: "Render done",
+          instruction: `Report the render. ${plan({ steps: [], answer: "The render is done." })}`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "custom", expression: "0 * * * *" },
+        },
+        { recordConversationEvent: false },
+      );
+      const mark = loggedTurns().length;
+      const stops = stopLines(agent.id).length;
+      const id = await send(
+        agent.id,
+        `Render the video. ${plan(
+          waitsForWebhook(2),
+          waitsForWebhook(3, [{ ...opensWait, arguments: { ...opensWait.arguments, routineId: routine.id } }]),
+          waitsForWebhook(4),
+          waitsForWebhook(5),
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      const turns = turnsSince(mark);
+      assert.deepEqual(
+        turns.map((turn) => turn.note),
+        [false, true],
+        "The plan stops continuing when the wait is open.",
+      );
+      assert.ok(turns[1]?.text.includes("openbot.await_event"), "The note names the wait tool.");
+      assert.equal(stopLines(agent.id).length, stops, "The same answer again shows no stop line.");
+      assert.equal(current.service.listWaits(agent.id).waits[0]?.wokenAt, null, "The wait is open.");
+      const run = await runCauseEffect(current.service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      assert.ok(run.deliveryId);
+      assert.equal(await settled(run.deliveryId), "completed");
+      const woken = turnsSince(mark).slice(2);
+      assert.equal(woken.length, 1, "The event makes one turn.");
+      assert.ok(
+        woken.some(
+          (turn) => turn.text.includes("Render the video.") && turn.text.includes("Wait for the render webhook."),
+        ),
+        "The run repeats the request and the note of the wait.",
+      );
+      await deleteWhenIdle(agent);
+      return { turns: turns.length, woken: woken.length };
+    },
+  );
+
   const openJobWait = (agentId: string, extraCalls: NonNullable<FakeTurn["calls"]> = []) => {
     const routine = current.service.createRoutine(
       {
