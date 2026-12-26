@@ -115,6 +115,7 @@ import {
   ROUTINE_RUN_AUTHOR,
   requestAttachmentLine,
   routineResultSummary,
+  shownEarlierAnswers,
   shownFileNames,
   skippedFormLine,
   stepFolder,
@@ -1853,6 +1854,12 @@ export class TurnLifecycle {
     return realRoots([path]).pipe(Effect.map((roots) => [path, ...roots]));
   }
 
+  #turnsOfRequest(agentId: string, requestId: string, messages: readonly ConversationMessage[]): string[] {
+    const briefs = this.#hooks.reportBriefs(agentId);
+    const turnIds = new Set(messages.flatMap(({ turnId }) => (turnId === undefined ? [] : [turnId])));
+    return [...turnIds].filter((turnId) => this.#mailbox.turnServesRequest(agentId, turnId, requestId, briefs));
+  }
+
   #checkFinish(
     agentId: string,
     taskId: string | null,
@@ -1925,20 +1932,27 @@ export class TurnLifecycle {
     const replyIndex = indexOf(deliveries);
     const requestIndex = linked && origin ? indexOf([origin]) : replyIndex;
     const context = chatLines(requestIndex < 0 ? [] : snapshot.messages.slice(0, requestIndex));
-    const later = linked
-      ? chatLines(snapshot.messages.slice(requestIndex + 1, replyIndex < 0 ? undefined : replyIndex))
+    const sinceRequest = linked
+      ? snapshot.messages.slice(requestIndex + 1, replyIndex < 0 ? undefined : replyIndex)
       : [];
     const earlierTurnIds = new Set(
       deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []).filter((id) => id !== turnId),
     );
+    const turnIdsBeforeReply =
+      linked && origin
+        ? this.#turnsOfRequest(agentId, origin.delivery.id, sinceRequest).filter((id) => id !== turnId)
+        : [];
     const provider = this.#store.get(agentId)?.provider;
-    const earlierAnswers = [...earlierTurnIds]
-      .flatMap((id) => {
-        const message = turnAnswerOrAnnouncement(snapshot.messages, id, provider);
-        return message && message.text.trim().length > 0 ? [message] : [];
-      })
-      .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
-      .map((message) => redactAnswer(message.text));
+    const earlierMessages = shownEarlierAnswers(
+      [...new Set([...turnIdsBeforeReply, ...earlierTurnIds])]
+        .flatMap((id) => {
+          const message = turnAnswerOrAnnouncement(snapshot.messages, id, provider);
+          return message && message.text.trim().length > 0 ? [message] : [];
+        })
+        .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second)),
+    );
+    const earlierAnswers = earlierMessages.map((message) => redactAnswer(message.text));
+    const later = chatLines(sinceRequest.filter((message) => !earlierMessages.includes(message)));
     const redactStep = (step: ConversationTraceStep) => ({
       ...step,
       ...(step.text === undefined ? {} : { text: redact(step.text) }),
