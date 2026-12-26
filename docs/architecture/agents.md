@@ -2877,6 +2877,7 @@ change counts the whole sequence as one turn and keeps the work steps in order.
 Stop targets the foreground commands and the sessions selected for a wait.
 It also ends a command whose wait reached the 10-minute limit in this turn. For a native wait,
 OpenBot reads the length of the wait and the session ID from its result in the Codex session file.
+A cell must print the result of the wait for this, alone or in a list.
 A shorter wait does not count, so a brief look at an independent terminal leaves it alone.
 It leaves independent background terminals alone.
 

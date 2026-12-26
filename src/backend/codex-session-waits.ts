@@ -1,11 +1,11 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { isNumber, isString } from "@openbot/contracts/runtime-values";
+import { isString } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
 import { CODEX_COMMAND_WAIT_MS } from "./codex-command-waits";
 import { isPathInside } from "./path-containment";
-import { getRecord, getString, isRecord } from "./protocol";
+import { getRecord, getString } from "./protocol";
 
 const MAX_TURN_BYTES = 512 * 1024;
 const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -69,17 +69,15 @@ function cellTargets(input: string, { parse, simple }: AcornModules) {
   return { commands, sessions };
 }
 
+const CELL_WAIT = /"wall_time_seconds"\s*:\s*([\d.]+)\s*,\s*"session_id"\s*:\s*(\d+)/gu;
+const DIRECT_WAIT = /^Wall time: ([\d.]+) seconds\r?\nProcess running with session ID (\d+)$/gmu;
+
 function sessionsAtWaitLimit(output: unknown): string[] {
   const texts = Array.isArray(output) ? output.map((part) => getString(part, "text")) : [output];
-  return texts.flatMap((text) => {
-    if (!isString(text)) return [];
-    const parsed = Option.getOrNull(decodeLine(text));
-    const seconds = isRecord(parsed) ? parsed.wall_time_seconds : null;
-    const session = isRecord(parsed) ? parsed.session_id : null;
-    const directWait = /^Wall time: ([\d.]+) seconds\r?\nProcess running with session ID (\d+)$/mu.exec(text);
-    const waited = directWait ? Number(directWait[1]) : isNumber(seconds) && isNumber(session) ? seconds : 0;
-    return waited * 1000 >= CODEX_COMMAND_WAIT_MS ? [directWait?.[2] ?? String(session)] : [];
-  });
+  return texts
+    .filter(isString)
+    .flatMap((text) => [...text.matchAll(CELL_WAIT), ...text.matchAll(DIRECT_WAIT)])
+    .flatMap(([, seconds, session]) => (session && Number(seconds) * 1000 >= CODEX_COMMAND_WAIT_MS ? [session] : []));
 }
 
 async function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {

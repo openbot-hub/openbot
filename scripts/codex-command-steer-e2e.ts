@@ -228,13 +228,16 @@ function modelOutput(input: { type?: string; output?: unknown }[]) {
         : call("write_stdin", { ...args, chars: "" });
     };
     const answer = JSON.stringify(input.filter((item) => item.type?.endsWith("_output")).at(-1) ?? "");
+    const shortCommand = { workdir: root, cmd: `node -e "setTimeout(()=>{},2000)"`, yield_time_ms: 250 };
     if (step === 1) {
       limitWaitFrom = performance.now();
       return cell
         ? [
             execCell(
               worker,
-              `const run=await tools.exec_command(${JSON.stringify(commandArgs(worker, 250))});text(await tools.write_stdin({session_id:run.session_id,yield_time_ms:6e5}))`,
+              limited.stop
+                ? `const runs=[await tools.exec_command(${JSON.stringify(commandArgs(worker, 250))}),await tools.exec_command(${JSON.stringify(shortCommand)})];text(await Promise.all(runs.map((run)=>tools.write_stdin({session_id:run.session_id,yield_time_ms:6e5}))))`
+                : `const run=await tools.exec_command(${JSON.stringify(commandArgs(worker, 250))});text(await tools.write_stdin({session_id:run.session_id,yield_time_ms:6e5}))`,
             ),
           ]
         : [command(worker, 250)];
