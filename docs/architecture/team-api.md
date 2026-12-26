@@ -722,7 +722,11 @@ place of an older question that the list does not confirm, and keeps the listed 
 complete snapshot comes. Without the read, a question that came while the client was away had no card after a restart, a
 reload or a reconnect, and the agent waited (#13486). `src/main/team-api/route-pending-prompts.ts`
 leaves out the questions of a hidden or missing agent and of an agent that the member cannot see.
-The phone draws a question card from the chat messages, so it does not read this list.
+The phone draws a question card from the chat messages, but only the snapshot or this list tells it that a
+question still waits after its turn ended. So it reads the list too
+(`apps/mobile/src/features/workspace/model/question-list.ts`). Without the read, the phone showed such a
+question as "Form expired" with no buttons (#39200). It keeps the questions that it knows until the list
+comes. An event that comes during the read wins over the list.
 
 A runtime snapshot and this list cut the text of each question to 240 characters and each option
 description to 120 (`compactRuntimeQuestion`). The `prompt` event and the saved chat message keep the

@@ -121,6 +121,7 @@ import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
+import { PENDING_PROMPTS_CAPABILITY } from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import { PHONE_FEEDBACK_CAPABILITY } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "@openbot/contracts/team-protocol/plugin-catalog-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -220,6 +221,7 @@ import {
   deleteAgent,
   discardAttachmentDraft,
   interruptAgentTurn,
+  listPendingPrompts,
   readPendingApproval,
   respondToApproval,
   respondToBrowserSecret,
@@ -375,6 +377,12 @@ import {
 } from "@/features/workspace/model/pending-approvals";
 import { NO_PROMPT_SUGGESTIONS, reducePromptSuggestions } from "@/features/workspace/model/prompt-suggestions";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
+import {
+  applyQuestionList,
+  QuestionListReads,
+  withKnownQuestions,
+  withoutClosedQuestions,
+} from "@/features/workspace/model/question-list";
 import { createDownloadQueue, SMALL_DOWNLOADS_IN_FLIGHT } from "@/features/workspace/model/request-lanes";
 import {
   hasCapability,
@@ -2359,6 +2367,40 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [conversationStore, loadConversation],
   );
 
+  const questionListReads = useMemo(
+    () =>
+      new QuestionListReads(
+        async (serverId) => {
+          if (!serverCapabilities.current.has(serverId)) await connectionWaits.whenOnlineAgain(serverId);
+          return hasCapability(serverCapabilities.current, serverId, PENDING_PROMPTS_CAPABILITY)
+            ? runTeamRequest(listPendingPrompts(teamApi(serverId)))
+            : null;
+        },
+        (serverId, read) => {
+          if (removedServers.current.has(serverId)) return;
+          const { waits, closed, shown } = applyQuestionList(
+            liveState.get().threadWaitsByServer[serverId] ?? [],
+            read,
+            taskThreadCheck(queryClient, queryScope, serverId),
+          );
+          liveState.update("threadWaitsByServer", (current) =>
+            waits === current[serverId] ? current : { ...current, [serverId]: waits },
+          );
+          liveState.update("activityByServer", (current) => {
+            const previous = current[serverId] ?? {};
+            const next = shown.reduce(
+              (activities, prompt) => {
+                const event = withoutTaskTurns(queryClient, queryScope, serverId, { type: "prompt", ...prompt });
+                return event ? reduceAgentActivity(activities, event) : activities;
+              },
+              withoutClosedQuestions(previous, closed, read.withoutKnown),
+            );
+            return next === previous ? current : { ...current, [serverId]: next };
+          });
+        },
+      ),
+    [teamApi, connectionWaits, liveState, queryClient, queryScope],
+  );
   const handleTeamEvent = useCallback(
     (serverId: string, event: RemoteTeamEvent) => {
       if (removedServers.current.has(serverId)) return;
@@ -2432,15 +2474,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         }
         return;
       }
-      const chatEvent = withoutTaskTurns(queryClient, queryScope, serverId, event);
-      if (
-        chatEvent &&
-        (chatEvent.type !== "conversation" ||
-          chatEvent.snapshot.revision >= (conversationStore.get(chatEvent.snapshot.agentId)?.revision ?? 0))
-      ) {
+      const readsQuestionList = hasCapability(serverCapabilities.current, serverId, PENDING_PROMPTS_CAPABILITY);
+      const isTaskThread = taskThreadCheck(queryClient, queryScope, serverId);
+      const ownEvent = withoutTaskTurns(queryClient, queryScope, serverId, event);
+      const chatEvent =
+        ownEvent?.type === "conversation" &&
+        ownEvent.snapshot.revision < (conversationStore.get(ownEvent.snapshot.agentId)?.revision ?? 0)
+          ? null
+          : ownEvent;
+      questionListReads.receive(serverId, event, chatEvent, liveState.get().activityByServer[serverId] ?? {});
+      if (chatEvent) {
+        const activityEvent = readsQuestionList
+          ? withKnownQuestions(chatEvent, liveState.get().threadWaitsByServer[serverId] ?? [], isTaskThread)
+          : chatEvent;
         liveState.update("activityByServer", (current) => {
           const previous = current[serverId] ?? {};
-          const next = reduceAgentActivity(previous, chatEvent);
+          const next = reduceAgentActivity(previous, activityEvent);
           return next === previous ? current : { ...current, [serverId]: next };
         });
       }
@@ -2465,7 +2514,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       });
       liveState.update("threadWaitsByServer", (current) => {
         const previous = current[serverId] ?? [];
-        const next = reduceThreadWaits(previous, event, taskThreadCheck(queryClient, queryScope, serverId));
+        const next = reduceThreadWaits(previous, event, isTaskThread, readsQuestionList);
         return next === previous ? current : { ...current, [serverId]: next };
       });
       if (event.type === "turn-progress" || event.type === "agent-task-step") {
@@ -2557,6 +2606,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       queryScope,
       applyConversationReads,
       applyHostSidebarPins,
+      questionListReads,
     ],
   );
   useEffect(() => workloadProbe?.receiveTeamEvents(handleTeamEvent, () => agentsRef.current), [handleTeamEvent]);

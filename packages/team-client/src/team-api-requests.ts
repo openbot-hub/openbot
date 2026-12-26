@@ -7,6 +7,7 @@ import {
   type AgentMemory,
   type AgentMemoryArchiveInput,
   type AgentMemorySelectionState,
+  type AgentRuntimePrompt,
   type AgentTask,
   type AgentTaskInput,
   type AgentTaskPage,
@@ -169,6 +170,10 @@ import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_ROUTES,
 } from "@openbot/contracts/team-protocol/pending-approval-v1";
+import {
+  decodePendingPromptsResponse,
+  PENDING_PROMPTS_ROUTES,
+} from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import { PHONE_FEEDBACK_ROUTES } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import {
@@ -1045,6 +1050,12 @@ export const readPendingApproval = Effect.fn("TeamClient.readPendingApproval")(f
   return yield* teamCall(() =>
     request("POST", PENDING_APPROVAL_ROUTES.read, decodePendingApprovalResponse, { ...input }),
   );
+});
+
+export const listPendingPrompts = Effect.fn("TeamClient.listPendingPrompts")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<AgentRuntimePrompt[], TeamRequestError> {
+  return yield* teamCall(() => request("POST", PENDING_PROMPTS_ROUTES.list, decodePendingPromptsResponse, {}));
 });
 
 export const sendPhoneFeedback = Effect.fn("TeamClient.sendPhoneFeedback")(function* (

@@ -13,7 +13,7 @@ export interface MobileThreadWait {
 
 export type IsTaskThread = (agentId: string, threadId: string) => boolean;
 
-function threadWait(
+export function threadWait(
   request: {
     requestId: string | number;
     agentId: string;
@@ -40,6 +40,15 @@ function sameRequest(left: MobileThreadWait, right: { requestId: string | number
   return left.agentId === right.agentId && String(left.requestId) === String(right.requestId);
 }
 
+export function isSameQuestion(
+  left: { requestId: string | number; agentId: string; turnId: string },
+  right: { requestId: string | number; agentId: string; turnId: string },
+) {
+  return (
+    left.agentId === right.agentId && left.turnId === right.turnId && String(left.requestId) === String(right.requestId)
+  );
+}
+
 function sameWait(left: MobileThreadWait, right: MobileThreadWait | undefined) {
   return (
     right !== undefined &&
@@ -60,6 +69,7 @@ export function reduceThreadWaits(
   current: readonly MobileThreadWait[],
   event: AgentEvent | TeamRealtimeEvent,
   isTaskThread: IsTaskThread,
+  fullListFollows = false,
 ): readonly MobileThreadWait[] {
   switch (event.type) {
     case "runtime-snapshot": {
@@ -72,7 +82,14 @@ export function reduceThreadWaits(
       const named = new Set(waits.map((wait) => wait.agentId));
       const next = snapshot.attentionComplete
         ? waits
-        : [...current.filter((wait) => !named.has(wait.agentId)), ...waits];
+        : [
+            ...current.filter(
+              (wait) =>
+                !named.has(wait.agentId) ||
+                (fullListFollows && wait.reason === "question" && !waits.some((item) => sameRequest(item, wait))),
+            ),
+            ...waits,
+          ];
       return next.length === current.length && next.every((wait, index) => sameWait(wait, current[index]))
         ? current
         : next;
