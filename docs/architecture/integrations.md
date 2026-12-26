@@ -785,8 +785,8 @@ To add a connector:
    (`openbot://...`) reaches only the computer that opened the page. Add its kind to
    [`deep-link-router.ts`](../../src/main/deep-link-router.ts), and keep a grant out of the renderer.
 4. Add the id to `CONNECTOR_IDS` and its entry to `CONNECTORS` in
-   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). Its value is the capability
-   that lets a joined server run it.
+   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). Its value is the
+   `TeamCurrentCapability` that a joined server needs to run it.
    [`connector-access.ts`](../../src/renderer/src/features/connectors/connector-access.ts) reads it;
    no surface has its own gate.
 5. Add its name, tagline, Marketplace category and mark to `CONNECTOR_LISTINGS` in
