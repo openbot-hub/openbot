@@ -1774,6 +1774,13 @@ try {
       assert.equal(count("browser-takeover-requested"), shown);
       assert.equal((await handoff(turnId)).status, "waiting");
       assert.equal((await handoff("turn-blocked", "sign-in-blocked")).status, "waiting");
+      assert.equal((await handoff("turn-phone-code")).status, "waiting");
+      page.url = "https://verify.example.test/code";
+      vaultRegistry.cancelTakeoversForMissingTabs([page]);
+      assert.equal((await handoff("turn-other-address")).status, "waiting");
+      page.url = "https://other.test";
+      vaultRegistry.cancelTakeoversForMissingTabs([page]);
+      page.url = origin;
       assert.equal((await handoff("turn-passkey")).success, false);
       assert.equal((await handoff("turn-passkey")).status, "waiting");
       page.httpSignIn = { origin };
@@ -1786,13 +1793,13 @@ try {
       assert.equal(changed.success, false);
       assert.doesNotMatch(changed.next ?? "", /saved logins/u);
       assert.equal((await handoff("turn-changed")).status, "waiting");
-      assert.equal(count("browser-takeover-requested") - shown, 5);
+      assert.equal(count("browser-takeover-requested") - shown, 7);
       page.url = origin;
       const stalled = Promise.withResolvers<void>();
       onRead = () => stalled.promise;
       try {
         assert.equal((await handoff("turn-stalled")).status, "waiting");
-        assert.equal(count("browser-takeover-requested") - shown, 6);
+        assert.equal(count("browser-takeover-requested") - shown, 8);
       } finally {
         stalled.resolve();
       }

@@ -90,6 +90,7 @@ import {
   type SkippedVaultLogin,
   type VaultLogin,
   vaultLoginReport,
+  websiteMatchesOrigin,
   websiteUrl,
 } from "../password-vault";
 import {
@@ -1113,6 +1114,7 @@ export class AttentionRegistry {
   readonly #heldOwnerAnswers = new Map<string, HeldOwnerAnswer>();
   readonly #handedOverCalls = new Set<RequestId>();
   readonly #loginChecks = new Map<string, { threadId: string; turnId: string; origin: string; pending?: boolean }>();
+  readonly #filledLogins = new Map<string, { agentId: string; origin: string }>();
   readonly #scriptSkippedLogins = new Map<string, string>();
   readonly #declinedChecks = new Map<string, { turnId: string; hostname: string }>();
 
@@ -2039,6 +2041,8 @@ export class AttentionRegistry {
             saved: pending.vaultLoginId !== undefined,
           };
         }
+        if (pending.vaultLoginId)
+          this.#filledLogins.set(pending.request.tabId, { agentId: input.agentId, origin: secret.request.origin });
         const vault = pending.vaultLoginId
           ? `OpenBot filled saved login ${pending.vaultLoginId}; the user did not type it.`
           : undefined;
@@ -2465,6 +2469,18 @@ export class AttentionRegistry {
     this.#holdApproval({ client, id: request.id, method: request.method, params: request.params, approval });
   }
 
+  #savedLoginFilled(tab: BrowserTab): boolean {
+    const filled = this.#filledLogins.get(tab.id);
+    if (!filled) return false;
+    if (
+      filled.agentId === tab.ownerAgentId &&
+      websiteMatchesOrigin({ url: filled.origin, autofill: "anywhere" }, tab.url)
+    )
+      return true;
+    this.#filledLogins.delete(tab.id);
+    return false;
+  }
+
   readonly #checkLoginBeforeTakeover = Effect.fn("AttentionRegistry.checkLoginBeforeTakeover")(function* (
     this: AttentionRegistry,
     tab: BrowserTab,
@@ -2474,6 +2490,7 @@ export class AttentionRegistry {
     const vault = this.#passwordVault;
     const url = websiteUrl(tab.url);
     if (!vault?.connected() || !url || !isWebProtocol(url) || tab.httpSignIn || !tab.ownerAgentId) return null;
+    if (this.#savedLoginFilled(tab)) return null;
     const { turnId, threadId } = params;
     const previous = this.#loginChecks.get(tab.id);
     if (previous?.threadId === threadId && previous.turnId === turnId && previous.origin === url.origin)
@@ -4203,6 +4220,11 @@ export class AttentionRegistry {
     }
     for (const tabId of this.#loginChecks.keys()) {
       if (!tabs.some((tab) => tab.id === tabId)) this.#loginChecks.delete(tabId);
+    }
+    for (const tabId of this.#filledLogins.keys()) {
+      const tab = tabs.find((candidate) => candidate.id === tabId);
+      if (tab) this.#savedLoginFilled(tab);
+      else this.#filledLogins.delete(tabId);
     }
     for (const tabId of this.#declinedChecks.keys()) {
       if (!tabs.some((tab) => tab.id === tabId)) this.#declinedChecks.delete(tabId);
