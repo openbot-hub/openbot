@@ -18,6 +18,16 @@ description says to call it only when the instructions say that the setting is o
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
 
+Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
+`.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
+with a tool of this name, which the Codex CLI does not have (#40927). `agent/sound-files.ts` keeps
+the links of finished Sound results in memory for each agent. The agent gives only the file ID. The host
+downloads the file from the storage hosts of OpenAI, checks its size and its WAV header, and saves it in
+`sound-files/` in the agent's workspace. The link does not go to the agent, a log or an error. After a
+restart of OpenBot, or when the link ended, the answer sends the agent to `get_audio_result`, not to a
+new clip. A resumed Codex thread keeps the tool list of its start, so an older chat finds the tool through
+`tool_search` and `tool_call`.
+
 A Claude session of a channel thread also gets `channel_result` and `channel_reply` as direct tools,
 and names them in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Their accepted call tells the agent to end the
 turn with no more text. Without the variable, Claude Code asked the model for a visible answer, and

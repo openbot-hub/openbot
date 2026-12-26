@@ -441,6 +441,7 @@ import {
   runLocalSkillTool,
   type SkillEditsQuestion,
 } from "./skill-tools";
+import { DOWNLOAD_FILE_TOOL, type SoundFiles } from "./sound-files";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
@@ -826,6 +827,7 @@ export interface OpenBotToolRouterOptions {
   channels: ChannelService;
   messaging: MessagingThreads;
   hostedSites: HostedSiteCoordinator;
+  soundFiles: SoundFiles;
   routines: RoutineScheduler;
   memories: AgentMemories;
   waits: AgentWaits;
@@ -965,6 +967,7 @@ export class OpenBotToolRouter {
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
   readonly #hostedSites: HostedSiteCoordinator;
+  readonly #soundFiles: SoundFiles;
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
@@ -1079,6 +1082,7 @@ export class OpenBotToolRouter {
     this.#channels = options.channels;
     this.#messaging = options.messaging;
     this.#hostedSites = options.hostedSites;
+    this.#soundFiles = options.soundFiles;
     this.#routines = options.routines;
     this.#memories = options.memories;
     this.#waits = options.waits;
@@ -3343,6 +3347,11 @@ export class OpenBotToolRouter {
 
     if (params.tool === "read_document") {
       return yield* this.#readDocument(senderAgentId, params);
+    }
+
+    if (params.tool === DOWNLOAD_FILE_TOOL.name) {
+      const workspacePath = () => this.#conversation.requireKnownAgent(senderAgentId).workspacePath;
+      return yield* this.#soundFiles.save(senderAgentId, workspacePath, params.arguments);
     }
 
     if (params.tool === "list_sites") {

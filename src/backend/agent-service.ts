@@ -3421,6 +3421,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       channels: this.channels,
       messaging: this.messaging,
       hostedSites: this.#hostedSites,
+      soundFiles: this.#turn.soundFiles,
       routines: this.#routines,
       memories: this.#memories,
       waits: this.#waits,
