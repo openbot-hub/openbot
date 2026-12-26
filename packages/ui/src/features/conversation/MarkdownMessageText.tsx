@@ -1,14 +1,8 @@
-import { fileReferenceName, fileReferenceTone, isFileReference } from "@openbot/brand/file-reference";
+import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
 import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
-import {
-  blockChatMath,
-  chatMathBlockInterrupts,
-  chatMathBlockStart,
-  chatMathStart,
-  inlineChatMath,
-} from "@openbot/contracts/chat-math";
+import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -18,6 +12,7 @@ import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/m
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { Button, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -114,41 +109,6 @@ interface AttachmentTagToken extends Tokens.Generic {
   attachmentId: string;
 }
 
-interface MathToken extends Tokens.Generic {
-  type: "blockMath" | "inlineMath";
-  text: string;
-  display: boolean;
-}
-
-const mathOptions: MarkedExtension = {
-  tokenizer: {
-    lheading(source) {
-      const heading = this.rules.block.lheading.exec(source);
-      return heading && chatMathBlockInterrupts(source, heading[0].length) ? undefined : false;
-    },
-  },
-  extensions: [
-    {
-      name: "blockMath",
-      level: "block",
-      start: chatMathBlockStart,
-      tokenizer(source): MathToken | undefined {
-        const math = blockChatMath(source);
-        if (math) return { type: "blockMath", raw: math.raw, text: math.tex, display: true };
-      },
-    },
-    {
-      name: "inlineMath",
-      level: "inline",
-      start: chatMathStart,
-      tokenizer(source): MathToken | undefined {
-        const math = inlineChatMath(source);
-        if (math) return { type: "inlineMath", raw: math.raw, text: math.tex, display: math.display };
-      },
-    },
-  ],
-};
-
 const options: MarkedExtension = {
   gfm: true,
   breaks: true,
@@ -176,9 +136,9 @@ const options: MarkedExtension = {
     },
   ],
 };
-const markdown = new Marked(options, mathOptions, markedCjkFriendly());
+const markdown = new Marked(options, chatMathMarked, markedCjkFriendly());
 const markdownWithoutMath = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), replyTables);
+const replyMarkdown = new Marked(options, chatMathMarked, markedCjkFriendly(), replyTables);
 
 const VOID_HTML_ELEMENTS = new Set([
   "area",
@@ -1564,24 +1524,10 @@ function localFileTarget(value: string): string | null {
   return /^(?:~[/\\]|[/\\]|[A-Za-z]:[/\\])/u.test(path) || isFileReference(path) ? workspace : null;
 }
 
-function fileUrlPath(value: string): string | null {
-  const match = /^file:\/\/(?:localhost)?(\/.*)$/iu.exec(value.trim());
-  if (!match?.[1]) return null;
-  return /^\/[A-Za-z]:\//u.test(match[1]) ? match[1].slice(1) : match[1];
-}
-
 function sandboxFilePath(value: string): string | null {
   const path = /^sandbox:((?:[/\\]?[A-Za-z]:[/\\]|\/).*)$/iu.exec(value.trim())?.[1];
-  if (!path || /^[/\\]{2}|[\0\r\n]/u.test(decodedFileUrlPath(path))) return null;
+  if (!path || /^[/\\]{2}|[\0\r\n]/u.test(decodeURIComponentSafely(path))) return null;
   return /^[/\\][A-Za-z]:[/\\]/u.test(path) ? path.slice(1) : path;
-}
-
-function decodedFileUrlPath(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
 }
 
 function workspaceFileTarget(value: string): string | null {
@@ -1710,7 +1656,7 @@ function linkFileTargets(href: string): { shared: string | null; workspace: stri
   const localPath = /^\s*sandbox:/iu.test(href) ? sandboxFilePath(href) : (fileUrlPath(href) ?? href);
   if (localPath === null) return { shared: null, workspace: null };
   return {
-    shared: sharedFileTarget(decodedFileUrlPath(localPath)),
+    shared: sharedFileTarget(decodeURIComponentSafely(localPath)),
     workspace: workspaceFileTarget(localPath),
   };
 }
