@@ -141,6 +141,12 @@ seconds after that, OpenBot restarts on the CPU at once. If it also stops 10 tim
 CPU, OpenBot quits. A GPU process that stops while OpenBot quits or Windows shuts down
 does not count.
 
+The GPU process can also continue to run but stop answering. Pages with WebGL then stop, with almost no CPU
+use. When a page or a screenshot of the browser does not answer an agent, or a page does not answer when
+you go to another page, OpenBot asks the GPU process for WebGL from an empty page. If it gets no answer in
+5 seconds and the GPU process does almost no work, OpenBot ends only that process, and Chromium starts a
+new one. It does this at most twice an hour. The log names each restart (`stuck-gpu`).
+
 ## Black spots on the Dynamic Island or the agent dock on Windows
 
 On some Windows computers, the GPU draws the transparent windows of the Dynamic Island and the agent dock

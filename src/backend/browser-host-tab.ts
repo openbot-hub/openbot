@@ -95,6 +95,7 @@ export interface BrowserHostTab {
   focusedAtPageClose?: boolean | undefined;
   environment: BrowserEnvironment;
   engine: BrowserCdpEngine;
+  restartStuckGraphics: Effect.Effect<boolean>;
   diagnostics: BrowserDiagnostics;
   recording: boolean;
   captureGeneration: number;

@@ -294,6 +294,7 @@ const DIALOG_ACTION_WAIT_MS = 10_000;
 const OPEN_REDIRECT_WAIT_MS = 5_000;
 const AGENT_OPEN_LOAD_TIMEOUT_MS = 30_000;
 const AGENT_OPEN_SETTLE_MS = 5_000;
+const AGENT_OPEN_SETTLE_LIMIT_MS = 7_000;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -746,6 +747,7 @@ export interface BrowserAgentChat {
 export class BrowserHost {
   static readonly CONTROL_IDLE_GRACE_MS = BrowserControlSessions.IDLE_GRACE_MS;
   readonly #window: BrowserWindow | null;
+  readonly #restartStuckGraphics: Effect.Effect<boolean>;
   readonly #session: Session;
   readonly #tabSessions = new Map<string, Session>();
   readonly #browserProfile: (agentId: string) => AgentBrowserProfile;
@@ -893,9 +895,11 @@ export class BrowserHost {
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
       downloadStallMs?: number;
+      restartStuckGraphics?: Effect.Effect<boolean>;
     } = {},
   ) {
     this.#window = window;
+    this.#restartStuckGraphics = options.restartStuckGraphics ?? Effect.succeed(false);
     if (window) {
       if (USES_BACKGROUND_WINDOW) {
         const syncBackgroundWindow = () => {
@@ -3580,8 +3584,14 @@ export class BrowserHost {
         if (this.#crashedAtLimit(tab.id)) return yield* this.#crashedOpenFailure(tab.id, args.url);
         const opened = yield* Effect.raceFirst(
           Effect.gen({ self: this }, function* () {
-            yield* this.#enqueue(tab.id, (current) =>
-              current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
+            yield* this.#enqueue(tab.id, (current, keepQueueBlocked) =>
+              boundEngineOperation(
+                current,
+                current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt),
+                AGENT_OPEN_SETTLE_LIMIT_MS,
+                "Browser open timed out.",
+                keepQueueBlocked,
+              ),
             ).pipe(Effect.ignore);
             let read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
             for (
@@ -4925,6 +4935,7 @@ export class BrowserHost {
       focusOnVisible: false,
       environment,
       engine: new BrowserCdpEngine(view.webContents, undefined, this.#pageRequests),
+      restartStuckGraphics: this.#restartStuckGraphics,
       diagnostics,
       recording: false,
       captureGeneration: 0,
@@ -6272,7 +6283,11 @@ export class BrowserHost {
     if (blockedBySignIn()) return false;
     if (direction === "back" && !hasHistoryEntry(tab.contents, -1)) return false;
     if (direction === "forward" && !hasHistoryEntry(tab.contents, 1)) return false;
-    if (yield* tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true))) return false;
+    const pageAnswers = tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true));
+    if (yield* pageAnswers) return false;
+    const checkedAt = Date.now();
+    const restarted = yield* tab.restartStuckGraphics;
+    if ((restarted || Date.now() - checkedAt >= SILENT_PAGE_RECHECK_MS) && (yield* pageAnswers)) return false;
     if (blockedBySignIn() || tab.closing || tab.contents.isDestroyed()) return false;
     logger.warn("Ending the renderer of a browser tab whose page does not answer before it navigates");
     const contents = tab.contents;
@@ -6571,6 +6586,8 @@ const SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS = 10_000;
 const SAVED_PAGE_NAVIGATE_TIMEOUT_MS = 45_000;
 
 const SILENT_PAGE_EXIT_WAIT_MS = 5_000;
+
+const SILENT_PAGE_RECHECK_MS = 1_000;
 
 const STOPPED_PAGE_ERROR =
   "Browser navigate timed out. The page did not answer, so OpenBot stopped the page. Open another page or close the tab.";

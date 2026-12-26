@@ -43,6 +43,7 @@ const MAIN_LOG_PREFIXES = [
   "signal-ingress",
   "drain-scheduler",
   "linux-gpu",
+  "stuck-gpu",
 ] as const;
 
 const pendingLogAppends = new Set<Fiber.Fiber<void>>();
