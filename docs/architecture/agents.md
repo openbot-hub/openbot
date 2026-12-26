@@ -403,6 +403,9 @@ own sign-in. When an account is removed, its routines use the own sign-in, as it
 older client keeps in the main chat moves to its own thread when it gets a model. A run that continues a wait
 in another thread uses the agent's model, because that thread is not the routine's.
 
+With pooled accounts, a run whose account is at its limit uses another ready account of the pool, also
+one that is close to its limit, as the agent's own model does (#41260).
+
 A usage limit or a provider failure on the routine's own model does not move the agent. With automatic
 backup models, the run uses the first ready backup, and later runs return to the routine's model when its
 hold ends. With no ready backup, the run waits, or the routine skips it, as `limitPolicy` says.
