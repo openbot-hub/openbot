@@ -7536,7 +7536,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   });
 
   #ensureSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
-    if (mayStartLater && this.#providers.wakesAfterIdleStop(provider))
+    if (mayStartLater && this.#providers.wakesAfterIdleStop(provider) && !this.#providers.programIsGone(provider))
       return this.#providers.ensureProvider(provider).pipe(Effect.ignore, Effect.forkDetach, Effect.asVoid);
     return this.#providers.ensureProvider(provider).pipe(
       Effect.mapError((failure) => {
