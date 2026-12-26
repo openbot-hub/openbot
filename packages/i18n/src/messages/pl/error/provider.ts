@@ -315,6 +315,8 @@ export const messages = {
     "OpenCode Go odrzucił żądanie. Sprawdź swój plan i klucz API w OpenCode Console albo wybierz inny model.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode nie ukończył tej tury, ponieważ jego lokalna usługa uległa awarii. Spróbuj ponownie. Jeśli błąd się powtarza, połącz ponownie OpenCode w Ustawieniach.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode nie mógł zapisać tej tury, ponieważ baza danych jest zablokowana. Poczekaj chwilę i wyślij wiadomość ponownie.",
   "error.provider.opencodeStorageFailure":
     "OpenCode nie zapisał tej tury we własnym magazynie, więc tura została przerwana. Wyślij wiadomość ponownie. Jeśli zdarza się to często, uruchamiaj mniej agentów OpenCode jednocześnie i sprawdź, czy na dysku jest wolne miejsce.",
   "error.provider.opencodeEventTooLarge":

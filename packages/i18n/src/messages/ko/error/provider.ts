@@ -317,6 +317,8 @@ export const messages = {
     "OpenCode Go가 요청을 거부했어요. OpenCode Console에서 플랜과 API 키를 확인하거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "로컬 서비스 오류로 OpenCode가 이 턴을 완료하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 설정에서 OpenCode를 다시 연결하세요.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode 데이터베이스가 잠겨 있어 이번 턴을 저장하지 못했습니다. 잠시 후 메시지를 다시 보내세요.",
   "error.provider.opencodeStorageFailure":
     "OpenCode가 이 턴을 자체 저장소에 저장하지 못해 턴이 멈췄어요. 메시지를 다시 보내 주세요. 자주 발생하면 동시에 작업하는 OpenCode 에이전트 수를 줄이고 디스크에 여유 공간이 있는지 확인하세요.",
   "error.provider.opencodeEventTooLarge":

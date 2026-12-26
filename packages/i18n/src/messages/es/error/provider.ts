@@ -325,6 +325,8 @@ export const messages = {
     "OpenCode Go rechazó la solicitud. Revisa tu plan y tu clave de API en OpenCode Console, o elige otro modelo.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode no pudo completar este turno porque falló su servicio local. Inténtalo de nuevo. Si el error continúa, vuelve a conectar OpenCode en Ajustes.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode no pudo guardar este turno porque su base de datos está bloqueada. Espera un momento y vuelve a enviar el mensaje.",
   "error.provider.opencodeStorageFailure":
     "OpenCode no pudo guardar este turno en su propio almacenamiento, así que el turno se detuvo. Envía tu mensaje de nuevo. Si ocurre a menudo, deja que menos agentes de OpenCode trabajen a la vez y comprueba que el disco tenga espacio libre.",
   "error.provider.opencodeEventTooLarge":

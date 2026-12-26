@@ -76,6 +76,7 @@ interface Report {
   usageLimits?: Record<string, string[]>;
   resetDelays?: Record<string, number | null>;
   storageFailure?: { error: string; diagnostics: string[] };
+  storageLocks?: Record<string, string | null>;
   providerLock?: { error: string | null };
   requestNotFound?: InvalidRequestReport[];
   slowPlugins?: StartReport;
@@ -554,28 +555,36 @@ try {
   );
   report.storageFailure = { error: storageError, diagnostics: storageDiagnostics };
 
-  const providerLockExecutable = join(root, "opencode-provider-lock", "bin", "opencode");
-  await installFakeAgent(providerLockExecutable, "opencode-service-failure", {
-    FAKE_OPENCODE_ERROR_NAME: "provider.internal",
-    FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: database is locked",
-  });
-  const providerLockClient = requireProviderDriver("opencode").createClient(
-    { ...cli, executable: providerLockExecutable },
-    10_000,
-    NO_PROVIDER_CREDENTIALS,
-  );
-  clients.push(providerLockClient);
-  providerLockClient.start();
-  const { error: providerLockError } = await runTurn(
-    providerLockClient,
-    await startThread(providerLockClient, { cwd: workspace }),
-  );
-  assert.notEqual(
-    providerLockError,
-    sourceText("error.provider.opencodeStorageFailure"),
-    "A model provider's own lock error is not shown as an OpenCode storage failure.",
-  );
-  report.providerLock = { error: providerLockError };
+  const storageLocks: Record<string, string | null> = {};
+  for (const [name, reason] of [
+    ["locked", "database is locked"],
+    ["timeout", "Failed to execute statement: effect/sql/SqlError/LockTimeout"],
+    ["provider", "database is locked"],
+  ] as const) {
+    const executable = join(root, `opencode-lock-${name}`, "bin", "opencode");
+    await installFakeAgent(executable, "opencode-service-failure", {
+      FAKE_OPENCODE_ERROR_NAME: name === "provider" ? "provider.internal" : "unknown",
+      FAKE_OPENCODE_ERROR_MESSAGE: `Internal error: ${reason}`,
+    });
+    const client = requireProviderDriver("opencode").createClient(
+      { ...cli, executable },
+      10_000,
+      NO_PROVIDER_CREDENTIALS,
+    );
+    clients.push(client);
+    client.start();
+    const { error } = await runTurn(client, await startThread(client, { cwd: workspace }));
+    const locked = sourceText("error.provider.opencodeStorageLocked");
+    if (name === "provider") {
+      assert.notEqual(error, sourceText("error.provider.opencodeStorageFailure"));
+      assert.notEqual(error, locked, "A provider lock does not affect OpenCode storage.");
+      report.providerLock = { error };
+    } else {
+      assert.equal(error, locked, "A local database lock should not suggest freeing disk space.");
+      storageLocks[name] = error;
+    }
+  }
+  report.storageLocks = storageLocks;
 
   const missing = await Promise.all(
     [
