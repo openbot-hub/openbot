@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "c75ac91500a9330eae5ea3c6726f33692fcc44cc66b1a6b69b3b84d894a7d81b",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -337,6 +337,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "36585a592a36d0cf39eaad48eb5f297dbaed2d54cfa62e08af0c47e998dafb54",
+    },
+    {
+      slug: "postey",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "4b41b99306a55cdb93521a555ae4ea56beb99742351a3665ee2ff5e3609ff8de",
     },
     {
       slug: "composio",
@@ -3741,6 +3747,61 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.bulkpublish.com",
     privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
     termsUrl: "https://www.bulkpublish.com/terms/",
+    skills: [],
+  },
+  postey: {
+    slug: "postey",
+    name: "Postey",
+    tagline: "Social posts, auto DMs and a Store",
+    description:
+      "Postey lets agents draft, schedule and publish social posts on Instagram, LinkedIn, X, TikTok, YouTube Shorts, Threads, Bluesky, Facebook and Pinterest, with its own caption for each network. Agents can also repurpose videos, set up comment-to-DM automations on Instagram and X, reply to comments, run a Store page that sells digital products and bookings, read post and Store analytics, and work in teams. Sign in to your Postey account through the browser, or paste an MCP key from Settings › AI & Agents › Advanced in Postey. Connecting an agent needs a paid plan or the 7-day trial. Posts stay drafts until you approve them, but agents can publish, so review each post before you approve it.",
+    category: "automation",
+    creatorName: "Postey",
+    iconUrl: "https://postey.ai/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-accounts", text: "Which social accounts are connected to Postey?" },
+      { id: "prompt-week", text: "What is scheduled for next week?" },
+      {
+        id: "prompt-draft",
+        text: "Draft a LinkedIn and an X post about our launch, each with its own caption, but do not schedule them.",
+      },
+    ],
+    apps: [
+      {
+        id: "app-postey-mcp",
+        name: "Postey",
+        description:
+          "Accounts, drafts, scheduled posts, comment automations, the Store and analytics, over Postey's MCP server with browser sign-in or an MCP key.",
+        iconUrl: "https://postey.ai/apple-touch-icon.png",
+        server: {
+          name: "postey",
+          transport: "http",
+          url: "https://mcp.postey.ai/mcp",
+          auth: [
+            { id: "postey-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "postey-key",
+              kind: "key",
+              label: "MCP key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "MCP key",
+                  header: "X-API-Key",
+                  hint: "Postey Settings › AI & Agents › Advanced › MCP key",
+                },
+              ],
+              docsUrl: "https://postey.ai/mcp",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://postey.ai",
+    privacyPolicyUrl: "https://postey.ai/policies/privacy",
+    termsUrl: "https://postey.ai/policies/terms",
     skills: [],
   },
   composio: {
