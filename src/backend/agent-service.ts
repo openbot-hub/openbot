@@ -2408,6 +2408,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         recoverRoutineReport: (deliveryId) => this.#recoverRoutineReport(deliveryId),
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        relayHeldAnswers: (deliveryId) => this.#relayHeldAnswers(deliveryId),
         startInProgress: (deliveryId) => this.#drain.startInProgress(deliveryId),
         questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
       },
@@ -3000,6 +3001,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             );
         },
+        relayHeldAnswers: (deliveryId) => this.#relayHeldAnswers(deliveryId),
         continuationsSettled: (agentId, deliveryIds) =>
           Effect.forEach(
             deliveryIds,
@@ -3315,6 +3317,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         startedThread: (agentId, taskId) => this.#tasks.startedThread(agentId, taskId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        deliveryThreadId: (deliveryId) => this.#deliveryThreadId(deliveryId),
         dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
         taskBackgroundLost: (taskId) =>
           Effect.runFork(
@@ -11211,7 +11214,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
       ),
       Effect.tap(() => Effect.sync(() => this.#returnClosedQuestions(agentId, deliveryId))),
+      Effect.tap(() => this.#relayHeldAnswers(deliveryId)),
     );
+  }
+
+  #relayHeldAnswers(deliveryId: string): Effect.Effect<void> {
+    return this.#turn
+      .relayHeldAnswers(deliveryId)
+      .pipe(Effect.catch((failure) => Effect.sync(() => this.#emitError("failed_request_answer_failed", failure))));
   }
 
   readonly #settleHeldQueues = Effect.fn("AgentService.settleHeldQueues")(function* (

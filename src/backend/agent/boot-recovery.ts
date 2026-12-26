@@ -78,6 +78,7 @@ export interface BootRecoveryHooks {
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
   taskOpen(taskId: string): boolean;
+  relayHeldAnswers(deliveryId: string): Effect.Effect<void>;
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
   redact(text: string): string;
@@ -571,6 +572,7 @@ export class BootRecovery {
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
+        yield* this.#hooks.relayHeldAnswers(id);
         const requesterIds = yield* this.#mailbox
           .answerFailedRequest(
             id,

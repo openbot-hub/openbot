@@ -189,6 +189,7 @@ export interface DrainHooks {
   orphanedDeliveryRecovery(agentId: string, laneId: string | null): Effect.Effect<void> | null;
   forgetRequeuedProviderExit(deliveryId: string): void;
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
+  relayHeldAnswers(deliveryId: string): Effect.Effect<void>;
   continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
   routineRunOpen(deliveryId: string): boolean;
@@ -2265,9 +2266,15 @@ export class DrainScheduler {
     );
   }, Effect.uninterruptible);
 
+  relayHeldAnswers(deliveryId: string): Effect.Effect<void> {
+    return this.#hooks.relayHeldAnswers(deliveryId);
+  }
+
   #giveUpStart(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
     this.#replyRetry.forget(deliveryId);
-    return this.#answerFailedRequest(deliveryId, agentId, temporary);
+    return this.relayHeldAnswers(deliveryId).pipe(
+      Effect.andThen(this.#answerFailedRequest(deliveryId, agentId, temporary)),
+    );
   }
 
   #answerFailedRequest(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
@@ -2313,11 +2320,11 @@ export class DrainScheduler {
 
   retryRecentReplies(): void {
     const since = (ageMs: number) => new Date(Date.now() - ageMs).toISOString();
-    const recent = this.#mailbox.unreadRepliesSince(since(REPLY_RETRY_AFTER_RESTART_MS));
-    for (const { delivery } of recent) this.#scheduleReplyRetry(delivery);
-    const recentIds = new Set(recent.map(({ delivery }) => delivery.id));
+    for (const { delivery } of this.#mailbox.unreadRepliesSince(since(REPLY_RETRY_AFTER_RESTART_MS)))
+      this.#scheduleReplyRetry(delivery);
     for (const { delivery } of this.#mailbox.unreadRepliesSince(since(REPLY_NOTE_AFTER_RESTART_MS)))
-      if (!recentIds.has(delivery.id)) Effect.runFork(this.#giveUpStart(delivery.id, delivery.recipientAgentId));
+      if (!this.#replyRetry.tried(delivery.id))
+        Effect.runFork(this.#giveUpStart(delivery.id, delivery.recipientAgentId));
   }
 
   readonly #retryReplyStart = Effect.fn("DrainScheduler.retryReplyStart")(

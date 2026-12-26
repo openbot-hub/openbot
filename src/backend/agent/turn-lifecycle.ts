@@ -651,6 +651,7 @@ export interface TurnHooks {
   isRoutineThread(threadId: string): boolean;
   startedThread(agentId: string, taskId: string): boolean;
   taskOpen(taskId: string): boolean;
+  deliveryThreadId(deliveryId: string): string | null;
   dropClosedTeammateQuestion(deliveryId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReportsLostWork(taskId: string): boolean;
@@ -6342,8 +6343,11 @@ export class TurnLifecycle {
             (block
               ? !block.stopsConversation
               : failureCause === "content_blocked" || CONTENT_BLOCKED_REPLY.test(reportedError ?? ""));
-          for (const { delivery } of deliveries)
+          for (const { delivery } of deliveries) {
+            if (this.#mailbox.answersHandedOnRequest(delivery.id)) yield* this.relayHeldAnswers(delivery.id);
             yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
+            yield* this.relayHeldAnswers(delivery.id);
+          }
           yield* this.#relayTaskResults(
             agentId,
             turnId,
@@ -7327,6 +7331,20 @@ export class TurnLifecycle {
     }
   });
 
+  readonly relayHeldAnswers = Effect.fn("TurnLifecycle.relayHeldAnswers")(function* (
+    this: TurnLifecycle,
+    deliveryId: string,
+  ) {
+    for (const { agentId, requestId, requesterId, heldTurnIds } of this.#mailbox.heldResultsAfter(deliveryId)) {
+      const turnId = heldTurnIds.at(-1);
+      const request = this.#mailbox.deliveryForMessage(requestId, agentId);
+      if (!turnId || !request || !this.#store.has(requesterId)) continue;
+      const threadId = this.#hooks.deliveryThreadId(request.delivery.id) ?? this.#store.get(agentId)?.threadId ?? null;
+      const answers = writtenAnswers(this.#store.database.readConversation(agentId, threadId).messages, heldTurnIds);
+      if (answers.length > 0) yield* this.#sendResult(agentId, turnId, requestId, requesterId, answers.join("\n\n"));
+    }
+  });
+
   readonly #relayHandedOnResults = Effect.fn("TurnLifecycle.relayHandedOnResults")(function* (
     this: TurnLifecycle,
     agentId: string,
@@ -7338,13 +7356,12 @@ export class TurnLifecycle {
   ) {
     const messageIds = deliveries.map(({ delivery }) => delivery.messageId);
     const relayed: DeliveryContext[] = [];
-    const written = (answer: string | undefined) => (answer && !addsNoResult(answer) ? [answer] : []);
     for (const { requestId, requesterId, heldTurnIds } of this.#mailbox.handedOnResults(agentId, messageIds)) {
       if (!this.#store.has(requesterId) || this.#mailbox.wroteTo(agentId, turnId, requesterId)) continue;
-      const answers = heldTurnIds
-        .filter((id) => id !== turnId)
-        .flatMap((id) => written(latestTurnAnswer(messages, id)?.text));
-      const result = [...answers, ...written(text)].join("\n\n") || noResult;
+      const earlierTurnIds = heldTurnIds.filter((id) => id !== turnId);
+      const answers = writtenAnswers(messages, earlierTurnIds);
+      if (text && !addsNoResult(text)) answers.push(text);
+      const result = answers.join("\n\n") || noResult;
       yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
       if (request) relayed.push(request);
@@ -8129,6 +8146,13 @@ function answeredRequestTurn(
     deliveries.every(({ delivery }) => teammateRequest(delivery, followsUpOwnAnswer)) &&
     writesNoAnswer(snapshot, turnId)
   );
+}
+
+function writtenAnswers(messages: readonly ConversationMessage[], turnIds: readonly string[]): string[] {
+  return turnIds.flatMap((turnId) => {
+    const text = latestTurnAnswer(messages, turnId)?.text;
+    return text && !addsNoResult(text) ? [text] : [];
+  });
 }
 
 function addsNoResult(text: string): boolean {

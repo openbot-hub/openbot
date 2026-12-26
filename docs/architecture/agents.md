@@ -2315,7 +2315,8 @@ message waits until that turn ends, so the text for Lead answers nobody else. Th
 source turns, never from the text of a reply. When Worker fails, Middle gets a blocked
 note and Lead gets the result of Middle's next turn. When that turn of Middle fails, Lead gets the
 blocked note (`answerFailedRequest`). When a person stops Worker or cancels its message, the wait of
-Lead ends with no note, so that no agent starts the stopped work again. `turnStartedAt` and `lastActivityAt` come from the provider
+Lead ends with no note, so that no agent starts the stopped work again. Texts of Middle for other
+answers that Lead did not get yet go to Lead in each case (`relayHeldAnswers`). `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)

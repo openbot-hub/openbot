@@ -7870,6 +7870,63 @@ try {
     return { steerFallback: current.mailbox.getDelivery(question)?.delivery.steerFallback ?? null };
   });
 
+  for (const ending of ["stop", "cancel", "failed report"] as const)
+    await check(`the finished part of a passed-on request is not lost: ${ending}`, async () => {
+      const name = ending.replace(" ", "");
+      const lead = await createAgent(`Partlead${name}`);
+      const middle = await createAgent(`Partmiddle${name}`);
+      const helpers = [await createAgent(`Partone${name}`), await createAgent(`Parttwo${name}`)] as const;
+      const release = join(root, `part-${name}`);
+      const ask = (to: string, text: string) => ({
+        tool: "send_message",
+        arguments: { recipientAgentIds: [to], text },
+      });
+      const busy =
+        ending === "cancel"
+          ? await send(helpers[1].id, `Other work. ${plan({ steps: [], answer: "Other done.", holdUntil: release })}`)
+          : null;
+      const lastReport = plan({ steps: [], answer: "Part 2 is ready.", cutOff: "The model is broken." });
+      const work = plan({
+        steps: [],
+        answer: "Two helpers have it.",
+        calls: [
+          ask(helpers[0].id, plan({ steps: [], answer: `Built. ${plan({ steps: [], answer: "Part 1 is ready." })}` })),
+          ask(helpers[1].id, plan({ steps: [], answer: `Built. ${lastReport}`, holdUntil: release })),
+        ],
+      });
+      await settled(
+        await send(
+          lead.id,
+          `Get both parts ${name}. ${plan({ steps: [], answer: "I asked for it.", calls: [ask(middle.id, work)] })}`,
+        ),
+      );
+      await waitFor("the first part", () => chatMessages(middle.id).some(({ text }) => text === "Part 1 is ready."));
+      const gets = (text: string) => chatMessages(lead.id).filter((message) => message.text.startsWith(text)).length;
+      const asked = await waitFor("the request to the second helper", () =>
+        current.service
+          .listQueue(helpers[1].id)
+          .deliveries.find(
+            ({ sender, status, turnId }) =>
+              sender.kind === "agent" && (ending === "cancel" ? status === "queued" : status === "running" && turnId),
+          ),
+      );
+      await waitFor("the teammate to read the first part", () =>
+        current.service.listQueue(middle.id).deliveries.every(({ status }) => ended(status)),
+      );
+      assert.equal(gets("Part 1 is ready."), 0, "The lead gets no part while the second helper works.");
+      if (ending === "stop") await runCauseEffect(current.service.interrupt(helpers[1].id, asked.turnId ?? ""));
+      else if (ending === "cancel") await runCauseEffect(current.service.cancelQueuedMessage(helpers[1].id, asked.id));
+      else await writeFile(release, "");
+      await waitFor("the first part at the lead", () => gets("Part 1 is ready.") === 1);
+      if (ending === "failed report") await waitFor("the note", () => gets("Status: blocked") === 1);
+      await waitFor("the end of the wait", () => !current.mailbox.awaitsTeammate(lead.id, null, null));
+      if (busy) {
+        await writeFile(release, "");
+        await settled(busy);
+      }
+      return { parts: gets("Part 1 is ready."), notes: gets("Status: blocked") };
+    });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

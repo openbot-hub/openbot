@@ -1931,17 +1931,30 @@ export class MailboxStore {
   }
 
   handedOnResults(agentId: string, messageIds: readonly string[]): HandedOnResult[] {
-    const requests = new Map(
-      messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id)).map((request) => [request.id, request]),
+    const requests = messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id));
+    return this.#releasedResults(
+      agentId,
+      requests.filter(({ id }) => !messageIds.includes(id)),
     );
+  }
+
+  heldResultsAfter(deliveryId: string): (HandedOnResult & { agentId: string })[] {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    if (!message) return [];
+    const { recipientAgentId } = delivery;
+    const asked = isRequestTo(message, recipientAgentId);
+    const agentId = asked ? message.sender.agentId : recipientAgentId;
+    const requests = asked
+      ? this.#requestsBehindRequest(message, recipientAgentId)
+      : this.#requestsBehindAnswer(agentId, message.id);
+    return this.#releasedResults(agentId, requests).map((result) => ({ ...result, agentId }));
+  }
+
+  #releasedResults(agentId: string, requests: readonly AgentRequest[]): HandedOnResult[] {
     const handedOn = this.#handedOnCheck();
-    return [...requests.values()]
-      .filter(
-        ({ id }) =>
-          !messageIds.includes(id) &&
-          !handedOn({ recipientAgentId: agentId, messageId: id }) &&
-          !this.heldByTask(agentId, id),
-      )
+    return [...new Map(requests.map((request) => [request.id, request])).values()]
+      .filter(({ id }) => !handedOn({ recipientAgentId: agentId, messageId: id }) && !this.heldByTask(agentId, id))
       .map(({ id, sender }) => ({
         requestId: id,
         requesterId: sender.agentId,
