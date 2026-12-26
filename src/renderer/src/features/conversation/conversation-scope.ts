@@ -1599,8 +1599,8 @@ export function createConversationViewScope(props: ConversationProps) {
   const stoppedDraftEmptied = () => {
     const stop = voiceStopNotice();
     if (!stop?.saved) return false;
-    const draft =
-      stop.threadKey === undefined ? drafts()[composerDraftKey(stop.target)] : threadComposer.draft(stop.threadKey);
+    const key = stop.threadKey ?? composerDraftKey(stop.target);
+    const draft = channelDrafts()[key] ?? agentDrafts()[key] ?? controller.threadDrafts()[key];
     return !draft?.text.trim();
   };
   const voiceLanguageNotice = () => {

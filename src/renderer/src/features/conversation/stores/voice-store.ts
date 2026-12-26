@@ -656,7 +656,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const message = stoppedHere
         ? `${voiceStopText(stoppedHere)} ${voiceTranscriptionError(error)}`
         : voiceTranscriptionError(error);
-      if (retryable) reportFailure(retryable, message);
+      if (retryable) reportFailure(retryable, message, lasting);
       else if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(message, { lasting });
       else if (!resources.voiceDisposed) {
         const target = { agentId: targetAgentId, serverId: targetServerId };
@@ -674,11 +674,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     }
   }
 
-  function reportFailure(recording: Omit<KeptVoiceRecording, "message">, message: string): void {
+  function reportFailure(recording: Omit<KeptVoiceRecording, "message">, message: string, lasting = false): void {
     if (resources.voiceDisposed) return;
     const kept = { ...recording, message };
     if (recording.threadKey !== undefined) {
-      deps.thread?.reportError(message, { retry: () => void retryKeptRecording(kept) });
+      deps.thread?.reportError(message, { retry: () => void retryKeptRecording(kept), lasting });
       return;
     }
     if (keptRecordings) {
