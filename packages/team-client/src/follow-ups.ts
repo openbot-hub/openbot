@@ -437,11 +437,16 @@ export interface FollowUpClearBatch {
   ids: string[];
 }
 
-function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
+export function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
   if (item.pinned || item.snoozedUntil) return false;
   if (!item.dueAt) return now - Date.parse(item.updatedAt) > 7 * 86_400_000;
   const end = followUpOrderAt(item, timezone) + (item.dueAt.length === 10 ? 86_400_000 : 0);
   return now - end > 86_400_000;
+}
+
+export function followUpListFull({ snapshot, controls }: FollowUpGroup): boolean {
+  const saved = [...(snapshot?.items ?? []), ...(controls?.events ?? [])];
+  return saved.filter(({ state }) => state === "open").length >= FOLLOW_UP_LIMITS.items;
 }
 
 function upcomingEvents({ snapshot, controls }: FollowUpGroup, now: number) {

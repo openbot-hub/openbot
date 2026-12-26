@@ -730,6 +730,17 @@ and its done or snooze state. A Google Calendar read uses the Google app allowan
 Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
 client offers Undo for one hour. Clear does not stop reviews that wait.
 
+The list holds 80 items, with meetings and closed items. Released clients refuse a longer list. The host
+keeps the last 10 places for History (`makeRoom` in `src/backend/follow-ups/review.ts`). When a new item
+would take one of them, the host moves quiet open items to History as dismissed, where the user can
+reopen them. A quiet item has no date, or its date passed more than a day ago. It is not a meeting, a
+GitHub item, pinned, snoozed or edited, it waits for no reply, and in the last day it was not reopened
+and gave no alert. Items with an old date move first, then the items with the oldest change. When all
+places are taken, the closed item with the oldest change leaves. If no item can move, open items use
+the last 10 places too.
+Then the host does not save new items, the page says that the list is full, `proactivity_items` says so to
+the agent, and the agent gets no permission to promise a check-in (#41356).
+
 The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
 snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
 agent gets its own items. The host refuses the tool in a shared chat and when Proactivity is off.

@@ -7,7 +7,7 @@ import {
   type FollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpInstant, followUpLocalDate } from "@openbot/team-client/follow-ups";
+import { followUpInstant, followUpLocalDate, isOldFollowUp } from "@openbot/team-client/follow-ups";
 import { Effect, Schema } from "effect";
 import { backgroundModel, followUpCheckModel, withBackgroundEffort } from "../agent/background-model";
 import type { MemoryReviewOptions } from "../agent/memory-review";
@@ -19,11 +19,12 @@ import {
 import { extractJsonObject } from "../structured-output";
 import { otherLanguage } from "./assistance-language";
 import { calendarDayWord, clockMatches, dateMatches, statedTimeWithinSevenDays } from "./date-evidence";
-import { DAY, HOUR, iso, localTime, MINUTE, replyCutoff } from "./policy";
+import { DAY, editEntry, HOUR, iso, localTime, MINUTE, replyCutoff } from "./policy";
 import { replyWatch } from "./reply-watch";
 import { type FollowUpEntry, type FollowUpSignal, type FollowUpState, mailPairs, ReplyCondition } from "./store";
 
 const limits = FOLLOW_UP_LIMITS;
+const HISTORY_PLACES = 10;
 const text = (max: number) => Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
 const Quote = {
   source: Schema.Int,
@@ -362,10 +363,72 @@ export function itemCapacity(state: FollowUpState): number {
   return Math.max(0, limits.items - (state.parked?.items.length ?? 0) - stopped);
 }
 
+function isQuiet({ item, calendar, wait, edited, notified, notifiedAt }: FollowUpEntry, now: number, timezone: string) {
+  const recent = (at: string | undefined) => !!at && Date.parse(at) + DAY > now;
+  return (
+    item.state === "open" &&
+    item.source !== "github" &&
+    !calendar &&
+    !edited &&
+    !item.pinned &&
+    !item.snoozedUntil &&
+    (!wait || (!!wait.settledAt && notified)) &&
+    !recent(notifiedAt) &&
+    !recent(item.resumedAt) &&
+    Date.parse(item.updatedAt) < now &&
+    (!item.dueAt || isOldFollowUp(item, timezone, now))
+  );
+}
+
+interface RoomOptions {
+  state: FollowUpState;
+  now: number;
+  redact: (text: string) => string;
+  needed?: number;
+  keepIds?: ReadonlySet<string>;
+  keepMeetings?: boolean;
+}
+
+export function makeRoom(
+  items: readonly FollowUpEntry[],
+  { state, now, redact, needed = 1, keepIds, keepMeetings }: RoomOptions,
+): readonly FollowUpEntry[] {
+  const capacity = itemCapacity(state);
+  const open = items.filter(({ item }) => item.state === "open").length;
+  const moving = new Set(
+    items
+      .filter((entry) => !keepIds?.has(entry.item.id) && isQuiet(entry, now, state.settings.timezone))
+      .sort(
+        (a, b) =>
+          Number(!a.item.dueAt) - Number(!b.item.dueAt) || Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt),
+      )
+      .slice(0, Math.max(0, open + needed - Math.max(0, capacity - HISTORY_PLACES))),
+  );
+  const moved = items.map((entry) =>
+    moving.has(entry) ? editEntry(entry, { kind: "item", id: entry.item.id, action: "dismiss" }, now, redact) : entry,
+  );
+  const leaving = new Set(
+    moved
+      .filter(({ item, calendar }) => item.state !== "open" && !(keepMeetings && calendar))
+      .sort(
+        (a, b) =>
+          Number(!!a.calendar) - Number(!!b.calendar) ||
+          Date.parse(a.item.updatedAt) - Date.parse(b.item.updatedAt) ||
+          Date.parse(a.item.sourceAt) - Date.parse(b.item.sourceAt),
+      )
+      .slice(0, Math.max(0, moved.length + needed - capacity)),
+  );
+  return moved.filter((entry) => !leaving.has(entry));
+}
+
+export function hasRoom(state: FollowUpState, now: number, redact: (text: string) => string): boolean {
+  return makeRoom(state.items, { state, now, redact }).length < itemCapacity(state);
+}
+
 export function insertEntry(
   items: readonly FollowUpEntry[],
   entry: FollowUpEntry,
-  capacity: number,
+  options: RoomOptions,
 ): readonly FollowUpEntry[] {
   if (
     items.some(
@@ -377,9 +440,8 @@ export function insertEntry(
     )
   )
     return items;
-  if (items.length < capacity) return [entry, ...items];
-  const removable = items.findLast((other) => other.item.state !== "open");
-  return removable ? [entry, ...items.filter((other) => other !== removable)] : items;
+  const kept = makeRoom(items, options);
+  return kept.length < itemCapacity(options.state) ? [entry, ...kept] : items;
 }
 
 export function safeItem(item: FollowUpItem, redact: (text: string) => string, previous?: FollowUpItem): FollowUpItem {
@@ -729,10 +791,10 @@ export function mergeReview(
   redact: (text: string) => string,
 ): readonly FollowUpEntry[] {
   let items = state.items;
-  const capacity = itemCapacity(state);
   const findings = [...result.items, ...result.resolved].sort(
     (a, b) => b.source - a.source || priority(b) - priority(a),
   );
+  const keepIds = new Set(findings.flatMap((found) => ("outcome" in found ? found.id : (found.replaces ?? []))));
   for (const finding of findings) {
     if (leftToRoutine(finding)) continue;
     const source = input.sources[finding.source];
@@ -779,7 +841,7 @@ export function mergeReview(
       verifyAt: signal.mail ? iso(now + HOUR) : null,
       ...(previous ? { previous: { item: previous.item, notified: previous.notified, wait: target?.wait } } : {}),
     };
-    if (!target) items = insertEntry(items, entry, capacity);
+    if (!target) items = insertEntry(items, entry, { state, now, redact, keepIds });
     else if (item.state !== "open" || !items.some((other) => other !== target && sameFinding(other.item, item)))
       items = items.map((other) => (other === target ? entry : other));
   }

@@ -83,6 +83,7 @@ import {
   type Composer,
   continuesPlan,
   followUpFailureReason,
+  hasRoom,
   mergeReview,
   Review,
   type Reviewer,
@@ -354,15 +355,16 @@ export class FollowUps implements RoutineDueSource {
   #proactivityNote(memberId: string, state: FollowUpState, agent: AgentSummary, text: string): string {
     const { settings } = state;
     const { id: agentId } = agent;
+    const now = this.#now();
     if (
       !this.options.turn ||
       !alertsOn(state) ||
       !settings.topics.includes("commitment") ||
       text.length > FOLLOW_UP_LIMITS.evidence ||
-      !this.options.sources?.soleViewer?.(memberId, agentId)
+      !this.options.sources?.soleViewer?.(memberId, agentId) ||
+      !hasRoom(state, now, this.options.redact)
     )
       return NO_PROMISE;
-    const now = this.#now();
     const day = localTime(now, settings.timezone).slice(0, 10);
     const time = statedTimeWithinSevenDays(text, day);
     if (!time) return NO_PROMISE;
@@ -1148,7 +1150,7 @@ export class FollowUps implements RoutineDueSource {
   agentItems(
     memberId: string,
     agentId: string,
-  ): "off" | "shared" | { primary: boolean; timezone: string; items: FollowUpItem[] } {
+  ): "off" | "shared" | { primary: boolean; full: boolean; timezone: string; items: FollowUpItem[] } {
     if (!this.options.sources?.active(memberId) || !this.#canChat(memberId, agentId)) return "off";
     const state = this.#read(memberId);
     if (!state.settings.enabled) return "off";
@@ -1156,6 +1158,7 @@ export class FollowUps implements RoutineDueSource {
     const primary = this.#assistance.current(memberId, state)?.settings.agentId === agentId;
     return {
       primary,
+      full: !hasRoom(state, this.#now(), this.options.redact),
       timezone: state.settings.timezone,
       items: selectedItems(state)
         .map(({ item }) => safeItem(item, this.options.redact))
