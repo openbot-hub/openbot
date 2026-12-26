@@ -2613,6 +2613,10 @@ export class BrowserCdpEngine {
   ): Effect.fn.Return<BrowserUploadAssignment, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
+        if (target.kind === "point") {
+          yield* this.#resolveTargetEffect(send, target);
+          return yield* this.#identifyPointUploadEffect(send);
+        }
         const resolved = yield* this.#resolveElementEffect(send, target);
         return yield* this.#identifyUploadTargetEffect(send, resolved);
       }),
@@ -2638,6 +2642,14 @@ export class BrowserCdpEngine {
     }
     return yield* this.#leaseEffect((send) =>
       Effect.gen({ self: this }, function* () {
+        if (target.kind === "point") {
+          const { x, y } = yield* this.#resolveTargetEffect(send, target, deadline);
+          const assignment = yield* this.#identifyPointUploadEffect(send);
+          onTargetResolved?.(assignment);
+          const frameSessionIds = [...this.#targetSessions.values()].map((frame) => frame.sessionId);
+          yield* this.#uploadThroughChooserEffect(send, { x, y }, frameSessionIds, paths, deadline, onDispatch);
+          return assignment;
+        }
         const resolved = yield* this.#resolveElementEffect(send, target, deadline, "upload");
         const assignment = yield* this.#identifyUploadTargetEffect(send, resolved);
         onTargetResolved?.(assignment);
@@ -2650,7 +2662,8 @@ export class BrowserCdpEngine {
         );
         yield* browserSync(() => assertBeforeDeadline(deadline));
         if (isFileInput !== true) {
-          yield* this.#uploadThroughChooserEffect(send, resolved, paths, deadline, onDispatch);
+          const click = yield* this.#elementPointEffect(send, resolved.backendNodeId, true, resolved.sessionId);
+          yield* this.#uploadThroughChooserEffect(send, click, [], paths, deadline, onDispatch);
           return assignment;
         }
         onDispatch?.();
@@ -2668,17 +2681,12 @@ export class BrowserCdpEngine {
   readonly #uploadThroughChooserEffect = Effect.fn("BrowserCdp.uploadThroughChooser")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
-    resolved: { backendNodeId: number; sessionId?: string | undefined },
+    { sessionId, ...point }: { x: number; y: number; sessionId?: string | undefined },
+    frameSessionIds: string[],
     paths: string[],
     deadline?: number,
     onDispatch?: ActionDispatch,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const { sessionId, ...point } = yield* this.#elementPointEffect(
-      send,
-      resolved.backendNodeId,
-      true,
-      resolved.sessionId,
-    );
     const attachOwnSession = Effect.gen(function* () {
       if (sessionId !== undefined) return undefined;
       const info = yield* send("Target.getTargetInfo");
@@ -2693,15 +2701,19 @@ export class BrowserCdpEngine {
       attachOwnSession,
       (ownSessionId) =>
         Effect.gen({ self: this }, function* () {
-          const chooserSessionId = ownSessionId ?? sessionId;
-          const chooser = Deferred.makeUnsafe<DynamicRecord | null>();
+          const clickSessionId = ownSessionId ?? sessionId;
+          const chooser = Deferred.makeUnsafe<{ params: DynamicRecord; sessionId: string | undefined } | null>();
           const stopWaitingForChooser = yield* browserSync(() => {
             let stopWaitingForChooser = () => undefined;
             const debuggerClient = this.#contents.debugger;
             const listener = (_event: Electron.Event, method: string, params: unknown, messageSessionId?: string) => {
-              if (method !== "Page.fileChooserOpened" || messageSessionId !== chooserSessionId) return;
+              if (method !== "Page.fileChooserOpened") return;
+              if (messageSessionId !== clickSessionId && !frameSessionIds.includes(messageSessionId ?? "")) return;
               stopWaitingForChooser();
-              Deferred.doneUnsafe(chooser, Effect.succeed(recordValue(params) ?? null));
+              Deferred.doneUnsafe(
+                chooser,
+                Effect.succeed({ params: recordValue(params) ?? {}, sessionId: messageSessionId }),
+              );
             };
             const timeout = setTimeout(
               () => {
@@ -2718,8 +2730,9 @@ export class BrowserCdpEngine {
             return stopWaitingForChooser;
           });
           yield* Effect.gen({ self: this }, function* () {
-            yield* send("Page.enable", {}, chooserSessionId);
-            yield* send("Page.setInterceptFileChooserDialog", { enabled: true }, chooserSessionId);
+            yield* send("Page.enable", {}, clickSessionId);
+            yield* send("Page.setInterceptFileChooserDialog", { enabled: true }, clickSessionId);
+            yield* interceptFileChoosers(send, frameSessionIds);
             yield* browserSync(() => assertBeforeDeadline(deadline));
             onDispatch?.();
             yield* dispatchMouseClick(send, point, "left", 1, 0, sessionId);
@@ -2729,21 +2742,22 @@ export class BrowserCdpEngine {
                 new Error("The target was clicked but did not open a file chooser. Take a fresh snapshot."),
               );
             }
-            const backendNodeId = numberValue(opened.backendNodeId);
+            const backendNodeId = numberValue(opened.params.backendNodeId);
             if (!backendNodeId) return yield* browserFailure(new Error("The file chooser has no file input."));
-            if (opened.mode === "selectSingle" && paths.length > 1)
+            if (opened.params.mode === "selectSingle" && paths.length > 1)
               return yield* browserFailure(new Error("The file chooser accepts only one file."));
-            yield* this.#clearFileInputEffect(send, backendNodeId, chooserSessionId);
-            yield* send("DOM.setFileInputFiles", { backendNodeId, files: paths }, chooserSessionId);
+            yield* this.#clearFileInputEffect(send, backendNodeId, opened.sessionId);
+            yield* send("DOM.setFileInputFiles", { backendNodeId, files: paths }, opened.sessionId);
           }).pipe(
             Effect.ensuring(
-              Effect.gen(function* () {
+              Effect.gen({ self: this }, function* () {
                 stopWaitingForChooser();
+                this.#releaseFileChoosers(frameSessionIds.filter((id) => !this.#chooserSessions.has(id)));
                 if (ownSessionId) return;
-                yield* send("Page.setInterceptFileChooserDialog", { enabled: false }, chooserSessionId).pipe(
+                yield* send("Page.setInterceptFileChooserDialog", { enabled: false }, clickSessionId).pipe(
                   Effect.ignore,
                 );
-                yield* send("Page.disable", {}, chooserSessionId).pipe(Effect.ignore);
+                yield* send("Page.disable", {}, clickSessionId).pipe(Effect.ignore);
               }),
             ),
           );
@@ -2774,14 +2788,7 @@ export class BrowserCdpEngine {
     if (sessionIds.length === 0) return;
     for (const sessionId of sessionIds) this.#chooserSessions.add(sessionId);
     if (sessionIds.includes(undefined)) this.#pageEnabled = true;
-    yield* Effect.forEach(
-      sessionIds.flatMap((sessionId) => [
-        send("Page.enable", {}, sessionId),
-        send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId),
-      ]),
-      (command) => command.pipe(Effect.ignore),
-      { concurrency: "unbounded", discard: true },
-    ).pipe(Effect.timeoutOption(CHOOSER_ARM_WAIT_MS), Effect.asVoid);
+    yield* interceptFileChoosers(send, sessionIds);
   });
 
   #disarmFileChooser(): void {
@@ -2794,6 +2801,10 @@ export class BrowserCdpEngine {
     this.#chooserReport = undefined;
     const sessionIds = [...this.#chooserSessions];
     this.#chooserSessions.clear();
+    this.#releaseFileChoosers(sessionIds);
+  }
+
+  #releaseFileChoosers(sessionIds: readonly (string | undefined)[]): void {
     if (this.#tabClosed() || !this.#contents.debugger.isAttached()) return;
     for (const sessionId of sessionIds) {
       void this.#contents.debugger
@@ -2928,6 +2939,22 @@ export class BrowserCdpEngine {
       inputId: `${documentId}:${resolved.backendNodeId}`,
       documentId,
     };
+  });
+
+  readonly #identifyPointUploadEffect = Effect.fn("BrowserCdp.identifyPointUpload")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ): Effect.fn.Return<BrowserUploadAssignment, BrowserOperationError> {
+    const contextId = yield* automationContextId(send);
+    const result = yield* send("Runtime.evaluate", {
+      expression: `(${documentIdFunctionDeclaration()}).call(document)`,
+      contextId,
+      returnByValue: true,
+    });
+    const documentId = recordValue(result.result)?.value;
+    if (!isString(documentId)) return yield* browserFailure(new Error("Unable to identify the upload document."));
+    this.#uploadDocumentIds.add(documentId);
+    return { inputId: `${documentId}:point`, documentId };
   });
 
   readonly documentIds = Effect.fn("BrowserCdp.documentIds")(function* (
@@ -5640,6 +5667,20 @@ const SECRET_SCAN_FUNCTION = `function(secret, maskedPasswordValues) {
   };
   return walk(document);
 }`;
+
+const interceptFileChoosers = Effect.fn("Browser.interceptFileChoosers")(function* (
+  send: SendCommand,
+  sessionIds: readonly (string | undefined)[],
+) {
+  yield* Effect.forEach(
+    sessionIds.flatMap((sessionId) => [
+      send("Page.enable", {}, sessionId),
+      send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId),
+    ]),
+    (command) => command.pipe(Effect.ignore),
+    { concurrency: "unbounded", discard: true },
+  ).pipe(Effect.timeoutOption(CHOOSER_ARM_WAIT_MS), Effect.asVoid);
+});
 
 function documentIdFunctionDeclaration(): string {
   return `function() {
