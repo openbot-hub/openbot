@@ -228,6 +228,8 @@ export function useHomeSearch(): HomeSearch {
   const finishClose = useCallback(() => {
     if (openNow.current) return;
     setMounted(false);
+    setQuery("");
+    setTarget(null);
     setPrepared(false);
   }, []);
   const closeSearch = useCallback(() => {
@@ -237,8 +239,6 @@ export function useHomeSearch(): HomeSearch {
     Keyboard.dismiss();
     setOpen(false);
     setSettled(false);
-    setQuery("");
-    setTarget(null);
     draft.current = "";
     setOpeningBlocked(false);
     closing.set(1);
