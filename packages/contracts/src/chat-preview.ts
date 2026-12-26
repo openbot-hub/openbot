@@ -53,10 +53,49 @@ export function chatHtmlPreviewDocument(html: string, options: { chatText?: bool
   ].join("");
 }
 
-const MERMAID_REMOTE_CONTENT_HINT = /img|image|icon|sprite|href|src|url|import|http|\/\/|\\|&#/iu;
+const MERMAID_REMOTE_CONTENT_HINT = /img|image|icon|sprite|href|src|url|import|http|\/\/|\\|&#|\uFB02\xB0/iu;
+const MERMAID_ADDRESS = /http|\/\/|url\(/iu;
+const MERMAID_DIRECTIVE = /^[^\S\n]*%%\{\s*(?:\w+\s*:\s*\{(?:(?!%%)[^\u2028\u2029])*|wrap\s*)\}%%[^\S\n]*$/gmu;
+const MERMAID_DROPPED_TEXT = /[\p{Cc};"]|!important/gu;
+const MERMAID_COMMENT_LINE = /^[^\S\n]*%%(?!\{)[^\n]+\n?/gmu;
+const MERMAID_CHARACTER_CODE = /[&#](?:(\d+)|(amp|num|sol|bsol|colon|tab|newline));/giu;
+const MERMAID_NAMED_CHARACTERS: Record<string, string> = {
+  amp: "&",
+  num: "#",
+  sol: "/",
+  bsol: "\\",
+  colon: ":",
+  tab: "\t",
+  newline: "\n",
+};
+const MERMAID_DECODE_PASSES = 4;
 
 export function mermaidMayLoadRemoteContent(source: string): boolean {
-  return MERMAID_REMOTE_CONTENT_HINT.test(source);
+  if (MERMAID_REMOTE_CONTENT_HINT.test(source)) return true;
+  const lines = source.replace(/\r\n?/gu, "\n");
+  const body = lines.replace(MERMAID_DIRECTIVE, "");
+  if (body.includes("%%{")) return true;
+  return decodedMermaidMayLoad(lines) || decodedMermaidMayLoad(body.replace(MERMAID_COMMENT_LINE, ""));
+}
+
+function decodedMermaidMayLoad(source: string): boolean {
+  let text = source;
+  for (let pass = 0; pass < MERMAID_DECODE_PASSES; pass += 1) {
+    if (MERMAID_REMOTE_CONTENT_HINT.test(text) || MERMAID_ADDRESS.test(text.replace(MERMAID_DROPPED_TEXT, "")))
+      return true;
+    const decoded = decodeMermaidCharacters(text);
+    if (decoded === text) return false;
+    text = decoded;
+  }
+  return true;
+}
+
+function decodeMermaidCharacters(source: string): string {
+  return source.replace(MERMAID_CHARACTER_CODE, (code, number?: string, name?: string) => {
+    if (name) return MERMAID_NAMED_CHARACTERS[name.toLowerCase()] ?? code;
+    const point = Number(number);
+    return point > 0 && point < 128 ? String.fromCharCode(point) : code;
+  });
 }
 
 export const CHAT_MERMAID_FONT_FAMILY =

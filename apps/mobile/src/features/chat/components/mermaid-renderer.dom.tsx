@@ -1,5 +1,6 @@
 "use dom";
 
+import { drawMermaidSvg } from "@openbot/contracts/chat-mermaid-svg";
 import { CHAT_MERMAID_FONT_FAMILY, mermaidImageUrl, sizedMermaidSvg } from "@openbot/contracts/chat-preview";
 import mermaid from "mermaid";
 import { useEffect, useRef } from "react";
@@ -52,15 +53,17 @@ export default function MermaidRenderer({ jobs = NO_JOBS, onResult, strict = tru
 
 async function draw(job: MermaidJob): Promise<MermaidResult> {
   try {
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      theme: job.dark ? "dark" : "default",
-      fontFamily: CHAT_MERMAID_FONT_FAMILY,
-      htmlLabels: false,
-      suppressErrorRendering: true,
+    const svg = await drawMermaidSvg(job.source, async (source, labels) => {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: job.dark ? "dark" : "default",
+        fontFamily: CHAT_MERMAID_FONT_FAMILY,
+        ...labels,
+        suppressErrorRendering: true,
+      });
+      return (await mermaid.render(`openbot-mermaid-${job.id}`, source)).svg;
     });
-    const { svg } = await mermaid.render(`openbot-mermaid-${job.id}`, job.source);
     const sized = sizedMermaidSvg(svg);
     const width = Number(/<svg\b[^>]*\bwidth="([\d.]+)"/u.exec(sized)?.[1] ?? 0);
     const height = Number(/<svg\b[^>]*\bheight="([\d.]+)"/u.exec(sized)?.[1] ?? 0);

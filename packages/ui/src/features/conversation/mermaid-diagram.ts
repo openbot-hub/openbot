@@ -1,3 +1,4 @@
+import { drawMermaidSvg, type MermaidLabelConfig } from "@openbot/contracts/chat-mermaid-svg";
 import { CHAT_MERMAID_FONT_FAMILY, mermaidImageUrl } from "@openbot/contracts/chat-preview";
 import type { DocumentColorScheme } from "../../document-color-scheme";
 
@@ -7,10 +8,7 @@ let mermaid: Promise<Mermaid> | undefined;
 
 function loadMermaid(): Promise<Mermaid> {
   mermaid ??= import("mermaid").then(
-    ({ default: api }) => {
-      initializeMermaid(api, "dark");
-      return api;
-    },
+    ({ default: api }) => api,
     (error: unknown) => {
       mermaid = undefined;
       throw error;
@@ -19,14 +17,14 @@ function loadMermaid(): Promise<Mermaid> {
   return mermaid;
 }
 
-function initializeMermaid(api: Mermaid, scheme: DocumentColorScheme): void {
+function initializeMermaid(api: Mermaid, scheme: DocumentColorScheme, labels: MermaidLabelConfig): void {
   api.initialize({
     startOnLoad: false,
     securityLevel: "strict",
     theme: scheme === "light" ? "neutral" : "dark",
     themeVariables: { dropShadow: "none" },
     fontFamily: CHAT_MERMAID_FONT_FAMILY,
-    htmlLabels: false,
+    ...labels,
     suppressErrorRendering: true,
   });
 }
@@ -71,8 +69,10 @@ async function drawDiagram(
     return { status: "unavailable" };
   }
   try {
-    initializeMermaid(api, scheme);
-    const { svg } = await api.render(id, source);
+    const svg = await drawMermaidSvg(source, async (drawn, labels) => {
+      initializeMermaid(api, scheme, labels);
+      return (await api.render(id, drawn)).svg;
+    });
     return { status: "ready", url: mermaidImageUrl(svg) };
   } catch (error) {
     return { status: "invalid", message: mermaidErrorMessage(error) };
