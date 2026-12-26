@@ -17,6 +17,7 @@ import {
   type EmailDraftResult,
   type EmailErrorCode,
   type EmailFolder,
+  type EmailInlinePart,
   type EmailListInput,
   type EmailListPage,
   type EmailMessage,
@@ -44,6 +45,7 @@ import {
   type EmailThread,
   type EmailThreadInput,
   type EmailThreadSummary,
+  emailInlinePictureType,
   emailReplyAllAddresses,
   emailReplyFrom,
   emailReplyRecipient,
@@ -111,6 +113,7 @@ const PREVIEW_CHARS = 160;
 const SEND_TEXT = 6_000;
 const SAVED_FILES = 10;
 const SAVED_BYTES = 50 * 1024 * 1024;
+const PICTURE_LOADS = 30;
 const HANDLES = 100_000;
 const CURSOR_CHARS = 2_000;
 const LIST_CONCURRENCY = 3;
@@ -180,7 +183,7 @@ const findSchema = z.strictObject({
 const readSchema = z.strictObject({
   ids: z.array(emailId).min(1).max(READ_IDS),
   full: z.boolean().optional().describe("all messages and quoted text, longer limits"),
-  saveFiles: z.boolean().optional().describe("save the attachments in your workspace"),
+  saveFiles: z.boolean().optional().describe("save files and pictures in workspace"),
 });
 
 const UPDATE_ACTIONS = ["read", "unread", "star", "unstar", "archive", "trash", "move", "tag", "untag"] as const;
@@ -702,8 +705,10 @@ export class AgentEmailTools {
         htmlLeft: input.full ? FULL_HTML_READ_CHARS : HTML_READ_CHARS,
         files: SAVED_FILES,
         bytes: SAVED_BYTES,
+        pictureLoads: PICTURE_LOADS,
       };
-      const conversations = yield* Effect.forEach(
+      const threads = new Map<string, { accountId: string; messages: readonly EmailMessage[] }>();
+      const read = yield* Effect.forEach(
         input.ids,
         (id) =>
           Effect.gen(function* () {
@@ -712,6 +717,7 @@ export class AgentEmailTools {
             const thread = yield* email.thread({ accountId: handle.accountId, refs: handle.refs, drafts: true });
             const account = overview.accounts.find((entry) => entry.id === handle.accountId);
             const view = conversationView(thread.messages, input.full === true, budget);
+            threads.set(id, { accountId: handle.accountId, messages: thread.messages });
             const saved = input.saveFiles
               ? yield* saveFiles(email, handle.accountId, thread.messages, context.workspacePath, budget)
               : null;
@@ -727,6 +733,25 @@ export class AgentEmailTools {
           }).pipe(Effect.catchIf(isEmailFailure, (failure) => Effect.succeed({ id, error: failure.message }))),
         { concurrency: 1 },
       );
+      const conversations = input.saveFiles
+        ? yield* Effect.forEach(
+            read,
+            (conversation) =>
+              Effect.gen(function* () {
+                const thread = threads.get(conversation.id);
+                if (!thread) return conversation;
+                const pictures = yield* savePictures(
+                  email,
+                  thread.accountId,
+                  thread.messages,
+                  context.workspacePath,
+                  budget,
+                );
+                return { ...conversation, ...pictures };
+              }),
+            { concurrency: 1 },
+          )
+        : read;
       return {
         success: true,
         contentItems: [
@@ -1188,6 +1213,7 @@ function conversationView(
     const html = richer === null ? null : clip(richer, Math.min(limit, budget.htmlLeft));
     if (html) budget.htmlLeft = Math.max(0, budget.htmlLeft - html.text.length);
     const files = message.attachments.map((file) => ({ name: file.name, size: file.size }));
+    const pictures = inlinePictures(message).length;
     return {
       from: personText(message.from),
       to: message.to.map(personText).join(", "),
@@ -1200,6 +1226,7 @@ function conversationView(
       ...(html ? { htmlText: html.text } : {}),
       ...(clipped.cut || html?.cut || message.truncated ? { cut: true } : {}),
       ...(files.length > 0 ? { files } : {}),
+      ...(pictures > 0 ? { pictures } : {}),
     };
   });
   return {
@@ -1252,6 +1279,66 @@ function saveFiles(
       }
     return { ...(saved.length > 0 ? { saved } : {}), ...(skipped.length > 0 ? { notSaved: skipped } : {}) };
   });
+}
+
+function inlinePictures(message: EmailMessage): EmailInlinePart[] {
+  const attached = new Set(message.attachments.map((file) => file.part));
+  return (message.inline ?? []).filter((picture) => !attached.has(picture.part));
+}
+
+function savePictures(
+  email: AgentEmail,
+  accountId: string,
+  messages: readonly EmailMessage[],
+  workspacePath: () => string,
+  budget: { files: number; bytes: number; pictureLoads: number },
+) {
+  return Effect.gen(function* () {
+    const savedPictures: { cid: string; path: string }[] = [];
+    const pathByContent = new Map<string, string>();
+    const seen = new Set<string>();
+    let notSavedPictures = 0;
+    for (const message of [...messages].reverse())
+      for (const picture of inlinePictures(message)) {
+        const key = `${picture.contentId}\u0000${picture.size}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (budget.files <= 0 || budget.pictureLoads <= 0 || picture.size > budget.bytes) {
+          notSavedPictures += 1;
+          continue;
+        }
+        budget.pictureLoads -= 1;
+        const loaded = yield* Effect.result(email.attachment({ accountId, ref: message.ref, part: picture.part }));
+        const file = Result.isSuccess(loaded) ? pictureFile(loaded.success) : null;
+        if (!file) {
+          notSavedPictures += 1;
+          continue;
+        }
+        const content = createHash("sha256").update(file.bytes).digest("hex");
+        const known = pathByContent.get(content);
+        const path = known ?? (yield* writeWorkspaceFile(workspacePath, file));
+        if (path === null) {
+          notSavedPictures += 1;
+          continue;
+        }
+        if (known === undefined) {
+          pathByContent.set(content, path);
+          budget.files -= 1;
+          budget.bytes -= file.bytes.byteLength;
+        }
+        savedPictures.push({ cid: picture.contentId, path });
+      }
+    return {
+      ...(savedPictures.length > 0 ? { savedPictures } : {}),
+      ...(notSavedPictures > 0 ? { notSavedPictures } : {}),
+    };
+  });
+}
+
+function pictureFile(file: AgentEmailFile): AgentEmailFile | null {
+  const type = emailInlinePictureType(file.bytes);
+  if (type === null) return null;
+  return extname(file.name) === "" ? { ...file, name: `${file.name}.${type.slice("image/".length)}` } : file;
 }
 
 export function writeWorkspaceFile(
