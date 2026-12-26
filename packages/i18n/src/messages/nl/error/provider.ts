@@ -320,6 +320,8 @@ export const messages = {
     "OpenCode Go heeft het verzoek geweigerd. Controleer abonnement en API-sleutel in OpenCode Console of kies een ander model.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode kon deze beurt niet voltooien, omdat de lokale service is mislukt. Probeer het opnieuw. Blijft de fout, verbind OpenCode dan opnieuw in Instellingen.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode kon deze beurt niet opslaan omdat de database is vergrendeld. Wacht even en verstuur je bericht opnieuw.",
   "error.provider.opencodeStorageFailure":
     "OpenCode kon deze beurt niet in zijn eigen opslag bewaren, dus de beurt is gestopt. Stuur je bericht opnieuw. Gebeurt dit vaak, laat dan minder OpenCode-agents tegelijk werken en controleer of de schijf vrije ruimte heeft.",
   "error.provider.opencodeEventTooLarge":
