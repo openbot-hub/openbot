@@ -315,6 +315,10 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
+  In the text of a repository file (a `repo://` resource), it masks only known key formats and saved
+  secrets, so code and configuration stay exact. `redactSourceFile` keeps placeholders and variable
+  references, such as `$password` in an address. A `.env` file keeps the full mask. When the mask
+  changes a file, a notice before it tells the agent not to write the text back.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account
   and repository credentials on the host. It never repeats the original operation. The cache holds

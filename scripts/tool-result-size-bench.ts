@@ -451,6 +451,21 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
     assert.ok(!JSON.stringify(masked.result).includes(secret), "Mask the resource and its metadata.");
     assert.equal(accessCalls, 11, "Page reads must not repeat GitHub operations.");
     assert.equal(calls, beforeDisconnect + 5);
+    const readRepositoryFile = async (text: string) => {
+      const uri = "repo://openbot-e2e/app/contents/deploy/app.json";
+      reply = { content: [{ type: "resource", resource: { uri, text } }] };
+      const { result, texts } = await read("list_issues");
+      const file = result.content.at(-1);
+      return {
+        notice: texts.join(""),
+        text: file?.type === "resource" && "text" in file.resource && file.resource.text,
+      };
+    };
+    const references = '{\n  "secret": { "secretName": "tls" },\n  "serviceAccountToken": { "path": "token" }\n}\n';
+    assert.deepEqual(await readRepositoryFile(references), { notice: "", text: references });
+    const maskedFile = await readRepositoryFile(`${references}${secret}\n`);
+    assert.equal(maskedFile.text, `${references}[redacted]\n`);
+    assert.match(maskedFile.notice, /not the exact file/);
     const beforeWrites = calls;
     for (const write of writes) {
       reply = { content: [{ type: "text", text: `Created issue. ${UPSTREAM_TEXT}` }] };

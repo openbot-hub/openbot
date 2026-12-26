@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CallToolResult, ContentBlock, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { redactSecrets, toSecretSafeValue } from "@openbot/logging";
+import { redactSecrets, redactSourceFile, toSecretSafeValue } from "@openbot/logging";
 
 export const GITHUB_PAGE_TOOL = {
   name: "openbot_read_result_page",
@@ -20,6 +20,12 @@ const PAGE_CONTENT_BYTES = GITHUB_RESULT_BYTES - 512;
 const BLOCK_BYTES = PAGE_CONTENT_BYTES - 256;
 const MAX_PENDING_BYTES = 8 * 1024 * 1024;
 const PAGE_LIFETIME_MS = 5 * 60_000;
+const REPOSITORY_FILE = /^repo:\/\//iu;
+const ENVIRONMENT_FILE = /^(?:\.env.*|.*\.env)$/iu;
+const MASKED_FILE_NOTICE: ContentBlock = {
+  type: "text",
+  text: "[OpenBot replaced possible secrets in the next file with [redacted]. The text is not the exact file. Do not write it back to GitHub. To edit the file, use a local checkout.]",
+};
 
 export interface GitHubResultAccess {
   user: symbol;
@@ -62,6 +68,11 @@ function maskMetadata<T extends Pick<ContentBlock, "_meta">>(item: T) {
   return { ...item, _meta: isDynamicRecord(metadata) ? metadata : undefined };
 }
 
+function safeResourceText(uri: string, text: string): string {
+  const fileName = uri.slice(uri.lastIndexOf("/") + 1);
+  return REPOSITORY_FILE.test(uri) && !ENVIRONMENT_FILE.test(fileName) ? redactSourceFile(text) : redactSecrets(text);
+}
+
 function safeBlock(input: ContentBlock): ContentBlock {
   const block = maskMetadata(input);
   if (block.type === "text") return { ...block, text: redactSecrets(block.text) };
@@ -70,7 +81,10 @@ function safeBlock(input: ContentBlock): ContentBlock {
     const uri = redactSecrets(resource.uri);
     return {
       ...block,
-      resource: "text" in resource ? { ...resource, uri, text: redactSecrets(resource.text) } : { ...resource, uri },
+      resource:
+        "text" in resource
+          ? { ...resource, uri, text: safeResourceText(resource.uri, resource.text) }
+          : { ...resource, uri },
     };
   }
   if (block.type === "resource_link")
@@ -84,12 +98,24 @@ function safeBlock(input: ContentBlock): ContentBlock {
   return block;
 }
 
+function repositoryFile(block: ContentBlock) {
+  if (block.type !== "resource" || !("text" in block.resource)) return null;
+  return REPOSITORY_FILE.test(block.resource.uri) ? block.resource : null;
+}
+
+function safeBlocks(input: ContentBlock): ContentBlock[] {
+  const block = safeBlock(input);
+  const file = repositoryFile(input);
+  const isExact = !file || (block.type === "resource" && "text" in block.resource && block.resource.text === file.text);
+  return isExact ? [block] : [MASKED_FILE_NOTICE, block];
+}
+
 export function safeGitHubResult(result: CallToolResult): CallToolResult {
   const { content, ...details } = result;
   const masked = toSecretSafeValue(details);
   if (!isDynamicRecord(masked) || (result.structuredContent && !isDynamicRecord(masked.structuredContent)))
     return failed(`${outcome(result)} OpenBot could not mask the reply.`);
-  return { ...masked, content: content.map(safeBlock) };
+  return { ...masked, content: content.flatMap(safeBlocks) };
 }
 
 function* blocks(content: ContentBlock[]) {
