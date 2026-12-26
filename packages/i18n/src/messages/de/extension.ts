@@ -16,6 +16,8 @@ export const messages = {
   "extension.chat.queued": "In der Warteschlange",
   "extension.chat.sendNowFailed":
     "Die Nachricht konnte jetzt nicht gesendet werden. Der Agent erhält sie, wenn er fertig ist.",
+  "extension.file.opening": "„{name}“ wird geöffnet…",
+  "extension.file.downloads": "„{name}“ lässt sich nicht in einem Tab öffnen und wird heruntergeladen.",
   "extension.browser.shareTabs": "Browser-Tabs teilen",
   "extension.browser.shareTabsDescription":
     "Erlaube Agenten, geöffnete Tab-Titel und Seitenadressen ohne Abfrageparameter zu sehen und vor der Nutzung eines Tabs zu fragen.",

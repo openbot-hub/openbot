@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "הגדרות",
   "extension.chat.queued": "בתור",
   "extension.chat.sendNowFailed": "לא ניתן לשלוח את ההודעה עכשיו. הסוכן יקבל אותה כשיסיים.",
+  "extension.file.opening": "פתיחת ״{name}״…",
+  "extension.file.downloads": "אי אפשר לפתוח את ״{name}״ בכרטיסייה, ולכן הקובץ יורד.",
   "extension.browser.shareTabs": "שיתוף לשוניות דפדפן",
   "extension.browser.shareTabsDescription":
     "אפשר לסוכנים לראות כותרות וכתובות של לשוניות פתוחות ללא פרמטרים של שאילתה, ולבקש אישור לפני שימוש בלשונית.",

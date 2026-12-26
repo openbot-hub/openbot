@@ -105,6 +105,8 @@ export const messages = defineMessages("extension", {
   "extension.x.message.article": "Article:",
   "extension.x.message.pictures": "Pictures:",
   "extension.x.message.link": "Link to the post:",
+  "extension.file.opening": "Opening “{name}”…",
+  "extension.file.downloads": "“{name}” does not open in a tab, so it downloads.",
   "extension.browser.unsupported": "{server} cannot use shared tabs yet. Update the server.",
   "extension.browser.title": "Shared tabs",
   "extension.browser.shareTabs": "Share browser tabs",

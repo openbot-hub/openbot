@@ -16,6 +16,8 @@ export const messages = {
   "extension.chat.queued": "In coda",
   "extension.chat.sendNowFailed":
     "Non è stato possibile inviare il messaggio ora. L'agente lo riceverà quando avrà finito.",
+  "extension.file.opening": "Apertura di “{name}”…",
+  "extension.file.downloads": "“{name}” non si può aprire in una scheda, quindi viene scaricato.",
   "extension.browser.shareTabs": "Condividi le schede del browser",
   "extension.browser.shareTabsDescription":
     "Consenti agli agenti di vedere titoli e indirizzi delle schede aperte senza parametri di query e di chiedere prima di usare una scheda.",

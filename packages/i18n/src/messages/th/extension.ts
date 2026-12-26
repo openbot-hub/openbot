@@ -101,6 +101,8 @@ export const messages = {
   "extension.x.message.article": "บทความ:",
   "extension.x.message.pictures": "รูปภาพ:",
   "extension.x.message.link": "ลิงก์ไปยังโพสต์:",
+  "extension.file.opening": "กำลังเปิด “{name}”…",
+  "extension.file.downloads": "เปิด “{name}” ในแท็บไม่ได้ จึงดาวน์โหลดแทน",
   "extension.browser.unsupported": "{server} ยังใช้แท็บที่แชร์ไม่ได้ อัปเดตเซิร์ฟเวอร์",
   "extension.browser.title": "แท็บที่แชร์",
   "extension.browser.shareTabs": "แชร์แท็บเบราว์เซอร์",

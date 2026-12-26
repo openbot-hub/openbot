@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "Instellingen",
   "extension.chat.queued": "In de wachtrij",
   "extension.chat.sendNowFailed": "Het bericht kon nu niet worden verzonden. De agent ontvangt het als hij klaar is.",
+  "extension.file.opening": "“{name}” openen…",
+  "extension.file.downloads": "“{name}” kan niet in een tabblad worden geopend en wordt gedownload.",
   "extension.browser.shareTabs": "Browsertabbladen delen",
   "extension.browser.shareTabsDescription":
     "Laat agents titels en pagina-adressen van geopende tabbladen zonder queryparameters zien, en vraag eerst voordat een tabblad wordt gebruikt.",

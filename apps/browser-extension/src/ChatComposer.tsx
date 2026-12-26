@@ -2,6 +2,7 @@ import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { ArrowUp } from "@openbot/ui";
 import { ComposerAttachmentRow } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import { ComposerErrorBanner } from "@openbot/ui/features/conversation/ComposerErrorBanner";
+import { ComposerNotice } from "@openbot/ui/features/conversation/ComposerNotice";
 import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
 import { useText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -9,6 +10,7 @@ import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import type { ChatDrafts } from "./chat-drafts";
 import { DictationMic, DictationStrip } from "./DictationStrip";
 import { createDictation } from "./dictation";
+import type { FileOpener } from "./file-opener";
 import { clipboardImages, createPastedImages } from "./pasted-images";
 
 export interface ComposerImages {
@@ -22,6 +24,7 @@ export function ChatComposer(props: {
   error: string | null;
   conversationKey: string;
   drafts: ChatDrafts;
+  files: FileOpener;
   onDismissError: () => void;
   sending: boolean;
   transcribe: ((wav: Uint8Array) => Promise<string>) | null;
@@ -31,6 +34,7 @@ export function ChatComposer(props: {
 }) {
   const { t } = useText();
   const drafts = untrack(() => props.drafts);
+  const files = untrack(() => props.files);
   const discardImage = untrack(() => props.images.discard);
   let closed = false;
   const draft = () => drafts.read(props.conversationKey);
@@ -62,7 +66,9 @@ export function ChatComposer(props: {
   createEffect(
     () => props.conversationKey,
     (key, previous) => {
-      if (previous !== undefined && props.sending) drafts.move(previous, key);
+      if (previous === undefined) return;
+      files.leaveChat();
+      if (props.sending) drafts.move(previous, key);
     },
   );
   createEffect(draft, () => resize());
@@ -81,6 +87,7 @@ export function ChatComposer(props: {
     document.addEventListener("keydown", drop);
     return () => {
       closed = true;
+      files.leaveChat();
       document.removeEventListener("keydown", drop);
       images.clear();
     };
@@ -151,6 +158,11 @@ export function ChatComposer(props: {
                 field?.focus();
               }}
             />
+          )}
+        </ComposerStackCard>
+        <ComposerStackCard when={files.notice()}>
+          {(notice) => (
+            <ComposerNotice tone={notice().tone} body={notice().text} onDismiss={() => files.clearNotice()} />
           )}
         </ComposerStackCard>
         <ComposerStackCard when={imageError()}>

@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "Configurações",
   "extension.chat.queued": "Na fila",
   "extension.chat.sendNowFailed": "Não foi possível enviar a mensagem agora. O agente vai recebê-la quando terminar.",
+  "extension.file.opening": "Abrindo “{name}”…",
+  "extension.file.downloads": "Não é possível abrir “{name}” em uma aba, então o arquivo será baixado.",
   "extension.browser.shareTabs": "Compartilhar abas do navegador",
   "extension.browser.shareTabsDescription":
     "Permite que agentes vejam títulos e endereços das abas abertas sem parâmetros de consulta e perguntem antes de usar uma aba.",

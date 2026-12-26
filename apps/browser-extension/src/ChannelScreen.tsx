@@ -74,11 +74,7 @@ function ChannelView(props: {
     const safe = safeBrowserUrl(url);
     if (safe) window.open(safe, "_blank", "noopener");
   }
-  function openAttachment(attachment: AttachmentSummary) {
-    const url = props.workspace.media.url(attachment.id);
-    if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.media.save(attachment).catch(() => undefined);
-  }
+  const openAttachment = (attachment: AttachmentSummary) => props.workspace.files.openAttachment(attachment);
 
   createEffect(
     () => props.channel.id,
@@ -158,7 +154,7 @@ function ChannelView(props: {
                           attachments={files()}
                           mediaSource={props.workspace.media}
                           onPreview={openAttachment}
-                          onAction={(attachment) => void props.workspace.media.save(attachment).catch(() => undefined)}
+                          onAction={(attachment, action) => props.workspace.files.attachmentAction(attachment, action)}
                         />
                       </div>
                     )}
@@ -188,6 +184,16 @@ function ChannelView(props: {
                           attachments={entry().message.attachments}
                           onSelectAgent={(agentId) => props.onOpenAgent(agentId)}
                           onOpenLink={openLink}
+                          onOpenAttachment={openAttachment}
+                          onOpenSharedFile={(path, asWritten, cutPath) =>
+                            props.workspace.files.openShared(agent()?.id ?? null, path, asWritten, cutPath)
+                          }
+                          onOpenWorkspaceFile={
+                            entry().author.kind === "agent"
+                              ? (path, asWritten) =>
+                                  props.workspace.files.openWorkspace(entry().author.id, path, asWritten)
+                              : undefined
+                          }
                         />
                       </div>
                     </Show>
@@ -206,6 +212,7 @@ function ChannelView(props: {
         error={props.open.error ?? props.open.loadError}
         conversationKey={`channel:${props.channel.id}`}
         drafts={props.workspace.drafts}
+        files={props.workspace.files}
         onDismissError={() => props.workspace.clearChannelError()}
         sending={props.open.sending}
         transcribe={props.workspace.transcribe}

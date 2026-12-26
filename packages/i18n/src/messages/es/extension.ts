@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "Ajustes",
   "extension.chat.queued": "En cola",
   "extension.chat.sendNowFailed": "No se pudo enviar el mensaje ahora. El agente lo recibirá cuando termine.",
+  "extension.file.opening": "Abriendo «{name}»…",
+  "extension.file.downloads": "«{name}» no se puede abrir en una pestaña, así que se descarga.",
   "extension.browser.shareTabs": "Compartir pestañas del navegador",
   "extension.browser.shareTabsDescription":
     "Permite a los agentes ver los títulos y direcciones de tus pestañas abiertas sin parámetros de consulta, y preguntar antes de usar una pestaña.",

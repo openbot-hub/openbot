@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "设置",
   "extension.chat.queued": "排队中",
   "extension.chat.sendNowFailed": "现在无法发送这条消息。助手完成后会收到它。",
+  "extension.file.opening": "正在打开“{name}”…",
+  "extension.file.downloads": "无法在标签页中打开“{name}”，因此将下载该文件。",
   "extension.browser.shareTabs": "共享浏览器标签页",
   "extension.browser.shareTabsDescription":
     "允许助手查看已打开标签页的标题及不含查询参数的页面地址，并在使用标签页前先征得同意。",

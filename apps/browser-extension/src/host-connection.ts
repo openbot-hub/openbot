@@ -57,6 +57,7 @@ export interface HostConnection {
   request: TeamApiRequest;
   sendSync: (message: SyncClientMessage) => Promise<void>;
   download: (attachmentId: string) => Promise<HostFile>;
+  readFile: (route: string) => Promise<HostFile>;
   transcribe: (wav: Uint8Array) => Promise<string>;
   dispose: () => Promise<void>;
   abandon: () => Promise<void>;
@@ -150,6 +151,13 @@ export async function createHostConnection(
     return result.body ?? null;
   }
 
+  async function readFile(route: string): Promise<HostFile> {
+    const value = await send("GET", route, {}, { largeDownload: FILE_DOWNLOAD });
+    if (!isDynamicRecord(value) || !isString(value.name) || !isString(value.mimeType) || !isString(value.base64))
+      throw new Error(currentText().t("extension.connection.requestFailed"));
+    return { name: value.name, mimeType: value.mimeType, base64: value.base64 };
+  }
+
   async function disconnect() {
     generation += 1;
     connectedHostId = null;
@@ -217,12 +225,8 @@ export async function createHostConnection(
     request: async (method, path, decode, body, upload) =>
       decode(await send(method, path, body, upload ? { upload } : {})),
     sendSync: (message) => peer.sendSync(message),
-    async download(attachmentId) {
-      const value = await send("GET", TEAM_API_ROUTES.attachment(attachmentId), {}, { largeDownload: FILE_DOWNLOAD });
-      if (!isDynamicRecord(value) || !isString(value.name) || !isString(value.mimeType) || !isString(value.base64))
-        throw new Error(currentText().t("extension.connection.requestFailed"));
-      return { name: value.name, mimeType: value.mimeType, base64: value.base64 };
-    },
+    download: (attachmentId) => readFile(TEAM_API_ROUTES.attachment(attachmentId)),
+    readFile,
     async transcribe(wav) {
       const upload: RemoteFileUpload = { name: "dictation.wav", mimeType: "audio/wav", base64: bytesToBase64(wav) };
       const answer = await send(
