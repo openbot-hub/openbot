@@ -15,7 +15,7 @@ function stream(mask: ReplyMask, deltas: readonly string[]): { shown: string; st
   let shown = "";
   const steps: string[] = [];
   for (const delta of deltas) {
-    shown = mask.append(owner, "message-1", shown, delta);
+    shown = mask.appendDelta(owner, "message-1", shown, delta).text;
     steps.push(shown);
   }
   return { shown, steps };
@@ -75,7 +75,7 @@ describe("ReplyMask", () => {
     const replies = mask();
     let shown = "";
     for (const delta of chunks(`${filler}password ${vaultPassword}`, 7))
-      shown = replies.append(owner, "message-1", shown, delta);
+      shown = replies.appendDelta(owner, "message-1", shown, delta).text;
     expect(shown).toBe(`${filler}password `);
     expect(replies.finish("message-1")?.text).toBe(`${filler}password [redacted]`);
   });
@@ -98,8 +98,8 @@ describe("ReplyMask", () => {
 
   it("gives the full masked text of each open message when the turn ends", () => {
     const replies = mask();
-    replies.append(owner, "message-1", "", `thinking about ${vaultPassword}`);
-    replies.append({ ...owner, turnId: "turn-2" }, "message-2", "", "other turn");
+    replies.appendDelta(owner, "message-1", "", `thinking about ${vaultPassword}`);
+    replies.appendDelta({ ...owner, turnId: "turn-2" }, "message-2", "", "other turn");
     expect(replies.finishTurn("turn-1")).toEqual([
       { ...owner, messageId: "message-1", text: "thinking about [redacted]" },
     ]);
@@ -120,9 +120,11 @@ describe("ReplyMask", () => {
 
   it("starts again from the provider text after an item update", () => {
     const replies = mask();
-    replies.append(owner, "message-1", "", "old text that the update replaces ");
+    replies.appendDelta(owner, "message-1", "", "old text that the update replaces ");
     const updated = replies.complete("message-1", "New text ");
-    expect(replies.append(owner, "message-1", updated, `with ${vaultPassword} `)).toBe("New text with [redacted] ");
+    expect(replies.appendDelta(owner, "message-1", updated, `with ${vaultPassword} `).text).toBe(
+      "New text with [redacted] ",
+    );
   });
 
   it("reports exact incremental deltas across settled boundaries and falls back when shown changes", () => {

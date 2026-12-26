@@ -46,10 +46,6 @@ export class ReplyMask {
     this.#textMask = textMask;
   }
 
-  append(owner: ReplyOwner, messageId: string, shown: string, delta: string): string {
-    return this.appendDelta(owner, messageId, shown, delta).text;
-  }
-
   appendDelta(owner: ReplyOwner, messageId: string, shown: string, delta: string): ReplyDeltaResult {
     let stream = this.#streams.get(messageId);
     if (!stream) {
