@@ -1091,7 +1091,8 @@ show. The field has no label and no email, and it does not change the account th
 the agent. The desktop and the web client use it only for the "Usage limit reached" and "Using credits"
 banner above the message field. The host sends the field only to a peer that declares the capability.
 Without the field, the client of a member shows no banner when it has the usage of more than one
-account of the provider, because it cannot know which of them the agent uses.
+account of the provider, because it cannot know which of them the agent uses. The host sends
+the released `runtime-snapshot` event when the list changes, also for a new agent that has no message.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
