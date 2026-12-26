@@ -10578,8 +10578,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const wait = this.#providerWait(agentId, deliveryId);
     if (wait) return { reason: wait.reason, endsAt: wait.reason === "usage-limit" ? wait.endsAt : null };
     const hold = this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId));
-    const reason = hold === "task-closed" || hold === "deleting" ? null : publicHold(hold);
+    if (hold === "task-closed" || hold === "deleting" || hold === "sign-in") return null;
+    if (hold === "usage-limit" && this.#movesOffLimit(agentId, deliveryId)) return null;
+    const reason = publicHold(hold);
     return reason && { reason, endsAt: null };
+  }
+
+  #movesOffLimit(agentId: string, deliveryId: string): boolean {
+    const agent = this.#store.get(agentId);
+    return (
+      agent !== undefined &&
+      this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId)) === agent &&
+      Boolean(this.#usageLimitMove(agentId))
+    );
   }
 
   #threadQueue(agentId: string): { messages: number; wait: QueuedWait | null } {
