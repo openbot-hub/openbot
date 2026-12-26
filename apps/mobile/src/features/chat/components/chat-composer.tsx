@@ -120,6 +120,9 @@ const TOOLBAR_PADDING = 8;
 const CONTROL_GAP = 4;
 const REST_TEXT_GAP = 10;
 const REST_CONTROL_SCALE = 0.8;
+const OPEN_CONTROL_SCALE = (TOOLBAR_HEIGHT * REST_CONTROL_SCALE) / CONTROL_SIZE;
+const OPEN_CONTROL_SHIFT = TOOLBAR_PADDING + (CONTROL_SIZE - TOOLBAR_HEIGHT) / 2;
+const CONTROL_VERTICAL_INSET = (TOOLBAR_HEIGHT - CONTROL_SIZE) / 2;
 
 const VOICE_BUTTON_SIZE = 64;
 const CARD_RADIUS = 24;
@@ -433,7 +436,7 @@ export const ChatComposer = memo(function ChatComposer({
   const barWidth = useColumnWidth() - insets.left - insets.right;
   const lineHeight = 22 * fontScale;
   const leadingInset = attachments ? ROW_CONTROL_INSET : FIELD_INSET;
-  const trailingInset = ROW_CONTROL_INSET + (dictationMic ? CONTROL_SIZE + CONTROL_GAP : 0);
+  const trailingInset = ROW_CONTROL_INSET + (dictationMic ? (CONTROL_SIZE + CONTROL_GAP) * OPEN_CONTROL_SCALE : 0);
   const rowTextWidth = barWidth - BAR_INSET * 2 - trailingInset - leadingInset;
   const [wrap, setWrap] = useState({ lines: 1, width: 0, height: lineHeight });
   const stacked = dictating || wrap.lines > 1 || wrap.width > rowTextWidth;
@@ -540,9 +543,9 @@ export const ChatComposer = memo(function ChatComposer({
   });
   const controlStyle = useAnimatedStyle(() => {
     const progress = expansion.get();
-    const x = interpolate(progress, [0, 1], [restControlShift, 0]);
+    const x = interpolate(progress, [0, 1], [restControlShift, OPEN_CONTROL_SHIFT]);
     const y = interpolate(progress, [0, 1], [restControlOffset, 0]);
-    const scale = interpolate(progress, [0, 1], [REST_CONTROL_SCALE, 1]);
+    const scale = interpolate(progress, [0, 1], [REST_CONTROL_SCALE, OPEN_CONTROL_SCALE]);
     return {
       transform: [{ translateX: END_X * (x + micSlack * (1 - scale)) }, { translateY: y }, { scale }],
       opacity: interpolate(morph.get(), [0, 0.4], [1, 0], Extrapolation.CLAMP),
@@ -559,9 +562,12 @@ export const ChatComposer = memo(function ChatComposer({
     return {
       opacity: interpolate(voiced, [0, 0.3], [1, 0], Extrapolation.CLAMP) * (1 - dictationPresence.get()),
       transform: [
-        { translateX: END_X * ((cardWidth - width) / 2 - interpolate(progress, [0, 1], [restControlShift, 0])) },
+        {
+          translateX:
+            END_X * ((cardWidth - width) / 2 - interpolate(progress, [0, 1], [restControlShift, OPEN_CONTROL_SHIFT])),
+        },
         { translateY: interpolate(progress, [0, 1], [restControlOffset, 0]) },
-        { scale: interpolate(progress, [0, 1], [REST_CONTROL_SCALE, 1]) },
+        { scale: interpolate(progress, [0, 1], [REST_CONTROL_SCALE, OPEN_CONTROL_SCALE]) },
       ],
     };
   });
@@ -682,7 +688,7 @@ export const ChatComposer = memo(function ChatComposer({
     transform: [{ rotate: `${45 * menuMotion.get()}deg` }],
   }));
   const restingPlus = resizes && !hasDraft && !focused && !replyActive;
-  const plusDrawn = CONTROL_SIZE * (restingPlus ? REST_CONTROL_SCALE : 1);
+  const plusDrawn = CONTROL_SIZE * (restingPlus ? REST_CONTROL_SCALE : OPEN_CONTROL_SCALE);
   const plusInset = (CONTROL_SIZE - plusDrawn) / 2;
   const attachmentAnchor = {
     left:
@@ -690,8 +696,8 @@ export const ChatComposer = memo(function ChatComposer({
       BAR_INSET +
       TOOLBAR_PADDING +
       plusInset +
-      (restingPlus ? (cardWidth - restWidth) / 2 - restControlShift : 0),
-    bottom: composerBottomGap(bottomInset) + 4 + plusInset - (restingPlus ? restControlOffset : 0),
+      (restingPlus ? (cardWidth - restWidth) / 2 - restControlShift : -OPEN_CONTROL_SHIFT),
+    bottom: composerBottomGap(bottomInset) + CONTROL_VERTICAL_INSET + plusInset - (restingPlus ? restControlOffset : 0),
     size: plusDrawn,
     barStart: (END_X === 1 ? insets.left : insets.right) + BAR_INSET + (restingPlus ? (cardWidth - restWidth) / 2 : 0),
     barTop:
@@ -1283,7 +1289,7 @@ export const ChatComposer = memo(function ChatComposer({
                   <DictationStrip
                     level={dictation.level}
                     presence={dictationPresence}
-                    right={TOOLBAR_PADDING + 2 * (CONTROL_SIZE + CONTROL_GAP)}
+                    right={ROW_CONTROL_INSET + (CONTROL_SIZE + CONTROL_GAP) * OPEN_CONTROL_SCALE}
                     foreground={String(foreground)}
                     accent={accentFill}
                   />
@@ -1368,7 +1374,11 @@ export const ChatComposer = memo(function ChatComposer({
             accessibilityElementsHidden={voiceOpen || dictating}
             importantForAccessibility={voiceOpen || dictating ? "no-hide-descendants" : "auto"}
             style={[
-              { position: "absolute", left: insets.left + BAR_INSET + 8, bottom: composerBottomGap(bottomInset) + 4 },
+              {
+                position: "absolute",
+                left: insets.left + BAR_INSET + TOOLBAR_PADDING,
+                bottom: composerBottomGap(bottomInset) + CONTROL_VERTICAL_INSET,
+              },
               plusStyle,
             ]}
           >
