@@ -12,6 +12,7 @@ export const refusingMcpHost = {
     startTask: refused,
     sendMessage: refused,
     providerUnavailable: refused,
+    failureReasons: refused,
     stopTask: refused,
     closeTask: refused,
     reopenTask: refused,

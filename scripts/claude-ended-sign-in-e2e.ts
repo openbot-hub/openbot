@@ -17,6 +17,7 @@ import { teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current"
 import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
+import { teeLogLines } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -639,6 +640,7 @@ async function mcpCallsNameTheSignIn() {
       { reason, refused, activity, saved: saved() },
     );
 
+    const requests = join(service.store.mcpRoot, "requests");
     await runCauseEffect(
       service.agents.saveMcpServer({
         config: mcpServerConfig({
@@ -646,7 +648,10 @@ async function mcpCallsNameTheSignIn() {
           name: "secret-app",
           enabled: false,
           url: "https://secret-app.example.invalid/mcp",
-          headers: [{ key: "Authorization", value: reason }],
+          headers: [
+            { key: "Authorization", value: reason },
+            { key: "X-Private-Folder", value: requests },
+          ],
         }),
       }),
     );
@@ -655,6 +660,21 @@ async function mcpCallsNameTheSignIn() {
       "The reason of a refused MCP task masks a saved secret",
       masked.texts[0] === "provider_unavailable" && !masked.texts.join().includes(reason),
       masked,
+    );
+
+    await chmod(requests, 0o500);
+    const logged: string[] = [];
+    const stopTee = teeLogLines(["openbot-mcp"], (line) => logged.push(line));
+    const unknown = await signedOut.call("start_task", { agentId, text: "MCP-UNKNOWN", requestId: "unknown" });
+    stopTee();
+    await chmod(requests, 0o700);
+    pass(
+      "An MCP call that fails for an unknown reason logs the cause and masks a saved secret",
+      unknown.texts.join() === "operation_failed" &&
+        logged.length === 1 &&
+        logged.join().includes("EACCES") &&
+        !logged.join().includes(requests),
+      { unknown, logged },
     );
 
     writeSignIn("rt-mcp-back");

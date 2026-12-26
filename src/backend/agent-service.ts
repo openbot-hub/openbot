@@ -11364,6 +11364,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }).bind(this);
 
+  failureReasons(error: unknown): string[] {
+    return failureMessages(error)
+      .filter(Boolean)
+      .map((message) => this.#mcp.redact(message));
+  }
+
   providerUnavailable(failure: unknown): ProviderUnavailableError | null {
     if (!(failure instanceof AgentLifecycleFailed) || failure.operation !== ENSURE_MESSAGE_PROVIDER) return null;
     const { cause } = failure;

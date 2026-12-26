@@ -65,6 +65,7 @@ export interface OpenBotMcpOptions {
     | "startTask"
     | "sendMessage"
     | "providerUnavailable"
+    | "failureReasons"
     | "stopTask"
     | "closeTask"
     | "reopenTask"
@@ -178,8 +179,7 @@ export function openBotMcpToolServer(
     );
   };
   const operationFailed = (name: string, error: unknown) => {
-    const cause = error instanceof Error ? (error.cause ?? error) : error;
-    logger.warn("An MCP call failed.", { tool: name, error: toLogValue(cause) });
+    logger.warn("An MCP call failed.", { tool: name, reasons: agents.failureReasons(error) });
     return refused("operation_failed");
   };
   const providerRefusal = Effect.fn("OpenBotMcp.providerRefusal")(function* (failure: unknown, recordKey: string) {
