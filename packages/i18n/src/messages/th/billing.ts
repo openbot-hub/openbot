@@ -163,6 +163,7 @@ export const messages = {
   "billing.license.change.customDescription": { other: "สำหรับผู้ใช้มากกว่า {count} คน เราจะตกลงราคาและเงื่อนไขกับคุณ" },
   "billing.license.change.increase": "คุณชำระค่าผู้ใช้ที่เพิ่มสำหรับช่วงที่เหลือของเดือนนี้ทันที",
   "billing.license.change.increaseYear": "คุณชำระค่าผู้ใช้ที่เพิ่มสำหรับช่วงที่เหลือของปีนี้ทันที",
+  "billing.license.change.confirmPayment": "ธนาคารต้องยืนยันการชำระเงิน ยืนยันในหน้าที่เปิดขึ้น จากนั้นไลเซนส์จะได้รับผู้ใช้ใหม่",
   "billing.license.plan.teamDescription": "Team สำหรับผู้ใช้ {min} ถึง {max} คน",
   "billing.license.plan.yearDescription": "ชำระรายปีและประหยัด {percent}%",
   "billing.license.plan.confirm": "เปลี่ยนแพ็กเกจ",
@@ -253,6 +254,7 @@ export const messages = {
   "billing.license.invite.title": "เพิ่มผู้ใช้ในไลเซนส์ไหม",
   "billing.license.invite.description": "คำเชิญนี้จะเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณ: เพิ่มขึ้น {price} ต่อเดือน",
   "billing.license.invite.confirm": "เพิ่มผู้ใช้และเชิญ",
+  "billing.license.invite.confirmPayment": "ธนาคารต้องยืนยันการชำระเงิน ยืนยันในหน้าที่เปิดขึ้น จากนั้นเชิญบุคคลนั้น",
   "billing.license.invite.linkDescription":
     "หากต้องการให้คนใหม่เข้าร่วมด้วยลิงก์นี้ ให้เพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณ: เพิ่มขึ้น {price} ต่อเดือน",
   "billing.license.invite.linkOneUser":

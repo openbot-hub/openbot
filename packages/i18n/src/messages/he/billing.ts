@@ -182,6 +182,8 @@ export const messages = {
   },
   "billing.license.change.increase": "ישולם עכשיו על המשתמשים שנוספו עד סוף החודש הנוכחי.",
   "billing.license.change.increaseYear": "ישולם עכשיו על המשתמשים שנוספו עד סוף השנה הנוכחית.",
+  "billing.license.change.confirmPayment":
+    "הבנק צריך לאשר את התשלום. יש לאשר אותו בדף שנפתח. אחר כך המשתמשים החדשים יתווספו לרישיון.",
   "billing.license.plan.teamDescription": "Team מיועד ל-{min} עד {max} משתמשים.",
   "billing.license.plan.yearDescription": "תשלום לשנה חוסך {percent}%.",
   "billing.license.plan.confirm": "שינוי תוכנית",
@@ -284,6 +286,8 @@ export const messages = {
   "billing.license.invite.title": "להוסיף משתמש לרישיון?",
   "billing.license.invite.description": "ההזמנה הזו מוסיפה משתמש אחד לרישיון שלך: {price} נוספים לחודש.",
   "billing.license.invite.confirm": "הוספת משתמש והזמנה",
+  "billing.license.invite.confirmPayment":
+    "הבנק צריך לאשר את התשלום. יש לאשר אותו בדף שנפתח. אחר כך יש להזמין את האדם.",
   "billing.license.invite.linkDescription":
     "כדי שאדם חדש יצטרף עם הקישור הזה, יש להוסיף משתמש אחד לרישיון שלך: {price} נוספים לחודש.",
   "billing.license.invite.linkOneUser":

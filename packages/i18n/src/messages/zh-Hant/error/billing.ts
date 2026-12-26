@@ -19,6 +19,7 @@ export const messages = {
   "error.billing.planCurrency": "新方案必須使用你其他方案的幣種。",
   "error.billing.licenseUsersInUse": "許可證的使用者數不能少於目前正在使用它的人數。",
   "error.billing.licensePaymentFailed": "為新增使用者付款時失敗了。請更換付款方式後再試一次。",
+  "error.billing.licensePaymentConfirmation": "新增使用者的付款需要你的銀行確認。請更新 OpenBot 後重試。",
   "error.billing.licenseUnavailable": "目前無法使用許可證。",
   "error.billing.googleAppsHostRequired": "只有 OpenBot 伺服器可以購買 Google 應用呼叫次數。",
   "error.billing.googleAppsRequestInvalid": "Google 應用呼叫次數的請求無效。",

@@ -199,6 +199,8 @@ export const messages = {
   },
   "billing.license.change.increase": "تدفع الآن مقابل المستخدمين المضافين لبقية هذا الشهر.",
   "billing.license.change.increaseYear": "تدفع الآن مقابل المستخدمين المضافين لبقية هذه السنة.",
+  "billing.license.change.confirmPayment":
+    "يجب أن يؤكد مصرفك الدفع. أكّده في الصفحة التي فُتحت. بعد ذلك يُضاف المستخدمون الجدد إلى الترخيص.",
   "billing.license.plan.teamDescription": "Team من {min} إلى {max} مستخدمين.",
   "billing.license.plan.yearDescription": "ادفع سنويًا ووفّر {percent}%.",
   "billing.license.plan.confirm": "تغيير الخطة",
@@ -318,6 +320,7 @@ export const messages = {
   "billing.license.invite.title": "إضافة مستخدم إلى الترخيص؟",
   "billing.license.invite.description": "تضيف هذه الدعوة مستخدمًا واحدًا إلى ترخيصك: {price} إضافية شهريًا.",
   "billing.license.invite.confirm": "إضافة مستخدم ودعوة",
+  "billing.license.invite.confirmPayment": "يجب أن يؤكد مصرفك الدفع. أكّده في الصفحة التي فُتحت. بعد ذلك ادعُ الشخص.",
   "billing.license.invite.linkDescription":
     "لكي ينضم شخص جديد عبر هذا الرابط، أضف مستخدمًا واحدًا إلى ترخيصك: {price} إضافية شهريًا.",
   "billing.license.invite.linkOneUser":

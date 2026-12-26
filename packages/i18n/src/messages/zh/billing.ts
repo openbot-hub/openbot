@@ -169,6 +169,8 @@ export const messages = {
   },
   "billing.license.change.increase": "你现在需要为本月剩余时间支付新增用户的费用。",
   "billing.license.change.increaseYear": "新增用户在今年剩余时间的费用会立即收取。",
+  "billing.license.change.confirmPayment":
+    "你的银行需要确认这笔付款。请在打开的页面中确认。确认后，许可证会加入新用户。",
   "billing.license.plan.teamDescription": "团队版适用于 {min} 到 {max} 位用户。",
   "billing.license.plan.yearDescription": "按年付费，节省 {percent}%。",
   "billing.license.plan.confirm": "更改套餐",
@@ -259,6 +261,7 @@ export const messages = {
   "billing.license.invite.title": "将一名用户添加到许可证？",
   "billing.license.invite.description": "此邀请会为你的许可证增加 1 个用户：每月多支付 {price}。",
   "billing.license.invite.confirm": "添加用户并发送邀请",
+  "billing.license.invite.confirmPayment": "你的银行需要确认这笔付款。请在打开的页面中确认，然后再邀请对方。",
   "billing.license.invite.linkDescription":
     "要让新成员通过此链接加入，请为你的许可证增加 1 个用户：每月多支付 {price}。",
   "billing.license.invite.linkOneUser":

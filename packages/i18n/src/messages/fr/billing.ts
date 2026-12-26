@@ -181,6 +181,8 @@ export const messages = {
   },
   "billing.license.change.increase": "Vous payez maintenant les utilisateurs ajoutés pour le reste de ce mois.",
   "billing.license.change.increaseYear": "Vous payez maintenant les utilisateurs ajoutés pour le reste de cette année.",
+  "billing.license.change.confirmPayment":
+    "Votre banque doit confirmer le paiement. Confirmez-le sur la page ouverte. La licence reçoit ensuite les nouveaux utilisateurs.",
   "billing.license.plan.teamDescription": "Team est prévu pour {min} à {max} utilisateurs.",
   "billing.license.plan.yearDescription": "Payez pour un an et économisez {percent} %.",
   "billing.license.plan.confirm": "Changer d’offre",
@@ -283,6 +285,8 @@ export const messages = {
   "billing.license.invite.description":
     "Cette invitation ajoute 1 utilisateur à votre licence : {price} de plus par mois.",
   "billing.license.invite.confirm": "Ajouter et inviter",
+  "billing.license.invite.confirmPayment":
+    "Votre banque doit confirmer le paiement. Confirmez-le sur la page ouverte. Invitez ensuite la personne.",
   "billing.license.invite.linkDescription":
     "Pour qu'une nouvelle personne rejoigne avec ce lien, ajoutez 1 utilisateur à votre licence : {price} de plus par mois.",
   "billing.license.invite.linkOneUser":

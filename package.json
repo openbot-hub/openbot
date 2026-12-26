@@ -616,7 +616,7 @@
     "test:pool-move-live-copy": "bun scripts/hosting/pool-move-live-copy-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
-    "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts",
+    "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts && bun apps/auth-api/scripts/license-users-payment-e2e.ts",
     "test:credit-media": "bun apps/auth-api/scripts/credit-media-e2e.ts",
     "test:google-apps-credits": "bun apps/auth-api/scripts/google-apps-credits-e2e.ts",
     "test:uploaded-content": "node apps/auth-api/scripts/uploaded-content-e2e.ts",

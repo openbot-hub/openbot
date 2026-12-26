@@ -8,6 +8,7 @@ import {
   type BillingPlanId,
   type BillingSubscriptionStatus,
   isStripeCheckoutUrl,
+  isStripeInvoiceUrl,
 } from "./billing";
 import { type CancelFeedback, parseCancelFeedback } from "./cancel-feedback";
 import { parseConfiguredServer } from "./configured-server";
@@ -263,6 +264,7 @@ export interface LicenseState {
   coveredBy: LicenseCoverage[];
   bundle?: boolean;
   trialEnd?: number;
+  paymentUrl?: string;
 }
 
 export interface LicenseCheckoutRequest {
@@ -279,6 +281,7 @@ export interface LicensePlanRequest {
 
 export interface LicenseUsersRequest {
   users: number;
+  confirmPayment?: boolean;
 }
 
 export interface LicenseRenewalRequest {
@@ -391,6 +394,7 @@ export function parseLicenseState(value: unknown): LicenseState | null {
     coveredBy,
     ...(isBoolean(value.bundle) ? { bundle: value.bundle } : {}),
     ...(isNumber(value.trialEnd) && Number.isSafeInteger(value.trialEnd) ? { trialEnd: value.trialEnd } : {}),
+    ...(isStripeInvoiceUrl(value.paymentUrl) ? { paymentUrl: value.paymentUrl } : {}),
   };
 }
 
@@ -411,7 +415,7 @@ export function parseLicensePlanRequest(value: unknown): LicensePlanRequest | nu
 
 export function parseLicenseUsersRequest(value: unknown): LicenseUsersRequest | null {
   if (!isDynamicRecord(value) || !isLicenseUserCount(value.users)) return null;
-  return { users: value.users };
+  return { users: value.users, ...(value.confirmPayment === true ? { confirmPayment: true } : {}) };
 }
 
 export function parseLicenseRenewalRequest(value: unknown): LicenseRenewalRequest | null {

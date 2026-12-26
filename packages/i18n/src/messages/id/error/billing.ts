@@ -20,6 +20,8 @@ export const messages = {
     "Jumlah pengguna lisensi tidak boleh kurang dari jumlah orang yang menggunakannya saat ini.",
   "error.billing.licensePaymentFailed":
     "Pembayaran untuk pengguna tambahan gagal. Perbarui metode pembayaran dan coba lagi.",
+  "error.billing.licensePaymentConfirmation":
+    "Bank Anda harus mengonfirmasi pembayaran untuk pengguna tambahan. Perbarui OpenBot, lalu coba lagi.",
   "error.billing.licenseUnavailable": "Lisensi sedang tidak tersedia.",
   "error.billing.creditsUnavailable": "Kredit sedang tidak tersedia.",
   "error.billing.creditsNotEnough": "Kredit tidak cukup untuk pemindahan ini.",
