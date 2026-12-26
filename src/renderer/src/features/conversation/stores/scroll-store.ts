@@ -222,6 +222,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   const placedRoutineRunTurns = createMemo(
     () => new Map([...routineRunTurns()].map(([runId, rows]) => [runId, placeFiles(rows)] as const)),
   );
+  const rowKey = (message: AgentMessage): string =>
+    message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
   const userRowSeenAt = new Map<string, number>();
   let waitingQuestion:
     | { key: string; owner: string; turnId: string; requestId: string; at: number; closedAt: number | undefined }
@@ -266,8 +268,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     }
     const rows = [...shownMessages(), ...deps.pendingMessages()].filter((message) => message.author === "you");
     for (const message of rows) {
-      if (!userRowSeenAt.has(message.id)) userRowSeenAt.set(message.id, now);
-      const seenAt = userRowSeenAt.get(message.id) ?? now;
+      const key = rowKey(message);
+      const seenAt = userRowSeenAt.get(key) ?? now;
+      userRowSeenAt.set(key, seenAt);
       const until = seenAt + PROMPT_SEND_HOLD_MS;
       const beforeQuestion =
         question?.createdAt !== undefined && message.createdAt !== undefined && message.createdAt <= question.createdAt;
@@ -402,8 +405,6 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
     return expandRoutineRunGroups(rows, messages, placedRoutineRunTurns(), openRoutineRuns());
   });
-  const rowKey = (message: AgentMessage): string =>
-    message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
   const timelineIndexById = createMemo(() => {
     const indexes = new Map<VirtualItem["key"], number>();
     timelineMessages().forEach((message, index) => {
