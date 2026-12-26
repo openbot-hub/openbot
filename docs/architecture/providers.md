@@ -3020,6 +3020,8 @@ skips their executable version checks. Turning a provider on checks it again.
 
 `AgentService` uses the model-assignment lock when it turns a provider off. It refuses
 the change while an agent uses the provider. New model assignments use the same lock.
+One lock covers the checks and the save of each on/off change. The start of a provider that is turned on
+runs after that lock is free, so a slow start does not hold the switches of the other providers.
 The switch is local IPC only; released Team API adapters stay unchanged. Remote
 clients receive the host's filtered model list.
 

@@ -55,9 +55,12 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const slowGrok = join(root, "grok");
+const endGrokStart = join(root, "end-grok-start");
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_GROK_PATH = slowGrok;
 mkdirSync(home, { recursive: true });
 
 const FAKE_CODEX = fakeCodexProgram({
@@ -65,6 +68,12 @@ const FAKE_CODEX = fakeCodexProgram({
   onMessage:
     'if (message.method === "turn/start") log({ threadId: message.params.threadId, model: message.params.model ?? null, text: inputText(message) });',
 });
+
+const SLOW_GROK = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "grok 99.0.0 (e2e) [stable]"; exit 0; fi
+while [ ! -e "${endGrokStart}" ]; do sleep 0.1; done
+exit 1
+`;
 
 stubElectron("workflow-builder-electron-boundary", HOST_VERSION);
 
@@ -108,6 +117,7 @@ const notUsed = (): never => {
 };
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await writeFile(slowGrok, SLOW_GROK, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
@@ -569,6 +579,13 @@ try {
       JSON.stringify(blocked.body),
     );
     await runCauseEffect(agents.deleteAgent(ids.helper));
+    await waitFor("ChatGPT to end the work of the deleted agent", async () => {
+      const response = await call("POST", PROVIDER_USE_ROUTES.set, {
+        token: ownerToken,
+        body: { provider: "codex", on: false },
+      });
+      return response.status === 200;
+    });
     const off = await setCodex(false);
     assert.ok(decodeProviderUseResponse(off.body).includes("codex"), JSON.stringify(off.body));
     const session = ok(await builder(WORKFLOW_BUILDER_ROUTES.open, ownerToken, { workflowId: ids.leads }), "Open");
@@ -577,6 +594,42 @@ try {
     const on = await setCodex(true);
     assert.ok(!decodeProviderUseResponse(on.body).includes("codex"), JSON.stringify(on.body));
     return { blocked: blocked.status, off: off.status, builderProvider: session.provider, on: on.status };
+  });
+
+  await step("provider switches: a provider that starts slowly does not hold the other switches", async () => {
+    const setUse = (provider: string, on: boolean) =>
+      call("POST", PROVIDER_USE_ROUTES.set, { token: ownerToken, body: { provider, on } });
+    const grokState = () => agents.getStatus().providers?.find((row) => row.id === "grok")?.state;
+    assert.equal((await setUse("openrouter", true)).status, 200);
+    assert.equal((await setUse("codex", false)).status, 200);
+
+    let grokAnswered = false;
+    const grokOn = setUse("grok", true).finally(() => {
+      grokAnswered = true;
+    });
+    await waitFor("Grok to start", () => grokState() === "checking");
+    const other = await setUse("openrouter", false);
+    const phase = agents.getStatus().phase;
+    const sameOff = await setUse("grok", false);
+    const sameOn = await setUse("grok", true);
+    const answeredFirst = !grokAnswered;
+    writeFileSync(endGrokStart, "");
+    const started = await grokOn;
+
+    assert.equal(other.status, 200, JSON.stringify(other.body));
+    const offAfterOther = decodeProviderUseResponse(other.body);
+    assert.ok(offAfterOther.includes("openrouter") && !offAfterOther.includes("grok"), JSON.stringify(other.body));
+    assert.ok(answeredFirst, "The other switches answer while Grok starts.");
+    assert.equal(phase, "starting", "Turning off another provider does not end the start of Grok.");
+    assert.equal(sameOff.status, 409, JSON.stringify(sameOff.body));
+    assert.ok(
+      JSON.stringify(sameOff.body).includes(sourceText("error.provider.useBusy")),
+      JSON.stringify(sameOff.body),
+    );
+    assert.equal(sameOn.status, 200, JSON.stringify(sameOn.body));
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.ok(!decodeProviderUseResponse(started.body).includes("grok"), JSON.stringify(started.body));
+    return { other: other.status, phase, sameOff: sameOff.status, sameOn: sameOn.status, started: started.status };
   });
 
   report.passed = true;
