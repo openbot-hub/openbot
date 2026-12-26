@@ -125,10 +125,10 @@ export const messages = {
   "composer.voice.limitReached": "Rekaman berhenti karena mencapai batas 10 menit. Ucapan Anda sudah ada dalam pesan.",
   "composer.voice.microphoneStopped": "Mikrofon berhenti. Ucapan Anda hingga saat itu sudah ada dalam pesan.",
   "composer.voice.leftChat":
-    "Rekaman berhenti karena chat tempat Anda berbicara tidak lagi terbuka. Ucapan Anda ada dalam pesan di chat tersebut.",
+    "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan. Ucapan Anda ada dalam pesan tersebut.",
   "composer.voice.stopped.limit": "Rekaman berhenti karena mencapai batas 10 menit.",
   "composer.voice.stopped.microphone": "Mikrofon berhenti.",
-  "composer.voice.stopped.left": "Rekaman berhenti karena chat tempat Anda berbicara tidak lagi terbuka.",
+  "composer.voice.stopped.left": "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan.",
   "composer.voice.languageNotice":
     "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",

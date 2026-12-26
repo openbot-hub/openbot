@@ -23,7 +23,7 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
-import { voiceStopText } from "../conversation/voice-status";
+import { announceLostRecording, voiceStopText } from "../conversation/voice-status";
 
 const VOICE_TARGET_AGENT_ID = "email";
 const STOP_NOTICE_TOAST_ID = "email-dictation-stopped";
@@ -217,6 +217,7 @@ export function createEmailVoice(
   onCleanup(() => {
     mounted = false;
     toast.dismiss(STOP_NOTICE_TOAST_ID);
+    if (phase() === "recording") announceLostRecording();
     stopCleanup();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);

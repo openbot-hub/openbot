@@ -184,6 +184,7 @@ export interface AgentDockVoice {
   onStart: (target: AgentDockVoiceTarget) => void;
   onCancel: () => void;
   onFinish: () => void;
+  onLeave: () => void;
   onSend: () => void;
 }
 
@@ -783,7 +784,7 @@ export function AgentDock(props: AgentDockProps) {
 
   function finishRecording(keepFor?: string) {
     const voice = props.voice;
-    if (voice?.phase === "recording" && voice.seatKey !== keepFor) voice.onFinish();
+    if (voice?.phase === "recording" && voice.seatKey !== keepFor) voice.onLeave();
   }
 
   function chatVoice(id: string): AgentDockChatVoice | undefined {

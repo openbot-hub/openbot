@@ -119,10 +119,10 @@ export const messages = defineMessages("composer", {
   "composer.voice.limitReached": "Recording stopped at the 10-minute limit. What you said is in the message.",
   "composer.voice.microphoneStopped": "The microphone stopped. What you said until then is in the message.",
   "composer.voice.leftChat":
-    "Recording stopped because the chat you were speaking in is no longer open. What you said is in that chat's message.",
+    "Recording stopped because you left the message you were speaking into. What you said is in that message.",
   "composer.voice.stopped.limit": "Recording stopped at the 10-minute limit.",
   "composer.voice.stopped.microphone": "The microphone stopped.",
-  "composer.voice.stopped.left": "Recording stopped because the chat you were speaking in is no longer open.",
+  "composer.voice.stopped.left": "Recording stopped because you left the message you were speaking into.",
   "composer.voice.languageNotice":
     "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
   "composer.voice.languageNotice.action": "I speak another language",

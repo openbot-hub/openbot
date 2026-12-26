@@ -1,8 +1,10 @@
 import { type AppTextKey, matchingSourceKeys } from "@openbot/i18n";
+import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { isDigitallySilent } from "@openbot/ui/voice-recording";
 import { normalizeMessage } from "@openbot/user-errors/reference";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
+import { playVoiceStop } from "../../voice-limit-sound";
 import type { ConversationTarget } from "./conversation-types";
 
 export type VoiceStopReason = "limit" | "microphone" | "left";
@@ -34,6 +36,11 @@ const SILENT_MICROPHONE_HELP_TEXT = {
 
 export function voiceStopText({ reason, saved }: Pick<VoiceStop, "reason" | "saved">): string {
   return currentText().t((saved ? VOICE_STOP_SAVED_TEXT : VOICE_STOP_TEXT)[reason]);
+}
+
+export function announceLostRecording(): void {
+  playVoiceStop();
+  toast.warning(voiceStopText({ reason: "left", saved: false }), { duration: Number.POSITIVE_INFINITY });
 }
 
 export function voiceCaptureError(error: unknown) {

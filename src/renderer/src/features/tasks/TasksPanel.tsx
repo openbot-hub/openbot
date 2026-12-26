@@ -21,7 +21,7 @@ import type { ComposerDraft } from "../conversation/conversation-types";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { nearWalletApi, useNearPaymentApproval } from "../conversation/near-payment-approval";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
-import { type VoiceStop, voiceStopText } from "../conversation/voice-status";
+import { announceLostRecording, type VoiceStop, voiceStopText } from "../conversation/voice-status";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
@@ -202,6 +202,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
 
   onCleanup(() => {
     mounted = false;
+    if (phase() === "recording") announceLostRecording();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     if (resources.voiceElapsedTimer) clearInterval(resources.voiceElapsedTimer);

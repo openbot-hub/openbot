@@ -123,10 +123,10 @@ export const messages = {
     "La grabación se detuvo al llegar al límite de 10 minutos. Lo que dijiste está en el mensaje.",
   "composer.voice.microphoneStopped": "El micrófono se detuvo. Lo que dijiste hasta ese momento está en el mensaje.",
   "composer.voice.leftChat":
-    "La grabación se detuvo porque el chat en el que hablabas ya no está abierto. Lo que dijiste está en el mensaje de ese chat.",
+    "La grabación se detuvo porque saliste del mensaje que estabas dictando. Lo que dijiste está en ese mensaje.",
   "composer.voice.stopped.limit": "La grabación se detuvo al llegar al límite de 10 minutos.",
   "composer.voice.stopped.microphone": "El micrófono se detuvo.",
-  "composer.voice.stopped.left": "La grabación se detuvo porque el chat en el que hablabas ya no está abierto.",
+  "composer.voice.stopped.left": "La grabación se detuvo porque saliste del mensaje que estabas dictando.",
   "composer.voice.languageNotice":
     "El dictado detecta el idioma por sí mismo, en 25 idiomas europeos como el inglés. Para otro idioma, o si tus palabras salen en el idioma equivocado, elige tu idioma. El dictado usa entonces un modelo más grande ({size}) y el texto aparece cuando te detienes.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",

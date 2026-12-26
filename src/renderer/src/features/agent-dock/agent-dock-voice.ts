@@ -158,6 +158,7 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
     },
     onCancel: store.cancelVoiceRecording,
     onFinish: store.stopVoiceRecording,
+    onLeave: store.stopRecordingOfLeftChat,
     onSend() {
       if (phase() !== "recording") return;
       resources.voiceSubmitRequest = { ...recordingTarget(), draft: draft(), queuedEdit: undefined };
