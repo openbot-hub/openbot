@@ -1072,7 +1072,7 @@ function createTransport(
     ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
     env: {
       ...getDefaultEnvironment(),
-      ...mcpLaunchEnvironment(server),
+      ...mcpLaunchEnvironment(server, MCP_TOOL_CALL_TIMEOUT_MS),
     },
   });
 }
