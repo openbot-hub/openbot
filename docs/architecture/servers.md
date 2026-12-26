@@ -2855,10 +2855,19 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   `first_purchase` sales fact of 0, and the charge on the trial end is a `renewal`. Apps before the
   promotion ignore `trialEnd`; Stripe Checkout still shows the trial.
 - The 1-user tier refuses `POST /v1/me/license/users` with 409 `license_one_user`.
-  `POST /v1/me/license/plan` sells upgrades only: Starter to Team monthly or yearly, and
+  `POST /v1/me/license/plan` sells the upgrades Starter to Team monthly or yearly, and
   Team monthly to yearly. It bills the difference now (`always_invoice`,
-  `payment_behavior=error_if_incomplete`). Any other change is 409 `license_plan_change`: to go down,
-  the owner cancels at the period end and buys again.
+  `payment_behavior=error_if_incomplete`). With `tier: "starter"` and 1 user it also changes Team to
+  Starter with the same interval, while only the owner uses the license. As a decrease of the users,
+  this change is immediate, has no proration and no refund, and the lower price starts at the next
+  invoice. The paid Team users stay in the subscription metadata (`openbot_paid_users`), so a return
+  to Team in the same period charges only what that period does not include: the service first puts
+  the paid Team price back with no proration. It goes back to Starter only after a clear refusal from
+  Stripe. After a timeout or a server error the paid Team users stay, because Stripe can still finish the
+  charge. `starterChange` in the license state tells the client
+  that the Worker has this change; a request with no `tier` is for Team. Any other change is 409
+  `license_plan_change`: to go from yearly to monthly, the owner cancels at the period end and buys
+  again.
 - The `licenses` table stores `tier`, `billing_interval` and `bundle` (migration `0041`). NULL is Team
   monthly.
 - Users are people, not servers or computers: the owner, plus each distinct account that is an

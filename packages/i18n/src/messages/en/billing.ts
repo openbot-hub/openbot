@@ -153,6 +153,7 @@ export const messages = defineMessages("billing", {
   "billing.license.action.users": "Users",
   "billing.license.action.changeUsers": "Change users",
   "billing.license.action.changeToTeam": "Change to Team",
+  "billing.license.action.changeToStarter": "Change to Starter",
   "billing.license.action.changeToYear": "Change to yearly",
   "billing.license.action.cancel": "Cancel license",
   "billing.license.action.renew": "Renew license",
@@ -178,6 +179,10 @@ export const messages = defineMessages("billing", {
   "billing.license.plan.yearDescription": "Pay for a year and save {percent}%.",
   "billing.license.plan.confirm": "Change plan",
   "billing.license.plan.charge": "You pay the difference for the rest of this period now.",
+  "billing.license.plan.chargeUnpaid": "If this period does not include these users yet, you pay the difference now.",
+  "billing.license.plan.starterDescription":
+    "Starter is for 1 user. The limit starts now, and your next monthly credits are for Starter.",
+  "billing.license.plan.nextInvoice": "Next invoice: {date}",
   "billing.license.change.decrease": "The lower price starts on the next invoice. There is no refund.",
   "billing.license.users.title": "License users",
   "billing.license.users.description": "{used} of {users} users. Members of your servers count. AI agents do not.",

@@ -140,7 +140,9 @@ export function createLicenseStore(
       return run("users", event, (api) => api.setUsers({ users }));
     },
     changePlan: (request: LicensePlanRequest) =>
-      run("plan", { action: "plan_change_requested", direction: "up" }, (api) => api.changePlan(request)),
+      run("plan", { action: "plan_change_requested", direction: request.tier === "starter" ? "down" : "up" }, (api) =>
+        api.changePlan(request),
+      ),
     setRenewal: (cancel: boolean, feedback: CancelFeedback | null = null) =>
       run("renewal", { action: cancel ? "cancel_requested" : "renewal_resumed" }, (api) =>
         api.setRenewal({ cancel, ...(feedback ? { feedback } : {}) }),

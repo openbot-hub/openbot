@@ -4,6 +4,7 @@ import {
   type LicensePlan,
   type LicenseState,
   type LicenseUser,
+  licenseIncludedUsers,
   licenseMonthlyAmount,
   licensePlanOf,
 } from "@openbot/contracts/license";
@@ -30,6 +31,7 @@ export function createMockLicense(initial: Partial<LicenseState> = {}): LicenseD
     used: users.length,
     users,
     coveredBy: [],
+    starterChange: true,
     ...initial,
   };
   return {
@@ -72,13 +74,16 @@ export function createMockLicense(initial: Partial<LicenseState> = {}): LicenseD
       const license = state.license;
       if (!license) throw new Error(sourceText("error.billing.noLicense"));
       const from = licensePlanOf(license);
-      if (from.tier === "team" && !(from.interval === "month" && request.interval === "year")) {
-        throw new Error(sourceText("error.billing.licensePlanChange"));
-      }
-      if (request.users < Math.max(LICENSE_INCLUDED_USERS, state.used)) {
+      const tier = request.tier ?? "team";
+      const allowed =
+        tier === "starter"
+          ? from.tier === "team" && from.interval === request.interval
+          : from.tier === "starter" || (from.interval === "month" && request.interval === "year");
+      if (!allowed) throw new Error(sourceText("error.billing.licensePlanChange"));
+      if (request.users < Math.max(licenseIncludedUsers(tier), state.used)) {
         throw new Error(sourceText("error.billing.licenseUsersInUse"));
       }
-      const plan: LicensePlan = { tier: "team", interval: request.interval, bundle: from.bundle };
+      const plan: LicensePlan = { tier, interval: request.interval, bundle: from.bundle };
       Object.assign(license, {
         ...plan,
         users: request.users,

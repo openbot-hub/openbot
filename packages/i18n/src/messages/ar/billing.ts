@@ -166,6 +166,7 @@ export const messages = {
   "billing.license.action.users": "المستخدمون",
   "billing.license.action.changeUsers": "تغيير المستخدمين",
   "billing.license.action.changeToTeam": "التغيير إلى Team",
+  "billing.license.action.changeToStarter": "التغيير إلى Starter",
   "billing.license.action.changeToYear": "التغيير إلى سنوي",
   "billing.license.action.cancel": "إلغاء الترخيص",
   "billing.license.action.renew": "تجديد الترخيص",
@@ -203,6 +204,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "ادفع سنويًا ووفّر {percent}%.",
   "billing.license.plan.confirm": "تغيير الخطة",
   "billing.license.plan.charge": "تدفع الفرق الآن لبقية هذه الفترة.",
+  "billing.license.plan.chargeUnpaid": "إذا كانت هذه الفترة لا تشمل هؤلاء المستخدمين بعد، فستدفع الفرق الآن.",
+  "billing.license.plan.starterDescription":
+    "Starter مخصص لمستخدم واحد. يبدأ الحد الآن، وأرصدتك الشهرية التالية تكون وفق Starter.",
+  "billing.license.plan.nextInvoice": "الفاتورة التالية: {date}",
   "billing.license.change.decrease": "يبدأ السعر الأقل في الفاتورة التالية. لا يوجد استرداد.",
   "billing.license.users.title": "مستخدمو الترخيص",
   "billing.license.users.description":

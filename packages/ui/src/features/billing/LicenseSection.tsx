@@ -56,6 +56,7 @@ import {
   Spinner,
   Text,
   TriangleAlert,
+  UserRound,
   UsersRound,
   Zap,
 } from "@openbot/ui";
@@ -84,6 +85,15 @@ export function licenseMinimumUsers(state: LicenseState): number {
   return Math.min(LICENSE_MAX_USERS, Math.max(LICENSE_INCLUDED_USERS, state.used));
 }
 
+function canChangeToStarter(state: LicenseState, license: License): boolean {
+  return (
+    state.starterChange === true &&
+    licensePlanOf(license).tier === "team" &&
+    state.used <= licenseIncludedUsers("starter") &&
+    !license.cancelAtPeriodEnd
+  );
+}
+
 const STATUS_BADGE: Partial<
   Record<BillingSubscriptionStatus, { text: AppTextKey; variant: "info-light" | "destructive-light" | "warning-light" }>
 > = {
@@ -110,6 +120,7 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
   const { t } = useText();
   const [changing, setChanging] = createSignal(false);
   const [planning, setPlanning] = createSignal(false);
+  const [reducing, setReducing] = createSignal(false);
   const [listing, setListing] = createSignal(false);
   const [cancelling, setCancelling] = createSignal(false);
   const state = () => props.store.state.license;
@@ -175,6 +186,7 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
                     onShowUsers={() => setListing(true)}
                     onChangeUsers={() => setChanging(true)}
                     onChangePlan={() => setPlanning(true)}
+                    onChangeToStarter={canChangeToStarter(current(), license()) ? () => setReducing(true) : undefined}
                     onManagePayment={props.onManagePayment}
                     onCancel={() => {
                       props.store.clearActionError();
@@ -207,6 +219,11 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
                 store={props.store}
                 onClose={() => setPlanning(false)}
               />
+            )}
+          </Show>
+          <Show when={reducing() ? open() : null}>
+            {(license) => (
+              <ChangeToStarterDialog license={license()} store={props.store} onClose={() => setReducing(false)} />
             )}
           </Show>
           <Show when={listing() ? open() : null}>
@@ -378,6 +395,7 @@ function ActiveLicenseRow(props: {
   onShowUsers: () => void;
   onChangeUsers: () => void;
   onChangePlan: () => void;
+  onChangeToStarter: (() => void) | undefined;
   onManagePayment: (() => void) | undefined;
   onCancel: () => void;
   onRenew: () => void;
@@ -459,6 +477,14 @@ function ActiveLicenseRow(props: {
                       ? t("billing.license.action.changeToYear")
                       : t("billing.license.action.changeToTeam")}
                   </DropdownMenu.Item>
+                </Show>
+                <Show when={props.onChangeToStarter}>
+                  {(change) => (
+                    <DropdownMenu.Item onSelect={() => change()()}>
+                      <UserRound aria-hidden="true" />
+                      {t("billing.license.action.changeToStarter")}
+                    </DropdownMenu.Item>
+                  )}
                 </Show>
                 <Show when={props.onManagePayment}>
                   {(manage) => (
@@ -754,7 +780,11 @@ function Quote(props: {
     <div class="billing-license-quote">
       <dl class="billing-license-lines">
         <div>
-          <dt>{t("billing.license.line.base", { count: included() })}</dt>
+          <dt>
+            {props.plan.tier === "starter"
+              ? t("billing.license.tier.starter.title")
+              : t("billing.license.line.base", { count: included() })}
+          </dt>
           <dd>{money(price().base)}</dd>
         </div>
         <Show when={extra() > 0}>
@@ -889,6 +919,7 @@ function ChangePlanDialog(props: {
   const [interval, setInterval] = createSignal<BillingInterval>(
     untrack(() => (toTeam() ? licensePlanOf(props.license).interval : "year")),
   );
+  const samePeriod = () => toTeam() && interval() === licensePlanOf(props.license).interval;
   const [users, setUsers] = createSignal(untrack(() => Math.max(props.license.users, props.minimum)));
   const plan = (): LicensePlan => ({ tier: "team", interval: interval(), bundle: licensePlanOf(props.license).bundle });
   return (
@@ -939,8 +970,58 @@ function ChangePlanDialog(props: {
           withCredits={props.license.status === "active"}
         />
         <Text variant="caption" tone="muted">
-          {t("billing.license.plan.charge")}
+          {samePeriod() ? t("billing.license.plan.chargeUnpaid") : t("billing.license.plan.charge")}
         </Text>
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+function ChangeToStarterDialog(props: { license: License; store: LicenseStore; onClose: () => void }): JSX.Element {
+  const { t, format } = useText();
+  const plan = (): LicensePlan => ({ ...licensePlanOf(props.license), tier: "starter" });
+  const users = licenseIncludedUsers("starter");
+  return (
+    <ConfirmDialog
+      open
+      tone="default"
+      icon={<UserRound />}
+      title={t("billing.license.action.changeToStarter")}
+      description={t("billing.license.plan.starterDescription")}
+      confirmLabel={t("billing.license.plan.confirm")}
+      pendingLabel={t("billing.license.saving")}
+      pending={props.store.state.pending === "plan"}
+      error={props.store.state.actionError ?? undefined}
+      onCancel={() => {
+        props.store.clearActionError();
+        props.onClose();
+      }}
+      onConfirm={async () => {
+        if (await props.store.changePlan({ tier: "starter", interval: plan().interval, users })) props.onClose();
+      }}
+    >
+      <div class="billing-license-change">
+        <Quote
+          plan={plan()}
+          users={users}
+          currency={props.license.currency}
+          withCredits={props.license.status === "active"}
+        />
+        <Text variant="caption" tone="muted">
+          {t("billing.license.change.decrease")}
+        </Text>
+        <Show when={props.license.currentPeriodEnd}>
+          {(end) => (
+            <Text variant="caption" tone="muted">
+              {t("billing.license.plan.nextInvoice", {
+                date: format.date(
+                  end(),
+                  props.license.status === "trialing" ? LICENSE_TRIAL_DATE_FORMAT : { dateStyle: "long" },
+                ),
+              })}
+            </Text>
+          )}
+        </Show>
       </div>
     </ConfirmDialog>
   );

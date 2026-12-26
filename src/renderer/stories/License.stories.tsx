@@ -138,6 +138,12 @@ export const StarterOverLimit: Story = story({
 
 export const TeamYearly: Story = story({ license: license(7, {}, { tier: "team", interval: "year", bundle: false }) });
 
+export const TeamOnePerson: Story = story({
+  license: license(2),
+  used: 1,
+  users: previewLicenseUsers().slice(0, 1),
+});
+
 export const Active: Story = story({ license: license(10) });
 
 export const OverLimit: Story = story({ license: license(5), used: 7 });

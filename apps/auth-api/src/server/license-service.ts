@@ -9,6 +9,7 @@ import {
 } from "@openbot/contracts/billing";
 import type { CancelFeedback } from "@openbot/contracts/cancel-feedback";
 import {
+  isLicenseTierUserCount,
   LICENSE_INCLUDED_USERS,
   LICENSE_LOOKUP_KEYS,
   LICENSE_MAX_USERS,
@@ -257,6 +258,7 @@ export class LicenseService {
         ),
         bundle,
         ...(trialEnd === null ? {} : { trialEnd }),
+        starterChange: true,
       };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
@@ -385,12 +387,7 @@ export class LicenseService {
       if (!item) return yield* noLicense();
       if (licensePlanFromPrice(item.price).tier !== "team") return yield* licenseOneUser();
       const quantity = item.quantity ?? 1;
-      const periodEnd = String(subscriptionPeriodEnd(current) ?? "");
-      const paidUsers = Number(current.metadata[LICENSE_METADATA.paidUsers]);
-      const paid =
-        current.metadata[LICENSE_METADATA.paidPeriodEnd] === periodEnd && Number.isSafeInteger(paidUsers)
-          ? Math.max(quantity, paidUsers)
-          : quantity;
+      const paid = Math.max(quantity, paidLicenseUsers(current));
       const setQuantity = (next: number, proration: "always_invoice" | "none") =>
         stripeRequest(() =>
           dependencies.stripe.setSubscriptionQuantity({
@@ -398,10 +395,7 @@ export class LicenseService {
             itemId: item.id,
             quantity: next,
             proration,
-            metadata: {
-              [LICENSE_METADATA.paidUsers]: String(Math.max(paid, proration === "always_invoice" ? next : 0)),
-              [LICENSE_METADATA.paidPeriodEnd]: periodEnd,
-            },
+            metadata: paidLicenseMetadata(current, Math.max(paid, proration === "always_invoice" ? next : 0)),
           }),
         ).pipe(Effect.map((updated) => ({ updated, readAt: dependencies.now() })));
       if (users <= paid) {
@@ -455,7 +449,8 @@ export class LicenseService {
       const license = yield* this.#openLicense(userId);
       if (!license) return yield* noLicense();
       const state = yield* this.getState(userId);
-      if (request.users < Math.max(LICENSE_INCLUDED_USERS, state.used) || request.users > LICENSE_MAX_USERS)
+      const tier = request.tier ?? "team";
+      if (!isLicenseTierUserCount(tier, request.users) || request.users < state.used)
         return yield* new BillingError(409, "license_users_in_use", sourceText("error.billing.licenseUsersInUse"));
       const current = yield* this.#stripeCall(() =>
         dependencies.stripe.getSubscription(license.stripe_subscription_id),
@@ -463,29 +458,67 @@ export class LicenseService {
       const item = subscriptionLicenseItem(current);
       if (!item) return yield* noLicense();
       const from = licensePlanFromPrice(item.price);
-      const to: LicensePlan = { tier: "team", interval: request.interval, bundle: yield* this.#bundle(userId) };
-      if (!isUpgrade(from, to)) return yield* licensePlanChange();
+      const to: LicensePlan = { tier, interval: request.interval, bundle: yield* this.#bundle(userId) };
+      const toStarter = isStarterChange(from, to);
+      if (!toStarter && !isUpgrade(from, to)) return yield* licensePlanChange();
       const price = yield* this.#price(to);
       if (!price) return yield* licenseUnavailable();
-      const readAt = dependencies.now();
-      const updated = yield* stripeRequest(() =>
-        dependencies.stripe.setSubscriptionQuantity({
-          subscriptionId: current.id,
-          itemId: item.id,
-          quantity: request.users,
-          proration: "always_invoice",
-          priceId: price.id,
-          metadata: { [LICENSE_METADATA.paidUsers]: "", [LICENSE_METADATA.paidPeriodEnd]: "" },
-        }),
-      ).pipe(
+      const quantity = item.quantity ?? 1;
+      const paidTeamUsers =
+        from.tier === "team" ? Math.max(quantity, paidLicenseUsers(current)) : paidLicenseUsers(current);
+      const setPlan = (
+        priceId: string,
+        users: number,
+        proration: "always_invoice" | "none",
+        metadata: Readonly<Record<string, string>>,
+      ) =>
+        stripeRequest(() =>
+          dependencies.stripe.setSubscriptionQuantity({
+            subscriptionId: current.id,
+            itemId: item.id,
+            quantity: users,
+            proration,
+            priceId,
+            metadata,
+          }),
+        );
+      const keepPaid = paidLicenseMetadata(current, paidTeamUsers);
+      const paidAlready = from.tier === "starter" && from.interval === to.interval && request.users <= paidTeamUsers;
+      if (toStarter || paidAlready) {
+        const updated = yield* setPlan(price.id, request.users, "none", keepPaid).pipe(Effect.mapError(stripeFailure));
+        yield* this.sync(updated, userId, dependencies.now());
+        return yield* this.getState(userId);
+      }
+      const restoresTeam = from.tier === "starter" && paidTeamUsers > 0;
+      if (restoresTeam) {
+        const paidPrice = yield* this.#price({ ...to, interval: from.interval });
+        if (!paidPrice) return yield* licenseUnavailable();
+        yield* setPlan(paidPrice.id, paidTeamUsers, "none", keepPaid).pipe(Effect.mapError(stripeFailure));
+      }
+      const updated = yield* setPlan(price.id, request.users, "always_invoice", {
+        [LICENSE_METADATA.paidUsers]: "",
+        [LICENSE_METADATA.paidPeriodEnd]: "",
+      }).pipe(
         Effect.catch((error) =>
-          Effect.gen(function* () {
-            if (!(error instanceof StripeRequestError)) {
+          Effect.gen({ self: this }, function* () {
+            const refused = isStripeRefusal(error);
+            if (!refused) {
               const after = yield* stripeRequest(() => dependencies.stripe.getSubscription(current.id)).pipe(
                 Effect.mapError(stripeFailure),
               );
-              if (subscriptionLicenseItem(after)?.price.id === price.id) return after;
+              const changed = subscriptionLicenseItem(after);
+              if (changed?.price.id === price.id && changed.quantity === request.users) return after;
+              if (restoresTeam) yield* this.sync(after, userId, dependencies.now());
             }
+            if (refused && restoresTeam)
+              yield* setPlan(item.price.id, quantity, "none", keepPaid).pipe(
+                Effect.flatMap((starter) => this.sync(starter, userId, dependencies.now())),
+                Effect.catch(() =>
+                  Effect.sync(() =>
+                    console.warn("billing: Starter license was not restored", { subscriptionId: current.id }),
+                  ),
+                ),
+              );
             return yield* Effect.fail(
               error instanceof StripeRequestError && error.status === 402
                 ? new BillingError(402, "license_payment_failed", sourceText("error.billing.licensePaymentFailed"))
@@ -494,7 +527,7 @@ export class LicenseService {
           }),
         ),
       );
-      yield* this.sync(updated, userId, readAt);
+      yield* this.sync(updated, userId, dependencies.now());
       return yield* this.getState(userId);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
@@ -1282,6 +1315,34 @@ function licenseMetadata(plan: LicensePlan): Record<string, string> {
     [LICENSE_METADATA.interval]: plan.interval,
     [LICENSE_METADATA.bundle]: String(plan.bundle),
   };
+}
+
+function paidLicenseUsers(subscription: StripeSubscription): number {
+  const users = Number(subscription.metadata[LICENSE_METADATA.paidUsers]);
+  const samePeriod =
+    subscription.metadata[LICENSE_METADATA.paidPeriodEnd] === String(subscriptionPeriodEnd(subscription) ?? "");
+  return samePeriod && Number.isSafeInteger(users) ? users : 0;
+}
+
+function paidLicenseMetadata(subscription: StripeSubscription, users: number): Record<string, string> {
+  return {
+    [LICENSE_METADATA.paidUsers]: String(users),
+    [LICENSE_METADATA.paidPeriodEnd]: String(subscriptionPeriodEnd(subscription) ?? ""),
+  };
+}
+
+function isStripeRefusal(error: StripeRequestError | StripeTransportError | BillingOperationError): boolean {
+  return (
+    error instanceof StripeRequestError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 409 &&
+    error.status !== 429
+  );
+}
+
+function isStarterChange(from: LicensePlan, to: LicensePlan): boolean {
+  return from.tier === "team" && to.tier === "starter" && from.interval === to.interval;
 }
 
 function isUpgrade(from: LicensePlan, to: LicensePlan): boolean {

@@ -142,6 +142,7 @@ export const messages = {
   "billing.license.action.menu": "Licentieacties",
   "billing.license.action.users": "Gebruikers",
   "billing.license.action.changeUsers": "Gebruikers wijzigen",
+  "billing.license.action.changeToStarter": "Naar Starter wijzigen",
   "billing.license.action.cancel": "Licentie opzeggen",
   "billing.license.action.renew": "Licentie verlengen",
   "billing.license.paymentFailed":
@@ -160,6 +161,10 @@ export const messages = {
     other: "Voor meer dan {count} gebruikers spreken we de prijs en de voorwaarden met je af.",
   },
   "billing.license.change.increase": "Je betaalt nu voor de toegevoegde gebruikers voor de rest van deze maand.",
+  "billing.license.plan.chargeUnpaid": "Als deze periode deze gebruikers nog niet omvat, betaal je nu het verschil.",
+  "billing.license.plan.starterDescription":
+    "Starter is voor 1 gebruiker. De limiet gaat nu in en je volgende maandelijkse credits zijn die van Starter.",
+  "billing.license.plan.nextInvoice": "Volgende factuur: {date}",
   "billing.license.change.decrease": "De lagere prijs gaat in op de volgende factuur. Er is geen terugbetaling.",
   "billing.license.users.title": "Licentiegebruikers",
   "billing.license.users.description":

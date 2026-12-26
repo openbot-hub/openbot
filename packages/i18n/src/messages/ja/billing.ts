@@ -154,6 +154,7 @@ export const messages = {
   "billing.license.action.users": "ユーザー",
   "billing.license.action.changeUsers": "ユーザー数を変更",
   "billing.license.action.changeToTeam": "Team に変更",
+  "billing.license.action.changeToStarter": "Starter に変更",
   "billing.license.action.changeToYear": "年払いに変更",
   "billing.license.action.cancel": "ライセンスを解約",
   "billing.license.action.renew": "ライセンスを再開",
@@ -181,6 +182,11 @@ export const messages = {
   "billing.license.plan.yearDescription": "1 年分をお支払いいただくと {percent}% お得です。",
   "billing.license.plan.confirm": "プランを変更",
   "billing.license.plan.charge": "この期間の残り分の差額を、今お支払いいただきます。",
+  "billing.license.plan.chargeUnpaid":
+    "この期間にこれらのユーザーがまだ含まれていない場合は、差額を今お支払いいただきます。",
+  "billing.license.plan.starterDescription":
+    "Starter は 1 ユーザー向けです。上限は今すぐ適用され、次回の毎月のクレジットは Starter の分になります。",
+  "billing.license.plan.nextInvoice": "次回の請求書: {date}",
   "billing.license.change.decrease": "値下げ後の価格は次回の請求書から適用されます。返金はありません。",
   "billing.license.users.title": "ライセンスのユーザー",
   "billing.license.users.description":

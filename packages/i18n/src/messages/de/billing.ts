@@ -156,6 +156,7 @@ export const messages = {
   "billing.license.action.users": "Nutzer",
   "billing.license.action.changeUsers": "Nutzer ändern",
   "billing.license.action.changeToTeam": "Zu Team wechseln",
+  "billing.license.action.changeToStarter": "Zu Starter wechseln",
   "billing.license.action.changeToYear": "Jährlich zahlen",
   "billing.license.action.cancel": "Lizenz kündigen",
   "billing.license.action.renew": "Lizenz verlängern",
@@ -183,6 +184,11 @@ export const messages = {
   "billing.license.plan.yearDescription": "Zahle für ein Jahr und spare {percent}%.",
   "billing.license.plan.confirm": "Tarif ändern",
   "billing.license.plan.charge": "Die Differenz für den Rest dieses Zeitraums zahlst du jetzt.",
+  "billing.license.plan.chargeUnpaid":
+    "Wenn dieser Zeitraum diese Nutzer noch nicht enthält, zahlst du die Differenz jetzt.",
+  "billing.license.plan.starterDescription":
+    "Starter ist für 1 Nutzer. Das Limit gilt ab sofort, und deine nächsten monatlichen Credits richten sich nach Starter.",
+  "billing.license.plan.nextInvoice": "Nächste Rechnung: {date}",
   "billing.license.change.decrease": "Der niedrigere Preis gilt ab der nächsten Rechnung. Es gibt keine Erstattung.",
   "billing.license.users.title": "Lizenznutzer",
   "billing.license.users.description": "{used} von {users} Nutzern. Mitglieder deiner Server zählen, KI-Agenten nicht.",

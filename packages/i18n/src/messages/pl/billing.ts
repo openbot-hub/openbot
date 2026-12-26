@@ -164,6 +164,7 @@ export const messages = {
   "billing.license.action.users": "Użytkownicy",
   "billing.license.action.changeUsers": "Zmień użytkowników",
   "billing.license.action.changeToTeam": "Zmień na Team",
+  "billing.license.action.changeToStarter": "Zmień na Starter",
   "billing.license.action.changeToYear": "Płać rocznie",
   "billing.license.action.cancel": "Anuluj licencję",
   "billing.license.action.renew": "Odnów licencję",
@@ -194,6 +195,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "Zapłać za rok i oszczędź {percent}%.",
   "billing.license.plan.confirm": "Zmień plan",
   "billing.license.plan.charge": "Różnicę za resztę tego okresu płacisz teraz.",
+  "billing.license.plan.chargeUnpaid": "Jeśli ten okres nie obejmuje jeszcze tych użytkowników, różnicę płacisz teraz.",
+  "billing.license.plan.starterDescription":
+    "Starter jest dla 1 użytkownika. Limit obowiązuje od teraz, a następne miesięczne kredyty będą według Starter.",
+  "billing.license.plan.nextInvoice": "Następna faktura: {date}",
   "billing.license.change.decrease": "Niższa cena obowiązuje od następnej faktury. Nie ma zwrotu pieniędzy.",
   "billing.license.users.title": "Użytkownicy licencji",
   "billing.license.users.description":

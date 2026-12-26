@@ -160,6 +160,7 @@ export const messages = {
   "billing.license.action.users": "משתמשים",
   "billing.license.action.changeUsers": "שינוי מספר המשתמשים",
   "billing.license.action.changeToTeam": "מעבר ל-Team",
+  "billing.license.action.changeToStarter": "מעבר ל-Starter",
   "billing.license.action.changeToYear": "מעבר לחיוב שנתי",
   "billing.license.action.cancel": "ביטול הרישיון",
   "billing.license.action.renew": "חידוש הרישיון",
@@ -186,6 +187,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "תשלום לשנה חוסך {percent}%.",
   "billing.license.plan.confirm": "שינוי תוכנית",
   "billing.license.plan.charge": "ההפרש עד סוף התקופה הנוכחית ייגבה עכשיו.",
+  "billing.license.plan.chargeUnpaid": "אם התקופה הנוכחית עדיין לא כוללת את המשתמשים האלה, ההפרש ייגבה עכשיו.",
+  "billing.license.plan.starterDescription":
+    "Starter מיועד למשתמש אחד. המגבלה חלה מעכשיו, והקרדיטים החודשיים הבאים יהיו לפי Starter.",
+  "billing.license.plan.nextInvoice": "החשבונית הבאה: {date}",
   "billing.license.change.decrease": "המחיר הנמוך יחול מהחשבונית הבאה. אין החזר.",
   "billing.license.users.title": "משתמשי הרישיון",
   "billing.license.users.description": "{used} מתוך {users} משתמשים. חברים בשרתים שלך נספרים. סוכני בינה מלאכותית לא.",

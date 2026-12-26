@@ -263,6 +263,7 @@ export interface LicenseState {
   coveredBy: LicenseCoverage[];
   bundle?: boolean;
   trialEnd?: number;
+  starterChange?: boolean;
 }
 
 export interface LicenseCheckoutRequest {
@@ -275,6 +276,7 @@ export interface LicenseCheckoutRequest {
 export interface LicensePlanRequest {
   interval: BillingInterval;
   users: number;
+  tier?: LicenseTier;
 }
 
 export interface LicenseUsersRequest {
@@ -391,6 +393,7 @@ export function parseLicenseState(value: unknown): LicenseState | null {
     coveredBy,
     ...(isBoolean(value.bundle) ? { bundle: value.bundle } : {}),
     ...(isNumber(value.trialEnd) && Number.isSafeInteger(value.trialEnd) ? { trialEnd: value.trialEnd } : {}),
+    ...(isBoolean(value.starterChange) ? { starterChange: value.starterChange } : {}),
   };
 }
 
@@ -404,9 +407,10 @@ export function parseLicenseCheckoutRequest(value: unknown): Required<LicenseChe
 }
 
 export function parseLicensePlanRequest(value: unknown): LicensePlanRequest | null {
-  if (!isDynamicRecord(value) || !isOneOf(BILLING_INTERVALS, value.interval) || !isLicenseUserCount(value.users))
-    return null;
-  return { interval: value.interval, users: value.users };
+  if (!isDynamicRecord(value) || !isOneOf(BILLING_INTERVALS, value.interval)) return null;
+  const tier = value.tier === undefined ? "team" : value.tier;
+  if (!isOneOf(LICENSE_TIERS, tier) || !isLicenseTierUserCount(tier, value.users)) return null;
+  return { interval: value.interval, users: value.users, tier };
 }
 
 export function parseLicenseUsersRequest(value: unknown): LicenseUsersRequest | null {

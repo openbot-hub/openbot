@@ -155,6 +155,7 @@ export const messages = {
   "billing.license.action.users": "Kullanıcılar",
   "billing.license.action.changeUsers": "Kullanıcı sayısını değiştir",
   "billing.license.action.changeToTeam": "Team'e geç",
+  "billing.license.action.changeToStarter": "Starter'a geç",
   "billing.license.action.changeToYear": "Yıllığa geç",
   "billing.license.action.cancel": "Lisansı iptal et",
   "billing.license.action.renew": "Lisansı yenile",
@@ -183,6 +184,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "Bir yıllık ödeyin, %{percent} tasarruf edin.",
   "billing.license.plan.confirm": "Planı değiştir",
   "billing.license.plan.charge": "Bu dönemin kalanı için farkı şimdi ödersiniz.",
+  "billing.license.plan.chargeUnpaid": "Bu dönem bu kullanıcıları henüz içermiyorsa farkı şimdi ödersiniz.",
+  "billing.license.plan.starterDescription":
+    "Starter 1 kullanıcı içindir. Sınır şimdi başlar ve sonraki aylık kredileriniz Starter'a göre olur.",
+  "billing.license.plan.nextInvoice": "Sonraki fatura: {date}",
   "billing.license.change.decrease": "Düşük fiyat bir sonraki faturada başlar. İade yapılmaz.",
   "billing.license.users.title": "Lisans kullanıcıları",
   "billing.license.users.description":

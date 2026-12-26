@@ -155,6 +155,7 @@ export const messages = {
   "billing.license.action.users": "Utenti",
   "billing.license.action.changeUsers": "Modifica utenti",
   "billing.license.action.changeToTeam": "Passa a Team",
+  "billing.license.action.changeToStarter": "Passa a Starter",
   "billing.license.action.changeToYear": "Passa all'annuale",
   "billing.license.action.cancel": "Annulla licenza",
   "billing.license.action.renew": "Rinnova licenza",
@@ -181,6 +182,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "Paga per un anno e risparmia il {percent}%.",
   "billing.license.plan.confirm": "Cambia piano",
   "billing.license.plan.charge": "Paghi ora la differenza per il resto di questo periodo.",
+  "billing.license.plan.chargeUnpaid": "Se questo periodo non include ancora questi utenti, paghi ora la differenza.",
+  "billing.license.plan.starterDescription":
+    "Starter è per 1 utente. Il limite vale da subito e i prossimi crediti mensili saranno quelli di Starter.",
+  "billing.license.plan.nextInvoice": "Prossima fattura: {date}",
   "billing.license.change.decrease": "Il prezzo più basso parte dalla prossima fattura. Non è previsto alcun rimborso.",
   "billing.license.users.title": "Utenti della licenza",
   "billing.license.users.description": "{used} di {users} utenti. I membri dei tuoi server contano. Gli agenti IA no.",

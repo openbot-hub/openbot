@@ -155,6 +155,7 @@ export const messages = {
   "billing.license.action.users": "Pengguna",
   "billing.license.action.changeUsers": "Ubah jumlah pengguna",
   "billing.license.action.changeToTeam": "Beralih ke Team",
+  "billing.license.action.changeToStarter": "Beralih ke Starter",
   "billing.license.action.changeToYear": "Beralih ke tahunan",
   "billing.license.action.cancel": "Batalkan lisensi",
   "billing.license.action.renew": "Perpanjang lisensi",
@@ -181,6 +182,11 @@ export const messages = {
   "billing.license.plan.yearDescription": "Bayar setahun dan hemat {percent}%.",
   "billing.license.plan.confirm": "Ganti paket",
   "billing.license.plan.charge": "Anda membayar selisih untuk sisa periode ini sekarang.",
+  "billing.license.plan.chargeUnpaid":
+    "Jika periode ini belum mencakup pengguna tersebut, Anda membayar selisihnya sekarang.",
+  "billing.license.plan.starterDescription":
+    "Starter untuk 1 pengguna. Batas ini berlaku sekarang, dan kredit bulanan Anda berikutnya mengikuti Starter.",
+  "billing.license.plan.nextInvoice": "Faktur berikutnya: {date}",
   "billing.license.change.decrease":
     "Harga yang lebih rendah berlaku mulai faktur berikutnya. Tidak ada pengembalian dana.",
   "billing.license.users.title": "Pengguna lisensi",

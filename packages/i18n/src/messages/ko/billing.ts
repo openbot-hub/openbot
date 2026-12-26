@@ -154,6 +154,7 @@ export const messages = {
   "billing.license.action.users": "사용자",
   "billing.license.action.changeUsers": "사용자 수 변경",
   "billing.license.action.changeToTeam": "Team으로 변경",
+  "billing.license.action.changeToStarter": "Starter로 변경",
   "billing.license.action.changeToYear": "연간으로 변경",
   "billing.license.action.cancel": "라이선스 취소",
   "billing.license.action.renew": "라이선스 갱신",
@@ -178,6 +179,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "1년 단위로 결제하면 {percent}% 절약돼요.",
   "billing.license.plan.confirm": "요금제 변경",
   "billing.license.plan.charge": "이번 기간 중 남은 기간의 차액이 지금 결제돼요.",
+  "billing.license.plan.chargeUnpaid": "이번 기간에 이 사용자들이 아직 포함되어 있지 않으면 차액이 지금 결제돼요.",
+  "billing.license.plan.starterDescription":
+    "Starter는 사용자 1명용이에요. 제한은 지금부터 적용되고, 다음 월간 크레딧은 Starter 기준이에요.",
+  "billing.license.plan.nextInvoice": "다음 청구서: {date}",
   "billing.license.change.decrease": "낮아진 가격은 다음 청구서부터 적용돼요. 환불은 없어요.",
   "billing.license.users.title": "라이선스 사용자",
   "billing.license.users.description":

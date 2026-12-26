@@ -146,6 +146,7 @@ export const messages = {
   "billing.license.action.users": "ผู้ใช้",
   "billing.license.action.changeUsers": "เปลี่ยนจำนวนผู้ใช้",
   "billing.license.action.changeToTeam": "เปลี่ยนเป็น Team",
+  "billing.license.action.changeToStarter": "เปลี่ยนเป็น Starter",
   "billing.license.action.changeToYear": "เปลี่ยนเป็นรายปี",
   "billing.license.action.cancel": "ยกเลิกไลเซนส์",
   "billing.license.action.renew": "ต่ออายุไลเซนส์",
@@ -167,6 +168,10 @@ export const messages = {
   "billing.license.plan.yearDescription": "ชำระรายปีและประหยัด {percent}%",
   "billing.license.plan.confirm": "เปลี่ยนแพ็กเกจ",
   "billing.license.plan.charge": "คุณชำระส่วนต่างสำหรับช่วงที่เหลือของรอบนี้ทันที",
+  "billing.license.plan.chargeUnpaid": "หากรอบนี้ยังไม่รวมผู้ใช้เหล่านี้ คุณชำระส่วนต่างทันที",
+  "billing.license.plan.starterDescription":
+    "Starter สำหรับผู้ใช้ 1 คน ขีดจำกัดเริ่มทันที และเครดิตรายเดือนครั้งถัดไปของคุณจะเป็นของ Starter",
+  "billing.license.plan.nextInvoice": "ใบแจ้งหนี้ถัดไป: {date}",
   "billing.license.change.decrease": "ราคาที่ต่ำลงจะเริ่มในใบแจ้งหนี้ถัดไป ไม่มีการคืนเงิน",
   "billing.license.users.title": "ผู้ใช้ไลเซนส์",
   "billing.license.users.description": "ผู้ใช้ {used} จาก {users} คน สมาชิกของเซิร์ฟเวอร์ของคุณนับเป็นผู้ใช้ เอเจนต์ AI ไม่นับ",

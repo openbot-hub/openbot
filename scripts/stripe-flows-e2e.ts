@@ -91,6 +91,7 @@ const SCENARIOS = [
   "order-bundle",
   "license-team-year",
   "license-upgrade",
+  "license-to-starter",
   "license-legacy-request",
   "license-member-limits",
   "license-self-hosted-limit",
@@ -3750,6 +3751,107 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         after.license?.interval === "year" &&
         afterItem?.price.lookup_key === licenseLookupKey(TEAM_YEAR),
       { status: down.status, code: down.code, license: after.license, item: afterItem },
+    );
+  },
+
+  async "license-to-starter"(account) {
+    account.addServers([{ name: "Office", members: [{ key: "a" }] }]);
+    const sub = await account.buyLicense(5, "eur", TEAM_MONTH);
+    await licenseWhere(account, "license active", (state) => state.license?.users === 5);
+    const paid = await invoices(sub);
+    const change = (request: LicensePlanRequest) => account.request("POST", "v1/me/license/plan", request);
+    const look = async (answer: { status: number; code: string | null; body: unknown }) => ({
+      status: answer.status,
+      code: answer.code,
+      license: licenseStateSchema.safeParse(answer.body).data?.license ?? null,
+      item: await licenseItem(sub),
+      invoices: await invoices(sub),
+    });
+    const isPlan = (seen: Awaited<ReturnType<typeof look>>, plan: LicensePlan, users: number, count: number) =>
+      seen.status === 200 &&
+      seen.license?.tier === plan.tier &&
+      seen.license.interval === plan.interval &&
+      seen.license.users === users &&
+      seen.item?.price.lookup_key === licenseLookupKey(plan) &&
+      seen.item.quantity === users &&
+      seen.invoices.length === count;
+
+    const inUse = await look(await change({ interval: "month", users: 1, tier: "starter" }));
+    record(
+      "license-to-starter",
+      "Team → Starter while 2 people use it: 409 license_users_in_use, and the license stays Team",
+      inUse.status === 409 &&
+        inUse.code === "license_users_in_use" &&
+        inUse.item?.price.lookup_key === licenseLookupKey(TEAM_MONTH),
+      inUse,
+    );
+    d1(`UPDATE remote_memberships SET status = 'revoked' WHERE user_id = ${quote(account.memberId("a"))}`, z.unknown());
+    const oldClient = await look(await change({ interval: "month", users: 1 }));
+    record(
+      "license-to-starter",
+      "a request for 1 user with no tier stays 400, as before the change",
+      oldClient.status === 400 && oldClient.item?.price.lookup_key === licenseLookupKey(TEAM_MONTH),
+      oldClient,
+    );
+    const otherInterval = await look(await change({ interval: "year", users: 1, tier: "starter" }));
+    record(
+      "license-to-starter",
+      "Team monthly → Starter yearly: 409 license_plan_change",
+      otherInterval.status === 409 && otherInterval.code === "license_plan_change",
+      otherInterval,
+    );
+    const down = await look(await change({ interval: "month", users: 1, tier: "starter" }));
+    record(
+      "license-to-starter",
+      "Team with 5 users → Starter: 200, the Starter Price with 1 user in Stripe, no new invoice",
+      isPlan(down, STARTER_MONTH, 1, paid.length),
+      down,
+    );
+    const back = await look(await change({ interval: "month", users: 5 }));
+    record(
+      "license-to-starter",
+      "Starter → Team with 5 users in the period that paid for 5: no new invoice",
+      isPlan(back, TEAM_MONTH, 5, paid.length),
+      back,
+    );
+    await change({ interval: "month", users: 1, tier: "starter" });
+    await account.useCard("pm_card_chargeCustomerFail");
+    const declined = await look(await change({ interval: "month", users: 6 }));
+    const afterDecline = await account.license();
+    record(
+      "license-to-starter",
+      "Starter → Team with a failing card: 402 license_payment_failed, and the license is Starter again",
+      declined.status === 402 &&
+        declined.code === "license_payment_failed" &&
+        declined.item?.price.lookup_key === licenseLookupKey(STARTER_MONTH) &&
+        declined.item.quantity === 1 &&
+        afterDecline.license?.tier === "starter",
+      { ...declined, after: afterDecline.license },
+    );
+    await account.useCard("pm_card_visa");
+    const beforeMore = (await invoices(sub)).length;
+    const more = await look(await change({ interval: "month", users: 6 }));
+    const oneUser = licensePeriodAmount(TEAM_MONTH, 6, "eur") - licensePeriodAmount(TEAM_MONTH, 5, "eur");
+    record(
+      "license-to-starter",
+      "Starter → Team with 6 users in the period that paid for 5: one paid invoice for the 6th user only",
+      isPlan(more, TEAM_MONTH, 6, beforeMore + 1) &&
+        more.invoices[0]?.status === "paid" &&
+        more.invoices[0].amount > 0 &&
+        more.invoices[0].amount <= oneUser,
+      more,
+    );
+    await change({ interval: "month", users: 1, tier: "starter" });
+    const beforeYear = (await invoices(sub)).length;
+    const year = await look(await change({ interval: "year", users: 2 }));
+    record(
+      "license-to-starter",
+      "Starter → Team yearly in a paid Team month: one paid invoice, less the unused Team month of 6 users",
+      isPlan(year, TEAM_YEAR, 2, beforeYear + 1) &&
+        year.invoices[0]?.status === "paid" &&
+        year.invoices[0].amount > 0 &&
+        year.invoices[0].amount < licensePeriodAmount(TEAM_YEAR, 2, "eur") - licensePeriodAmount(TEAM_MONTH, 5, "eur"),
+      year,
     );
   },
 
