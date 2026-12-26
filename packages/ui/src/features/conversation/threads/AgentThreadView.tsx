@@ -223,6 +223,8 @@ export interface AgentThreadVoice {
   onCancel: () => void;
   onFinish: () => void;
   onSend: () => void;
+  stopNotice?: string | null | undefined;
+  onDismissStopNotice?: (() => void) | undefined;
 }
 
 export interface AgentThreadVoiceCall {
@@ -1509,6 +1511,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                 />
               );
             }}
+          </ComposerStackCard>
+          <ComposerStackCard when={props.voice?.stopNotice}>
+            {(body) => <ComposerNotice body={body()} onDismiss={() => props.voice?.onDismissStopNotice?.()} />}
           </ComposerStackCard>
           <ComposerStackCard when={props.awaiting?.length ? props.awaiting : undefined}>
             {(items) => (

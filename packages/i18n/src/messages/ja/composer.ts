@@ -124,6 +124,11 @@ export const messages = {
   "composer.voice.limitSoon": "あと {seconds} 秒で録音が止まります。",
   "composer.voice.limitReached": "10 分の上限に達したため録音を停止しました。話した内容はメッセージに入っています。",
   "composer.voice.microphoneStopped": "マイクが停止しました。それまでに話した内容はメッセージに入っています。",
+  "composer.voice.leftChat":
+    "話していたチャットが開かれていないため、録音を停止しました。話した内容はそのチャットのメッセージに入っています。",
+  "composer.voice.stopped.limit": "10 分の上限に達したため録音を停止しました。",
+  "composer.voice.stopped.microphone": "マイクが停止しました。",
+  "composer.voice.stopped.left": "話していたチャットが開かれていないため、録音を停止しました。",
   "composer.voice.languageNotice":
     "音声入力は英語など 25 のヨーロッパ言語から言語を自動で判別します。ほかの言語の場合や、違う言語で書かれる場合は、使う言語を選んでください。音声入力は大きなモデル（{size}）を使い、テキストは停止後に表示されます。",
   "composer.voice.languageNotice.action": "別の言語を話す",

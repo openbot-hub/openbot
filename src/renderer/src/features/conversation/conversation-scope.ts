@@ -142,7 +142,7 @@ import {
   markVoiceLanguageNoticeShown,
   voiceLanguageNoticeShown,
 } from "./voice-language-notice";
-import { voiceStopNoticeText } from "./voice-status";
+import { voiceStopText } from "./voice-status";
 
 const READER_INPUT_WINDOW_MS = 250;
 const READER_BOTTOM_MARGIN = 80;
@@ -1445,14 +1445,7 @@ export function createConversationViewScope(props: ConversationProps) {
     replaceConversationError,
     setConversationError,
     viewIsMounted,
-    setVoiceStopNotice: (target, notice) =>
-      setVoiceStopNotice((current) =>
-        notice
-          ? { ...target, notice }
-          : current?.agentId === target.agentId && current.serverId === target.serverId
-            ? null
-            : current,
-      ),
+    setVoiceStopNotice: (stop) => setVoiceStopNotice((current) => (stop?.saved && !current ? null : stop)),
     offerVoiceLanguageChoice,
     hooks: {
       saveEdit: (...args) => actions.saveQueuedMessageEdit(...args),
@@ -1477,17 +1470,11 @@ export function createConversationViewScope(props: ConversationProps) {
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
         requestDraftFocus(key);
       },
-      reportError: (message, retry) =>
-        actionToast.error(
-          message,
-          retry
-            ? {
-                action: { label: currentText().t("common.tryAgain"), onClick: retry },
-                duration: Number.POSITIVE_INFINITY,
-              }
-            : undefined,
-        ),
-      reportStop: (notice) => toast.warning(voiceStopNoticeText(notice)),
+      reportError: (message, { retry, lasting }: { retry?: () => void; lasting?: boolean } = {}) =>
+        actionToast.error(message, {
+          ...(retry ? { action: { label: currentText().t("common.tryAgain"), onClick: retry } } : {}),
+          ...(retry || lasting ? { duration: Number.POSITIVE_INFINITY } : {}),
+        }),
     },
   });
   const { startVoiceRecording, stopVoiceRecording, stopVoiceRecordingAndSend, cancelVoiceRecording } = voice;
@@ -1554,7 +1541,7 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => ({ shown: threadDraftShown(voiceThreadKey()), recording: voicePhase() === "recording" }),
     ({ shown, recording }) => {
-      if (recording && !shown) stopVoiceRecording();
+      if (recording && !shown) voice.stopRecordingOfLeftChat();
     },
   );
   const voiceLiveText = () => {
@@ -1586,17 +1573,36 @@ export function createConversationViewScope(props: ConversationProps) {
       onCancel: cancelVoiceRecording,
       onFinish: stopVoiceRecording,
       onSend: stopVoiceRecordingAndSend,
+      stopNotice: shownVoiceStopNotice(key),
+      onDismissStopNotice: () => {
+        dismissVoiceStopNotice();
+        if (key !== undefined) requestDraftFocus(key);
+      },
     };
   };
-  const shownVoiceStopNotice = () => {
-    const stopped = voiceStopNotice();
-    return stopped &&
-      stopped.agentId === conversationOwnerId(props) &&
-      stopped.serverId === (props.server?.id ?? "local")
-      ? stopped.notice
-      : null;
+  const voiceStopNoticeInPanel = () =>
+    activeRightPanel() === "thread" && (sidePanelMaximized() || narrowSidePanel()) && shownPanelThreadId() !== null;
+  const shownVoiceStopNotice = (key?: string) => {
+    const stop = voiceStopNotice();
+    if (!stop) return null;
+    const inPanel = key !== undefined && besideThreadOf(key) !== undefined;
+    const here =
+      stop.reason === "left"
+        ? inPanel === voiceStopNoticeInPanel() && (inPanel || key === threadComposer.openDraftKey())
+        : key === stop.threadKey &&
+          (key !== undefined ||
+            (stop.target.agentId === conversationOwnerId(props) &&
+              stop.target.serverId === (props.server?.id ?? "local")));
+    return here ? voiceStopText(stop) : null;
   };
   const dismissVoiceStopNotice = () => setVoiceStopNotice(null);
+  const stoppedDraftEmptied = () => {
+    const stop = voiceStopNotice();
+    if (!stop?.saved) return false;
+    const draft =
+      stop.threadKey === undefined ? drafts()[composerDraftKey(stop.target)] : threadComposer.draft(stop.threadKey);
+    return !draft?.text.trim();
+  };
   const voiceLanguageNotice = () => {
     const offered = voiceLanguageChoice();
     return Boolean(
@@ -1650,12 +1656,9 @@ export function createConversationViewScope(props: ConversationProps) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
     }
   };
-  createEffect(
-    () => shownVoiceStopNotice() !== null && !currentDraft().text.trim(),
-    (emptied) => {
-      if (emptied) dismissVoiceStopNotice();
-    },
-  );
+  createEffect(stoppedDraftEmptied, (emptied) => {
+    if (emptied) dismissVoiceStopNotice();
+  });
   const [promptComposerAnswer, setPromptComposerAnswer] = createSignal<QuestionPromptComposerAnswer>();
   const registerPromptComposerAnswer = (answer: QuestionPromptComposerAnswer) => {
     setPromptComposerAnswer(() => answer);

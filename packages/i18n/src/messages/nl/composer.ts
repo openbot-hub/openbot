@@ -126,6 +126,11 @@ export const messages = {
   "composer.voice.limitSoon": "De opname stopt over {seconds} seconden.",
   "composer.voice.limitReached": "De opname is gestopt bij de limiet van 10 minuten. Wat je zei staat in het bericht.",
   "composer.voice.microphoneStopped": "De microfoon is gestopt. Wat je tot dan zei, staat in het bericht.",
+  "composer.voice.leftChat":
+    "De opname is gestopt omdat de chat waarin je sprak niet meer open is. Wat je zei staat in het bericht van die chat.",
+  "composer.voice.stopped.limit": "De opname is gestopt bij de limiet van 10 minuten.",
+  "composer.voice.stopped.microphone": "De microfoon is gestopt.",
+  "composer.voice.stopped.left": "De opname is gestopt omdat de chat waarin je sprak niet meer open is.",
   "composer.voice.languageNotice":
     "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, kies je je taal. Dicteren gebruikt dan een groter model ({size}), en de tekst verschijnt pas na het stoppen.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
