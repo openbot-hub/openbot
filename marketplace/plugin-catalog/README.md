@@ -243,6 +243,69 @@ the listing, for the same reasons as the Honcho workspace header.
 A self-hosted Hindsight serves the same tools at `http://localhost:8888/mcp`,
 with no key by default. Add it in the MCP servers settings.
 
+## Knowz Memory
+
+The listing runs `npx -y @knowzai/openbot-memory@0.8.0 marketplace`
+(<https://github.com/knowz-io/openbot-knowz-plugin>, MIT). Knowz publishes the
+package. The listing needs no key. It names one version, because the package
+installs a program and changes the memory setting of the agents. To update it,
+review the release, change the version in `args`, and increase the listing
+`version`. Also move the pin in `CATALOG_PIN_MOVES`
+(`src/backend/mcp-server-store.ts`), so installed rows get the new version.
+
+The server holds no memories. It has four tools, with which an agent sets up the
+memory for the user:
+
+- `knowz_memory_setup` looks at the computer, and gives the state, the questions
+  for the user and the next step. It changes nothing.
+- `knowz_memory_sign_in` begins a Knowz sign-in. The user opens a page, compares
+  a code and approves. A user who keeps the memories in a file on the computer
+  does not need it.
+- `knowz_memory_connect` makes Knowz the memory of all agents, after the user
+  says where the memories are and if the agents share them. First, a macOS window
+  shows the plan. Without a click on **Go on**, nothing changes.
+- `knowz_memory_open_settings` opens the settings page in the browser.
+
+When the memory is set up, a new chat has only the first and the last of these
+tools.
+
+The server is `knowz-setup` and not `knowz-memory`, because in tests small models
+looked for their memory in a server with that name.
+
+The sign-in and the connect tool install the command `knowz-openbot` with npm.
+The setup starts a small program on `127.0.0.1` at each login, adds two skills to
+`~/.agents/skills` and an icon to the Applications folder, and restarts OpenBot
+when no agent works.
+
+The setup uses the memory setting that OpenBot has: **Hindsight** with **Local
+server**. Each agent gets the address of the program and its own key, and the
+program opens only the vaults of that agent. Thus OpenBot shows "Hindsight" as
+the memory of these agents, but the setup uses no Hindsight account. An agent
+with its memory off, or with another memory service, keeps its setting. The
+memories that OpenBot saved stay in OpenBot, and the agents do not see them.
+`knowz-openbot disconnect` gives the agents their OpenBot memory again.
+
+Only the agent settings and the Team API change this setting: OpenBot has no
+command for it. Thus the setup starts OpenBot one time with
+`--remote-debugging-pipe`, a private pipe between the two programs, calls the
+functions that the agent settings call, and starts OpenBot again without the pipe.
+It opens no port and does not open the database of OpenBot.
+
+The setup works only with the OpenBot app on a Mac. A listing can name a Mac as a
+condition only with `macAutomation`, and this server controls no Apple app. Thus
+the listing also shows for a host on another system. There the tools change
+nothing and answer that the setup is for the OpenBot app on a Mac.
+
+Troubleshooting:
+
+- "The Knowz memory needs Node.js 22.18 or later on this Mac": OpenBot starts the
+  server with its own Bun, but the installed program uses the Node.js of the
+  user. Install it from <https://nodejs.org>, then ask the agent again.
+- OpenBot does not restart after the setup: an agent works, or worked a short time
+  ago. Quit OpenBot when the agents are done. It opens again by itself.
+- The agents do not remember: ask an agent to check the Knowz memory. The answer
+  names the command that repairs it.
+
 ## Postiz
 
 The listing connects to Postiz's own MCP server at

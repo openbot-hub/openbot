@@ -322,6 +322,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Reflektiere über meine Hindsight-Erinnerungen: Welche Muster siehst du in meiner Arbeit im letzten Monat?",
   "marketplace.plugin.hindsight.hint.apiKey": "Erstelle einen Schlüssel auf der Seite Connect in Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Ein Gedächtnis für alle deine Agenten",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory macht Knowz zum Gedächtnis deiner OpenBot-Agenten, egal mit welchem Modell sie laufen. Du wählst, welche Knowz-Vaults jeder Agent lesen oder ändern kann, schreibst Regeln dafür, was wo gespeichert wird, und schützt Vaults, die Agenten nicht ändern dürfen. Wähle „Verbinden“ und sag dann einem Agenten: Richte mein Knowz-Gedächtnis ein. Der Agent fragt, wo die Erinnerungen liegen sollen: in einem Knowz-Konto oder ohne Konto in einer Datei auf diesem Mac. Du brauchst die OpenBot-App auf einem Mac und Node.js 22.18 oder neuer. Dabei wird ein kleines Open-Source-Programm von Knowz installiert, das im Hintergrund läuft, und am Ende startet OpenBot neu. Danach sehen Agenten nicht, was OpenBot sich vorher gemerkt hat, bis du es nach Knowz kopierst. Du kannst jederzeit zum Gedächtnis von OpenBot zurückkehren.",
+  "marketplace.plugin.knowzMemory.app":
+    "Richtet Knowz als Gedächtnis deiner Agenten ein, prüft es und öffnet seine Einstellungen, über einen lokalen Server von Knowz. Benötigt die OpenBot-App auf einem Mac und Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Richte mein Knowz-Gedächtnis ein.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Öffne die Einstellungen meines Knowz-Gedächtnisses.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Prüfe, ob mein Knowz-Gedächtnis funktioniert.",
   "marketplace.plugin.figma.tagline": "Designs und Prototypen",
   "marketplace.plugin.figma.description":
     "Mit Figma lesen Agenten Designdateien, prüfen Komponenten, Stile und Variablen und übergeben Produktionsspezifikationen an Entwickler. Es verbindet sich mit dem MCP-Server in der Figma-Desktop-App auf diesem Computer. Der Server kann Designs nur lesen; Schreibunterstützung ist in Arbeit.",

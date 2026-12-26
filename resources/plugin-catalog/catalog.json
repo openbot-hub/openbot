@@ -117,6 +117,12 @@
       "detailSha256": "1e2cdabd40b600c6853d645cba552d619ce92ab196a3c52ad6493ed6f506e0a9"
     },
     {
+      "slug": "knowz-memory",
+      "version": "0.8.0",
+      "featured": false,
+      "detailSha256": "138671e68e5cb29202df43a95196e3ca1b78999b992da2e0a8563da29b00fd25"
+    },
+    {
       "slug": "figma",
       "version": "1.1.0",
       "featured": true,

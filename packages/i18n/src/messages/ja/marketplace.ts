@@ -308,6 +308,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "私の Hindsight の記憶を振り返ってください。この 1 か月の私の仕事にどんなパターンがありますか？",
   "marketplace.plugin.hindsight.hint.apiKey": "Hindsight Cloud の Connect ページでキーを作成してください。",
+  "marketplace.plugin.knowzMemory.tagline": "すべてのエージェントで 1 つのメモリー",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory を使うと、どのモデルで動くエージェントでも、Knowz が OpenBot エージェントのメモリーになります。各エージェントが読み取りや変更をできる Knowz の保管庫を選び、何をどこに保存するかのルールを書き、エージェントに変更させない保管庫を保護できます。「接続」を選択してから、エージェントに次のように伝えます：Knowz のメモリーを設定してください。エージェントは、メモリーを Knowz アカウントに保存するか、アカウントなしでこの Mac 上のファイルに保存するかを尋ねます。Mac 上の OpenBot アプリと Node.js 22.18 以降が必要です。バックグラウンドで動く Knowz の小さなオープンソースプログラムをインストールし、最後に OpenBot が再起動します。その後、OpenBot が以前に記憶した内容は、Knowz にコピーするまでエージェントには見えません。いつでも OpenBot のメモリーに戻せます。",
+  "marketplace.plugin.knowzMemory.app":
+    "Knowz のローカルサーバーを使って、Knowz をエージェントのメモリーとして設定し、動作を確認し、設定を開きます。Mac 上の OpenBot アプリと Node.js が必要です。",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Knowz のメモリーを設定してください。",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Knowz のメモリーの設定を開いてください。",
+  "marketplace.plugin.knowzMemory.prompt.check": "Knowz のメモリーが動いているか確認してください。",
   "marketplace.plugin.figma.tagline": "デザインとプロトタイプ",
   "marketplace.plugin.figma.description":
     "Figma を使うと、エージェントはデザインファイルを読み取り、コンポーネント、スタイル、変数を調べ、本番用の仕様をエンジニアに渡せます。このコンピューターの Figma デスクトップアプリにある MCP サーバーに接続します。サーバーはデザインの読み取りのみ可能で、書き込みには現在対応中です。",

@@ -283,6 +283,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.retain": "把这个对话中的决定和未解决的问题保留到 Hindsight。",
   "marketplace.plugin.hindsight.prompt.reflect": "反思我在 Hindsight 中的记忆：你在我上个月的工作中看到了哪些规律？",
   "marketplace.plugin.hindsight.hint.apiKey": "在 Hindsight Cloud 的 Connect 页面创建密钥。",
+  "marketplace.plugin.knowzMemory.tagline": "所有助手共用的记忆",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory 让 Knowz 成为你的 OpenBot 助手的记忆，无论助手使用哪个模型。你可以选择每个助手能读取或更改哪些 Knowz 仓库，编写规则说明什么内容保存在哪里，并保护不允许助手更改的仓库。选择“接入”，然后告诉一个助手：设置我的 Knowz 记忆。助手会询问把记忆保存在哪里：保存在 Knowz 账号中，或者不用账号，保存在这台 Mac 上的一个文件中。需要 Mac 上的 OpenBot 应用和 Node.js 22.18 或更高版本。它会安装一个来自 Knowz 的小型开源程序，在后台运行，最后 OpenBot 会重新启动。此后，助手看不到 OpenBot 以前记住的内容，直到你把这些内容复制到 Knowz。你可以随时恢复使用 OpenBot 的记忆。",
+  "marketplace.plugin.knowzMemory.app":
+    "通过来自 Knowz 的本地服务器，将 Knowz 设置为助手的记忆，检查它是否正常，并打开它的设置。需要 Mac 上的 OpenBot 应用和 Node.js。",
+  "marketplace.plugin.knowzMemory.prompt.setup": "设置我的 Knowz 记忆。",
+  "marketplace.plugin.knowzMemory.prompt.settings": "打开我的 Knowz 记忆设置。",
+  "marketplace.plugin.knowzMemory.prompt.check": "检查我的 Knowz 记忆是否正常工作。",
   "marketplace.plugin.figma.tagline": "设计稿与原型",
   "marketplace.plugin.figma.description":
     "Figma 让智能体读取设计文件、检查组件、样式和变量，并把可用于生产的规格交给工程师。它连接这台电脑上 Figma 桌面应用中的 MCP 服务器。该服务器目前只能读取设计，写入支持正在开发中。",
