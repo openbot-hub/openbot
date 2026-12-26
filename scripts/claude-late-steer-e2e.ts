@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +25,8 @@ const steerHoldMarker = join(root, "steer-holding");
 const steerRelease = join(root, "steer-release");
 const checkMarker = join(root, "checking");
 const CHECKED = "-checked";
+const PLANNED = "-planned";
+const promptLog = join(root, "prompts.txt");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const OLD_ANSWER = "Answer of the running turn.";
@@ -75,6 +77,14 @@ const useTool = (message) => {
     stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } } }));
   write(frame({ type: "user", uuid: randomUUID(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } }));
 };
+const showPlan = (message) => {
+  const id = "toolu_plan_" + message.uuid;
+  const input = { todos: [{ content: "Build the release", activeForm: "Building the release", status: "pending" }] };
+  write(frame({ type: "assistant", uuid: randomUUID(), user_message_uuid: message.uuid, message: { id: "msg_plan_" + message.uuid,
+    type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "tool_use", id, name: "TodoWrite", input }],
+    stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } } }));
+  write(frame({ type: "user", uuid: randomUUID(), message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } }));
+};
 const begin = (message, text) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
@@ -95,7 +105,9 @@ const finish = (message, text) => {
 let held = null;
 let suffix = "";
 const turn = (message) => {
+  fs.appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify(message.message) + "\\n");
   if (JSON.stringify(message.message).includes("OpenBot finish check")) {
+    if (!JSON.stringify(message.message).includes("slow-check")) return finish(message, JSON.stringify({ verdict: "user" }));
     fs.writeFileSync(${JSON.stringify(checkMarker)}, message.uuid);
     setTimeout(() => finish(message, JSON.stringify({ verdict: "continue", missing: "Run the job again." })), 20_000);
     return;
@@ -104,7 +116,7 @@ const turn = (message) => {
     finish(held, ${JSON.stringify(OLD_ANSWER)});
     held = null;
     const steeredTurn = () => {
-      if (suffix && !fs.existsSync(${JSON.stringify(checkMarker)})) return setTimeout(steeredTurn, 25);
+      if (suffix === ${JSON.stringify(CHECKED)} && !fs.existsSync(${JSON.stringify(checkMarker)})) return setTimeout(steeredTurn, 25);
       begin(message, ${JSON.stringify(STEERED_ANSWER)});
       fs.writeFileSync(${JSON.stringify(steerHoldMarker)} + suffix, message.uuid);
       const release = setInterval(() => {
@@ -116,9 +128,13 @@ const turn = (message) => {
     steeredTurn();
     return;
   }
-  if (JSON.stringify(message.message).includes("late-steer")) {
+  if (JSON.stringify(message.message).includes("late-steer") && !JSON.stringify(message.message).includes("thread taskId")) {
     suffix = JSON.stringify(message.message).includes("slow-check") ? ${JSON.stringify(CHECKED)} : "";
     if (suffix) useTool(message);
+    if (JSON.stringify(message.message).includes("open-plan")) {
+      suffix = ${JSON.stringify(PLANNED)};
+      showPlan(message);
+    }
     begin(message, ${JSON.stringify(OLD_ANSWER)});
     held = message;
     fs.writeFileSync(${JSON.stringify(holdMarker)} + suffix, message.uuid);
@@ -232,6 +248,7 @@ const report: {
   shownLive?: string[];
   shownAfterImport?: string[];
   steeredTurnDuringCheck?: { shownAfterMs: number; answers: number; status: string };
+  planOfEarlierTurn?: { openSteps: number; tagged: string | undefined };
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -370,6 +387,43 @@ try {
   assert.deepEqual(report.shownLive, SHOWN_ORDER, "The live chat shows the steered message above its own answer.");
   const sessions = first.database.listProviderSessions(threadId).map((session) => session.id);
   assert.equal(sessions.length, 1, "The chat has one Claude session.");
+
+  const planned = await runCauseEffect(first.agents.startTask({ agentId: agent.id, text: "late-steer open-plan" }));
+  await waitFor("the stand-in to hold its planned answer", () => existsSync(holdMarker + PLANNED));
+  const plannedMessages = () => first.agents.readTask(agent.id, planned.id).messages;
+  const openSteps = await waitFor(
+    "the plan of the thread",
+    () =>
+      plannedMessages()
+        .flatMap((message) => message.plan?.steps ?? [])
+        .filter((step) => step.status !== "completed").length,
+  );
+  const plannedReceipt = await runCauseEffect(
+    first.agents.sendMessage({ agentId: agent.id, text: STEERED_MESSAGE, taskId: planned.id }),
+  );
+  const plannedSteerId = plannedReceipt.deliveries[0]?.id;
+  assert.ok(plannedSteerId, "The message in the planned turn has a delivery.");
+  await waitFor(
+    "the message to move to its own turn in the thread",
+    () => first.mailbox.getDelivery(plannedSteerId)?.delivery.turnId === plannedSteerId,
+  );
+  writeFileSync(steerRelease + PLANNED, "");
+  await waitFor(
+    "the planned thread to end its turns",
+    () =>
+      plannedMessages().some((message) => message.text === STEERED_ANSWER) &&
+      first.agents.listTasks(agent.id).tasks.find((task) => task.id === planned.id)?.state === "idle",
+  );
+  await runCauseEffect(
+    first.agents.sendMessage({ agentId: agent.id, text: `How is @[Planned build](thread:${planned.id})?` }),
+  );
+  const taggedState = new RegExp(`thread taskId ${planned.id}, ([^:)]*)`, "u");
+  const tagged = await waitFor("the tagged thread in the prompt", () =>
+    taggedState.exec(readFileSync(promptLog, "utf8")),
+  );
+  await waitFor("the main chat to end", () => first.idle(agent.id));
+  report.planOfEarlierTurn = { openSteps, tagged: tagged[1] };
+  assert.equal(tagged[1], "done", "The plan of an earlier turn does not count for a late message with its own turn.");
 
   const checkedAgent = await runCauseEffect(
     first.agents.createAgent({

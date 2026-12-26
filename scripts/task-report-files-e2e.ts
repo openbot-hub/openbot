@@ -82,6 +82,7 @@ const tasks = new AgentTasks({
     activeRoutineIds: () => new Set<string>(),
     archived: () => Effect.void,
     turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
+    openPlanSteps: () => 0,
     closeTask: () => Effect.void,
     fork: (work) => {
       reportWork.push(Effect.runPromise(work));

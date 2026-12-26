@@ -77,6 +77,7 @@ const tasks = new AgentTasks({
         archivedByHook.push(...archived.map((task) => task.taskId));
       }),
     turnAnswer: () => null,
+    openPlanSteps: () => 0,
     closeTask: () => Effect.void,
     fork: (work) => {
       Effect.runFork(work);

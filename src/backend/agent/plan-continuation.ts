@@ -512,6 +512,10 @@ export function earlierPlanOf(
   return null;
 }
 
+export function openPlanStepCount(plan: ConversationPlan | null | undefined): number {
+  return plan ? openSteps(plan, new Set()).length : 0;
+}
+
 export class PlanContinuation {
   readonly #chains = new Map<string, Chain>();
   readonly #originCounts = new Map<string, number>();

@@ -182,6 +182,7 @@ export interface AgentTasksHooks {
   activeRoutineIds(agentId: string): ReadonlySet<string>;
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
+  openPlanSteps(agentId: string, threadId: string): number;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
   closed?: (task: AgentThreadRecord) => void;
   reopened?: (task: AgentThreadRecord) => void;
@@ -618,10 +619,15 @@ export class AgentTasks implements TaskLanes {
       .filter((task) => this.#startedItself(task))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .slice(0, OPEN_THREADS_IN_TURN_NOTE)
-      .map((task) => {
-        const hold = this.publicTask(task).hold;
-        return { taskId: task.taskId, title: task.title, state: this.#openThreadState(task, hold), hold };
-      });
+      .map((task) => this.#openThreadNote(task));
+  }
+
+  #openThreadNote(task: AgentThreadRecord): OpenThreadNote {
+    const hold = this.publicTask(task).hold;
+    const state = this.#openThreadState(task, hold);
+    const openPlanSteps =
+      state === "done" && task.routineId === null ? this.#hooks.openPlanSteps(task.agentId, task.threadId) : 0;
+    return { taskId: task.taskId, title: task.title, state, hold, ...(openPlanSteps > 0 ? { openPlanSteps } : {}) };
   }
 
   #openThreadState(task: AgentThreadRecord, hold: AgentTaskHold | null): OpenThreadNote["state"] {

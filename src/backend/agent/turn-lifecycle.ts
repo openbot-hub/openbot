@@ -906,6 +906,7 @@ export class TurnLifecycle {
   readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
   readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
+  readonly #untrackedPlanThreads = new Set<string>();
   readonly #heldQuietAnswers = new Map<string, Map<string, HeldQuietAnswer>>();
   readonly #taskStartTurns = new Set<string>();
   readonly #noUpdateSteps = new Map<string, Set<string>>();
@@ -1408,6 +1409,7 @@ export class TurnLifecycle {
     this.#turnOutcomes.clear();
     this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
+    this.#untrackedPlanThreads.clear();
     this.#heldQuietAnswers.clear();
     this.#taskStartTurns.clear();
     this.#quietChannelTurns.clear();
@@ -5072,6 +5074,10 @@ export class TurnLifecycle {
     this.#quietRepeats.delete(turnId);
   }
 
+  planUntracked(threadId: string): boolean {
+    return this.#untrackedPlanThreads.has(threadId);
+  }
+
   quietChannelTurn(turnId: string): boolean {
     return this.#quietChannelTurns.has(turnId) && !this.#reportsFailure(turnId);
   }
@@ -5954,6 +5960,8 @@ export class TurnLifecycle {
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
         planMark,
       );
+      if (planMark) keepNewest(this.#untrackedPlanThreads, publicThreadId);
+      else if (turnPlan) this.#untrackedPlanThreads.delete(publicThreadId);
       const toolSteps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
       const origin =
         continueMode === "no"

@@ -97,6 +97,7 @@ interface FakeTurn {
   holdUntil?: string;
   streams?: string[];
   takesSteer?: boolean;
+  planFirst?: boolean;
   startsNext?: { afterMs: number; workMs: number; answer: string };
   reportsUsageAfterMs?: number;
   showsCalls?: boolean;
@@ -169,6 +170,10 @@ process.stdout.on("error", (error) => {
 });
 const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const showPlan = (turn) => {
+  const plan = (turn.script.steps || []).map(([step, status]) => ({ step, status }));
+  if (plan.length > 0 || turn.script.planUpdate === "cleared") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, plan } });
+};
 const finish = (turn) => {
   timers.delete(turn.turnId);
   if (turn.script.streams && turn.script.streams.length > 0) {
@@ -176,8 +181,7 @@ const finish = (turn) => {
     write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: "message-" + turn.turnId, delta } });
     return timers.set(turn.turnId, setTimeout(() => finish(turn), 30));
   }
-  const plan = (turn.script.steps || []).map(([step, status]) => ({ step, status }));
-  if (plan.length > 0 || turn.script.planUpdate === "cleared") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, plan } });
+  showPlan(turn);
   if (turn.script.planUpdate === "untracked") write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId, untracked: true } });
   (turn.script.commands || []).forEach((command, index) => {
     const step = { type: "commandExecution", id: "command-" + turn.turnId + "-" + index, command, cwd: turn.script.folder || "/tmp", status: "completed", aggregatedOutput: "", exitCode: 0 };
@@ -265,7 +269,11 @@ const finishBackground = (turn) => {
 };
 const namedCalls = (calls, text) => {
   const named = /recipientAgentIds \\["([^"]+)"\\], replyToMessageId "([^"]+)"/.exec(text);
-  return named ? JSON.parse(JSON.stringify(calls).replaceAll("$REQUESTER", named[1]).replaceAll("$REQUEST", named[2])) : [...calls];
+  const heard = /Message from OpenBot teammate [^\\n]* \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)/.exec(text);
+  let filled = JSON.stringify(calls);
+  if (named) filled = filled.replaceAll("$REQUESTER", named[1]).replaceAll("$REQUEST", named[2]);
+  if (heard) filled = filled.replaceAll("$SENDER", heard[1]).replaceAll("$HEARD", heard[2]);
+  return JSON.parse(filled);
 };
 const callNext = (turn) => {
   const approval = turn.approvals.shift();
@@ -335,6 +343,7 @@ const answer = (message) => {
       const turn = { threadId: params.threadId, turnId, script, calls: namedCalls(script.calls || [], text), approvals: [...(script.approvals || [])] };
       turn.shownCalls = [...turn.calls];
       if (script.takesSteer) steerable.add(turnId);
+      if (script.planFirst) showPlan(turn);
       return callNext(turn);
     }
     case "turn/steer": {
@@ -2399,6 +2408,285 @@ try {
       current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
     );
     return { turns: turnsSince(mark).length, checks: check.length };
+  });
+
+  await check("a thread whose turn ended with open plan steps is not called done in the main chat", async () => {
+    const lead = await createAgent("Overseer");
+    const keeper = await createAgent("Keykeeper");
+    const stillBlocked = plan({ steps: [], answer: "I am still blocked: I need you to give me the build key." });
+    const laterTurn = (turn: FakeTurn) => plan(turn).replaceAll("$", "\\u0024");
+    const reply = (text: string) => ({
+      tool: "send_message",
+      arguments: { recipientAgentIds: ["$SENDER"], replyToMessageId: "$HEARD", expectsReply: false, text },
+    });
+    const noKeyInVault = laterTurn({
+      steps: [],
+      calls: [reply(`The vault has no key. ${stillBlocked}`)],
+      answer: "I looked in the vault.",
+    });
+    const asksForVault = laterTurn({
+      steps: [],
+      calls: [reply(`Look in the vault. ${noKeyInVault}`)],
+      answer: "I told the teammate where to look.",
+    });
+    const signal = current.service.createRoutine(
+      {
+        agentId: lead.id,
+        name: "Key ready",
+        instruction: `Check the build key. ${stillBlocked}`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 * * * *" },
+      },
+      { recordConversationEvent: false },
+    );
+    const blockedTurn: FakeTurn = {
+      steps: [
+        ["Gather the files", "completed"],
+        ["Build the release", "pending"],
+        ["Ship the release", "pending"],
+      ],
+      answer: "I am blocked: I need you to give me the build key.",
+    };
+    const release = join(root, "joined-build");
+    const threads = {
+      blocked: {
+        title: "Blocked build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the blocked build." })} ${plan(blockedTurn)}`,
+      },
+      finished: {
+        title: "Finished build",
+        brief: plan({ steps: [["Build the release", "completed"]], answer: "The build is done." }),
+      },
+      cleared: {
+        title: "Cleared build",
+        brief: `${verdicts({ verdict: "continue", missing: "Finish the cleared build." })} ${plan(
+          { steps: [["Build the release", "pending"]], commands: ["make release"], answer: "I started the build." },
+          { steps: [], planUpdate: "cleared", commands: ["make release"], answer: "The build is done." },
+        )}`,
+      },
+      dropped: {
+        title: "Dropped build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the dropped build." })} ${plan(blockedTurn)}`,
+      },
+      joined: {
+        title: "Joined build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the joined build." })} ${plan({
+          ...blockedTurn,
+          planFirst: true,
+          holdUntil: release,
+          takesSteer: true,
+        })}`,
+      },
+      asked: {
+        title: "Asked build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the asked build." })} ${plan({
+          ...blockedTurn,
+          planFirst: true,
+          calls: [
+            {
+              tool: "send_message",
+              arguments: {
+                recipientAgentIds: [keeper.id],
+                text: `Do you have the build key? ${plan({ steps: [], answer: `Status: blocked. I have no key. ${asksForVault}` })}`,
+              },
+            },
+          ],
+        })}`,
+      },
+      woken: {
+        title: "Woken build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the woken build." })} ${plan({
+          ...blockedTurn,
+          planFirst: true,
+          calls: [{ tool: "await_event", arguments: { note: "Wait for the key.", routineId: signal.id } }],
+        })}`,
+      },
+      reported: {
+        title: "Reported build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the reported build." })} ${plan(blockedTurn)}`,
+      },
+      replaced: {
+        title: "Replaced build",
+        brief: `${verdicts({ verdict: "user", missing: "The build key of the replaced build." })} ${plan(blockedTurn)}`,
+      },
+    };
+    const delegated = await send(
+      lead.id,
+      `Build the releases in threads. ${plan({
+        steps: [],
+        answer: "The threads build them.",
+        calls: Object.values(threads).map((thread) => ({ tool: "start_task", arguments: thread })),
+      })}`,
+    );
+    assert.equal(await settled(delegated), "completed");
+    const taskOf = (title: string) =>
+      current.service.listTasks(lead.id).tasks.find((task) => task.title === title && task.origin === "agent");
+    const joinedTask = await waitFor("the plan of the joined build", () => {
+      const task = taskOf(threads.joined.title);
+      return task && current.service.readTask(lead.id, task.id).messages.some((message) => message.plan) ? task : null;
+    });
+    const joined = await send(lead.id, "Build it for Linux too.", joinedTask.id);
+    await waitFor("the message to join the running turn", () =>
+      current.service.readTask(lead.id, joinedTask.id).messages.some((message) => message.steered),
+    );
+    await writeFile(release, "");
+    assert.equal(await settled(joined), "completed");
+    const answersIn = (title: string) => {
+      const task = taskOf(title);
+      return task
+        ? current.service.readTask(lead.id, task.id).messages.filter((message) => message.text.startsWith("I am still"))
+        : [];
+    };
+    await waitFor("the thread's answer to the teammate's reply", () => answersIn(threads.asked.title).length > 0);
+    await waitFor("the open wait of the thread", () => current.service.listWaits(lead.id).waits.length === 1);
+    await waitFor("the thread to wait for the event", () => taskOf(threads.woken.title)?.state === "idle");
+    await runCauseEffect(current.service.testRoutine({ agentId: lead.id, routineId: signal.id }));
+    await waitFor("the thread's answer to the event", () => answersIn(threads.woken.title).length > 0);
+    const givenBuild = laterTurn({
+      ...blockedTurn,
+      planFirst: true,
+      calls: [
+        {
+          tool: "send_message",
+          arguments: {
+            recipientAgentIds: ["$SENDER"],
+            replyToMessageId: "$HEARD",
+            text: `Do you have the build key? ${laterTurn({
+              steps: [],
+              calls: [reply(`I have no key. ${stillBlocked}`)],
+              answer: "I told the thread that I have no key.",
+            })}`,
+          },
+        },
+      ],
+    });
+    await send(
+      keeper.id,
+      `Give the build to the overseer. ${plan({
+        steps: [],
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [lead.id],
+              newThreadTitle: "Given build",
+              text: `Build it for me. ${givenBuild}`,
+            },
+          },
+        ],
+        answer: "The overseer builds it.",
+      })}`,
+    );
+    await waitFor("the thread's answer to the teammate that gave the work", () => answersIn("Given build").length > 0);
+    await waitFor("the given thread to end its turns", () => taskOf("Given build")?.state === "idle");
+    const givenId = taskOf("Given build")?.id;
+    const ids = await waitFor("the threads to end their turns", () => {
+      const tasks = Object.values(threads).map((thread) => taskOf(thread.title));
+      return tasks.every((task) => task?.state === "idle" && task.outcome === "completed")
+        ? tasks.map((task) => task?.id ?? "")
+        : null;
+    });
+    const [blockedId, finishedId, clearedId, droppedId, joinedId, askedId, wokenId, reportedId, replacedId] = ids;
+    assert.ok(reportedId, "The thread for the workflow report exists.");
+    const reportedMessages = () => current.service.readTask(lead.id, reportedId).messages;
+    const beforeReport = reportedMessages().length;
+    await runCauseEffect(
+      current.service.reportWorkflowRun({
+        starter: { agentId: lead.id, taskId: reportedId, turnId: "workflow-turn", requesterIds: [] },
+        reportKey: "workflow-report-of-the-reported-build",
+        report: { workflowId: "release-workflow", title: "Release", runId: "release-run", number: 1, status: "failed" },
+      }),
+    );
+    await waitFor("the thread's turn on the workflow report", () => {
+      const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.id === reportedId);
+      return task?.state === "idle" && reportedMessages().length >= beforeReport + 2;
+    });
+    const replacing = await send(
+      lead.id,
+      `Give the replaced build other work. ${plan({
+        steps: [],
+        calls: [
+          {
+            tool: "message_task",
+            arguments: {
+              taskId: replacedId ?? "",
+              text: `Only write the notes. ${plan({ steps: [], answer: "I wrote the notes." })}`,
+            },
+          },
+        ],
+        answer: "The thread writes the notes.",
+      })}`,
+    );
+    assert.equal(await settled(replacing), "completed");
+    await waitFor("the thread's answer to the new work", () =>
+      current.service
+        .readTask(lead.id, replacedId ?? "")
+        .messages.some((message) => message.text === "I wrote the notes."),
+    );
+    const dropped = await send(
+      lead.id,
+      `Forget that plan, the release is cancelled. ${plan({ steps: [], answer: "I stopped the release work." })}`,
+      droppedId,
+    );
+    assert.equal(await settled(dropped), "completed");
+    await waitFor("the main chat to settle", () =>
+      current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+    );
+    const asked = loggedTurns().length;
+    const status = await send(
+      lead.id,
+      `How are @[Blocked build](thread:${blockedId}), @[Given build](thread:${givenId}) and the others? ${plan({ steps: [], answer: "I checked them." })}`,
+    );
+    assert.equal(await settled(status), "completed");
+    const text = turnsSince(asked).find((turn) => turn.text.includes("and the others?"))?.text ?? "";
+    const noteState = (title: string, taskId: string | undefined) =>
+      new RegExp(`"${title}" \\(taskId ${taskId}, ([^)]*)\\)`).exec(text)?.[1];
+    const states = {
+      blocked: noteState(threads.blocked.title, blockedId),
+      finished: noteState(threads.finished.title, finishedId),
+      cleared: noteState(threads.cleared.title, clearedId),
+      dropped: noteState(threads.dropped.title, droppedId),
+      joined: noteState(threads.joined.title, joinedId),
+      asked: noteState(threads.asked.title, askedId),
+      woken: noteState(threads.woken.title, wokenId),
+      reported: noteState(threads.reported.title, reportedId),
+      replaced: noteState(threads.replaced.title, replacedId),
+    };
+    assert.deepEqual(
+      states,
+      {
+        blocked: "ended its turn with 2 open plan steps, not done",
+        finished: "done",
+        cleared: "done",
+        dropped: "done",
+        joined: "ended its turn with 2 open plan steps, not done",
+        asked: "ended its turn with 2 open plan steps, not done",
+        woken: "ended its turn with 2 open plan steps, not done",
+        reported: "ended its turn with 2 open plan steps, not done",
+        replaced: "done",
+      },
+      "The open-thread note names the open plan steps until a new request, not until a reply, a report or an event.",
+    );
+    assert.ok(
+      text.includes("read its last answer with openbot.history_read"),
+      "The note tells the agent to read the last answer of a thread with open plan steps.",
+    );
+    const taggedState = (title: string, taskId: string | undefined) =>
+      new RegExp(`"${title}" \\(thread taskId ${taskId}, ([^:)]*)`).exec(text)?.[1];
+    const tagged = {
+      blocked: taggedState("Blocked build", blockedId),
+      given: taggedState("Given build", givenId),
+    };
+    assert.deepEqual(
+      tagged,
+      {
+        blocked: "ended its turn with 2 open plan steps, not done",
+        given: "ended its turn with 2 open plan steps, not done",
+      },
+      "Each tagged thread names its open plan steps.",
+    );
+    return { states, tagged };
   });
 
   await check("a turn that waits for an open channel hand-off does not continue", async () => {
