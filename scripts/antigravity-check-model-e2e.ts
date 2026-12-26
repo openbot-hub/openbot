@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import {
   idleAgentBrowser,
   installFakeAgent,
+  isProcessRunning,
   readJsonl,
   waitForProvider,
   writeProviderReport,
@@ -333,14 +334,7 @@ async function runAccountCase(): Promise<void> {
   };
   let app = await startApp();
   const log = () => readJsonl<Prompt>(logPath);
-  const alive = (entry: Prompt) => {
-    try {
-      process.kill(entry.pid ?? 0, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const alive = (entry: Prompt) => isProcessRunning(entry.pid ?? 0);
   const idle = (agentId: string) =>
     app.listQueue(agentId).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
   const say = async (agentId: string) => {
