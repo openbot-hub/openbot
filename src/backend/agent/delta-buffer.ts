@@ -9,7 +9,8 @@ const logger = createOpenBotLogger("delta-buffer");
 
 const STORAGE_FAILURE_CODES = new Set([5, 6, 10, 13, 14]);
 const SEND_INTERVAL_MS = 100;
-const SAVE_INTERVAL_MS = 1000;
+const SAVE_INTERVAL_MS = 5000;
+const SAVE_RETRY_MS = 1000;
 const SEND_AT_ONCE_BYTES = 8 * 1024;
 
 function isStorageFailure(error: unknown): boolean {
@@ -144,7 +145,7 @@ export class DeltaBuffer {
 
   #scheduleSave(): void {
     if (this.#saveTick) return;
-    this.#saveTick = setTimeout(() => this.#saveWaiting(), SAVE_INTERVAL_MS);
+    this.#saveTick = setTimeout(() => this.#saveWaiting(), this.#saveFailing ? SAVE_RETRY_MS : SAVE_INTERVAL_MS);
   }
 
   #sendWaiting(): void {
@@ -226,8 +227,14 @@ export class DeltaBuffer {
   }
 
   #saveFailed(error: unknown): void {
-    if (!this.#saveFailing) logger.warn("Unable to save streamed text; a later save stores it", toLogValue(error));
+    if (this.#saveFailing) return;
+    logger.warn("Unable to save streamed text; a later save stores it", toLogValue(error));
     this.#saveFailing = true;
+    if (this.#saveTick) {
+      clearTimeout(this.#saveTick);
+      this.#saveTick = null;
+      this.#scheduleSave();
+    }
   }
 
   #saved(): void {

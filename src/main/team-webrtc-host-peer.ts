@@ -265,6 +265,7 @@ const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("
 const logger = createOpenBotLogger("team-webrtc-host-peer");
 const MAXIMUM_BUFFERED_EVENTS = 2_000;
 const MAXIMUM_PENDING_SYNC_CONTROLS = 256;
+const EVENT_SOCKET_OPEN_WAIT_MS = 1_000;
 const INLINE_COMPATIBILITY_REQUEST_ID = "auth-compatibility";
 const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSES = 1_000;
@@ -377,6 +378,7 @@ export class TeamWebRtcHostPeer {
   #localSessionId: string | null = null;
   #sessionEnded = false;
   #eventsSocket: Ws.WebSocket | null = null;
+  #eventsOpening: Deferred.Deferred<void> | null = null;
   #eventsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #eventsReconnectAttempts = 0;
   #nextEventSequence = 1;
@@ -1053,6 +1055,19 @@ export class TeamWebRtcHostPeer {
         this.#connectLocalEvents(this.#localSessionToken);
       else this.#sendAgentEventScope();
     }
+    if (
+      !compatibilityRead &&
+      this.#eventsOpening &&
+      this.#eventsSocket?.readyState === webSockets.WebSocket.CONNECTING
+    ) {
+      const sessionId = this.#localSessionId;
+      const token = this.#localSessionToken;
+      yield* Deferred.await(this.#eventsOpening).pipe(Effect.timeoutOption(EVENT_SOCKET_OPEN_WAIT_MS));
+      if (peerId !== this.#peerId || sessionId !== this.#localSessionId || token !== this.#localSessionToken)
+        return yield* new RemoteWorkflowError({
+          cause: new GatewayError(503, "remote_disconnected", sourceText("error.remote.peerDisconnected")),
+        });
+    }
     const request = {
       url,
       peerId,
@@ -1313,12 +1328,19 @@ export class TeamWebRtcHostPeer {
       { perMessageDeflate: false },
     );
     this.#eventsSocket = socket;
+    const opening = Deferred.makeUnsafe<void>();
+    this.#eventsOpening = opening;
+    const finishOpening = () => {
+      if (this.#eventsOpening === opening) this.#eventsOpening = null;
+      Deferred.doneUnsafe(opening, Effect.void);
+    };
     socket.once("open", () => {
       this.#eventsReconnectAttempts = 0;
       this.#sendAgentEventScope();
       const pending = this.#pendingSyncControls;
       this.#pendingSyncControls = [];
       for (const control of pending) socket.send(control);
+      finishOpening();
     });
     socket.on("message", (data, binary) => {
       if (binary || !this.#peerId) return;
@@ -1419,8 +1441,12 @@ export class TeamWebRtcHostPeer {
         this.#dispatch(this.#sendEvents(sessionId));
       }
     });
-    socket.once("error", () => socket.close());
+    socket.once("error", () => {
+      socket.close();
+      finishOpening();
+    });
     socket.once("close", (_code, reason) => {
+      finishOpening();
       if (this.#eventsSocket !== socket) return;
       this.#eventsSocket = null;
       this.#pendingSyncControls = [];
