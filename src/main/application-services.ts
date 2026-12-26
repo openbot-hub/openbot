@@ -612,6 +612,7 @@ import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-de
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { takeSkippedDatabaseHostCheck } from "./start-attempts";
 import { StartupTiming } from "./startup-timing";
+import { createStuckGpuRepair } from "./stuck-gpu-repair";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
 import { SHARED_GAME_FOLDER, StudioGameSharing } from "./studio-game-sharing";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
@@ -2048,6 +2049,7 @@ export async function createApplicationServices({
     memoryCritical: () => hostMemory?.level() === "critical",
     ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : { idleMemoryLow: desktopMemoryLow }),
     ...(process.platform === "linux" ? { processLimit: new CgroupProcessLimit() } : {}),
+    ...(process.platform === "win32" ? { restartStuckGraphics: createStuckGpuRepair() } : {}),
     browserProfile: (agentId) => {
       const agent = store.get(agentId);
       return agent ? agentBrowserProfile(agent) : { kind: "shared" };

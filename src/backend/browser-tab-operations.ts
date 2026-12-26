@@ -38,6 +38,8 @@ const NUDGES_UNDRAWN_PAGES = process.platform === "darwin" || process.platform =
 const paintNudgesInFlight = new WeakMap<WebContents, number>();
 const SILENT_PAGE_ADVICE =
   "The page does not answer because a script on it keeps running. Reload the tab with navigate direction=reload, which ends the stuck page first, or close the tab.";
+const GRAPHICS_RESTARTED_ADVICE =
+  "The graphics of OpenBot stopped, not the page, so OpenBot restarted them. Take a fresh snapshot, then continue. Reload the tab if its 3D content is missing.";
 
 export const BrowserToolHold = Context.Reference<(tabId: string) => boolean>("openbot/BrowserToolHold", {
   defaultValue: () => () => false,
@@ -420,6 +422,9 @@ export const boundEngineOperation = Effect.fn("BrowserTab.boundOperation")(funct
           return yield* Effect.fail(error instanceof TimeoutError ? browserFailure(error) : error);
         keepQueueBlocked(unwindStalledOperation(tab, completion));
         const answers = yield* tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true));
+        const undrawn = (paintNudgesInFlight.get(tab.contents) ?? 0) >= PAINT_NUDGES_IN_FLIGHT;
+        if ((!answers || undrawn) && (yield* tab.restartStuckGraphics))
+          return yield* browserFailure(new Error(`${timeoutMessage} ${GRAPHICS_RESTARTED_ADVICE}`));
         if (!answers) return yield* browserFailure(new Error(`${timeoutMessage} ${SILENT_PAGE_ADVICE}`));
         return yield* Effect.fail(error instanceof TimeoutError ? browserFailure(error) : error);
       }),
