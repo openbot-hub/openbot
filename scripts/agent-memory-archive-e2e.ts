@@ -641,6 +641,23 @@ try {
     return { active: active(agentId), archived: archived(agentId) };
   });
 
+  await check("a name next to Japanese text matches across case changes in the archive", async () => {
+    service.clearMemories(agentId);
+    const contact = "担当者はАннаです。拠点はÉvoraです。";
+    await send(agentId, `Remember. ${remember(contact)}`);
+    const memoryId = idOf(agentId, contact);
+    service.archiveMemory({ agentId, memoryId });
+    await send(agentId, `Remember. ${remember("担当者はЖаннаです。")}`);
+    await send(agentId, `Find the contact. ${search("анна")}`);
+    const result = JSON.parse(lastToolResult("search_memories").body);
+    assert.equal(result.memories[0]?.id, memoryId, "Search restores the original contact.");
+    assert.equal(result.memories.length, 1, "A partial match inside a longer name is excluded.");
+    assert.deepEqual(archived(agentId), []);
+    await send(agentId, `Find the office. ${search("évora")}`);
+    assert.ok(lastToolResult("search_memories").body.includes(contact), "Accented letters match in active memory.");
+    return { active: active(agentId) };
+  });
+
   await check("clearing the memories also deletes the archive", async () => {
     service.clearMemories(agentId);
     assert.deepEqual(active(agentId), []);
