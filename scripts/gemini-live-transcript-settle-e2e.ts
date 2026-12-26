@@ -1506,6 +1506,41 @@ check(
   { lateWordsAtClose, goodbyeAtEnd },
 );
 
+const callBeforeSpeechEnds: string[] = [];
+for (const [first, rest] of [
+  [mail, ""],
+  ["Check my", " mail."],
+] as const)
+  callBeforeSpeechEnds.push(
+    (
+      await requestsOf(async (call) => {
+        call.receive(speechStarts);
+        call.receive(transcript(first));
+        await handOver(call, "call-96", mail);
+        call.receive(speechEnds);
+        if (rest) call.receive(transcript(rest));
+        answers("call-96");
+        advance(5_000);
+        await handOver(call, "call-97", mail);
+      })
+    ).sent,
+  );
+const speechAfterCall = await requestsOf(async (call) => {
+  await answeredBefore(call, "Yes.");
+  say(call, mail);
+  call.receive(speechStarts);
+  await handOver(call, "call-98", mail);
+  call.receive(speechEnds);
+  answers("call-98");
+  advance(5_000);
+  await handOver(call, "call-99", "Yes.");
+});
+check(
+  "a call that comes before the end of its speech is not sent again, and the next speech is",
+  callBeforeSpeechEnds.every((sent) => sent === mail) && speechAfterCall.sent === `Yes.|${mail}|Yes.`,
+  { callBeforeSpeechEnds, speechAfterCall },
+);
+
 const repeatOnNewConnection = await requestsOf(async (call) => {
   call.receive({ sessionResumptionUpdate: { newHandle: "resume-3", resumable: true } });
   say(call, mail);
