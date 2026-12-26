@@ -7,7 +7,7 @@
       {
         "type": "added",
         "items": [
-          "Lokale scripts kunnen zien wat elke agent doet. “openbot-cli list --json” laat zien of een agent klaar is, bezig is, in de wachtrij staat of op een persoon wacht."
+          "Lokale scripts kunnen zien wat elke agent doet. De opdracht “openbot-cli list --json” laat zien of een agent klaar is, bezig is, in de wachtrij staat of op een persoon wacht."
         ]
       },
       {

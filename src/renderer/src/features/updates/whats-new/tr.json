@@ -9,7 +9,7 @@
       {
         "type": "added",
         "items": [
-          "Yerel betikler her ajanın ne yaptığını görebilir. “openbot-cli list --json” bir ajanın durumunu gösterir: hazır, çalışıyor, sırada veya bir kişiyi bekliyor."
+          "Yerel betikler her ajanın ne yaptığını görebilir. Komut satırında “openbot-cli list --json” bir ajanın durumunu gösterir: hazır, çalışıyor, sırada veya bir kişiyi bekliyor."
         ]
       },
       {

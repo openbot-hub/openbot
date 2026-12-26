@@ -7,7 +7,7 @@
       {
         "type": "added",
         "items": [
-          "Skrip lokal dapat melihat apa yang dilakukan setiap agen. “openbot-cli list --json” menampilkan apakah agen siap, sedang bekerja, mengantre, atau menunggu seseorang."
+          "Skrip lokal dapat melihat apa yang dilakukan setiap agen. Perintah “openbot-cli list --json” menampilkan apakah agen siap, sedang bekerja, mengantre, atau menunggu seseorang."
         ]
       },
       {

@@ -9,7 +9,7 @@
       {
         "type": "added",
         "items": [
-          "Les scripts locaux peuvent voir ce que fait chaque agent. « openbot-cli list --json » indique si un agent est prêt, au travail, en file d’attente ou en attente d’une personne."
+          "Les scripts locaux peuvent voir ce que fait chaque agent. La commande « openbot-cli list --json » indique si un agent est prêt, au travail, en file d’attente ou en attente d’une personne."
         ]
       },
       {

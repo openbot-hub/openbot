@@ -9,7 +9,7 @@
       {
         "type": "added",
         "items": [
-          "Gli script locali possono vedere cosa fa ogni agente. “openbot-cli list --json” mostra se un agente è pronto, al lavoro, in coda o in attesa di una persona."
+          "Gli script locali possono vedere cosa fa ogni agente. Il comando “openbot-cli list --json” mostra se un agente è pronto, al lavoro, in coda o in attesa di una persona."
         ]
       },
       {

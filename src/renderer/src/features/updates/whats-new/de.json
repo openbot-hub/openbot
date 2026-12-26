@@ -9,7 +9,7 @@
       {
         "type": "added",
         "items": [
-          "Lokale Skripte können sehen, was jeder Agent tut. „openbot-cli list --json“ zeigt, ob ein Agent bereit ist, arbeitet, in der Warteschlange steht oder auf eine Person wartet."
+          "Lokale Skripte können sehen, was jeder Agent tut. Der Befehl „openbot-cli list --json“ zeigt, ob ein Agent bereit ist, arbeitet, in der Warteschlange steht oder auf eine Person wartet."
         ]
       },
       {

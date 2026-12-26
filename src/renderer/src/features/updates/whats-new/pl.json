@@ -7,7 +7,7 @@
       {
         "type": "added",
         "items": [
-          "Lokalne skrypty widzą, co robi każdy agent. „openbot-cli list --json” pokazuje, czy agent jest gotowy, pracuje, jest w kolejce albo czeka na człowieka."
+          "Lokalne skrypty widzą, co robi każdy agent. Polecenie „openbot-cli list --json” pokazuje, czy agent jest gotowy, pracuje, jest w kolejce albo czeka na człowieka."
         ]
       },
       {

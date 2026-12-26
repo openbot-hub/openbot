@@ -7,7 +7,7 @@
       {
         "type": "added",
         "items": [
-          "Local scripts can see what each agent does. \"openbot-cli list --json\" shows if an agent is ready, working, queued, or waiting for a person."
+          "Local scripts can see what each agent does. The command \"openbot-cli list --json\" shows if an agent is ready, working, queued, or waiting for a person."
         ]
       },
       {
