@@ -41,6 +41,7 @@ const SENT_FALLBACK = "Sent";
 const HELLO_NAME = "[127.0.0.1]";
 const REFERENCES_LIMIT = 20;
 const SMTP_IDLE_MS = 60_000;
+const SENT_LOOKUP_MESSAGES = 16;
 
 export interface ReplyHeaders {
   inReplyTo: string;
@@ -412,6 +413,23 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
   const created = yield* session.call((client) => client.mailboxCreate(SENT_FALLBACK));
   yield* session.call((client) => client.mailboxSubscribe(created.path)).pipe(Effect.ignore);
   return { path: created.path, created: true };
+});
+
+export const sentHasMessage = Effect.fn("EmailSend.sentHasMessage")(function* (
+  session: ImapSession,
+  path: string,
+  messageId: string,
+) {
+  return yield* session.withMailbox(path, (mailbox) =>
+    Effect.gen(function* () {
+      yield* session.call((client) => client.noop());
+      const { exists } = session.client.mailbox || mailbox;
+      if (exists === 0) return false;
+      const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
+      const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
+      return messages.some((message) => messageIds(message.envelope?.messageId)[0] === messageId);
+    }),
+  );
 });
 
 export const appendSent = Effect.fn("EmailSend.appendSent")(function* (
