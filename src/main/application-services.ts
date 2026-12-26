@@ -396,6 +396,7 @@ import {
   CONTAINER_UPDATE_TRIGGER,
   HOSTED_UPDATE_TRIGGER,
   HostedUpdateAdapter,
+  usesHostedRuntimeDirectory,
 } from "./hosted-update-adapter";
 import { HumanCheckWindow } from "./human-check-window";
 import { IdleRestart } from "./idle-restart";
@@ -4334,8 +4335,10 @@ export async function createApplicationServices({
     runCauseEffect(acpRegistry.close()),
   );
   let requestedUpdate: RequestedUpdate | undefined;
-  const installationMode =
+  const computerInstallationMode =
     app.isPackaged && process.platform === "linux" ? await runCauseEffect(readInstallationMode()) : null;
+  const besideInstalledServer = computerInstallationMode === "self" && !usesHostedRuntimeDirectory(process.env);
+  const installationMode = besideInstalledServer ? null : computerInstallationMode;
   const hostRelease = new HostReleaseService({
     currentVersion: app.getVersion(),
     packaged: app.isPackaged,
