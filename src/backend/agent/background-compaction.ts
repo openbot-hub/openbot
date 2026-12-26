@@ -1,5 +1,5 @@
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import type { AgentClient, CompactionPreparation } from "../agent-client";
 
 const BACKGROUND_COMPACTION_SHARE = 0.65;
@@ -19,6 +19,7 @@ interface Preparation {
 }
 
 interface CompactionCycle {
+  readonly agentId: string;
   failures: number;
   readonly loggedSkips: Set<string>;
 }
@@ -47,7 +48,7 @@ export class BackgroundCompaction {
     if (current?.client === client && current.agentId === agentId) return;
     if (current) this.drop(threadId);
     const prepare = client.prepareCompaction;
-    if (!prepare || this.#cycle(threadId).failures >= FAILED_PREPARATION_LIMIT) return;
+    if (!prepare || this.#cycle(agentId, threadId).failures >= FAILED_PREPARATION_LIMIT) return;
     if (usage.usedTokens >= usage.compactAtTokens) {
       this.#logSkip(agentId, threadId, client, "The chat is already at its compaction point.");
       return;
@@ -107,10 +108,12 @@ export class BackgroundCompaction {
 
   dropAll(): void {
     for (const threadId of [...this.#threads.keys()]) this.drop(threadId);
+    this.#cycles.clear();
   }
 
   forgetAgent(agentId: string): void {
     for (const [threadId, preparation] of this.#threads) if (preparation.agentId === agentId) this.drop(threadId);
+    for (const [threadId, cycle] of this.#cycles) if (cycle.agentId === agentId) this.#cycles.delete(threadId);
   }
 
   clientEnded(client: AgentClient): void {
@@ -135,10 +138,10 @@ export class BackgroundCompaction {
     return preparation;
   }
 
-  #cycle(threadId: string): CompactionCycle {
+  #cycle(agentId: string, threadId: string): CompactionCycle {
     const known = this.#cycles.get(threadId);
     if (known) return known;
-    const cycle: CompactionCycle = { failures: 0, loggedSkips: new Set() };
+    const cycle: CompactionCycle = { agentId, failures: 0, loggedSkips: new Set() };
     this.#cycles.set(threadId, cycle);
     return cycle;
   }
@@ -148,7 +151,7 @@ export class BackgroundCompaction {
   }
 
   #logSkip(agentId: string, threadId: string, client: AgentClient, reason: string): void {
-    const { loggedSkips } = this.#cycle(threadId);
+    const { loggedSkips } = this.#cycle(agentId, threadId);
     if (loggedSkips.has(reason)) return;
     loggedSkips.add(reason);
     logger.info("OpenBot did not prepare a compaction beside the session.", {
@@ -164,7 +167,7 @@ export class BackgroundCompaction {
 
   #failed(threadId: string, preparation: Preparation, cause: { reason: string } | { error: string }): void {
     preparation.phase = "failed";
-    const cycle = this.#cycle(threadId);
+    const cycle = this.#cycle(preparation.agentId, threadId);
     cycle.failures += 1;
     logger.warn("The provider could not prepare a compaction beside the session.", {
       ...this.#details(preparation),
@@ -178,6 +181,10 @@ export class BackgroundCompaction {
     if (this.#threads.get(threadId) !== preparation) return;
     preparation.fiber = null;
     if (Exit.isFailure(exit)) {
+      if (Cause.hasInterruptsOnly(exit.cause)) {
+        this.#threads.delete(threadId);
+        return;
+      }
       this.#failed(threadId, preparation, { error: String(exit.cause) });
       return;
     }

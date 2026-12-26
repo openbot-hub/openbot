@@ -881,12 +881,14 @@ compaction, a provider, model or effort change, a session rotate, the thread's e
 going off drops it through `discardPreparedCompaction`. The state is in memory only: a restart loses
 it, and the thread then compacts as before.
 
-A failed preparation, or a ready copy that the client discarded, is tried again after the next turn
-ends, with at most 2 failures until the thread compacts (#41928). A provider answers `later` while it
-cannot prepare yet, for example while Claude still has background work. That does not count as a
-failure. `unsupported` is not tried again. The log has one line for each failure, and one line for
-each reason why OpenBot did not prepare a copy or did not use a ready one. A chat with background
-work at the end of each turn, or one long turn that passes the limit, still compacts in the turn.
+A failed preparation, or a ready Claude copy that was discarded, is tried again after the next turn
+ends, with at most 2 failures until the thread compacts (#41928). A new model or effort, or the switch
+going off, starts the count again. A preparation that a provider stop interrupts is not a failure. A
+provider answers `later` while it cannot prepare yet, for example while Claude still has background
+work. That does not count as a failure. `unsupported` is not tried again. The log has one line for each
+failure, and one line for each reason why OpenBot did not prepare a copy or did not use a ready Claude
+copy. A chat with background work at the end of each turn, or one long turn that passes the limit,
+still compacts in the turn.
 
 - Pi copies the session file and runs `compact` in a second Pi on a `--fork` of the copy. It gives the
   summary to the live Pi's extension (`/openbot-prepared-compaction`). Pi's next compaction takes it in
