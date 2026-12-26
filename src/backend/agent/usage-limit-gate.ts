@@ -24,6 +24,8 @@ const USAGE_LIMIT_RECHECK_MS = 15 * 60_000;
 
 const BLIND_RECHECK_MAX_MS = 60 * 60_000;
 
+const FULL_READING_MAX_AGE_MS = 60 * 60_000;
+
 const RESET_GRACE_MS = 30_000;
 
 const PROVIDER_FAILURE_HOLD_MS = 10 * 60_000;
@@ -158,6 +160,7 @@ export class UsageLimitGate {
   readonly #readReleased = new Map<string, number>();
   readonly #blindRechecks = new Map<string, number>();
   readonly #fullWindows = new Map<string, number>();
+  #accountChanges = 0;
   readonly #movesUp = new Map<string, MoveUp>();
   readonly #moveUpHolds = new Map<string, MoveUpHold>();
   readonly #turnFailedAt = new Map<string, number>();
@@ -894,7 +897,7 @@ export class UsageLimitGate {
     const account = limitKey(provider, accountId, "");
     for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#blindRechecks.keys()]) if (key.startsWith(account)) this.#blindRechecks.delete(key);
-    for (const key of [...this.#fullWindows.keys()]) if (key.startsWith(account)) this.#fullWindows.delete(key);
+    this.#forgetFullWindows(account);
     this.#forgetMoveUps(account);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const [key, limit] of [...this.#limits])
@@ -913,7 +916,7 @@ export class UsageLimitGate {
     for (const key of [...this.#refusalStreaks.keys()]) if (key.startsWith(account)) this.#refusalStreaks.delete(key);
     for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#blindRechecks.keys()]) if (key.startsWith(account)) this.#blindRechecks.delete(key);
-    for (const key of [...this.#fullWindows.keys()]) if (key.startsWith(account)) this.#fullWindows.delete(key);
+    this.#forgetFullWindows(account);
     for (const [key, failure] of [...this.#failures])
       if ((failure.refused || failure.notOffered || failure.unlicensed) && key.startsWith(account))
         yield* this.#releaseFailure(key);
@@ -1030,6 +1033,11 @@ export class UsageLimitGate {
     } else this.#arm(key, limit);
   });
 
+  #forgetFullWindows(account: string): void {
+    this.#accountChanges += 1;
+    for (const key of [...this.#fullWindows.keys()]) if (key.startsWith(account)) this.#fullWindows.delete(key);
+  }
+
   #readsFull(key: string): boolean {
     return Date.now() < (this.#fullWindows.get(key) ?? 0);
   }
@@ -1038,14 +1046,16 @@ export class UsageLimitGate {
     key: string,
     provider: AgentProvider,
     usage: ModelAccountUsage | null,
+    accountChanges: number,
     knownReset: number | null,
     creditsRefused = false,
   ): number | null | undefined {
     if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
     const resetsAt = refusedWindowReset(provider, usage, knownReset, creditsRefused);
     if (resetsAt === null && usage.modelWindowUnknown) return undefined;
+    if (usage.kept || accountChanges !== this.#accountChanges) return resetsAt;
     if (resetsAt === null) this.#fullWindows.delete(key);
-    else this.#fullWindows.set(key, resetsAt * 1_000 + RESET_GRACE_MS);
+    else this.#fullWindows.set(key, Math.min(resetsAt * 1_000 + RESET_GRACE_MS, Date.now() + FULL_READING_MAX_AGE_MS));
     return resetsAt;
   }
 
@@ -1054,11 +1064,12 @@ export class UsageLimitGate {
     key: string,
     limit: UsageLimit,
   ) {
+    const accountChanges = this.#accountChanges;
     const usage = yield* this.#hooks
       .readUsage(limit.provider, limit.model, limit.accountId)
       .pipe(Effect.catch(() => Effect.succeed(null)));
     if (this.#limits.get(key) !== limit) return;
-    this.#noteReading(key, limit.provider, usage, limit.resetsAt, limit.creditsRefused);
+    this.#noteReading(key, limit.provider, usage, accountChanges, limit.resetsAt, limit.creditsRefused);
     if (usage && showsNoCredit(usage)) limit.creditsRefused = false;
   });
 
@@ -1070,11 +1081,12 @@ export class UsageLimitGate {
   ) {
     let wasFull = false;
     while (this.#failures.get(key) === failure) {
+      const accountChanges = this.#accountChanges;
       const usage = yield* this.#hooks
         .readUsage(failure.provider, failure.model, failure.accountId)
         .pipe(Effect.catch(() => Effect.succeed(null)));
       if (this.#failures.get(key) !== failure) return;
-      this.#noteReading(key, failure.provider, usage, knownReset);
+      this.#noteReading(key, failure.provider, usage, accountChanges, knownReset);
       if (!this.#readsFull(key)) {
         if (wasFull) yield* this.#hooks.released(failure);
         return;
@@ -1090,12 +1102,20 @@ export class UsageLimitGate {
     limit: UsageLimit,
   ) {
     const named = limit.resetFromUsage ? null : limit.resetsAt;
+    const accountChanges = this.#accountChanges;
     const usage = yield* this.#hooks
       .readUsage(limit.provider, limit.model, limit.accountId)
       .pipe(Effect.catch(() => Effect.succeed(null)));
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
-    const resetsAt = this.#noteReading(key, limit.provider, usage, limit.resetsAt, limit.creditsRefused);
+    const resetsAt = this.#noteReading(
+      key,
+      limit.provider,
+      usage,
+      accountChanges,
+      limit.resetsAt,
+      limit.creditsRefused,
+    );
     if (usage && showsNoCredit(usage)) limit.creditsRefused = false;
     if (typeof resetsAt !== "number") return resetsAt;
     if (named !== null) {
