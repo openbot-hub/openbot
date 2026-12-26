@@ -58,6 +58,13 @@ interface HoldResult {
   anchorMoved: number;
 }
 
+interface FocusedRowResult {
+  index: number;
+  keptWhileFollowing: boolean;
+  keptAfterWindowBlur: boolean;
+  removedAfterFocusMoves: boolean;
+}
+
 interface StoryResult {
   follows?: Position;
   followsAfterSidewaysSwipe?: Position;
@@ -74,6 +81,7 @@ interface StoryResult {
   followsAfterFocusReturn?: Position;
   focusAbove?: HoldResult;
   liveCall?: LiveCallStep[];
+  focusedRow?: FocusedRowResult;
   error?: string;
 }
 
@@ -492,6 +500,52 @@ async function checkRailJump(page: Page, story: StoryCase, result: StoryResult):
   assertHolds(story.id, "a jump with the scroll rail", result.railJump);
 }
 
+function readRow(page: Page, index: number) {
+  return page.evaluate((selector) => {
+    const row = document.querySelector(selector);
+    return { drawn: row !== null, focused: row?.contains(document.activeElement) ?? false };
+  }, `${SCROLL} [data-index="${index}"]`);
+}
+
+async function checkFocusedRow(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
+  await openStory(page, story);
+  const index = await page.evaluate((scrollSelector) => {
+    const scroll = document.querySelector<HTMLElement>(scrollSelector);
+    if (!scroll) throw new Error("The conversation is missing.");
+    const { top, bottom } = scroll.getBoundingClientRect();
+    const target = [...scroll.querySelectorAll<HTMLElement>("[data-index] button")].find((button) => {
+      const box = button.getBoundingClientRect();
+      return box.height > 0 && box.top > top && box.bottom < bottom;
+    });
+    if (!target) throw new Error("The test needs a button in a visible message.");
+    target.focus({ preventScroll: true });
+    return Number(target.closest<HTMLElement>("[data-index]")?.dataset.index);
+  }, SCROLL);
+  await page.waitForFunction(
+    ({ scrollSelector, next }) => !document.querySelector(`${scrollSelector} [data-index="${next}"]`),
+    { scrollSelector: SCROLL, next: index + 1 },
+  );
+  const following = await readRow(page, index);
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    window.dispatchEvent(new FocusEvent("blur"));
+  });
+  await waitForGrowth(page, story);
+  const returned = await readRow(page, index);
+  await page.locator(AGENT_COMPOSER).focus();
+  await waitForGrowth(page, story);
+  const moved = await readRow(page, index);
+  result.focusedRow = {
+    index,
+    keptWhileFollowing: following.focused,
+    keptAfterWindowBlur: returned.focused,
+    removedAfterFocusMoves: !moved.drawn,
+  };
+  assert.ok(following.focused, `${story.id}: new content removed the message that has the focus.`);
+  assert.ok(returned.focused, `${story.id}: the focus was lost after the window lost its focus.`);
+  assert.ok(!moved.drawn, `${story.id}: the message stays on the page after the focus moved away.`);
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
@@ -509,6 +563,7 @@ try {
     try {
       await checkStory(page, story, result);
       await checkRailJump(smoothPage, story, result);
+      if (story.id.endsWith("reading-long-history")) await checkFocusedRow(page, story, result);
     } catch (cause) {
       result.error = cause instanceof Error ? cause.message : String(cause);
     }

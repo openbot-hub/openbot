@@ -663,19 +663,26 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const view = editor?.ownerDocument.defaultView;
     if (!view) return;
     let focusInFrame = false;
+    let keyboardFocus: EventTarget | null = null;
+    const noteKeyboardFocus = ({ target }: FocusEvent) => {
+      keyboardFocus = target instanceof view.Element && target.matches(":focus-visible") ? target : null;
+    };
     const noteFrameFocus = () => {
       focusInFrame = view.document.activeElement instanceof view.HTMLIFrameElement;
     };
     const restoreFocus = () => {
       if (focusInFrame || usesTouchLayout()) return;
+      if (keyboardFocus && keyboardFocus === view.document.activeElement) return;
       if (editor && shouldRestoreComposerFocus(editor)) {
         editor.focus({ preventScroll: true });
         scheduleCaretScroll();
       }
     };
+    view.document.addEventListener("focusin", noteKeyboardFocus);
     view.addEventListener("blur", noteFrameFocus);
     view.addEventListener("focus", restoreFocus);
     return () => {
+      view.document.removeEventListener("focusin", noteKeyboardFocus);
       view.removeEventListener("blur", noteFrameFocus);
       view.removeEventListener("focus", restoreFocus);
     };

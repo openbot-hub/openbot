@@ -264,19 +264,32 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const drawnIndexes = (range: Range): number[] =>
     withKeptIndexes(
       keptRows ? withSelectedRows(range, keptRows) : defaultRangeExtractor(range),
-      keptPageIndexes,
+      [...keptPageIndexes, ...focusedRow(range.count)],
       range.count,
     );
 
-  const keepRows = (rows: SelectedRows | undefined): void => {
-    if (rows?.[0] === keptRows?.[0] && rows?.[1] === keptRows?.[1]) return;
-    keptRows = rows;
-    keptKeys = rows && [options.getItemKey(rows[0]), options.getItemKey(rows[1])];
+  let focusKeepsRow = false;
+
+  const focusedRow = (count: number): readonly number[] => {
+    const focused = document.activeElement;
+    const kept = [...virtualizer.elementsCache].find(([, element]) => element.contains(focused));
+    focusKeepsRow = kept !== undefined;
+    return (kept && untrack(() => rowsWithKeys([kept[0], kept[0]], count))?.slice(0, 1)) ?? [];
+  };
+
+  const updateKeptRows = (): void => {
     virtualizer.setOptions({
       ...virtualizer.options,
       rangeExtractor: (range) => drawnIndexes(range),
     });
     scheduleRefresh();
+  };
+
+  const keepRows = (rows: SelectedRows | undefined): void => {
+    if (rows?.[0] === keptRows?.[0] && rows?.[1] === keptRows?.[1]) return;
+    keptRows = rows;
+    keptKeys = rows && [options.getItemKey(rows[0]), options.getItemKey(rows[1])];
+    updateKeptRows();
   };
 
   const selectedRows = (): SelectedRows | undefined => {
@@ -362,9 +375,14 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     virtualizer._willUpdate();
     scheduleRefresh();
     const keepSelectedRows = () => keepRows(selectedRows());
+    const releaseUnfocusedRow = () => {
+      if (focusKeepsRow) updateKeptRows();
+    };
     document.addEventListener("selectionchange", keepSelectedRows);
+    document.addEventListener("focusin", releaseUnfocusedRow);
     return () => {
       document.removeEventListener("selectionchange", keepSelectedRows);
+      document.removeEventListener("focusin", releaseUnfocusedRow);
       cleanup();
     };
   });
@@ -426,8 +444,8 @@ export function calculateChatScrollMargin(
 }
 
 function withKeptIndexes(drawn: number[], kept: readonly number[], count: number): number[] {
-  const added = kept.filter((index) => index >= 0 && index < count && !drawn.includes(index));
-  return added.length === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
+  const added = new Set(kept.filter((index) => index >= 0 && index < count && !drawn.includes(index)));
+  return added.size === 0 ? drawn : [...drawn, ...added].sort((left, right) => left - right);
 }
 
 function virtualItemsEqual(left: VirtualItem, right: VirtualItem): boolean {

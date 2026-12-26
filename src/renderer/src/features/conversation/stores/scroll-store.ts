@@ -529,7 +529,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     let first = rows.length;
     for (const row of element.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
       const index = Number(row.dataset.index);
-      if (Number.isInteger(index) && index < first && row.getBoundingClientRect().bottom > keepFrom) first = index;
+      if (!Number.isInteger(index) || index >= first) continue;
+      if (row.contains(document.activeElement) || row.getBoundingClientRect().bottom > keepFrom) first = index;
     }
     return rows.slice(topRowIndex(rows, first, untrack(routineRunTurns))).find((message) => storedIds.has(message.id))
       ?.id;
