@@ -17,6 +17,7 @@ export const messages = {
   "error.email.tls":
     "メールサーバーから有効な安全な接続が得られませんでした。サーバー名とセキュリティ設定を確認してください。",
   "error.email.timeout": "メールサーバーが時間内に応答しませんでした。もう一度お試しください。",
+  "error.email.accountTimeout": "{protocol} サーバーが時間内に応答しませんでした。もう一度お試しください。",
   "error.email.server": "メールサーバーがリクエストを拒否しました。後でもう一度お試しください。",
   "error.email.senderRefused":
     "メールサーバーは、このメールボックスがこのアドレスから送信することを許可していません。別の差出人アドレスを選んでください。",

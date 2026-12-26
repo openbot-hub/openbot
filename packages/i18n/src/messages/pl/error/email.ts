@@ -16,6 +16,7 @@ export const messages = {
   "error.email.tls":
     "Serwer poczty nie zapewnił prawidłowego bezpiecznego połączenia. Sprawdź nazwę serwera i ustawienie zabezpieczeń.",
   "error.email.timeout": "Serwer poczty nie odpowiedział na czas. Spróbuj ponownie.",
+  "error.email.accountTimeout": "Serwer {protocol} nie odpowiedział na czas. Spróbuj ponownie.",
   "error.email.server": "Serwer poczty odrzucił żądanie. Spróbuj ponownie później.",
   "error.email.senderRefused":
     "Serwer poczty nie pozwala tej skrzynce wysyłać z tego adresu. Wybierz inny adres w polu Od.",

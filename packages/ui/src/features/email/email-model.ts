@@ -1,6 +1,7 @@
 import {
   type DraftAttachment,
   type EmailAccount,
+  type EmailAccountFailure,
   type EmailAccountInput,
   type EmailDetectResult,
   type EmailErrorCode,
@@ -160,7 +161,7 @@ export interface EmailModel {
   updateTag(tagId: string, change: { name?: string; hue?: number }): void;
   deleteTag(tagId: string): void;
   detect(address: string): Promise<EmailDetectResult | null>;
-  addAccount(input: EmailAccountInput): Promise<EmailErrorCode | null>;
+  addAccount(input: EmailAccountInput): Promise<EmailAccountFailure | null>;
   connectDraft(): EmailConnectDraft | null;
   keepConnectDraft(draft: EmailConnectDraft | null): void;
   setDefaultAccount(accountId: string | null): Promise<boolean>;

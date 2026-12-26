@@ -10,11 +10,16 @@ import {
   type EmailErrorCode,
   type EmailSendInput,
   type EmailSendResult,
+  isEmailAccountResult,
   isEmailSendResult,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
 import { TEAM_CURRENT_CAPABILITIES, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
-import { EMAIL_ROUTES, EMAIL_SEND_REFUSALS_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
+import {
+  EMAIL_ACCOUNT_TIMEOUT_CAPABILITY,
+  EMAIL_ROUTES,
+  EMAIL_SEND_REFUSALS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/email-v1";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { Effect, Result } from "effect";
@@ -475,6 +480,45 @@ function startTeamApi(directory: string, sendResult: () => EmailSendResult): Pro
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
 }
 
+async function checkAccountTimeout(
+  port: number,
+  credentials: { key: Buffer; cert: Buffer },
+  stalled: "IMAP" | "SMTP",
+  capabilities: readonly string[],
+) {
+  const silent = createServer(credentials, (socket) => socket.on("error", () => undefined));
+  const ready = createServer(credentials, (socket) => {
+    socket.on("error", () => undefined);
+    socket.write("* PREAUTH [CAPABILITY IMAP4rev1] Ready\r\n");
+    socket.on("data", (chunk) => {
+      const [tag, command] = chunk.toString().split(/\s+/u);
+      if (command === "LOGOUT") return socket.end(`* BYE\r\n${tag} OK Done\r\n`);
+      if (command === "CAPABILITY") socket.write("* CAPABILITY IMAP4rev1\r\n");
+      socket.write(`${tag} OK Done\r\n`);
+    });
+  });
+  for (const server of [silent, ready]) await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const { address, name, username, smtp } = account(portOf(silent));
+    const imap = account(portOf(stalled === "IMAP" ? silent : ready)).imap;
+    const response = await fetch(`http://127.0.0.1:${port}${EMAIL_ROUTES.addAccount}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+        ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      },
+      body: JSON.stringify({ address, name, username, imap, smtp, password: "test-only" }),
+    });
+    const result = await response.json();
+    assert(isEmailAccountResult(result), JSON.stringify(result));
+    return result;
+  } finally {
+    silent.close();
+    ready.close();
+  }
+}
+
 async function postSend(port: number, capabilities: readonly string[]): Promise<EmailErrorCode | "sent"> {
   const response = await fetch(`http://127.0.0.1:${port}${EMAIL_ROUTES.send}`, {
     method: "POST",
@@ -525,6 +569,16 @@ async function main(): Promise<void> {
     const api = await startTeamApi(join(directory, "email"), () => hostResult);
     try {
       const port = portOf(api);
+      for (const protocol of ["IMAP", "SMTP"] as const) {
+        const result = await checkAccountTimeout(port, credentials, protocol, TEAM_CURRENT_CAPABILITIES);
+        const expected = { ok: false, error: "timeout", timeoutServer: protocol };
+        assert.deepEqual(result, expected);
+        record(`Account setup identifies the ${protocol} timeout`, true, JSON.stringify(result));
+      }
+      const legacy = TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== EMAIL_ACCOUNT_TIMEOUT_CAPABILITY);
+      const generic = await checkAccountTimeout(port, credentials, "IMAP", legacy);
+      assert.deepEqual(generic, { ok: false, error: "timeout" });
+      record("Earlier clients receive the original timeout", true, JSON.stringify(generic));
       for (const [code, earlier] of fallbacks) {
         hostResult = { ok: false, error: code };
         const current = await postSend(port, TEAM_CURRENT_CAPABILITIES);

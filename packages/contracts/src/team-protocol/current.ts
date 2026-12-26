@@ -185,6 +185,7 @@ import { DEFAULT_MODEL_CAPABILITY } from "./default-model-v1";
 import { DISCORD_ACCESS_CAPABILITY } from "./discord-access-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "./email-drafts-v1";
 import {
+  EMAIL_ACCOUNT_TIMEOUT_CAPABILITY,
   EMAIL_BCC_CAPABILITY,
   EMAIL_CAPABILITY,
   EMAIL_DOMAIN_RULES_CAPABILITY,
@@ -1366,6 +1367,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
   [AGENT_BACKUP_HOLD_CAPABILITY, V10],
+  [EMAIL_ACCOUNT_TIMEOUT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

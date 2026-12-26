@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import type {
+  EmailAccountResult,
   EmailErrorCode,
   EmailListPage,
   EmailMessage,
@@ -9,6 +10,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { EMAIL_DRAFTS_CAPABILITY, EMAIL_DRAFTS_ROUTES } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
+  EMAIL_ACCOUNT_TIMEOUT_CAPABILITY,
   EMAIL_ADMIN_ROUTES,
   EMAIL_CAPABILITY,
   EMAIL_LINK_ROUTES,
@@ -95,6 +97,11 @@ function earlierSendError(code: EmailErrorCode): EmailErrorCode {
     default:
       return code;
   }
+}
+
+function accountResultFor(result: EmailAccountResult, capabilities: ReadonlySet<string>): EmailAccountResult {
+  if (result.ok || capabilities.has(EMAIL_ACCOUNT_TIMEOUT_CAPABILITY)) return result;
+  return { ok: false, error: result.error };
 }
 
 function sendResultFor(result: EmailSendResult, capabilities: ReadonlySet<string>): EmailSendResult {
@@ -226,9 +233,15 @@ export async function routeEmail(
     case EMAIL_ROUTES.detect:
       return json(200, await run(email.detect(parse(parseEmailDetect, body))));
     case EMAIL_ROUTES.addAccount:
-      return json(200, await run(email.addAccount(parse(parseEmailAccountInput, body))));
+      return json(
+        200,
+        accountResultFor(await run(email.addAccount(parse(parseEmailAccountInput, body))), capabilities),
+      );
     case EMAIL_ROUTES.updateAccount:
-      return json(200, await run(email.updateAccount(parse(parseEmailAccountPatch, body))));
+      return json(
+        200,
+        accountResultFor(await run(email.updateAccount(parse(parseEmailAccountPatch, body))), capabilities),
+      );
     case EMAIL_ROUTES.removeAccount:
       return json(200, await run(email.removeAccount(parse(parseEmailAccountRef, body))));
     case EMAIL_ROUTES.list: {

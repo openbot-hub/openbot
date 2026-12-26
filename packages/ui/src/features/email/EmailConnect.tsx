@@ -212,7 +212,7 @@ export function ConnectAccount(props: {
     setChecking(true);
     setError("");
     const typed = address();
-    const code = await props.model.addAccount({
+    const failure = await props.model.addAccount({
       address: typed,
       name: "",
       username: draft.username.trim() || typed,
@@ -221,11 +221,16 @@ export function ConnectAccount(props: {
       smtp: smtpServer,
     });
     setChecking(false);
-    if (code === null) {
+    if (failure === null) {
       model.keepConnectDraft(null);
       props.onDone?.();
       return;
     }
+    if (failure.timeoutServer) {
+      setError(t("error.email.accountTimeout", { protocol: failure.timeoutServer }));
+      return;
+    }
+    const code = failure.error;
     setError(code === "duplicate" ? t("email.connect.taken", { address: typed }) : t(CONNECT_ERROR_KEYS[code]));
   };
 

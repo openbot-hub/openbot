@@ -17,6 +17,7 @@ export const messages = {
   "error.email.tls":
     "Posta sunucusu geçerli bir güvenli bağlantı sağlamadı. Sunucu adını ve güvenlik ayarını kontrol edin.",
   "error.email.timeout": "Posta sunucusu zamanında yanıt vermedi. Tekrar deneyin.",
+  "error.email.accountTimeout": "{protocol} sunucusu zamanında yanıt vermedi. Tekrar deneyin.",
   "error.email.server": "Posta sunucusu isteği reddetti. Daha sonra tekrar deneyin.",
   "error.email.senderRefused":
     "Posta sunucusu bu posta kutusunun bu adresten göndermesine izin vermiyor. Başka bir Gönderen adresi seçin.",

@@ -17,6 +17,7 @@ export const messages = {
   "error.email.tls":
     "O servidor de e-mail não forneceu uma conexão segura válida. Verifique o nome do servidor e a configuração de segurança.",
   "error.email.timeout": "O servidor de e-mail não respondeu a tempo. Tente novamente.",
+  "error.email.accountTimeout": "O servidor {protocol} não respondeu a tempo. Tente novamente.",
   "error.email.server": "O servidor de e-mail recusou a solicitação. Tente novamente mais tarde.",
   "error.email.senderRefused":
     "O servidor de e-mail não permite que esta caixa de correio envie deste endereço. Escolha outro endereço em De.",

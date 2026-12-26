@@ -13,6 +13,7 @@ export const messages = {
   "error.email.network": "OpenBot 无法连接到邮件服务器。请检查服务器名称、端口和网络连接。",
   "error.email.tls": "邮件服务器没有提供有效的安全连接。请检查服务器名称和安全设置。",
   "error.email.timeout": "邮件服务器没有及时响应。请重试。",
+  "error.email.accountTimeout": "{protocol} 服务器没有及时响应。请重试。",
   "error.email.server": "邮件服务器拒绝了请求。请稍后重试。",
   "error.email.senderRefused": "邮件服务器不允许此邮箱从这个地址发送。请选择其他发件人地址。",
   "error.email.recipientRefused": "邮件服务器拒绝了一个收件人。请检查收件人、抄送和密送地址。",

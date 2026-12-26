@@ -1867,14 +1867,14 @@ export function createEmailController(
     async addAccount(input) {
       try {
         const result = await host.addAccount(input);
-        if (!result.ok) return result.error;
+        if (!result.ok) return result;
         if (disposed) return null;
         toast.success(t("email.connect.connected", { address: result.account.address }));
         forgetCache();
         await reset();
         return null;
       } catch {
-        return "server";
+        return { ok: false, error: "server" };
       }
     },
     connectDraft() {

@@ -135,7 +135,11 @@ function AccountForm({ serverId, account }: { serverId: string; account: EmailAc
       const result = await host.updateAccount(patch);
       if (!result.ok) {
         void haptics.notification("error");
-        setError(t(EMAIL_ERROR_KEYS[result.error]));
+        setError(
+          result.timeoutServer
+            ? t("error.email.accountTimeout", { protocol: result.timeoutServer })
+            : t(EMAIL_ERROR_KEYS[result.error]),
+        );
         return;
       }
       const saved = draftOf(result.account);

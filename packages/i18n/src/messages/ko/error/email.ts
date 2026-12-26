@@ -15,6 +15,7 @@ export const messages = {
   "error.email.network": "OpenBot이 메일 서버에 연결할 수 없어요. 서버 이름, 포트, 인터넷 연결을 확인하세요.",
   "error.email.tls": "메일 서버가 유효한 보안 연결을 제공하지 않았어요. 서버 이름과 보안 설정을 확인하세요.",
   "error.email.timeout": "메일 서버가 제시간에 응답하지 않았어요. 다시 시도하세요.",
+  "error.email.accountTimeout": "{protocol} 서버가 제시간에 응답하지 않았어요. 다시 시도하세요.",
   "error.email.server": "메일 서버가 요청을 거부했어요. 나중에 다시 시도하세요.",
   "error.email.senderRefused":
     "메일 서버가 이 메일함에서 이 주소로 보내는 것을 허용하지 않아요. 다른 보낸 사람 주소를 선택하세요.",

@@ -17,6 +17,7 @@ export const messages = {
   "error.email.tls":
     "Der Mailserver hat keine gültige sichere Verbindung geliefert. Prüfe den Servernamen und die Sicherheitseinstellung.",
   "error.email.timeout": "Der Mailserver hat nicht rechtzeitig geantwortet. Versuche es erneut.",
+  "error.email.accountTimeout": "Der {protocol}-Server hat nicht rechtzeitig geantwortet. Versuche es erneut.",
   "error.email.server": "Der Mailserver hat die Anfrage abgelehnt. Versuche es später erneut.",
   "error.email.senderRefused":
     "Der Mailserver erlaubt diesem Postfach nicht, von dieser Adresse zu senden. Wähle eine andere Von-Adresse.",

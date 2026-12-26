@@ -15,6 +15,7 @@ export const messages = defineMessages("error.email", {
   "error.email.tls":
     "The mail server did not give a valid secure connection. Check the server name and the security setting.",
   "error.email.timeout": "The mail server did not answer in time. Try again.",
+  "error.email.accountTimeout": "The {protocol} check timed out. Try again.",
   "error.email.server": "The mail server refused the request. Try again later.",
   "error.email.senderRefused":
     "The mail server does not let this mailbox send from this address. Choose a different From address.",
