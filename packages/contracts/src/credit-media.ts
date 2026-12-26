@@ -81,7 +81,6 @@ export interface CreditMediaModel {
   promptRequired: boolean;
   prices: readonly CreditMediaPrice[];
   welcome?: true;
-  firstFrameSetsAspect?: true;
 }
 
 export interface CreditMediaUnavailableModel {
@@ -400,8 +399,6 @@ export function parseCreditMediaModel(value: unknown): CreditMediaModel | null {
     prices,
   };
   if (value.welcome === true) model.welcome = true;
-  if (value.firstFrameSetsAspect === true && model.kind === "video" && model.frames > 0)
-    model.firstFrameSetsAspect = true;
   return model;
 }
 

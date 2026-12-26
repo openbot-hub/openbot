@@ -48,6 +48,8 @@ export const CREDIT_MEDIA_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 export const DEFAULT_MEDIA_APPROVAL_CREDITS = 50;
 
+const FIRST_FRAME_SETS_ASPECT: ReadonlySet<string> = new Set(["seedance-2.6", "seedance-2.5", "seedance-2.5-flash"]);
+
 const UNFINISHED_JOB_MS = 60 * 60_000;
 
 const localPath = z.string().trim().min(1).max(INPUT_LIMITS.path);
@@ -305,7 +307,7 @@ function listedModel(model: CreditMediaModel) {
           firstFrame: model.frames >= 1,
           lastFrame: model.frames >= 2,
           audio: model.audio,
-          ...(model.firstFrameSetsAspect ? { firstFrameSetsAspect: true } : {}),
+          ...(FIRST_FRAME_SETS_ASPECT.has(model.id) ? { firstFrameSetsAspect: true } : {}),
         }
       : {}),
     referencePictures: model.references,
@@ -381,7 +383,7 @@ function firstFrameShapeProblem(
   roles: readonly InputRole[],
   files: readonly Uint8Array[],
 ): string | null {
-  if (!model.firstFrameSetsAspect) return null;
+  if (!FIRST_FRAME_SETS_ASPECT.has(model.id)) return null;
   const frame = files[roles.findIndex(({ role }) => role === "first")];
   const picture = frame ? imageSizeOfBytes(frame) : null;
   const asked = aspectSize(job.aspect);

@@ -1,9 +1,8 @@
 import { resolve } from "node:path";
-import {
-  type CreditMediaGenerationKind,
-  type CreditMediaJobRequest,
-  type CreditMediaModel,
-  parseCreditMediaCatalog,
+import type {
+  CreditMediaGenerationKind,
+  CreditMediaJobRequest,
+  CreditMediaModel,
 } from "@openbot/contracts/credit-media";
 import type { MediaApprovalChoice, MediaApprovalOffer } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -1369,7 +1368,7 @@ function turnedJpegOf(storedWidth: number, storedHeight: number) {
 
 async function firstFrameShapeFlow() {
   const follows = creditMediaModel({
-    id: "video-follows",
+    id: "seedance-2.6",
     kind: "video",
     aspects: ["16:9", "9:16", "adaptive"],
     defaultAspect: "16:9",
@@ -1380,18 +1379,7 @@ async function firstFrameShapeFlow() {
     frames: 2,
     audio: true,
     prices: [{ resolution: "720p", unit: "second", credits: 7, silentCredits: null }],
-    firstFrameSetsAspect: true,
   });
-  const { firstFrameSetsAspect: _, ...unmarked } = follows;
-  const parsed = parseCreditMediaCatalog({
-    models: [follows, unmarked, { ...follows, frames: 0 }, { ...unmarked, firstFrameSetsAspect: "yes" }],
-  });
-  check(
-    "the catalog keeps the first frame mark only on a video model that takes a first frame",
-    JSON.stringify(parsed?.models.map((model) => model.firstFrameSetsAspect ?? null)) ===
-      JSON.stringify([true, null, null, null]),
-    parsed?.models.map((model) => model.firstFrameSetsAspect ?? null),
-  );
   const open = (models: CreditMediaModel[]) => {
     catalogModels = models;
     activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
@@ -1401,7 +1389,7 @@ async function firstFrameShapeFlow() {
   walletWelcome = undefined;
   approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
   const picture = pngOf(1024, 1536);
-  const args = { prompt: "A walk", model: "video-follows", aspect: "9:16", duration: 7, firstFrame: "/tmp/first.png" };
+  const args = { prompt: "A walk", model: "seedance-2.6", aspect: "9:16", duration: 7, firstFrame: "/tmp/first.png" };
 
   const listed = await call("list_media_models", { kind: "video" });
   check(
@@ -1418,7 +1406,7 @@ async function firstFrameShapeFlow() {
       refused.submitted === undefined &&
       refused.approvals.length === 0 &&
       refused.creditsChanges === 0 &&
-      refused.error?.startsWith("Nothing was spent. video-follows takes the shape") === true &&
+      refused.error?.startsWith("Nothing was spent. seedance-2.6 takes the shape") === true &&
       refused.error.includes("1024 × 1536, not 9:16") &&
       refused.reports[0]?.outcome === "invalid",
     { text: refused.text, submitted: refused.submitted, reports: refused.reports },
@@ -1438,7 +1426,7 @@ async function firstFrameShapeFlow() {
     ([name, run]) => run.submitted === undefined && name !== "unknownSize",
   );
   check(
-    "a matching or turned picture, no aspect, adaptive, no first frame and an unmarked model still make the video",
+    "a matching or turned picture, no aspect, adaptive, no first frame and another model still make the video",
     stopped.length === 0,
     stopped.map(([name, run]) => [name, run.text]),
   );
@@ -1448,7 +1436,7 @@ async function firstFrameShapeFlow() {
     allowed.unknownSize.text,
   );
 
-  const card = { model: "video-follows", aspect: "16:9", resolution: "720p", duration: 8, audio: true };
+  const card = { model: "seedance-2.6", aspect: "16:9", resolution: "720p", duration: 8, audio: true };
   const noAspectArgs = { ...args, aspect: undefined, duration: 8 };
   const cardKept = await call("generate_video", noAspectArgs, { picture, choice: card });
   const cardChanged = await call("generate_video", noAspectArgs, { picture, choice: { ...card, aspect: "9:16" } });
@@ -1467,11 +1455,11 @@ async function firstFrameShapeFlow() {
           run.error?.includes("1024 × 1536, not 9:16") === true &&
           run.error.includes("The user changed this on the approval card:"),
       ) &&
-      cardModel.error?.includes("model from video-both to video-follows") === true,
+      cardModel.error?.includes("model from video-both to seedance-2.6") === true,
     { kept: cardKept.text, changed: cardChanged.text, model: cardModel.text },
   );
 
-  open([...MODELS, follows, { ...unmarked, id: "video-two-three", aspects: ["2:3", "16:9"], defaultAspect: "2:3" }]);
+  open([...MODELS, follows, { ...follows, id: "video-two-three", aspects: ["2:3", "16:9"], defaultAspect: "2:3" }]);
   const cardFallback = await call(
     "generate_video",
     { ...args, model: "video-two-three", aspect: "2:3", duration: 8 },
@@ -1479,16 +1467,8 @@ async function firstFrameShapeFlow() {
   );
   check(
     "a default shape that replaces the agent's shape after a model change on the card is not refused",
-    cardFallback.approvals.length === 1 && cardFallback.submitted?.request.model === "video-follows",
+    cardFallback.approvals.length === 1 && cardFallback.submitted?.request.model === "seedance-2.6",
     { text: cardFallback.text, request: cardFallback.submitted?.request },
-  );
-
-  open([...MODELS, unmarked]);
-  const olderCatalog = await call("generate_video", args, { picture });
-  check(
-    "a catalog without the mark makes the video as before",
-    olderCatalog.result.success && olderCatalog.submitted?.request.aspect === "9:16",
-    { text: olderCatalog.text, request: olderCatalog.submitted?.request },
   );
 }
 
