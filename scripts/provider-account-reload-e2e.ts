@@ -18,6 +18,8 @@ import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backe
 
 import { claudeUsageQuery, writeProviderReport } from "./provider-fakes/host";
 
+const realNow = Date.now.bind(Date);
+const MINUTE = 60_000;
 const executableVars = { codex: "OPENBOT_CODEX_PATH", claude: "OPENBOT_CLAUDE_PATH" };
 type Provider = keyof typeof executableVars;
 const homeVars = { codex: "CODEX_HOME", claude: "CLAUDE_CONFIG_DIR" };
@@ -59,7 +61,11 @@ const methods = {
     const email = readLogin();
     return { account: email === null ? null : { email, type: "chatgpt" } };
   },
-  "account/rateLimits/read": () => ({ rateLimitsByLimitId: null, rateLimits: null }),
+  "account/rateLimits/read": () => {
+    const usage = join(folder, "usage.json");
+    const rateLimits = existsSync(usage) ? JSON.parse(readFileSync(usage, "utf8")) : null;
+    return { rateLimitsByLimitId: null, rateLimits };
+  },
 };
 function handle({ method, id }) {
   if (id === undefined) return;
@@ -113,6 +119,7 @@ export async function checkProviderAccountReload(): Promise<void> {
 
   let claudeUsageRefused = false;
   let claudeUsageReads = 0;
+  let claudeUsageResetsAt: number | null = null;
 
   const clientFactory: AgentClientFactory = (provider, cli, _, accountEnvironment) => {
     const environment = (id: Provider) => ({ [homeVars[id]]: defaultHome(id), ...accountEnvironment });
@@ -121,9 +128,11 @@ export async function checkProviderAccountReload(): Promise<void> {
     return new ClaudeAgentClient(
       cli,
       claudeUsageQuery(() => {
-        if (!claudeUsageRefused) return { rate_limits_available: false };
-        claudeUsageReads += 1;
-        return { rate_limits_available: true };
+        if (claudeUsageRefused || claudeUsageResetsAt !== null) claudeUsageReads += 1;
+        if (claudeUsageRefused) return { rate_limits_available: true };
+        if (claudeUsageResetsAt === null) return { rate_limits_available: false };
+        const resets_at = new Date(claudeUsageResetsAt).toISOString();
+        return { rate_limits_available: true, rate_limits: { five_hour: { utilization: 20, resets_at } } };
       }),
       5_000,
       () => [],
@@ -323,6 +332,89 @@ export async function checkProviderAccountReload(): Promise<void> {
     await stop(runtime);
     runtime = undefined;
 
+    const sleeping = await loadAccounts();
+    const usageHomes = [defaultHome("codex"), ...sleeping.list("codex").map((account) => sleeping.home(account))];
+    let skewMs = 0;
+    Date.now = () => realNow() + skewMs;
+    const allowUsage = async () => {
+      claudeUsageRefused = false;
+      claudeUsageResetsAt = Date.now() + 5 * 60 * MINUTE;
+      const resetsAt = Math.floor(claudeUsageResetsAt / 1_000);
+      const primary = { usedPercent: 20, windowDurationMins: 300, resetsAt };
+      for (const home of usageHomes) {
+        await rm(join(home, "usage-refused"), { force: true });
+        await writeFile(join(home, "usage.json"), JSON.stringify({ limitId: "codex", primary, secondary: null }));
+      }
+    };
+    const refuseUsage = async () => {
+      claudeUsageRefused = true;
+      for (const home of usageHomes) await writeFile(join(home, "usage-refused"), "");
+    };
+    await allowUsage();
+    const awake = createRuntime(sleeping);
+    runtime = awake;
+    await runCauseEffect(awake.start());
+    await waitForAccounts(awake, "connected");
+    const shownUsage = async () => {
+      const { limits } = await runCauseEffect(awake.usage());
+      return providersToCheck.flatMap((id) =>
+        ["default", sleeping.list(id)[0]?.id].map((accountId) => {
+          const limit = limits.find((row) => row.id === id && (row.accountId ?? "default") === accountId);
+          return limit ? (limit.readFailed ? "failed" : (limit.primary?.usedPercent ?? "empty")) : "missing";
+        }),
+      );
+    };
+    const refreshFails = async () =>
+      Promise.all(
+        providersToCheck.map(async (id) => (await runCauseEffect(awake.readUsageNow(id))).failedAccountIds.length),
+      );
+    const numbers = [20, 20, 20, 20];
+    const failures = ["failed", "failed", "failed", "failed"];
+    assert.deepEqual(await shownUsage(), numbers);
+
+    skewMs += 30 * MINUTE;
+    await refuseUsage();
+    assert.deepEqual(await shownUsage(), numbers, "A failed read keeps numbers whose window did not reset.");
+    skewMs += 8 * 60 * MINUTE;
+    assert.deepEqual(await shownUsage(), failures, "Each account whose read failed stays in the usage.");
+    results.push({ name: "an added account whose usage read fails stays in the usage", passed: true });
+
+    await allowUsage();
+    skewMs += MINUTE;
+    const readsInWait = claudeUsageReads;
+    assert.deepEqual(await refreshFails(), [2, 2], "A refresh without a wake keeps the wait.");
+    assert.equal(claudeUsageReads, readsInWait);
+    awake.recheckAfterWake();
+    assert.deepEqual(await refreshFails(), [0, 0], "A refresh after a wake reads each account.");
+    assert.equal(claudeUsageReads, readsInWait + 2, "A wake permits one read for each account.");
+    assert.deepEqual(await shownUsage(), numbers);
+    awake.recheckAfterWake();
+    assert.deepEqual(await shownUsage(), numbers);
+    assert.equal(claudeUsageReads, readsInWait + 2, "A wake after a good read adds no read.");
+    results.push({ name: "a wake ends the wait after a failed usage read for each account", passed: true });
+
+    skewMs += 6 * 60 * MINUTE;
+    await refuseUsage();
+    awake.recheckAfterWake();
+    assert.deepEqual(await shownUsage(), failures);
+    skewMs += MINUTE;
+    const readsAfterFailedWake = claudeUsageReads;
+    assert.deepEqual(await refreshFails(), [2, 2]);
+    assert.equal(claudeUsageReads, readsAfterFailedWake, "A read that fails after a wake starts the wait again.");
+    claudeUsageRefused = false;
+    claudeUsageResetsAt = null;
+    for (const home of usageHomes) {
+      await rm(join(home, "usage-refused"));
+      await rm(join(home, "usage.json"));
+    }
+    awake.recheckAfterWake();
+    const afterAnswer = [...(await shownUsage()), ...(await shownUsage())];
+    assert.ok(!afterAnswer.includes("failed"), `A read that worked shows no failure: ${afterAnswer.join(", ")}`);
+    results.push({ name: "an answer with no plan usage clears the failed read", passed: true });
+    Date.now = realNow;
+    await stop(awake);
+    runtime = undefined;
+
     for (const [expected, name] of [
       ["signed-out", "signed-out secondary accounts finish checking and stay saved"],
       ["error", "failed secondary checks show errors and keep the primary accounts connected"],
@@ -362,6 +454,7 @@ export async function checkProviderAccountReload(): Promise<void> {
     }
     passed = true;
   } finally {
+    Date.now = realNow;
     try {
       if (runtime) await stop(runtime);
     } finally {

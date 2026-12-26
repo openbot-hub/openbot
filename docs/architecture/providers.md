@@ -3387,8 +3387,11 @@ reset credits, so the next poll reads at once and no view shows the old login's 
 started before the reset does not set the next read time. For Gemini (`retriesUsageAfterRecovery` in
 `src/backend/provider-drivers.ts`), a start of its own CLI and a wake of the computer, after the network
 check, also end the wait after a failed read, so the next poll reads again; the kept reading stays, and a
-read that started before does not set the wait again. Claude and Codex keep the wait, which protects their
-per-login usage endpoint. An account check or a usage reset of an
+read that started before does not set the wait again. For Claude and Codex (`retriesUsageAfterWake`), only the
+wake ends the wait, for the provider's own sign-in and for each account after the first: a read that failed
+because the network was not back yet does not hold the usage (#42076). A start of their CLI keeps the wait, which
+protects their per-login usage endpoint. An account after the first whose read failed stays in the usage with
+`readFailed` when it has no valid reading, as the provider's own sign-in does. An account check or a usage reset of an
 account after the first also counts as a read.
 
 A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,

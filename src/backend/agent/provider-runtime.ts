@@ -4,7 +4,6 @@ import { statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { RequestError } from "@agentclientprotocol/sdk";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isVersion } from "@openbot/contracts/cli-version";
 import type {
@@ -138,6 +137,7 @@ import {
   normalizeAccountUsage,
   readFailedUsageLimit,
   UsageReadFailed,
+  usageReadRefused,
   usageWindowHasReset,
   usageWindowResetSince,
 } from "./account-usage";
@@ -1911,6 +1911,13 @@ export class ProviderRuntime implements ProviderPort {
 
   #retryUsageAfterRecovery(provider: AgentProvider): void {
     if (requireProviderDriver(provider).retriesUsageAfterRecovery) this.#usageGates.get(provider)?.endFailureWait();
+  }
+
+  #retryUsageAfterWake(provider: AgentProvider): void {
+    this.#retryUsageAfterRecovery(provider);
+    if (!requireProviderDriver(provider).retriesUsageAfterWake) return;
+    this.#usageGates.get(provider)?.endFailureWait();
+    this.#providerAccounts?.endUsageFailureWaits(provider);
   }
 
   #usageGate(provider: AgentProvider): UsageReadGate {
@@ -6057,7 +6064,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#recoverLoginPath();
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
-      this.#retryUsageAfterRecovery(provider);
+      this.#retryUsageAfterWake(provider);
       if (
         !driver.hasSavedSignIn?.() ||
         !this.signInRequired(provider) ||
@@ -6686,13 +6693,6 @@ function accountChanged(
 
 function codexRefusedSignIn(provider: AgentProvider, failure: { readonly cause: unknown }): boolean {
   return provider === "codex" && classifyUserError(failure.cause) === "auth";
-}
-
-function usageReadRefused(error: { readonly cause: unknown }): boolean {
-  return (
-    (error.cause instanceof RequestError && error.cause.code === -32000) ||
-    ["auth", "permission"].includes(classifyUserError(error.cause))
-  );
 }
 
 export { toProviderOperationFailed };

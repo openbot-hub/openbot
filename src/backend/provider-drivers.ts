@@ -741,6 +741,7 @@ export interface BuiltInProviderDriver {
   storedSignIns?(environment: NodeJS.ProcessEnv): () => string;
   rechecksFirstSignInFailure?: boolean;
   retriesUsageAfterRecovery?: boolean;
+  retriesUsageAfterWake?: boolean;
   hasSavedSignIn?(): boolean;
   codeSignIn?: ProviderCodeSignIn;
   accounts?: ProviderAccountSupport;
@@ -963,6 +964,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "codex",
     signIn: { kind: "browser" },
+    retriesUsageAfterWake: true,
     codeSignIn: { kind: "codex-device" },
     accounts: {
       homeVariable: "CODEX_HOME",
@@ -1027,6 +1029,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "claude",
     signIn: { kind: "cli-command", command: CLAUDE_SIGN_IN },
+    retriesUsageAfterWake: true,
     codeSignIn: { kind: "cli", flow: "paste", command: CLAUDE_CODE_SIGN_IN },
     accounts: {
       homeVariable: "CLAUDE_CONFIG_DIR",
