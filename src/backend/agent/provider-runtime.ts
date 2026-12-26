@@ -569,6 +569,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #usageReadFailed = new Map<AgentProvider, AccountUsageReadFailedReason | null>();
   readonly #usageSignInExpired = new Set<AgentProvider>();
   readonly #endedSignInClients = new Map<AgentProvider, AgentClient>();
+  readonly #endedSignInStaysListed = new Set<AgentProvider>();
   readonly #kimiSignInRenewal = new KimiSignInRenewal();
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
@@ -1891,6 +1892,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageReadFailed.delete(provider);
     this.#usageSignInExpired.delete(provider);
     this.#endedSignInClients.delete(provider);
+    this.#endedSignInStaysListed.delete(provider);
     this.#lastUsage.set(provider, { ...limit, id: provider });
     this.#usageGate(provider).recordReading();
   }
@@ -6491,12 +6493,15 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ): Effect.fn.Return<void> {
     if (provider !== "codex" || this.#ownSignedOut.has(provider) || this.#hooks.isStopping()) return;
-    if (this.#restartsWhenIdle.has(provider)) return;
+    if (this.#restartsWhenIdle.has(provider) || this.#endedSignInStaysListed.has(provider)) return;
     const client = this.#clients.get(provider);
     const replaced = this.#endedSignInClients.get(provider);
     if (client && replaced && replaced !== client) {
-      if (this.#runsWithoutOwnSignIn(provider) || this.#hooks.isProviderBusy(provider) || this.#signInOpen(provider))
+      if (this.#runsWithoutOwnSignIn(provider)) {
+        this.#endedSignInStaysListed.add(provider);
         return;
+      }
+      if (this.#hooks.isProviderBusy(provider) || this.#signInOpen(provider)) return;
       this.#forgetUsage(provider);
       yield* this.#endSignedOutClient(provider, this.#disposals).pipe(Effect.ignore, Effect.forkIn(this.#scope));
       return;

@@ -20,6 +20,7 @@ const CASES = [
   "check-fails",
   "still-listed",
   "idle-still-listed",
+  "idle-still-listed-added",
   "restart-fails",
 ] as const;
 type Case = (typeof CASES)[number];
@@ -45,6 +46,9 @@ const account = () => (refused && ended() ? null : { type: "chatgpt", email: bas
       if (params.refreshToken && (ended() === "refused" || ended() === "still-listed")) refused = true;
       return reply(message, { account: account(), requiresOpenaiAuth: true });
     }
+    case "model/list":
+      record({ modelList: true });
+      return reply(message, { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
     case "account/login/start": {
       fs.rmSync(endedFile, { force: true });
       refused = false;
@@ -87,7 +91,10 @@ async function runCase(name: Case): Promise<CaseDetails> {
 
   const accounts = new ProviderAccountStore(join(userData, "provider-accounts.json"), join(root, "provider-accounts"));
   await runCauseEffect(accounts.load());
-  const added = name === "added-accounts" ? await runCauseEffect(accounts.create("codex")) : null;
+  const added =
+    name === "added-accounts" || name === "idle-still-listed-added"
+      ? await runCauseEffect(accounts.create("codex"))
+      : null;
   const addedHome = added ? accounts.home(added) : null;
   if (addedHome) mkdirSync(addedHome, { recursive: true });
   const database = new OpenBotDatabase(userData);
@@ -107,9 +114,13 @@ async function runCase(name: Case): Promise<CaseDetails> {
   const provider = () => agents.getStatus().providers?.find((row) => row.id === "codex");
   const account = (id: string) => provider()?.accounts?.find((row) => row.id === id);
   const calls = (folder = codexHome) =>
-    readJsonLines<{ started?: number; accountRead?: boolean; usageRead?: string | null; turn?: string }>(
-      join(folder, "calls.jsonl"),
-    );
+    readJsonLines<{
+      started?: number;
+      accountRead?: boolean;
+      usageRead?: string | null;
+      turn?: string;
+      modelList?: boolean;
+    }>(join(folder, "calls.jsonl"));
   const end = (how: string, folder = codexHome) => writeFileSync(join(folder, "ended"), how);
   const poll = async (minutes: number) => {
     skewMs += minutes * 60_000;
@@ -240,6 +251,27 @@ async function runCase(name: Case): Promise<CaseDetails> {
         return provider()?.state === "sign-in-required";
       });
       return { failed, state: provider()?.state };
+    }
+
+    if (name === "idle-still-listed-added") {
+      const released = () => new Promise((done) => setTimeout(done, 700));
+      const wakes = () => calls().filter((call) => call.modelList).length;
+      const reads = () => calls().filter((call) => "usageRead" in call).length;
+      end("still-listed");
+      for (let step = 0; step < 3; step += 1) {
+        await poll(61);
+        await released();
+      }
+      const before = { wakes: wakes(), reads: reads() };
+      for (let step = 0; step < 3; step += 1) {
+        await poll(61);
+        await released();
+      }
+      const after = { wakes: wakes(), reads: reads() };
+      assert.ok(after.reads > before.reads, "The usage is still read.");
+      assert.equal(after.wakes, before.wakes, "A read does not wake the shared Codex again.");
+      assert.ok(added && account(added.id)?.state === "connected", "The added account stays.");
+      return { before, after };
     }
 
     if (name === "still-listed") {
