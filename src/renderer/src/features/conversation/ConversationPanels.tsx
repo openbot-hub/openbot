@@ -1423,6 +1423,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
 
       <Show when={filePreviewOpen() && sidebarFilePreview()}>
         {(file) => {
+          const joinedDesktop = () => !props.runtime && props.server?.kind === "remote";
+          const canOpenExternally = () => !props.runtime && !joinedDesktop();
+          const onReveal = () => (canOpenExternally() ? revealSidebarFile : undefined);
           const attached = () => {
             const source = file().source;
             return source.kind === "attachment" ? source.attachment : null;
@@ -1530,7 +1533,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           return (
             <Loading>
               <FilePreviewPanel
-                allowExternalOpen={!props.runtime}
+                allowExternalOpen={canOpenExternally()}
+                downloadWhenUnsupported={joinedDesktop()}
                 macWindowControls={props.platform === "darwin"}
                 remoteContent={remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID)}
                 preview={file().preview}
@@ -1563,7 +1567,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 quoteShortcut={deviceQuoteShortcut(props.platform)}
                 onOpenExternally={openSidebarFileExternally}
                 onDownload={downloadSidebarFile}
-                onReveal={props.runtime ? undefined : revealSidebarFile}
+                onReveal={onReveal()}
                 transfer={transfer()}
                 spreadsheetEditing={spreadsheetEditing()}
                 openSpreadsheetCanvas={openSpreadsheetCanvas()}
