@@ -26,7 +26,6 @@ import {
 } from "@openbot/contracts/signal-protocol/ingress-resume";
 import {
   MCP_RELAY_CAPABILITY,
-  MCP_RELAY_HOST_TIMEOUT_MS,
   MCP_RELAY_PENDING_PER_HOST,
   MCP_RELAY_RESPONSE_BYTES_LIMIT,
   type McpRelayHostStatus,
@@ -489,8 +488,11 @@ interface PendingMcpRequest {
 
 const MCP_HOST_OFFLINE: McpRelayAnswer = { status: 503, body: null };
 const MCP_RATE_LIMITED: McpRelayAnswer = { status: 429, body: null };
-const MCP_TIMEOUT: McpRelayAnswer = { status: 504, body: null };
+const MCP_RESULT_UNKNOWN: McpRelayAnswer = { status: 504, body: null };
 const MCP_TOO_LARGE: McpRelayAnswer = { status: 502, body: null };
+const MCP_RECONNECT_WAIT_MILLISECONDS = 20_000;
+const MCP_RECONNECT_WAIT_AFTER_CLEAN_CLOSE_MILLISECONDS = 5_000;
+const CLEAN_CLOSE_CODE = 1000;
 const MCP_BUFFERED_BYTES_LIMIT = 64 * 1024 * 1024;
 
 interface PendingWatchRequest {
@@ -611,6 +613,9 @@ export class SignalService {
   readonly #watchRelays = new Map<string, string>();
   readonly #pendingWatchRequests = new Map<string, PendingWatchRequest>();
   readonly #pendingMcpRequests = new Map<string, PendingMcpRequest>();
+  readonly #mcpRouteReturnDeadlines = new Map<string, number>();
+  readonly #mcpRouteWaiters = new Map<string, Set<() => void>>();
+  #waitingMcpRequests = 0;
   #mcpBufferedBytes = 0;
   readonly #hostWaker: HostWaker | null;
   readonly #hostWakes = new Map<string, { at: number; outcome: Deferred.Deferred<WatchRelayAnswer> }>();
@@ -940,7 +945,8 @@ export class SignalService {
     this.#drain?.timers.clear();
     for (const requestId of [...this.#pendingDeliveries.keys()]) this.#settleDelivery(requestId, null);
     for (const requestId of [...this.#pendingWatchRequests.keys()]) this.#settleWatch(requestId, "closed");
-    for (const requestId of [...this.#pendingMcpRequests.keys()]) this.#settleMcp(requestId, MCP_HOST_OFFLINE);
+    for (const requestId of [...this.#pendingMcpRequests.keys()]) this.#settleMcp(requestId, MCP_RESULT_UNKNOWN);
+    for (const routeId of [...this.#mcpRouteWaiters.keys()]) this.#endMcpRouteWait(routeId);
     this.#queue.close();
   }
 
@@ -1099,7 +1105,7 @@ export class SignalService {
     }),
   );
 
-  readonly disconnect = Effect.fn("Signal.disconnect")((socket: SignalSocket) =>
+  readonly disconnect = Effect.fn("Signal.disconnect")((socket: SignalSocket, closeCode?: number) =>
     Effect.gen({ self: this }, function* () {
       this.#removeSocket(socket.id);
       this.#hostSocketSince.delete(socket.id);
@@ -1144,6 +1150,7 @@ export class SignalService {
           this.#chatRouteHeir(hostId, this.#discordRouteFloor.get(guildId), (copy) => copy.discordGuilds.get(guildId)),
         );
         passRoutes(this.#webhookRoutes, peer.webhookRoutes, (route) => this.#webhookRouteHeir(peer, route));
+        if (peer.mcpRelay) this.#expectMcpRoutes(peer, closeCode);
         const calls = this.#telegramCalls.get(socket.id);
         this.#telegramCalls.delete(socket.id);
         if (calls) yield* Fiber.interruptAll([...calls]);
@@ -1154,7 +1161,7 @@ export class SignalService {
           if (pending.socketId === socket.id) this.#settleWatch(requestId, "closed");
         }
         for (const [requestId, pending] of [...this.#pendingMcpRequests]) {
-          if (pending.socketId === socket.id) this.#settleMcp(requestId, MCP_HOST_OFFLINE);
+          if (pending.socketId === socket.id) this.#settleMcp(requestId, MCP_RESULT_UNKNOWN);
         }
         if (this.#watchRelays.get(peer.claims.hostId) === socket.id) {
           this.#watchRelays.delete(peer.claims.hostId);
@@ -1262,6 +1269,7 @@ export class SignalService {
     if (floor > through) return;
     this.#webhookRouteFloor.set(routeId, through + 1);
     this.#webhookRoutes.delete(routeId);
+    this.#endMcpRouteWait(routeId);
     this.#queue.forget(queueRouteKey("webhook", routeId));
   }
 
@@ -1542,11 +1550,66 @@ export class SignalService {
     );
   });
 
+  #holdWebhookRoute(route: WebhookRoute, socketId: string): void {
+    this.#webhookRouteFloor.set(route.id, route.linkedAt);
+    this.#webhookRoutes.set(route.id, socketId);
+    this.#endMcpRouteWait(route.id);
+  }
+
+  #expectMcpRoutes(peer: AuthenticatedPeer, closeCode: number | undefined): void {
+    const now = Date.now();
+    for (const [routeId, deadline] of this.#mcpRouteReturnDeadlines)
+      if (deadline <= now) this.#mcpRouteReturnDeadlines.delete(routeId);
+    const wait =
+      closeCode === CLEAN_CLOSE_CODE
+        ? MCP_RECONNECT_WAIT_AFTER_CLEAN_CLOSE_MILLISECONDS
+        : MCP_RECONNECT_WAIT_MILLISECONDS;
+    for (const [routeId, linkedAt] of peer.webhookRoutes) {
+      if (this.#webhookRoutes.has(routeId) || linkedAt < (this.#webhookRouteFloor.get(routeId) ?? 0)) continue;
+      this.#mcpRouteReturnDeadlines.set(routeId, now + wait);
+    }
+  }
+
+  #endMcpRouteWait(routeId: string): void {
+    this.#mcpRouteReturnDeadlines.delete(routeId);
+    for (const proceed of this.#mcpRouteWaiters.get(routeId) ?? []) proceed();
+  }
+
+  awaitMcpRoute(routeId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const remaining = (this.#mcpRouteReturnDeadlines.get(routeId) ?? 0) - Date.now();
+      const waiters = this.#mcpRouteWaiters.get(routeId) ?? new Set<() => void>();
+      if (
+        remaining <= 0 ||
+        waiters.size >= MCP_RELAY_PENDING_PER_HOST ||
+        this.#waitingMcpRequests >= INGRESS_DELIVERY_LIMITS.maximumPending
+      )
+        return Effect.void;
+      this.#mcpRouteWaiters.set(routeId, waiters);
+      this.#waitingMcpRequests += 1;
+      const returned = Deferred.makeUnsafe<void>();
+      const proceed = () => Deferred.doneUnsafe(returned, Effect.void);
+      waiters.add(proceed);
+      return Deferred.await(returned).pipe(
+        Effect.timeoutOption(remaining),
+        Effect.asVoid,
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#waitingMcpRequests -= 1;
+            waiters.delete(proceed);
+            if (waiters.size === 0) this.#mcpRouteWaiters.delete(routeId);
+          }),
+        ),
+      );
+    });
+  }
+
   readonly relayMcp = Effect.fn("Signal.relayMcp")(function* (
     this: SignalService,
     routeId: string,
     token: string,
     body: Uint8Array,
+    timeoutMilliseconds: number,
   ): Effect.fn.Return<McpRelayAnswer> {
     const socketId = this.#webhookRoutes.get(routeId);
     const ingress = socketId === undefined ? undefined : this.#peers.get(socketId);
@@ -1564,7 +1627,7 @@ export class SignalService {
       return MCP_RATE_LIMITED;
     const requestId = randomIdentifier();
     return yield* Effect.callback<McpRelayAnswer>((resume) => {
-      const timer = setTimeout(() => this.#settleMcp(requestId, MCP_TIMEOUT), MCP_RELAY_HOST_TIMEOUT_MS);
+      const timer = setTimeout(() => this.#settleMcp(requestId, MCP_RESULT_UNKNOWN), timeoutMilliseconds);
       timer.unref?.();
       this.#pendingMcpRequests.set(requestId, {
         socketId: ingress.socket.id,
@@ -2522,8 +2585,7 @@ export class SignalService {
           }
           for (const route of webhookRoute.routes) {
             if (route.linkedAt < (this.#webhookRouteFloor.get(route.id) ?? 0)) continue;
-            this.#webhookRouteFloor.set(route.id, route.linkedAt);
-            this.#webhookRoutes.set(route.id, socket.id);
+            this.#holdWebhookRoute(route, socket.id);
             peer.ingressResume?.webhook?.set(route.id, route);
           }
           for (const repository of githubRoute.repositories) {
@@ -2721,8 +2783,7 @@ export class SignalService {
         }
         for (const route of webhookRoute.routes) {
           if (route.linkedAt < (this.#webhookRouteFloor.get(route.id) ?? 0)) continue;
-          this.#webhookRouteFloor.set(route.id, route.linkedAt);
-          this.#webhookRoutes.set(route.id, socket.id);
+          this.#holdWebhookRoute(route, socket.id);
           peer.webhookRoutes.set(route.id, route.linkedAt);
           resume?.webhook?.set(route.id, route);
         }

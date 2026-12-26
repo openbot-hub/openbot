@@ -61,6 +61,9 @@ and passes the key and the body to the `ingress` socket of the host in transit (
 host checks the key and answers in chunks (`mcp-delivery-result`), which Signal joins in memory until
 the reply is complete. Signal can read these requests and replies, so never log, queue or keep a path,
 key, body or reply. Refuse a request with an `Origin` header. Decided by the developer on 2026-12-22.
+A request for a host that lost its socket a short time ago waits for it (`awaitMcpRoute`) before Signal
+reads the body. Send a request to a host once only, and answer 504, not 503, when Signal sent it and the
+reply is lost.
 
 Signal also holds the OpenBot Discord bot. `src/discord-gateway.ts` holds the bot token and the
 Gateway connection; `src/discord-events.ts` turns a Gateway event into a delivery for the `ingress`
