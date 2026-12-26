@@ -34,6 +34,8 @@ const logger = createOpenBotLogger("agent-dock-window");
 
 const AGENT_DOCK_WINDOW_SIZE = { width: 502, height: 640 } as const;
 
+const X11_RESIZE_SETTLE_MS = 500;
+
 const DOCK_REOPEN_MAX = 3;
 const DOCK_REOPEN_WINDOW_MS = 60_000;
 
@@ -71,6 +73,7 @@ interface DockWindow {
   interactive?: boolean;
   keyboard?: boolean;
   inputShapeTimer?: ReturnType<typeof setTimeout> | undefined;
+  resizeTimer?: ReturnType<typeof setTimeout> | undefined;
 }
 
 type DisplayChoice = Extract<AgentDockDisplay, { kind: "display" }>;
@@ -281,13 +284,25 @@ export class AgentDockWindowController {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
     if (this.#options.windowKind === "x11") {
-      entry.window.setShape(rects);
+      if (entry.resizeTimer === undefined) entry.window.setShape(rects);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
     if (rects.length > 0) entry.window.setShape(rects);
     this.#letPointerThrough(entry);
     if (rects.length === 0) entry.window.setShape([]);
+  }
+
+  #showWholeWindowWhileResizing(entry: DockWindow, from: Rectangle, to: Rectangle): void {
+    if (this.#options.windowKind !== "x11") return;
+    clearTimeout(entry.resizeTimer);
+    entry.window.setShape([
+      { x: 0, y: 0, width: Math.max(from.width, to.width), height: Math.max(from.height, to.height) },
+    ]);
+    entry.resizeTimer = setTimeout(() => {
+      entry.resizeTimer = undefined;
+      if (this.#liveWindows().includes(entry)) this.#applyShape(entry);
+    }, X11_RESIZE_SETTLE_MS);
   }
 
   #scheduleInputShape(entry: DockWindow): void {
@@ -472,9 +487,13 @@ export class AgentDockWindowController {
               continue;
             }
             current.displayId = display.id;
-            this.#applyZoom(current);
             const bounds = this.#placedBounds(current, display);
-            if (!isDeepStrictEqual(current.window.getBounds(), bounds)) current.window.setBounds(bounds, false);
+            const shown = current.window.getBounds();
+            if (shown.width !== bounds.width || shown.height !== bounds.height) {
+              this.#showWholeWindowWhileResizing(current, shown, bounds);
+            }
+            this.#applyZoom(current);
+            if (!isDeepStrictEqual(shown, bounds)) current.window.setBounds(bounds, false);
             if (!current.window.isVisible()) this.#show(current.window);
           }
           for (const entry of spare) this.#closeWindow(entry.window);

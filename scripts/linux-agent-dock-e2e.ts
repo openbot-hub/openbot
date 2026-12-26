@@ -212,6 +212,8 @@ try {
   );
   steps.push({ step: "idle CPU", detail: usage });
 
+  steps.push({ step: "size steps keep the area around the dock clear", detail: await clearWhileResizing(app) });
+
   stats = await app.stats();
   assert.deepEqual(stats.unhandled, [], "the dock renderer calls no missing IPC channel");
   assert.equal(stats.aboveAppsWindows, 1, "the app has one dock window: one display");
@@ -257,17 +259,26 @@ interface App {
   ready: Promise<void>;
   dock: () => Promise<DockInfo>;
   stats: () => Promise<Stats>;
+  size: (sizePercent: number) => Promise<void>;
+  opaque: () => Promise<number>;
   eval: <A>(target: "dock" | "main", js: string, decode: (value: unknown) => A) => Promise<A>;
   quit: () => Promise<void>;
 }
 
-type Command = { op: "dock" } | { op: "stats" } | { op: "eval"; target: "dock" | "main"; js: string };
+type Command =
+  | { op: "dock" }
+  | { op: "stats" }
+  | { op: "size"; sizePercent: number }
+  | { op: "opaque" }
+  | { op: "eval"; target: "dock" | "main"; js: string };
 
 function dockApp(harness: Harness<Command>): App {
   return {
     ready: harness.ready,
     dock: () => harness.send({ op: "dock" }, decodeDock),
     stats: () => harness.send({ op: "stats" }, decodeStats),
+    size: (sizePercent) => harness.send({ op: "size", sizePercent }, () => undefined),
+    opaque: () => harness.send({ op: "opaque" }, decodeNumber),
     eval: (target, js, decode) => harness.send({ op: "eval", target, js }, decode),
     quit: harness.quit,
   };
@@ -298,6 +309,28 @@ async function inputShapeMatches(app: App): Promise<{ input: readonly Rect[] }> 
       : undefined;
   }, "the click area that matches the visible dock");
   return { input: dock.inputShape };
+}
+
+async function clearWhileResizing(app: App): Promise<{ limit: number; seen: number[]; input: readonly Rect[] }> {
+  const { bounds } = await app.dock();
+  const limit = Math.round(bounds.width * bounds.height * SCALE * SCALE * 0.1);
+  const seen: number[] = [];
+  const checkClear = async (moment: string) => {
+    const count = await app.opaque();
+    seen.push(count);
+    assert.ok(count > 0, `the dock is drawn ${moment}`);
+    assert.ok(count < limit, `the area around the dock is clear ${moment}: ${count} opaque pixels, limit ${limit}`);
+  };
+  await checkClear("at rest");
+  for (const sizePercent of [120, 140, 100, 70, 85, 100]) {
+    await app.size(sizePercent);
+    const height = Math.min(Math.round((bounds.height * sizePercent) / 100), SCREEN.height / SCALE);
+    await until(async () => Math.abs((await app.dock()).bounds.height - height) <= 1, `the dock at ${sizePercent}%`);
+    await checkClear(`during the change to ${sizePercent}%`);
+    await settle(app);
+    await checkClear(`at ${sizePercent}%`);
+  }
+  return { limit, seen, ...(await inputShapeMatches(app)) };
 }
 
 function latestRegion(current: Stats): readonly Rect[] {

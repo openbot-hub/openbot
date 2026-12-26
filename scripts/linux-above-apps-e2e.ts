@@ -105,6 +105,7 @@ export function buildHarness(source: string, name: string): string {
     "--target=node",
     "--format=cjs",
     "--external=electron",
+    "--external=x11",
     "--define=__dirname=__bundleDirectory",
     '--banner=var __bundleDirectory = require("node:path").dirname(__filename);',
     `--outfile=${bundle}`,

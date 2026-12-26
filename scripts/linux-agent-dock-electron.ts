@@ -12,7 +12,7 @@ import { agentDockIpcHandlers } from "../src/main/ipc/agent-dock-handlers";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { aboveAppsWindowKind, usesX11Windows } from "../src/main/linux-wayland-output";
 import { createAgentDockWindow, loadAgentDockRenderer } from "../src/main/main-window";
-import { readShape, SHAPE_BOUNDING, SHAPE_INPUT } from "./linux-x11-shape-reader";
+import { countOpaquePixels, readShape, SHAPE_BOUNDING, SHAPE_INPUT } from "./linux-x11-shape-reader";
 
 process.stdout.on("error", () => undefined);
 process.stderr.on("error", () => undefined);
@@ -140,6 +140,8 @@ function aboveAppsWindows(): number {
 const CommandSchema = Schema.Union([
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("dock") }),
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("stats") }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("size"), sizePercent: Schema.Number }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("opaque") }),
   Schema.Struct({
     id: Schema.Number,
     op: Schema.Literal("eval"),
@@ -167,6 +169,16 @@ async function run(command: Command): Promise<void> {
           inputShape: readShape(xid, SHAPE_INPUT),
         },
       );
+      return;
+    }
+    case "size":
+      await Effect.runPromise(controller.publish({ ...PRESENTATION, sizePercent: command.sizePercent }));
+      answer(command.id, null);
+      return;
+    case "opaque": {
+      const xid = dockWindow()?.getNativeWindowHandle().readUInt32LE(0);
+      if (xid === undefined) throw new Error("No dock window.");
+      answer(command.id, countOpaquePixels(xid));
       return;
     }
     case "eval": {
