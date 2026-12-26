@@ -3572,6 +3572,7 @@ export async function createApplicationServices({
     createTeammate: automationTeammateCreator({ service, sidebarLayout, approvalAutomation }),
     runRoutine: (input) => service.runRoutineFromAutomation(input),
     sendMessage: (input) => service.sendQueuedMessage(input),
+    agentActivity: () => service.agentActivity(),
     getLocalAttention: (agentId) => service.getLocalAttention(agentId),
     respondToLocalAttention: (agentId, input) => service.respondToLocalAttention(agentId, input),
     delivery: lookupDelivery,

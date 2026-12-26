@@ -56,7 +56,8 @@ The `instructions` command prints `AGENTS.md`. The `--set` option replaces it wi
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
 routine again. Use `--name`, `--instruction` or `--schedule` to change it.
 
-`list` shows the agents that allow local scripts. For `<agent>`, enter the exact ID or a unique
+`list` shows the agents that allow local scripts. With `--json`, it also shows the
+[status](#get-v1agents) of each agent. For `<agent>`, enter the exact ID or a unique
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
@@ -135,11 +136,33 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their routines:
+The agents that allow local scripts, with their status and routines:
 
 ```json
-[{ "id": "agent-1", "name": "Ada", "routines": [{ "id": "routine-1", "name": "Wake", "active": false }] }]
+[
+  {
+    "id": "agent-1",
+    "name": "Ada",
+    "status": "working",
+    "turnStartedAt": "2026-12-26T09:00:00.000Z",
+    "queuedMessages": 1,
+    "routines": [{ "id": "routine-1", "name": "Wake", "active": false }]
+  }
+]
 ```
+
+`status` is the first of these values that applies:
+
+| Status | Meaning |
+| --- | --- |
+| `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
+| `working` | The agent runs a turn, in any of its chats, or starts one. |
+| `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit. |
+| `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
+
+`turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
+and for a short time while a turn starts. `queuedMessages` counts the messages that wait in the main
+chat. This read does not count against the request limit, so a script can repeat it.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 

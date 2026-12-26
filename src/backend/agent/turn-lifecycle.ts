@@ -1335,6 +1335,13 @@ export class TurnLifecycle {
     return earliest;
   }
 
+  runningTurnStarts(): Map<string, number> {
+    const starts = new Map<string, number>();
+    for (const { agentId, startedAt } of this.#runningTurns.values())
+      starts.set(agentId, Math.min(starts.get(agentId) ?? startedAt, startedAt));
+    return starts;
+  }
+
   lastEventAt(agentId: string): number | null {
     return this.#lastEventAt.get(agentId) ?? null;
   }

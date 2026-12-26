@@ -696,6 +696,12 @@ export interface AgentRetentionOptions {
   filesDeleted: () => void;
 }
 
+export interface AgentActivity {
+  working: boolean;
+  turnStartedAt: number | null;
+  queuedMessages: number;
+}
+
 export interface AgentServiceOptions {
   meet?: AgentMeetOptions;
   store: AgentStore;
@@ -3990,6 +3996,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   nextRoutineDueAt(): string | null {
     return this.#routineTimer.nextDueAt();
+  }
+
+  agentActivity(): Map<string, AgentActivity> {
+    const working = this.#workingAgentIds();
+    const turnStarts = this.#turn.runningTurnStarts();
+    const queues = this.#mailbox.listActiveQueues(
+      this.listAgents().map((agent) => agent.id),
+      new Map(),
+    );
+    return new Map(
+      queues.map(({ agentId, deliveries }) => [
+        agentId,
+        {
+          working: working.has(agentId),
+          turnStartedAt: working.has(agentId) ? (turnStarts.get(agentId) ?? null) : null,
+          queuedMessages: deliveries.filter((delivery) => delivery.status === "queued").length,
+        },
+      ]),
+    );
   }
 
   workingAgents(): AgentSummary[] {
