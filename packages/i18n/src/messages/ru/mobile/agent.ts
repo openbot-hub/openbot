@@ -473,6 +473,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "Переместить {model} вверх",
   "mobile.agent.backupModels.moveDown": "Переместить {model} вниз",
   "mobile.agent.backupModels.remove": "Убрать {model}",
+  "mobile.agent.backupModels.ownModel": "Уже модель этого агента · пропущена",
   "mobile.agent.backupModels.unavailable": "Сейчас недоступна · пропущена",
   "mobile.agent.backupModels.workspaceOnly": "Не работает с «Рабочее пространство» · пропущена",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

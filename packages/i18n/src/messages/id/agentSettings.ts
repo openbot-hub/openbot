@@ -92,6 +92,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "Naikkan {model}",
   "agentSettings.backupModels.moveDown": "Turunkan {model}",
   "agentSettings.backupModels.remove": "Hapus {model}",
+  "agentSettings.backupModels.ownModel": "Sudah menjadi model agen ini · dilewati",
   "agentSettings.backupModels.limited": "Batas penggunaan tercapai · dilewati",
   "agentSettings.backupModels.unavailable": "Saat ini tidak tersedia · dilewati",
   "agentSettings.backupModels.workspaceOnly": "Tidak mendukung Hanya ruang kerja · dilewati",

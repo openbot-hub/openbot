@@ -444,6 +444,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "העברת {model} למעלה",
   "mobile.agent.backupModels.moveDown": "העברת {model} למטה",
   "mobile.agent.backupModels.remove": "הסרת {model}",
+  "mobile.agent.backupModels.ownModel": "זה כבר המודל של הסוכן הזה · מדולג",
   "mobile.agent.backupModels.unavailable": "לא זמין כעת · מדולג",
   "mobile.agent.backupModels.workspaceOnly": "לא עובד עם סביבת עבודה בלבד · מדולג",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

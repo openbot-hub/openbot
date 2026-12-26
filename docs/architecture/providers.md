@@ -3105,6 +3105,12 @@ the `usageLimitReturn` effort, else the agent's effort, and then the effort that
 settings page shows each backup model in the model picker with its effort when the host advertises
 `agent-backup-model-effort-v1`, and the usage-limit card uses the same effort.
 
+A backup can be the same as the agent's own model (provider, model and account), for example after the
+user makes a backup the main model. The move skips it, and the Backup models page on desktop, the web
+client and mobile marks it "Already this agent's model · skipped" (#28419). The entry stays saved: it
+works again when the agent gets another model, and a routine with its own model can use it
+(`RoutineModels.#backup`). The same model on another account is a different backup and gets no mark.
+
 An agent can also leave its own model before the limit. `AgentBackupModels.switchAtPercentLeft` (1 to 50,
 "Switch at" on the settings page) applies only when the list is automatic. `LowUsageSwitch`
 (`src/backend/agent/low-usage-switch.ts`) reads the kept usage reading (`ProviderRuntime.keptUsageWindows`).

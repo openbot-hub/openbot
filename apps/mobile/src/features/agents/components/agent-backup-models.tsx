@@ -182,7 +182,7 @@ function useBackupModelEditor(props: BackupModelsProps) {
   const queryScope = useQueryScope();
   const { canManage, current, enabled, failed, loadError, retrying, retry, error, errorCause, save } =
     useAgentBackupModels(props);
-  const { accounts } = useProviderAccounts(agent, available);
+  const { accounts, known: accountsKnown } = useProviderAccounts(agent, available);
   const models = useQuery({
     queryKey: queryKeys.agentModels(queryScope, agent.serverId),
     queryFn: () => workspace.loadAgentModels(agent.serverId),
@@ -212,6 +212,8 @@ function useBackupModelEditor(props: BackupModelsProps) {
           ...(ownAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: ownAccount }),
         }
       : null);
+  const isOwnModel = (choice: AgentModelChoice) =>
+    own !== null && (accountsKnown || current.usageLimitReturn !== null) && sameAgentModelChoice(choice, own);
   const ownModel = own
     ? (models.data?.find((candidate) => candidate.provider === own.provider && candidate.id === own.model)?.name ??
       own.model)
@@ -225,7 +227,7 @@ function useBackupModelEditor(props: BackupModelsProps) {
       canChangeSwitchPercent,
       order,
       ownModel,
-      entries: order.map((choice) => option(choice, true)),
+      entries: order.map((choice) => ({ ...option(choice, true), isOwnModel: isOwnModel(choice) })),
       addable: all(own ? [own, ...order] : order).filter(
         (candidate) =>
           candidate.ready &&
@@ -377,17 +379,19 @@ export function AgentBackupModelsPage(props: BackupModelsProps) {
                 <Typography type="body-sm" className="w-5 text-grouped-secondary">
                   {index + 1}
                 </Typography>
-                <View style={{ opacity: entry.ready ? 1 : 0.45 }}>
+                <View style={{ opacity: entry.ready && !entry.isOwnModel ? 1 : 0.45 }}>
                   <ProviderMark provider={entry.choice.provider} size={20} />
                 </View>
               </View>
             }
             supportingText={
-              entry.blocked
-                ? t("mobile.agent.backupModels.workspaceOnly")
-                : entry.ready
-                  ? undefined
-                  : t("mobile.agent.backupModels.unavailable")
+              entry.isOwnModel
+                ? t("mobile.agent.backupModels.ownModel")
+                : entry.blocked
+                  ? t("mobile.agent.backupModels.workspaceOnly")
+                  : entry.ready
+                    ? undefined
+                    : t("mobile.agent.backupModels.unavailable")
             }
             trailing={
               <View className="flex-row items-center gap-4">

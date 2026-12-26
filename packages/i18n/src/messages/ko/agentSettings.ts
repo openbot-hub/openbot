@@ -96,6 +96,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "{model} 위로 이동",
   "agentSettings.backupModels.moveDown": "{model} 아래로 이동",
   "agentSettings.backupModels.remove": "{model} 삭제",
+  "agentSettings.backupModels.ownModel": "이미 이 에이전트의 모델임 · 건너뜀",
   "agentSettings.backupModels.limited": "사용 한도 도달 · 건너뜀",
   "agentSettings.backupModels.unavailable": "지금 사용할 수 없음 · 건너뜀",
   "agentSettings.backupModels.workspaceOnly": "워크스페이스만에서는 사용할 수 없음 · 건너뜀",

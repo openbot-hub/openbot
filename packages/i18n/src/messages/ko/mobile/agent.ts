@@ -440,6 +440,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "{model} 위로 이동",
   "mobile.agent.backupModels.moveDown": "{model} 아래로 이동",
   "mobile.agent.backupModels.remove": "{model} 삭제",
+  "mobile.agent.backupModels.ownModel": "이미 이 에이전트의 모델임 · 건너뜀",
   "mobile.agent.backupModels.unavailable": "지금 사용할 수 없음 · 건너뜀",
   "mobile.agent.backupModels.workspaceOnly": "워크스페이스만에서는 사용할 수 없음 · 건너뜀",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

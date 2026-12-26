@@ -84,7 +84,11 @@ export function useProviderAccounts(agent: MobileAgent, enabled: boolean) {
     retry: false,
     staleTime: 0,
   });
-  return { queryKey, accounts: canManage ? (accounts.data ?? null) : null };
+  return {
+    queryKey,
+    accounts: canManage ? (accounts.data ?? null) : null,
+    known: !canManage || accounts.data !== undefined,
+  };
 }
 
 function useCustomEndpointIds(serverId: string, enabled: boolean): CustomEndpointIds {

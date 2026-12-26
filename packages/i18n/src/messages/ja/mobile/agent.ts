@@ -447,6 +447,7 @@ export const messages = {
   "mobile.agent.backupModels.moveUp": "{model} を上へ移動",
   "mobile.agent.backupModels.moveDown": "{model} を下へ移動",
   "mobile.agent.backupModels.remove": "{model} を削除",
+  "mobile.agent.backupModels.ownModel": "すでにこのエージェントのモデルです · スキップ",
   "mobile.agent.backupModels.unavailable": "現在使用できません · スキップ",
   "mobile.agent.backupModels.workspaceOnly": "ワークスペースのみでは使用できません · スキップ",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",

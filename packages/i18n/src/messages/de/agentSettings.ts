@@ -102,6 +102,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "{model} nach oben",
   "agentSettings.backupModels.moveDown": "{model} nach unten",
   "agentSettings.backupModels.remove": "{model} entfernen",
+  "agentSettings.backupModels.ownModel": "Schon das Modell dieses Agenten · übersprungen",
   "agentSettings.backupModels.limited": "Nutzungslimit erreicht · übersprungen",
   "agentSettings.backupModels.unavailable": "Gerade nicht verfügbar · übersprungen",
   "agentSettings.backupModels.workspaceOnly": "Nicht mit „Nur Arbeitsbereich“ · übersprungen",

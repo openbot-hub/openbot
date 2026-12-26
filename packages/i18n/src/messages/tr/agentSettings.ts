@@ -102,6 +102,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "{model} modelini yukarı taşı",
   "agentSettings.backupModels.moveDown": "{model} modelini aşağı taşı",
   "agentSettings.backupModels.remove": "{model} modelini kaldır",
+  "agentSettings.backupModels.ownModel": "Zaten bu ajanın modeli · atlandı",
   "agentSettings.backupModels.limited": "Kullanım sınırına ulaşıldı · atlandı",
   "agentSettings.backupModels.unavailable": "Şu an uygun değil · atlandı",
   "agentSettings.backupModels.workspaceOnly": "Yalnızca çalışma alanı ile çalışmaz · atlandı",

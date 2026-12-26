@@ -123,6 +123,7 @@ export const messages = {
   "agentSettings.backupModels.moveUp": "Переместить {model} вверх",
   "agentSettings.backupModels.moveDown": "Переместить {model} вниз",
   "agentSettings.backupModels.remove": "Убрать {model}",
+  "agentSettings.backupModels.ownModel": "Уже модель этого агента · пропущена",
   "agentSettings.backupModels.limited": "Лимит использования исчерпан · пропущена",
   "agentSettings.backupModels.unavailable": "Сейчас недоступна · пропущена",
   "agentSettings.backupModels.workspaceOnly": "Не работает с «Рабочее пространство» · пропущена",
