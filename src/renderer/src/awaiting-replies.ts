@@ -58,6 +58,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
             preview: previewText(replyResult(reply.text), input.agents),
             detail: readsNext,
             deliveryId: reply.id,
+            replyId: reply.messageId,
           }
         : {}),
     };
@@ -122,6 +123,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
             {
               ...row,
               ...(result ? { preview: previewText(replyResult(result.body), input.agents) } : {}),
+              replyId: reply?.messageId ?? result?.exchange?.messageId,
               ...(threadState === "asked" && row.agent ? { deliveryId: delivery.id } : { stoppable: false }),
             },
             delivery.recipientAgentId,
@@ -151,9 +153,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
   rows.push(...channelRequestRows(input.queue, null, input.agents));
   for (const reply of replies) {
     if (shownReplies.has(reply.id) || reply.sender.kind !== "agent") continue;
-    const requestRowId = `${reply.replyToMessageId}:${reply.sender.agentId}`;
-    const id = rows.some((row) => row.id === requestRowId) ? reply.id : requestRowId;
-    rows.push(rowFor(reply.sender.agentId, "replied", id, reply));
+    rows.push(rowFor(reply.sender.agentId, "replied", reply.id, reply));
   }
   return rows;
 }

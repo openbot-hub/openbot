@@ -21,6 +21,7 @@ export interface AwaitingReplyItem {
   preview?: string;
   detail?: string | undefined;
   deliveryId?: string | undefined;
+  replyId?: string | undefined;
   wait?: SidebarAgentWait | undefined;
   stoppable?: boolean | undefined;
   channelId?: string | undefined;
