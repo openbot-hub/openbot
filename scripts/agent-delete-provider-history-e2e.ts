@@ -212,8 +212,16 @@ try {
   const chatty = await profile("Chatty");
   const chattyThread = store.ensureThreadIdNow(chatty.id);
   extraThread(chatty.id, "chatty-side-thread");
-  const chatIds = Array.from({ length: 5 }, (_, index) => `7777777${index}-7777-4777-8777-777777777777`);
-  const [oldClaude = "", activeClaude = "", sideClaude = "", keptChat = "", channelClaude = ""] = chatIds;
+  const chatIds = Array.from({ length: 7 }, (_, index) => `7777777${index}-7777-4777-8777-777777777777`);
+  const [
+    oldClaude = "",
+    activeClaude = "",
+    sideClaude = "",
+    keptChat = "",
+    channelClaude = "",
+    unreadClaude = "",
+    newClaude = "",
+  ] = chatIds;
   const chatFile = (id: string) => claudeFile("-agents-chatty", id);
   const chatFiles = {
     old: chatFile(oldClaude),
@@ -267,6 +275,27 @@ try {
   await runCauseEffect(agents.deleteAgentHistory(chatty.id, "keep"));
   pass("Delete history for an older client keeps the Claude transcript", existsSync(chatFiles.kept));
   pass("Delete history for an older client deletes the staged provider items", keptImport().items === 0);
+
+  bind(chattyThread, "claude", unreadClaude);
+  chatFile(unreadClaude);
+  const newTurnFile = chatFile(newClaude);
+  const deactivate = store.database.deactivateProviderSessions.bind(store.database);
+  store.database.deactivateProviderSessions = (threadId) => {
+    deactivate(threadId);
+    if (threadId === chattyThread) bind(chattyThread, "claude", newClaude);
+  };
+  await runCauseEffect(agents.deleteAgentHistory(chatty.id));
+  store.database.deactivateProviderSessions = deactivate;
+  const [unreadSession, newSession] = store.database.listProviderSessions(chattyThread).slice(-2);
+  assert.ok(unreadSession && newSession, "The chat has no two last sessions.");
+  pass(
+    "a session without an import record is closed, so the next start does not read it again",
+    store.database.providerHistoryImport(unreadSession.id)?.state === "complete",
+  );
+  pass(
+    "a session that starts while the old one closes stays active, with its transcript",
+    newSession.externalSessionId === newClaude && newSession.state === "active" && existsSync(newTurnFile),
+  );
 
   const channelId = randomUUID();
   const person = { id: "local", name: "Alex" };

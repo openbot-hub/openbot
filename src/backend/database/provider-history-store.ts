@@ -13,6 +13,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement } from "./statement-cache";
 
@@ -262,8 +263,15 @@ export class ProviderHistoryStore {
     });
   }
 
-  forgetThread(threadId: string): void {
-    this.#transaction((db) => forgetThreadProviderHistory(db, threadId));
+  closeDeletedSessions(sessions: readonly ProviderSession[]): void {
+    this.#transaction((db) => {
+      for (const { id, threadId, provider, externalSessionId } of sessions) {
+        this.ensureImport({ sessionId: id, threadId, provider, externalSessionId });
+        db.prepare("DELETE FROM provider_history_staging WHERE session_id = ?").run(id);
+        db.prepare("DELETE FROM provider_history_turns WHERE session_id = ?").run(id);
+        this.markImportState(id, "complete");
+      }
+    });
   }
 
   readImport(sessionId: string): ProviderHistoryImportState | null {
@@ -517,14 +525,10 @@ export class ProviderHistoryStore {
   }
 }
 
-export function forgetThreadProviderHistory(db: DatabaseSync, threadId: string): void {
+export function deleteThreadProviderHistory(db: DatabaseSync, threadId: string): void {
   const sessions = "SELECT session_id FROM provider_history_imports WHERE thread_id = ?";
   db.prepare(`DELETE FROM provider_history_staging WHERE session_id IN (${sessions})`).run(threadId);
   db.prepare(`DELETE FROM provider_history_turns WHERE session_id IN (${sessions})`).run(threadId);
-  db.prepare("UPDATE provider_history_imports SET state = 'complete', updated_at = ? WHERE thread_id = ?").run(
-    new Date().toISOString(),
-    threadId,
-  );
 }
 
 function hasCompactionSchema(db: DatabaseSync): boolean {

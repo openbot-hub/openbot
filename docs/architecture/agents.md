@@ -3216,11 +3216,12 @@ the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
 
 "Delete history" of an agent chat or a channel uses the same step for the sessions of its threads
 (`AgentRemoval.deleteChatHistory`, #41979), also for the inactive ones of an earlier "New conversation".
-It runs after OpenBot's own rows are gone and the sessions are released. The session rows stay. The last
-Codex session of the thread is archived, unless another Codex app continued it. The delete also clears the thread's `provider_history_staging` rows and
-marks its imports complete, so that the next start does not read the deleted chat again. The host keeps
-the provider history when a client does not send `deleteProviderHistory`
-([servers.md](servers.md#delete-history-and-channel-context)).
+It lists the sessions in the same step as the delete of the rows, so a session that a new message starts
+stays, and it deletes them after they are released. The session rows stay. The last Codex session of the
+thread is archived, unless another Codex app continued it. The delete also clears the
+`provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
+does not read the deleted chat again. The host keeps the provider history when a client does not send
+`deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
 
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.

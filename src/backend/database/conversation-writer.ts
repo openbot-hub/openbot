@@ -28,7 +28,7 @@ import {
   withoutDeletedMessages,
 } from "./deleted-thread-messages";
 import { storedConversationMessage } from "./legacy-conversation-message";
-import { forgetThreadProviderHistory } from "./provider-history-store";
+import { deleteThreadProviderHistory } from "./provider-history-store";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
 import {
@@ -649,7 +649,7 @@ export class ConversationWriter {
         if (!threadOwner || requiredStringColumn(threadOwner, "agent_id") !== input.agentId)
           throw new Error(`Unknown agent for conversation changes: ${input.agentId}`);
         recordDeletedThreadHistory(db, input.threadId, new Date().toISOString());
-        forgetThreadProviderHistory(db, input.threadId);
+        deleteThreadProviderHistory(db, input.threadId);
         deleteThreadAttachments(db, input.threadId);
         db.prepare("DELETE FROM projection_thread_messages WHERE thread_id = ?").run(input.threadId);
         db.prepare("DELETE FROM projection_thread_summaries WHERE thread_id = ?").run(input.threadId);

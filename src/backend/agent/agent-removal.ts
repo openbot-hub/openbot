@@ -8,6 +8,7 @@ import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { isDamagedDatabaseCode } from "../database/database-check-worker";
 import type { IndexRepairResult } from "../database/index-repair";
+import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore, RemovedAgentWork } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -30,9 +31,9 @@ import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 
 export type ProviderHistoryChoice = "delete" | "keep";
 
-export interface ChatThread {
+export interface DeletedChat {
   agentId: string;
-  threadId: string;
+  sessions: readonly ProviderSession[];
 }
 
 export interface AgentRemovalHooks {
@@ -254,12 +255,12 @@ export class AgentRemoval {
 
   readonly deleteChatHistory = Effect.fn("AgentRemoval.deleteChatHistory")(function* (
     this: AgentRemoval,
-    chats: readonly ChatThread[],
+    chats: readonly DeletedChat[],
   ) {
     const [first] = chats;
     if (!first) return;
     const history = chats
-      .flatMap(({ threadId }) => this.#store.database.listProviderSessions(threadId))
+      .flatMap(({ sessions }) => sessions)
       .filter((session) => session.provider !== "codex")
       .map(({ provider, externalSessionId }) => ({
         provider,
@@ -268,7 +269,7 @@ export class AgentRemoval {
       }));
     const archive = Effect.forEach(
       chats,
-      ({ agentId, threadId }) => this.#threads.archiveDeletedChat(threadId, this.#hooks.chatClient(agentId, "codex")),
+      ({ agentId, sessions }) => this.#threads.archiveDeletedChat(sessions, this.#hooks.chatClient(agentId, "codex")),
       { discard: true },
     );
     yield* this.#providerStep(

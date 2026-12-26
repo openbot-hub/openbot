@@ -1049,12 +1049,10 @@ export class ThreadLifecycle {
 
   readonly archiveDeletedChat = Effect.fn("ThreadLifecycle.archiveDeletedChat")(function* (
     this: ThreadLifecycle,
-    publicThreadId: string,
+    sessions: readonly ProviderSession[],
     client: AgentClient | null,
   ) {
-    const session = this.#store.database
-      .listProviderSessions(publicThreadId)
-      .findLast((candidate) => candidate.provider === "codex");
+    const session = sessions.findLast((candidate) => candidate.provider === "codex");
     if (!session) return;
     yield* this.#archiveRetries.archiveUnlessContinued(
       session.externalSessionId,
