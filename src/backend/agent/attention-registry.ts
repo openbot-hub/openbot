@@ -551,6 +551,11 @@ interface MediaApprovalAnswer {
 
 const RELOAD_AND_RETRY =
   "with navigate direction=reload, not with evaluate or by opening its address again, and call submit_secret again.";
+const KEEP_ONE_TIME_PAGE =
+  "If this page came from a one-time link, such as a password reset, an invitation or a verification, do not reload it, because its form can be lost.";
+const TYPE_ON_ONE_TIME_PAGE =
+  "There, call submit_secret without loginId, with the username and with the password field and its confirmation field as targets, so that the user types the password in a card. Tell the user that they can type a new password, or copy the saved one from the place where it is saved, such as Server settings > Vault.";
+const STOP_ON_ONE_TIME_PAGE = "There, stop and report that the user must set the password on that page.";
 
 function agentScriptTabOwner(
   tab: AgentScriptTab,
@@ -567,9 +572,11 @@ function agentScriptNote(
   tabs: readonly AgentScriptTab[],
   agentId: string,
   agentName: (agentId: string) => string | undefined,
+  oneTimePageStep: string,
 ): string {
+  const oneTimePage = `${KEEP_ONE_TIME_PAGE}${oneTimePageStep && ` ${oneTimePageStep}`}`;
   if (tabs.length === 0)
-    return `a script that ran with evaluate can still run in this page or in data that this site keeps in the browser. Reload this page ${RELOAD_AND_RETRY}`;
+    return `a script that ran with evaluate can still run in this page or in data that this site keeps in the browser. ${oneTimePage} Else reload this page ${RELOAD_AND_RETRY}`;
   const usable = tabs.flatMap((tab) => (tab.tabId === null ? [] : [tab.tabId]));
   const hidden = [
     ...new Set(tabs.filter((tab) => tab.tabId === null).map((tab) => agentScriptTabOwner(tab, agentId, agentName))),
@@ -586,7 +593,7 @@ function agentScriptNote(
           `Ask the user to close ${hidden.join(", ")} on this site in the Browser panel. list_tabs does not show tabs of other agents or of the user.`,
         ]),
   ];
-  return `a script that ran with evaluate can still run in another open tab of this site. ${steps.join(" ")} Then reload this page ${RELOAD_AND_RETRY}`;
+  return `a script that ran with evaluate can still run in another open tab of this site. ${oneTimePage} Else do these steps. ${steps.join(" ")} Then reload this page ${RELOAD_AND_RETRY}`;
 }
 
 const TOOL_APPROVAL_METHOD = "openbot/tool-approval";
@@ -4189,7 +4196,7 @@ export class AttentionRegistry {
       return false;
     }
     const kind = request.method === "password" ? "password" : "totp";
-    const { agentId } = pending.request;
+    const { agentId, turnId } = pending.request;
     const skip = (
       reason: string,
       note: string,
@@ -4210,10 +4217,13 @@ export class AttentionRegistry {
     if (pending.secret?.agentScriptedOrigin !== false) {
       if (loginId) this.#scriptSkippedLogins.set(tabId, request.origin);
       const savedLoginSkipped = this.#scriptSkippedLogins.get(tabId) === request.origin;
+      const cardAdvisesReload = savedLoginSkipped && (Boolean(loginId) || pending.secret?.newPassword !== true);
+      const nobodyAnswers = this.#routines.runsTurn(turnId) || this.#messagingRequestTurn(agentId, turnId);
+      const oneTimePageStep = nobodyAnswers ? STOP_ON_ONE_TIME_PAGE : loginId ? TYPE_ON_ONE_TIME_PAGE : "";
       return skip(
         "agent-scripted-origin",
-        agentScriptNote(pending.secret?.agentScriptTabs ?? [], agentId, this.#agentName),
-        savedLoginSkipped ? { ...(loginId ? { loginId } : {}), card: "agent-script" } : {},
+        agentScriptNote(pending.secret?.agentScriptTabs ?? [], agentId, this.#agentName, oneTimePageStep),
+        cardAdvisesReload ? { ...(loginId ? { loginId } : {}), card: "agent-script" } : {},
       );
     }
     this.#scriptSkippedLogins.delete(tabId);

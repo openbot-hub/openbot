@@ -2526,6 +2526,7 @@ try {
       const vaultEvents: AgentEvent[] = [];
       const attention: string[] = [];
       let scriptTabs: AgentScriptTab[] = [];
+      let newPassword = false;
       const vaultRegistry = new AttentionRegistry({
         agentName: (agentId) => (agentId === "agent-2" ? "Research" : undefined),
         conversation: {
@@ -2550,6 +2551,7 @@ try {
               ...preparedSecret(),
               agentScriptedOrigin: true,
               agentScriptTabs: scriptTabs,
+              newPassword,
               vaultFillable: true,
               submit: (secret: string) =>
                 Effect.sync(() => {
@@ -2617,6 +2619,9 @@ try {
       assert.match(skipped.next ?? "", /evaluate/u, "the agent did not get the reason for the skip");
       assert.match(skipped.next ?? "", /navigate direction=reload/u, "the agent did not get the reload step");
       assert.match(skipped.next ?? "", /request_takeover/u, "the agent did not get the takeover fallback");
+      const keepOneTimePage =
+        /one-time link[^.]*do not reload it[\s\S]*submit_secret without loginId[\s\S]*Else [\s\S]*navigate direction=reload/u;
+      assert.match(skipped.next ?? "", keepOneTimePage, "the agent was told to reload a one-time page first (#41037)");
       assert.equal(cards(), 0, "a password card opened for a skip that the agent can fix");
       assert.deepEqual(vaultFills, [], "a saved password was filled while an agent script can run");
       assert.equal(vaultRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "the takeover stayed open");
@@ -2644,6 +2649,7 @@ try {
         /Browser panel[\s\S]*Then reload this page with navigate direction=reload/u,
         "the agent was not told to reload this page after the other tabs close",
       );
+      assert.match(blockedNext, keepOneTimePage, "another marked tab hid the one-time page rule (#41037)");
       assert.equal(cards(), 0, "a password card opened for a skip that the agent can fix");
       assert.deepEqual(vaultFills, [], "a saved password was filled while another tab's agent script can run");
       const unnamed = signIn();
@@ -2669,6 +2675,28 @@ try {
       );
       assert.equal(answerOf(await unnamed).status, "completed");
       assert.deepEqual(vaultFills, [SECRET], "the card did not fill what the user typed");
+      newPassword = true;
+      assert.equal(answerOf(await signIn("openbot:a")).success, false, "a scripted reset form got a saved login");
+      const reset = signIn();
+      while (cards() === 1) await new Promise((done) => setImmediate(done));
+      const resetCard = vaultRegistry.runtimeAttention().pendingBrowserTakeovers[0];
+      assert(resetCard?.secret, "no password card for a reset form");
+      assert.equal(resetCard.vaultSkip, undefined, "the card of a reset form asks for a reload (#41037)");
+      await runCauseEffect(
+        vaultRegistry.respondToBrowserSecret({
+          requestId: resetCard.requestId,
+          agentId: AGENT,
+          decision: "submit",
+          secret: SECRET,
+        }),
+      );
+      const resetAnswer = answerOf(await reset);
+      assert.equal(resetAnswer.status, "completed");
+      assert.doesNotMatch(
+        JSON.stringify(resetAnswer),
+        /call submit_secret without loginId/u,
+        "the agent was told to open the card again after the user typed the password",
+      );
       return { skipped, blocked, cards: cards() };
     },
   );
@@ -2776,6 +2804,11 @@ try {
         scripted.next ?? "",
         /so that the user types the password/u,
         "a routine was told to open a card that nobody answers",
+      );
+      assert.match(
+        scripted.next ?? "",
+        /one-time link[^.]*do not reload it[^.]*\. There, stop and report[\s\S]*Else reload/u,
+        "a routine was not told to stop on a one-time page (#41037)",
       );
       routineScripted = false;
       const failedFill = async (
