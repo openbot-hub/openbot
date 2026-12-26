@@ -1037,8 +1037,9 @@ The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turn
 `detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
 running turn did before the client connected. The host sends one event for each running turn of a main chat or a
 thread that the member can see: one time for each event socket, when the client declares the capability and
-includes conversations, and again after a `runtime-snapshot-request`. An event has the newest 200 steps at most and
-stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+includes conversations, and again after a `runtime-snapshot-request`. It answers the requests of a socket at most one
+time a second: it answers the first request at once, and all others in that second together when the second ends. An
+event has the newest 200 steps at most and stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
 not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
 the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
 the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.

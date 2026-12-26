@@ -957,6 +957,8 @@ interface EventClientState {
   nextSnapshotRequestAt: number;
   chatColorsSent: string | null;
   runningTurnStepsSent: boolean;
+  runningTurnStepsTimer: ReturnType<typeof setTimeout> | null;
+  nextRunningTurnStepsAt: number;
   heldStates: Map<AgentEvent["type"], string>;
   drainPending: boolean;
   threadConversations: ThreadConversationChanges;
@@ -3359,6 +3361,8 @@ export class TeamApiServer {
       nextSnapshotRequestAt: 0,
       chatColorsSent: null,
       runningTurnStepsSent: false,
+      runningTurnStepsTimer: null,
+      nextRunningTurnStepsAt: 0,
       heldStates: new Map(),
       drainPending: false,
       threadConversations: new ThreadConversationChanges(),
@@ -3415,8 +3419,8 @@ export class TeamApiServer {
         }
         const event = decodeTeamProtocolV1CurrentClientEvent(parsed);
         if (event.type === "runtime-snapshot-request" && connection.capabilities.has("agent-runtime-snapshots")) {
-          this.#sendRunningTurnSteps(client, connection);
           this.#sendRuntimeSnapshot(client, connection, true);
+          this.#answerRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "agent-event-scope" && supportsSnapshotTransport) {
@@ -3510,6 +3514,7 @@ export class TeamApiServer {
       this.#sync.close(client);
       if (connection.typingTimer) clearTimeout(connection.typingTimer);
       if (connection.directTypingTimer) clearTimeout(connection.directTypingTimer);
+      if (connection.runningTurnStepsTimer) clearTimeout(connection.runningTurnStepsTimer);
       const directTypingRecipientId = connection.directTypingRecipientId;
       connection.directTypingRecipientId = null;
       this.#eventClients.delete(client);
@@ -3590,6 +3595,18 @@ export class TeamApiServer {
       connection.snapshotResponsePending = false;
       client.close(1011, "Runtime snapshot could not be created");
     }
+  }
+
+  #answerRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    if (connection.runningTurnStepsTimer) return;
+    const answer = () => {
+      connection.runningTurnStepsTimer = null;
+      connection.nextRunningTurnStepsAt = this.#now() + RUNTIME_SNAPSHOT_REQUEST_INTERVAL_MS;
+      this.#sendRunningTurnSteps(client, connection);
+    };
+    const wait = connection.nextRunningTurnStepsAt - this.#now();
+    if (wait > 0) connection.runningTurnStepsTimer = setTimeout(answer, wait);
+    else answer();
   }
 
   #sendRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {

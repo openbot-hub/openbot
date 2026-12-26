@@ -28914,8 +28914,9 @@ try {
         capabilities: [...stepClient, AGENT_TASK_STEPS_CAPABILITY, "agent-runtime-snapshots"],
       }),
     );
-    joined.socket.send(JSON.stringify({ type: "runtime-snapshot-request" }));
-    for (let attempt = 0; attempt < 100 && runningEvents(joined.seen).length < 4; attempt += 1)
+    for (let request = 0; request < 5; request += 1)
+      joined.socket.send(JSON.stringify({ type: "runtime-snapshot-request" }));
+    for (let attempt = 0; attempt < 100 && runningEvents(joined.seen).length < 6; attempt += 1)
       await new Promise((resolveWait) => setTimeout(resolveWait, 50));
     const requestedSettled = await reachRunningSockets(91_021);
     const allEvents = runningEvents(joined.seen);
@@ -28924,12 +28925,12 @@ try {
     accessLevels = { revision: 104, everyone: {}, roles: [] };
     const shortened = firstEvents[1];
     check(
-      "a socket that declares agent-task-steps-v1 and shows chats gets the steps of each running turn once, and again after a snapshot request",
+      "a socket that declares agent-task-steps-v1 and shows chats gets the steps of each running turn once, and two times more after five snapshot requests in one second",
       joinedSettled &&
         requestedSettled &&
         firstEvents.length === 2 &&
         isDeepStrictEqual(firstEvents[0], runningTurn) &&
-        allEvents.length === 4,
+        allEvents.length === 6,
       { first: firstEvents[0], count: firstEvents.length, all: allEvents.length },
     );
     check(
