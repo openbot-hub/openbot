@@ -111,6 +111,10 @@ Chromium can leave the window empty, and KDE then shows only a 1x1 taskbar entry
 on Wayland. To stay on Wayland, start OpenBot with `--ozone-platform=wayland`. The Dynamic Island and the
 agent dock above other apps can still move OpenBot to XWayland (see below).
 
+When Chromium itself does not use the GPU, for example in a virtual machine, OpenBot stays on Wayland.
+There, Electron can miss the `ready-to-show` event of a window (electron/electron#48859), so OpenBot also
+shows the window when its page has loaded.
+
 - To try the GPU again, for example after a driver update, remove the file. The log names it.
 - To always use the GPU, start OpenBot with `OPENBOT_DISABLE_GPU=0`. A server ignores this value.
 - If OpenBot stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
