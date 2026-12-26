@@ -6345,6 +6345,11 @@ export class TurnLifecycle {
               : failureCause === "content_blocked" || CONTENT_BLOCKED_REPLY.test(reportedError ?? ""));
           for (const { delivery } of deliveries) {
             const { id } = delivery;
+            if (failureCause === "empty_answer" && this.#mailbox.answersHandedOnRequest(id)) {
+              const noResult = noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, redactText, null);
+              yield* this.#relayHandedOnResults(agentId, turnId, deliveries, snapshot.messages, undefined, noResult);
+              continue;
+            }
             const note = this.#answerFailedRequest(agentId, id, temporary, evidence, stoppedByUser, blocked);
             yield* this.relayHeldAnswers(id, note);
           }
@@ -7365,7 +7370,9 @@ export class TurnLifecycle {
       const earlierTurnIds = heldTurnIds.filter((id) => id !== turnId);
       const answers = writtenAnswers(messages, earlierTurnIds);
       if (text && !addsNoResult(text)) answers.push(text);
-      const result = answers.join("\n\n") || noResult;
+      const answered = this.#mailbox.hasReplyFrom(agentId, requestId);
+      const result =
+        answers.join("\n\n") || (answered ? nothingToAddNote(false, "other work for your request") : noResult);
       yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
       if (request) relayed.push(request);
@@ -8266,10 +8273,10 @@ const NO_REPLY_NOTE = [
   "Evidence: none",
 ].join("\n");
 
-function nothingToAddNote(stillWorks: boolean): string {
+function nothingToAddNote(stillWorks: boolean, work = "a background job of this teammate"): string {
   return [
     "Status: nothing to add",
-    "Result: OpenBot note, not written by this teammate: a background job of this teammate ended, and the teammate added nothing to its earlier answer.",
+    `Result: OpenBot note, not written by this teammate: ${work} ended, and the teammate added nothing to its earlier answer.`,
     "Evidence: none",
     stillWorks
       ? "Unblock: Other background work of this teammate still runs. Do not send the same request again while it runs. Wait for it, or ask the teammate for its state."

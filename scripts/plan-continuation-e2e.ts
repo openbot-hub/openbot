@@ -16,6 +16,7 @@ import {
   latestTurnAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
+  queueWaitCause,
   routineCardMessageId,
   routineReportMessageId,
 } from "@openbot/contracts/ipc";
@@ -7777,7 +7778,7 @@ try {
         text: "Part 1 is ready.",
         reply: "Part 1 is ready.",
         failure: "Done.",
-        "failed report": "Status: blocked",
+        "failed report": "Status: partial",
         "two helpers": "Part 1 is ready.\n\nPart 2 is ready.",
       };
       assert.equal(handover === "failed report" ? result.text.split("\n")[0] : result.text, expected[handover]);
@@ -7859,6 +7860,9 @@ try {
       const delivery = current.mailbox.getDelivery(question)?.delivery;
       return delivery?.status === "queued" && delivery.steerFallback !== undefined;
     });
+    const { deliveries } = current.service.listQueue(middle.id);
+    const activeTurnId = deliveries.find(({ status }) => status === "running")?.turnId;
+    assert.equal(queueWaitCause(deliveries, activeTurnId), "agent", "The app says why the message waits.");
     await writeFile(release, "");
     assert.equal(await settled(question), "completed");
     await waitFor("the result", () => chatMessages(lead.id).some(({ text }) => text === "The part is ready."));
@@ -7929,7 +7933,7 @@ try {
       else if (ending === "cancel") await runCauseEffect(current.service.cancelQueuedMessage(helpers[1].id, asked.id));
       else await writeFile(release, "");
       await waitFor("the first part at the lead", () => gets("Part 1 is ready.") === 1);
-      if (ending === "failed report") await waitFor("the note", () => gets("Status: blocked") === 1);
+      if (ending === "failed report") await waitFor("the note", () => gets("Status: partial") === 1);
       await waitFor("the end of the wait", () => !current.mailbox.awaitsTeammate(lead.id, null, null));
       if (busy) {
         await writeFile(release, "");
@@ -7942,7 +7946,46 @@ try {
       );
       const received = chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
       assert.equal(received.length, ending === "failed report" ? 3 : 2, "The lead gets the part one time.");
-      return { parts: gets("Part 1 is ready."), notes: gets("Status: blocked") };
+      return { parts: gets("Part 1 is ready."), notes: gets("Status: partial") };
+    });
+
+  for (const [ending, last, status] of [
+    ["no text", { steps: [], noAnswer: true }, "Status: nothing to add"],
+    ["only steps", { steps: [], noAnswer: true, commands: ["ls"] }, "Status: nothing to add"],
+    ["a failure", { steps: [], cutOff: "The model is broken." }, "Status: partial"],
+  ] satisfies [string, FakeTurn, string][])
+    await check(`a finished result is not called blocked when the later turn ends with ${ending}`, async () => {
+      const name = ending.replaceAll(" ", "");
+      const lead = await createAgent(`Donelead${name}`);
+      const middle = await createAgent(`Donemiddle${name}`);
+      const helper = await createAgent(`Donehelper${name}`);
+      const ask = (to: string, text: string) => ({
+        tool: "send_message",
+        arguments: { recipientAgentIds: [to], text },
+      });
+      const work = plan({
+        steps: [],
+        answer: "The build is ready.",
+        calls: [ask(helper.id, plan({ steps: [], answer: `Clean. ${plan(last)}` }))],
+      });
+      await settled(
+        await send(
+          lead.id,
+          `Get the finished build ${name}. ${plan({ steps: [], answer: "I asked for it.", calls: [ask(middle.id, work)] })}`,
+        ),
+      );
+      const received = () =>
+        chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
+      await waitFor("the note", () => received().length === 2);
+      assert.deepEqual(
+        received().map(({ text }) => text.split("\n")[0]),
+        ["The build is ready.", status],
+      );
+      await waitFor("the end of the wait", () => !current.mailbox.awaitsTeammate(lead.id, null, null));
+      await waitFor("the lead to read the note", () =>
+        current.service.listQueue(lead.id).deliveries.every((delivery) => ended(delivery.status)),
+      );
+      return { note: status };
     });
 
   report.passed = true;

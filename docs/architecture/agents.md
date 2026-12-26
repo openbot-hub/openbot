@@ -2619,7 +2619,8 @@ running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
 end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
-shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
+shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
+such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
 (`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
 (#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
