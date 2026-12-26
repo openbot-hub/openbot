@@ -21,6 +21,12 @@ describe("the command of a stopped program", () => {
     [`--auth=joe:${SECRET}`],
     ["--proxy-user", `joe:${SECRET}`],
     [`--proxy-user=joe:${SECRET}`],
+    ["--proxyauth", `joe:${SECRET}`],
+    [`--proxyauth=joe:${SECRET}`],
+    ["--proxyauth", SECRET],
+    ["--apikey", SECRET],
+    ["--login", `joe:${SECRET}`],
+    [`--login=joe:${SECRET}`],
     ["--upstream", `http://joe:${SECRET}@proxy.example:3128`],
     ["--password", `${SECRET} with spaces`],
   ])("masks the value of %s", (...options) => {
@@ -33,5 +39,11 @@ describe("the command of a stopped program", () => {
   it("keeps the words that name the program", () => {
     expect(shown("python3", "-u", "proxy.py", "--port", "1080")).toBe("python3 -u proxy.py --port 1080");
     expect(shown("python3", "-m", "http.server", "8000")).toBe("python3 -m http.server 8000");
+    expect(shown("uvicorn", "main:app", "--bind", "0.0.0.0:8000")).toBe("uvicorn main:app --bind 0.0.0.0:8000");
+    expect(shown("ssh", "-N", "-L", "1080:localhost:22", "host")).toBe("ssh -N -L 1080:localhost:22 host");
+  });
+
+  it("masks a password of only digits", () => {
+    expect(shown("curl", "-u", "joe:12345", "--proxy-user", "joe:12345")).not.toContain("12345");
   });
 });

@@ -568,12 +568,18 @@ const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
   return programs;
 });
 
-const CREDENTIAL_OPTION = /^(?:k|p|pass|pwd|psk|key|auth|.*[-_](?:user|auth|pass|pwd|key))$/iu;
-const ACCOUNT_OPTION = /^(?:u|user)$/iu;
+const CREDENTIAL_OPTION = /^(?:k|p)$|(?:auth|pass|pwd|psk|key|creds?|phrase)$/iu;
+const ACCOUNT_OPTION = /^u$|user$/iu;
+const NAME_AND_SECRET = /^(?!\d+:)[^\s:/]+:(?!\d{1,5}$)[^/]/u;
 
 function holdsCredential(option: string, value: string): boolean {
   const name = option.replace(/^-+/u, "");
-  return isSecretName(name) || CREDENTIAL_OPTION.test(name) || (ACCOUNT_OPTION.test(name) && value.includes(":"));
+  return (
+    isSecretName(name) ||
+    CREDENTIAL_OPTION.test(name) ||
+    NAME_AND_SECRET.test(value) ||
+    (ACCOUNT_OPTION.test(name) && value.includes(":"))
+  );
 }
 
 export function maskedCommandLine(line: string): string {
