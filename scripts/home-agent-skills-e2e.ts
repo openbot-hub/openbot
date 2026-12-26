@@ -139,7 +139,6 @@ async function openedSkillHookAfterRestart(version: string): Promise<string[]> {
     const client = new ClaudeAgentClient(
       { executable: "claude", version, source: "system" },
       undefined,
-      undefined,
       30_000,
       () => [],
       undefined,

@@ -104,6 +104,7 @@ async function windowsShell(): Promise<"bash" | "powershell"> {
 const shellText = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 const powerShellText = (text: string) => `'${text.replaceAll("'", "''")}'`;
 const encodedPowerShell = (script: string) => Buffer.from(script, "utf16le").toString("base64");
+const windowsArgument = (text: string) => `"${text.replace(/(\\*)"/gu, '$1$1\\"').replace(/(\\+)$/u, "$1$1")}"`;
 
 function shellScript({ id, root }: SkillHookTarget, event: string, command: string): string {
   const skipSubagent = `case "$openbot_input" in *'"hook_event_name":'*)
@@ -119,7 +120,7 @@ ${command}
 `;
 }
 
-function powerShellScript({ id, root }: SkillHookTarget, event: string, command: string): string {
+function powerShellScript({ id, root }: SkillHookTarget, event: string, run: string): string {
   const skipSubagent = `$openbotEvent = $openbotInput.IndexOf('"hook_event_name":')
 if ($openbotEvent -ge 0 -and $openbotInput.Substring(0, $openbotEvent).Contains('"agent_id":')) { exit 0 }`;
   return `if (Test-Path -LiteralPath "$env:${REOPENED_SKILLS_VARIABLE}/${id}") { exit 0 }
@@ -127,16 +128,32 @@ $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $openbotInput = (New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $OutputEncoding)).ReadToEnd()
 ${event === "SubagentStart" ? "" : skipSubagent}
 $env:CLAUDE_PLUGIN_ROOT = ${powerShellText(root)}
-$openbotInput | ${command}
-exit $LASTEXITCODE`;
+${run}`;
+}
+
+function powerShellProcess([program = "", ...args]: string[]): string {
+  const withProject = (text: string) =>
+    `${powerShellText(text)}.Replace('\${CLAUDE_PROJECT_DIR}', "$env:CLAUDE_PROJECT_DIR")`;
+  return `$openbotStart = New-Object System.Diagnostics.ProcessStartInfo
+$openbotStart.FileName = ${withProject(program)}
+$openbotStart.Arguments = ${withProject(args.map(windowsArgument).join(" "))}
+$openbotStart.UseShellExecute = $false
+$openbotStart.RedirectStandardInput = $true
+$openbotProcess = [System.Diagnostics.Process]::Start($openbotStart)
+$openbotBytes = $OutputEncoding.GetBytes($openbotInput)
+$openbotProcess.StandardInput.BaseStream.Write($openbotBytes, 0, $openbotBytes.Length)
+$openbotProcess.StandardInput.Close()
+$openbotProcess.WaitForExit()
+exit $openbotProcess.ExitCode`;
 }
 
 function nestedPowerShell(command: string): string {
-  const script = `${command.replace(ROOT_REFERENCE, () => "$" + "{env:CLAUDE_PLUGIN_ROOT}")}
+  const script = `${command.replace(/\$\{(CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR)\}/gu, "$${env:$1}")}
 $openbotSucceeded = $?
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if (-not $openbotSucceeded) { exit 1 }`;
-  return `& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ${encodedPowerShell(script)}`;
+  return `$openbotInput | & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand ${encodedPowerShell(script)}
+exit $LASTEXITCODE`;
 }
 
 function restoredHook(hook: DynamicRecord, event: string, skill: SkillHookTarget): DynamicRecord {
@@ -146,7 +163,7 @@ function restoredHook(hook: DynamicRecord, event: string, skill: SkillHookTarget
   if (Array.isArray(hook.args)) {
     const call = [command, ...hook.args].map((text) => String(text).replace(ROOT_REFERENCE, () => skill.root));
     if (process.platform === "win32") {
-      const text = powerShellScript(skill, event, `& ${call.map(powerShellText).join(" ")}`);
+      const text = powerShellScript(skill, event, powerShellProcess(call));
       const args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodedPowerShell(text)];
       return { ...hook, command: "powershell", args };
     }
