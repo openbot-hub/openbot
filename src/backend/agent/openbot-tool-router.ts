@@ -793,7 +793,7 @@ export interface OpenBotToolRouterHooks {
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | null;
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
   reportRoutineFailure(
     agentId: string,
     turnId: string,
@@ -3756,7 +3756,13 @@ export class OpenBotToolRouter {
                   ? QUIET_MARKER_NOTE
                   : QUIET_NOTE,
             }
-          : { status: "shown", note: "Someone waits for this answer. Report the result as usual." },
+          : {
+              status: "shown",
+              note:
+                outcome === "wait-closed"
+                  ? "You closed a wait in this turn, so its request needs an answer. Write the full result for the user as your final answer."
+                  : "Someone waits for this answer. Report the result as usual.",
+            },
       );
     }
 
@@ -4952,6 +4958,11 @@ export class OpenBotToolRouter {
 
   endQuietRoutineRun(turnId: string): void {
     if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "quiet", null);
+  }
+
+  reopenQuietRoutineRun(turnId: string): void {
+    const runTurn = this.#routineRunTurns.get(turnId);
+    if (runTurn?.ended === "quiet") this.#noteRoutineRunTurn(turnId, { ...runTurn, ended: null });
   }
 
   endFailedRoutineRun(turnId: string): void {

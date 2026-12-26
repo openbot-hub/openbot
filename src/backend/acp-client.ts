@@ -143,6 +143,7 @@ import {
   type ThreadMcpTools,
   type UnsentPrompt,
 } from "./agent-client";
+import { CLOSE_WAIT_TOOL } from "./agent-waits/agent-waits";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import {
@@ -8278,7 +8279,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       );
     if (!isDynamicToolResult(result))
       return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
-    if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
+    if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL)
+      turn.quietNoUpdate = resultStatus(result) === "quiet";
+    if (turn?.id === params.turnId && params.tool === CLOSE_WAIT_TOOL && resultStatus(result) === "shown")
+      turn.quietNoUpdate = false;
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
       turn.quietNoUpdate = false;
     if (!subagent && holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
@@ -8576,14 +8580,14 @@ function callsNoUpdateTool(
   );
 }
 
-function endsQuiet(result: DynamicToolResult): boolean {
+function resultStatus(result: DynamicToolResult): string | null {
   const [first] = result.contentItems;
-  if (first?.type !== "inputText") return false;
+  if (first?.type !== "inputText") return null;
   try {
     const value = JSON.parse(first.text);
-    return isRecord(value) && value.status === "quiet";
+    return isRecord(value) ? getString(value, "status") : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

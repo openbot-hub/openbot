@@ -1110,6 +1110,11 @@ again. When the wait closed before that message started, the message tells the a
 turn with no step and no text ends quietly, with no error and no notification (#36107).
 A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
 
+When the agent closes a wait that its own turn woke, the request needs an answer, also when the routine task gives
+nothing to report. The run prompt says so, and `TurnLifecycle.wokenWaitClosed` enforces it: `routine_no_update` then answers
+`shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back. A turn that leaves the
+wait open can end quietly. After a restart, the history import keeps an answer that the chat showed (#40777).
+
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.
 After a restart, the host resumes the session. The source chat and other routines keep their

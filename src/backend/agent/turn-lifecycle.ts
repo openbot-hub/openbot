@@ -892,6 +892,7 @@ export class TurnLifecycle {
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
   readonly #answeredBeforeNoUpdate = new Set<string>();
+  readonly #closedWaitTurns = new Set<string>();
   readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
   readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
@@ -1352,6 +1353,7 @@ export class TurnLifecycle {
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
     this.#answeredBeforeNoUpdate.clear();
+    this.#closedWaitTurns.clear();
     this.#turnOutcomes.clear();
     this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
@@ -4801,8 +4803,9 @@ export class TurnLifecycle {
     threadId: string,
     turnId: string,
     channelRun = false,
-  ): "quiet" | "shown" | "unanswered" | null {
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null {
     if (this.#questionedFailures.has(turnId)) return "shown";
+    if (this.#closedWaitTurns.has(turnId)) return "wait-closed";
     if (channelRun) {
       this.#quietChannelTurns.add(turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
@@ -4839,6 +4842,18 @@ export class TurnLifecycle {
       return "quiet";
     }
     return this.#quietRoutineTurn(agentId, threadId, deliveries, true, () => true) ? "unanswered" : "shown";
+  }
+
+  wokenWaitClosed(agentId: string, turnId: string, wakeDeliveryId: string): "answer-due" | null {
+    const wokeTurn = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => delivery.id === wakeDeliveryId);
+    if (!wokeTurn) return null;
+    this.#closedWaitTurns.add(turnId);
+    if (this.#quietStops.has(turnId) || !this.#noUpdateTurns.delete(turnId)) return null;
+    this.#answeredBeforeNoUpdate.delete(turnId);
+    this.#clearQuietEnd(turnId);
+    return "answer-due";
   }
 
   #acceptNoUpdate(agentId: string, threadId: string, turnId: string): void {
@@ -5176,6 +5191,7 @@ export class TurnLifecycle {
       this.#noUpdateSteps.delete(turnId);
       const noUpdateCalled = this.#noUpdateTurns.delete(turnId);
       const answeredBeforeNoUpdate = this.#answeredBeforeNoUpdate.delete(turnId);
+      this.#closedWaitTurns.delete(turnId);
       const taskStarted = this.#taskStartTurns.delete(turnId);
       const planMark = this.#turnPlanMarks.get(turnId);
       this.#turnPlanMarks.delete(turnId);
@@ -6752,6 +6768,7 @@ export class TurnLifecycle {
     this.#compactionRefusedTurns.delete(turnId);
     this.#noUpdateTurns.delete(turnId);
     this.#answeredBeforeNoUpdate.delete(turnId);
+    this.#closedWaitTurns.delete(turnId);
     this.#taskStartTurns.delete(turnId);
   }
 

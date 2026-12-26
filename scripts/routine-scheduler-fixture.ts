@@ -43,6 +43,7 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     hasRoutine: () => true,
     ownsRoutine: () => true,
     isSideThread: idle,
+    wokenWaitClosed: () => null,
     requireKnownAgent: ignore,
     emit: ignore,
   };
