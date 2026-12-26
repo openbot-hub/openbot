@@ -228,6 +228,7 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot 無法啟用託管 CLI。",
   "error.provider.noMainlandChinaSignIn": "{provider} 沒有中國大陸的登入方式。",
   "error.provider.cliNewVersionNotStarted": "新版本未能啟動。",
+  "error.provider.cliVersionNotStarted": "版本 {version} 無法在這台電腦上啟動。OpenBot 會繼續使用可正常執行的版本。",
   "error.provider.cliBusyReconnect": "{provider} CLI 正在處理一輪。請等它完成，然後重新連線。",
   "error.provider.signOutBusyAgents":
     "以下智慧體仍在使用 {provider}：{agents}。請停止它們的工作或等待其完成，然後斷開連線。智慧體無法斷開它正在使用的供應商。",

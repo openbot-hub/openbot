@@ -945,6 +945,15 @@ removes the blocked copy. Each update check also removes a blocked copy that is 
 another OpenBot process stamped in the retention time stays. A CLI that the user installed or configured stays. A list
 that cannot be read blocks nothing.
 
+A release can also be broken on one kind of computer only, as GitHub Copilot 1.0.128 is on Intel Macs (#41614).
+When the program of a downloaded version crashes in the install check (`crashedAtStart` in
+`provider-runtime-manager.ts`), OpenBot saves that version in `.not-started-versions-<target>.json` in the
+runtime folder and does not offer or install it again, also after a restart. An update keeps the working
+copy, and a first install continues with the pinned version. A later version is offered as usual. Retry,
+right after a failed update, removes the record and tries that version again. A timeout, a refused start, a
+download or disk error, and a processor or kernel that the program does not support are not saved, and the
+pinned version is never skipped. A record that cannot be read is ignored.
+
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
 release before many users install it. Every six hours it reads the newest release of each provider
 for each target, installs the newest OpenCode through `ProviderRuntimeManager`, and runs the
