@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
 import { OPENCODE_DEFAULT_FREE_MODEL } from "@openbot/contracts/agent-providers";
 import { AGENT_WELCOME_ITEM_TYPE, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
@@ -27,6 +28,25 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const choice = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
 const select = (page: Page, name: string) => choice(page, name).click();
 const roster = (page: Page) => page.evaluate(() => window.openbot.agent.listAgents());
+const EXISTING_SERVER_STORIES = new Set([
+  "onboarding",
+  "first-run-on-joined-server",
+  "first-run-on-new-computer-with-server",
+]);
+const freeRuntime = (page: Page) =>
+  page.evaluate(async () => {
+    const { providers, revision } = await window.openbot.providerRuntimes.getStatus();
+    return { phase: providers.opencode.phase, revision };
+  });
+async function until(label: string, reached: () => Promise<boolean>) {
+  const deadline = Date.now() + 20_000;
+  while (!(await reached())) {
+    assert.ok(Date.now() < deadline, `Timed out: ${label}.`);
+    await delay(100);
+  }
+}
+const waitForFreeDownload = (page: Page) =>
+  until("the free models download", async () => (await freeRuntime(page)).phase !== "not-downloaded");
 async function specialistShapes(page: Page) {
   const agents = (await roster(page)).filter((agent) => agent.name !== "OpenBot");
   return Object.fromEntries(
@@ -146,7 +166,7 @@ async function run(
     const title =
       story === "first-launch"
         ? t("account.language.title")
-        : story === "onboarding" || story === "first-run-on-joined-server"
+        : EXISTING_SERVER_STORIES.has(story)
           ? t("onboarding.existing.title")
           : t("onboarding.chat.title");
     await page.getByRole("heading", { name: title }).waitFor({ timeout: 90_000 });
@@ -1818,6 +1838,41 @@ try {
     assert.deepEqual(await calls.jsonValue(), []);
     assert.deepEqual(await roster(page), before);
   });
+  await run(
+    "Open an existing server without a download of the free models",
+    "first-run-on-new-computer-with-server",
+    async (page) => {
+      const untouched = { phase: "not-downloaded", revision: 0 };
+      assert.deepEqual(await freeRuntime(page), untouched);
+      await page.getByRole("button", { name: /Open OpenBot team/ }).click();
+      await until("setup is complete", async () => (await setup(page)).completed);
+      await page.getByRole("heading", { name: t("onboarding.existing.title") }).waitFor({ state: "hidden" });
+      assert.deepEqual(await freeRuntime(page), untouched);
+    },
+  );
+  await run(
+    "Download the free models after a new start beside an existing server",
+    "first-run-on-new-computer-with-server",
+    async (page) => {
+      await page.getByRole("button", { name: t("onboarding.existing.startNew") }).click();
+      await waitForFreeDownload(page);
+    },
+  );
+  await run(
+    "Stop the download of the free models when the server list comes late",
+    "first-run-on-new-computer",
+    async (page) => {
+      await waitForFreeDownload(page);
+      await page.evaluate(async () => {
+        const server = await window.openbot.servers.join({ inviteUrl: "https://team.example.com/invite" });
+        await window.openbot.servers.setHidden({ serverId: server.id, hidden: false });
+      });
+      await page.getByRole("heading", { name: t("onboarding.existing.title") }).waitFor();
+      await until("the download stops", async () => (await freeRuntime(page)).phase === "not-downloaded");
+      await page.getByRole("button", { name: t("onboarding.existing.startNew") }).click();
+      await waitForFreeDownload(page);
+    },
+  );
   await run("Stay in setup when an existing server does not answer", "onboarding", async (page) => {
     const name = "Research server";
     await page.evaluate(() => {

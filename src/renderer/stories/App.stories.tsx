@@ -431,6 +431,25 @@ export const FirstRunWithAgents: Story = {
   ),
 };
 
+const freeModelsMissing: MockOpenBotOptions = {
+  appInfo: { ...STORY_APP_INFO, platform: "linux" },
+  agentStatus: {
+    ...STORY_AGENT_STATUS,
+    providers: [
+      ...(STORY_AGENT_STATUS.providers ?? []),
+      { id: "opencode", state: "not-installed", message: null, version: null },
+    ],
+  },
+};
+
+export const FirstRunOnNewComputer: Story = {
+  render: () => <FirstRunPlayground options={freeModelsMissing} />,
+};
+
+export const FirstRunOnNewComputerWithServer: Story = {
+  render: () => <FirstRunPlayground options={{ ...freeModelsMissing, servers: STORY_SERVERS }} />,
+};
+
 export const FirstRunOnJoinedServer: Story = {
   render: () => (
     <FirstRunPlayground
