@@ -1612,10 +1612,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const watch = Effect.gen({ self: this }, function* () {
       while (pending.length > 0) {
         yield* Effect.sleep(CLAUDE_MCP_PENDING_POLL_MS);
-        if (this.#threads.get(runtime.id) !== runtime) {
-          if (!runtime.config.persistSession) this.#emitMcpStartFailures(pending.map(unansweredMcpServer), pending);
-          return;
-        }
+        if (this.#threads.get(runtime.id) !== runtime) return;
         const rows = yield* this.#readMcpServerStatus(runtime);
         if (!Array.isArray(rows)) continue;
         const failed = claudeMcpServersWithStatus(rows, "failed").filter((name) => pending.includes(name));
@@ -1631,6 +1628,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ),
     );
     yield* Effect.forkIn(watch, this.#scope);
+  });
+
+  readonly #reportMcpServersAtRunEnd = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
+    const recovery = runtime.mcpRecovery;
+    if (runtime.config.persistSession || !recovery?.watchesPending) return;
+    const rows = yield* this.#readMcpServerStatus(runtime);
+    const failed = claudeMcpServersWithStatus(rows, "failed").filter((name) => recovery.servers.has(name));
+    const pending = claudeMcpServersWithStatus(rows, "pending").filter((name) => recovery.servers.has(name));
+    this.#emitMcpStartFailures(rows, failed);
+    this.#emitMcpStartFailures(pending.map(unansweredMcpServer), pending);
   });
 
   #updateBackgroundRoster(runtime: ThreadRuntime, value: unknown): void {
@@ -1773,6 +1780,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    yield* this.#reportMcpServersAtRunEnd(runtime);
     const turn = runtime.activeTurn;
     runtime.input.close();
     runtime.query.close();
