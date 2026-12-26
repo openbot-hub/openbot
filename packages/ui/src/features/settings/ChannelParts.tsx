@@ -264,13 +264,13 @@ export function ChannelConnectionRow(props: {
     </Button>
   );
   return (
-    <Item class="settings-modal-row" data-status={kind()}>
+    <Item class="settings-modal-row channel-connection-row" data-status={kind()}>
       <ItemMedia>
         <LogoTile>{props.logo}</LogoTile>
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.connection.workspaceName}</ItemTitle>
-        <ItemDescription>{props.note}</ItemDescription>
+        <ItemDescription class="channel-connection-note">{props.note}</ItemDescription>
       </ItemContent>
       <ItemActions>
         <Switch>

@@ -73,6 +73,7 @@ import {
   type MessagingHistory,
   type MessagingHistoryScope,
   type MessagingSlackSend,
+  type MessagingStartFailure,
   type MessagingStopReason,
   type MessagingTelegramSend,
   type MessagingThreads,
@@ -200,6 +201,7 @@ interface LiveConnection {
   state: MessagingConnectionState;
   reported: MessagingConnectionState;
   retryAt: string | null;
+  startFailure: MessagingStartFailure | null;
 }
 
 interface PendingApproval {
@@ -814,10 +816,11 @@ export class MessagingService {
       if (platform === "telegram")
         return yield* this.connectTelegramChat(workspaceId.startsWith("-") ? "group" : "direct", opensPage);
     }
+    const startFailure = this.#live.get(record.connectionId)?.startFailure;
     yield* this.#stopConnection(record.connectionId);
     this.#threads.store.updateConnection(record.connectionId, { enabled: true, lastErrorCode: null });
     const updated = this.#threads.store.connection(record.connectionId);
-    if (updated) yield* this.#startConnection(updated);
+    if (updated) yield* this.#startConnection(updated, startFailure);
     this.#ingress?.reconnect();
     return null;
   }, Effect.uninterruptible).bind(this);
@@ -1383,6 +1386,7 @@ export class MessagingService {
   readonly #startConnection = Effect.fn("MessagingService.startConnection")(function* (
     this: MessagingService,
     record: MessagingConnectionRecord,
+    startFailure: MessagingStartFailure | null = null,
   ) {
     const credentials = this.#credentials.get(record.connectionId);
     const driver = this.#drivers.get(record.platform);
@@ -1412,6 +1416,7 @@ export class MessagingService {
       state: "connecting",
       reported: "connecting",
       retryAt: null,
+      startFailure,
     };
     this.#live.set(record.connectionId, live);
     const identified = yield* Effect.result(live.adapter.identify().pipe(toMessagingOperationFailed));
@@ -1428,9 +1433,11 @@ export class MessagingService {
         reconnect: () => this.#dispatch(this.#restart(record.connectionId)),
         stop: () => Effect.sync(() => clearTimeout(retry)),
       };
+      live.startFailure = startFailureOf(error);
       return yield* this.#setState(live, "reconnecting");
     }
     live.identity = identified.success;
+    live.startFailure = null;
     if (this.#live.get(record.connectionId) !== live) return;
     const identity = live.identity;
     this.#threads.store.updateConnection(record.connectionId, {
@@ -1489,9 +1496,10 @@ export class MessagingService {
     this: MessagingService,
     connectionId: string,
   ): Effect.fn.Return<void, MessagingOperationFailed> {
+    const startFailure = this.#live.get(connectionId)?.startFailure;
     yield* this.#stopConnection(connectionId);
     const record = this.#threads.store.connection(connectionId);
-    if (record?.enabled) yield* this.#startConnection(record);
+    if (record?.enabled) yield* this.#startConnection(record, startFailure);
   });
 
   readonly #stopConnection = Effect.fn("MessagingService.stopConnection")(function* (
@@ -1564,7 +1572,14 @@ export class MessagingService {
     if (this.#live.get(connectionId)?.identity) return null;
     if (this.#credentials.status(connectionId) !== "saved" || state === "secret_storage_unavailable")
       return { kind: "keys" };
-    if (STARTING_STATES.has(state)) return { kind: "starting" };
+    if (STARTING_STATES.has(state)) {
+      const live = this.#live.get(connectionId);
+      return {
+        kind: "starting",
+        failure: live?.startFailure ?? null,
+        retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
+      };
+    }
     if (state !== "removed") return null;
     const migratedTo = this.#credentials.get(connectionId)?.migratedTo;
     if (!migratedTo) return { kind: "removed" };
@@ -3433,6 +3448,16 @@ function discordHiddenPlace(permissions: string): string {
 
 function discordForbidden(permissions: string): string {
   return `Discord refused OpenBot in this place. First check the place id with openbot.messaging_list_places: Discord also refuses an id that is not a channel of this server. When the id is correct, OpenBot does not have a permission that it needs in this place. ${discordAccessSteps(permissions)}`;
+}
+
+const PLATFORM_ERROR_CODE = /^[a-z0-9_]{1,64}$/;
+
+function startFailureOf(cause: unknown): MessagingStartFailure {
+  if (cause instanceof TelegramCallError && TELEGRAM_RELAY_REFUSALS.has(`${cause.code} ${cause.message}`))
+    return { kind: "service" };
+  if ((cause instanceof SlackApiError || cause instanceof TelegramCallError) && PLATFORM_ERROR_CODE.test(cause.code))
+    return { kind: "refused", code: cause.code };
+  return { kind: "no_answer" };
 }
 
 type UnpostedKind = "not-running" | "refused" | "unknown";
