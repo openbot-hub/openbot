@@ -3534,7 +3534,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const providerWait = working ? null : this.#firstProviderWait(agent.id, queued);
-        const queuedUntil = providerWait && providerWaitEnd(providerWait);
+        const limitResetsAt = providerWait && limitResetTime(providerWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3562,7 +3562,7 @@ export class OpenBotToolRouter {
                   : "ready",
           queuedMessages,
           ...(providerWait ? { queuedBecause: providerWait.reason } : {}),
-          ...(queuedUntil ? { queuedUntil } : {}),
+          ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(waitingForAgents.length > 0 ? { waitingForAgents } : {}),
@@ -6401,15 +6401,15 @@ const OWN_TURN_NOTES = {
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
   steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
 
-function providerWaitEnd(wait: ProviderWait): string | null {
+function limitResetTime(wait: ProviderWait): string | null {
   return wait.reason === "usage-limit" && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
 }
 
 function providerWaitNote(wait: ProviderWait): string {
   const name = providerLabel(wait.provider);
   if (wait.reason === "usage-limit") {
-    const end = providerWaitEnd(wait);
-    return `The recipient's model on ${name} is at its usage limit, so the message waits${end ? ` until ${end}` : " for the reset"}. It starts by itself then, or earlier on a ready backup model, so do not send it again. Tell the user about the wait: they can choose another model for the recipient.`;
+    const resetsAt = limitResetTime(wait);
+    return `The recipient's model on ${name} is at its usage limit, so the message waits. It starts by itself when the limit resets${resetsAt ? ` at ${resetsAt}` : ""} or when the recipient moves to another account or model, so do not send it again. Tell the user about the wait: they can choose another model in the chat where the message waits.`;
   }
   return wait.reason === "sign-in"
     ? `The recipient's provider, ${name}, needs a sign-in, so the message waits. It starts by itself after the sign-in or on a ready backup model, so do not send it again. Tell the user to sign in to ${name} in OpenBot.`

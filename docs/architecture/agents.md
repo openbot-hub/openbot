@@ -2232,7 +2232,7 @@ description to 300 characters (`read_agent` returns all of it), its
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
 (channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
 `queuedBecause` is `sign-in`, `provider-restart` or `usage-limit` when a queued message waits for the agent's provider.
-With `usage-limit`, `queuedUntil` gives the reset time when OpenBot knows it. A turn that waits for
+With `usage-limit`, `limitResetsAt` gives the reset time of the current account when OpenBot knows it. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it

@@ -1053,7 +1053,7 @@ const teammateToolResult = z.object({
         id: z.string(),
         status: z.string(),
         queuedBecause: z.string().optional(),
-        queuedUntil: z.string().optional(),
+        limitResetsAt: z.string().optional(),
       }),
     )
     .default([]),
@@ -5873,7 +5873,9 @@ try {
         else writeFileSync(usageReadModeFile, "fail");
         await submit(other.id, `usage-empty case:${name.toLowerCase()}`);
         await waitFor("the usage limit to hold the model", () =>
-          service.getRuntimeSnapshot().usageLimits?.some(({ agentId }) => agentId === other.id),
+          service
+            .getRuntimeSnapshot()
+            .usageLimits?.some(({ agentId, resetsAt }) => agentId === other.id && (resetsAt !== null) === resetKnown),
         );
         const sendWork = async (text: string) => {
           const { deliveries } = await callTool("send_message", {
@@ -5895,10 +5897,10 @@ try {
         assert.equal(row?.status, "queued");
         assert.equal(row?.queuedBecause, "usage-limit");
         if (resetKnown) {
-          const until = Date.parse(row?.queuedUntil ?? "");
+          const until = Date.parse(row?.limitResetsAt ?? "");
           assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The row gives the reset time.");
-          assert.ok(waiting.note?.includes(row?.queuedUntil ?? "none"), "The note gives the reset time.");
-        } else assert.equal(row?.queuedUntil, undefined, "An unknown reset gives no time.");
+          assert.ok(waiting.note?.includes(row?.limitResetsAt ?? "none"), "The note gives the reset time.");
+        } else assert.equal(row?.limitResetsAt, undefined, "An unknown reset gives no time.");
 
         await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "claude", model: PRIMARY }));
         await waitFor("the message to run on the other provider", completed(waiting.id));
@@ -5915,7 +5917,7 @@ try {
         const moved = await sendWork("runs on the backup");
         assert.equal(moved.queuedBecause, undefined, "The sender gets no reason, because the backup takes over.");
         await waitFor("the message to run on the backup", completed(moved.id));
-        return { note: waiting.note, queuedUntil: row?.queuedUntil ?? null };
+        return { note: waiting.note, limitResetsAt: row?.limitResetsAt ?? null };
       } finally {
         writeFileSync(usageWindowFile, "");
         await rm(usageReadModeFile, { force: true });
