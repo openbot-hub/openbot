@@ -1465,13 +1465,7 @@ function RemoteDesktop() {
       return current?.id === id ? current : (last ?? initial);
     });
     return (
-      <LateWindow
-        open={remoteDesktopWorkspaceVisible()}
-        onClose={() => {
-          hideRemoteDesktopWorkspace();
-          void disconnectRemoteDesktopWorkspace(false).catch(() => undefined);
-        }}
-      >
+      <LateWindow open={remoteDesktopWorkspaceVisible()} onClose={hideRemoteDesktopWorkspace}>
         <RemoteDesktopWorkspace
           {...actions}
           server={server()}
