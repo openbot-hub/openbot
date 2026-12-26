@@ -673,6 +673,7 @@ try {
     const agent = await createAgent("Waitstoscript");
     const { mailbox, service } = current;
     const { nextQueued } = mailbox;
+    const release = join(root, "release-waits-to-script");
     let holding = true;
     let held = false;
     mailbox.nextQueued = (agentId, lane) => {
@@ -694,7 +695,22 @@ try {
       const waiting = { working: false, turnStartedAt: null, queuedMessages: 1 };
       await waitFor("the held plan turn", () => held && service.agentActivity().get(agent.id)?.working === false);
       assert.deepEqual(service.agentActivity().get(agent.id), waiting);
+      await runCauseEffect(
+        service.startTask({
+          agentId: agent.id,
+          text: `Check the links. ${plan({ steps: [], holdUntil: release, answer: "The links work." })}`,
+        }),
+      );
+      const busy = await waitFor("the turn of the side thread", () => {
+        const activity = service.agentActivity().get(agent.id);
+        return activity?.turnStartedAt ? activity : null;
+      });
+      assert.deepEqual([busy.working, busy.queuedMessages], [true, 1]);
+      writeFileSync(release, "");
+      await waitFor("the end of the side thread", () => service.agentActivity().get(agent.id)?.working === false);
+      assert.deepEqual(service.agentActivity().get(agent.id), waiting);
     } finally {
+      writeFileSync(release, "");
       holding = false;
       mailbox.nextQueued = nextQueued;
     }

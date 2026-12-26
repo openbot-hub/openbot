@@ -4008,7 +4008,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return new Map(
       queues.map(({ agentId, deliveries }) => {
         const works = working.has(agentId);
-        const waiting = deliveries.filter(({ status }) => status === "queued" || (!works && status === "running"));
+        const waiting = deliveries.filter(
+          ({ id, status }) =>
+            status === "queued" ||
+            (status === "running" && this.#mailbox.getDelivery(id)?.planContinuation?.queued === true),
+        );
         return [
           agentId,
           {
