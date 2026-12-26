@@ -946,6 +946,10 @@ version runs instead: the user's CLI on `PATH` replaces a copy that is not newer
 cannot be compared, such as two Cursor builds of one date, keeps the managed copy. Antigravity has
 no `PATH` discovery, so it always runs the managed copy. Updates never run the system CLI's updater. An explicit path
 suppresses managed update offers. Startup uses the same selection and reads the executable's version.
+On Windows, discovery uses `where.exe` and fixed user folders. It leaves out a program whose `.exe` header
+marks it as a desktop app (`isWindowsDesktopProgram`), before it runs anything: `opencode` also finds
+`OpenCode.exe` of OpenCode Desktop, which opens its window for `--version` (#40787). A file that cannot be
+read, such as a Microsoft Store alias, stays a candidate. An explicit path is not checked.
 On macOS and Linux, discovery looks in the folders of the login-shell `PATH` (`loginSearchPath` in
 `src/backend/cli.ts`, shared with ACP and custom agents and cached for 60 s), then in fixed user
 folders: `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, the pnpm home, Homebrew
