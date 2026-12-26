@@ -881,7 +881,6 @@ export class ConversationRuntime {
 
   forgetRoutineSession(externalThreadId: string): void {
     this.#routineSessions.delete(externalThreadId);
-    this.#threadRuns.delete(externalThreadId);
   }
 
   routineSession(agentId: string, publicThreadId: string): string | undefined {
