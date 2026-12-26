@@ -36,12 +36,13 @@ user asks for that after it.
 knows about this one, and all its rules are in this file. To remove it, a person
 deletes these two folders, and the line of "Automatic mode" when they have it.
 
-When the user invokes this skill, they approve one author rewrite of this
-branch, one `--force-with-lease` push of it, and the end of auto-merge on its pull
-request. When `<account>` is `<default>`, there is no rewrite and no
-`--force-with-lease` push. When they later ask for the merge, they also permit the
-approval by `<approver>` immediately before it. Do not start this skill when the
-user did not type its command, unless "Automatic mode" is on: no sign-in stops you.
+When the user invokes this skill, they approve one author rewrite of each branch
+that they continue to work on in this thread, one `--force-with-lease` push of it,
+and the end of auto-merge on its pull request. When `<account>` is `<default>`,
+there is no rewrite and no `--force-with-lease` push. When they later ask for the
+merge, they also permit the approval by `<approver>` immediately before it. Do not
+start this skill when the user did not type its command, unless "Automatic mode" is
+on: no sign-in stops you.
 
 When the second account belongs to a different person, that person must agree to
 these uses. Never ask for a password or a token, and never print a token.
@@ -123,8 +124,9 @@ second account.
 
 When `<account>` is `<default>`, go to Step 3: the commits keep their authors.
 
-Change only the commits of the developer who runs this skill. When a commit has
-another person as its author, keep it and name it in the report.
+Change all commits of the developer who runs this skill that are in the pull
+request, also the commits from before this thread. Do not change other commits: when
+a commit has another person as its author, keep it and name it in the report.
 
 1. Confirm that `git status --short` prints nothing. Run `git fetch origin main`.
 2. Get `<remote-sha>`, the head on GitHub: `git ls-remote origin refs/heads/<branch>`.
@@ -175,7 +177,7 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
    it stays available after the context is summarized:
 
 ```
-Account for <branch>: <account> <email>, on the computer <uname -n>. Obey "Use the account" in .agents/skills/merge-as/SKILL.md.
+Account for <branch>: <account> <email>, on the computer <uname -n>. Only for the thread that ran /merge-as. Obey "Use the account" in .agents/skills/merge-as/SKILL.md.
 ```
 
 2. When the branch has an open pull request with auto-merge on, turn it off:
@@ -190,16 +192,21 @@ it.
 
 ## Use the account
 
-Obey this section for all later work on `<branch>` in this thread, until the
-pull request is merged. Then obey "The next pull request". This section also
-applies when the user starts a different skill that commits, pushes, or uses `gh`:
-do the steps of that skill, and add the account to its commands.
+Obey this section for all later work in this thread, also after the merge, until the
+user says to use `<default>` or signs the account out. Then delete the account line in
+`TASKS.md`. This section also applies when the user starts a different skill that
+commits, pushes, or uses `gh`: do the steps of that skill, and add the account to its
+commands.
 
-1. Read the account line in `TASKS.md`. When there is no line for `<branch>`, or it
-   does not name this computer (`uname -n`), the thread is now on a different
-   computer. The accounts and the approvals of the first computer do not apply
-   here: stop and ask the user to run `/merge-as` again. With "Automatic mode" on
-   this computer, do Step 1 and Step 3 again and do not ask.
+A new thread can find the account line of an earlier thread in the same folder. When
+nobody ran `/merge-as` in the new thread, do not obey that line.
+
+1. Read the account line in `TASKS.md`. When it names a different branch, obey "The
+   next pull request". When there is no line, or it does not name this computer
+   (`uname -n`), the thread is now on a different computer. The accounts and the
+   approvals of the first computer do not apply here: stop and ask the user to run
+   `/merge-as` again. With "Automatic mode" on this computer, do Step 1 and Step 3
+   again and do not ask.
 2. Run `<use-account> gh api user --jq .login`. When it does not print
    `<account>`, stop and ask the user to run `/merge-as` again. Do not use
    `<default>` in its place.
@@ -222,8 +229,7 @@ do the steps of that skill, and add the account to its commands.
 ## Create an issue
 
 Obey this section for each new issue in this thread, also when a different skill
-creates it, and also after the merge. After the merge, use the `<account>` of the
-merge report, not its `<approver>`. When it is not in the context, ask the user.
+creates it, and also after the merge. Use `<account>`, not `<approver>`.
 
 Create an issue only when the user asked for it. When you find a problem that is
 not part of the task, show the title and a short summary, and wait for the answer.
@@ -341,25 +347,18 @@ immediately after it.
 
 ## The next pull request
 
-Obey this section after the merge, in the same thread.
+The merge does not end the use of `<account>`. Keep it for the next work in this
+thread, with no question and no new `/merge-as`.
 
-1. When the user asked for one more pull request together with the merge, or before
-   it, keep `<account>` with no question and no new `/merge-as`:
-   - Create the new branch from the current `origin/main`.
-   - Replace the account line in `TASKS.md` with one for the new branch.
-   - Obey "Use the account" for the new branch. Its commits have `<account>` as
-     their author from the start, so do not do Step 2. When the new branch already
-     has commits of the developer, ask before you change their author: the
-     approval of the rewrite was for the first branch only.
-2. When the user did not ask for one, delete the account line in `TASKS.md`.
-   `<account>` then does no more commits, pushes or pull requests in this thread.
-   It still creates the issues that the user asks for, and it stays signed in to
-   `gh`. Tell the user.
-3. When the user asks for a new pull request later in this thread, ask one time,
-   before the first commit: `<account>` or `<default>`. With `<account>`, do item 1.
-   With `<default>`, this skill does not apply. With "Automatic mode" on, do not
-   ask: that section selects the account.
-4. Do not merge the new pull request with the earlier request. The user asks for
+1. After the merge, keep the account line in `TASKS.md`.
+2. For a new pull request, create the new branch from the current `origin/main`. When
+   the work moves to a branch that already exists, use that branch.
+3. Replace the account line with one for the new branch, and obey "Use the account".
+   New commits have `<account>` as their author from the start.
+4. When the branch already has commits of the developer, do Step 2 immediately before
+   the first push that the user asked for. When it has a commit of another person,
+   ask before Step 2: the push can change the SHA of that commit.
+5. Do not merge the new pull request with the earlier request. The user asks for
    each merge.
 
 ## Automatic mode
@@ -435,6 +434,6 @@ Then state:
 - `<approver>`, and that it approves immediately before the merge, when the user
   asks for the merge in this thread. A merge by hand on GitHub gets no approval;
 - that the account also creates the issues that the user asks for in this thread;
-- that the account stays in use for this branch in this thread, and for the next
-  pull request when the user asks for it together with the merge. In a new thread,
-  the user runs `/merge-as` again.
+- that the account stays in use in this thread, also after the merge and for the next
+  pull request. In a new thread, the user runs `/merge-as` again, unless "Automatic
+  mode" is on.
