@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/dashboard-number-for
 const { values: options } = parseArgs({
   options: { "user-data": { type: "string" }, "agent-id": { type: "string", default: "agent-number-forms" } },
 });
-const agentId = options["agent-id"] ?? "agent-number-forms";
+const agentId = options["agent-id"];
 const scratch = await mkdtemp(join(tmpdir(), "openbot-dashboard-number-forms-"));
 const userData = options["user-data"] ?? join(scratch, "user-data");
 const workspace = join(scratch, "workspace");
@@ -42,6 +42,8 @@ const listedCardSchema = z.object({
   sparkline: dashboardToolSchema.shape.sparkline,
   progress: z.object({ shape: z.string() }).optional(),
   numbers: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  text: z.string().optional(),
+  refresh: z.object({ lastRunFailed: z.string().optional() }).optional(),
 });
 const toolResultSchema = z.object({
   cardId: z.string().optional(),
@@ -49,6 +51,7 @@ const toolResultSchema = z.object({
   rows: z.number().optional(),
   error: z.string().optional(),
   firstUpdate: z.string().optional(),
+  firstUpdateFailed: z.string().optional(),
   schemaError: z.array(z.string()).optional(),
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
@@ -87,7 +90,7 @@ function shellJson(value: unknown): string {
   return `printf '%s' '${JSON.stringify(value)}'`;
 }
 
-function printing(content: Parameters<typeof shellJson>[0]) {
+function printing(content: unknown) {
   return { command: shellJson(content), everySeconds: 3600 };
 }
 
@@ -223,6 +226,7 @@ const orphan = await call("refuse change with no number", {
   change: { text: "1", direction: "up", tone: "good" },
 });
 assert.equal(orphan.success, false);
+assert.equal(orphan.result.error, "Give caption, change, trend and progress only with number.");
 
 const single = await call("refuse numbers with one item", {
   action: "add",
@@ -243,15 +247,12 @@ const refreshedStat = await call("refresh number from JSON", {
   action: "add",
   title: "Open tickets",
   number: "0",
-  refresh: {
-    command: shellJson({
-      number: "7",
-      caption: "Since Monday",
-      change: { text: "2 more", direction: "up", tone: "bad" },
-      trend: [3, 4, 5, 7],
-    }),
-    everySeconds: 3600,
-  },
+  refresh: printing({
+    number: "7",
+    caption: "Since Monday",
+    change: { text: "2 more", direction: "up", tone: "bad" },
+    trend: [3, 4, 5, 7],
+  }),
 });
 assert.equal(refreshedStat.success, true);
 assert.equal(refreshedStat.result.firstUpdate, "done");
@@ -270,15 +271,12 @@ const refreshedNumbers = await call("refresh numbers from JSON", {
     { value: "0", label: "Unread" },
     { value: "0", label: "Flagged" },
   ],
-  refresh: {
-    command: shellJson({
-      numbers: [
-        { value: "128", label: "Unread" },
-        { value: "9", label: "Flagged" },
-      ],
-    }),
-    everySeconds: 3600,
-  },
+  refresh: printing({
+    numbers: [
+      { value: "128", label: "Unread" },
+      { value: "9", label: "Flagged" },
+    ],
+  }),
 });
 assert.equal(refreshedNumbers.success, true);
 assert.deepEqual(card(refreshedNumbers.result.cardId).body, {
@@ -302,7 +300,7 @@ const jsonNumbers = await call("refresh numbers given as JSON numbers", {
   action: "add",
   title: "Open issues",
   number: "0",
-  refresh: { command: shellJson({ number: 12, caption: "On GitHub" }), everySeconds: 3600 },
+  refresh: printing({ number: 12, caption: "On GitHub" }),
 });
 assert.equal(jsonNumbers.result.firstUpdate, "done");
 assert.deepEqual(card(jsonNumbers.result.cardId).body, { kind: "stat", value: "12", caption: "On GitHub" });
@@ -311,7 +309,7 @@ const otherJson = await call("keep other JSON output as the value", {
   action: "add",
   title: "Health",
   number: "?",
-  refresh: { command: shellJson({ status: "ok" }), everySeconds: 3600 },
+  refresh: printing({ status: "ok" }),
 });
 assert.equal(otherJson.result.firstUpdate, "done");
 assert.deepEqual(card(otherJson.result.cardId).body, { kind: "stat", value: '{"status":"ok"}' });
@@ -324,7 +322,7 @@ const badJson = await call("refuse refresh JSON that does not fit", {
     { value: "1", label: "A" },
     { value: "2", label: "B" },
   ],
-  refresh: { command: shellJson({ numbers: [{ value: "1" }] }), everySeconds: 3600 },
+  refresh: printing({ numbers: [{ value: "1" }] }),
 });
 assert.equal(badJson.success, true);
 assert.notEqual(badJson.result.firstUpdate, "done");
@@ -336,6 +334,69 @@ assert.deepEqual(card(badJson.result.cardId).body, {
   ],
 });
 await call("remove broken card", { action: "remove", cardId: badJson.result.cardId });
+
+const taskList = join(workspace, "tasks.txt");
+const textCardRule =
+  /text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters.*"No open tasks".*exit with an error/;
+writeFileSync(taskList, "- Pay invoice\n- Call Ana\n");
+const tasks = await call("add a text card from a list", {
+  action: "add",
+  title: "Open tasks",
+  text: "Loading",
+  refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+});
+const tasksId = tasks.result.cardId;
+assert.ok(tasksId);
+assert.equal(tasks.result.firstUpdate, "done");
+const shownTasks = { kind: "text", text: "- Pay invoice\n- Call Ana" };
+assert.deepEqual(card(tasksId).body, shownTasks);
+for (const [step, output] of [
+  ["an empty list", ""],
+  ["blank lines", "\n  \n"],
+  ["more than 64 KiB", "x".repeat(64 * 1024 + 1)],
+] satisfies [string, string][]) {
+  writeFileSync(taskList, output);
+  const unfit = await call(`tell the agent the text card rule for ${step}`, {
+    action: "update",
+    cardId: tasksId,
+    refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+  });
+  assert.match(unfit.result.firstUpdateFailed ?? "", textCardRule);
+  assert.deepEqual(card(tasksId).body, shownTasks);
+  const failedTasks = await call(`list the failed update for ${step}`, { action: "list", cardId: tasksId });
+  assert.match(failedTasks.result.card?.refresh?.lastRunFailed ?? "", textCardRule);
+}
+writeFileSync(taskList, "x".repeat(5_000));
+const longTasks = await call("show the first 2,000 characters of a long list", {
+  action: "update",
+  cardId: tasksId,
+  refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+});
+assert.equal(longTasks.result.firstUpdate, "done");
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "x".repeat(2_000) });
+writeFileSync(taskList, "");
+const emptyTasks = {
+  command: "tasks=$(cat tasks.txt) || exit 1; echo \"$tasks\" | grep . || echo 'No open tasks'",
+  everySeconds: 3600,
+};
+const noTasks = await call("show the line that the agent chose for an empty list", {
+  action: "update",
+  cardId: tasksId,
+  refresh: emptyTasks,
+});
+assert.equal(noTasks.result.firstUpdate, "done");
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "No open tasks" });
+assert.equal(card(tasksId).refresh?.failure, undefined);
+rmSync(taskList);
+const unreadTasks = await call("keep the last content when the source cannot be read", {
+  action: "update",
+  cardId: tasksId,
+  refresh: emptyTasks,
+});
+assert.match(unreadTasks.result.firstUpdateFailed ?? "", /exited with an error/);
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "No open tasks" });
+assert.equal(card(tasksId).refresh?.failure, "exit");
+await call("remove the tasks card", { action: "remove", cardId: tasksId });
 
 const revenue = await call("add the original revenue card", {
   action: "add",
@@ -379,7 +440,7 @@ const updated = {
 const refreshed = await call("update the dates, readings and style together", {
   action: "update",
   cardId: revenueId,
-  refresh: { command: shellJson(updated), everySeconds: 3600 },
+  refresh: printing(updated),
 });
 assert.equal(refreshed.result.firstUpdate, "done");
 const refreshedBody = { kind: "stat", value: updated.number, trend: updated.trend, sparkline: updated.sparkline };
@@ -387,7 +448,7 @@ assert.deepEqual(card(revenueId).body, refreshedBody);
 const refusedRefresh = await call("retain the readings after a truncated refresh", {
   action: "update",
   cardId: revenueId,
-  refresh: { command: shellJson({ ...updated, trend: [1, 2] }), everySeconds: 3600 },
+  refresh: printing({ ...updated, trend: [1, 2] }),
 });
 assert.notEqual(refusedRefresh.result.firstUpdate, "done");
 assert.deepEqual(card(revenueId).body, refreshedBody);

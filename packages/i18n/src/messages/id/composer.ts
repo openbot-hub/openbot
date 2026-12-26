@@ -125,7 +125,7 @@ export const messages = {
   "composer.voice.limitReached": "Rekaman berhenti karena mencapai batas 10 menit. Ucapan Anda sudah ada dalam pesan.",
   "composer.voice.microphoneStopped": "Mikrofon berhenti. Ucapan Anda hingga saat itu sudah ada dalam pesan.",
   "composer.voice.languageNotice":
-    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, gunakan model yang lebih besar ({size}). Teks akan muncul setelah Anda berhenti.",
+    "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
@@ -171,6 +171,7 @@ export const messages = {
     "Buka Pengaturan → Sistem → Suara, lalu pilih mikrofon Anda di bagian Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Buka pengaturan suara komputer dan pilih mikrofon Anda sebagai perangkat input.",
+  "composer.voice.dictationFailed": "Tidak dapat memulai dikte.",
   "composer.voice.readFailed": "Gagal membacakan balasan.",
   "composer.voice.languageUnsupported": "Gagal membacakan balasan. Bahasa ini belum tersedia.",
   "composer.error.saveEditTryAgain": "Gagal menyimpan perubahan ini di komputer ini. Coba lagi.",

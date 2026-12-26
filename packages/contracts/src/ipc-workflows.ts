@@ -810,6 +810,23 @@ export interface WorkflowStep {
   inputShortened?: boolean;
 }
 
+export function workflowStepTries(steps: readonly WorkflowStep[]): ReadonlyMap<string, number> {
+  const tries = new Map<string, number>();
+  const last = new Map<string, WorkflowStep>();
+  const oldestFirst = [...steps].sort(
+    (left, right) => (left.startedAt ?? "").localeCompare(right.startedAt ?? "") || left.attempt - right.attempt,
+  );
+  for (const step of oldestFirst) {
+    if (step.runId === null) continue;
+    const key = `${step.runId}\u0000${step.nodeId}`;
+    const before = last.get(key);
+    const retried = before?.status === "failed" || before?.status === "stopped";
+    tries.set(step.id, retried ? (tries.get(before.id) ?? 1) + 1 : 1);
+    last.set(key, step);
+  }
+  return tries;
+}
+
 export interface WorkflowStepSource {
   from: string;
   type: WorkflowPortType;
@@ -864,12 +881,7 @@ export interface WorkflowQueueInput {
   query?: string;
 }
 
-export interface RunWorkflowQueuedInput {
-  workflowId: string;
-  queueId: string;
-}
-
-export interface RemoveWorkflowQueuedInput {
+export interface WorkflowQueuedInput {
   workflowId: string;
   queueId: string;
 }
@@ -960,7 +972,7 @@ function isFieldValue(value: unknown): value is WorkflowFieldValue {
   return isBoolean(value) || isFiniteNumber(value) || isBoundedString(value, INPUT_LIMITS.workflowNodeText);
 }
 
-function isFields(value: unknown): value is WorkflowFields {
+export function isWorkflowFields(value: unknown): value is WorkflowFields {
   if (!isDynamicRecord(value)) return false;
   const entries = Object.entries(value);
   return (
@@ -977,7 +989,7 @@ export function isWorkflowNode(value: unknown): value is WorkflowNode {
     isPoint(value.at) &&
     (value.size === undefined || isNodeSize(value.size)) &&
     (value.locked === undefined || isBoolean(value.locked)) &&
-    isFields(value.fields) &&
+    isWorkflowFields(value.fields) &&
     (value.schedule === undefined || (value.kind === "trigger" && isRoutineSchedule(value.schedule)))
   );
 }
@@ -1186,10 +1198,6 @@ export function isWorkflowStep(value: unknown): value is WorkflowStep {
   );
 }
 
-export function isWorkflowFields(value: unknown): value is WorkflowFields {
-  return isFields(value);
-}
-
 export function isWorkflowStepSource(value: unknown): value is WorkflowStepSource {
   return (
     isDynamicRecord(value) &&
@@ -1267,11 +1275,7 @@ export function isWorkflowQueueInput(value: unknown): value is WorkflowQueueInpu
   );
 }
 
-export function isRunWorkflowQueuedInput(value: unknown): value is RunWorkflowQueuedInput {
-  return isDynamicRecord(value) && isIdentifier(value.workflowId) && isIdentifier(value.queueId);
-}
-
-export function isRemoveWorkflowQueuedInput(value: unknown): value is RemoveWorkflowQueuedInput {
+export function isWorkflowQueuedInput(value: unknown): value is WorkflowQueuedInput {
   return isDynamicRecord(value) && isIdentifier(value.workflowId) && isIdentifier(value.queueId);
 }
 

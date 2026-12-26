@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -31,6 +32,10 @@ const REFUSED_KEY = "e2e-refused-key";
 const STRICT_ENDPOINT = "strict";
 const STRICT_PATH = "/strict/v1";
 const EFFORT_REFUSAL = "AI.Error.InvalidRequest: reasoning_effort is supported only for OpenAI reasoning models.";
+const IFM_ENDPOINT = "ifm";
+const IFM_PATH = "/ifm/v1";
+const IFM_MODEL = "IFM/K2-Horizon-375B-A23B";
+const IFM_REFUSAL = "Add a supported thinking field to each assistant message in the multi-turn conversation history";
 const LONGEST_PROVIDER_NAME = "V".repeat(80);
 const CHAT_ERROR_LIMIT = 300;
 
@@ -92,6 +97,7 @@ const paymentRefusals = [
 const LIMITED_PATH = "/limited/";
 const QUOTA_REMEDY =
   "Rate limit reached before sending: 8898 neurons remain until the daily reset at 00:00 UTC, and this call may use up to 11472 neurons. Lower max_tokens or shorten the prompt. No other model can take images and tools.";
+const PAUSED_KEYS = "All 9 DeepSeek keys are paused";
 const filled = (start: string, length: number) => start.padEnd(length, " more words");
 const advised = (key: LimitRefusalKey, detail: string) =>
   sourceText(key, { detail: detail.length > 200 ? `${detail.slice(0, 199)}…` : detail });
@@ -105,7 +111,42 @@ const limitRefusals: readonly {
   key: LimitRefusalKey;
   shown: string | null;
   plainText?: true;
+  waits?: { seconds: number; error: string };
 }[] = [
+  {
+    id: "wait-hours",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 3 * 3600,
+      error: sourceText("error.provider.opencodeRateLimitedHours", { hours: 3, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-minutes",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 20 * 60,
+      error: sourceText("error.provider.opencodeRateLimitedMinutes", { minutes: 20, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-over",
+    message: filled(PAUSED_KEYS, 104),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeRateLimited", filled(PAUSED_KEYS, 104)) },
+  },
+  {
+    id: "wait-billing",
+    message: "Insufficient balance.",
+    key: "error.provider.opencodeBilling",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeBilling", "Insufficient balance.") },
+  },
   { id: "remedy", message: QUOTA_REMEDY, key: "error.provider.opencodeRateLimited", shown: QUOTA_REMEDY },
   {
     id: "rate-fits",
@@ -204,6 +245,7 @@ interface Request {
   pdf: boolean;
   pdfRefused: boolean;
   userText: string | null;
+  earlierThinking: (string | null)[];
 }
 
 interface ModelEfforts {
@@ -255,6 +297,9 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
     pdf: text.includes("application/pdf;base64") || text.includes(PDF.toString("base64").slice(0, 24)),
     pdfRefused: text.includes("does not support pdf input"),
     userText: userText(getArray(value, "messages").at(-1)),
+    earlierThinking: getArray(value, "messages")
+      .filter((message) => getString(message, "role") === "assistant")
+      .map((message) => getString(message, "reasoning_content")),
   };
 }
 
@@ -345,8 +390,9 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     }
     const limited = limitRefusals.find(({ id }) => path.startsWith(`${LIMITED_PATH}${id}/`));
     if (limited) {
-      response.writeHead(limited.plainText ? 402 : 413, {
+      response.writeHead(limited.waits ? 429 : limited.plainText ? 402 : 413, {
         "content-type": limited.plainText ? "text/plain" : "application/json",
+        ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
       return;
@@ -365,6 +411,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     if (path.startsWith(STRICT_PATH) && read.reasoningEffort !== null) {
       response.writeHead(400, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: EFFORT_REFUSAL, type: "invalid_request_error" } }));
+      return;
+    }
+    if (path.startsWith(IFM_PATH) && read.earlierThinking.some((text) => (text === null) === (model === IFM_MODEL))) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: IFM_REFUSAL, type: "invalid_request_error" } }));
       return;
     }
     if (stream && read.userText?.includes(READ_PDF)) {
@@ -397,15 +448,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -414,16 +456,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -646,7 +679,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
@@ -884,12 +916,17 @@ try {
   );
   assert.deepEqual(
     report.limitRefusals.map(({ endpoint: id, error, shown }) => ({ id, error, shown })),
-    limitRefusals.map(({ id, message, key, plainText, shown }) => ({
+    limitRefusals.map(({ id, message, key, plainText, shown, waits }) => ({
       id,
-      error: advised(
-        key,
-        (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(REFUSED_KEY, "[redacted]"),
-      ),
+      error:
+        waits?.error ??
+        advised(
+          key,
+          (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(
+            REFUSED_KEY,
+            "[redacted]",
+          ),
+        ),
       shown,
     })),
     "OpenBot decides on the text with its advice, and shows a long reason alone.",
@@ -929,6 +966,47 @@ try {
     "The strict endpoint must get the effort of the turn.",
   );
   assert.equal(strictTurn.error, sourceText("error.provider.customEndpointEffortRefused", { provider: "Strict" }));
+
+  const ifm = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: IFM_ENDPOINT,
+        name: "IFM",
+        baseUrl: `${origin}${IFM_PATH}`,
+        models: [
+          { id: IFM_MODEL, name: "K2 Horizon" },
+          { id: AGENT_MODEL, name: "Agent model" },
+        ],
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(ifm);
+  ifm.start();
+  for (const [modelId, thinking] of [
+    [IFM_MODEL, ""],
+    [AGENT_MODEL, null],
+  ] as const) {
+    const ifmStart = report.requests.length;
+    const model = composedCustomModelId(IFM_ENDPOINT, modelId);
+    const ifmThread = await startThread(ifm, { cwd: workspace, model });
+    for (const text of ["Say one word.", "Say another word."]) {
+      const turn = await runTurn(ifm, ifmThread, { text, timeoutMs: 120_000 });
+      report.turns.push(turn);
+      assert.equal(turn.error, null, `The turn on ${model} failed: ${turn.error}`);
+    }
+    assert.deepEqual(
+      report.requests
+        .slice(ifmStart)
+        .filter((request) => request.stream)
+        .at(-1)?.earlierThinking,
+      [thinking],
+      `Check the thinking field of the earlier reply for ${model}.`,
+    );
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

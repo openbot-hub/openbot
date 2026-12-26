@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,8 +19,11 @@ import { TRANSLATED_LOCALES, translateFor } from "@openbot/i18n";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor, waitForIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-owner-card-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-messaging-owner-card-"));
@@ -59,34 +62,17 @@ const CALL_MARK = "FEEDBACK-CALL";
 const PERSON = { id: "local", name: "Alex" };
 const MEMBER = { id: "member", name: "Sam" };
 const REFUSAL = "Only a person's message";
-const TURN_MS = 20_000;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  callMark: CALL_MARK,
+  setup: `
 let toolCalls = 0;
 let activeTurn = null;
-const waiting = new Map();
 const steered = [];
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const callsIn = (text) =>
-  text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
-const inputText = (params) => (params.input || []).map((item) => item.text || "").join("\\n");
+const callsIn = (text) => text.includes(CALL_MARK) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
 const runCalls = (threadId, turnId, calls, index = 0) => {
-  if (index >= calls.length) return finish(threadId, turnId);
+  if (index >= calls.length) return endTurn(threadId, turnId);
   const id = "tool-" + ++toolCalls;
   const { __tool, ...args } = JSON.parse(calls[index][1].replace(/\\\\"/g, '"'));
   waiting.set(id, { turnId, next: () => runCalls(threadId, turnId, calls, index + 1) });
@@ -103,75 +89,34 @@ const runCalls = (threadId, turnId, calls, index = 0) => {
     },
   });
 };
-const finish = (threadId, turnId) => {
+const endTurn = (threadId, turnId) => {
   const more = steered.splice(0).flatMap(callsIn);
   if (more.length > 0) return runCalls(threadId, turnId, more);
   activeTurn = null;
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+  finish(threadId, turnId);
+};`,
+  cases: `
     case "turn/start": {
-      const turnId = "turn-" + (++turns);
-      const text = inputText(params);
+      const turnId = startTurn(message);
       activeTurn = turnId;
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const calls = callsIn(text);
-      if (!calls.length) return setTimeout(() => finish(params.threadId, turnId), 20);
+      const calls = callsIn(inputText(message));
+      if (!calls.length) return setTimeout(() => endTurn(params.threadId, turnId), 20);
       return runCalls(params.threadId, turnId, calls);
     }
     case "turn/steer": {
       if (activeTurn !== params.expectedTurnId)
         return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
-      steered.push(inputText(params));
-      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
+      steered.push(inputText(message));
+      return reply(message, { turnId: params.expectedTurnId });
+    }`,
+  onMessage: `if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
         turn.next();
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+        continue;
+      }`,
 });
-`;
 
 interface ToolLog {
   turnId: string;
@@ -179,54 +124,7 @@ interface ToolLog {
   error: unknown;
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = TURN_MS): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
 
 const report: {
   calls: { name: string; turnId: string; success: boolean | null; text: string }[];
@@ -234,6 +132,7 @@ const report: {
   passed: boolean;
   error?: string;
 } = { calls: [], checks: [], passed: false };
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const sent: Feedback[] = [];
@@ -241,17 +140,19 @@ const questionReady = Promise.withResolvers<void>();
 const checkedIssues: number[] = [];
 const statuses = new Map<number, FeedbackStatus>();
 let nextIssue = 9001;
+const REFUSED_ISSUE = 9100;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
   channelRemotePerson: (personId) => personId === MEMBER.id,
+  personCanAdminister: (personId) => personId !== MEMBER.id,
   feedbackFacts: { platform: bugReportPlatform(process.platform), version: "0.0.0-e2e", os: "e2e (arm64)" },
   feedback: {
     signedIn: () => true,
@@ -267,6 +168,7 @@ const agents = new AgentService({
     send: (feedback) =>
       Effect.sync(() => {
         sent.push(feedback);
+        if (feedback.sameAs === REFUSED_ISSUE) return { status: "closed" as const };
         return {
           status: "sent" as const,
           url: feedbackIssueUrl(nextIssue),
@@ -312,11 +214,8 @@ try {
       initialMessage: "Hello.",
     }),
   );
-  await waitFor("the first turn to end", () =>
-    agents
-      .listQueue(agent.id)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
-  );
+  const idle = () => waitForIdle(agents, agent.id);
+  await idle();
 
   const connection = agents.messaging.store.ensureConnection("discord", "guild-e2e", "OpenBot e2e");
   const receive = (id: string, text: string) =>
@@ -659,12 +558,41 @@ try {
     "The phone offers the same settings link",
     mobile.some((row) => row.id === cards[0]?.id && row.kind === "proactivity-setting"),
   );
-  const idle = () =>
-    waitFor("the turn to end", () =>
-      agents
-        .listQueue(agent.id)
-        .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  const whatsappSwitch = "WhatsApp: Personal number";
+  const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
+  const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];
+  const whatsappPlaceQueries = [...whatsappQueries, ...otherQueries];
+  const whatsappStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${whatsappPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const whatsappPlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of whatsappPlaceQueries.entries()) {
+    const match = await logged(setting, whatsappStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[]; next: string } = JSON.parse(match.text);
+    assert.ok(!result.next.includes("is not a setting"), setting);
+    whatsappPlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
     );
+  }
+  pass(
+    "A WhatsApp question about the code reply finds the Personal number switch first",
+    whatsappQueries.every((setting) => whatsappPlaceTitles.get(setting)?.[0] === whatsappSwitch),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
+  pass(
+    "A question that does not name WhatsApp does not show the WhatsApp switch",
+    otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
   const say = (text: string, person = PERSON) =>
     runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, person));
   const nextCard = async (label: string, send: () => Promise<unknown>) => {
@@ -750,6 +678,109 @@ try {
   await logged("declined removal", otherIndex);
   pass("The messages sent no report", sent.length === sentBefore);
   await idle();
+  const refusedIndex = toolLogs().length;
+  const useCase = { __tool: "send_feedback", kind: "idea", title: "Pin a web app", text: "Pin my dashboard." };
+  const comment = { ...useCase, same_as: REFUSED_ISSUE };
+  const commentCard = await nextCard("the comment on a report that this account did not send", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(comment)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: commentCard.requestId, decision: "accept" }));
+  const refused = await logged("refused comment", refusedIndex);
+  pass(
+    "A refused comment gives the possible reasons and offers a new report",
+    refused.success &&
+      refused.text.includes('"not_accepted"') &&
+      refused.text.includes("Nothing was posted") &&
+      refused.text.includes("cannot confirm that this account sent it") &&
+      refused.text.includes("call send_feedback again without same_as"),
+    refused.text,
+  );
+  await idle();
+  const newReportIndex = toolLogs().length;
+  const newReportCard = await nextCard("a new card for the same text as a new report", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(useCase)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: newReportCard.requestId, decision: "accept" }));
+  const newReport = await logged("new report after a refused comment", newReportIndex);
+  pass(
+    "The user can send the refused text as a new report",
+    newReport.text.includes('"sent"') && sent.at(-1)?.sameAs === null,
+    newReport.text,
+  );
+  await idle();
+
+  const familyId = "120363000000000001@g.us";
+  const contactId = "15557654321";
+  const messagingStore = agents.messaging.store;
+  const whatsapp = messagingStore.ensureConnection("whatsapp", "15551230000", "My number");
+  messagingStore.updateConnection(whatsapp.connectionId, { enabled: true });
+  messagingStore.addAllowedSender(whatsapp.connectionId, { id: familyId, kind: "group", name: "Family" });
+  messagingStore.addAllowedSender(whatsapp.connectionId, { id: contactId, kind: "contact", name: "" });
+  const readOnlyIds = () =>
+    messagingStore
+      .allowedSenders(whatsapp.connectionId)
+      .filter((sender) => sender.readOnly)
+      .map((sender) => sender.id);
+  const readOnlyCall = (place: string, extra: { connection?: string; readOnly?: boolean } = {}) =>
+    `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "messaging_change_post", connection: whatsapp.connectionId, place, action: "read_only", ...extra })}ARGS>>`;
+  const readOnlyCards = approvals.length;
+  for (const [name, send] of [
+    ["A Discord message", () => receive("message-read-only", readOnlyCall(familyId))],
+    ["Another member who is not an admin", () => say(readOnlyCall(familyId), MEMBER)],
+    ["The user's own WhatsApp chat", () => say(readOnlyCall("15551230000@s.whatsapp.net"))],
+    ["A Discord connection", () => say(readOnlyCall(familyId, { connection: connection.connectionId }))],
+    ["An extra argument", () => say(readOnlyCall(familyId, { readOnly: false }))],
+  ] as const) {
+    const index = toolLogs().length;
+    await send();
+    const refused = await logged(`read_only: ${name}`, index);
+    await waitFor("the Discord queue to drain", () => openDeliveries(linkId).length === 0);
+    await idle();
+    pass(
+      `${name} cannot make a WhatsApp place read only, and no card shows`,
+      !refused.success && approvals.length === readOnlyCards && readOnlyIds().length === 0,
+      refused.text,
+    );
+  }
+  for (const [decision, status, expected] of [
+    ["decline", "declined", []],
+    ["accept", "changed", [familyId]],
+  ] as const) {
+    const index = toolLogs().length;
+    const readOnlyCard = await nextCard("the read only card", () => say(readOnlyCall(familyId)));
+    assert.equal(
+      readOnlyCard.reason,
+      sourceText("status.agent.whatsappReadOnly", { place: "Family", number: "+15551230000" }),
+    );
+    pass(`The group does not change before the ${decision}`, readOnlyIds().length === 0);
+    await runCauseEffect(agents.respondToApproval({ requestId: readOnlyCard.requestId, decision }));
+    const result = await logged(`read_only: ${decision}`, index);
+    await idle();
+    pass(
+      `The owner's ${decision} gives ${status}`,
+      JSON.parse(result.text).status === status && isDeepStrictEqual(readOnlyIds(), expected),
+      result.text,
+    );
+  }
+  const againIndex = toolLogs().length;
+  const cardsBeforeAgain = approvals.length;
+  await say(readOnlyCall(familyId));
+  const unchanged = await logged("read_only: again", againIndex);
+  await idle();
+  pass(
+    "A second request for a read only group shows no card",
+    JSON.parse(unchanged.text).status === "unchanged" && approvals.length === cardsBeforeAgain,
+    unchanged.text,
+  );
+  const contactIndex = toolLogs().length;
+  const contactCard = await nextCard("the contact's card", () => say(readOnlyCall(`${contactId}@s.whatsapp.net`)));
+  await runCauseEffect(agents.respondToApproval({ requestId: contactCard.requestId, decision: "accept" }));
+  await logged("read_only: contact", contactIndex);
+  await idle();
+  pass(
+    "A contact changes by its chat ID, and the card shows its number when it has no name",
+    contactCard.reason?.includes(`+${contactId}`) === true && readOnlyIds().includes(contactId),
+  );
   nextIssue = 9002;
   const statusTitle = "Search: no results";
   const statusIndex = toolLogs().length;
@@ -890,7 +921,6 @@ try {
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
-  process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();

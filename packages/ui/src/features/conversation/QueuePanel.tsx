@@ -1,7 +1,12 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { type QueueDelivery, type QueueHold, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import {
+  type QueueDelivery,
+  type QueueHold,
+  type QueueWait,
+  queuedMessageRunsInNewThread,
+} from "@openbot/contracts/ipc";
 import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -22,9 +27,8 @@ interface QueuePanelProps {
   canSteer: boolean;
   onSteer?: ((deliveryId: string) => void) | undefined;
   sendsNow?: boolean | undefined;
-  routineRuns?: boolean | undefined;
+  wait?: QueueWait | null | undefined;
   routineThread?: boolean | undefined;
-  agentRequestRuns?: boolean | undefined;
   onRunAsTask?: ((deliveryId: string) => void) | undefined;
   onCancel: (deliveryId: string) => void;
   onEdit?: ((delivery: QueueDelivery) => void) | undefined;
@@ -46,12 +50,16 @@ export function QueuePanel(props: QueuePanelProps) {
   const { t } = useText();
   const steerFailedReason = () =>
     t(
-      props.routineRuns
+      props.wait?.cause === "routine"
         ? "queue.item.steerFallback.routineRun"
-        : props.agentRequestRuns
+        : props.wait?.cause === "agent"
           ? "queue.item.steerFallback.agentRequest"
           : "queue.item.steerFallback.steerFailed",
     );
+  const notSteered = (delivery: QueueDelivery) =>
+    delivery.status === "queued" &&
+    (delivery.steerFallback === "steer-failed" ||
+      (props.wait?.marksUserMessages === true && delivery.sender.kind === "user"));
   const [deleteHeldId, setDeleteHeldId] = createSignal<string | null>(null);
   const [draggedId, setDraggedId] = createSignal<string | null>(null);
   const [dragOverId, setDragOverId] = createSignal<string | null>(null);
@@ -115,14 +123,12 @@ export function QueuePanel(props: QueuePanelProps) {
         setHiddenEditingId(null);
         if (restoredId) {
           setEnteringIds((current) => new Set([...current, restoredId]));
-          scheduleAnimationCleanup(
-            () =>
-              setEnteringIds((current) => {
-                const remaining = new Set(current);
-                remaining.delete(restoredId);
-                return remaining;
-              }),
-            200,
+          scheduleAnimationCleanup(() =>
+            setEnteringIds((current) => {
+              const remaining = new Set(current);
+              remaining.delete(restoredId);
+              return remaining;
+            }),
           );
         }
         return;
@@ -194,14 +200,12 @@ export function QueuePanel(props: QueuePanelProps) {
 
       if (addedIds.length > 0) {
         setEnteringIds((current) => new Set([...current, ...addedIds]));
-        scheduleAnimationCleanup(
-          () =>
-            setEnteringIds((current) => {
-              const remaining = new Set(current);
-              for (const id of addedIds) remaining.delete(id);
-              return remaining;
-            }),
-          200,
+        scheduleAnimationCleanup(() =>
+          setEnteringIds((current) => {
+            const remaining = new Set(current);
+            for (const id of addedIds) remaining.delete(id);
+            return remaining;
+          }),
         );
       }
     },
@@ -221,11 +225,11 @@ export function QueuePanel(props: QueuePanelProps) {
     skip: () => Boolean(queueList?.querySelector(".agent-queue-item-removing")),
   });
 
-  function scheduleAnimationCleanup(callback: () => void, delay: number) {
+  function scheduleAnimationCleanup(callback: () => void) {
     const timer = setTimeout(() => {
       animationTimers.delete(timer);
       callback();
-    }, delay);
+    }, 200);
     animationTimers.add(timer);
   }
 
@@ -457,9 +461,7 @@ export function QueuePanel(props: QueuePanelProps) {
                       <Show when={editing()}>
                         <span class="agent-queue-editing-badge">{t("queue.item.editing")}</span>
                       </Show>
-                      <Show
-                        when={!editing() && delivery.status === "queued" && delivery.steerFallback === "steer-failed"}
-                      >
+                      <Show when={!editing() && notSteered(delivery)}>
                         <span class="agent-queue-editing-badge" title={steerFailedReason()}>
                           {t("queue.item.notSteered")}
                           <span class="sr-only"> {steerFailedReason()}</span>
@@ -468,7 +470,7 @@ export function QueuePanel(props: QueuePanelProps) {
                       <Show when={!(props.routineThread && delivery.sender.kind === "routine") && props.onSteer}>
                         {(steer) => {
                           const steerWaitsForRoutine = () =>
-                            !props.sendsNow && Boolean(props.routineRuns) && !props.canSteer;
+                            !props.sendsNow && props.wait?.cause === "routine" && !props.canSteer;
                           const steerTooltip = () =>
                             t(
                               props.sendsNow

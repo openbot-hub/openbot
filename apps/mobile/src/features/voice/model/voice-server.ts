@@ -12,13 +12,14 @@ import {
   decodeVoiceServerWav,
   encodeVoiceServerWav,
   joinSpeechAudio,
+  serverAddressHost,
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
-  voiceServerHost,
   voiceServerModelLists,
   voiceServerSpeechInputs,
   voiceServerVoiceNames,
+  voiceTranscriptionLanguageHint,
   voiceTranscriptionPrompt,
 } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
@@ -153,7 +154,7 @@ async function exchange<T extends string | Uint8Array>(
   signal?: AbortSignal,
   refused?: (status: number) => string | null,
 ): Promise<T> {
-  const host = voiceServerHost(target.address);
+  const host = serverAddressHost(target.address);
   let url: URL;
   try {
     url = new URL(target.address);
@@ -226,7 +227,7 @@ async function exchange<T extends string | Uint8Array>(
 function invalidAnswer(target: Target): VoiceServerError {
   return new VoiceServerError(
     "address",
-    sourceText("error.voice.server.invalidAnswer", { host: voiceServerHost(target.address) }),
+    sourceText("error.voice.server.invalidAnswer", { host: serverAddressHost(target.address) }),
   );
 }
 
@@ -264,7 +265,7 @@ export async function probeVoiceServer(address: string, apiKey: string | null): 
     await exchange(target, "models", { method: "GET" }, PROBE_TIMEOUT_MS, LIST_BODY_LIMIT, asText),
     voiceServerModelLists,
   );
-  const host = voiceServerHost(address);
+  const host = serverAddressHost(address);
   if (!lists) throw new VoiceServerError("address", sourceText("error.provider.discoveryInvalid", { host }));
   const { transcription, speech, other } = lists;
   if (transcription.length + speech.length + other.length === 0)
@@ -294,7 +295,7 @@ export async function transcribeWithVoiceServer(
     form.append("file", file, "audio.wav");
     form.append("model", model);
     form.append("response_format", "json");
-    if (language) form.append("language", language);
+    if (language) form.append(...voiceTranscriptionLanguageHint(model, language));
     const prompt = voiceTranscriptionPrompt(model, language);
     if (prompt) form.append("prompt", prompt);
     return readJson(
@@ -310,7 +311,7 @@ export async function transcribeWithVoiceServer(
         (status) =>
           status === 404
             ? sourceText("error.voice.server.modelUnsupported", {
-                host: voiceServerHost(target.address),
+                host: serverAddressHost(target.address),
                 model: shortVoiceServerModel(model),
               })
             : null,
@@ -336,7 +337,7 @@ export async function voiceServerSpeech(text: string, signal: AbortSignal, voice
   const invalidAudio = () =>
     new VoiceServerError(
       "address",
-      sourceText("error.voice.server.invalidAudio", { host: voiceServerHost(server.address) }),
+      sourceText("error.voice.server.invalidAudio", { host: serverAddressHost(server.address) }),
     );
   const parts: SpeechAudio[] = [];
   for (const input of voiceServerSpeechInputs(speechModel, text)) {
@@ -355,7 +356,7 @@ export async function voiceServerSpeech(text: string, signal: AbortSignal, voice
       (status) =>
         status === 404
           ? sourceText("error.voice.server.speechModelUnsupported", {
-              host: voiceServerHost(server.address),
+              host: serverAddressHost(server.address),
               model: shortVoiceServerModel(speechModel),
             })
           : null,

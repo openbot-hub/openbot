@@ -56,6 +56,7 @@ export interface RoutineFlowsDependencies {
   delivery(deliveryId: string): RoutineFlowDelivery | null;
   laterTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null;
   turnAnswer(agentId: string, turnId: string): string | null;
+  stoppedByPerson(agentId: string, turnId: string): boolean;
   runAnswer(agentId: string, deliveryId: string): string | null;
   agentName(agentId: string): string;
   sendHandoff(input: {
@@ -194,13 +195,13 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
         });
 
         const disconnect = Effect.fn("RoutineFlows.disconnect")(function* (input: DisconnectRoutineFlowInput) {
-          const removed = yield* attempt(() => {
+          const affected = yield* attempt(() => {
             const before = store.link(input.linkId);
-            const affected = before ? agentsOfRoutine(before.routineId) : [];
-            const gone = store.deleteLink(input.linkId, (routineId) => store.routineOwner(routineId));
-            return { gone, affected };
+            const agentIds = before ? agentsOfRoutine(before.routineId) : [];
+            store.deleteLink(input.linkId);
+            return agentIds;
           });
-          dependencies.changed(removed.affected);
+          dependencies.changed(affected);
         });
 
         const agentsOf = Effect.fn("RoutineFlows.agentsOf")(function* (
@@ -289,6 +290,12 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             return !answer.waiting && store.settleStep(step.id, "succeeded", answer.output, null);
           }
           if (delivery.status === "cancelled") return store.settleStep(step.id, "cancelled", null, delivery.error);
+          if (
+            delivery.status === "interrupted" &&
+            delivery.turnId &&
+            dependencies.stoppedByPerson(step.agentId, delivery.turnId)
+          )
+            return store.settleStep(step.id, "cancelled", null, delivery.error);
           if (delivery.status === "failed" || delivery.status === "interrupted")
             return store.settleStep(step.id, "failed", null, delivery.error);
           return false;
@@ -302,11 +309,10 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             store.attachDelivery(step.id, sent.value);
             return;
           }
-          const cause = Exit.isFailure(sent) ? sent.cause : null;
           logger.warn("A routine flow could not hand work on.", {
             runId: run.id,
             agentId: step.agentId,
-            cause: String(cause),
+            cause: String(sent.cause),
           });
           store.settleStep(step.id, "failed", null, sourceText("error.backend.routineFlowHandoffFailed"));
         });

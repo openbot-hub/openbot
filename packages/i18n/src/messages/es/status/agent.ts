@@ -39,9 +39,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
   "status.agent.routineSkippedNotRunning": "Omitida: OpenBot no estaba en ejecución",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Se cambió a {model} tras un error del proveedor: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "La respuesta del modelo superó su límite de salida tres veces.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Este chat llenó la ventana de contexto del modelo, así que el modelo no tuvo espacio para responder.",
+  "status.agent.modelSwitchCauseStalled": "{provider} dejó de responder.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} perdió su conexión.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} no tiene créditos. Se cambió a {model}. Para volver a usarlo, añade créditos y luego selecciónalo.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google ha inhabilitado esta cuenta de Google para Gemini. Se cambió a {model}. Para pedir a Google que vuelva a habilitar la cuenta: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google dice que tu cuenta no puede usar {previous}. Se cambió a {model}. Para volver a intentarlo, selecciónalo.",
   "status.agent.modelReturnedAfterError": "Se volvió a {model} tras el error del proveedor.",
@@ -102,6 +110,8 @@ export const messages = {
     "Mover {agents} al perfil del navegador {profile}. Reciben sus inicios de sesión y cookies. Sus pestañas abiertas se cierran.",
   "status.agent.commitCoAuthorOff": "Dejar de añadir a OpenBot como coautor en los commits de todos los agentes.",
   "status.agent.commitCoAuthorOn": "Volver a añadir a OpenBot como coautor en los commits de todos los agentes.",
+  "status.agent.whatsappReadOnly":
+    "Poner {place} en solo lectura en el número de WhatsApp {number}. OpenBot lo sigue leyendo, pero ya no publica ni responde ahí.",
   "status.agent.browserProfileNew":
     "Crear el nuevo perfil del navegador {profile} y mover {agents} a él. No tiene inicios de sesión. Sus pestañas abiertas se cierran.",
   "status.agent.browserProfileShared":
@@ -162,6 +172,7 @@ export const messages = {
   "status.agent.browserActing": "Usando la página web…",
   "status.agent.browserPaying": "Enviando el pago…",
   "status.agent.browserReviewing": "Revisando la página web…",
+  "status.agent.sharedComputerWaiting": "Esperando a {computer}. Si te lo pide, permite la acción allí.",
   "status.agent.memoriesSearching": "Buscando en sus recuerdos…",
   "status.agent.chatsSearching": "Buscando en sus chats anteriores…",
   "status.agent.memoriesSearched": {
@@ -189,7 +200,12 @@ export const messages = {
   "status.agent.agentCoordinating": "Coordino con otro agente…",
   "status.agent.agentResponseReviewing": "Reviso la respuesta del otro agente…",
   "status.agent.commandRunningUnnamed": "Ejecutando un comando…",
+  "status.agent.stepsRunning": { one: "Ejecutando {count} paso…", other: "Ejecutando {count} pasos…" },
   "status.agent.toolStepWorking": "Avanzo con el siguiente paso con ayuda de herramientas…",
+  "status.agent.toolsFinding": "Buscando la herramienta adecuada…",
+  "status.agent.toolsReading": "Leyendo cómo usar las herramientas…",
+  "status.agent.toolUsing": "Usando la herramienta «{tool}»…",
+  "status.agent.appToolUsing": "Usando «{tool}» en {app}…",
   "status.agent.webSearching": "Buscando en la web «{query}»…",
   "status.agent.urlFetching": "Abriendo {host}…",
   "status.agent.fileReading": "Leyendo {name}…",
@@ -210,6 +226,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} respondió a esta pregunta.",
   "status.agent.uiBlockClosedByMessage": "Cerrado por un mensaje nuevo",
   "status.agent.emailClosedByMessage": "El correo no se envió. Cerrado por un mensaje nuevo.",
+  "status.agent.vaultPasswordNotSaved": "Contraseña no guardada en el Vault: {name}",
   "status.agent.apiKeyScope.label": "Guardar para",
   "status.agent.apiKeyScope.vault": "Todos los agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Solo este agente",

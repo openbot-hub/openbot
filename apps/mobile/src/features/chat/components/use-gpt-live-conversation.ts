@@ -1,4 +1,5 @@
 import type { CodexLiveModel, CodexLiveVoice } from "@openbot/contracts/ipc";
+import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
 import {
   isLiveVoiceName,
   type LiveVoiceEvent,
@@ -47,7 +48,8 @@ interface GptLiveConversationInput {
   voice: CodexLiveVoice | null;
   model: CodexLiveModel | null;
   startSession: (input: LiveVoiceStartRequest) => Promise<LiveVoiceSessionResponse>;
-  stopSession: (sessionId: string) => Promise<void>;
+  stopSession: (sessionId: string) => Promise<string | undefined>;
+  keepWords: (words: string) => void;
   serverId: string;
   onPhoneVoice: () => void;
 }
@@ -182,7 +184,7 @@ function createController({
 
   function routeCall(): void {
     callAudio = true;
-    speechNative?.setCallAudio?.(true);
+    speechNative?.setCallAudio(true);
   }
 
   function startMeter(): void {
@@ -210,15 +212,17 @@ function createController({
     level.set(0);
   }
 
+  function stopCall(call: string): void {
+    const { stopSession, keepWords } = input();
+    void stopLiveCall(() => stopSession(call), keepWords);
+  }
+
   function release(): void {
     ending?.cancel();
     ending = null;
     generation += 1;
     stopMeter();
-    if (sessionId)
-      void input()
-        .stopSession(sessionId)
-        .catch(() => undefined);
+    if (sessionId) stopCall(sessionId);
     sessionId = null;
     channel?.close();
     channel = null;
@@ -228,7 +232,7 @@ function createController({
     microphone?.release();
     microphone = null;
     reply = null;
-    if (callAudio) speechNative?.setCallAudio?.(false);
+    if (callAudio) speechNative?.setCallAudio(false);
     callAudio = false;
     update({ connected: false });
   }
@@ -401,9 +405,7 @@ function createController({
         starting = false;
       });
       if (own !== generation) {
-        void input()
-          .stopSession(session.sessionId)
-          .catch(() => undefined);
+        stopCall(session.sessionId);
         return;
       }
       if (endedEarly.has(session.sessionId)) {
@@ -486,6 +488,7 @@ function createController({
       }
       if (event.kind === "ended") {
         sessionId = null;
+        stopCall(event.sessionId);
         if (!exiting) failEnded(event.error);
         return;
       }

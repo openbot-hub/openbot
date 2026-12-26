@@ -53,6 +53,7 @@ import {
   type ProviderAccountRelay,
   providerAccountRelay,
 } from "@openbot/contracts/team-protocol/provider-account-relays";
+import { PROVIDER_ACCOUNT_SPEEDS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import {
@@ -210,6 +211,7 @@ function webProviderAdmin(
   listsUnreadableEndpoints: () => boolean,
   accountRelay: () => ProviderAccountRelay | null,
   accountModels: () => boolean,
+  accountSpeeds: () => boolean,
   accountPools: () => boolean,
   accountPoolStrategy: () => boolean,
   liveVoiceAccount: () => boolean,
@@ -312,6 +314,7 @@ function webProviderAdmin(
     accounts: async (reload, serverId) => {
       const loaders = providerAccountPartLoaders(request(serverId), {
         models: accountModels(),
+        speeds: accountSpeeds(),
         pools: accountPools(),
         liveVoice: liveVoiceAccount(),
         poolStrategy: accountPoolStrategy(),
@@ -478,6 +481,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     () => serverSupportsCapability(options.server(), CUSTOM_PROVIDER_UNREADABLE_CAPABILITY),
     accountRelayOfServer,
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_MODELS_CAPABILITY),
+    () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_SPEEDS_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY),
     () => serverSupportsCapability(options.server(), LIVE_VOICE_ACCOUNT_CAPABILITY),
@@ -521,7 +525,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
   const providerKeys = createMemo(() => {
     const id = serverId();
     if (!id) return undefined;
-    const api = hostProviderKeyApi(() => admin, id, openWebDestination);
+    const api = hostProviderKeyApi(() => admin, id);
     return {
       ...api,
       readsClaudeKey: readsClaudeKey(),
@@ -591,7 +595,9 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     applyStatus: options.setStatus,
     target: () => {
       const id = serverId();
-      const relayed = accountsServerId() ? accountRelayOfServer() : null;
+      const accountsId = accountsServerId();
+      const accountCodeId = accountCodeServerId();
+      const relayed = accountsId ? accountRelayOfServer() : null;
       return {
         start: (provider: AgentProviderId) => admin.startCodeLogin(provider, id ?? ""),
         submit: (provider: AgentProviderId, code: string) => admin.submitCodeLogin({ provider, code }, id ?? ""),
@@ -604,9 +610,9 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
           status: (provider: AgentProviderId) => admin.hostSignInStatus(provider, id ?? ""),
           cancel: (provider: AgentProviderId) => admin.cancelHostSignIn(provider, id ?? ""),
         },
-        ...(accountsServerId() ? { accountSignIn: accountSignIn(accountsServerId() ?? "") } : {}),
-        ...(relayed ? { accountRelay: accountRelay(accountsServerId() ?? "", relayed) } : {}),
-        ...(accountCodeServerId() ? { accountCode: accountCode(accountCodeServerId() ?? "") } : {}),
+        ...(accountsId ? { accountSignIn: accountSignIn(accountsId) } : {}),
+        ...(accountsId && relayed ? { accountRelay: accountRelay(accountsId, relayed) } : {}),
+        ...(accountCodeId ? { accountCode: accountCode(accountCodeId) } : {}),
         ...(id && runtimes.providerRuntimeDownloadsAvailable()
           ? {
               download: async (provider: AgentProviderId) => {

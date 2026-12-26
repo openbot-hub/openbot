@@ -113,11 +113,12 @@ import {
   workflowMediaProvidersOf,
 } from "@openbot/team-client/workflow-decoding";
 import type { Effect } from "effect";
-import { type BrowserWindow, dialog, type SaveDialogOptions, type WebContents } from "electron";
+import type { BrowserWindow, SaveDialogOptions, WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";
 import { downloadsSaveDialogPath } from "../downloads-folder";
+import { showSaveDialog } from "../file-dialog";
 import type { WorkflowGitHubDirectory } from "../github-rest";
 import type { HostEventsService } from "../host-events-service";
 import { decodeRemoteAgentTask } from "../remote-agent-decoding";
@@ -134,10 +135,8 @@ import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import {
   parseCreateWorkflow,
   parseDecideWorkflowStep,
-  parseRemoveWorkflowQueued,
   parseRenameWorkflow,
   parseRetryWorkflowStep,
-  parseRunWorkflowQueued,
   parseRunWorkflowStep,
   parseSaveWorkflowGraph,
   parseSetWorkflowConcurrency,
@@ -149,6 +148,7 @@ import {
   parseWorkflowId,
   parseWorkflowMediaPrice,
   parseWorkflowQueue,
+  parseWorkflowQueued,
   parseWorkflowRunId,
   parseWorkflowRuns,
   parseWorkflowStepId,
@@ -263,7 +263,7 @@ export function workflowIpcHandlers({
       filters: [{ name: translate("dialog.filter.workflow"), extensions: ["json"] }],
       showsTagField: false,
     };
-    const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+    const result = await showSaveDialog(mainWindow, options);
     return result.canceled || !result.filePath ? null : result.filePath;
   }
   async function saveExport(
@@ -410,12 +410,12 @@ export function workflowIpcHandlers({
         remote: (input, serverId) =>
           remoteConcurrency(serverId, WORKFLOWS_CONCURRENCY_ROUTES.queue, decodeRemoteWorkflowQueuePage, input),
       }),
-      runQueued: scopedHandler(parseRunWorkflowQueued, {
+      runQueued: scopedHandler(parseWorkflowQueued, {
         local: (input) => runCauseEffect(workflows.runQueued(input)),
         remote: (input, serverId) =>
           remoteConcurrency(serverId, WORKFLOWS_CONCURRENCY_ROUTES.runQueued, decodeRemoteWorkflowRunDetail, input),
       }),
-      removeQueued: scopedHandler(parseRemoveWorkflowQueued, {
+      removeQueued: scopedHandler(parseWorkflowQueued, {
         local: (input) => runCauseEffect(workflows.removeQueued(input)),
         remote: (input, serverId) =>
           remoteConcurrency(

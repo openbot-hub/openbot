@@ -1,4 +1,4 @@
-import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
+import { fileReferenceName, fileReferenceTone, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
 import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
@@ -15,7 +15,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId, mailLinkAddress } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
-import { replyTables } from "@openbot/contracts/markdown-tables";
+import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
@@ -29,7 +29,7 @@ import { blockDirectionOverride, textDirection } from "../../content-direction";
 import type { ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
+import { AttachmentReferenceVisual } from "./AttachmentReference";
 import { CodeBlock, type MessageCodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
 import { ComparisonTable } from "./ComparisonTable";
@@ -77,6 +77,8 @@ type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
   "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
 > & {
+  fromAgent?: boolean | undefined;
+  lineBreakTags?: boolean | undefined;
   fileDirectory: FileDirectoryContext | null;
 };
 
@@ -272,9 +274,10 @@ export function markdownBlocks(body: string): DashboardPageBlocks {
 
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
+  const fromAgentText = () => props.agentReply === true || props.agentText === true;
   const tokens = createMemo(() => {
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
-    const fromAgent = props.agentReply === true || props.agentText === true;
+    const fromAgent = fromAgentText();
     if (props.streaming !== true) {
       streamed = undefined;
       const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
@@ -297,6 +300,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   });
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
+      fromAgent: fromAgentText(),
       pages: props.pages,
       chatLinkAgent: props.chatLinkAgent,
       imagesAsLinks: props.imagesAsLinks,
@@ -343,26 +347,13 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
 }
 
 export function MarkdownInlineText(
-  props: Omit<MarkdownMessageTextProps, "showCitationFooter" | "streaming" | "streamingTailAfter" | "math">,
+  props: Pick<MarkdownMessageTextProps, "body" | "agents" | "onSelectAgent" | "onOpenLink">,
 ) {
   const tokens = createMemo(() => lexInlineTokens(props.body));
   const contentProps = (): MarkdownContentProps => ({
-    imagesAsLinks: props.imagesAsLinks,
-    onOpenImage: props.onOpenImage,
     agents: props.agents,
-    skills: props.skills,
-    attachments: props.attachments,
-    citations: props.citations,
     onSelectAgent: props.onSelectAgent,
     onOpenLink: props.onOpenLink,
-    onOpenAttachment: props.onOpenAttachment,
-    onOpenSharedFile: props.onOpenSharedFile,
-    onOpenWorkspaceFile: props.onOpenWorkspaceFile,
-    onOpenQuote: props.onOpenQuote,
-    onOpenTag: props.onOpenTag,
-    linkFavicons: props.linkFavicons,
-    remoteContent: props.remoteContent,
-    mailLinks: props.mailLinks,
     fileDirectory: messageFileDirectory(tokens()),
   });
   return <MarkdownInline tokens={tokens()} content={contentProps()} />;
@@ -730,10 +721,11 @@ function MarkdownTable(props: {
       headers().length >= 3 &&
       rows().every((row) => row.slice(1).every((cell) => cell.text === "✓" || cell.text === "—")),
   );
+  const lineBreakContent = createMemo((): MarkdownContentProps => ({ ...props.content, lineBreakTags: true }));
   const renderCell = (cell: Tokens.TableCell) => (
     <MarkdownInline
       tokens={cell.tokens}
-      content={props.content}
+      content={props.content.fromAgent && tableCellLines(cell.text).length > 1 ? lineBreakContent() : props.content}
       streaming={cell === rows().at(-1)?.[streamingCellIndex()]}
     />
   );
@@ -1017,7 +1009,7 @@ function MarkdownInline(props: {
             );
           }
           case "html":
-            return token.raw;
+            return <>{props.content.lineBreakTags && isLineBreakTag(token) ? <br /> : token.raw}</>;
           case "escape": {
             if (!tokenIs(token, "escape")) return token.raw;
             return <RichText body={token.text} content={props.content} streamingTailAfter={after()} />;
@@ -1449,7 +1441,7 @@ function LocalFileLink(props: {
       variant="ghost"
       type="button"
       class="message-file-reference"
-      data-file-tone={attachmentReferenceTone(name)}
+      data-file-tone={fileReferenceTone(name)}
       aria-label={label()}
       title={props.path}
       data-cuelume-tap="open"
@@ -1544,7 +1536,7 @@ function updateOpenHtmlElements(elements: string[], raw: string): void {
   }
 }
 
-function normalizeEscapedLocalFileLinkCandidate(value: string, maskedValue = value): string {
+function normalizeEscapedLocalFileLinkCandidate(value: string, maskedValue: string): string {
   const pattern = /(?<!!)(\[[^\]\r\n]+\])\\\(<([^<>\r\n]+)>(\\?\))/gu;
   let result = "";
   let cursor = 0;

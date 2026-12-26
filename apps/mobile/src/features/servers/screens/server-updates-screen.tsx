@@ -1,4 +1,4 @@
-import type { HostUpdateSettingsChange, HostUpdateStatus, UpdateRestartMode } from "@openbot/contracts/ipc";
+import type { HostUpdateSettingsChange, ScheduledUpdateRestart, UpdateRestartMode } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
@@ -39,6 +39,7 @@ const RESTART_REASON_KEYS: Record<string, MobileTextKey> = {
   "file-transfer": "mobile.server.update.reason.fileTransfer",
   "browser-control": "mobile.server.update.reason.browserControl",
   "update-operation": "mobile.server.update.reason.updateOperation",
+  "temporary-space": "mobile.server.update.reason.temporarySpace",
   initialization: "mobile.server.update.reason.initialization",
 };
 
@@ -216,12 +217,14 @@ export function ServerUpdatesScreen() {
       {status.restart ? (
         <SettingsSection
           title={t(
-            status.restart.mode === "now"
-              ? "mobile.server.update.scheduledNowTitle"
-              : "mobile.server.update.scheduledTitle",
+            status.restart.mode === "when-idle"
+              ? "mobile.server.update.scheduledTitle"
+              : status.restart.waitingFor.includes("temporary-space")
+                ? "mobile.server.update.waitingTitle"
+                : "mobile.server.update.scheduledNowTitle",
             { name },
           )}
-          footer={restartMessage(text, status, name)}
+          footer={restartMessage(text, status.restart, name)}
         >
           {admin && status.phase !== "installing" ? (
             <>
@@ -369,9 +372,7 @@ function statusMessage({ t, format }: MobileText, snapshot: ServerUpdateSnapshot
   }
 }
 
-function restartMessage({ t, format }: MobileText, status: HostUpdateStatus, name: string): string {
-  const restart = status.restart;
-  if (!restart) return "";
+function restartMessage({ t, format }: MobileText, restart: ScheduledUpdateRestart, name: string): string {
   const origin =
     restart.requestedBy === null
       ? t("mobile.server.update.automatic", { name })

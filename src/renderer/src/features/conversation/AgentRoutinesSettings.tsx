@@ -33,7 +33,7 @@ import {
   ConfirmDialog,
   Input,
   ItemGroup,
-  Link,
+  Link2,
   Plus,
   Select,
   SelectContent,
@@ -55,7 +55,11 @@ import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
-import { ROUTINE_RUN_STATUS_LABEL, RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
+import {
+  ROUTINE_RUN_STATUS_LABEL,
+  RoutineRunHistory,
+  shownRunStatus,
+} from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
 import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
@@ -65,6 +69,7 @@ import {
 } from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
 import {
   parseRoutineDateKey,
+  ROUTINE_DRAFT_KINDS,
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
   routineDateKey,
@@ -72,7 +77,6 @@ import {
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
-  ROUTINE_LOCAL_DRAFT_KINDS,
   ROUTINE_SAVED_DRAFT_KINDS,
   routineDraftProblem,
   routineOnceCompleted,
@@ -147,6 +151,8 @@ const MISSED_POLICY_LABELS = {
   skip: "routine.settings.missedPolicy.skip",
   "run-once": "routine.settings.missedPolicy.runOnce",
 } as const satisfies Record<RoutineMissedPolicy, AppTextKey>;
+
+const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
 
 const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTINE_EVERY_DAY, time: "09:00" };
 
@@ -226,7 +232,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [draft, setDraft] = createSignal<RoutineDraft | null>(null);
   const [runs, setRuns] = createSignal<RoutineRunFields[]>([]);
   const [onceRuns, setOnceRuns] = createStore<
-    Record<string, { updatedAt: string; status: RoutineRunFields["status"] }>
+    Record<string, { updatedAt: string; status: RoutineRunFields["status"]; endedAt: string }>
   >({});
   const [resultOptions, setResultOptions] = createSignal<RoutineResultConnectionOption[]>([]);
   const [savedModel, setSavedModel] = createSignal<RoutineModelChoice | null | undefined>(undefined);
@@ -297,7 +303,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const schedule = routineScheduleOf(routine);
       if (schedule.kind !== "once") continue;
       const status = onceStatus(routine);
-      if (status === "succeeded" || status === "cancelled") continue;
+      const endedAt = Date.parse(onceRuns[routine.id]?.endedAt ?? "");
+      const linkedAgentsMayWork = Date.now() - endedAt < LINKED_AGENTS_WORK_MS;
+      if (status === "cancelled" || (status === "succeeded" && !linkedAgentsMayWork)) continue;
       const scheduledFor = routineOnceInstant(schedule, routine.timezone).getTime();
       if (Date.parse(routine.updatedAt) < scheduledFor) continue;
       const history = await port.listRuns(routine.id, 1).catch(() => null);
@@ -312,7 +320,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         (item) => item.kind === "scheduled" && Date.parse(item.scheduledFor) === scheduledFor,
       );
       setOnceRuns((state) => {
-        if (run) state[routine.id] = { updatedAt: routine.updatedAt, status: run.status };
+        if (run)
+          state[routine.id] = { updatedAt: routine.updatedAt, status: shownRunStatus(run), endedAt: run.updatedAt };
         else delete state[routine.id];
       });
     }
@@ -343,9 +352,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   async function loadRuns(routineId: string): Promise<void> {
     try {
-      setRuns(await props.port.listRuns(routineId, 10));
+      const listed = await props.port.listRuns(routineId, 10);
+      if (draft()?.id === routineId) setRuns(listed);
     } catch (caught) {
-      setError(errorMessage(caught, t("routine.settings.loadRunsFailed")));
+      if (draft()?.id === routineId) setError(errorMessage(caught, t("routine.settings.loadRunsFailed")));
     }
   }
 
@@ -999,7 +1009,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   function scheduleKinds() {
-    return props.port.onceSchedule ? ROUTINE_LOCAL_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
+    return props.port.onceSchedule ? ROUTINE_DRAFT_KINDS : ROUTINE_SAVED_DRAFT_KINDS;
   }
 
   function sendTestEvent(): (() => Promise<WebhookTestResult>) | undefined {
@@ -1252,7 +1262,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                     when={routineTriggerKind(routine()) === "webhook"}
                                     fallback={<Clock3 aria-hidden="true" />}
                                   >
-                                    <Link aria-hidden="true" />
+                                    <Link2 aria-hidden="true" />
                                   </Show>
                                 </Show>
                               </span>

@@ -32,6 +32,9 @@ import { ToolOperationFailed, toolStep } from "./tool-operation";
 const APP_READY_NEXT =
   "The app answers. Use these tools when your tool search finds them. Otherwise they reach you from your next turn: ask the user to send the request again.";
 
+const MCP_TASK_NEXT =
+  "This task has no tools of MCP servers, also when the server works: another server or an app sent the task. This is also true when the user writes in it. A new message, a sign-in, a new connection or another test does not add them here, and it is not an OpenBot fault. Do not search for them. Tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and that they can ask in your own chat instead.";
+
 const SIGNED_IN_APP_ACCOUNT_NEXT =
   "When the app answers for the wrong account, or data that the user expects is missing, tell the user that they can change the account in OpenBot: in Marketplace, Apps, open this app. When the page shows Add account, the user clicks it and signs in with the correct account. The wrong account can stay: do not tell the user to remove it. The new account does not copy who can use the app. When the user limited this, the owner or an admin sets it for the new account right away, in Agents and Roles on this page: in Roles, first Everyone, then each role. Roles shows one level for all accounts of the app, the highest one, so a level can look correct when the new account does not have it. Then they select a lower level and the correct level again, never a higher level first. When the user wants to remove the wrong account, say first that this deletes who can use it, and that agents and members without access to the new account lose the app. When the page does not show Add account, the user clicks Sign in again and signs in with the correct account. Disconnect, on the same page, removes the app with all its accounts and who can use them. In the phone app, the user opens this app in Marketplace and uses Sign out, then signs in again. When the user does not see these controls on a joined server, or OpenBot refuses the change, a server owner or admin must do it. Do not say that a new sign-in selects a different workspace: the app's own sign-in page decides that.";
 
@@ -128,6 +131,7 @@ export function isMcpServerTool(tool: string): tool is McpServerToolName {
 export interface McpToolCaller {
   agentId: string;
   threadId: string;
+  inMcpTask: boolean;
 }
 
 export interface AgentRuntimeReloads {
@@ -158,6 +162,7 @@ export interface AgentMcpServers {
   redact(text: string): string;
   forAgent(agentId: string): McpServerConfig[];
   allowsAgent(mcpServerId: string, agentId: string): boolean;
+  accessReadable(): boolean;
   callTool(
     config: McpServerConfig,
     name: string,
@@ -209,6 +214,17 @@ export function findAgentMcpTool(
   return found && { config: found.config, tool: found.tool };
 }
 
+export function mcpServerNotForAgent(servers: AgentMcpServers, agentId: string, name: string): string | null {
+  if (!servers.accessReadable()) return null;
+  const saved = servers.list().filter((config) => config.enabled && !isReservedMcpServerName(config.name));
+  const found = findAgentMcpTool(saved, name);
+  if (!found || servers.allowsAgent(found.config.id, agentId)) return null;
+  if (findAgentMcpTool(servers.forAgent(agentId), name)) return null;
+  const matches = saved.filter((config) => findAgentMcpTool([config], name)?.tool === found.tool);
+  if (matches.length > 1) return null;
+  return servers.redact(sourceText("error.agent.mcpServerNotForAgent", { name: found.config.name }));
+}
+
 export function mcpToolCallResponse(answer: McpToolCallResult): DynamicToolResult {
   const decoded = CallToolResultSchema.safeParse(answer);
   if (!decoded.success) return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(answer) }] };
@@ -231,6 +247,7 @@ export function mcpServersFromGateway(
   forAgent: (agentId: string) => McpServerConfig[] = () => [],
   allowsAgent: (mcpServerId: string, agentId: string) => boolean = () => true,
   reloads: AgentRuntimeReloads = NO_RUNTIME_RELOADS,
+  accessReadable: () => boolean = () => true,
 ): AgentMcpServers {
   const toToolFailure = Effect.mapError(
     (failure: McpGatewayFailed) => new ToolOperationFailed({ cause: failure.cause }),
@@ -260,6 +277,7 @@ export function mcpServersFromGateway(
     redact: (text) => gateway.redact(text),
     forAgent,
     allowsAgent,
+    accessReadable,
     callTool: (config, name, args, agentId, owner, startedAt) =>
       prepared(config).pipe(
         Effect.andThen(gateway.callTool(config, name, args, agentId, owner, startedAt).pipe(toToolFailure)),
@@ -332,7 +350,7 @@ const readyAppNext = Effect.fnUntraced(function* (
   server: ReturnType<typeof describeServer>,
   caller: McpToolCaller,
 ) {
-  const ready = (yield* pendingSignInNext(servers, [config], caller)) ?? APP_READY_NEXT;
+  const ready = (yield* toolsArriveNext(servers, [config], caller)) ?? APP_READY_NEXT;
   return "signedIn" in server && server.signedIn ? `${ready} ${SIGNED_IN_APP_ACCOUNT_NEXT}` : ready;
 });
 
@@ -354,7 +372,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
   switch (call.tool) {
     case "list_mcp_servers": {
       const signIns = servers.signIns();
-      const next = yield* pendingSignInNext(servers, servers.list(), call);
+      const next = yield* toolsArriveNext(servers, servers.list(), call);
       return openBotToolResult({
         servers: [
           ...servers.list().map((config) => ({
@@ -388,7 +406,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           });
       }
       const outcome = yield* servers.inspect(config, true);
-      const offer = outcome.error === null ? yield* servers.signInOffer(config) : "none";
+      const offer = outcome.error === null && !call.inMcpTask ? yield* servers.signInOffer(config) : "none";
       if (offer === "refused")
         return openBotToolResult({
           status: "ready",
@@ -645,9 +663,8 @@ const report = Effect.fnUntraced(function* (
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
-  if (outcome.error === null && !(yield* awaitsSignIn(servers, saved))) {
-    const next =
-      outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* pendingSignInNext(servers, [saved], call, justSignedIn);
+  if (outcome.error === null && (call.inMcpTask || !(yield* awaitsSignIn(servers, saved)))) {
+    const next = outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* toolsArriveNext(servers, [saved], call, justSignedIn);
     return openBotToolResult({
       status: "ready",
       server,
@@ -684,12 +701,13 @@ const report = Effect.fnUntraced(function* (
   return openBotToolResult({ status: "error", server, error });
 });
 
-const pendingSignInNext = Effect.fnUntraced(function* (
+const toolsArriveNext = Effect.fnUntraced(function* (
   servers: AgentMcpServers,
   configs: readonly McpServerConfig[],
   caller: McpToolCaller,
   finishedByCaller = false,
 ) {
+  if (caller.inMcpTask) return MCP_TASK_NEXT;
   const signedIn = new Set(servers.signIns().flatMap((state) => (state.signedIn ? [state.mcpServerId] : [])));
   const names = configs
     .filter(

@@ -26,12 +26,19 @@ export function asksForAccountVerification(error: { readonly cause: unknown }): 
   return error.cause instanceof UsageReadFailed && error.cause.reason === "accountVerification";
 }
 
+export class UsageSignInExpired extends Error {}
+
+export function foundExpiredSignIn(error: { readonly cause: unknown }): boolean {
+  return error.cause instanceof UsageSignInExpired;
+}
+
 export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedReason | null): AccountUsageLimit {
   return { id, primary: null, secondary: null, readFailed: true, ...(reason ? { readFailedReason: reason } : {}) };
 }
 
 export interface ModelAccountUsage extends AccountUsage {
   readonly modelWindowUnknown?: true;
+  readonly kept?: true;
 }
 
 export function normalizeAccountUsage(

@@ -18,7 +18,7 @@ import {
   IconButton,
   Inbox,
   Input,
-  Link,
+  Link2,
   Mail,
   Pencil,
   Plus,
@@ -334,7 +334,7 @@ function FolderTargets(props: {
           <ContextMenu.Item
             class="email-move-item"
             style={{ "--email-depth": String(entry.depth) }}
-            disabled={props.here(entry.folder.path)}
+            disabled={props.here(entry.folder.path) || !entry.folder.selectable}
             onSelect={() => props.onPick(entry.folder.path)}
           >
             <FolderMark icon={entry.folder.icon} />
@@ -469,7 +469,7 @@ function ThreadRowMenu(props: { view: EmailViewState; item: EmailListItem }) {
         <ContextMenu.Separator />
         <Show when={props.view.model.canLink}>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "web")}>
-            <Link aria-hidden="true" />
+            <Link2 aria-hidden="true" />
             {t("email.action.copyLink")}
           </ContextMenu.Item>
           <ContextMenu.Item onSelect={() => props.view.model.copyLink(props.item, "app")}>
@@ -563,14 +563,34 @@ function ThreadRow(props: { view: EmailViewState; item: EmailListItem }) {
   );
 }
 
+function unsearchableText(view: EmailViewState): string | null {
+  const ids = view.data.unsearchable;
+  if (ids.length === 0) return null;
+  return ids.map((id) => view.account(id)?.address ?? id).join(", ");
+}
+
+function UnsearchableNotice(props: { view: EmailViewState }) {
+  const { t } = useText();
+  return (
+    <Show when={unsearchableText(props.view)}>
+      {(mailboxes) => <div class="email-list-status">{t("email.list.unsearchable", { mailboxes: mailboxes() })}</div>}
+    </Show>
+  );
+}
+
 function EmptyList(props: { view: EmailViewState }) {
   const { t } = useText();
   const filtered = () =>
     props.view.data.query !== "" || props.view.state.filter !== "all" || props.view.state.sender !== null;
+  const unsearchable = () => unsearchableText(props.view);
   return (
     <div class="email-empty-list">
       <Inbox aria-hidden="true" />
-      <p>{filtered() ? t("email.list.noMatch") : t("email.list.empty")}</p>
+      <p>
+        <Show when={unsearchable()} fallback={filtered() ? t("email.list.noMatch") : t("email.list.empty")}>
+          {(mailboxes) => t("email.list.unsearchable", { mailboxes: mailboxes() })}
+        </Show>
+      </p>
       <Show when={filtered()}>
         <Button
           variant="ghost"
@@ -631,6 +651,7 @@ export function ThreadList(props: { view: EmailViewState }) {
           </Show>
         }
       >
+        <UnsearchableNotice view={view} />
         <ul class="email-rows" aria-label={t("email.list.label")}>
           <For each={view.visible()} keyed={(item) => item.key}>
             {(item) => <ThreadRow view={view} item={item()} />}
