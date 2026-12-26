@@ -30,7 +30,7 @@ const POWERSHELL_UTF8_START_FOR_SCRIPT_FILE = `try { if ([Console]::OutputEncodi
 const MUST_START_POWERSHELL_SCRIPT =
   /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
 const SETS_OUTPUT_ENCODING = /\[(?:System\.)?Console\]::OutputEncoding\s*=/iu;
-const RUNS_SCRIPT_FILE = /\.ps1\b|\bpowershell(?:\.exe)?["']?\s+-/iu;
+const RUNS_SCRIPT_FILE = /\.ps1\b|\bpowershell(?:\.exe)?["']?\s+\S/iu;
 const PYTHON_ENCODING_VARIABLES = ["PYTHONUTF8", "PYTHONIOENCODING"];
 const REPLACEMENT_CHARACTER = "\uFFFD";
 export const WINDOWS_OUTPUT_HELP =
