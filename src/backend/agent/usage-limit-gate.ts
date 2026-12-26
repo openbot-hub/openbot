@@ -712,6 +712,7 @@ export class UsageLimitGate {
     return [...this.#limits.values()].slice(0, INPUT_LIMITS.agents).map((limit) => ({
       provider: limit.provider,
       model: limit.model,
+      resetsAt: limit.resetsAt === null ? null : Math.ceil(limit.resetsAt),
       ...(limit.accountId ? { providerAccountId: limit.accountId } : {}),
     }));
   }

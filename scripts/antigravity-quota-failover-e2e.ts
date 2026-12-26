@@ -600,6 +600,13 @@ try {
     ],
     "The message runs again on the backup after Google locks the plan.",
   );
+  const lockedSnapshot = agents.getRuntimeSnapshot();
+  const lockedModel = lockedSnapshot.usageLimitedModels?.find((limit) => limit.model === "gemini-locked-a");
+  const lockLeftMs = (lockedModel?.resetsAt ?? 0) * 1_000 - Date.now();
+  assert.ok(
+    Number.isInteger(lockedModel?.resetsAt) && Math.abs(lockLeftMs - (89 * 60 + 21) * 60_000) < 5 * 60_000,
+    `The held model keeps the reset time that Google gave after the agent moved to its backup: ${JSON.stringify(lockedModel)}`,
+  );
   locked.passed = true;
 
   for (const [name, model, text] of [

@@ -2576,8 +2576,9 @@ const fakeAgents: TeamApiAgents = {
       { agentId: "agent-pi", resetsAt: null },
     ],
     usageLimitedModels: [
-      { provider: "claude", model: "claude-sonnet-4-5" },
-      { provider: "pi", model: "anthropic/claude-sonnet-4-5" },
+      { provider: "claude", model: "claude-sonnet-4-5", resetsAt: 1_900_000_000 },
+      { provider: "claude", model: "claude-opus-4-5", resetsAt: null },
+      { provider: "pi", model: "anthropic/claude-sonnet-4-5", resetsAt: 1_900_000_000 },
     ],
     failedModels: [{ provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" }],
     agentFailedModels: [
@@ -29278,7 +29279,8 @@ try {
       listed.status === 200 &&
         isDeepStrictEqual(field(listed.body, "usageLimits"), [{ agentId: "agent-ada", resetsAt: 1_900_000_000 }]) &&
         isDeepStrictEqual(field(listed.body, "usageLimitedModels"), [
-          { provider: "claude", model: "claude-sonnet-4-5" },
+          { provider: "claude", model: "claude-sonnet-4-5", resetsAt: 1_900_000_000 },
+          { provider: "claude", model: "claude-opus-4-5", resetsAt: null },
         ]) &&
         isDeepStrictEqual(field(listed.body, "failedModels"), [
           { provider: "codex", model: "gpt-5", providerAccountId: "a0123456789abcdef" },
@@ -29337,6 +29339,17 @@ try {
         isAgentUsageLimits(listed.body) &&
         !isAgentUsageLimits({ ...olderHostAnswer, agentFailedModels: [{ provider: "claude", model: "claude" }] }),
       [Object.keys(olderHostAnswer)],
+    );
+    const noResetAnswer = { ...olderHostAnswer, usageLimitedModels: [{ provider: "claude", model: "claude-opus-4-5" }] };
+    check(
+      "a client reads the held models of a host that does not send their reset time, and refuses a reset time that is not a number",
+      isAgentUsageLimits(noResetAnswer) &&
+        isDeepStrictEqual(listCodec?.response(200, noResetAnswer), noResetAnswer) &&
+        !isAgentUsageLimits({
+          ...noResetAnswer,
+          usageLimitedModels: [{ provider: "claude", model: "claude-opus-4-5", resetsAt: "soon" }],
+        }),
+      [noResetAnswer.usageLimitedModels],
     );
     const moved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, { token: bobToken, ...v9, json: move });
     const adminMoved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, {

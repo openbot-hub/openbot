@@ -1,4 +1,9 @@
-import { type AgentFailedModel, isAgentFailedModel } from "../ipc-agent-runtime";
+import {
+  type AgentFailedModel,
+  type AgentLimitedModel,
+  isAgentFailedModel,
+  isAgentLimitedModel,
+} from "../ipc-agent-runtime";
 import { type AgentModelChoice, isAgentModelChoice } from "../ipc-agents";
 import { isDynamicRecord, isString } from "../runtime-values";
 import {
@@ -44,6 +49,10 @@ const choice = fields(
   { provider: pattern(OPEN_PROVIDER_ID), model: pattern(MODEL) },
   { providerAccountId: pattern(ACCOUNT_ID) },
 );
+const limitedChoice = fields(
+  { provider: pattern(OPEN_PROVIDER_ID), model: pattern(MODEL) },
+  { providerAccountId: pattern(ACCOUNT_ID), resetsAt: nullable(count) },
+);
 const agentChoice = fields(
   { agentId: identifier, provider: pattern(OPEN_PROVIDER_ID), model: pattern(MODEL) },
   { providerAccountId: pattern(ACCOUNT_ID) },
@@ -58,7 +67,7 @@ export const AGENT_USAGE_LIMIT_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
       fields(
         {
           usageLimits: list(hold, AGENT_USAGE_LIMIT_LIST_LIMIT),
-          usageLimitedModels: list(choice, AGENT_USAGE_LIMIT_LIST_LIMIT),
+          usageLimitedModels: list(limitedChoice, AGENT_USAGE_LIMIT_LIST_LIMIT),
           failedModels: list(choice, AGENT_USAGE_LIMIT_LIST_LIMIT),
         },
         {
@@ -91,7 +100,7 @@ export const AGENT_USAGE_LIMIT_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
 
 export interface AgentUsageLimits {
   usageLimits: Array<{ agentId: string; resetsAt: number | null }>;
-  usageLimitedModels: AgentModelChoice[];
+  usageLimitedModels: AgentLimitedModel[];
   failedModels: AgentModelChoice[];
   agentFailedModels?: AgentFailedModel[];
   agentsWithPoolRoom?: string[];
@@ -109,7 +118,7 @@ export function isAgentUsageLimits(value: unknown): value is AgentUsageLimits {
         (entry.resetsAt === null || (typeof entry.resetsAt === "number" && Number.isFinite(entry.resetsAt))),
     ) &&
     Array.isArray(value.usageLimitedModels) &&
-    value.usageLimitedModels.every(isAgentModelChoice) &&
+    value.usageLimitedModels.every(isAgentLimitedModel) &&
     Array.isArray(value.failedModels) &&
     value.failedModels.every(isAgentModelChoice) &&
     (value.agentFailedModels === undefined ||

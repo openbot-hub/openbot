@@ -1064,7 +1064,10 @@ The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry
 the usage limits. The list gives the agents whose queued message a provider usage limit holds, with the
-reset time, and the models and accounts that a usage limit or a provider error holds now. It leaves out
+reset time, and the models and accounts that a usage limit or a provider error holds now. Each model in
+`usageLimitedModels` has an optional `resetsAt` in full seconds (null when no reset time is known), so a client
+shows the reset time also after the agent moved to its backup model. An older host does not send it; the
+client then takes the time from an agent that is still on that model. The list leaves out
 a hidden agent, an agent that the member cannot see, and a model of a provider that the peer's protocol
 does not know. The switch route moves the agent to another model and sends the held message there, as
 the usage-limit card on the host's computer does. It needs a visible agent (else 404) and `manage` on it
