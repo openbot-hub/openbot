@@ -768,7 +768,9 @@ and no capability or client change is needed. `application-services.ts` gives th
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
-  safe names. Reading does not mark mail as read.
+  safe names. In each conversation, files with the same name share a saved copy only if their
+  contents match. To check repeated names, one call can make up to 10 extra requests with a
+  50 MiB budget. Files that exceed the limits appear in `notSaved`. Reading does not mark mail as read.
 - `email_read` counts the inline pictures of each message (`EmailMessage.inline`) in `pictures`.
   `saveFiles` saves them after the attachments of all conversations in the call, so a picture never
   takes the place of a document in the limit of 10 files. `savedPictures` gives the `Content-ID` and

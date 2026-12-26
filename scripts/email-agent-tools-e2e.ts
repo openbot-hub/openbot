@@ -1675,7 +1675,7 @@ try {
     return { listed: ids.length };
   });
 
-  await step("email_read saves the pictures in the text of an email after the attachments", async () => {
+  await step("email_read saves file revisions and gives attachments priority over inline pictures", async () => {
     const png = (mark: number) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, mark]);
     const inline = (contentId: string, part: string, size = 9) => ({ contentId, part, size });
     const add = (
@@ -1698,6 +1698,7 @@ try {
             z.object({
               messages: z.array(z.object({ pictures: z.number().optional() })),
               saved: z.array(z.string()).optional(),
+              notSaved: z.array(z.string()).optional(),
               savedPictures: z.array(z.object({ cid: z.string(), path: z.string() })).optional(),
               notSavedPictures: z.number().optional(),
             }),
@@ -1705,6 +1706,34 @@ try {
         })
         .parse(result.json).conversations;
     };
+
+    for (const value of ["USD 100", "USD 120", "USD 120"]) {
+      const bytes = new TextEncoder().encode(value);
+      add(
+        "t-prices",
+        { text: "Prices", attachments: [{ name: "price.txt", size: bytes.byteLength, type: "text/plain", part: "2" }] },
+        { "2": bytes },
+      );
+    }
+    const [prices] = await read(["t-prices"], true);
+    assert.equal(prices?.notSaved, undefined);
+    const revisions = [];
+    for (const path of prices?.saved ?? []) revisions.push(await readFile(path, "utf8"));
+    assert.deepEqual(revisions, ["USD 120", "USD 100"]);
+
+    for (const name of ["terms.txt", ...Array<string>(12).fill("footer.txt")]) {
+      add(
+        "t-copies",
+        { text: "Copies", attachments: [{ name, size: 4, type: "text/plain", part: "2" }] },
+        { "2": new TextEncoder().encode("same") },
+      );
+    }
+    const [copies] = await read(["t-copies"], true);
+    assert.deepEqual(
+      copies?.saved?.map((path) => basename(path)),
+      ["footer.txt", "terms.txt"],
+    );
+    assert.deepEqual(copies?.notSaved, ["footer.txt"]);
 
     add(
       "t-pasted",
@@ -1767,7 +1796,7 @@ try {
     );
     assert.equal(many?.savedPictures?.length, 9);
     assert.equal(many?.notSavedPictures, 3);
-    return { pictures, manySaved: many?.savedPictures?.length, documentSaved: document?.saved?.length };
+    return { revisions, pictures, manySaved: many?.savedPictures?.length, documentSaved: document?.saved?.length };
   });
 
   await step("no secret is in an agent answer, a sent email or a stored message", () => {

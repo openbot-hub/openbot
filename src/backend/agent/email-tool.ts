@@ -706,6 +706,8 @@ export class AgentEmailTools {
         htmlLeft: input.full ? FULL_HTML_READ_CHARS : HTML_READ_CHARS,
         files: SAVED_FILES,
         bytes: SAVED_BYTES,
+        repeatLoads: SAVED_FILES,
+        repeatBytes: SAVED_BYTES,
         pictureLoads: PICTURE_LOADS,
       };
       const threads = new Map<string, { accountId: string; messages: readonly EmailMessage[] }>();
@@ -1249,31 +1251,40 @@ function saveFiles(
   accountId: string,
   messages: readonly EmailMessage[],
   workspacePath: () => string,
-  budget: { files: number; bytes: number },
+  budget: { files: number; bytes: number; repeatLoads: number; repeatBytes: number },
 ) {
   return Effect.gen(function* () {
     const saved: string[] = [];
     const skipped: string[] = [];
-    const seen = new Set<string>();
+    const requestedNames = new Set<string>();
+    const savedContent = new Set<string>();
     for (const message of [...messages].reverse())
       for (const file of message.attachments) {
-        const key = `${file.name}\u0000${file.size}`;
-        if (!file.part || seen.has(key)) continue;
-        seen.add(key);
-        if (budget.files <= 0 || file.size > budget.bytes) {
+        if (!file.part) continue;
+        const repeat = requestedNames.has(file.name);
+        const limit = repeat ? Math.min(budget.bytes, budget.repeatBytes) : budget.bytes;
+        if (budget.files <= 0 || file.size > limit || (repeat && (budget.repeatLoads <= 0 || limit <= 0))) {
           skipped.push(file.name);
           continue;
         }
+        requestedNames.add(file.name);
         const loaded = yield* Effect.result(email.attachment({ accountId, ref: message.ref, part: file.part }));
-        if (Result.isFailure(loaded)) {
+        if (repeat) {
+          budget.repeatLoads -= 1;
+          budget.repeatBytes -= Result.isSuccess(loaded) ? loaded.success.bytes.byteLength : file.size;
+        }
+        if (Result.isFailure(loaded) || loaded.success.bytes.byteLength > limit) {
           skipped.push(file.name);
           continue;
         }
+        const content = `${loaded.success.name}\u0000${createHash("sha256").update(loaded.success.bytes).digest("hex")}`;
+        if (savedContent.has(content)) continue;
         const path = yield* writeWorkspaceFile(workspacePath, loaded.success);
         if (path === null) {
           skipped.push(file.name);
           continue;
         }
+        savedContent.add(content);
         budget.files -= 1;
         budget.bytes -= loaded.success.bytes.byteLength;
         saved.push(path);
