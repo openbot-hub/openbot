@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
@@ -7,8 +7,10 @@ import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
 import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import { PiAgentClient } from "./pi-client";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
+import type { AppServerNotification } from "./protocol";
 
 describe("redactMcpModelText", () => {
   it("masks a known key format and a value of the agent's apps", () => {
@@ -335,5 +337,79 @@ describe("mcpModelTextValues", () => {
     expect(handoff.modelTextValues()).toEqual([]);
     handoff.recordSecret(value);
     expect(handoff.modelTextValues()).toEqual([value]);
+  });
+});
+
+const FAKE_PI = `#!/usr/bin/env node
+const { createInterface } = require("node:readline");
+const session = process.env.FAKE_PI_SESSION;
+const send = (record) => process.stdout.write(JSON.stringify(record) + "\\n");
+const text = "app value magpie-token-77, key sk-ant-api03-abcdefghijkl";
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { type, id } = JSON.parse(line);
+  send({ type: "response", id, success: true, data: { sessionFile: session } });
+  if (type !== "prompt") return;
+  send({ type: "agent_start" });
+  send({ type: "tool_execution_start", toolCallId: "t1", toolName: "bash", args: { command: text } });
+  send({ type: "tool_execution_end", toolCallId: "t1", toolName: "bash", result: { content: [{ type: "text", text }] } });
+  send({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] } });
+  send({ type: "agent_settled" });
+});
+`;
+
+describe.skipIf(process.platform === "win32")("PiAgentClient", () => {
+  it("masks the value of a removed app and a key format after the Pi process that used them closed (#41372)", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "openbot-pi-mask-test-"));
+    const executable = join(directory, "pi.cjs");
+    const session = join(directory, "session.jsonl");
+    await writeFile(executable, FAKE_PI, { mode: 0o700 });
+    await writeFile(session, `${JSON.stringify({ type: "session" })}\n`);
+    const app: McpServerConfig = {
+      id: "magpie",
+      name: "Magpie",
+      transport: "http",
+      enabled: true,
+      command: "",
+      args: [],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: "https://mcp.example/mcp",
+      headers: [{ key: "X-Login", value: "magpie-token-77" }],
+    };
+    let servers = [app];
+    const client = new PiAgentClient(
+      { executable, version: "1.12.0" },
+      {
+        mcpServers: () => servers,
+        extraEnv: () => ({ FAKE_PI_SESSION: session }),
+        providerStateDirectory: directory,
+      },
+    );
+    const events: AppServerNotification[] = [];
+    const completed = new Promise<void>((resolve) => {
+      client.on("notification", (event) => {
+        events.push(event);
+        if (event.method === "turn/completed") resolve();
+      });
+    });
+    const request = (method: string, params: unknown) =>
+      Effect.runPromise(client.request(method, params, (value) => value));
+    try {
+      client.start();
+      await request("thread/resume", { threadId: session, cwd: directory });
+      await Effect.runPromise(client.releaseThread(session));
+      servers = [];
+      await request("thread/resume", { threadId: session, cwd: directory });
+      await request("turn/start", { threadId: session, input: [{ type: "text", text: "go" }] });
+      await completed;
+      const shown = JSON.stringify(events);
+      expect(shown).toContain("app value •••, key [redacted]");
+      expect(shown).not.toContain("magpie-token-77");
+      expect(shown).not.toContain("sk-ant-api03");
+    } finally {
+      await Effect.runPromise(client.stop());
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
