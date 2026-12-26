@@ -33,7 +33,6 @@ import {
   sidePanelWidthIsFixed,
 } from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
-import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
 import {
   CHAT_ROOM_RELEASE_DELAY_MS,
@@ -78,7 +77,11 @@ import {
 } from "../speech/speech-replies";
 import { createAnsweredPrompt } from "./answered-prompt";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
-import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
+import {
+  awaitingReplyDismissed,
+  dismissAwaitingReplyRows,
+  dismissedAwaitingReplyIds,
+} from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
@@ -685,14 +688,11 @@ export function createConversationViewScope(props: ConversationProps) {
   const awaitingReplies = channel
     ? createMemo(() => {
         const hidden = hiddenAwaitingReplyIds();
-        return channel.awaitingReplies().filter((row) => !(hidden.has(row.id) && awaitingReplyEnded(row.state)));
+        return channel.awaitingReplies().filter((row) => !awaitingReplyDismissed(row, hidden));
       })
     : queue.awaitingReplies;
   const dismissAwaitingReplies = () => {
-    dismissAwaitingReplyRows(
-      awaitingReplyServerId(),
-      awaitingReplies().map((row) => row.id),
-    );
+    dismissAwaitingReplyRows(awaitingReplyServerId(), awaitingReplies());
     setComposerFocusRequest((value) => value + 1);
   };
   const stopAwaitingReply = (rowId: string) => {

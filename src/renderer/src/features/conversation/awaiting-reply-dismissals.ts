@@ -1,3 +1,4 @@
+import { type AwaitingReplyItem, awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { createSignal } from "solid-js";
 import { z } from "zod";
 
@@ -32,8 +33,14 @@ export function dismissedAwaitingReplyIds(serverId: string): ReadonlySet<string>
   );
 }
 
-export function dismissAwaitingReplyRows(serverId: string, rowIds: readonly string[]): void {
-  const added = rowIds.map((rowId) => dismissalEntry(serverId, rowId));
+export function awaitingReplyDismissed(row: AwaitingReplyItem, dismissedIds: ReadonlySet<string>): boolean {
+  return awaitingReplyEnded(row.state) && dismissedIds.has(row.replyId ?? row.id);
+}
+
+export function dismissAwaitingReplyRows(serverId: string, rows: readonly AwaitingReplyItem[]): void {
+  const added = rows
+    .flatMap((row) => (row.replyId ? [row.id, row.replyId] : [row.id]))
+    .map((id) => dismissalEntry(serverId, id));
   if (added.length === 0) return;
   const known = new Set([...readDismissals(), ...dismissals()]);
   const next = [...known]

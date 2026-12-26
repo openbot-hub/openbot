@@ -58,6 +58,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
             preview: previewText(replyResult(reply.text), input.agents),
             detail: readsNext,
             deliveryId: reply.id,
+            replyId: reply.messageId,
           }
         : {}),
     };
@@ -122,6 +123,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
             {
               ...row,
               ...(result ? { preview: previewText(replyResult(result.body), input.agents) } : {}),
+              replyId: reply?.messageId ?? result?.exchange?.messageId,
               ...(threadState === "asked" && row.agent ? { deliveryId: delivery.id } : { stoppable: false }),
             },
             delivery.recipientAgentId,

@@ -1,10 +1,10 @@
 import { agentSteersTurns } from "@openbot/contracts/agent-providers";
 import { type QueueDelivery, type QueueWait, queueWaitCause, runningWaitCause } from "@openbot/contracts/ipc";
-import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { agentAwaitingReplies } from "../../../awaiting-replies";
 import { activeQueueDeliveries, presentQueueDeliveries, queuedDeliveriesInOrder } from "../../../queue-reconciliation";
+import { awaitingReplyDismissed } from "../awaiting-reply-dismissals";
 import type { ConversationProps } from "../conversation-types";
 import { currentConversationTarget } from "./composer-store";
 
@@ -54,7 +54,7 @@ export function createQueueStore(deps: QueueStoreDeps) {
       self: deps.props.agent,
       waits: deps.props.agentWaits,
       teammateThreads: deps.props.teammateThreads,
-    }).filter((row) => !(hidden.has(row.id) && awaitingReplyEnded(row.state)));
+    }).filter((row) => !awaitingReplyDismissed(row, hidden));
   });
   const [renderedQueueDeliveries, setRenderedQueueDeliveries] = createSignal<QueueDelivery[]>([]);
   const queuePanelVisible = createMemo(() => renderedQueueDeliveries().length > 0);

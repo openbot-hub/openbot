@@ -11,6 +11,7 @@ export interface AwaitingReply {
   state: AwaitingReplyState;
   preview: string | null;
   deliveryId: string | null;
+  replyId?: string;
   wait: MobileAgentWait | null;
   threadTitle?: string;
   channel?: { id: string; name: string; agentIds: string[] };
@@ -48,6 +49,7 @@ export function awaitingReplies(
           state: "replied",
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
+          replyId: reply.messageId,
           wait: null,
           ...(exchange.recipientThread ? { threadTitle: exchange.recipientThread.title } : {}),
         });
@@ -93,6 +95,7 @@ export function awaitingReplies(
       state: "replied",
       preview: replyPreview(reply, agentName),
       deliveryId: reply.id,
+      replyId: reply.messageId,
       wait: null,
     });
   }
