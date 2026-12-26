@@ -978,7 +978,7 @@ export function toolResultText(
 
 const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
 
-const holdsPicture = (parts: unknown) =>
+export const holdsPicture = (parts: unknown): boolean =>
   Array.isArray(parts) && parts.some((part) => isRecord(part) && PICTURE_PART_TYPES.has(getString(part, "type") ?? ""));
 
 export function toolReturnedPicture(item: ThreadItem): boolean {

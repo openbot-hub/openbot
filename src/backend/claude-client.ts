@@ -95,7 +95,7 @@ import {
   stopSubagents,
   subagentFor,
 } from "./agent/subagent-updates";
-import { toolActivity, toolProgressText } from "./agent/thread-items";
+import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
 import {
   claudeBridgedToolName,
   DIRECT_BROWSER_TOOL_DEFINITIONS,
@@ -6686,8 +6686,7 @@ function messageToolResults(
             .map((part) => getString(part, "text") ?? "")
             .join("\n")
         : "";
-    const returnedPicture = Array.isArray(content) && content.some((part) => isRecord(part) && part.type === "image");
-    return [{ id, text, isError: block.is_error === true, returnedPicture }];
+    return [{ id, text, isError: block.is_error === true, returnedPicture: holdsPicture(content) }];
   });
 }
 

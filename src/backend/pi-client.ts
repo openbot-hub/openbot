@@ -19,7 +19,7 @@ import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
-import { toolActivity, toolProgressText } from "./agent/thread-items";
+import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -66,7 +66,7 @@ import {
   piMcpServerKeys,
   piMcpStartFailures,
 } from "./pi-mcp";
-import { piMessageItems, piPrompt, piReturnedPicture, piShellCommand, piText } from "./pi-messages";
+import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
@@ -1764,7 +1764,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ...(done
           ? {
               contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }],
-              returnedPicture: piReturnedPicture(getRecord(record, "result")?.content),
+              returnedPicture: holdsPicture(getRecord(record, "result")?.content),
             }
           : {}),
       };
