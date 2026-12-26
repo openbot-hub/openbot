@@ -16,6 +16,7 @@ import { isDeepStrictEqual } from "node:util";
 import { BACKEND_TEAM_ROLE_ID } from "../apps/auth-api/src/server/hosted-pool-alert";
 import { type E2eCheck, makeRecord } from "./e2e-report";
 import { freePort } from "./free-port";
+import { LEASEWEB_ACCOUNTS } from "./hosting/leaseweb-pool";
 import { operatorEnvironment } from "./pool-operator/environment";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -318,9 +319,7 @@ if [ "$1" = install ]; then [ ! -e '${failInstall}' ]; elif [ -e '${crashMoves}'
 
   const names = [
     "CLOUDFLARE_ACCOUNT_ID",
-    "LEASEWEB_API_KEY_NL",
-    "LEASEWEB_API_KEY_DE",
-    "LEASEWEB_API_KEY_US",
+    ...LEASEWEB_ACCOUNTS.map((account) => `LEASEWEB_API_KEY_${account}`),
     "CONTABO_CLIENT_ID",
     "CONTABO_CLIENT_SECRET",
     "CONTABO_API_USER",

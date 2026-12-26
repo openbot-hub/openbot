@@ -1583,7 +1583,7 @@ server, and a Contabo machine that is not paid.
 
 | Message | Meaning |
 | --- | --- |
-| 🔴 Down | The check failed in 2 runs in a row. It comes one time and tags the backend team. |
+| 🔴 Down | The check failed in 2 runs in a row, or in 10 runs (about 20 minutes) for a machine without a server, because a reinstall can take 15 minutes. It comes one time and tags the backend team. |
 | 🟠 Not read | A machine list, the server list or the connected servers of a Signal home did not come for 15 runs in a row (about 30 minutes). It comes one time and tags the backend team. |
 | 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
 | 🔴 Server watch | The watch itself failed 3 times in a row. It tags the backend team and comes again after 720 more failed runs (about one day). |

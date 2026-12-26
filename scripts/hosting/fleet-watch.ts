@@ -6,19 +6,17 @@ import { z } from "zod";
 import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 import { ContaboApi, contaboAddress, contaboCredentials } from "./contabo-api";
 import { leaseweb } from "./leaseweb-client";
-import { d1Stores } from "./leaseweb-pool";
+import { d1Stores, LEASEWEB_ACCOUNTS } from "./leaseweb-pool";
 
 const logger = createOpenBotLogger("fleet-watch");
 const WRANGLER_CONFIG = resolve(import.meta.dirname, "../../apps/auth-api/wrangler.jsonc");
 const STATE_FILE = "fleet-watch.json";
-const LEASEWEB_KEY_PATTERN = /^LEASEWEB_API_KEY_([A-Z]+)$/u;
 const LEASEWEB_PAGE = 50;
 const CONNECTS_AT_ONCE = 40;
 const CONNECT_TIMEOUT_MS = 8_000;
 const SSH_PORT = 22;
 const HOSTS_PER_REQUEST = 1_000;
-const SERVER_FAILURES = 2;
-const LIST_FAILURES = 15;
+const FAILURES_BEFORE_ALERT = { server: 2, signal: 2, unused: 10, list: 15 };
 const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
@@ -43,7 +41,7 @@ type Row = z.infer<typeof rowSchema>;
 const failureSchema = z.object({
   label: z.string(),
   reason: z.string(),
-  group: z.enum(["server", "signal", "list"]),
+  group: z.enum(["server", "signal", "unused", "list"]),
   runs: z.number(),
   since: z.number(),
   alerted: z.boolean(),
@@ -146,13 +144,14 @@ async function contaboMachines(api: ContaboApi): Promise<Machine[]> {
 
 function providerLists(environment: NodeJS.ProcessEnv): Map<string, () => Promise<Machine[]>> {
   const lists = new Map<string, () => Promise<Machine[]>>();
-  for (const [name, key] of Object.entries(environment)) {
-    const account = LEASEWEB_KEY_PATTERN.exec(name)?.[1];
-    if (account && key) lists.set(`Leaseweb ${account}`, () => leasewebMachines(key));
+  for (const account of LEASEWEB_ACCOUNTS) {
+    const key = environment[`LEASEWEB_API_KEY_${account}`];
+    if (!key) throw new Error(`Set LEASEWEB_API_KEY_${account}.`);
+    lists.set(`Leaseweb ${account}`, () => leasewebMachines(key));
   }
   const contabo = contaboCredentials(environment);
-  if (contabo) lists.set("Contabo", () => contaboMachines(new ContaboApi(contabo)));
-  if (lists.size === 0) throw new Error("The environment has no key of a machine provider.");
+  if (!contabo) throw new Error("Set the CONTABO settings.");
+  lists.set("Contabo", () => contaboMachines(new ContaboApi(contabo)));
   return lists;
 }
 
@@ -359,13 +358,13 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
     }
     members.set(key, { group: kind === "pool" ? "Free pool machines" : "Machines without a server", state: "checked" });
     const label = `${kind === "pool" ? "free pool machine" : "machine"} · ${host}`;
-    record(key, reason === null ? null : { label, reason, group: "server" });
+    record(key, reason === null ? null : { label, reason, group: "unused" });
   }
   state.seen = [...seen].filter((key) => known.has(key));
   return { known, checked, problems, members, neverUp };
 }
 
-const confirmed = (failure: Failure) => failure.runs >= (failure.group === "list" ? LIST_FAILURES : SERVER_FAILURES);
+const confirmed = ({ group, runs }: Failure) => runs >= FAILURES_BEFORE_ALERT[group];
 
 function updateFailures(state: State, check: Check, now: number) {
   for (const [key, failure] of Object.entries(state.failures)) {
@@ -553,7 +552,7 @@ async function dryRun(environment: NodeJS.ProcessEnv, now: number) {
   const check = await checkFleet(state, environment);
   logRun(check);
   updateFailures(state, check, now);
-  for (const failure of Object.values(state.failures)) failure.runs = LIST_FAILURES;
+  for (const failure of Object.values(state.failures)) failure.runs = FAILURES_BEFORE_ALERT[failure.group];
   const messages = problemMessages(state).map(({ text }) => text);
   const neverUp = check.neverUp.map((line) => `Never connected · ${line}`);
   process.stdout.write(`${[dailyText(state, check, now), ...messages, ...neverUp].join("\n\n")}\n`);

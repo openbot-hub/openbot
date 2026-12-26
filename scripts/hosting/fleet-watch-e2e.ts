@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { BACKEND_TEAM_ROLE_ID } from "../../apps/auth-api/src/server/hosted-pool-alert";
 import { type E2eCheck, makeRecord } from "../e2e-report";
+import { LEASEWEB_ACCOUNTS } from "./leaseweb-pool";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = join(ROOT, ".openbot-build", "fleet-watch-e2e");
@@ -66,12 +67,14 @@ globalThis.fetch = async (input, init = {}) => {
     return Response.json({ connected, single: !world.homesInHandoff.includes(url.host) });
   }
   if (url.host === "api.leaseweb.com") {
-    if (world.failing.includes("leaseweb")) return new Response(null, { status: 500 });
+    const account = new Headers(init.headers).get("x-lsw-auth")?.replace("leaseweb-secret-", "");
+    if (account === "NL" && world.failing.includes("leaseweb")) return new Response(null, { status: 500 });
     const offset = Number(url.searchParams.get("offset"));
-    const vps = world.leaseweb.slice(offset, offset + 50).map(({ id, reference, ip }) => ({
+    const owned = world.leaseweb.filter(({ id }) => account === (id === "201" ? "AU" : "NL"));
+    const vps = owned.slice(offset, offset + 50).map(({ id, reference, ip }) => ({
       id, reference, ips: [{ ip, version: 4, mainIp: true }],
     }));
-    return Response.json({ vps, _metadata: { totalCount: world.leaseweb.length } });
+    return Response.json({ vps, _metadata: { totalCount: owned.length } });
   }
   if (url.host === "auth.contabo.com") return Response.json({ access_token: "token", expires_in: 300 });
   if (url.host === "api.contabo.com") {
@@ -170,7 +173,7 @@ async function main() {
     world.silent = [...IGNORED];
   };
 
-  const run = async (minutes = 2, args: string[] = []) => {
+  const run = async (minutes = 2, args: string[] = [], settings: Record<string, string> = {}) => {
     world.now += minutes * MINUTE;
     writeFileSync(join(work, "world.json"), JSON.stringify(world));
     rmSync(messagesFile, { force: true });
@@ -188,11 +191,14 @@ async function main() {
             STATE_DIRECTORY: state,
             HOSTED_POOL_ALERT_WEBHOOK_URL: WEBHOOK,
             REMOTE_FLEET_TOKEN: FLEET_TOKEN,
-            LEASEWEB_API_KEY_NL: "leaseweb-secret",
+            ...Object.fromEntries(
+              LEASEWEB_ACCOUNTS.map((account) => [`LEASEWEB_API_KEY_${account}`, `leaseweb-secret-${account}`]),
+            ),
             CONTABO_CLIENT_ID: "id",
             CONTABO_CLIENT_SECRET: "contabo-secret",
             CONTABO_API_USER: "user",
             CONTABO_API_PASSWORD: "contabo-secret",
+            ...settings,
           },
         },
       );
@@ -255,16 +261,27 @@ async function main() {
     await run();
     const reasons = await run();
     check(
-      "servers without Signal and a silent free machine are in one alert for the team, and a server that was never connected is not",
+      "servers without Signal are in one alert for the team, and a server that was never connected is not",
       reasons.texts.length === 1 &&
         [
-          tagged("🔴 **Down** · 4\n"),
+          tagged("🔴 **Down** · 3\n"),
           "00000001 · leaseweb:101 · OpenBot is not connected to Signal",
           "00000061 · boat · OpenBot is not connected to Signal",
-          "free pool machine · leaseweb:200 · the machine does not answer",
         ].every((part) => reasons.texts[0]?.includes(part)) &&
         reasons.texts[0]?.includes("00000070") === false,
       reasons,
+    );
+
+    const reinstall: string[] = [];
+    for (let count = 0; count < 7; count += 1) reinstall.push(...(await run()).texts);
+    const silentPool = await run();
+    check(
+      "a free machine that does not answer sends one alert after 10 runs, not while it can be in a reinstall",
+      reinstall.length === 0 &&
+        isDeepStrictEqual(silentPool.texts, [
+          tagged("🔴 **Down** · free pool machine · leaseweb:200 · the machine does not answer"),
+        ]),
+      { reinstall, silentPool },
     );
 
     world.leaseweb.push({ id: "490", reference: "new@example.test 00000090", ip: "192.0.2.242" });
@@ -457,6 +474,12 @@ async function main() {
       "a watch machine without a network blames no server",
       alone.code === 1 && alone.texts.length === 0 && readFileSync(join(state, "fleet-watch.json"), "utf8") === before,
       alone,
+    );
+    const noKey = await run(2, [], { LEASEWEB_API_KEY_JP: "" });
+    check(
+      "a missing account key fails the run",
+      noKey.code === 1 && noKey.texts.length === 0 && noKey.printed.includes("Set LEASEWEB_API_KEY_JP."),
+      noKey,
     );
     check("the watch starts no SSH", !existsSync(join(work, "ssh-starts")), null);
     check(
