@@ -501,9 +501,8 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
         ...state,
         submitting: false,
         error:
-          error instanceof Error && error.message
-            ? sourceText(error.message)
-            : t("app.provider.connectFailedRetry", { name: agentProviderDescriptor(provider).displayName }),
+          sourceText(normalizeMessage(error)) ||
+          t("app.provider.connectFailedRetry", { name: agentProviderDescriptor(provider).displayName }),
       });
     }
   }

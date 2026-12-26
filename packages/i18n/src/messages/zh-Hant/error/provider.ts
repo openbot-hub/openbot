@@ -209,6 +209,7 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} 沒有完成登入。請重試。",
   "error.provider.codeLoginNotWaiting": "沒有正在等待驗證碼的登入。請重新開始登入。",
   "error.provider.codeLoginBadCode": "請貼上登入頁面顯示的驗證碼。",
+  "error.provider.codeLoginIncomplete": "驗證碼不完整。請從登入頁面複製完整的驗證碼，然後重新貼上。",
   "error.provider.codeLoginRefused": "該供應商不接受此驗證碼。請重新開始登入。",
   "error.provider.codeLoginNotFinished": "登入未完成。請重新開始登入。",
   "error.provider.codeLoginUnsupported": "該伺服器無法透過貼上的驗證碼登入。請在伺服器電腦上用它的瀏覽器登入。",

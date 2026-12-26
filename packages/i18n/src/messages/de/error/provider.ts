@@ -255,6 +255,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "Die Anmeldung bei {provider} wurde nicht abgeschlossen. Versuche es erneut.",
   "error.provider.codeLoginNotWaiting": "Keine Anmeldung wartet auf einen Code. Starte die Anmeldung erneut.",
   "error.provider.codeLoginBadCode": "Füge den Code ein, den die Anmeldeseite anzeigt.",
+  "error.provider.codeLoginIncomplete":
+    "Das ist nicht der vollständige Code. Kopiere den vollständigen Code von der Anmeldeseite und füge ihn erneut ein.",
   "error.provider.codeLoginRefused": "Der Anbieter hat den Code nicht akzeptiert. Starte die Anmeldung erneut.",
   "error.provider.codeLoginNotFinished": "Die Anmeldung wurde nicht abgeschlossen. Starte die Anmeldung erneut.",
   "error.provider.codeLoginUnsupported":

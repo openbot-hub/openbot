@@ -230,6 +230,7 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} לא סיים להתחבר. יש לנסות שוב.",
   "error.provider.codeLoginNotWaiting": "אין התחברות שממתינה לקוד. יש להתחיל את ההתחברות מחדש.",
   "error.provider.codeLoginBadCode": "יש להדביק את הקוד שדף ההתחברות מציג.",
+  "error.provider.codeLoginIncomplete": "זה לא הקוד המלא. יש להעתיק את הקוד המלא מדף ההתחברות ולהדביק אותו שוב.",
   "error.provider.codeLoginRefused": "הספק לא קיבל את הקוד. יש להתחיל את ההתחברות מחדש.",
   "error.provider.codeLoginNotFinished": "ההתחברות לא הושלמה. יש להתחיל את ההתחברות מחדש.",
   "error.provider.codeLoginUnsupported": "השרת הזה לא יכול להתחבר עם קוד מודבק. יש להתחבר במחשב השרת, בדפדפן שלו.",

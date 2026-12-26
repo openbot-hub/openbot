@@ -248,6 +248,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} gagal menyelesaikan proses masuk. Coba lagi.",
   "error.provider.codeLoginNotWaiting": "Tidak ada proses masuk yang menunggu kode. Mulai lagi proses masuk.",
   "error.provider.codeLoginBadCode": "Tempelkan kode yang ditampilkan halaman masuk.",
+  "error.provider.codeLoginIncomplete":
+    "Itu bukan kode lengkap. Salin kode lengkap dari halaman masuk, lalu tempelkan lagi.",
   "error.provider.codeLoginRefused": "Penyedia tidak menerima kode. Mulai lagi proses masuk.",
   "error.provider.codeLoginNotFinished": "Proses masuk tidak selesai. Mulai lagi proses masuk.",
   "error.provider.codeLoginUnsupported":

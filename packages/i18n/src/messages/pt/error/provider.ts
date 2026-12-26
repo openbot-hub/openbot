@@ -251,6 +251,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "O login em {provider} não foi concluído. Tente novamente.",
   "error.provider.codeLoginNotWaiting": "Nenhum login está aguardando um código. Inicie o login novamente.",
   "error.provider.codeLoginBadCode": "Cole o código mostrado na página de login.",
+  "error.provider.codeLoginIncomplete":
+    "Esse não é o código completo. Copie o código completo da página de login e cole-o novamente.",
   "error.provider.codeLoginRefused": "O provedor não aceitou o código. Inicie o login novamente.",
   "error.provider.codeLoginNotFinished": "O login não foi concluído. Inicie o login novamente.",
   "error.provider.codeLoginUnsupported":

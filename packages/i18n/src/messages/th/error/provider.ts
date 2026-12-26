@@ -213,6 +213,7 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} ลงชื่อเข้าใช้ไม่เสร็จ ลองอีกครั้ง",
   "error.provider.codeLoginNotWaiting": "ไม่มีการลงชื่อเข้าใช้ที่รอรหัสอยู่ เริ่มลงชื่อเข้าใช้อีกครั้ง",
   "error.provider.codeLoginBadCode": "วางรหัสที่หน้าลงชื่อเข้าใช้แสดง",
+  "error.provider.codeLoginIncomplete": "รหัสนี้ไม่ครบ คัดลอกรหัสทั้งหมดจากหน้าลงชื่อเข้าใช้ แล้ววางอีกครั้ง",
   "error.provider.codeLoginRefused": "ผู้ให้บริการไม่ยอมรับรหัส เริ่มลงชื่อเข้าใช้อีกครั้ง",
   "error.provider.codeLoginNotFinished": "การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ เริ่มลงชื่อเข้าใช้อีกครั้ง",
   "error.provider.codeLoginUnsupported":

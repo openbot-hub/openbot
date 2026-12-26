@@ -251,6 +251,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "No se completó el inicio de sesión en {provider}. Inténtalo de nuevo.",
   "error.provider.codeLoginNotWaiting": "Ningún inicio de sesión está esperando un código. Inicia sesión de nuevo.",
   "error.provider.codeLoginBadCode": "Pega el código que muestra la página de inicio de sesión.",
+  "error.provider.codeLoginIncomplete":
+    "Ese no es el código completo. Copia el código completo de la página de inicio de sesión y pégalo de nuevo.",
   "error.provider.codeLoginRefused": "El proveedor no aceptó el código. Inicia sesión de nuevo.",
   "error.provider.codeLoginNotFinished": "El inicio de sesión no terminó. Inicia sesión de nuevo.",
   "error.provider.codeLoginUnsupported":

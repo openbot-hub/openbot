@@ -260,6 +260,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} non ha completato l’accesso. Riprova.",
   "error.provider.codeLoginNotWaiting": "Nessun accesso è in attesa di un codice. Avvia di nuovo l'accesso.",
   "error.provider.codeLoginBadCode": "Incolla il codice che compare nella pagina di accesso.",
+  "error.provider.codeLoginIncomplete":
+    "Questo non è il codice completo. Copia il codice completo dalla pagina di accesso, poi incollalo di nuovo.",
   "error.provider.codeLoginRefused": "Il provider non ha accettato il codice. Avvia di nuovo l'accesso.",
   "error.provider.codeLoginNotFinished": "L'accesso non è stato completato. Avvia di nuovo l'accesso.",
   "error.provider.codeLoginUnsupported":

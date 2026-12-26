@@ -264,6 +264,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "La connexion à {provider} n’a pas abouti. Réessayez.",
   "error.provider.codeLoginNotWaiting": "Aucune connexion n’attend de code. Relancez la connexion.",
   "error.provider.codeLoginBadCode": "Collez le code affiché par la page de connexion.",
+  "error.provider.codeLoginIncomplete":
+    "Ce n’est pas le code complet. Copiez le code complet depuis la page de connexion, puis collez-le à nouveau.",
   "error.provider.codeLoginRefused": "Le fournisseur n’a pas accepté le code. Relancez la connexion.",
   "error.provider.codeLoginNotFinished": "La connexion n’a pas abouti. Relancez la connexion.",
   "error.provider.codeLoginUnsupported":

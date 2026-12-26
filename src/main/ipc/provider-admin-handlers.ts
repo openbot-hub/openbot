@@ -473,7 +473,7 @@ export function providerAdminIpcHandlers({
           remote(serverId, signInRoutes(serverId, provider).codeLoginStart, { provider }, decodeProviderCodeLoginStart),
       }),
       submitCodeLogin: scopedHandler(parseSubmitCodeLoginInput, {
-        local: ({ provider, code }) => service.submitProviderCodeLogin(provider, code),
+        local: ({ provider, code }) => runCauseEffect(service.submitProviderCodeLogin(provider, code)),
         remote: (input, serverId) => {
           if (remoteServers.supportsCapability(serverId, PROVIDERS_V8_CAPABILITY))
             return remoteChange(serverId, PROVIDERS_V8_ROUTES.codeLoginSubmit, input);
@@ -547,8 +547,8 @@ export function providerAdminIpcHandlers({
           accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.start, input, decodeProviderAccountCodeLoginStart),
       }),
       submitAccountCodeLogin: scopedHandler(parseSubmitAccountCodeLoginInput, {
-        local: async ({ provider, accountId, code }) =>
-          service.submitProviderAccountCodeLogin(provider, accountId, code),
+        local: ({ provider, accountId, code }) =>
+          runCauseEffect(service.submitProviderAccountCodeLogin(provider, accountId, code)),
         remote: (input, serverId) => accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.submit, input, acceptEmpty),
       }),
       accountCodeLoginStatus: scopedHandler(parseRemoveProviderAccountInput, {

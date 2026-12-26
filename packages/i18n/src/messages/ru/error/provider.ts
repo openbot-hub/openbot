@@ -242,6 +242,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "Вход в {provider} не завершён. Повторите попытку.",
   "error.provider.codeLoginNotWaiting": "Ни один вход не ждёт код. Начните вход заново.",
   "error.provider.codeLoginBadCode": "Вставьте код, который показала страница входа.",
+  "error.provider.codeLoginIncomplete":
+    "Это не весь код. Скопируйте код целиком со страницы входа и вставьте его ещё раз.",
   "error.provider.codeLoginRefused": "Провайдер отверг код. Начните вход с самого начала.",
   "error.provider.codeLoginNotFinished": "Вход не завершён. Начните вход с самого начала.",
   "error.provider.codeLoginUnsupported":

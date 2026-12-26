@@ -256,6 +256,8 @@ export const messages = {
   "error.provider.hostSignInEnded": "{provider} のサインインが完了しませんでした。もう一度お試しください。",
   "error.provider.codeLoginNotWaiting": "コードを待っているサインインはありません。サインインをやり直してください。",
   "error.provider.codeLoginBadCode": "サインインページに表示されたコードを貼り付けてください。",
+  "error.provider.codeLoginIncomplete":
+    "コードの一部が欠けています。サインインページでコード全体をコピーして、もう一度貼り付けてください。",
   "error.provider.codeLoginRefused": "プロバイダーがコードを受け付けませんでした。サインインをやり直してください。",
   "error.provider.codeLoginNotFinished": "サインインが完了しませんでした。サインインをやり直してください。",
   "error.provider.codeLoginUnsupported":
