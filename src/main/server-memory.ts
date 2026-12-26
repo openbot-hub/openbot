@@ -569,6 +569,7 @@ const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
 
 const SCRIPT_RUNNER = /^(?:python|pypy|node|nodejs|bun|deno|ruby|perl|php|java|bash|dash|zsh|sh)[\d.]*$/u;
 const SCRIPT_FILE = /^(?:\.{0,2}\/|[\w.-]+\/)|\.(?:py|pyz|[cm]?[jt]sx?|sh|rb|pl|php|jar)$/u;
+const OPTIONS_WITH_NO_VALUE = new Set(["-u", "-B", "-jar"]);
 const PLAIN_NAME = /^[\w.+-]{1,64}$/u;
 
 function plainName(path: string | undefined): string | null {
@@ -580,7 +581,7 @@ export function leftProgramName(commandLine: string, processName: string): strin
   const [executable, ...parts] = commandLine.split("\0");
   const program = plainName(executable) ?? plainName(processName) ?? "program";
   if (!SCRIPT_RUNNER.test(program)) return program;
-  const first = parts.findIndex((part) => part === "-m" || !part.startsWith("-"));
+  const first = parts.findIndex((part) => !OPTIONS_WITH_NO_VALUE.has(part));
   const part = parts[first];
   if (part === "-m") {
     const module = parts[first + 1];

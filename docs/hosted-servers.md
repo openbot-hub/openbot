@@ -1099,9 +1099,9 @@ Agent processes (`AgentProcesses` in `src/main/server-memory.ts`):
   the agent's own chat or a side thread gets one `<openbot_stopped_programs>` note
   (`src/backend/agent/stopped-programs.ts`) with up to 5 programs, those with a port first. The
   name is the executable, and for a script runner such as Python also its script or `-m` module
-  (`leftProgramName`). No other argument leaves main, because it can hold a password in a form that no
-  masking knows. A channel, a WhatsApp or other messaging chat, a routine with its own session
-  and a slash command do not take the note. It is kept in memory until a turn accepts it, so a restart
+  when that comes directly after the runner (`leftProgramName`). No other argument leaves main,
+  because it can hold a password in a form that no masking knows. A channel, a WhatsApp or other
+  messaging chat, a routine with its own session and a slash command do not take the note. It is kept in memory until a turn accepts it, so a restart
   of OpenBot loses it. The finish check gets the last 5 programs that the agent was told about, also
   Claude background commands, because without them it told the agent to take the true cause back.
   Without the note, a browser profile that used a stopped proxy failed on each
