@@ -118,6 +118,8 @@ export const messages = {
     "다른 프로그램이 런타임 파일을 열고 있어서 설치할 수 없었어요. 해당 프로그램을 닫은 후 다시 시도해 주세요.",
   "error.provider.runtimeInstallFailed":
     "다운로드는 완료되었지만 OpenBot이 파일을 설치하지 못했어요. 백신 프로그램이나 다른 프로그램이 파일을 차단할 수 있어요. 다시 시도해 주세요.",
+  "error.provider.runtimeStartTimedOut":
+    "다운로드는 완료되었지만 프로그램이 제시간에 시작되지 않았어요. 컴퓨터가 바쁜 것 같아요. 다시 시도해 주세요. 같은 문제가 또 생기면 OpenBot을 실행하는 컴퓨터를 다시 시작해 주세요.",
   "error.provider.runtimeFilesNotInstalled":
     "다운로드는 완료되었지만 OpenBot이 이 컴퓨터에 파일을 설치하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 OpenBot에 문제를 신고해 주세요.",
   "error.provider.runtimeSetupFailed": "OpenBot이 설정을 마치지 못했어요. 다시 시도해 주세요.",
@@ -264,6 +266,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot이 관리형 CLI를 활성화할 수 없었어요.",
   "error.provider.noMainlandChinaSignIn": "{provider}에는 중국 본토용 로그인이 없습니다.",
   "error.provider.cliNewVersionNotStarted": "새 버전이 시작되지 않았어요.",
+  "error.provider.cliVersionNotStarted":
+    "{version} 버전은 이 컴퓨터에서 시작되지 않아요. OpenBot은 작동하는 버전을 계속 사용해요.",
   "error.provider.cliBusyReconnect": "{provider} CLI가 턴을 처리하는 중이에요. 끝날 때까지 기다린 후 다시 연결하세요.",
   "error.provider.signOutBusyAgents":
     "다음 에이전트가 아직 {provider}을(를) 사용하고 있어요: {agents}. 작업을 중지하거나 끝날 때까지 기다린 다음 연결을 해제하세요. 에이전트는 자신이 사용하는 제공자의 연결을 해제할 수 없어요.",
@@ -899,7 +903,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",
   "error.provider.museNoActiveTurn": "Muse Code에 방향을 지시할 진행 중인 턴이 없어요.",
   "error.provider.museInvalidProtocol": "Muse Code가 올바르지 않은 프로토콜 응답을 반환했어요.",
-  "error.provider.museNotStarted": "Muse Code가 시작되지 않았어요.",
   "error.provider.museNativeWindows": "Muse Code에는 Windows용 네이티브 실행 파일이 필요해요.",
   "error.provider.museStartTimeout": "Muse Code 초기화 시간이 초과되었어요.",
   "error.provider.museStartStopped": "Muse Code가 초기화 중에 중지되었어요.",

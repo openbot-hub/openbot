@@ -120,6 +120,8 @@ export const messages = {
     "Runtime gagal diinstal karena program lain sedang membuka filenya. Tutup program itu dan coba lagi.",
   "error.provider.runtimeInstallFailed":
     "Unduhan selesai, tetapi OpenBot gagal menginstal file. Antivirus atau program lain mungkin memblokirnya. Coba lagi.",
+  "error.provider.runtimeStartTimedOut":
+    "Unduhan selesai, tetapi program tidak mulai tepat waktu. Komputer mungkin sibuk. Coba lagi. Jika ini terjadi lagi, mulai ulang komputer yang menjalankan OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "Unduhan selesai, tetapi OpenBot gagal menginstal file di komputer ini. Coba lagi. Jika kesalahan berlanjut, laporkan masalah ini ke OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot gagal menyelesaikan penyiapan. Coba lagi.",
@@ -267,6 +269,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot gagal mengaktifkan CLI terkelola.",
   "error.provider.noMainlandChinaSignIn": "{provider} tidak menyediakan metode masuk untuk Tiongkok daratan.",
   "error.provider.cliNewVersionNotStarted": "Versi baru gagal dimulai.",
+  "error.provider.cliVersionNotStarted":
+    "Versi {version} tidak dapat dimulai di komputer ini. OpenBot tetap memakai versi yang berfungsi.",
   "error.provider.cliBusyReconnect":
     "CLI {provider} sedang memproses giliran. Tunggu hingga selesai, lalu hubungkan kembali.",
   "error.provider.signOutBusyAgents":
@@ -906,7 +910,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code mengembalikan penyedia model yang tidak sesuai.",
   "error.provider.museNoActiveTurn": "Muse Code tidak memiliki giliran aktif yang dapat diarahkan.",
   "error.provider.museInvalidProtocol": "Muse Code mengembalikan respons protokol yang tidak valid.",
-  "error.provider.museNotStarted": "Muse Code gagal dimulai.",
   "error.provider.museNativeWindows": "Muse Code memerlukan program asli Windows yang dapat dijalankan.",
   "error.provider.museStartTimeout": "Waktu inisialisasi Muse Code habis.",
   "error.provider.museStartStopped": "Muse Code berhenti saat inisialisasi.",

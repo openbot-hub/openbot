@@ -119,6 +119,8 @@ export const messages = {
     "Çalışma zamanı yüklenemedi, çünkü başka bir program dosyalarını açık tutuyor. Onu kapatıp tekrar deneyin.",
   "error.provider.runtimeInstallFailed":
     "İndirme tamamlandı, ancak OpenBot dosyaları yükleyemedi. Virüsten koruma yazılımı veya başka bir program onları engelliyor olabilir. Tekrar deneyin.",
+  "error.provider.runtimeStartTimedOut":
+    "İndirme tamamlandı, ancak program süresi içinde başlamadı. Bilgisayar yoğun olabilir. Tekrar deneyin. Bu yine olursa OpenBot'u çalıştıran bilgisayarı yeniden başlatın.",
   "error.provider.runtimeFilesNotInstalled":
     "İndirme tamamlandı, ancak OpenBot dosyaları bu bilgisayara yükleyemedi. Tekrar deneyin. Hata devam ederse sorunu OpenBot'a bildirin.",
   "error.provider.runtimeSetupFailed": "OpenBot kurulumu tamamlayamadı. Tekrar deneyin.",
@@ -265,6 +267,8 @@ export const messages = {
   "error.provider.cliActivateFailed": "OpenBot yönetilen CLI'ı etkinleştiremedi.",
   "error.provider.noMainlandChinaSignIn": "{provider} için Çin anakarası oturum açma yok.",
   "error.provider.cliNewVersionNotStarted": "Yeni sürüm başlamadı.",
+  "error.provider.cliVersionNotStarted":
+    "{version} sürümü bu bilgisayarda başlamıyor. OpenBot çalışan sürümü kullanmaya devam ediyor.",
   "error.provider.cliBusyReconnect": "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyip yeniden bağlanın.",
   "error.provider.signOutBusyAgents":
     "Bu ajanlar hâlâ {provider} kullanıyor: {agents}. Çalışmalarını durdurun veya bitmesini bekleyin, sonra bağlantıyı kesin. Bir ajan kullandığı sağlayıcının bağlantısını kesemez.",
@@ -907,7 +911,6 @@ export const messages = {
   "error.provider.museUnexpectedProvider": "Muse Code beklenmeyen bir model sağlayıcısı döndürdü.",
   "error.provider.museNoActiveTurn": "Muse Code'un yönlendirilecek etkin bir turu yok.",
   "error.provider.museInvalidProtocol": "Muse Code geçersiz bir protokol yanıtı döndürdü.",
-  "error.provider.museNotStarted": "Muse Code başlamadı.",
   "error.provider.museNativeWindows": "Muse Code, Windows'ta yerel bir yürütülebilir dosya gerektirir.",
   "error.provider.museStartTimeout": "Muse Code başlatması zaman aşımına uğradı.",
   "error.provider.museStartStopped": "Muse Code başlatma sırasında durdu.",

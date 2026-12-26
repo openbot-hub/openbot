@@ -25,20 +25,13 @@ import { MessagingAdapterError, MessagingConnectionError } from "../messaging-ty
 import { plainText, SLACK_ACTION_IDS, slackInboundFile, slackMentionIds } from "./slack-events";
 import { SlackEventsTransport } from "./slack-events-transport";
 import { slackChunks, slackMrkdwn } from "./slack-render";
-import { SlackApiError, SlackWebApi } from "./slack-web-api";
+import { SLACK_LIMIT_CODES, SLACK_SIDE_ERRORS, SlackApiError, SlackWebApi } from "./slack-web-api";
 
 const { io: adapterIo } = causeHelpers(MessagingAdapterError);
 
-const TEMPORARY_SLACK_ERRORS = new Set([
-  "ratelimited",
-  "internal_error",
-  "fatal_error",
-  "service_unavailable",
-  "request_timeout",
-]);
-
 function retryNameLookup({ cause }: MessagingAdapterError): boolean {
-  if (cause instanceof SlackApiError) return TEMPORARY_SLACK_ERRORS.has(cause.code) || cause.code.startsWith("http_");
+  if (cause instanceof SlackApiError)
+    return SLACK_SIDE_ERRORS.has(cause.code) || SLACK_LIMIT_CODES.has(cause.code) || cause.code.startsWith("http_");
   return !(cause instanceof MessagingConnectionError);
 }
 
@@ -96,12 +89,6 @@ const REACTIONS: Record<StatusReaction, string> = {
   failed: "x",
   stopped: "black_square_for_stop",
 };
-
-const BUTTON_ACTIONS = {
-  accept: SLACK_ACTION_IDS.accept,
-  decline: SLACK_ACTION_IDS.decline,
-  stop: SLACK_ACTION_IDS.stop,
-} as const;
 
 class SlackAdapter implements MessagingAdapter {
   readonly platform = "slack" as const;
@@ -587,7 +574,7 @@ class SlackAdapter implements MessagingAdapter {
           type: "actions",
           elements: body.buttons.map((button) => ({
             type: "button",
-            action_id: BUTTON_ACTIONS[button.action],
+            action_id: SLACK_ACTION_IDS[button.action],
             text: { type: "plain_text", text: button.label },
             value: button.token,
             ...(button.style ? { style: button.style } : {}),
