@@ -19,6 +19,7 @@ import type { OpenBotDatabase } from "../openbot-database";
 import { perfCount, perfTimed } from "../perf-probe-hooks";
 import { rememberNewest } from "../remember-newest";
 import { conversationContentSignature, conversationMessageHash } from "./delivery-content";
+import type { UsageLimitKey } from "./usage-limit-gate";
 
 interface TransactionScope {
   readonly rollback: (() => void)[];
@@ -147,6 +148,7 @@ export class ConversationRuntime {
   readonly #deletedMessageIds = new Map<string, Set<string>>();
   readonly #unstoredSends = new Map<string, { since: number; sends: number }>();
   readonly #threadToAgent = new Map<string, string>();
+  readonly #threadRuns = new Map<string, UsageLimitKey>();
   #onThreadReleased?: (threadId: string) => void;
   readonly #loadedThreads = new Map<string, AgentClient>();
   readonly #unloadedThreads = new Map<string, AgentClient>();
@@ -786,6 +788,19 @@ export class ConversationRuntime {
     return agentId && threadId && this.openClientFor(externalThreadId) === client ? { agentId, threadId } : null;
   }
 
+  noteThreadRun(externalThreadId: string, run: UsageLimitKey): void {
+    this.#threadRuns.set(externalThreadId, run);
+  }
+
+  threadRun(externalThreadId: string): UsageLimitKey | undefined {
+    return this.#threadRuns.get(externalThreadId);
+  }
+
+  followThreadModel(externalThreadId: string, { from, to }: { from: string; to: string }): void {
+    const run = this.#threadRuns.get(externalThreadId);
+    if (run?.model === from) this.#threadRuns.set(externalThreadId, { ...run, model: to });
+  }
+
   onThreadReleased(listener: (threadId: string) => void): void {
     this.#onThreadReleased = listener;
   }
@@ -801,6 +816,7 @@ export class ConversationRuntime {
     this.#onThreadReleased?.(externalThreadId);
     this.#chatSessions.delete(externalThreadId);
     this.#threadToAgent.delete(externalThreadId);
+    this.#threadRuns.delete(externalThreadId);
     this.#publicThreads.delete(externalThreadId);
   }
 
@@ -865,6 +881,7 @@ export class ConversationRuntime {
 
   forgetRoutineSession(externalThreadId: string): void {
     this.#routineSessions.delete(externalThreadId);
+    this.#threadRuns.delete(externalThreadId);
   }
 
   routineSession(agentId: string, publicThreadId: string): string | undefined {
