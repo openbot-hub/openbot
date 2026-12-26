@@ -154,6 +154,10 @@ upgrade. The user's agents, skills and plugins make each request of each agent l
 with many agents pays for that on each turn. Do not turn the default on again.
 `scripts/home-agent-skills-e2e.ts` tests the setup on.
 
+A `deny` rule in a Claude settings file wins over Full access: Claude refuses the command before it asks
+OpenBot, and its text names no rule. `claude-permission-rule.ts` then gives the agent a note with the rule
+and its file. It uses the `PostToolBatch` hook, because Claude runs no other tool hook after such a refusal.
+
 When the user sets `ENABLE_TOOL_SEARCH=auto` and Claude uses the first-party API, OpenBot sends
 `true`. Below its token threshold, `auto` turns tool search off, and each request then carries all
 tool schemas. Claude Code can also defer the tools of an SDK MCP server, the direct OpenBot tools

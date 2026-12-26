@@ -134,6 +134,7 @@ import {
   isClaudeSkippedReply,
 } from "./claude-history";
 import { claudeSkillsLostAtCompaction, lostSkillsNote } from "./claude-lost-skills";
+import { claudePermissionRuleHook } from "./claude-permission-rule";
 import {
   appendClaudeCompaction,
   CLAUDE_COMPACTION_TITLE,
@@ -1378,7 +1379,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
   }
 
-  #queryHooks(config: ThreadConfig, threadId: string): Pick<Options, "hooks"> {
+  #queryHooks(
+    config: ThreadConfig,
+    threadId: string,
+    sources: NonNullable<Options["settingSources"]>,
+  ): Pick<Options, "hooks"> {
     const { agentId } = config;
     const teammateSend =
       config.channelTools || agentId === null
@@ -1404,6 +1409,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
             PostToolUse: [currentSkillAfterReload(), ...teammateSend],
+            PostToolBatch: [
+              claudePermissionRuleHook({ cwd: config.cwd, configDirectory: this.#configDirectory(), sources }),
+            ],
           }),
     };
     return Object.keys(hooks).length > 0 ? { hooks } : {};
@@ -2956,7 +2964,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ? { settings: flagSettings }
           : {}),
       ...(sandbox && !settingsFile ? { sandbox } : {}),
-      ...this.#queryHooks(config, threadId),
+      ...this.#queryHooks(config, threadId, settingSources),
       ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
       ...(plugins.length ? { plugins } : {}),
       mcpServers,
