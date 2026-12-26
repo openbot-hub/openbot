@@ -175,6 +175,7 @@ async function chooseVoiceKind(
   ports: LivePorts,
 ): Promise<VoiceConversationKind> {
   const serverId = server?.id ?? LOCAL_SERVER_ID;
+  if (chat.newThread) return "transcribed";
   if (ports.gemini) return "gemini-live";
   if (ports.codex) return "codex-live";
   const remote = server?.kind === "remote";

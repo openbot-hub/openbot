@@ -664,7 +664,11 @@ client hides the voice button there.
 
 The normal voice conversation sends each spoken message to the thread like a typed one and follows
 the reply in the messages of the thread (`followDictatedThreadReply` in `speech-replies.ts`),
-because a joined client gets no turn event for a user thread. A call ends when its chat leaves the
+because a joined client gets no turn event for a user thread. In a new thread, which has no ID yet, the
+desktop always uses the normal voice conversation, because a live voice call needs a saved thread. The
+first spoken message starts the thread, as a typed one does, and the call goes on in it. A call with
+no message leaves no thread. The web client has no normal voice conversation, so it shows the voice
+button only after the first message. A call ends when its chat leaves the
 view: a main chat call ends when a thread opens in its place, and a thread call ends when the
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call

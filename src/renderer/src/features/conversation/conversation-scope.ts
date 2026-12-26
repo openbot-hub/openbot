@@ -42,7 +42,7 @@ import {
 } from "@openbot/ui/features/conversation/chat-length-hold";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -135,7 +135,12 @@ import { createSkillsStore } from "./stores/skills-store";
 import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
-import type { VoiceChat } from "./stores/voice-session-store";
+import {
+  type NewThreadCall,
+  newThreadVoiceChat,
+  type VoiceChat,
+  voiceChatThreadId,
+} from "./stores/voice-session-store";
 import { createVoiceStore, type KeptVoiceRecording } from "./stores/voice-store";
 import { sameList } from "./turn-steps";
 import {
@@ -1423,6 +1428,8 @@ export function createConversationViewScope(props: ConversationProps) {
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
     uploadFailed: (key) => attachmentUploads.hasFailed(key),
+    moveUploads: attachmentUploads.move,
+    newThreadCall,
     refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
@@ -3540,9 +3547,12 @@ export function createConversationViewScope(props: ConversationProps) {
   function toggleVoiceChat(taskId: string | null) {
     const agentId = conversationOwnerId(props);
     if (!agentId) return;
-    const chat = { agentId, taskId };
-    if (controller.voiceSessions.active(chat)) controller.voiceSessions.stop(chat);
-    else if (voiceConversationAvailable()) controller.voiceSessions.start(chat);
+    const open = openVoiceChat();
+    const startThread = props.threads?.onStart;
+    if (open && voiceChatThreadId(open) === taskId) controller.voiceSessions.stop(open);
+    else if (!voiceConversationAvailable()) return;
+    else if (taskId !== DRAFT_THREAD_ID) controller.voiceSessions.start({ agentId, taskId });
+    else if (startThread) controller.voiceSessions.start(newThreadVoiceChat(agentId, startThread));
   }
   const toggleVoiceConversation = () => toggleVoiceChat(null);
   function endVoiceConversation() {
@@ -3554,10 +3564,15 @@ export function createConversationViewScope(props: ConversationProps) {
     const thread = props.threads?.side.thread(taskId);
     return thread?.onSpeak && thread.task.state !== "closed" ? thread : undefined;
   };
-  const threadVoiceCall = (taskId: string | undefined): AgentThreadVoiceCall | undefined => {
-    if (!taskId || !callableThread(taskId) || !voiceConversationAvailable()) return undefined;
+  const newThreadCallable = (): boolean =>
+    !props.runtime && props.threads?.open === null && props.threads.onStart !== undefined;
+  const threadVoiceCall = (openTaskId: string | undefined): AgentThreadVoiceCall | undefined => {
+    const taskId = openTaskId ?? DRAFT_THREAD_ID;
+    const callable = openTaskId ? callableThread(openTaskId) !== undefined : newThreadCallable();
+    if (!callable || !voiceConversationAvailable()) return undefined;
     if (props.runtime && !props.runtime.liveVoiceThreads) return undefined;
-    const open = openVoiceChat()?.taskId === taskId;
+    const openChat = openVoiceChat();
+    const open = openChat !== null && voiceChatThreadId(openChat) === taskId;
     if (!open && threadVoiceOwned(threadComposer.sideDraftKey(taskId)) && voicePhase() === "recording")
       return undefined;
     return {
@@ -3566,9 +3581,11 @@ export function createConversationViewScope(props: ConversationProps) {
       onVoice: () => toggleVoiceChat(taskId),
     };
   };
-  function voiceChatShown({ taskId }: VoiceChat): boolean {
+  function voiceChatShown(chat: VoiceChat): boolean {
+    const taskId = voiceChatThreadId(chat);
     if (taskId === null) return !sideThreadOpen();
     if (!props.threads) return true;
+    if (taskId === DRAFT_THREAD_ID) return props.threads.open === null;
     const thread = props.threads.side.thread(taskId);
     if (!thread || thread.task.state === "closed") return false;
     if (props.threads.open?.id === taskId) return true;
@@ -3603,49 +3620,103 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => {
       const chat = openVoiceChat();
-      if (!chat?.taskId) return undefined;
-      const view = threadReplyView(chat.taskId);
-      return view && { thread: threadSpeaker(chat.agentId, chat.taskId), view };
+      const threadId = chat && voiceChatThreadId(chat);
+      if (!chat?.taskId || !threadId) return undefined;
+      const view = threadReplyView(threadId);
+      return view && { thread: threadSpeaker(chat.agentId, chat.taskId), threadId, view };
     },
     (reply) => {
-      if (reply) followDictatedThreadReply(reply.thread, reply.view);
+      if (!reply) return;
+      claimFirstSpokenMessage(reply.threadId, reply.view);
+      followDictatedThreadReply(reply.thread, reply.view);
     },
   );
-  async function speakToThread(
-    agentId: string,
-    taskId: string,
-    speak: SideThread["onSpeak"],
-    text: string,
-  ): Promise<boolean> {
-    const thread = threadSpeaker(agentId, taskId);
+  let firstSpoken: { threadId: string; claim: (messageId: string) => void } | undefined;
+  function claimFirstSpokenMessage(threadId: string, view: ThreadReplyView): void {
+    if (firstSpoken?.threadId !== threadId) return;
+    const messageId = view.messages.find((message) => message.author === "user")?.id ?? view.queuedMessageIds[0];
+    if (!messageId) return;
+    firstSpoken.claim(messageId);
+    firstSpoken = undefined;
+  }
+  const newThreadDraftKey = (agentId: string, serverId: string) =>
+    threadDraftKey({ agentId, serverId }, DRAFT_THREAD_ID);
+  function newThreadSpeech(chat: VoiceChat, newThread: NewThreadCall, serverId: string) {
+    const target = { agentId: chat.agentId, serverId };
+    const draftKey = newThreadDraftKey(chat.agentId, serverId);
+    const speaker = { ...target, taskId: chat.taskId ?? undefined };
+    let unsent = "";
+    return async (text: string): Promise<boolean> => {
+      if (unsent && threadComposer.draft(draftKey).text === unsent) threadComposer.setText(draftKey, "");
+      unsent = "";
+      const claim = claimDictatedSend(speaker);
+      const { sent, messageId } = await newThread.send(text, [], (threadId) => {
+        if (claim) firstSpoken = { threadId, claim };
+        threadComposer.moveDraft(draftKey, threadDraftKey(target, threadId));
+      });
+      const threadId = newThread.threadId();
+      if (messageId && threadId) {
+        claim?.(messageId);
+        const view = untrack(() => threadReplyView(threadId));
+        if (view) followDictatedThreadReply(speaker, view);
+      }
+      if (!sent && !threadId && controller.voiceSessions.running(chat)) {
+        keepSpokenWords(chat, serverId, text);
+        unsent = text;
+      }
+      return sent;
+    };
+  }
+  function newThreadCall(key: string) {
+    const chat = openVoiceChat();
+    const newThread = chat?.newThread;
+    if (!newThread || newThread.threadId()) return undefined;
+    const target = { agentId: chat.agentId, serverId: props.server?.id ?? "local" };
+    if (key !== newThreadDraftKey(target.agentId, target.serverId)) return undefined;
+    return {
+      onSend: (text: string, attachmentDraftIds: string[]) =>
+        newThread.send(text, attachmentDraftIds).then(({ sent }) => sent),
+      draftKey: () => threadDraftKey(target, voiceChatThreadId(chat) ?? DRAFT_THREAD_ID),
+    };
+  }
+  async function speakToThread(chat: VoiceChat, speak: SideThread["onSpeak"], text: string): Promise<boolean> {
+    const threadId = voiceChatThreadId(chat);
+    if (!chat.taskId || !threadId) return false;
+    const thread = threadSpeaker(chat.agentId, chat.taskId);
     const messageId = await speak?.(text);
     if (!messageId) return false;
     claimDictatedSend(thread)?.(messageId);
-    const view = untrack(() => threadReplyView(taskId));
+    const view = untrack(() => threadReplyView(threadId));
     if (view) followDictatedThreadReply(thread, view);
     return true;
   }
   function keepSpokenWords(chat: VoiceChat, serverId: string, words: string): void {
     const target = { agentId: chat.agentId, serverId };
-    if (chat.taskId === null) {
+    const threadId = voiceChatThreadId(chat);
+    if (threadId === null) {
       composer.keepSpokenWords(target, words);
       return;
     }
-    const key = threadDraftKey(target, chat.taskId);
+    const key = threadDraftKey(target, threadId);
     threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, words));
   }
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = ({ agentId, taskId }: VoiceChat, startMuted: boolean) => {
+  const startVoiceConversation = (chat: VoiceChat, startMuted: boolean) => {
+    const { agentId, taskId } = chat;
     const serverId = props.server?.id ?? "local";
     const callAgent = () =>
       props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
     const speak = taskId === null ? undefined : untrack(() => props.threads?.side.thread(taskId)?.onSpeak);
+    const speakInThread = chat.newThread
+      ? newThreadSpeech(chat, chat.newThread, serverId)
+      : (text: string) => speakToThread(chat, speak, text);
     const callProvider = () => {
       const threads = props.threads;
+      const threadId = voiceChatThreadId(chat);
       const task =
-        taskId === null
+        threadId === null
           ? undefined
-          : (threads?.side.thread(taskId)?.task ?? threads?.tasks.find((item) => item.id === taskId));
+          : (threads?.side.thread(threadId)?.task ?? threads?.tasks.find((item) => item.id === threadId));
       return task?.model?.provider ?? callAgent()?.provider;
     };
     return createVoiceConversation({
@@ -3661,16 +3732,14 @@ export function createConversationViewScope(props: ConversationProps) {
         return agent !== undefined && agentHearsAudio(agent, props.modelOptions);
       },
       submit: (draft, target, submittedSnapshot, voice) =>
-        taskId === null
-          ? actions.submitMessage(draft, target, submittedSnapshot, voice)
-          : speakToThread(agentId, taskId, speak, draft.text),
+        taskId === null ? actions.submitMessage(draft, target, submittedSnapshot, voice) : speakInThread(draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
       progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, callProvider()),
       keepsRecording: !channel && taskId === null,
       inChannel: Boolean(channel),
       agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
       end: () => controller.voiceSessions.stop({ agentId, taskId }),
-      keepWords: (words) => keepSpokenWords({ agentId, taskId }, serverId, words),
+      keepWords: (words) => keepSpokenWords(chat, serverId, words),
       showFailure: (message) => {
         if (taskId === null) setConversationError({ agentId, serverId }, message);
         else actionToast.error(message);

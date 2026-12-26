@@ -368,6 +368,14 @@ export interface ConversationMessagePins {
   subscribe: (agentId: string, changed: () => void) => () => void;
 }
 
+type DeliverToThread = (text: string, attachmentDraftIds: string[]) => Promise<string | null>;
+
+export type StartThread = (
+  text: string,
+  attachmentDraftIds: string[],
+  onStarted: (taskId: string, deliver: DeliverToThread) => void,
+) => Promise<boolean>;
+
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
@@ -386,6 +394,7 @@ export interface ConversationThreads {
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onStart?: StartThread | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;
