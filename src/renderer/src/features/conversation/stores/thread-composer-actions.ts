@@ -50,6 +50,7 @@ export interface ThreadComposerActionsDeps {
   draftLocked?: ((key: string) => boolean) | undefined;
   keepsAttachment?: ((id: string) => boolean) | undefined;
   uploadFailed?: ((key: string) => boolean) | undefined;
+  sendInCall?: ((key: string, text: string, attachmentDraftIds: string[]) => Promise<boolean> | undefined) | undefined;
   refuseUpload: AttachmentUploadStore["refuse"];
 }
 
@@ -119,6 +120,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   function moveDraft(from: string, to: string): void {
+    if (sendingDrafts.has(from)) return;
     deps.setThreadDrafts((current) => {
       const { [from]: moved, ...rest } = current;
       return moved ? { ...rest, [to]: moved } : current;
@@ -306,11 +308,11 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const replyToMessageId = key && acceptsReplies ? draft(key).replyToMessageId : null;
     const referenced = attachmentReferenceIds(text);
     for (const image of images) referenced.add(image.id);
-    const sent = await threads.onSend(
-      text,
-      attachments.filter((attachment) => referenced.has(attachment.id)).map((attachment) => attachment.id),
-      replyToMessageId,
-    );
+    const attachmentIds = attachments
+      .filter((attachment) => referenced.has(attachment.id))
+      .map((attachment) => attachment.id);
+    const inCall = key ? deps.sendInCall?.(key, text, attachmentIds) : undefined;
+    const sent = await (inCall ?? threads.onSend(text, attachmentIds, replyToMessageId));
     if (!sent || !key) return sent;
     const known = new Set(attachments.map((attachment) => attachment.id));
     updateDraft(key, (current) => ({
@@ -354,6 +356,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     openDraftKey,
     sideDraftKey,
     draft,
+    importsEnded,
     moveDraft,
     rowImages,
     pendingImages,

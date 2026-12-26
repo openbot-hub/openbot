@@ -1,5 +1,6 @@
 import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { createEffect, createRoot, createSignal, getOwner, runWithOwner } from "solid-js";
+import type { StartThread } from "../conversation-types";
 import type { createCodexLiveConversation } from "./codex-live-conversation-store";
 import type { createGeminiLiveConversation } from "./gemini-live-conversation-store";
 import type { createVoiceConversation } from "./voice-conversation-store";
@@ -16,18 +17,36 @@ export interface VoiceChat {
   readonly newThread?: NewThreadCall;
 }
 
-interface NewThreadCall {
+export interface NewThreadCall {
   readonly threadId: () => string | null;
-  readonly started: (threadId: string) => void;
+  readonly send: (
+    text: string,
+    attachmentDraftIds: string[],
+    onStarting?: (threadId: string) => void,
+  ) => Promise<{ sent: boolean; messageId: string | null }>;
 }
 
-export function newThreadVoiceChat(agentId: string): VoiceChat {
+export function newThreadVoiceChat(agentId: string, startThread: StartThread): VoiceChat {
   const [threadId, setThreadId] = createSignal<string | null>(null);
-  return {
-    agentId,
-    taskId: crypto.randomUUID(),
-    newThread: { threadId, started: (id) => void setThreadId(id) },
+  let deliver: Parameters<Parameters<StartThread>[2]>[1] | undefined;
+  let earlier: Promise<unknown> = Promise.resolve();
+  const send: NewThreadCall["send"] = (text, attachmentDraftIds, onStarting) => {
+    const result = earlier.then(async () => {
+      if (deliver) {
+        const messageId = await deliver(text, attachmentDraftIds);
+        return { sent: messageId !== null, messageId };
+      }
+      const sent = await startThread(text, attachmentDraftIds, (id, deliverToThread) => {
+        onStarting?.(id);
+        deliver = deliverToThread;
+        setThreadId(id);
+      });
+      return { sent, messageId: null };
+    });
+    earlier = result.catch(() => undefined);
+    return result;
   };
+  return { agentId, taskId: crypto.randomUUID(), newThread: { threadId, send } };
 }
 
 export function voiceChatThreadId(chat: VoiceChat): string | null {

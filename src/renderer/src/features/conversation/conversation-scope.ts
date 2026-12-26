@@ -135,7 +135,12 @@ import { createSkillsStore } from "./stores/skills-store";
 import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
-import { newThreadVoiceChat, type VoiceChat, voiceChatThreadId } from "./stores/voice-session-store";
+import {
+  type NewThreadCall,
+  newThreadVoiceChat,
+  type VoiceChat,
+  voiceChatThreadId,
+} from "./stores/voice-session-store";
 import { createVoiceStore, type KeptVoiceRecording } from "./stores/voice-store";
 import { sameList } from "./turn-steps";
 import {
@@ -1423,6 +1428,7 @@ export function createConversationViewScope(props: ConversationProps) {
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
     uploadFailed: (key) => attachmentUploads.hasFailed(key),
+    sendInCall: sendTypedInNewThreadCall,
     refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
@@ -3541,9 +3547,11 @@ export function createConversationViewScope(props: ConversationProps) {
     const agentId = conversationOwnerId(props);
     if (!agentId) return;
     const open = openVoiceChat();
+    const startThread = props.threads?.onStart;
     if (open && voiceChatThreadId(open) === taskId) controller.voiceSessions.stop(open);
-    else if (voiceConversationAvailable())
-      controller.voiceSessions.start(taskId === DRAFT_THREAD_ID ? newThreadVoiceChat(agentId) : { agentId, taskId });
+    else if (!voiceConversationAvailable()) return;
+    else if (taskId !== DRAFT_THREAD_ID) controller.voiceSessions.start({ agentId, taskId });
+    else if (startThread) controller.voiceSessions.start(newThreadVoiceChat(agentId, startThread));
   }
   const toggleVoiceConversation = () => toggleVoiceChat(null);
   function endVoiceConversation() {
@@ -3556,7 +3564,7 @@ export function createConversationViewScope(props: ConversationProps) {
     return thread?.onSpeak && thread.task.state !== "closed" ? thread : undefined;
   };
   const newThreadCallable = (): boolean =>
-    !props.runtime && props.threads?.open === null && props.threads.onStartSpoken !== undefined;
+    !props.runtime && props.threads?.open === null && props.threads.onStart !== undefined;
   const threadVoiceCall = (openTaskId: string | undefined): AgentThreadVoiceCall | undefined => {
     const taskId = openTaskId ?? DRAFT_THREAD_ID;
     const callable = openTaskId ? callableThread(openTaskId) !== undefined : newThreadCallable();
@@ -3630,27 +3638,44 @@ export function createConversationViewScope(props: ConversationProps) {
     firstSpoken.claim(messageId);
     firstSpoken = undefined;
   }
-  function newThreadSpeech(chat: VoiceChat, newThread: NonNullable<VoiceChat["newThread"]>, serverId: string) {
-    const startThread = untrack(() => props.threads?.onStartSpoken);
+  const newThreadDraftKey = (agentId: string, serverId: string) =>
+    threadDraftKey({ agentId, serverId }, DRAFT_THREAD_ID);
+  function newThreadSpeech(chat: VoiceChat, newThread: NewThreadCall, serverId: string) {
     const target = { agentId: chat.agentId, serverId };
-    let earlier: Promise<unknown> = Promise.resolve();
-    const send = async (text: string): Promise<boolean> => {
-      const threadId = newThread.threadId();
-      if (threadId) return speakToThread(chat, props.threads?.side.thread(threadId)?.onSpeak, text);
-      const claim = claimDictatedSend({ ...target, taskId: chat.taskId ?? undefined });
-      const started = await startThread?.(text, (taskId) => {
-        if (claim) firstSpoken = { threadId: taskId, claim };
-        threadComposer.moveDraft(threadDraftKey(target, DRAFT_THREAD_ID), threadDraftKey(target, taskId));
-        newThread.started(taskId);
+    const draftKey = newThreadDraftKey(chat.agentId, serverId);
+    const speaker = { ...target, taskId: chat.taskId ?? undefined };
+    let unsent = "";
+    return async (text: string): Promise<boolean> => {
+      if (unsent && threadComposer.draft(draftKey).text === unsent) threadComposer.setText(draftKey, "");
+      unsent = "";
+      const claim = claimDictatedSend(speaker);
+      if (!newThread.threadId()) await threadComposer.importsEnded(draftKey);
+      const { sent, messageId } = await newThread.send(text, [], (threadId) => {
+        if (claim) firstSpoken = { threadId, claim };
+        threadComposer.moveDraft(draftKey, threadDraftKey(target, threadId));
       });
-      if (!started && controller.voiceSessions.active(chat)) keepSpokenWords(chat, serverId, text);
-      return started ?? false;
-    };
-    return (text: string): Promise<boolean> => {
-      const sent = earlier.then(() => send(text));
-      earlier = sent.catch(() => undefined);
+      const threadId = newThread.threadId();
+      if (messageId && threadId) {
+        claim?.(messageId);
+        const view = untrack(() => threadReplyView(threadId));
+        if (view) followDictatedThreadReply(speaker, view);
+      }
+      if (!sent && !threadId && controller.voiceSessions.running(chat)) {
+        keepSpokenWords(chat, serverId, text);
+        unsent = text;
+      }
       return sent;
     };
+  }
+  function sendTypedInNewThreadCall(
+    key: string,
+    text: string,
+    attachmentDraftIds: string[],
+  ): Promise<boolean> | undefined {
+    const chat = openVoiceChat();
+    if (!chat?.newThread || chat.newThread.threadId()) return undefined;
+    if (key !== newThreadDraftKey(chat.agentId, props.server?.id ?? "local")) return undefined;
+    return chat.newThread.send(text, attachmentDraftIds).then(({ sent }) => sent);
   }
   async function speakToThread(chat: VoiceChat, speak: SideThread["onSpeak"], text: string): Promise<boolean> {
     const threadId = voiceChatThreadId(chat);
