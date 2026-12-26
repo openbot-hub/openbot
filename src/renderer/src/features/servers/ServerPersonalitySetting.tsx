@@ -13,6 +13,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { ServerSettingPendingControl } from "./ServerSettingPendingControl";
 import { type HostPersonalityCalls, rememberServerPersonality } from "./server-personality";
 
 export interface ServerPersonalityOptions {
@@ -88,7 +89,14 @@ export function ServerPersonalitySetting(
         <ItemTitle id="server-settings-response-style-label">{t("server.settings.responseStyle")}</ItemTitle>
         <ItemDescription>{loadError() ?? t("server.settings.responseStyleDescription")}</ItemDescription>
       </ItemContent>
-      <Show when={settings()}>
+      <Show
+        when={settings()}
+        fallback={
+          <Show when={loadError() === null}>
+            <ServerSettingPendingControl />
+          </Show>
+        }
+      >
         {(current) => (
           <ItemActions>
             <Select<ResponseStyle>
