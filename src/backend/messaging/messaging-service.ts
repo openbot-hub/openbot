@@ -123,7 +123,7 @@ import type { SavedMessagingFiles } from "./saved-files";
 import { type SlackAppPort, SlackConnect, type SlackConnectFailed } from "./slack/slack-connect";
 import { slackOrchestratorMemories, slackOrchestratorProfile } from "./slack/slack-orchestrator";
 import { slackPingedUsers } from "./slack/slack-render";
-import { SlackApiError, SlackWebApi } from "./slack/slack-web-api";
+import { SLACK_LIMIT_CODES, SLACK_SIDE_ERRORS, SlackApiError, SlackWebApi } from "./slack/slack-web-api";
 import { type TelegramAppPort, telegramLinkUrl } from "./telegram/telegram-connect";
 import { telegramOrchestratorMemories, telegramOrchestratorProfile } from "./telegram/telegram-orchestrator";
 import { parseTelegramUpdate, telegramLink, telegramMigration, telegramRemoval } from "./telegram/telegram-updates";
@@ -3484,8 +3484,6 @@ function filesFailure(
   return kinds.length < files.length || kinds.includes("unknown") ? "unknown" : (kinds[0] ?? "unknown");
 }
 
-const SLACK_SIDE_ERRORS = new Set(["internal_error", "fatal_error", "service_unavailable", "request_timeout"]);
-const SLACK_LIMIT_CODES = new Set(["ratelimited", "rate_limited", "http_429"]);
 const SLACK_CALL_NEXT =
   "Slack did not refuse this call, and the connection and place ids are not the cause. When the call was a post, it can be done already: check the place before you post it again. Tell the user that Slack does not work now, why, and that they can try again in a few minutes.";
 

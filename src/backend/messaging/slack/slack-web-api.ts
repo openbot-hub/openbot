@@ -9,6 +9,13 @@ const { io: slackIo } = causeHelpers(MessagingAdapterError);
 const SLACK_API_ORIGIN = "https://slack.com";
 
 const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"]);
+export const SLACK_SIDE_ERRORS: ReadonlySet<string> = new Set([
+  "internal_error",
+  "fatal_error",
+  "service_unavailable",
+  "request_timeout",
+]);
+export const SLACK_LIMIT_CODES: ReadonlySet<string> = new Set(["ratelimited", "rate_limited", "http_429"]);
 const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_NOTICE_MS = 5_000;
 const REDIRECT_LIMIT = 3;
