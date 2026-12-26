@@ -66,7 +66,7 @@ import {
   piMcpServerKeys,
   piMcpStartFailures,
 } from "./pi-mcp";
-import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
+import { piMessageItems, piPrompt, piReturnedPicture, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
@@ -1761,7 +1761,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         arguments: args,
         ...piShellCommand(tool, args),
         status: done ? (record.isError === true ? "failed" : "completed") : "inProgress",
-        ...(done ? { contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }] } : {}),
+        ...(done
+          ? {
+              contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }],
+              returnedPicture: piReturnedPicture(getRecord(record, "result")?.content),
+            }
+          : {}),
       };
       turn.items.set(id, item);
       this.#notify(done ? "item/completed" : "item/started", thread, {

@@ -6213,6 +6213,7 @@ try {
   await check("the finish check continues a request when the same step returns a new image", async () => {
     const agent = await createAgent("Watcher");
     const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
     const gap: Verdict = { verdict: "continue", missing: "Wait until the page shows the result." };
     const shot = (image: string): FakeTurn => ({
       steps: [],
@@ -6231,7 +6232,20 @@ try {
     assert.equal(await settled(id), "completed");
     assert.equal(turnsSince(mark).length, 4, "A step with the same call and text but a new image is new work.");
     assert.equal(stopLines(agent.id).length, 0, "A request that the last check finds done gets no line.");
-    return { turns: 4 };
+    const [opened, ...pictured] = loggedChecks()
+      .slice(checks)
+      .map(({ text }) => text);
+    assert.doesNotMatch(opened ?? "", /returned a picture/, "A turn with no picture keeps the usual check text.");
+    assert.equal(pictured.length, 3);
+    for (const text of pictured) {
+      assert.match(
+        text,
+        /→ \[returned a picture: the agent saw it, you cannot\] Took a screenshot\./,
+        "The step says that it returned a picture (#41136).",
+      );
+      assert.match(text, /You cannot see the picture of a step marked/, "The check gets the rule for pictures.");
+    }
+    return { turns: 4, checksWithPicture: pictured.length };
   });
 
   await check(

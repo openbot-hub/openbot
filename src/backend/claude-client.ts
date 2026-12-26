@@ -4622,7 +4622,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         turn.replyEnded = false;
         turn.joinedReply = null;
       }
-      for (const { id: toolCallId, text, isError } of messageToolResults(message.message)) {
+      for (const { id: toolCallId, text, isError, returnedPicture } of messageToolResults(message.message)) {
         if (!message.parent_tool_use_id) {
           const plan = foldClaudePlanResult(runtime.plan, toolCallId, message.tool_use_result, text, isError);
           if (plan) this.#emitPlan(runtime, plan);
@@ -4650,6 +4650,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           call.input,
           isError ? text : null,
           isError ? null : text,
+          returnedPicture,
         );
         const lostServer =
           isError && runtime.mcpRecovery ? lostClaudeMcpServer(runtime.mcpRecovery.servers, call.name, text) : null;
@@ -4941,6 +4942,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     input?: unknown,
     failure: string | null = null,
     output: string | null = null,
+    returnedPicture = false,
   ): void {
     const turn = runtime.activeTurn;
     if (!turn) return;
@@ -4972,6 +4974,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           status: completed ? (failure === null ? "completed" : "failed") : "in_progress",
           ...(completed && failure ? { error: textEnds(failure) } : {}),
           ...(completed && !failure && output ? { output: textEnds(output) } : {}),
+          ...(returnedPicture ? { returnedPicture } : {}),
           ...(name === "Skill" && isRecord(input) && typeof input.skill === "string"
             ? { skill: input.skill.slice(0, INPUT_LIMITS.identifier) }
             : {}),
@@ -6667,7 +6670,9 @@ function messageToolCalls(message: unknown): Array<{ id: string; name: string; i
   });
 }
 
-function messageToolResults(message: unknown): Array<{ id: string; text: string; isError: boolean }> {
+function messageToolResults(
+  message: unknown,
+): Array<{ id: string; text: string; isError: boolean; returnedPicture: boolean }> {
   if (!isRecord(message) || !Array.isArray(message.content)) return [];
   return message.content.filter(isRecord).flatMap((block) => {
     const id = getString(block, "tool_use_id");
@@ -6681,7 +6686,8 @@ function messageToolResults(message: unknown): Array<{ id: string; text: string;
             .map((part) => getString(part, "text") ?? "")
             .join("\n")
         : "";
-    return [{ id, text, isError: block.is_error === true }];
+    const returnedPicture = Array.isArray(content) && content.some((part) => isRecord(part) && part.type === "image");
+    return [{ id, text, isError: block.is_error === true, returnedPicture }];
   });
 }
 

@@ -255,6 +255,7 @@ import {
   toolInputText,
   toolProgressText,
   toolResultText,
+  toolReturnedPicture,
   toolTraceDetail,
   toolUsage,
   toThreadItem,
@@ -1993,6 +1994,7 @@ export class TurnLifecycle {
           ...(outcome?.tool ? { tool: outcome.tool } : {}),
           ...(outcome?.input ? { input: redact(outcome.input) } : {}),
           ...(outcome?.result ? { result: redact(outcome.result) } : {}),
+          ...(outcome?.picture ? { picture: true } : {}),
           ...(folder ? { folder: redact(folder) } : {}),
         };
       }),
@@ -7829,6 +7831,7 @@ export class TurnLifecycle {
                   )
                 : null,
               evidence: completed ? toolEvidence(item) : null,
+              picture: completed && toolReturnedPicture(item),
               folder: item.type === "commandExecution" && isString(item.cwd) ? item.cwd : null,
             }),
       });

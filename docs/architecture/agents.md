@@ -2132,6 +2132,12 @@ a saved step of an earlier turn keeps no result of a command that succeeded. Wit
 agents then went around the limits of the user (#40900). The rule is a separate line, not a part of the "done"
 verdict: there, it made the check wait for the user after an offer to do the requested work. A second line below the
 notes of the earlier checks says that a note to try such an item again is wrong.
+The check reads tool results as text, so it cannot see a picture that a tool returned, such as a screenshot. A step
+that returned one (`toolReturnedPicture`) says so in the check text, and a rule says that values which the answer gives
+from such a picture are read. Without them, the check told an agent to read a live window again after a correct answer
+(#41136). Claude, Pi and ACP items carry only the text of a result, so their clients set `returnedPicture` on the item.
+A picture does not prove a change that a later step made, so the check still asks to look again after a click.
+A turn with no picture keeps the usual text.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"

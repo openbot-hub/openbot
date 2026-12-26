@@ -15,6 +15,10 @@ export function piText(content: unknown): string {
     .join("\n");
 }
 
+export function piReturnedPicture(content: unknown): boolean {
+  return Array.isArray(content) && content.some((block) => isRecord(block) && block.type === "image");
+}
+
 const PI_SHELL_TOOLS = new Set(["bash", "powershell"]);
 
 export function piShellCommand(tool: string | null, args: unknown): { command?: string } {

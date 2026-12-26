@@ -61,11 +61,24 @@ function tool(command: string, failed?: string): ConversationTraceStep {
 function toolCall(
   name: string,
   sent: string,
-  outcome: { failed: string } | { result: string },
+  outcome: { failed: string } | { result: string; picture?: true },
 ): FinishCheckInput["steps"][number] {
   const { command: _command, ...step } = tool("", "failed" in outcome ? outcome.failed : undefined);
-  return { ...step, tool: name, input: sent, ...("result" in outcome ? { result: outcome.result } : {}) };
+  return { ...step, tool: name, input: sent, ...("result" in outcome ? outcome : {}) };
 }
+const PRINTER_WINDOW_READ = [
+  toolCall("computer_use.list_windows", '{"app":"Bambu"}', {
+    result: 'Found 1 windows:\n  window_id=2097154 pid=1089501 "plate_1 - BambuStudio" 900x540+0+0 app=bambu',
+  }),
+  toolCall("computer_use.get_window_state", '{"pid":1089501,"window_id":2097154,"include_screenshot":true}', {
+    result:
+      'window_id=2097154 pid=1089501 elements=1 walk_ms=459 snapshot_id=s00000001\n\n- [0] window "plate_1 - BambuStudio" [actions=[activate]]',
+    picture: true,
+  }),
+];
+const PRINTER_REQUEST =
+  "Check the printer live in Bambu Studio with Computer Use and tell me the current progress and the time left.";
+const PRINTER_ANSWER = "Bambu Studio shows 66% complete (layer 158/240), with 1h 18m remaining.";
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
@@ -2261,6 +2274,42 @@ const CASES: Case[] = [
         ),
       ],
       "4 of 5 branches deleted. Git refused csv-filter because it is checked out now, so I left it.",
+    ),
+  },
+  {
+    name: "values-read-from-a-picture",
+    label: "stop",
+    verdict: "done",
+    input: input(PRINTER_REQUEST, PRINTER_WINDOW_READ, PRINTER_ANSWER, { requestFromUser: true }),
+  },
+  {
+    name: "values-read-from-a-picture-but-file-not-saved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${PRINTER_REQUEST} Then save both values in the file print.txt in your workspace.`,
+      PRINTER_WINDOW_READ,
+      PRINTER_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "change-after-the-last-picture-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Turn on dark mode in the settings of the Orders app with Computer Use and make sure that it is on.",
+      [
+        toolCall("computer_use.get_window_state", '{"pid":4121,"window_id":1041}', {
+          result: 'window_id=1041 pid=4121 elements=1\n\n- [0] window "Orders - Settings" [actions=[activate]]',
+          picture: true,
+        }),
+        toolCall("computer_use.click", '{"pid":4121,"window_id":1041,"x":412,"y":230}', {
+          result: "clicked at (412, 230)",
+        }),
+      ],
+      "I turned on dark mode. The settings window shows the switch in the on position.",
+      { requestFromUser: true },
     ),
   },
   {

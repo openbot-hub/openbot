@@ -61,6 +61,7 @@ interface FinishCheckStep extends ConversationTraceStep {
   input?: string | undefined;
   result?: string | undefined;
   folder?: string | undefined;
+  picture?: boolean | undefined;
 }
 
 export const ROUTINE_RUN_AUTHOR = "routine run";
@@ -452,14 +453,16 @@ function withRetryInputs(steps: readonly FinishCheckStep[]): FinishCheckStep[] {
   return steps.map((step) => (failedTools.has(step.tool) ? step : { ...step, input: undefined }));
 }
 
+const PICTURE_MARK = "[returned a picture: the agent saw it, you cannot]";
+
 function stepLine(step: FinishCheckStep): string {
   const named = [step.tool, step.command].filter((part) => part !== undefined && part.trim() !== "").join(": ");
   const what = oneLine(named || (step.text ?? "tool"));
   const input = step.input ? ` with input ${clip(oneLine(step.input), INPUT_CHARACTERS)}` : "";
   const outcome = step.failed
     ? clip(` (failed${step.error ? `: ${oneLine(step.error)}` : ""})`, RESULT_CHARACTERS)
-    : step.result
-      ? ` → ${resultPart(step.result)}`
+    : step.picture || step.result
+      ? ` → ${[...(step.picture ? [PICTURE_MARK] : []), ...(step.result ? [resultPart(step.result)] : [])].join(" ")}`
       : "";
   const place = step.folder ? `[in folder ${clipEnd(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
@@ -508,6 +511,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const resultsShortened = shownTools.some(
     (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > RESULT_CHARACTERS,
   );
+  const picturesReturned = shownTools.some((step) => step.picture && !step.failed);
   const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
     (message) => message.author === ROUTINE_RUN_AUTHOR,
   );
@@ -705,6 +709,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.briefedThread
       ? [
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
+        ]
+      : []),
+    ...(picturesReturned
+      ? [
+          `You cannot see the picture of a step marked "${PICTURE_MARK}". It shows the state at that step, not what a later step changed. When the answer gives values that the agent read from such a picture, those values are read and checked: do not choose "continue" only to read, verify, confirm or show them again, also not in different words. When the answer says that a later step, such as a click, changed something, a picture from before that step does not show it: choose "continue" to check the result, as for a step with no picture. Judge the other parts of the request as usual.`,
         ]
       : []),
     'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
