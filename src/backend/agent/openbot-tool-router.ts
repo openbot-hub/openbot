@@ -890,8 +890,8 @@ export interface OpenBotToolRouterOptions {
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
   apiKeys?: AgentApiKeys | null | undefined;
-  gmailAccounts: (agentId?: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
-  outlookAccounts: (agentId?: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
+  gmailAccounts: (agentId: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
+  outlookAccounts: (agentId: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
   vaultItems?: VaultItems | null | undefined;
   codexSubagentParent: CodexSubagentLookup;
   clientBrowser?: ClientBrowser | null | undefined;
@@ -1036,8 +1036,8 @@ export class OpenBotToolRouter {
   readonly #personCanAdminister: (personId: string) => boolean;
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
   readonly #apiKeys: AgentApiKeys | null;
-  readonly #gmailAccounts: (agentId?: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
-  readonly #outlookAccounts: (agentId?: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
+  readonly #gmailAccounts: (agentId: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
+  readonly #outlookAccounts: (agentId: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
   readonly #vaultItems: VaultItems | null;
   readonly #hooks: OpenBotToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
@@ -2133,10 +2133,12 @@ export class OpenBotToolRouter {
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId)))
       return openBotToolFailure("send_gmail_draft does not work in an external chat. Ask the user in OpenBot.");
-    const accounts = yield* this.#gmailAccounts().pipe(Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])));
+    const accounts = yield* this.#gmailAccounts(agentId).pipe(
+      Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])),
+    );
     if (accounts.length === 0)
       return openBotToolFailure(
-        "No Gmail account is signed in on this OpenBot server. Ask the user to install Gmail from Apps and sign in.",
+        "No signed-in Gmail account is available to this agent. Ask the user to check the Gmail sign-in and agent access in Apps.",
       );
     const draft = yield* findGmailDraft(accounts, parsed.data.draftId).pipe(
       Effect.catch((failure) => Effect.succeed(failure)),
@@ -2157,7 +2159,7 @@ export class OpenBotToolRouter {
         sendsEmail: true,
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
-          sendGmailDraft(draft, this.#gmailAccounts()).pipe(
+          sendGmailDraft(draft, this.#gmailAccounts(agentId)).pipe(
             Effect.map((sent) => gmailSentOutput(draft, sent)),
             Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
           ),

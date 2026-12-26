@@ -3522,15 +3522,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         () => options.mcpAgentAccessReadable?.() ?? true,
       ),
       gmailAccounts: (agentId) =>
-        this.#mcp.accountTokens(
-          GMAIL_MCP_URL,
-          (id) => agentId === undefined || (this.#mcpAgentAccess?.(id, agentId) ?? true),
-        ),
+        this.#mcp.accountTokens(GMAIL_MCP_URL, (id) => this.#mcpAgentAccess?.(id, agentId) ?? true),
       outlookAccounts: (agentId) =>
-        this.#mcp.accountTokens(
-          OUTLOOK_MAIL_MCP_URL,
-          (id) => agentId === undefined || (this.#mcpAgentAccess?.(id, agentId) ?? true),
-        ),
+        this.#mcp.accountTokens(OUTLOOK_MAIL_MCP_URL, (id) => this.#mcpAgentAccess?.(id, agentId) ?? true),
       marketplaceAppServer: options.marketplaceAppServer,
       listedMarketplaceApps: options.listedMarketplaceApps,
       loadMarketplaceApps: options.loadMarketplaceApps,
