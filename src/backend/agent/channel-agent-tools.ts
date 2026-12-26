@@ -11,9 +11,10 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { ChannelService } from "../channel-service";
+import type { ChannelService, ChannelWriteGuard } from "../channel-service";
 import type { DynamicToolCallParams } from "../protocol";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
+import { LinkedWriteRefused } from "./mcp-link-tools";
 import { profileToolErrorMessage } from "./profile-tools";
 import { openBotToolResult } from "./routine-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
@@ -222,11 +223,38 @@ function channelResult(channel: Channel, agents: readonly AgentSummary[]) {
   };
 }
 
+const OLD_PICTURE_REMOVAL = "removal of the old picture";
+
+class PartlySaved extends Error {}
+
+function reportPartlySaved(channelId: string, saved: readonly string[], refused: readonly string[]) {
+  return <A, E extends { cause: unknown }, R>(write: Effect.Effect<A, E, R>) =>
+    write.pipe(
+      Effect.mapError((failure) =>
+        failure.cause instanceof LinkedWriteRefused && saved.length > 0
+          ? new ToolOperationFailed({
+              cause: new PartlySaved(
+                sourceText("error.agent.linkedTaskChannelPartlySaved", {
+                  channel: channelId,
+                  saved: saved.join(", "),
+                  refused: refused
+                    .map((step) => (step === OLD_PICTURE_REMOVAL ? `${step}, which still shows` : step))
+                    .join(", "),
+                }),
+              ),
+            })
+          : failure,
+      ),
+    );
+}
+
 export interface ChannelAgentToolDependencies {
   channels: ChannelService;
   listAgents(): AgentSummary[];
   decodeAvatar: AvatarImageDecoder | null;
   taskChannelId?: string | null;
+  guard?: ChannelWriteGuard;
+  owner?: (channelId: string) => { save: ChannelWriteGuard; remove: Effect.Effect<void> };
 }
 
 export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(function* (
@@ -234,7 +262,7 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   senderAgentId: string,
   dependencies: ChannelAgentToolDependencies,
 ) {
-  const { channels, listAgents, decodeAvatar, taskChannelId } = dependencies;
+  const { channels, listAgents, decodeAvatar, taskChannelId, guard = Effect.void } = dependencies;
   const agents = listAgents();
   const sender = agents.find((agent) => agent.id === senderAgentId);
   if (!sender) throw new Error("The calling agent no longer exists.");
@@ -244,23 +272,36 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
       ? Effect.succeed(path)
       : loadAvatarFile(path, sender.workspacePath, decodeAvatar).pipe(toToolOperationFailed);
   const removeImage = (channel: Channel) =>
-    channel.imageUrl ? channels.setImage(channel.id, null) : Effect.succeed(channel);
+    channel.imageUrl ? channels.setImage(channel.id, null, guard) : Effect.succeed(channel);
 
   if (params.tool === "create_channel") {
     const args = createChannelToolSchema.parse(params.arguments, { reportInput: true });
     const image = yield* picture(args.imagePath);
     const channelId = createdChannelId(params);
-    let channel = yield* channels.agentSave({ channelId, operationId, agentId: senderAgentId, create: true }, () =>
-      createdChannelDraft(args, listAgents()),
+    const owner = dependencies.owner?.(channelId);
+    let channel = yield* channels.agentSave(
+      {
+        channelId,
+        operationId,
+        agentId: senderAgentId,
+        create: true,
+        guard: owner ? owner.save.pipe(Effect.andThen(guard)) : guard,
+        ...(owner ? { undo: owner.remove } : {}),
+      },
+      () => createdChannelDraft(args, listAgents()),
     );
     if (image)
-      channel = yield* channels.setImage(channelId, image).pipe(
+      channel = yield* channels.setImage(channelId, image, guard).pipe(
+        reportPartlySaved(channelId, ["channel"], ["imagePath"]),
         Effect.mapError(
-          () =>
+          (failure) =>
             new ToolOperationFailed({
-              cause: new Error(
-                `Channel ${channelId} was created, but its picture was not saved. To try again, call openbot.update_channel with that channelId and imagePath.`,
-              ),
+              cause:
+                failure.cause instanceof PartlySaved
+                  ? failure.cause
+                  : new Error(
+                      `Channel ${channelId} was created, but its picture was not saved. To try again, call openbot.update_channel with that channelId and imagePath.`,
+                    ),
             }),
         ),
       );
@@ -277,19 +318,55 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   const stored = channels.store.get(channelId);
   if (archived === true && !stored.archived && channels.store.tasks(channelId).some((task) => task.state === "running"))
     throw new Error(sourceText("error.backend.channelArchiveRunning"));
+  const draftFields = Object.entries(draftChange).flatMap(([field, value]) => (value === undefined ? [] : [field]));
+  const replacesImage = image === null || (args.icon !== undefined && args.icon !== null);
+  const pictureSteps = image ? ["imagePath"] : replacesImage && stored.imageUrl ? [OLD_PICTURE_REMOVAL] : [];
+  const pending = [
+    ...(archived === false && stored.archived ? ["archived"] : []),
+    ...draftFields,
+    ...pictureSteps,
+    ...(archived === true && !stored.archived ? ["archived"] : []),
+  ];
+  const saved: string[] = [];
+  const save = <A, E extends { cause: unknown }>(fields: readonly string[], write: Effect.Effect<A, E>) =>
+    write.pipe(
+      reportPartlySaved(channelId, saved, pending),
+      Effect.tap(() => Effect.sync(() => saved.push(...pending.splice(0, fields.length)))),
+    );
   if (archived === false && stored.archived) {
     if (changesDraft) updatedChannelDraft(stored, args, agents);
-    yield* channels.command({ type: "restore", operationId: `${operationId}:restore`, channelId }, actor);
+    yield* save(
+      ["archived"],
+      channels.command(
+        { type: "restore", operationId: `${operationId}:restore`, channelId },
+        actor,
+        undefined,
+        false,
+        guard,
+      ),
+    );
   }
   let channel = changesDraft
-    ? yield* channels.agentSave({ channelId, operationId, agentId: senderAgentId, create: false }, (stored) =>
-        updatedChannelDraft(stored, args, listAgents()),
+    ? yield* save(
+        draftFields,
+        channels.agentSave({ channelId, operationId, agentId: senderAgentId, create: false, guard }, (stored) =>
+          updatedChannelDraft(stored, args, listAgents()),
+        ),
       )
     : channels.store.get(channelId);
-  if (image) channel = yield* channels.setImage(channelId, image);
-  else if (image === null || (args.icon !== undefined && args.icon !== null)) channel = yield* removeImage(channel);
+  if (image) channel = yield* save(pictureSteps, channels.setImage(channelId, image, guard));
+  else if (replacesImage) channel = yield* save(pictureSteps, removeImage(channel));
   if (archived === true && !channel.archived)
-    channel = yield* channels.command({ type: "archive", operationId: `${operationId}:archive`, channelId }, actor);
+    channel = yield* save(
+      ["archived"],
+      channels.command(
+        { type: "archive", operationId: `${operationId}:archive`, channelId },
+        actor,
+        undefined,
+        false,
+        guard,
+      ),
+    );
   return openBotToolResult({ status: "updated", channel: channelResult(channel, agents) });
 });
 

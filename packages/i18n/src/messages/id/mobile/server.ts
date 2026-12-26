@@ -34,6 +34,13 @@ export const messages = {
   "mobile.server.incomingMcp.sideFailed": "Gagal mengubah. Coba lagi saat server online.",
   "mobile.server.incomingMcp.retry": "Coba lagi",
   "mobile.server.incomingMcp.linkFailed": "Gagal mengubah {name}. Coba lagi saat server online.",
+  "mobile.server.incomingMcp.tasksFrom": "Tugas dari {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "Pilih apa yang dapat dilakukan agen di server ini saat mengerjakan tugas dari server tertaut. Agen selalu dapat memakai file dan perintahnya, jadi tautkan hanya server yang Anda percaya. Izin hanya berlaku untuk tugas yang dikirim server tertaut ke server ini. Saat Anda menautkan server, juga saat menautkan lagi, semua izin dinonaktifkan di setiap server yang online saat itu.",
+  "mobile.server.incomingMcp.toolChannels": "Lihat saluran",
+  "mobile.server.incomingMcp.toolChannelEdit": "Buat dan ubah salurannya sendiri",
+  "mobile.server.incomingMcp.toolChannelPost": "Posting di salurannya sendiri",
+  "mobile.server.incomingMcp.toolAgents": "Kirim pekerjaan ke agen",
   "mobile.server.incomingMcp.connectionsTitle": "Aplikasi dan server terhubung",
   "mobile.server.incomingMcp.newConnection": "Koneksi baru",
   "mobile.server.incomingMcp.serverBadge": "Server",

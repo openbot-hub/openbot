@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "연결된 서버의 작업",
+  "server.links.tasksHint":
+    "연결된 서버에서 온 작업을 할 때 이 서버의 에이전트가 할 수 있는 일을 선택하세요. 에이전트는 항상 자신의 파일과 명령을 사용할 수 있으므로 신뢰하는 서버만 연결하세요. 권한은 연결된 서버가 이 서버로 보내는 작업에만 적용됩니다. 서버를 연결하면, 다시 연결할 때도 그때 온라인인 각 서버에서 모든 권한이 꺼집니다.",
+  "server.links.tasksFrom": "{name}의 작업",
+  "server.links.tasksOff": "모든 권한이 꺼져 있습니다.",
+  "server.links.toolChannels": "채널 보기",
+  "server.links.toolChannelEdit": "자체 채널 만들기 및 변경",
+  "server.links.toolChannelPost": "자체 채널에 게시",
+  "server.links.toolAgents": "에이전트에게 작업 보내기",
   "server.mcp.place": "앱이 실행되는 위치",
   "server.mcp.placeLocal": "이 서버의 컴퓨터",
   "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",

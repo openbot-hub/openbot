@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "{name} からのタスク",
+  "mobile.server.incomingMcp.tasksFooter":
+    "リンク済みサーバーからのタスクで、このサーバーのエージェントができることを選びます。エージェントは常に自分のファイルとコマンドを使えるため、信頼できるサーバーだけをリンクしてください。権限は、リンク済みサーバーがこのサーバーに送るタスクにだけ適用されます。サーバーをリンクすると、再リンクの場合も、その時点でオンラインの各サーバーですべての権限がオフになります。",
+  "mobile.server.incomingMcp.toolChannels": "チャンネルを見る",
+  "mobile.server.incomingMcp.toolChannelEdit": "自分のチャンネルを作成・変更する",
+  "mobile.server.incomingMcp.toolChannelPost": "自分のチャンネルに投稿する",
+  "mobile.server.incomingMcp.toolAgents": "エージェントに作業を送る",
   "mobile.server.incomingMcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "mobile.server.drawer.local": "ローカル",
   "mobile.server.remoteDesktop.title": "コンピューターを操作",

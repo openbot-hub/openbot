@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "משימות משרתים מקושרים",
+  "server.links.tasksHint":
+    "בחרו מה סוכן בשרת הזה יכול לעשות בזמן עבודה על משימה משרת מקושר. הסוכן תמיד יכול להשתמש בקבצים ובפקודות שלו, לכן קשרו רק שרתים שאתם סומכים עליהם. ההרשאות חלות רק על משימות שהשרת המקושר שולח לשרת הזה. כשמקשרים שרתים, גם שוב, כל ההרשאות נכבות בכל שרת שמחובר באותו זמן.",
+  "server.links.tasksFrom": "משימות מ-{name}",
+  "server.links.tasksOff": "כל ההרשאות כבויות.",
+  "server.links.toolChannels": "לראות ערוצים",
+  "server.links.toolChannelEdit": "ליצור ולשנות ערוצים משלו",
+  "server.links.toolChannelPost": "לפרסם בערוצים משלו",
+  "server.links.toolAgents": "לשלוח עבודה לסוכנים",
   "server.mcp.place": "היכן האפליקציה פועלת",
   "server.mcp.placeLocal": "במחשב של השרת הזה",
   "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",

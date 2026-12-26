@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "来自 {name} 的任务",
+  "mobile.server.incomingMcp.tasksFooter":
+    "选择此服务器上的智能体在处理来自已关联服务器的任务时可以做什么。智能体始终可以使用自己的文件和命令，因此请只关联你信任的服务器。权限仅适用于已关联服务器发送到此服务器的任务。关联服务器时，包括再次关联时，当时在线的每台服务器上的所有权限都会关闭。",
+  "mobile.server.incomingMcp.toolChannels": "查看频道",
+  "mobile.server.incomingMcp.toolChannelEdit": "创建和更改自己的频道",
+  "mobile.server.incomingMcp.toolChannelPost": "在自己的频道中发布",
+  "mobile.server.incomingMcp.toolAgents": "向智能体发送工作",
   "mobile.server.incomingMcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "mobile.server.drawer.local": "本机",
   "mobile.server.remoteDesktop.title": "控制电脑",

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
+import { decodeMcpManagementState, mcpLinkNames, supportedMcpLinkTools } from "@openbot/contracts/openbot-mcp";
 import { Effect } from "effect";
 import { manageOpenBotMcp } from "../src/main/mcp-management";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
@@ -47,7 +47,37 @@ async function checkLinkAccess(root: string) {
     assert.equal(servers.length, 0);
     issue = null;
     const saved = await manageOpenBotMcp(server, link);
-    assert.deepEqual(saved.links, [{ hostId: "peer", name: "Peer" }]);
+    assert.deepEqual(saved.links, [{ hostId: "peer", name: "Peer", tools: [] }]);
+    const { linkTools, ...olderHost } = decodeMcpManagementState(saved);
+    assert.deepEqual(linkTools, ["channels", "channelEdit", "channelPost", "agents"]);
+    assert.deepEqual(supportedMcpLinkTools(saved), linkTools);
+    assert.deepEqual(supportedMcpLinkTools(decodeMcpManagementState(olderHost)), []);
+    const allow = { action: "linkTool", peerHostId: "peer", tool: "channels", on: true } as const;
+    assert.deepEqual((await manageOpenBotMcp(server, allow)).links?.[0]?.tools, ["channels"]);
+    assert.deepEqual((await manageOpenBotMcp(server, { ...allow, tool: "agents" })).links?.[0]?.tools, [
+      "channels",
+      "agents",
+    ]);
+    assert.deepEqual((await manageOpenBotMcp(server, { ...allow, on: false })).links?.[0]?.tools, ["agents"]);
+    const [toolsFile] = await readdir(join(root, "link-tools"));
+    assert.ok(toolsFile);
+    const toolsPath = join(root, "link-tools", toolsFile);
+    await writeFile(toolsPath, JSON.stringify({ peerHostId: "peer", tools: ["agents", "later"] }));
+    assert.deepEqual((await manageOpenBotMcp(server, allow)).links?.[0]?.tools, ["agents", "channels"]);
+    assert.ok((await readFile(toolsPath, "utf8")).includes("later"));
+    for (const damaged of ["", "{", JSON.stringify({ peerHostId: "someone-else", tools: ["agents"] })]) {
+      await writeFile(toolsPath, damaged);
+      assert.deepEqual((await manageOpenBotMcp(server, { action: "list" })).links?.[0]?.tools, []);
+    }
+    await assert.rejects(manageOpenBotMcp(server, { ...allow, peerHostId: "unknown" }));
+    await manageOpenBotMcp(server, allow);
+    issue = "unverified";
+    await assert.rejects(manageOpenBotMcp(server, link), /Try again later/);
+    assert.deepEqual((await manageOpenBotMcp(server, { action: "list" })).links?.[0]?.tools, ["channels"]);
+    issue = null;
+    assert.deepEqual((await manageOpenBotMcp(server, link)).links, saved.links);
+    const newerHost = { ...saved, later: true, links: [{ hostId: "peer", name: "Peer", tools: [], later: true }] };
+    assert.deepEqual(decodeMcpManagementState(newerHost), decodeMcpManagementState(saved));
     assert.deepEqual(saved.linkIssues, []);
     assert.equal(servers.length, 1);
     assert.equal(await Effect.runPromise(server.linkAllowed("peer")), true);
@@ -78,15 +108,31 @@ async function checkLinkAccess(root: string) {
     assert.deepEqual(removed.links, []);
     assert.equal(servers.length, 0);
     assert.equal(await Effect.runPromise(server.linkAllowed("peer")), false);
+    assert.deepEqual(await readdir(join(root, "link-tools")), []);
   } finally {
     await Effect.runPromise(server.stop());
   }
+}
+
+function checkLinkNames() {
+  const links = [
+    { hostId: "11111111-a", name: "Old name" },
+    { hostId: "22222222-a", name: "Office" },
+    { hostId: "33333333-a", name: "Office" },
+    { hostId: "33333333-b", name: "Office" },
+  ];
+  const names = mcpLinkNames(links, (hostId) => (hostId === "11111111-a" ? "New name" : undefined));
+  assert.deepEqual(
+    [...names.values()],
+    ["New name", "Office (22222222)", "Office (33333333-a)", "Office (33333333-b)"],
+  );
 }
 
 const out = resolve(import.meta.dirname, "../.openbot-build/mcp-link-access-e2e");
 await mkdir(out, { recursive: true });
 const dir = await mkdtemp(join(out, "run-"));
 try {
+  checkLinkNames();
   await checkLinkAccess(join(dir, "mcp"));
   const result = {
     refusedBeforeWrite: true,
@@ -94,6 +140,11 @@ try {
     existingLinkFlagged: true,
     outageReported: true,
     unlinkWithoutCheck: true,
+    linkToolsOffByDefault: true,
+    oneSidedRelinkTurnsToolsOff: true,
+    unknownFieldsIgnored: true,
+    damagedLinkToolsOff: true,
+    currentLinkNames: true,
   };
   await writeFile(join(out, "report.json"), JSON.stringify(result, null, 2));
   process.stdout.write("MCP link access checks passed.\n");

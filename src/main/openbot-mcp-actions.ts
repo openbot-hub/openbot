@@ -369,7 +369,9 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   register(
     "chats",
     "send_chat_message",
-    "Send a message or follow-up to a shared agent's main chat.",
+    grant.actions.includes("tasks")
+      ? "Send a message to a shared agent's main chat, only for conversation. Start new work as a task with start_task, and send a follow-up on that work to the same task with send_task_message."
+      : "Send a message to a shared agent's main chat.",
     { ...agent, text, replyToMessageId: id.optional() },
     true,
     ({ agentId, text, replyToMessageId }, key) =>
@@ -428,7 +430,10 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     check(allowedChannel(item));
     if (recipient) check(item.members.some((member) => member.agentId === recipient));
   };
-  register("channels", "list_channels", "List shared channels and their agents.", {}, false, () =>
+  const newChannel = grant.actions.includes("tasks")
+    ? " These tools cannot create a channel. When the work needs a new channel on this server, do not use another channel: start a task with start_task and ask an agent of this server to create the channel and do the work there."
+    : "";
+  register("channels", "list_channels", `List shared channels and their agents.${newChannel}`, {}, false, () =>
     mcpSync(() => {
       const channelIds = linked ? agents.channels.store.listedIds() : [...selected];
       const channels = agents.channels.store.summaries(sender.id, channelIds);
@@ -477,7 +482,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   register(
     "channels",
     "post_channel_message",
-    "Post to a shared channel or reply to a message. Specify a recipient to assign the work.",
+    `Post to a shared channel or reply to a message. Specify a recipient to assign the work.${newChannel}`,
     { ...channel, text, recipientAgentId: id.optional(), replyToMessageId: id.optional() },
     true,
     ({ channelId, text, recipientAgentId, replyToMessageId }, key) =>

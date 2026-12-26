@@ -1,8 +1,10 @@
 import type { ClientAgentSummary, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import {
   MCP_GRANT_AGENT_LIMIT,
+  type McpLinkTool,
   type McpManagementInput,
   type McpManagementState,
+  supportedMcpLinkTools,
 } from "@openbot/contracts/openbot-mcp";
 import { type AppTextKey, mcpLabel } from "@openbot/i18n";
 import {
@@ -30,6 +32,7 @@ import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { type LinkServer, OpenBotMcpLinks } from "./OpenBotMcpLinks";
+import { OpenBotMcpLinkTools } from "./OpenBotMcpLinkTools";
 
 export type OpenBotMcpCalls = Pick<OpenBotDesktopApi["agent"], "manageOpenBotMcp" | "listAgents">;
 
@@ -88,6 +91,9 @@ export function OpenBotMcpPanel(props: {
 }) {
   const { t, format, errorMessage } = useText();
   const [profiles, setProfiles] = createSignal(new Map<string, ClientAgentSummary>());
+  const [hostIds, setHostIds] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const linkedServer = (hostId: string) =>
+    props.servers?.find((server) => server.id !== props.serverId && (hostIds().get(server.id) ?? server.id) === hostId);
   const [panel, setPanel] = createStore<{
     state: McpManagementState | null;
     busy: boolean;
@@ -162,6 +168,29 @@ export function OpenBotMcpPanel(props: {
           Object.assign(s.draft, initialGrant());
         }
       });
+    } catch (error) {
+      setPanel((s) => {
+        s.error = errorMessage(error, t("error.mcp.managementFailed"));
+      });
+    } finally {
+      setPanel((s) => {
+        s.busy = false;
+      });
+    }
+  }
+  function showLinks({ links, linkTools, linkIssues, activity }: McpManagementState) {
+    setPanel((s) => {
+      if (s.state) Object.assign(s.state, { links, linkTools, linkIssues, activity });
+    });
+  }
+  async function changeLinkTool(peerHostId: string, tool: McpLinkTool, on: boolean) {
+    if (panel.busy) return;
+    setPanel((s) => {
+      s.busy = true;
+      s.error = "";
+    });
+    try {
+      showLinks(await props.calls.manageOpenBotMcp({ action: "linkTool", peerHostId, tool, on }, props.serverId));
     } catch (error) {
       setPanel((s) => {
         s.error = errorMessage(error, t("error.mcp.managementFailed"));
@@ -275,8 +304,19 @@ export function OpenBotMcpPanel(props: {
             links={panel.state?.links?.map((link) => link.hostId) ?? []}
             servers={props.servers ?? []}
             calls={props.calls}
+            onState={showLinks}
+            onHostIds={(found) => setHostIds((known) => new Map([...known, ...found]))}
           />
         )}
+      </Show>
+      <Show when={!panel.creating}>
+        <OpenBotMcpLinkTools
+          links={panel.state?.links ?? []}
+          serverOf={linkedServer}
+          tools={supportedMcpLinkTools(panel.state)}
+          busy={panel.busy}
+          onChange={changeLinkTool}
+        />
       </Show>
       <Show when={!panel.creating}>
         <SettingsSection

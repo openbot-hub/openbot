@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Bağlı sunuculardan görevler",
+  "server.links.tasksHint":
+    "Bu sunucudaki bir ajanın, bağlı bir sunucudan gelen görevde ne yapabileceğini seçin. Ajan dosyalarını ve komutlarını her zaman kullanabilir; bu yüzden yalnızca güvendiğiniz sunucuları bağlayın. İzinler yalnızca bağlı sunucunun bu sunucuya gönderdiği görevler için geçerlidir. Sunucuları bağladığınızda, yeniden bağlarken de, o anda çevrimiçi olan her sunucuda tüm izinler kapanır.",
+  "server.links.tasksFrom": "Görevler: {name}",
+  "server.links.tasksOff": "Tüm izinler kapalı.",
+  "server.links.toolChannels": "Kanalları görme",
+  "server.links.toolChannelEdit": "Kendi kanallarını oluşturma ve değiştirme",
+  "server.links.toolChannelPost": "Kendi kanallarında paylaşma",
+  "server.links.toolAgents": "Ajanlara iş gönderme",
   "server.mcp.place": "Uygulamanın çalıştığı yer",
   "server.mcp.placeLocal": "Bu sunucunun bilgisayarında",
   "server.mcp.placeLocalHint": "Yerel bir adres kullanır. Diğer bilgisayarlar bağlanamaz.",

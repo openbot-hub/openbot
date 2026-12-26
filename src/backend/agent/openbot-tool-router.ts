@@ -99,6 +99,7 @@ import {
   channelBrowserAgent,
   dashboardPageEvent,
   dashboardPageEventItemType,
+  fitAgentTaskTitle,
   isMessageReaction,
   isPasswordManagerId,
   isQueuedAgentReply,
@@ -118,6 +119,7 @@ import {
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import type { McpLinkTool } from "@openbot/contracts/openbot-mcp";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
@@ -149,6 +151,7 @@ import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { type ChannelOperationError, channelFailure, toChannelOperationError } from "../channel-effects";
 import type { ChannelService } from "../channel-service";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
@@ -344,9 +347,18 @@ import {
   organizeLibrary,
   organizeLibraryToolSchema,
 } from "./library-folder-tools";
+import type { LinkedChannels } from "./linked-channels";
 import type { MailboxSync } from "./mailbox-sync";
 import { delegateMcpTask } from "./mcp-delegation";
-import { isMcpTaskSender } from "./mcp-task-access";
+import {
+  type LinkedTaskAccess,
+  LinkedWriteRefused,
+  linkedChatToolRefusal,
+  linkedTaskPermissionRefusal,
+  linkedTaskToolRefusal,
+  readLinkedTaskAccess,
+} from "./mcp-link-tools";
+import { isLinkedTaskRequester, isMcpTaskSender, linkedTaskRequesterId, mcpEligible } from "./mcp-task-access";
 import {
   type AgentMcpServers,
   findAgentMcpTool,
@@ -460,6 +472,7 @@ import {
   deferredCall,
   deferredCallArgumentsError,
   deferredNullValueError,
+  describedToolNames,
   discoverTools,
   givesBrowserSchemas,
   mayNameMcpTool,
@@ -863,6 +876,7 @@ export interface OpenBotToolRouterOptions {
   fitImage?: ImageFitter | null | undefined;
   creditMediaTools: CreditMediaTools;
   avatarDecoder?: AvatarImageDecoder | null | undefined;
+  linkedChannels: LinkedChannels;
   mcpServers: AgentMcpServers;
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
@@ -1001,6 +1015,7 @@ export class OpenBotToolRouter {
   readonly #stalledFileReads = new Map<string, number>();
   readonly #creditMediaTools: CreditMediaTools;
   readonly #avatarDecoder: AvatarImageDecoder | null;
+  readonly #linkedChannels: LinkedChannels;
   readonly #mcpServers: AgentMcpServers;
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
@@ -1113,6 +1128,7 @@ export class OpenBotToolRouter {
     this.#fitImage = options.fitImage ?? null;
     this.#creditMediaTools = options.creditMediaTools;
     this.#avatarDecoder = options.avatarDecoder ?? null;
+    this.#linkedChannels = options.linkedChannels;
     this.#mcpServers = options.mcpServers;
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
@@ -1201,7 +1217,8 @@ export class OpenBotToolRouter {
           let params = this.#asSubagentParent(client, request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
           const caller = this.#conversation.agentForThread(params.threadId);
-          const mcpSender = caller && this.#turnRequesters(caller, params.turnId).find(isMcpTaskSender);
+          const mcpSenders = caller ? this.#mcpTurnSenders(caller, params.turnId, params.threadId) : [];
+          const [mcpSender] = mcpSenders;
           if (caller && mcpSender) {
             const call = params.tool === "tool_call" ? resolveDeferredTool(params, client.provider) : params;
             const delegated =
@@ -1210,18 +1227,21 @@ export class OpenBotToolRouter {
                     Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
                 : null;
-            if (!request.signal?.aborted && client.running)
-              client.respond(
-                request.id,
-                delegated ??
-                  openBotToolFailure(
-                    call
-                      ? sourceText("error.agent.mcpTaskToolsOff")
-                      : (deferredCallArgumentsError(params, client.provider) ??
-                          sourceText("error.agent.toolRequestInvalid")),
-                  ),
-              );
-            return;
+            const refusal = !call
+              ? (deferredCallArgumentsError(params, client.provider) ?? sourceText("error.agent.toolRequestInvalid"))
+              : this.#inMcpTask(params.threadId)
+                ? linkedTaskToolRefusal(
+                    delegated ? null : yield* this.#linkedTaskAccess(mcpSenders, params.threadId),
+                    call,
+                    describedToolNames(call, client.provider),
+                    this.#threadChannel(caller, params.threadId) === null ? "thread" : "channel",
+                  )
+                : linkedChatToolRefusal(yield* readLinkedTaskAccess(this.#store.mcpRoot, mcpSenders));
+            if (request.signal?.aborted || !client.running) return;
+            if (delegated || refusal) {
+              client.respond(request.id, delegated ?? openBotToolFailure(refusal ?? ""));
+              return;
+            }
           }
           if (params.namespace === "openbot") {
             const { threadId } = params;
@@ -1688,6 +1708,7 @@ export class OpenBotToolRouter {
               isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
+              (tool === "send_to_channel" && this.#inMcpTask(toolRequest.params.threadId)) ||
               tool === READ_USAGE_TOOL ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
@@ -1764,7 +1785,72 @@ export class OpenBotToolRouter {
 
   #inMcpTask(threadId: string): boolean {
     const agentId = this.#conversation.agentForThread(threadId);
-    return agentId !== undefined && this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+    if (agentId === undefined) return false;
+    const channelId = this.#threadChannel(agentId, threadId);
+    return (
+      this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId)) ||
+      (channelId !== null && this.#channels.linkedSender(channelId) !== null)
+    );
+  }
+
+  #threadChannel(agentId: string, threadId: string): string | null {
+    return this.#channels.store.channelForThread(this.#conversation.publicThreadId(agentId, threadId));
+  }
+
+  #mcpTurnSenders(agentId: string, turnId: string, threadId: string): string[] {
+    const work = this.#computerWork(agentId, turnId);
+    const requests = work.length > 0 ? work : this.#hooks.requestsBehindSelfStartedTurn(agentId, turnId);
+    const channelId = this.#threadChannel(agentId, threadId);
+    const channelSender = channelId === null ? null : this.#channels.linkedSender(channelId);
+    if (requests.length === 0 && channelSender !== null) return [channelSender];
+    const taskId = this.#tasks.taskForThread(this.#conversation.publicThreadId(agentId, threadId));
+    return this.#mailbox.mcpSendersBehind(requests, taskId);
+  }
+
+  #linkedTaskAccess(senderIds: readonly string[], threadId: string): Effect.Effect<LinkedTaskAccess | null> {
+    return this.#inMcpTask(threadId) ? readLinkedTaskAccess(this.#store.mcpRoot, senderIds) : Effect.succeed(null);
+  }
+
+  #linkedWorkRefusal(
+    senderIds: readonly string[],
+    threadId: string,
+    permission: McpLinkTool,
+  ): Effect.Effect<string | null> {
+    return this.#linkedTaskAccess(senderIds, threadId).pipe(
+      Effect.map((access) => linkedTaskPermissionRefusal(access, permission)),
+    );
+  }
+
+  #linkedWriteGuard(
+    senderIds: readonly string[],
+    threadId: string,
+    permission: McpLinkTool,
+  ): Effect.Effect<void, ChannelOperationError> {
+    return this.#linkedWorkRefusal(senderIds, threadId, permission).pipe(
+      Effect.flatMap((refusal) => (refusal ? channelFailure(new LinkedWriteRefused(refusal)) : Effect.void)),
+    );
+  }
+
+  #ownsLinkedChannel(params: DynamicToolCallParams, mcpSenders: readonly string[]): boolean {
+    const channelId = isRecord(params.arguments) ? params.arguments.channelId : undefined;
+    if (!isString(channelId)) return true;
+    const owner = this.#channels.store.exists(channelId) ? this.#channels.linkedSender(channelId) : null;
+    return mcpSenders.length === 1 && owner === mcpSenders[0];
+  }
+
+  #sameMcpSenders(taskId: string | null, mcpSenders: readonly string[]): boolean {
+    if (taskId === null) return false;
+    const senders = this.#mailbox.mcpSendersOfTask(taskId);
+    return senders.length === mcpSenders.length && senders.every((id) => mcpSenders.includes(id));
+  }
+
+  #teammateRequesters(agentId: string, turnId: string, mcpSenders: readonly string[]): string[] {
+    return [
+      ...new Set([
+        ...this.#memberRequesters(agentId, turnId).filter((id) => mcpSenders.length === 0 || !isMcpTaskSender(id)),
+        ...mcpSenders.map(linkedTaskRequesterId),
+      ]),
+    ];
   }
 
   #deferredMcpNote(client: AgentClient, threadId: string): string | null {
@@ -3240,14 +3326,31 @@ export class OpenBotToolRouter {
       };
     }
 
+    const mcpSenders = this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId);
+    const [linkedSender] = mcpSenders;
     if (params.tool === "list_channels") {
       const args = listChannelsToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const channels = this.#channels
+        .handoffTargets(args.archived === true)
+        .map((channel) => ({ ...channel, instructions: listedDescription(channel.instructions) }));
+      if (linkedSender === undefined) return openBotToolResult({ channels });
+      const eligible = new Set(this.#hooks.listAgents().flatMap((agent) => (mcpEligible(agent) ? [agent.id] : [])));
       return openBotToolResult({
-        channels: this.#channels
-          .handoffTargets(args.archived === true)
-          .map((channel) => ({ ...channel, instructions: listedDescription(channel.instructions) })),
+        channels: channels
+          .map((channel) => ({ ...channel, own: this.#channels.linkedSender(channel.id) === linkedSender }))
+          .filter(
+            ({ id, own }) =>
+              (own || args.archived !== true) &&
+              this.#channels.store.get(id).members.every(({ agentId }) => eligible.has(agentId)),
+          ),
       });
     }
+    if (
+      linkedSender !== undefined &&
+      LINKED_CHANNEL_TOOLS.has(params.tool) &&
+      !this.#ownsLinkedChannel(params, mcpSenders)
+    )
+      return openBotToolFailure(sourceText("error.agent.linkedTaskChannelNotOwn"));
     if (CHANNEL_AGENT_TOOL_NAMES.has(params.tool)) {
       if (channelId) {
         if (!(yield* this.#channels.requestedByPerson(channelId, senderAgentId, params.turnId)))
@@ -3255,14 +3358,26 @@ export class OpenBotToolRouter {
         const members = yield* this.#channels.remoteRequesterIds(channelId, senderAgentId, params.turnId);
         if (!members.every((personId) => this.#personCanAdminister(personId)))
           return openBotToolFailure(channelTaskRefusal("member"));
-      } else {
+      } else if (linkedSender === undefined) {
         const requester = this.#chatRequester(senderAgentId, params.turnId, executionThreadId);
         if (requester !== "person") return openBotToolFailure(channelChatRefusal(requester));
       }
       return yield* handleChannelAgentTool(params, senderAgentId, {
         channels: this.#channels,
-        listAgents: () => withoutWorkflowBuilder(this.#hooks.listAgents()),
+        listAgents: () =>
+          withoutWorkflowBuilder(this.#hooks.listAgents()).filter(
+            (agent) => linkedSender === undefined || mcpEligible(agent),
+          ),
         decodeAvatar: this.#avatarDecoder,
+        ...(linkedSender === undefined
+          ? {}
+          : {
+              guard: this.#linkedWriteGuard(mcpSenders, params.threadId, "channelEdit"),
+              owner: (id: string) => ({
+                save: this.#linkedChannels.mark(id, linkedSender).pipe(toChannelOperationError),
+                remove: this.#linkedChannels.unmark(id),
+              }),
+            }),
         taskChannelId: channelId ? this.#channels.store.parentId(channelId) : channelId,
       });
     }
@@ -3276,7 +3391,11 @@ export class OpenBotToolRouter {
           "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
         );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
-      if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
+      const access = linkedSender === undefined ? null : yield* this.#linkedTaskAccess(mcpSenders, params.threadId);
+      const text = access
+        ? `${sourceText("status.agent.linkedTaskOrigin", { server: access.server })}\n\n${args.text}`
+        : args.text;
+      if (args.note) return yield* this.#postChannelNote(params, senderAgentId, { ...args, text }, mcpSenders);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
         operationId: toolCallIdempotencyKey(params),
@@ -3284,10 +3403,16 @@ export class OpenBotToolRouter {
         senderAgentId,
         ...(senderTaskId ? { senderTaskId } : {}),
         senderTurnId: params.turnId,
-        text: args.text,
+        text,
         recipientAgentIds: args.recipientAgentIds ?? [],
         sourcePaths: args.paths ?? [],
         ...(args.historyScope ? { historyScope: args.historyScope } : {}),
+        ...(linkedSender === undefined
+          ? {}
+          : {
+              linkedRequesterId: linkedTaskRequesterId(linkedSender),
+              guard: this.#linkedWriteGuard(mcpSenders, params.threadId, "channelPost"),
+            }),
       });
       return openBotToolResult({
         status: "posted",
@@ -3534,7 +3659,11 @@ export class OpenBotToolRouter {
       const workingAgentIds = this.#hooks.workingAgentIds();
       const openWaits = this.#waits.countByAgent();
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
-      const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
+      const requesterIds = this.#teammateRequesters(
+        senderAgentId,
+        params.turnId,
+        this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId),
+      );
       const storedActivity = this.#hooks.storedActivity();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
@@ -5288,10 +5417,11 @@ export class OpenBotToolRouter {
     return this.#peerAgents(senderAgentId).filter(
       (agent) =>
         agent.id === senderAgentId ||
-        requesterIds.every(
-          (personId) =>
-            agentAccessRank(this.#channels.hooks.personAgentLevel?.(personId, agent.id) ?? "manage") >=
-            agentAccessRank("chat"),
+        requesterIds.every((requesterId) =>
+          isLinkedTaskRequester(requesterId)
+            ? mcpEligible(agent)
+            : agentAccessRank(this.#channels.hooks.personAgentLevel?.(requesterId, agent.id) ?? "manage") >=
+              agentAccessRank("chat"),
         ),
     );
   }
@@ -6013,7 +6143,9 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     args: z.infer<typeof sendToChannelToolSchema>,
+    mcpSenders: readonly string[],
   ) {
+    const [linkedSender] = mcpSenders;
     const unsupported = [
       ...(args.recipientAgentIds?.length ? ["recipientAgentIds"] : []),
       ...(args.paths?.length ? ["paths"] : []),
@@ -6028,6 +6160,12 @@ export class OpenBotToolRouter {
       channelId: args.channelId,
       agentId: senderAgentId,
       text: this.#hooks.redactModelText(args.text),
+      ...(linkedSender === undefined
+        ? {}
+        : {
+            linkedRequesterId: linkedTaskRequesterId(linkedSender),
+            guard: this.#linkedWriteGuard(mcpSenders, params.threadId, "channelPost"),
+          }),
     });
     if (outcome !== "posted")
       return openBotToolFailure(
@@ -6177,7 +6315,9 @@ export class OpenBotToolRouter {
         throw new Error("Duplicate recipients are not allowed.");
       }
       if (recipientValues.includes(senderAgentId)) throw new Error("An agent cannot message itself.");
-      const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
+      const mcpSenders = this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId);
+      const linked = mcpSenders.length > 0;
+      const requesterIds = this.#teammateRequesters(senderAgentId, params.turnId, mcpSenders);
       const agents = this.#reachableAgents(senderAgentId, requesterIds);
       const known = new Map(agents.map((agent) => [agent.id, agent]));
       for (const recipient of recipientValues) {
@@ -6278,7 +6418,24 @@ export class OpenBotToolRouter {
           ? this.#mailbox.threadStartedInTeammate(senderAgentId, replyTo, threadAgentId)
           : null;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
-      const text = params.arguments.text;
+      const openTaskId = taskId ?? continuedTaskId;
+      if (linked) {
+        const startsThread = openTaskId === null && !replyTo;
+        if (
+          recipientValues.length !== 1 ||
+          (startsThread ? expectsReply === false : !this.#sameMcpSenders(openTaskId, mcpSenders))
+        )
+          return openBotToolFailure(sourceText("error.agent.linkedTaskMessageRefused"));
+      }
+      const access = linked ? yield* this.#linkedTaskAccess(mcpSenders, params.threadId) : null;
+      const refusal = linked ? linkedTaskPermissionRefusal(access, "agents") : null;
+      if (refusal) return openBotToolFailure(refusal);
+      const threadTitle =
+        newThreadTitle ?? (linked && openTaskId === null ? linkedThreadTitle(params.arguments.text) : undefined);
+      const text =
+        access && (threadTitle !== undefined || continuedTaskId !== null)
+          ? `${sourceText("status.agent.linkedTaskOrigin", { server: access.server })}\n\n${params.arguments.text}`
+          : params.arguments.text;
       const fileVersions = yield* sentFileVersions(paths);
       const messageKey = this.#messageSendKey(params, senderAgentId, {
         recipientAgentIds: [...recipientValues].sort(),
@@ -6287,7 +6444,7 @@ export class OpenBotToolRouter {
         fileVersions,
         replyTo,
         expectsReply: expectsReply ?? null,
-        newThreadTitle: newThreadTitle ?? null,
+        newThreadTitle: threadTitle ?? null,
       });
       const enqueue = (laneTaskId: string | undefined) =>
         this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
@@ -6303,6 +6460,7 @@ export class OpenBotToolRouter {
             ...(messagingReturn ? { messagingReturn } : {}),
             ...(senderTaskId ? { senderTaskId } : {}),
             ...(laneTaskId ? { taskId: laneTaskId } : {}),
+            ...(linked ? { refusal: this.#linkedWorkRefusal(mcpSenders, params.threadId, "agents") } : {}),
             idempotencyKey,
           }),
         );
@@ -6310,9 +6468,9 @@ export class OpenBotToolRouter {
       const started =
         threadAgentId === undefined
           ? null
-          : newThreadTitle !== undefined
+          : threadTitle !== undefined
             ? yield* this.#tasks
-                .startForTeammate(threadAgentId, newThreadTitle, sentTaskId, enqueue)
+                .startForTeammate(threadAgentId, threadTitle, sentTaskId, enqueue)
                 .pipe(toToolOperationFailed)
             : continuedTaskId !== null
               ? yield* this.#tasks
@@ -6321,7 +6479,7 @@ export class OpenBotToolRouter {
               : null;
       if (started?.status === "busy" || started?.status === "full")
         return openBotToolFailure(
-          (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
+          (threadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
         );
       const { receipt, repeated } = started?.status === "started" ? started.receipt : yield* enqueue(taskId);
       const thread =
@@ -6402,6 +6560,12 @@ const QUIET_MARKER_NOTE = `This turn ends without a message or a notification. E
 
 const STATIC_PAGE_NOTE =
   "Remote content is off on this server, so the user sees the page without scripts and remote files until they click Run page. If the page needs them, tell the user to click Run page.";
+
+const LINKED_CHANNEL_TOOLS: ReadonlySet<string> = new Set(["update_channel", "send_to_channel"]);
+
+function linkedThreadTitle(text: string): string {
+  return fitAgentTaskTitle(text.replace(/[\s\p{Cc}]+/gu, " ").trim() || "Task");
+}
 
 const TEAMMATE_THREAD_NOTE =
   "The work runs in its own thread of the recipient, and its result comes back to you. To continue it later, reply to that result with replyToMessageId.";

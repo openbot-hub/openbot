@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "Taken van {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "Kies wat een agent op deze server mag doen tijdens een taak van een gekoppelde server. De agent kan altijd zijn bestanden en opdrachten gebruiken, dus koppel alleen servers die je vertrouwt. De rechten gelden alleen voor taken die de gekoppelde server naar deze server stuurt. Als je servers koppelt, ook opnieuw, gaan alle rechten uit op elke server die dan online is.",
+  "mobile.server.incomingMcp.toolChannels": "Kanalen bekijken",
+  "mobile.server.incomingMcp.toolChannelEdit": "Eigen kanalen maken en wijzigen",
+  "mobile.server.incomingMcp.toolChannelPost": "In eigen kanalen plaatsen",
+  "mobile.server.incomingMcp.toolAgents": "Werk naar agents sturen",
   "mobile.server.incomingMcp.relayHint": "Verzoeken en antwoorden gaan via OpenBot. OpenBot slaat ze niet op.",
   "mobile.server.drawer.local": "Lokaal",
   "mobile.server.remoteDesktop.title": "Computer bedienen",

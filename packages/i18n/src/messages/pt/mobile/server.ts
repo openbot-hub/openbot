@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "Tarefas de {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "Escolha o que um agente deste servidor pode fazer durante uma tarefa de um servidor vinculado. O agente sempre pode usar seus arquivos e comandos, então vincule apenas servidores em que você confia. As permissões se aplicam apenas às tarefas que o servidor vinculado envia para este servidor. Ao vincular servidores, também de novo, todas as permissões são desativadas em cada servidor que está online nesse momento.",
+  "mobile.server.incomingMcp.toolChannels": "Ver canais",
+  "mobile.server.incomingMcp.toolChannelEdit": "Criar e alterar os próprios canais",
+  "mobile.server.incomingMcp.toolChannelPost": "Publicar nos próprios canais",
+  "mobile.server.incomingMcp.toolAgents": "Enviar trabalho a agentes",
   "mobile.server.incomingMcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar computador",

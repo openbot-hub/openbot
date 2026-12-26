@@ -207,7 +207,7 @@ function Node(props: {
   );
 }
 
-function PairFaces(props: { servers: readonly ServerLinkNode[] }) {
+export function PairFaces(props: { servers: readonly Omit<ServerLinkNode, "asleep">[] }) {
   return (
     <span class="server-links-pair-faces" aria-hidden="true">
       <For each={props.servers}>

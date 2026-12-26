@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Taken van gekoppelde servers",
+  "server.links.tasksHint":
+    "Kies wat een agent op deze server mag doen tijdens een taak van een gekoppelde server. De agent kan altijd zijn bestanden en opdrachten gebruiken, dus koppel alleen servers die je vertrouwt. De rechten gelden alleen voor taken die de gekoppelde server naar deze server stuurt. Als je servers koppelt, ook opnieuw, gaan alle rechten uit op elke server die dan online is.",
+  "server.links.tasksFrom": "Taken van {name}",
+  "server.links.tasksOff": "Alle rechten staan uit.",
+  "server.links.toolChannels": "Kanalen bekijken",
+  "server.links.toolChannelEdit": "Eigen kanalen maken en wijzigen",
+  "server.links.toolChannelPost": "In eigen kanalen plaatsen",
+  "server.links.toolAgents": "Werk naar agents sturen",
   "server.mcp.place": "Waar de app draait",
   "server.mcp.placeLocal": "Op de computer van deze server",
   "server.mcp.placeLocalHint": "Gebruikt een lokaal adres. Andere computers kunnen geen verbinding maken.",

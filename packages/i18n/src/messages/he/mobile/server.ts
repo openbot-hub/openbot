@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "משימות מ-{name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "בחרו מה סוכן בשרת הזה יכול לעשות בזמן עבודה על משימה משרת מקושר. הסוכן תמיד יכול להשתמש בקבצים ובפקודות שלו, לכן קשרו רק שרתים שאתם סומכים עליהם. ההרשאות חלות רק על משימות שהשרת המקושר שולח לשרת הזה. כשמקשרים שרתים, גם שוב, כל ההרשאות נכבות בכל שרת שמחובר באותו זמן.",
+  "mobile.server.incomingMcp.toolChannels": "לראות ערוצים",
+  "mobile.server.incomingMcp.toolChannelEdit": "ליצור ולשנות ערוצים משלו",
+  "mobile.server.incomingMcp.toolChannelPost": "לפרסם בערוצים משלו",
+  "mobile.server.incomingMcp.toolAgents": "לשלוח עבודה לסוכנים",
   "mobile.server.incomingMcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "mobile.server.drawer.local": "מקומי",
   "mobile.server.remoteDesktop.title": "שליטה במחשב",

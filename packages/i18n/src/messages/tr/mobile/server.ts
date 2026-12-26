@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "Görevler: {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "Bu sunucudaki bir ajanın, bağlı bir sunucudan gelen görevde ne yapabileceğini seçin. Ajan dosyalarını ve komutlarını her zaman kullanabilir; bu yüzden yalnızca güvendiğiniz sunucuları bağlayın. İzinler yalnızca bağlı sunucunun bu sunucuya gönderdiği görevler için geçerlidir. Sunucuları bağladığınızda, yeniden bağlarken de, o anda çevrimiçi olan her sunucuda tüm izinler kapanır.",
+  "mobile.server.incomingMcp.toolChannels": "Kanalları görme",
+  "mobile.server.incomingMcp.toolChannelEdit": "Kendi kanallarını oluşturma ve değiştirme",
+  "mobile.server.incomingMcp.toolChannelPost": "Kendi kanallarında paylaşma",
+  "mobile.server.incomingMcp.toolAgents": "Ajanlara iş gönderme",
   "mobile.server.incomingMcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
   "mobile.server.drawer.local": "Bu cihazda",
   "mobile.server.remoteDesktop.title": "Bilgisayarı kontrol et",

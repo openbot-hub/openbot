@@ -1122,7 +1122,7 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
 screen at the same time, as two agents can. A task from a linked server or an MCP client is the
-exception: it gets no MCP servers. The task instructions, `test_mcp_server` and a note on each message
+exception: it gets no MCP servers, and the threads of teammates and the channels that work on it get none too. The task instructions, `test_mcp_server` and a note on each message
 that a person writes in it (`personWritesInMcpTask`) tell the agent why. `ThreadLifecycle` sends
 `withoutMcpServers` with the start and the resume of its session, and `sessionMcpServers` in
 `src/backend/mcp-provider-shapes.ts` applies it for each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that

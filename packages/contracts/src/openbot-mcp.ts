@@ -16,7 +16,10 @@ export type McpGrantSettings = {
 export const MCP_LINK_CHECK_CAPABILITY = "mcp-link-check-v1";
 export type McpLinkIssue = "ineligible" | "unverified";
 
-export type McpServerLink = { hostId: string; name: string };
+export const MCP_LINK_TOOLS = ["channels", "channelEdit", "channelPost", "agents"] as const;
+export type McpLinkTool = (typeof MCP_LINK_TOOLS)[number];
+
+export type McpServerLink = { hostId: string; name: string; tools?: McpLinkTool[] };
 
 export type McpManagementInput =
   | { action: "list" }
@@ -24,7 +27,8 @@ export type McpManagementInput =
   | { action: "revoke" | "invite"; name: string }
   | { action: "redeem"; invite: string }
   | { action: "link"; peerHostId: string; peerName: string }
-  | { action: "unlink"; peerHostId: string };
+  | { action: "unlink"; peerHostId: string }
+  | { action: "linkTool"; peerHostId: string; tool: McpLinkTool; on: boolean };
 
 const HOST_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -36,6 +40,29 @@ export type McpLinkResult = { status: number; body: string };
 
 export function isMcpPeerHostId(value: unknown): value is string {
   return typeof value === "string" && HOST_ID_PATTERN.test(value);
+}
+
+export function supportedMcpLinkTools(state: Pick<McpManagementState, "linkTools"> | null | undefined): McpLinkTool[] {
+  return MCP_LINK_TOOLS.filter((tool) => state?.linkTools?.includes(tool) === true);
+}
+
+export function mcpLinkNames(
+  links: readonly McpServerLink[],
+  currentName: (hostId: string) => string | undefined,
+): ReadonlyMap<string, string> {
+  const named = links.map(({ hostId, name }) => ({ hostId, name: currentName(hostId) ?? name }));
+  return new Map(
+    named.map(({ hostId, name }) => {
+      const same = named.filter((link) => link.name === name && link.hostId !== hostId);
+      if (same.length === 0) return [hostId, name];
+      const short = hostId.slice(0, 8);
+      return [hostId, `${name} (${same.some((link) => link.hostId.startsWith(short)) ? hostId : short})`];
+    }),
+  );
+}
+
+export function isMcpLinkTool(value: unknown): value is McpLinkTool {
+  return MCP_LINK_TOOLS.some((tool) => tool === value);
 }
 
 function hostId(value: unknown): string {
@@ -62,6 +89,7 @@ export type McpManagementState = {
   publicRelay?: boolean;
   hostId?: string;
   links?: McpServerLink[];
+  linkTools?: McpLinkTool[];
   linkIssues?: { hostId: string; reason: McpLinkIssue }[];
 };
 
@@ -128,6 +156,9 @@ export function parseMcpManagementInput(value: unknown): McpManagementInput {
       return { action, peerHostId: hostId(value.peerHostId), peerName: text(value.peerName, 256) };
     case "unlink":
       return { action, peerHostId: hostId(value.peerHostId) };
+    case "linkTool":
+      if (!isMcpLinkTool(value.tool) || !isBoolean(value.on)) invalid();
+      return { action, peerHostId: hostId(value.peerHostId), tool: value.tool, on: value.on };
     default:
       return invalid();
   }
@@ -183,9 +214,16 @@ export function decodeMcpManagementState(value: unknown): McpManagementState {
             reason: row.reason === "ineligible" || row.reason === "unverified" ? row.reason : invalid(),
           })),
         }),
+    ...(value.linkTools === undefined ? {} : { linkTools: ids(value.linkTools).filter(isMcpLinkTool) }),
     ...(value.links === undefined
       ? {}
-      : { links: rows(value.links, (row) => ({ hostId: hostId(row.hostId), name: text(row.name, 256) })) }),
+      : {
+          links: rows(value.links, (row) => ({
+            hostId: hostId(row.hostId),
+            name: text(row.name, 256),
+            ...(row.tools === undefined ? {} : { tools: ids(row.tools).filter(isMcpLinkTool) }),
+          })),
+        }),
   };
 }
 

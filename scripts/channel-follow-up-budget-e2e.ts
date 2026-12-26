@@ -1213,6 +1213,7 @@ try {
   const returns = new ChannelRequestReturns(service, mailbox, {
     agentExists: (agentId) => agentId !== deletedAgentId,
     taskOpen: () => false,
+    linkedOrigin: () => Effect.succeed(null),
     delivered: () => Effect.void,
     error: (error) => {
       throw error;

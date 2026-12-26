@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "مهام من {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "اختر ما يمكن لوكيل على هذا الخادم فعله أثناء العمل على مهمة من خادم مرتبط. يمكن للوكيل دائمًا استخدام ملفاته وأوامره، لذا اربط فقط الخوادم التي تثق بها. تنطبق الأذونات فقط على المهام التي يرسلها الخادم المرتبط إلى هذا الخادم. عند ربط الخوادم، حتى مرة أخرى، تتوقف كل الأذونات على كل خادم متصل في ذلك الوقت.",
+  "mobile.server.incomingMcp.toolChannels": "رؤية القنوات",
+  "mobile.server.incomingMcp.toolChannelEdit": "إنشاء قنواته الخاصة وتغييرها",
+  "mobile.server.incomingMcp.toolChannelPost": "النشر في قنواته الخاصة",
+  "mobile.server.incomingMcp.toolAgents": "إرسال العمل إلى الوكلاء",
   "mobile.server.incomingMcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
   "mobile.server.drawer.local": "محلي",
   "mobile.server.remoteDesktop.title": "التحكم في الحاسوب",

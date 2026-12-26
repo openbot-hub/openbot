@@ -4780,6 +4780,8 @@ try {
             actions: ["tasks"],
             grants: [],
             activity: [],
+            links: [{ hostId: "other", name: "Other", tools: ["channels" as const] }],
+            linkTools: ["channels" as const, "agents" as const],
             ...(includeLinkIssues ? { linkIssues: [{ hostId: "other", reason: "ineligible" as const }] } : {}),
           };
         }),
@@ -8235,6 +8237,37 @@ try {
           { hostId: "other", reason: "ineligible" },
         ]),
       [summary(admin), summary(checked)],
+    );
+    const linkTools = {
+      ...options,
+      json: { action: "linkTool", peerHostId: "other", tool: "agents", on: true },
+    };
+    const callsBefore = callsOf("manageOpenBotMcp").length;
+    const memberTool = await call("POST", OPENBOT_MCP_ROUTE, { ...linkTools, token: bobToken });
+    const unknownTool = await call("POST", OPENBOT_MCP_ROUTE, {
+      ...linkTools,
+      token: adaToken,
+      json: { ...linkTools.json, tool: "vault" },
+    });
+    const refusedCalls = callsOf("manageOpenBotMcp").length - callsBefore;
+    const adminTool = await call("POST", OPENBOT_MCP_ROUTE, { ...linkTools, token: adaToken });
+    const ownerTool = await call("POST", OPENBOT_MCP_ROUTE, { ...linkTools, token: owner.sessionToken });
+    check(
+      "Only the owner and an admin change the tools of a linked server",
+      memberTool.status === 403 &&
+        unknownTool.status === 400 &&
+        refusedCalls === 0 &&
+        adminTool.status === 200 &&
+        ownerTool.status === 200 &&
+        isDeepStrictEqual(callsOf("manageOpenBotMcp").slice(callsBefore), [["linkTool"], ["linkTool"]]),
+      [memberTool, unknownTool, adminTool, ownerTool].map(summary),
+    );
+    const linkState = decodeMcpManagementState(adminTool.body);
+    check(
+      "The host answer gives the tools of each link and the permissions that the host supports",
+      isDeepStrictEqual(linkState.links, [{ hostId: "other", name: "Other", tools: ["channels"] }]) &&
+        isDeepStrictEqual(linkState.linkTools, ["channels", "agents"]),
+      summary(adminTool),
     );
   }
 

@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "来自已关联服务器的任务",
+  "server.links.tasksHint":
+    "选择此服务器上的智能体在处理来自已关联服务器的任务时可以做什么。智能体始终可以使用自己的文件和命令，因此请只关联你信任的服务器。权限仅适用于已关联服务器发送到此服务器的任务。关联服务器时，包括再次关联时，当时在线的每台服务器上的所有权限都会关闭。",
+  "server.links.tasksFrom": "来自 {name} 的任务",
+  "server.links.tasksOff": "所有权限均已关闭。",
+  "server.links.toolChannels": "查看频道",
+  "server.links.toolChannelEdit": "创建和更改自己的频道",
+  "server.links.toolChannelPost": "在自己的频道中发布",
+  "server.links.toolAgents": "向智能体发送工作",
   "server.mcp.place": "应用运行位置",
   "server.mcp.placeLocal": "在此服务器的计算机上",
   "server.mcp.placeLocalHint": "使用本地地址。其他计算机无法连接。",

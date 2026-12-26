@@ -667,6 +667,17 @@ function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number]
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
+function describedNames({ names = [], name }: z.infer<typeof describeSchema>): string[] {
+  return [...new Set([...names, ...(name ? [name] : [])])];
+}
+
+export function describedToolNames(params: DynamicToolCallParams, provider: AgentProviderId): string[] {
+  const parsed = params.tool === "tool_describe" ? describeSchema.safeParse(params.arguments) : null;
+  if (!parsed?.success) return [];
+  const catalog = catalogFor(provider);
+  return describedNames(parsed.data).map((name) => catalogEntry(catalog, name)?.name ?? name);
+}
+
 export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   if (params.tool === "tool_search") {
@@ -723,7 +734,7 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
   }
   const parsed = describeSchema.safeParse(params.arguments);
   if (!parsed.success) throw new Error(sourceText("error.agent.toolRequestInvalid"));
-  const names = [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+  const names = describedNames(parsed.data);
   const entries = new Set<(typeof catalog)[number]>();
   const notFound: string[] = [];
   for (const name of names) {

@@ -79,6 +79,7 @@ import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
+import { linkedChatNote, linkedTaskNote, linkedWorkStartRefusal, readLinkedTaskAccess } from "./mcp-link-tools";
 import { isMcpTaskSender, permitsMcpTasks, personWritesInMcpTask, readMcpTaskGrant } from "./mcp-task-access";
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
@@ -1192,6 +1193,54 @@ export class DrainScheduler {
       ),
   );
 
+  readonly #linkedStartRefusal = Effect.fn("DrainScheduler.linkedStartRefusal")(function* (
+    this: DrainScheduler,
+    delivery: DeliveryContext["delivery"],
+  ) {
+    const senderIds = this.#mailbox.linkedTaskSendersOf(delivery.messageId);
+    if (senderIds.length === 0) return null;
+    const inChannel = this.#channels?.store.assignmentForDelivery(delivery.id) != null;
+    if (!inChannel && this.#mailbox.taskIdForDelivery(delivery.id) === null)
+      return sourceText("error.agent.linkedTaskThreadClosed");
+    return linkedWorkStartRefusal(
+      yield* readLinkedTaskAccess(this.#store.mcpRoot, senderIds),
+      inChannel || this.#mailbox.isChannelReturn(delivery) ? "channelPost" : "agents",
+    );
+  });
+
+  readonly #stopRefusedLinkedDeliveries = Effect.fn("DrainScheduler.stopRefusedLinkedDeliveries")(function* (
+    this: DrainScheduler,
+    batch: readonly DeliveryContext[],
+  ) {
+    const stopped = new Set<string>();
+    for (const { delivery } of batch) {
+      const refusal = yield* this.#linkedStartRefusal(delivery);
+      if (!refusal) continue;
+      yield* this.#mailbox.markTerminal(delivery.id, "failed", refusal).pipe(toDeliveryStartFailed);
+      if (this.#channels) yield* this.#channels.deliveryFailed(delivery.id, refusal).pipe(toDeliveryStartFailed);
+      stopped.add(delivery.id);
+    }
+    return stopped;
+  });
+
+  readonly #linkedTaskNote = Effect.fn("DrainScheduler.linkedTaskNote")(function* (
+    this: DrainScheduler,
+    senderIds: readonly string[],
+    place: "thread" | "channel" | null,
+  ) {
+    const access = place === null ? null : yield* readLinkedTaskAccess(this.#store.mcpRoot, senderIds);
+    return access && place && linkedTaskNote(access, place);
+  });
+
+  readonly linkedChatNote = Effect.fn("DrainScheduler.linkedChatNote")(function* (
+    this: DrainScheduler,
+    delivery: DeliveryContext["delivery"],
+  ) {
+    const senderId = this.#mailbox.senderMember(delivery.messageId)?.id;
+    if (delivery.sender.kind !== "user" || !senderId || !isMcpTaskSender(senderId)) return null;
+    return linkedChatNote(yield* readLinkedTaskAccess(this.#store.mcpRoot, [senderId]));
+  });
+
   readonly startDelivery = Effect.fn("DrainScheduler.startDelivery")(function* (
     this: DrainScheduler,
     context: DeliveryContext,
@@ -1280,6 +1329,18 @@ export class DrainScheduler {
       }
       if (failedCompanions.size > 0) {
         batch = batch.filter((item) => !failedCompanions.has(item.delivery.id));
+        this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+      }
+      const stopped = yield* this.#stopRefusedLinkedDeliveries(batch);
+      if (stopped.has(delivery.id)) {
+        for (const item of batch)
+          if (!stopped.has(item.delivery.id))
+            yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+        return;
+      }
+      if (stopped.size > 0) {
+        batch = batch.filter((item) => !stopped.has(item.delivery.id));
         this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       }
       const savedAgent = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
@@ -1415,6 +1476,11 @@ export class DrainScheduler {
         return;
       }
 
+      const mcpSenders = this.#mailbox.mcpSendersBehind(batch, taskId);
+      const linkedNote = yield* this.#linkedTaskNote(
+        mcpSenders,
+        channelDelivery ? "channel" : taskId === null ? null : "thread",
+      );
       const agentNames = agentNamesById(this.#store.list());
       const tags = this.#hooks.tagReferences(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
       const requestIds = new Set(
@@ -1432,6 +1498,9 @@ export class DrainScheduler {
       );
       const sentRecapWorkSteps = new Map<string, string>();
       const mainLane = taskId === null && !channelDelivery && !messagingDelivery;
+      const chatNotes = new Map<string, string | null>();
+      if (mainLane)
+        for (const item of batch) chatNotes.set(item.delivery.id, yield* this.linkedChatNote(item.delivery));
       const compacts = separatesCommand && isCompactCommand(delivery.text);
       const shownReports =
         mainLane && !reminder && !compacts
@@ -1525,6 +1594,9 @@ export class DrainScheduler {
               sender: this.#mailbox.senderMember(item.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(item.delivery.messageId)?.id),
               closedQuestions: this.#hooks.closedQuestions(item.delivery.id),
+              linkedTaskNote: index === 0 ? linkedNote : null,
+              linkedChatNote: chatNotes.get(item.delivery.id) ?? null,
+              mcpWork: mcpSenders.length > 0,
               chatGuidance:
                 mainLane && index === openThreadsItem && !item.resumeAfterUsageLimit
                   ? this.#hooks.chatGuidance
@@ -1685,6 +1757,10 @@ export class DrainScheduler {
             const current = this.#store.get(agent.id);
             if (!grant || !current || !permitsMcpTasks(grant, current) || !permitsMcpTasks(grant, agent))
               return yield* new DeliveryStartFailed({ cause: new Error(sourceText("error.backend.threadNotFound")) });
+          }
+          for (const item of batch) {
+            const refusal = yield* this.#linkedStartRefusal(item.delivery);
+            if (refusal) return yield* new DeliveryStartFailed({ cause: new Error(refusal) });
           }
           const resendsPersonMessage = delivery.sender.kind === "user" && context.restartedTurnId !== undefined;
           const params = {

@@ -25,6 +25,8 @@ export function OpenBotMcpLinks(props: {
   issues: McpManagementState["linkIssues"];
   servers: readonly LinkServer[];
   calls: OpenBotMcpCalls;
+  onState: (state: McpManagementState) => void;
+  onHostIds: (hostIds: readonly (readonly [serverId: string, hostId: string])[]) => void;
 }) {
   const { t, errorMessage } = useText();
   const [view, setView] = createStore<{
@@ -61,10 +63,12 @@ export function OpenBotMcpLinks(props: {
 
   const read = (serverId: string) =>
     props.calls.manageOpenBotMcp({ action: "list" }, serverId).then(
-      (state): HostLinks | "none" =>
-        state.hostId
+      (state): HostLinks | "none" => {
+        if (serverId === props.serverId) props.onState(state);
+        return state.hostId
           ? { hostId: state.hostId, issues: state.linkIssues, links: (state.links ?? []).map((link) => link.hostId) }
-          : "none",
+          : "none";
+      },
       (): "none" => "none",
     );
 
@@ -75,6 +79,7 @@ export function OpenBotMcpLinks(props: {
     setView((state) => {
       for (const [id, value] of results) state.hosts[id] = value;
     });
+    props.onHostIds(results.flatMap(([id, value]) => (typeof value === "string" ? [] : [[id, value.hostId]])));
   }
 
   onSettled(() => {

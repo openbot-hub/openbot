@@ -365,6 +365,7 @@ import type { ImageFitter } from "./agent/image-reader";
 import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
+import { LinkedChannels } from "./agent/linked-channels";
 import {
   LiveVoice,
   type LiveVoiceOwner,
@@ -376,6 +377,7 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
+import { linkedChannelOrigin } from "./agent/mcp-link-tools";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -2338,7 +2340,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
-      mcpTaskThread: (threadId) => this.#tasks.isMcpTaskThread(threadId),
+      mcpTaskThread: (threadId) => {
+        const channelId = this.channels.store.channelForThread(threadId);
+        return (
+          this.#tasks.isMcpTaskThread(threadId) ||
+          (channelId !== null && this.channels.linkedSender(channelId) !== null)
+        );
+      },
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       ...(approvalAutomation === undefined
@@ -2413,6 +2421,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
       },
     });
+    const linkedChannels = new LinkedChannels(store.mcpRoot);
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
       agents: () => withoutWorkflowBuilder(this.listAgents()),
       generate: (lead, prompt, fallbacks = [], background = false) =>
@@ -2741,6 +2750,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memoriesChanged: (channelId) => this.#emit({ type: "channel-memories-changed", channelId }),
       ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
+      linkedSender: (channelId) => linkedChannels.senderOf(channelId),
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
         create: (input) => this.#channelRoutines.create(input),
@@ -2769,6 +2779,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),
       taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+      linkedOrigin: (channelId) => {
+        const senderId = this.channels.linkedSender(channelId);
+        return senderId === null ? Effect.succeed(null) : linkedChannelOrigin(this.#store.mcpRoot, senderId);
+      },
       delivered: (recipientAgentId, deliveryIds) =>
         Effect.gen({ self: this }, function* () {
           for (const deliveryId of deliveryIds) yield* this.#steerAgentMessage(recipientAgentId, deliveryId, false);
@@ -3469,6 +3483,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       screenCapture: options.screenCapture,
       videoReader: options.videoReader,
       avatarDecoder: options.avatarDecoder,
+      linkedChannels,
       fitImage: options.fitImage,
       creditMediaTools: new CreditMediaTools({
         media: () => this.#creditMedia,
@@ -11866,7 +11881,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #steerAgentMessage(recipientAgentId: string, deliveryId: string, wait: boolean): Effect.Effect<AgentMessageSteer> {
     const agent = this.#store.get(recipientAgentId);
     const entry = this.#mailbox.runningTurnEntry(deliveryId);
-    if (!agent || entry === null) return Effect.succeed(null);
+    const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
+    if (!agent || entry === null || (messageId && this.#mailbox.linkedTaskSendersOf(messageId).length > 0))
+      return Effect.succeed(null);
     const { taskId, task, snapshot } = this.#deliveryLane(recipientAgentId, deliveryId);
     if (!snapshot?.activeTurnId) {
       const threadId = taskId === null ? agent.threadId : this.#tasks.threadId(taskId);

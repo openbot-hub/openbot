@@ -3,6 +3,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "來自已關聯伺服器的任務",
+  "server.links.tasksHint":
+    "選擇此伺服器上的智慧體在處理來自已關聯伺服器的任務時可以做什麼。智慧體始終可以使用自己的檔案和命令，因此請只關聯你信任的伺服器。權限僅適用於已關聯伺服器傳送到此伺服器的任務。關聯伺服器時，包括再次關聯時，當時線上的每台伺服器上的所有權限都會關閉。",
+  "server.links.tasksFrom": "來自 {name} 的任務",
+  "server.links.tasksOff": "所有權限均已關閉。",
+  "server.links.toolChannels": "檢視頻道",
+  "server.links.toolChannelEdit": "建立和更改自己的頻道",
+  "server.links.toolChannelPost": "在自己的頻道中發布",
+  "server.links.toolAgents": "向智慧體傳送工作",
   "server.mcp.place": "應用執行位置",
   "server.mcp.placeLocal": "在此伺服器的電腦上",
   "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",

@@ -341,6 +341,8 @@ export class QueueControls {
         ),
       );
     const pastedTexts = yield* readPastedTexts([context]);
+    const linkedChatNote =
+      publicThreadId === agent.threadId ? yield* this.#drain.linkedChatNote(context.delivery) : null;
     const separatesCommand =
       context.delivery.sender.kind === "user" &&
       client.runsTypedCommand !== undefined &&
@@ -421,6 +423,7 @@ export class QueueControls {
               sender: this.#mailbox.senderMember(context.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(context.delivery.messageId)?.id),
               closedQuestions: this.#hooks.closedQuestions(input.deliveryId),
+              linkedChatNote,
               chatGuidance: !routineTurn && publicThreadId === agent.threadId ? this.#hooks.chatGuidance : undefined,
               steerFramedAsUser: provider === "claude",
               steersQuietTurn,

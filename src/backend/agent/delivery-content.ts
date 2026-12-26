@@ -169,6 +169,9 @@ export interface DeliveryPromptSources {
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
+  linkedTaskNote?: string | null;
+  linkedChatNote?: string | null;
+  mcpWork?: boolean;
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
   steersQuietTurn?: boolean;
@@ -561,6 +564,42 @@ function teammateQuestionLines(messageId: string, senderName: string): string[] 
   ];
 }
 
+function mcpWorkReplyProtocol(
+  { messageId, expectsReply }: QueueDelivery,
+  senderAgentId: string,
+  senderName: string,
+  answersRequest: boolean,
+  asksQuestion: boolean,
+): string[] {
+  if (asksQuestion)
+    return [
+      TEAMMATE_QUESTION_LINE,
+      `You have no tool to answer it in this work. A person can answer it on the card in ${senderName}'s chat. In your final answer, say that ${senderName} waits for an answer, and give the question with its choices.`,
+      USER_LANGUAGE_LINE,
+    ];
+  if (answersRequest)
+    return [
+      "This replies to a message you sent. Continue your task from this result, then write the outcome as your final answer.",
+      TEAMMATE_RESULT_FORMAT_LINE,
+      "For partial or blocked work, finish the rest yourself. If you cannot, say in your final answer what is missing and who must act.",
+      `When you may use openbot.send_message and need one more action of ${senderName}, use replyToMessageId "${messageId}". Never send the same request again or an acknowledgement.`,
+      USER_LANGUAGE_LINE,
+    ];
+  if (expectsReply === false)
+    return [
+      NO_ANSWER_LINE,
+      "Use it if it changes your work, and continue. Do not reply to the sender. End with one short line when it changes nothing.",
+      USER_LANGUAGE_LINE,
+    ];
+  return [
+    `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${messageId}", expectsReply false.`,
+    `${RESULT_FORMAT} Never acknowledge without a Status line.`,
+    "When something fails, find the cause and try other ways first. When you need data, a sign-in or a decision that only a person can give, do not wait for it: send Status: blocked, with what is missing and who must act.",
+    "After you send the result, end with at most one short line.",
+    TEAMMATE_REQUEST_LANGUAGE_LINE,
+  ];
+}
+
 function userFramedTeammateText(
   delivery: QueueDelivery,
   answer: "first" | "repeat" | null,
@@ -866,42 +905,44 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     const senderName = agentNames.get(senderAgentId) ?? senderAgentId;
     const routine = answersRequest ? sources.answeredRoutine : null;
     const externalChatResult = sources.externalChat ? OPENBOT_EXTERNAL_CHAT_VOICE_RULE : null;
-    const replyProtocol = answersRequest
-      ? [
-          routine
-            ? `This replies to a message you sent in a run of your routine "${routine.routineName}". That run has ended, so its task is ${routine.task === null ? `above, in the first message of this turn that replies to message ${delivery.replyToMessageId}` : "below"}. Continue that task from this result now: do its next steps, such as a request to the next teammate, before you end this turn. ${externalChatResult ?? "Then give the result to the user naturally, starting with the teammate's name."}`
-            : repeatsResult && !externalChatResult
-              ? `This replies to a message you sent, but ${senderName} already sent you a result for it, and you already handled that result. Compare the two. When this one has new information, give the user only what is new, in a few words, starting with the teammate's name. When it has nothing new, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer: the user already has this result.`
-              : `This replies to a message you sent. ${externalChatResult ?? "Give the result to the user naturally, starting with the teammate's name."}`,
-          ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
-          ...(repeatsResult && !externalChatResult ? [] : [TEAMMATE_RESULT_FORMAT_LINE]),
-          `For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act${sources.externalChat && sources.externalChat !== "owner" ? " and the action is not an approval" : ""}. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.`,
-          ...(sources.externalChat ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]] : []),
-          `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
-          USER_LANGUAGE_LINE,
-        ]
-      : sources.teammateQuestion
-        ? [TEAMMATE_QUESTION_LINE, ...teammateQuestionLines(delivery.messageId, senderName)]
-        : delivery.expectsReply === false
-          ? [
-              NO_ANSWER_LINE,
-              "Use it if it changes your work, and continue. Send the sender no reply, acknowledgement or result: OpenBot sends it nothing back. Tell the user each new result or finding for their work.",
-              TEAMMATE_RESULT_FORMAT_LINE,
-              sources.externalChat
-                ? `OpenBot posts your written answer in the external chat of this turn. When nothing in it is new for the people in that chat, answer only ${QUIET_ANSWER}: nothing is posted.`
-                : `When nothing in it is new for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
-              USER_LANGUAGE_LINE,
-            ]
-          : [
-              `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
-              "When something fails, find the cause and try other ways first. Status: blocked only when the sender or the user must act.",
-              `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app, and that action is the next field of its result.`,
-              "Never acknowledge without a Status line.",
-              sources.externalChat
-                ? EXTERNAL_CHAT_ANSWER
-                : `The user can read your written answer in this chat. When the request asks you to tell the user something, write it as your final answer, after you send the result; otherwise end with at most one short line. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer. OpenBot also shows the question to ${senderName}, who can answer it: an answer with answeredBy ${senderName} is real, so continue with it.`,
-              TEAMMATE_REQUEST_LANGUAGE_LINE,
-            ];
+    const replyProtocol = sources.mcpWork
+      ? mcpWorkReplyProtocol(delivery, senderAgentId, senderName, answersRequest, sources.teammateQuestion === true)
+      : answersRequest
+        ? [
+            routine
+              ? `This replies to a message you sent in a run of your routine "${routine.routineName}". That run has ended, so its task is ${routine.task === null ? `above, in the first message of this turn that replies to message ${delivery.replyToMessageId}` : "below"}. Continue that task from this result now: do its next steps, such as a request to the next teammate, before you end this turn. ${externalChatResult ?? "Then give the result to the user naturally, starting with the teammate's name."}`
+              : repeatsResult && !externalChatResult
+                ? `This replies to a message you sent, but ${senderName} already sent you a result for it, and you already handled that result. Compare the two. When this one has new information, give the user only what is new, in a few words, starting with the teammate's name. When it has nothing new, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer: the user already has this result.`
+                : `This replies to a message you sent. ${externalChatResult ?? "Give the result to the user naturally, starting with the teammate's name."}`,
+            ...(sources.channelReturn && !externalChatResult ? [CHANNEL_RETURN_QUIET_LINE] : []),
+            ...(repeatsResult && !externalChatResult ? [] : [TEAMMATE_RESULT_FORMAT_LINE]),
+            `For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act${sources.externalChat && sources.externalChat !== "owner" ? " and the action is not an approval" : ""}. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.`,
+            ...(sources.externalChat ? [EXTERNAL_CHAT_APPROVAL_LINE[sources.externalChat]] : []),
+            `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
+            USER_LANGUAGE_LINE,
+          ]
+        : sources.teammateQuestion
+          ? [TEAMMATE_QUESTION_LINE, ...teammateQuestionLines(delivery.messageId, senderName)]
+          : delivery.expectsReply === false
+            ? [
+                NO_ANSWER_LINE,
+                "Use it if it changes your work, and continue. Send the sender no reply, acknowledgement or result: OpenBot sends it nothing back. Tell the user each new result or finding for their work.",
+                TEAMMATE_RESULT_FORMAT_LINE,
+                sources.externalChat
+                  ? `OpenBot posts your written answer in the external chat of this turn. When nothing in it is new for the people in that chat, answer only ${QUIET_ANSWER}: nothing is posted.`
+                  : `When nothing in it is new for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
+                USER_LANGUAGE_LINE,
+              ]
+            : [
+                `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
+                "When something fails, find the cause and try other ways first. Status: blocked only when the sender or the user must act.",
+                `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app, and that action is the next field of its result.`,
+                "Never acknowledge without a Status line.",
+                sources.externalChat
+                  ? EXTERNAL_CHAT_ANSWER
+                  : `The user can read your written answer in this chat. When the request asks you to tell the user something, write it as your final answer, after you send the result; otherwise end with at most one short line. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer. OpenBot also shows the question to ${senderName}, who can answer it: an answer with answeredBy ${senderName} is real, so continue with it.`,
+                TEAMMATE_REQUEST_LANGUAGE_LINE,
+              ];
     text = [
       `${TEAMMATE_HEADER} ${senderName} (${senderAgentId}).`,
       `Message ID: ${delivery.messageId}`,
@@ -1112,6 +1153,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
     text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;
+  if (sources.linkedChatNote && !isSlashCommand(delivery.text)) text = `${sources.linkedChatNote}\n\n${text}`;
+  if (sources.linkedTaskNote) text = `${sources.linkedTaskNote}\n\n${text}`;
   const notesBeforeCommand = text.trim();
   const prompt: DeliveryInputItem[] =
     command === null

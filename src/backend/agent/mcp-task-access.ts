@@ -20,14 +20,28 @@ export function isMcpTaskSender(id: string): boolean {
 }
 
 export function personWritesInMcpTask(
-  mailbox: Pick<MailboxStore, "senderMember" | "taskIdForDelivery" | "taskHasSender">,
+  mailbox: Pick<MailboxStore, "senderMember" | "taskIdForDelivery" | "mcpSendersOfTask">,
   delivery: QueueDelivery,
 ): boolean {
   if (delivery.sender.kind !== "user") return false;
   const senderId = mailbox.senderMember(delivery.messageId)?.id;
   if (senderId && isMcpTaskSender(senderId)) return false;
   const taskId = mailbox.taskIdForDelivery(delivery.id);
-  return taskId !== null && mailbox.taskHasSender(taskId, isMcpTaskSender);
+  return taskId !== null && mailbox.mcpSendersOfTask(taskId).length > 0;
+}
+
+const LINKED_TASK_PREFIX = "linked-task:";
+
+export function linkedTaskRequesterId(senderId: string): string {
+  return `${LINKED_TASK_PREFIX}${senderId.slice(PREFIX.length)}`;
+}
+
+export function isLinkedTaskRequester(id: string): boolean {
+  return id.startsWith(LINKED_TASK_PREFIX);
+}
+
+export function linkedTaskSender(requesterId: string): string | null {
+  return isLinkedTaskRequester(requesterId) ? mcpTaskSenderId(requesterId.slice(LINKED_TASK_PREFIX.length)) : null;
 }
 
 export const mcpActions = [

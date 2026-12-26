@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,14 +8,26 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   AGENT_RUNTIME_TEXT_LIMIT,
+  AVATAR_HUES,
+  CHANNEL_ICON_NAMES,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
   latestTurnAnswer,
+  type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import {
+  decodeMcpManagementState,
+  type McpLinkTool,
+  type McpManagementInput,
+  parseMcpManagementInput,
+} from "@openbot/contracts/openbot-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
+import { LinkedChannels } from "../src/backend/agent/linked-channels";
+import { isLinkedTaskRequester, isMcpTaskSender, mcpTaskSenderId } from "../src/backend/agent/mcp-task-access";
+import { channelLinkedRequesterId } from "../src/backend/channel-service";
 import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
@@ -29,6 +41,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const planFile = join(root, "plan.json");
+const sessionLog = join(root, "sessions.jsonl");
 const releasePrefix = join(root, "release-");
 
 process.env.HOME = home;
@@ -42,13 +55,17 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { digest } = await import("../src/main/openbot-mcp-access");
+const { AUTO_RESULT_KEY_PREFIX, CHANNEL_RETURN_KEY_PREFIX, MailboxStore } = await import(
+  "../src/backend/mailbox-store"
+);
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const { GAME_STUDIO_PROMPT } = await import("../src/renderer/src/features/game-studio/game-studio-prompt");
 
 const PERSON = { id: "local", name: "Alex" };
 const listedAgents = z.object({ agents: z.array(z.object({ id: z.string() })) });
+const isLinkedServer = (personId: string) => isMcpTaskSender(personId) || isLinkedTaskRequester(personId);
 const MEMBER = { id: "member-remote", name: "Sam" };
 
 const FAKE_CODEX = fakeCodexProgram({
@@ -57,6 +74,7 @@ const FAKE_CODEX = fakeCodexProgram({
 threads = process.pid * 1000;
 turns = process.pid * 1000;
 const fs = require("node:fs");
+const servers = new Map();
 const whenReleased = (step, run) => {
   if (fs.existsSync(${JSON.stringify(releasePrefix)} + step)) return run();
   setTimeout(() => whenReleased(step, run), 10);
@@ -99,9 +117,17 @@ const requestTool = (threadId, turnId, step, call, suffix, done) => {
 };
 let limited = false;`,
   cases: `
+    case "thread/start": {
+      const id = "thread-" + (++threads);
+      servers.set(id, Object.keys(params.config?.mcp_servers || {}));
+      return reply(message, { thread: { id, turns: [] } });
+    }
     case "turn/start": {
       const text = inputText(message);
+      const namesThread = text.startsWith("OpenBot thread title.");
+      if (!namesThread) fs.appendFileSync(${JSON.stringify(sessionLog)}, JSON.stringify({ servers: servers.get(params.threadId) ?? null, text }) + "\\n");
       const turnId = startTurn(message);
+      if (namesThread) return finish(params.threadId, turnId, '{"title":"Named thread"}');
       const step = [...text.matchAll(/STEP:([a-z0-9-]+)/g)].at(-1)?.[1];
       if (step === "mcp-wait") return;
       if (step === "reads-two-parts") {
@@ -117,6 +143,7 @@ let limited = false;`,
         });
       }
       if (step?.startsWith("held-")) return whenReleased(step, () => finish(params.threadId, turnId, "Result of " + step));
+      if (step?.startsWith("says-")) return finish(params.threadId, turnId, "STEP:" + step.slice(5));
       if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
       if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));
       if (step === "reads-limited" && !limited) {
@@ -206,9 +233,9 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
-  channelRemotePerson: (personId) => personId === MEMBER.id,
+  channelRemotePerson: (personId) => personId === MEMBER.id || isLinkedServer(personId),
   channelPersonAgentLevel: (personId, agentId) =>
-    personId === MEMBER.id && agentId === hidden.agentId ? "none" : "chat",
+    isLinkedServer(personId) || (personId === MEMBER.id && agentId === hidden.agentId) ? "none" : "chat",
   approvalAutomation: {
     autoApproves: () => autoApprove,
     set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
@@ -993,7 +1020,7 @@ async function checkTeammateReads() {
     "reads-ask-scout": request(scout.id, "STEP:reads-found"),
     "reads-report": request(coordinator.id, "The source is ready.", false),
     "reads-chain-silent": request(worker.id, "STEP:reads-ask-scout-silent"),
-    "reads-ask-scout-silent": request(scout.id, "Find the source."),
+    "reads-ask-scout-silent": request(scout.id, "STEP:says-says-source"),
     "reads-marked": request(worker.id, "STEP:reads-two-parts"),
     "reads-update": request(worker.id, "The notes moved.", false),
     "reads-ask-background": request(worker.id, "STEP:reads-background"),
@@ -1057,10 +1084,11 @@ async function checkTeammateReads() {
     `${unread(worker.id)} ${scoutUnread} ${unread(coordinator.id)}`,
   );
   await ask(coordinator.id, "STEP:reads-chain-silent");
+  const passedOn = agents.listQueue(coordinator.id).deliveries.filter(({ text }) => text.includes("STEP:source"));
   pass(
-    "A teammate's work on another agent's answer is unread when the asking agent does not get it",
-    unread(worker.id) === 1 && unread(scout.id) === 0,
-    `${unread(worker.id)} ${unread(scout.id)}`,
+    "A teammate's work on another agent's answer stays read, because the asking agent gets it",
+    unread(worker.id) === 0 && unread(scout.id) === 0 && passedOn.length === 1,
+    `${unread(worker.id)} ${unread(scout.id)} ${JSON.stringify(passedOn)}`,
   );
   await markRead(worker.id);
 
@@ -1189,6 +1217,1029 @@ async function checkStudioToolsAfterHelpers() {
       `App Studio refuses the ${tool} tool in a later turn, request: teammate`,
       await laterCall(`studio-agent-${tool}`),
     );
+  }
+}
+
+type ChannelWrite = "agentSave" | "command" | "postNote" | "setImage";
+type PlanCall = { tool: string; args: object };
+
+async function checkLinkedTaskTools() {
+  const { OpenBotMcpServer } = await import("../src/main/openbot-mcp-server");
+  const mcpRoot = join(userData, "mcp");
+  const app: McpServerConfig = {
+    id: "",
+    name: "notes-app",
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: "http://127.0.0.1:9/mcp",
+    headers: [],
+  };
+  const [notes] = await runCauseEffect(agents.saveMcpServer({ config: app }));
+  assert.ok(notes);
+  const saved: McpServerConfig[] = [];
+  const server = new OpenBotMcpServer(mcpRoot, {
+    agents,
+    actions: () => {
+      const host = actionFixture(agents, tables);
+      return { ...host, workflowStore: { ...host.workflowStore, list: () => [] } };
+    },
+    mailbox,
+    turnAnswer: (agentId, turnId) =>
+      latestTurnAnswer(database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
+    hostId: () => "own-host",
+    checkLink: () => Effect.succeed(null),
+    linkRequest: () => Effect.die("This check does not call the linked server."),
+    listServers: () => saved,
+    savePeer: ({ config }) =>
+      Effect.sync(() => {
+        saved.push({ ...config, id: `saved-${saved.length}` });
+        return saved;
+      }),
+    removeServer: () => Effect.succeed(saved),
+  });
+  const planner = await create("Planner");
+  const builder = await create("Builder");
+  const checker = await create("Checker");
+  const manage = async (input: McpManagementInput) =>
+    decodeMcpManagementState(await Effect.runPromise(server.manage(parseMcpManagementInput(input))));
+  const toolsOf = async (hostId: string) =>
+    (await manage({ action: "list" })).links?.find((link) => link.hostId === hostId)?.tools;
+  const permit = (tool: McpLinkTool, on: boolean) => manage({ action: "linkTool", peerHostId: "peer-a", tool, on });
+  const link = () => manage({ action: "link", peerHostId: "peer-a", peerName: "Office server" });
+  const plan = (steps: Record<string, PlanCall | ("release" | PlanCall[])[]>) =>
+    writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), ...steps }));
+  const refusalSchema = z.object({ error: z.string() });
+  const sentTask = z.object({ taskRef: z.string(), receipt: z.string(), state: z.string(), next: z.string() });
+  const taskAnswer = z.object({ answer: z.string().nullable(), next: z.string().optional() });
+  const requestFrom = async <T>(
+    schema: z.ZodType<T>,
+    peer: string,
+    method: string,
+    params: { name?: string; arguments?: Record<string, string> },
+  ): Promise<T> => {
+    const answer = await Effect.runPromise(
+      server.handleLink(peer, JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })),
+    );
+    assert.equal(answer.status, 200, answer.body);
+    return schema.parse(JSON.parse(answer.body));
+  };
+  const answerOf = <T>(schema: z.ZodType<T>) => z.object({ result: z.object({ structuredContent: schema }) });
+  const callFrom = async <T>(schema: z.ZodType<T>, name: string, args: Record<string, string>): Promise<T> =>
+    (await requestFrom(answerOf(schema), "peer-a", "tools/call", { name, arguments: args })).result.structuredContent;
+  const settled = (deliveryId: string) =>
+    waitFor("the linked work to end", () => {
+      const delivery = mailbox.getDelivery(deliveryId)?.delivery;
+      return delivery && !["queued", "starting", "running"].includes(delivery.status) && delivery;
+    });
+  const startTask = (step: string) =>
+    callFrom(sentTask, "start_task", { agentId: planner.id, text: `STEP:${step}`, requestId: step });
+  const linkedResult = async (step: string) => {
+    const result = await stepResult(step);
+    return result.success ? result : { ...result, text: refusalSchema.parse(JSON.parse(result.text)).error };
+  };
+  const linkedCall = async (step: string, tool: string, args: PlanCall["args"]) => {
+    plan({ [step]: { tool, args } });
+    const { receipt } = await startTask(step);
+    const result = await linkedResult(step);
+    await settled(receipt);
+    return result;
+  };
+  const receiptSchema = z.object({ deliveries: z.array(z.object({ id: z.string() })).min(1) });
+  const sentDelivery = (text: string) => {
+    const [receipt] = receiptSchema.parse(JSON.parse(text)).deliveries;
+    const delivery = receipt && mailbox.getDelivery(receipt.id)?.delivery;
+    assert.ok(delivery);
+    return delivery;
+  };
+  const sessions = () => readJsonLines<{ servers: string[] | null; text: string }>(sessionLog);
+  const sessionOf = (text: string) =>
+    waitFor(`the session of ${text}`, () => sessions().find((session) => session.text.includes(text)));
+  const send = (text: string, more = {}) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [builder.id], text, ...more },
+  });
+  const channelsOff = sourceText("error.agent.linkedTaskChannelsOff", { server: "Office server" });
+  const agentsOff = sourceText("error.agent.linkedTaskAgentsOff", { server: "Office server" });
+  const toolsOff = sourceText("error.agent.mcpTaskToolsOff");
+
+  try {
+    await link();
+    const grantFile = async () => {
+      const token = readFileSync(join(mcpRoot, "clients", `link-${digest("peer-a").slice(0, 24)}`), "utf8");
+      return { id: digest(token), text: readFileSync(join(mcpRoot, "grants", `${digest(token)}.json`), "utf8") };
+    };
+    const before = await grantFile();
+    pass("A new server link permits no OpenBot tools in tasks", JSON.stringify(await toolsOf("peer-a")) === "[]");
+    const offChannels = await linkedCall("linked-off-channels", "list_channels", {});
+    const offAgents = await linkedCall("linked-off-agents", "list_agents", {});
+    const offSend = await linkedCall("linked-off-send", "send_message", send("Hello").args);
+    const offTask = await linkedCall("linked-off-task", "start_task", { title: "Task", brief: "Work" });
+    pass(
+      "Without a permission each tool refuses, and the refusal names the missing permission",
+      [offChannels, offAgents, offSend, offTask].every((result) => !result.success) &&
+        offChannels.text === channelsOff &&
+        offAgents.text === agentsOff &&
+        offSend.text === agentsOff &&
+        offTask.text === toolsOff,
+      JSON.stringify([offChannels, offAgents, offSend, offTask]),
+    );
+    pass(
+      "Without a permission the task gets no note about tools",
+      !(await sessionOf("STEP:linked-off-channels")).text.includes("comes from the linked server"),
+    );
+
+    const linkedChat = async (step: string) => {
+      plan({ [step]: { tool: "list_agents", args: {} } });
+      await callFrom(z.object({ messageId: z.string() }).loose(), "send_chat_message", {
+        agentId: planner.id,
+        text: `STEP:${step}`,
+        requestId: step,
+      });
+      const refused = await linkedResult(step);
+      await idle(planner.id);
+      return { refused, prompt: (await sessionOf(`STEP:${step}`)).text };
+    };
+    const chatOff = await linkedChat("chat-off");
+    pass(
+      "Without a permission a chat message of a linked server gets no note, and the refusal does not call it a task",
+      chatOff.refused.text === sourceText("error.agent.mcpChatToolsOff") &&
+        !chatOff.refused.text.includes("task") &&
+        !chatOff.prompt.includes("comes from the linked server"),
+      JSON.stringify(chatOff),
+    );
+    const toolList = z.object({
+      result: z.object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) }),
+    });
+    const { tools: linkTools } = (await requestFrom(toolList, "peer-a", "tools/list", {})).result;
+    const described = (name: string) => linkTools.find((tool) => tool.name === name)?.description ?? "";
+    pass(
+      "The tool texts send new work to a task, follow-ups to the same task and only conversation to the chat",
+      described("send_chat_message").includes("only for conversation") &&
+        described("send_chat_message").includes("start_task") &&
+        described("start_task").includes("all new work") &&
+        described("start_task").includes("send_task_message") &&
+        described("send_task_message").includes("later result") &&
+        linkTools
+          .filter(({ name }) => ["send_chat_message", "start_task", "send_task_message"].includes(name))
+          .every(({ description }) => !/permission/i.test(description)) &&
+        ["list_channels", "post_channel_message"].every(
+          (name) => described(name).includes("cannot create a channel") && described(name).includes("start_task"),
+        ),
+      JSON.stringify(linkTools),
+    );
+
+    await permit("channels", true);
+    pass(
+      "A permission changes only its own file, not the saved access of the link",
+      (await grantFile()).text === before.text && JSON.stringify(await toolsOf("peer-a")) === '["channels"]',
+    );
+    const channels = await linkedCall("linked-channels", "list_channels", {});
+    const stillOff = await linkedCall("linked-channels-send", "send_message", send("Hello").args);
+    pass(
+      "The channel permission runs only the channel list",
+      channels.success && !stillOff.success && stillOff.text === agentsOff,
+      `${channels.text} ${stillOff.text}`,
+    );
+    const note = (await sessionOf("STEP:linked-channels")).text;
+    pass(
+      "The task note names the permitted tools and no other tool",
+      note.includes("openbot.list_channels.") && !note.includes("openbot.send_message"),
+      note,
+    );
+
+    await permit("agents", true);
+    const refusedTools: [string, object][] = [
+      ["start_task", { title: "Task", brief: "Work" }],
+      ["list_api_keys", {}],
+      ["save_mcp_server", {}],
+      ["update_profile", { agentId: builder.id, name: "New" }],
+      ["create_agent", { name: "New", description: "New" }],
+      ["create_routine", {}],
+      ["remember", { text: "Remember this" }],
+      ["read_agent", { agentId: builder.id }],
+      ["channel_create_routine", {}],
+      ["channel_remember", { text: "Remember this" }],
+    ];
+    for (const [tool, args] of refusedTools) {
+      const refused = await linkedCall(`linked-refused-${tool.replaceAll("_", "-")}`, tool, args);
+      pass(
+        `Both permissions together keep ${tool} off`,
+        !refused.success && refused.text.includes("No permission for linked servers turns on the tool"),
+        refused.text,
+      );
+    }
+
+    const chatOn = await linkedChat("chat-on");
+    pass(
+      "With permissions, a chat message of a linked server says at once that they apply only to tasks",
+      !chatOn.refused.success &&
+        chatOn.refused.text === sourceText("error.agent.linkedChatToolsOff", { server: "Office server" }) &&
+        chatOn.prompt.includes('This message comes from the linked server "Office server".') &&
+        chatOn.prompt.includes("apply only to tasks") &&
+        chatOn.prompt.includes("start_task") &&
+        !/list_channels|list_agents|See channels|Send work to agents/.test(
+          chatOn.prompt.slice(0, chatOn.prompt.indexOf("STEP:")),
+        ),
+      JSON.stringify(chatOn),
+    );
+
+    const listed = await linkedCall("linked-agents", "list_agents", {});
+    pass(
+      "The agent permission lists the agents of this server",
+      listed.success && listed.text.includes(builder.id) && listed.text.includes(checker.id),
+      listed.text,
+    );
+    plan({
+      "linked-send": send("STEP:linked-build"),
+      "linked-build": {
+        tool: "send_message",
+        args: { recipientAgentIds: [checker.id], text: "STEP:linked-check" },
+      },
+      "linked-check": { tool: "create_routine", args: {} },
+    });
+    const relayed: Parameters<typeof mailbox.enqueue>[0][] = [];
+    const enqueueAll = mailbox.enqueue;
+    mailbox.enqueue = (input) => {
+      if (input.idempotencyKey?.startsWith(AUTO_RESULT_KEY_PREFIX)) relayed.push(input);
+      return enqueueAll(input);
+    };
+    const { receipt: chainReceipt } = await startTask("linked-send");
+    const sent = await linkedResult("linked-send");
+    const chained = await linkedResult("linked-build");
+    const last = await linkedResult("linked-check");
+    const toBuilder = sentDelivery(sent.text);
+    const toChecker = sentDelivery(chained.text);
+    pass(
+      "Work for a teammate runs in its own thread, names the linked server, and keeps the limits along a chain",
+      sent.success &&
+        chained.success &&
+        !last.success &&
+        last.text.includes("No permission for linked servers turns on the tool") &&
+        mailbox.taskIdForDelivery(toBuilder.id) !== null &&
+        mailbox.taskIdForDelivery(toChecker.id) !== null &&
+        toBuilder.text.startsWith("Work from the linked server Office server.") &&
+        toChecker.text.startsWith("Work from the linked server Office server."),
+      `${sent.text} ${chained.text} ${last.text}`,
+    );
+    for (const { id } of [toChecker, toBuilder]) await settled(id);
+    const passedOn = await waitFor("the answer that the teammate passes on", () =>
+      relayed.find((input) => input.replyToMessageId === toBuilder.messageId),
+    );
+    pass(
+      "The answer that a teammate passes on from another teammate keeps the origin and the task",
+      relayed.length > 1 &&
+        relayed.every((input) => input.requesterIds?.join() === `linked-task:${before.id}`) &&
+        passedOn.recipientAgentIds.join() === planner.id &&
+        passedOn.taskId === mailbox.taskIdForDelivery(chainReceipt),
+      JSON.stringify(relayed),
+    );
+    const reviewer = await create("Reviewer");
+    plan({
+      "linked-two": send("STEP:linked-two-parts"),
+      "linked-two-parts": [
+        [send("STEP:says-part-one", { recipientAgentIds: [checker.id] })],
+        [send("STEP:fail-preview", { recipientAgentIds: [reviewer.id] })],
+      ],
+    });
+    const replies: Parameters<typeof mailbox.enqueue>[0][] = [];
+    mailbox.enqueue = (input) => {
+      if (input.replyToMessageId) replies.push(input);
+      return enqueueAll(input);
+    };
+    const { receipt: twoReceipt } = await startTask("linked-two");
+    const toTwo = sentDelivery((await linkedResult("linked-two")).text);
+    const twoResults = await waitFor("the results of two parts", () => {
+      const toPlanner = replies.filter((input) => input.replyToMessageId === toTwo.messageId);
+      const parts = ["STEP:part-one", "Status: blocked"].every((part) =>
+        replies.some(({ text }) => text.includes(part)),
+      );
+      return parts && toPlanner.length > 1 && toPlanner;
+    });
+    mailbox.enqueue = enqueueAll;
+    pass(
+      "Work with one finished and one failed part returns with its origin to the same task",
+      replies.every((input) => input.requesterIds?.join() === `linked-task:${before.id}`) &&
+        twoResults.every((input) => input.taskId === mailbox.taskIdForDelivery(twoReceipt)),
+      JSON.stringify(replies),
+    );
+    await settled(toTwo.id);
+    await idle(planner.id);
+    await runCauseEffect(agents.sendMessage({ agentId: builder.id, text: "Say plain-session." }, PERSON));
+    const plain = await sessionOf("Say plain-session.");
+    await idle(builder.id);
+    const linkedSession = await sessionOf("STEP:linked-build");
+    pass(
+      "Work from a linked server gives a teammate no apps, and a person's message to it does",
+      plain.servers?.some((name) => name.includes("notes")) === true &&
+        linkedSession.servers?.some((name) => name.includes("notes")) === false,
+      JSON.stringify([plain.servers, linkedSession.servers]),
+    );
+
+    plan({
+      "linked-ask": send("STEP:says-linked-answered"),
+      "linked-answered": [[{ tool: "list_agents", args: {} }], [{ tool: "create_routine", args: {} }]],
+    });
+    await startTask("linked-ask");
+    const answered = await waitFor("both calls after the teammate's answer", () => {
+      const calls = toolLogs().filter((entry) => entry.step === "linked-answered");
+      return calls.length === 2 && calls;
+    });
+    await idle(planner.id);
+    pass(
+      "The turn that a teammate's answer starts keeps the permitted tools and the limits",
+      answered[0]?.result?.success === true && answered[1]?.result?.success === false,
+      JSON.stringify(answered),
+    );
+    const prompts = [linkedSession.text, (await sessionOf("STEP:linked-answered")).text];
+    pass(
+      "The text for a teammate and for its answer asks only for tools that the work has",
+      prompts.every(
+        (prompt) => !/ask_user|AskUserQuestion|suggest_marketplace_app|no_update|answer_teammate_question/.test(prompt),
+      ) && prompts.every((prompt) => prompt.includes("openbot.send_message")),
+      prompts.join("\n"),
+    );
+
+    plan({
+      "ordinary-thread": send("Hello from an ordinary thread.", { newThreadTitle: "Ordinary" }),
+    });
+    await runCauseEffect(agents.sendMessage({ agentId: planner.id, text: "STEP:ordinary-thread" }, PERSON));
+    const ordinaryResult = await linkedResult("ordinary-thread");
+    const ordinary = sentDelivery(ordinaryResult.text);
+    await idle(builder.id);
+    await idle(planner.id);
+    const crossed = await linkedCall(
+      "linked-crossed",
+      "send_message",
+      send("Work", { replyToMessageId: ordinary.messageId }).args,
+    );
+    pass(
+      "Work from a linked server cannot enter an ordinary thread of a teammate",
+      !crossed.success && crossed.text === sourceText("error.agent.linkedTaskMessageRefused"),
+      crossed.text,
+    );
+
+    const attached = join(root, "attached.txt");
+    writeFileSync(attached, "Report");
+    const copies = () =>
+      readdirSync(root, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith("attached.txt")).length;
+    const enqueue = mailbox.enqueue;
+    let copiesAtCheck = 0;
+    mailbox.enqueue = (input) => {
+      const { refusal } = input;
+      if (!refusal || !input.text.includes("Late work")) return enqueue(input);
+      const revoked = Effect.promise(async () => {
+        copiesAtCheck = copies();
+        await permit("agents", false);
+      });
+      return enqueue({ ...input, refusal: revoked.pipe(Effect.andThen(refusal)) });
+    };
+    const late = await linkedCall(
+      "linked-late",
+      "send_message",
+      send("Late work", { paths: [attached], newThreadTitle: "Late" }).args,
+    );
+    mailbox.enqueue = enqueue;
+    pass(
+      "A permission that goes off directly before the message is saved stops it and removes the copied files",
+      copiesAtCheck === 2 &&
+        copies() === 1 &&
+        !late.success &&
+        late.text === agentsOff &&
+        !new AgentThreadStore(database).list(builder.id).some((task) => task.title === "Late"),
+      late.text,
+    );
+    await permit("agents", true);
+
+    await runCauseEffect(store.updateAgent({ agentId: builder.id, taskLimit: 1 }));
+    plan({
+      "linked-long": send("STEP:linked-running"),
+      "linked-running": ["release", [{ tool: "list_agents", args: {} }]],
+      "linked-queued": send("STEP:linked-never"),
+    });
+    await startTask("linked-long");
+    await sessionOf("STEP:linked-running");
+    await startTask("linked-queued");
+    const queuedResult = await linkedResult("linked-queued");
+    const queued = sentDelivery(queuedResult.text);
+    const waited = queued.status;
+    await permit("agents", false);
+    writeFileSync(`${releasePrefix}linked-running-0`, "");
+    const stopped = await linkedResult("linked-running");
+    const never = await settled(queued.id);
+    pass(
+      "Turning a permission off stops the next call of running work and the start of queued work",
+      waited === "queued" &&
+        !stopped.success &&
+        stopped.text === agentsOff &&
+        never.status === "failed" &&
+        never.turnId === null &&
+        never.error === sourceText("error.agent.linkedWorkAgentsOff", { server: "Office server" }),
+      JSON.stringify([waited, stopped, never]),
+    );
+    await idle(planner.id);
+
+    plan({
+      "studio-linked": { tool: "list_agents", args: {} },
+      "studio-unknown-linked": { tool: "list_agents", args: {} },
+    });
+    for (const step of ["studio-linked", "studio-unknown-linked"]) {
+      const { receipt } = await startTask(step);
+      await settled(receipt);
+      writeFileSync(`${releasePrefix}${step}`, "");
+      const later = await linkedResult(step);
+      pass(
+        `A turn that starts by itself in a linked task keeps the limits: ${step}`,
+        !later.success && later.text === agentsOff,
+        later.text,
+      );
+    }
+
+    const { receipt } = await startTask("says-ready");
+    await settled(receipt);
+    const taskId = mailbox.taskIdForDelivery(receipt);
+    assert.ok(taskId);
+    plan({
+      "person-continues": [[{ tool: "list_agents", args: {} }], [send("STEP:says-person-answered")]],
+      "person-answered": { tool: "list_agents", args: {} },
+    });
+    const personMessage = await runCauseEffect(
+      agents.sendMessage({ agentId: planner.id, taskId, text: "Continue. STEP:person-continues" }, PERSON),
+    );
+    const continued = await waitFor("both calls of the person's turn", () => {
+      const calls = toolLogs().filter((entry) => entry.step === "person-continues");
+      return calls.length === 2 && calls;
+    });
+    const fromPerson = sentDelivery(continued[1]?.result?.contentItems[0]?.text ?? "");
+    pass(
+      "A person's message in the task still permits the tools for that turn, as before",
+      continued.every((entry) => entry.result?.success === true) &&
+        mailbox.taskIdForDelivery(fromPerson.id) === null &&
+        mailbox.requesterIds(fromPerson.messageId).length === 0,
+      JSON.stringify(continued),
+    );
+    const afterAnswer = await linkedResult("person-answered");
+    pass(
+      "The turn that answers work of the person's turn has the limits of the task again",
+      !afterAnswer.success && afterAnswer.text === agentsOff,
+      afterAnswer.text,
+    );
+    const linkedPart = mailbox.getDelivery(toBuilder.id);
+    const [personDelivery] = personMessage.deliveries;
+    const personPart = personDelivery && mailbox.getDelivery(personDelivery.id);
+    assert.ok(linkedPart && personPart);
+    pass(
+      "A turn with a person's message and linked work belongs to the linked server",
+      mailbox.mcpSendersBehind([personPart, linkedPart], null).join() === `mcp:${before.id}` &&
+        mailbox.mcpSendersBehind([personPart], taskId).length === 0,
+    );
+    await idle(builder.id);
+    await idle(planner.id);
+
+    await permit("agents", true);
+    await permit("channels", true);
+    await manage({ action: "link", peerHostId: "peer-b", peerName: "Home server" });
+    const other = {
+      id: mcpTaskSenderId(
+        digest(readFileSync(join(mcpRoot, "clients", `link-${digest("peer-b").slice(0, 24)}`), "utf8")),
+      ),
+      name: "MCP · Home server",
+    };
+    pass("A permission of one linked server does not reach another one", (await toolsOf("peer-b"))?.length === 0);
+    plan({ "studio-unknown-mixed": { tool: "list_channels", args: {} } });
+    await runCauseEffect(agents.sendMessage({ agentId: planner.id, taskId, text: "STEP:studio-unknown-mixed" }, other));
+    await sessionOf("STEP:studio-unknown-mixed");
+    await idle(planner.id);
+    writeFileSync(`${releasePrefix}studio-unknown-mixed`, "");
+    const mixed = await linkedResult("studio-unknown-mixed");
+    pass("Work with two linked servers behind it gets no tools", !mixed.success && mixed.text === toolsOff, mixed.text);
+
+    const channelEditOff = sourceText("error.agent.linkedTaskChannelEditOff", { server: "Office server" });
+    const channelPostOff = sourceText("error.agent.linkedTaskChannelPostOff", { server: "Office server" });
+    const notOwn = sourceText("error.agent.linkedTaskChannelNotOwn");
+    const ordinaryChannel = "ordinary-channel";
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: "ordinary-channel",
+          channelId: ordinaryChannel,
+          draft: {
+            name: "ordinary",
+            title: "",
+            instructions: "Keep this text.",
+            members: [{ agentId: builder.id }],
+            leadAgentId: builder.id,
+          },
+        },
+        PERSON,
+      ),
+    );
+    const members = { memberAgentIds: [builder.id, checker.id], leadAgentId: builder.id };
+    const createOff = await linkedCall("channel-create-off", "create_channel", { name: "Release", ...members });
+    const postOff = await linkedCall("channel-post-off", "send_to_channel", { channelId: ordinaryChannel, text: "Hi" });
+    pass(
+      "Creating and posting in channels need their own permissions",
+      createOff.text === channelEditOff && postOff.text === channelPostOff,
+      `${createOff.text} ${postOff.text}`,
+    );
+    await permit("channelEdit", true);
+    await permit("channelPost", true);
+    const created = await linkedCall("channel-create", "create_channel", { name: "Release", ...members });
+    pass("A linked task creates a channel", created.success, created.text);
+    const ownChannel = z.object({ channel: z.object({ id: z.string() }) }).parse(JSON.parse(created.text)).channel.id;
+    const renamed = await linkedCall("channel-rename", "update_channel", { channelId: ownChannel, title: "Plan" });
+    const foreignChange = await linkedCall("channel-foreign", "update_channel", {
+      channelId: ordinaryChannel,
+      instructions: "Changed",
+    });
+    const foreignPost = await linkedCall("channel-foreign-post", "send_to_channel", {
+      channelId: ordinaryChannel,
+      text: "Work",
+      note: true,
+    });
+    pass(
+      "A linked task changes and posts only in its own channel",
+      renamed.success &&
+        foreignChange.text === notOwn &&
+        foreignPost.text === notOwn &&
+        agents.channels.store.get(ordinaryChannel).instructions === "Keep this text.",
+      `${renamed.text} ${foreignChange.text} ${foreignPost.text}`,
+    );
+    const shown = await linkedCall("channel-list", "list_channels", {});
+    const shownChannels = z
+      .object({ channels: z.array(z.object({ id: z.string(), own: z.boolean() })) })
+      .parse(JSON.parse(shown.text)).channels;
+    pass(
+      "The channel list marks the channels of the linked server",
+      shownChannels.some(({ id, own }) => id === ownChannel && own) &&
+        shownChannels.some(({ id, own }) => id === ordinaryChannel && !own),
+      shown.text,
+    );
+    const channelSteps = (step: string) => toolLogs().filter((entry) => entry.step === step);
+    const channelCalls = (step: string, count: number) =>
+      waitFor(`${count} calls of ${step}`, () => {
+        const calls = channelSteps(step);
+        return calls.length >= count && calls;
+      });
+    plan({
+      "channel-send": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:channel-work" } },
+      "channel-work": [
+        [{ tool: "channel_history", args: {} }],
+        [{ tool: "channel_remember", args: { text: "Remember this" } }],
+        [{ tool: "channel_set_instructions", args: { instructions: "Changed" } }],
+        [{ tool: "send_message", args: { recipientAgentIds: [builder.id], text: "Note" } }],
+        [{ tool: "channel_result", args: { text: "STEP:channel-returned" } }],
+      ],
+      "channel-returned": [[{ tool: "list_channels", args: {} }], [{ tool: "create_routine", args: {} }]],
+    });
+    await startTask("channel-send");
+    const posted = await linkedResult("channel-send");
+    pass("A linked task posts work in its own channel", posted.success, posted.text);
+    const work = await channelCalls("channel-work", 5);
+    pass(
+      "Members of the channel can use only the tools for channel work",
+      work.map((entry) => entry.result?.success).join() === "true,false,false,false,true",
+      JSON.stringify(work),
+    );
+    const returnedCalls = await channelCalls("channel-returned", 2);
+    pass(
+      "The channel result returns to the task and keeps its limits",
+      returnedCalls[0]?.result?.success === true && returnedCalls[1]?.result?.success === false,
+      JSON.stringify(returnedCalls),
+    );
+    const assignmentSession = (text: string) =>
+      waitFor(`the channel assignment ${text}`, () =>
+        sessions().find((session) => session.text.includes("Current assignment") && session.text.includes(text)),
+      );
+    const channelSession = await assignmentSession("STEP:channel-work");
+    const permittedInChannel =
+      /^(list_channels|channel_(history|assign|transfer|reply|result)|list_agents|tool_call|tool_describe)$/;
+    const namedTools = [...channelSession.text.matchAll(/\bopenbot(?:\.|__)([a-z_]+)|\b(channel_[a-z]+(?:_[a-z]+)*)/g)]
+      .map((match) => match[1] ?? match[2] ?? "")
+      .filter((name) => name !== "channel_memories");
+    pass(
+      "The text for a member of the channel names only the tools that the work has",
+      namedTools.length > 0 && namedTools.every((name) => permittedInChannel.test(name)),
+      namedTools.filter((name) => !permittedInChannel.test(name)).join(),
+    );
+    pass(
+      "Work in the channel names the linked server and gets no apps",
+      channelSession.servers?.some((name) => name.includes("notes")) === false &&
+        channelSession.text.includes("Work from the linked server Office server."),
+      JSON.stringify(channelSession),
+    );
+    const [firstRequest] = agents.channels.store
+      .messages(ownChannel, Number.MAX_SAFE_INTEGER, 100)
+      .filter((message) => message.message.text.includes("STEP:channel-work"));
+    assert.ok(firstRequest);
+    plan({
+      "channel-split": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:channel-assigns" } },
+      "channel-assigns": {
+        tool: "channel_assign",
+        args: {
+          recipientAgentId: checker.id,
+          task: "STEP:channel-part",
+          expectedResult: "A result",
+          sourceMessageIds: [firstRequest.id],
+        },
+      },
+      "channel-part": [[{ tool: "channel_history", args: {} }], [{ tool: "start_task", args: {} }]],
+    });
+    await startTask("channel-split");
+    const assigned = await linkedResult("channel-assigns");
+    const part = await channelCalls("channel-part", 2);
+    const partSession = await assignmentSession("STEP:channel-part");
+    pass(
+      "Work that a member assigns in the channel keeps the limits",
+      assigned.success &&
+        part[0]?.result?.success === true &&
+        part[1]?.result?.success === false &&
+        partSession.servers?.some((name) => name.includes("notes")) === false,
+      JSON.stringify([assigned, part, partSession.servers]),
+    );
+    const channelReturn = (text: string) =>
+      waitFor(`the returned result of ${text}`, () => {
+        const task = agents.channels.store
+          .tasks(ownChannel)
+          .find((item) => item.instruction.includes(text) && item.state === "completed");
+        return task && mailbox.deliveryForKey(`${CHANNEL_RETURN_KEY_PREFIX}${task.id}:${task.revision}:completed`);
+      });
+    plan({
+      "channel-late": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:held-channel" } },
+    });
+    const { receipt: lateReceipt } = await startTask("channel-late");
+    await linkedResult("channel-late");
+    await sessionOf("STEP:held-channel");
+    const lateTaskId = mailbox.taskIdForDelivery(lateReceipt);
+    assert.ok(lateTaskId);
+    await settled(lateReceipt);
+    await runCauseEffect(agents.closeTask({ agentId: planner.id, taskId: lateTaskId }));
+    writeFileSync(`${releasePrefix}held-channel`, "");
+    const lateReturn = await channelReturn("STEP:held-channel");
+    const stoppedReturn = await settled(lateReturn.delivery.id);
+    pass(
+      "A channel result for a closed linked task does not enter the main chat of the agent",
+      stoppedReturn.status === "failed" &&
+        stoppedReturn.turnId === null &&
+        stoppedReturn.error === sourceText("error.agent.linkedTaskThreadClosed"),
+      JSON.stringify(stoppedReturn),
+    );
+    plan({
+      "delayed-send": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:held-delayed" } },
+    });
+    const delayed = await startTask("delayed-send");
+    await sessionOf("STEP:held-delayed");
+    await settled(delayed.receipt);
+    const interim = await callFrom(taskAnswer, "get_task_result", { receipt: delayed.receipt });
+    writeFileSync(`${releasePrefix}held-delayed`, "");
+    const delayedReturn = (await channelReturn("STEP:held-delayed")).delivery;
+    await settled(delayedReturn.id);
+    const asked = await callFrom(sentTask, "send_task_message", {
+      taskRef: delayed.receipt,
+      text: "Give me the result. STEP:says-delayed-final",
+      requestId: "delayed-final",
+    });
+    await settled(asked.receipt);
+    const final = await callFrom(taskAnswer, "get_task_result", { receipt: asked.receipt });
+    const delayedTaskId = mailbox.taskIdForDelivery(delayed.receipt);
+    pass(
+      "The linked server learns that a first answer can be interim and gets the later result in the same task",
+      delayed.next.includes("can be interim") &&
+        interim.answer === "Done." &&
+        interim.next?.includes("not the final result") === true &&
+        interim.next.includes("send_task_message") &&
+        delayedReturn.text.includes("Result of held-delayed") &&
+        delayedTaskId !== null &&
+        mailbox.taskIdForDelivery(delayedReturn.id) === delayedTaskId &&
+        mailbox.taskIdForDelivery(asked.receipt) === delayedTaskId &&
+        final.answer === "STEP:delayed-final" &&
+        agents.channels.store.tasks(ownChannel).filter((task) => task.instruction.includes("STEP:held-delayed"))
+          .length === 1,
+      JSON.stringify([delayed, interim, delayedReturn, asked, final]),
+    );
+    const stoppedTask = (text: string) =>
+      waitFor(`the channel work ${text} to stop`, () =>
+        agents.channels.store
+          .tasks(ownChannel)
+          .find((task) => task.instruction.includes(text) && task.state === "failed"),
+      );
+    const postAs = (author: { id: string; name: string }, channelId: string, step: string) =>
+      runCauseEffect(
+        agents.channels.command(
+          {
+            type: "send",
+            operationId: step,
+            channelId,
+            text: `STEP:${step}`,
+            recipientAgentId: builder.id,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+          author,
+        ),
+      );
+    await permit("agents", false);
+    plan({
+      "channel-person": { tool: "list_agents", args: {} },
+      "channel-direct": { tool: "channel_history", args: {} },
+      "channel-other": { tool: "list_channels", args: {} },
+    });
+    await postAs(PERSON, ownChannel, "channel-person");
+    const personPost = await linkedResult("channel-person");
+    const personSession = await assignmentSession("STEP:channel-person");
+    pass(
+      "A person's request in that channel has its tools but no apps",
+      personPost.success && personSession.servers?.some((name) => name.includes("notes")) === false,
+      personPost.text,
+    );
+    plan({
+      "channel-shared": {
+        tool: "channel_assign",
+        args: {
+          recipientAgentId: checker.id,
+          task: "STEP:channel-share",
+          expectedResult: "A result",
+          sourceMessageIds: [firstRequest.id],
+        },
+      },
+      "channel-share": ["release", [{ tool: "list_agents", args: {} }]],
+      "channel-local": { tool: "list_agents", args: {} },
+      "ordinary-handoff": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:channel-local" } },
+    });
+    await postAs(PERSON, ownChannel, "channel-shared");
+    const shared = await linkedResult("channel-shared");
+    await assignmentSession("STEP:channel-share");
+    plan({ "channel-shared": { tool: "list_agents", args: {} } });
+    writeFileSync(`${releasePrefix}channel-share-0`, "");
+    const share = await linkedResult("channel-share");
+    const resumed = (await channelCalls("channel-shared", 2))[1];
+    pass(
+      "In that channel, only the turn of a person's own message has the tools",
+      shared.success && share.text === agentsOff && resumed?.result?.success === false,
+      JSON.stringify([shared, share, resumed]),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: planner.id, text: "STEP:ordinary-handoff" }, PERSON));
+    await linkedResult("ordinary-handoff");
+    const local = await linkedResult("channel-local");
+    pass("Work that another agent posts in that channel has the limits", local.text === agentsOff, local.text);
+    const localReturn = (await channelReturn("STEP:channel-local")).delivery;
+    const originLine = sourceText("status.agent.linkedChannelResult", { server: "Office server" });
+    pass(
+      "The result of that channel names its origin for an agent that works on no linked task",
+      localReturn.text.split("\n").filter((line) => line === originLine).length === 1 &&
+        mailbox.requesterIds(localReturn.messageId).length === 0 &&
+        !delayedReturn.text.includes(originLine),
+      localReturn.text,
+    );
+
+    await postAs(other, ordinaryChannel, "channel-direct");
+    await linkedResult("channel-direct");
+    const directSession = await assignmentSession("STEP:channel-direct");
+    pass(
+      "A direct post of a linked server in an ordinary channel gets no note about permissions",
+      !directSession.text.includes("comes from the linked server"),
+      directSession.text,
+    );
+    await postAs(other, ownChannel, "channel-other");
+    const foreign = await stoppedTask("STEP:channel-other");
+    pass(
+      "Work of another linked server in that channel does not start",
+      foreign.error === sourceText("error.agent.linkedWorkNotLinked") &&
+        toolLogs().every(({ step }) => step !== "channel-other"),
+      JSON.stringify(foreign),
+    );
+
+    const reloaded = new LinkedChannels(mcpRoot);
+    pass(
+      "The owner of a channel is read again after a restart",
+      reloaded.senderOf(ownChannel) === `mcp:${before.id}` && reloaded.senderOf(ordinaryChannel) === null,
+    );
+    const [mark] = readdirSync(join(mcpRoot, "link-channels"));
+    assert.ok(mark);
+    const markPath = join(mcpRoot, "link-channels", mark);
+    const savedMark = readFileSync(markPath, "utf8");
+    writeFileSync(markPath, "{");
+    pass(
+      "A damaged owner file keeps the limits",
+      new LinkedChannels(mcpRoot).senderOf(
+        z.object({ channelId: z.string() }).parse(JSON.parse(savedMark)).channelId,
+      ) === "mcp:unknown",
+    );
+    writeFileSync(markPath, savedMark);
+
+    const revokeBefore = (method: ChannelWrite, permission: McpLinkTool) => {
+      const { channels } = agents;
+      const revoke = Effect.promise(() => permit(permission, false));
+      const saved = {
+        agentSave: channels.agentSave,
+        command: channels.command,
+        postNote: channels.postNote,
+        setImage: channels.setImage,
+      };
+      Object.assign(channels, {
+        agentSave: (...input: Parameters<typeof saved.agentSave>) =>
+          (method === "agentSave" ? revoke : Effect.void).pipe(
+            Effect.andThen(saved.agentSave.call(channels, ...input)),
+          ),
+        command: (...input: Parameters<typeof saved.command>) =>
+          (method === "command" ? revoke : Effect.void).pipe(Effect.andThen(saved.command.call(channels, ...input))),
+        postNote: (...input: Parameters<typeof saved.postNote>) =>
+          (method === "postNote" ? revoke : Effect.void).pipe(Effect.andThen(saved.postNote.call(channels, ...input))),
+        setImage: (...input: Parameters<typeof saved.setImage>) =>
+          (method === "setImage" ? revoke : Effect.void).pipe(Effect.andThen(saved.setImage.call(channels, ...input))),
+      });
+      return () => Object.assign(channels, saved);
+    };
+    const revokedCall = async (
+      method: ChannelWrite,
+      permission: McpLinkTool,
+      step: string,
+      tool: string,
+      args: PlanCall["args"],
+    ) => {
+      const restore = revokeBefore(method, permission);
+      try {
+        return (await linkedCall(step, tool, args)).text;
+      } finally {
+        restore();
+        await permit(permission, true);
+      }
+    };
+    const owners = () => readdirSync(join(mcpRoot, "link-channels")).length;
+    const ownersBefore = owners();
+    const channelsBefore = agents.channels.store.ids().length;
+    const lateTexts = [
+      await revokedCall("agentSave", "channelEdit", "late-create", "create_channel", { name: "Late", ...members }),
+      await revokedCall("agentSave", "channelEdit", "late-change", "update_channel", {
+        channelId: ownChannel,
+        title: "Late title",
+      }),
+      await revokedCall("command", "channelEdit", "late-archive", "update_channel", {
+        channelId: ownChannel,
+        archived: true,
+      }),
+    ];
+    const lateNote = await revokedCall("postNote", "channelPost", "late-note", "send_to_channel", {
+      channelId: ownChannel,
+      text: "Late note",
+      note: true,
+    });
+    const kept = agents.channels.store.get(ownChannel);
+    const history = () => agents.channels.store.messages(ownChannel, Number.MAX_SAFE_INTEGER, 200);
+    pass(
+      "A permission that goes off before a channel is saved stops the change and leaves nothing behind",
+      lateTexts.every((text) => text === channelEditOff) &&
+        lateNote === channelPostOff &&
+        owners() === ownersBefore &&
+        agents.channels.store.ids().length === channelsBefore &&
+        kept.title === "Plan" &&
+        !kept.archived &&
+        !history().some((message) => message.message.text.includes("Late note")),
+      JSON.stringify([lateTexts, lateNote, kept.title, kept.archived]),
+    );
+    const picture = join(planner.workspacePath, "channel.png");
+    writeFileSync(
+      picture,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGOw+Q8AAXoBPJdZhK8AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
+    const partlyCreated = await revokedCall("setImage", "channelEdit", "partly-create", "create_channel", {
+      name: "Partly",
+      ...members,
+      imagePath: picture,
+    });
+    const partlyChannel = agents.channels.store.ids().find((id) => agents.channels.store.get(id).name === "Partly");
+    assert.ok(partlyChannel);
+    const partlyChanged = await revokedCall("setImage", "channelEdit", "partly-change", "update_channel", {
+      channelId: ownChannel,
+      title: "Saved title",
+      imagePath: picture,
+    });
+    pass(
+      "A call that a permission change stops halfway says what it saved and what it did not",
+      partlyCreated ===
+        sourceText("error.agent.linkedTaskChannelPartlySaved", {
+          channel: partlyChannel,
+          saved: "channel",
+          refused: "imagePath",
+        }) &&
+        partlyChanged ===
+          sourceText("error.agent.linkedTaskChannelPartlySaved", {
+            channel: ownChannel,
+            saved: "title",
+            refused: "imagePath",
+          }) &&
+        agents.channels.store.get(ownChannel).title === "Saved title" &&
+        !agents.channels.store.get(ownChannel).imageUrl,
+      `${partlyCreated} ${partlyChanged}`,
+    );
+    const pictured = await linkedCall("channel-picture", "update_channel", {
+      channelId: ownChannel,
+      imagePath: picture,
+    });
+    const oldPicture = agents.channels.store.get(ownChannel).imageUrl;
+    const icon = { name: CHANNEL_ICON_NAMES[0], hue: AVATAR_HUES[0] };
+    const iconOnly = await revokedCall("setImage", "channelEdit", "partly-icon", "update_channel", {
+      channelId: ownChannel,
+      icon,
+      archived: true,
+    });
+    const afterIcon = agents.channels.store.get(ownChannel);
+    pass(
+      "A stopped change from a picture to an icon says that the old picture still shows",
+      pictured.success &&
+        iconOnly ===
+          sourceText("error.agent.linkedTaskChannelPartlySaved", {
+            channel: ownChannel,
+            saved: "icon",
+            refused: "removal of the old picture, which still shows, archived",
+          }) &&
+        Boolean(oldPicture) &&
+        afterIcon.imageUrl === oldPicture &&
+        !afterIcon.archived,
+      iconOnly,
+    );
+    const iconThenStopped = await revokedCall("command", "channelEdit", "partly-archive", "update_channel", {
+      channelId: ownChannel,
+      icon,
+      archived: true,
+    });
+    const afterRemoval = agents.channels.store.get(ownChannel);
+    pass(
+      "A change that stops after the old picture is removed does not say that it still shows",
+      iconThenStopped ===
+        sourceText("error.agent.linkedTaskChannelPartlySaved", {
+          channel: ownChannel,
+          saved: "icon, removal of the old picture",
+          refused: "archived",
+        }) &&
+        !afterRemoval.imageUrl &&
+        !afterRemoval.archived,
+      iconThenStopped,
+    );
+    await linkedCall("channel-picture-again", "update_channel", { channelId: ownChannel, imagePath: picture });
+    const pictureAgain = agents.channels.store.get(ownChannel).imageUrl;
+    const iconSaved = await linkedCall("channel-icon", "update_channel", { channelId: ownChannel, icon });
+    pass(
+      "The permitted change to an icon removes the old picture",
+      iconSaved.success && Boolean(pictureAgain) && !agents.channels.store.get(ownChannel).imageUrl,
+      iconSaved.text,
+    );
+    const noted = await linkedCall("channel-note", "send_to_channel", {
+      channelId: ownChannel,
+      text: "Kept note",
+      note: true,
+    });
+    const savedNote = history().find((message) => message.message.text.includes("Kept note"));
+    pass(
+      "A note in the channel keeps its origin",
+      noted.success && savedNote !== undefined && channelLinkedRequesterId(savedNote) === `linked-task:${before.id}`,
+      JSON.stringify(savedNote),
+    );
+
+    plan({
+      "channel-busy": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:channel-long" } },
+      "channel-long": ["release", [{ tool: "channel_history", args: {} }]],
+      "channel-next": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:channel-never" } },
+    });
+    await startTask("channel-busy");
+    await sessionOf("STEP:channel-long");
+    await startTask("channel-next");
+    await linkedResult("channel-next");
+    await permit("channelPost", false);
+    writeFileSync(`${releasePrefix}channel-long-0`, "");
+    const stoppedInChannel = await linkedResult("channel-long");
+    const neverTask = await stoppedTask("STEP:channel-never");
+    pass(
+      "Turning off channel posts stops running and waiting work in the channel",
+      stoppedInChannel.text === channelPostOff && neverTask.error?.includes("Post in its own channels") === true,
+      JSON.stringify([stoppedInChannel, neverTask]),
+    );
+    await permit("agents", true);
+
+    plan({ "linked-cut": ["release", [{ tool: "list_channels", args: {} }]] });
+    await startTask("linked-cut");
+    await sessionOf("STEP:linked-cut");
+    await manage({ action: "unlink", peerHostId: "peer-a" });
+    writeFileSync(`${releasePrefix}linked-cut-0`, "");
+    const cut = await linkedResult("linked-cut");
+    await idle(planner.id);
+    pass(
+      "Unlinking stops the tools of a running task and deletes the permission",
+      !cut.success && cut.text === toolsOff && !existsSync(join(mcpRoot, "link-tools", `${before.id}.json`)),
+      cut.text,
+    );
+    await link();
+    pass("Linking again starts with no permission", JSON.stringify(await toolsOf("peer-a")) === "[]");
+  } finally {
+    await Effect.runPromise(server.stop());
   }
 }
 
@@ -1491,6 +2542,7 @@ try {
     !loop.success && loop.text.includes(sourceText("error.agent.mcpTaskToolsOff")),
     loop.text,
   );
+  await checkLinkedTaskTools();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

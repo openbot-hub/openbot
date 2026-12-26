@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Задачи со связанных серверов",
+  "server.links.tasksHint":
+    "Выберите, что агент на этом сервере может делать в задаче со связанного сервера. Агент всегда может использовать свои файлы и команды, поэтому связывайте только серверы, которым доверяете. Разрешения действуют только для задач, которые связанный сервер отправляет на этот сервер. При связывании серверов, в том числе повторном, все разрешения выключаются на каждом сервере, который в этот момент в сети.",
+  "server.links.tasksFrom": "Задачи с {name}",
+  "server.links.tasksOff": "Все разрешения выключены.",
+  "server.links.toolChannels": "Видеть каналы",
+  "server.links.toolChannelEdit": "Создавать и менять свои каналы",
+  "server.links.toolChannelPost": "Писать в своих каналах",
+  "server.links.toolAgents": "Отправлять работу агентам",
   "server.mcp.place": "Где работает приложение",
   "server.mcp.placeLocal": "На компьютере этого сервера",
   "server.mcp.placeLocalHint": "Использует локальный адрес. Другие компьютеры не могут подключиться.",

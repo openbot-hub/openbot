@@ -107,6 +107,55 @@ When one account owns two or more servers, the owner or an admin of those server
 - When a tool call fails, the error says if the call did not run or if its answer did not arrive. In the
   second case, check the result before you repeat the call, and use the same `requestId`.
 
+### Permit OpenBot tools in tasks from a linked server
+
+An agent that works on a task from another server has no OpenBot tools. For each linked server, the owner or
+an admin can permit four groups in **Server settings → MCP access → Tasks from linked servers**. Set them on the
+server that receives the tasks. All are off for each new and each existing link. When you link two servers, also
+again, all go off on each server that is online then. A server that is offline when you unlink and when you link again
+keeps its permissions, so check them there.
+
+| Permission | Tools in the task |
+| --- | --- |
+| **See channels** | `list_channels`: the name, lead, members and the start of the instructions of each open channel. It does not read messages and leaves out channels with a hidden agent. |
+| **Create and change its own channels** | `create_channel` and `update_channel` |
+| **Post in its own channels** | `send_to_channel`. Members of that channel can read its history, assign, transfer and reply to work, and post results. |
+| **Send work to agents** | `list_agents` and `send_message` |
+
+- **Only tasks.** The permissions apply to work that the other server starts with `start_task` or `ask_<name>_<hash>`, and to
+  follow-ups in the same task with `send_task_message`. They do not apply to `send_chat_message`, which is for
+  conversation, or to a post in a channel that another task or a person created. The agent gets this reason with the message and can ask the other server to start a task.
+- **Own channels.** A task can change and post only in channels that a task of the same linked server created.
+  `list_channels` shows them with `own: true`. The members of such a channel never get apps or Computer Use in it, also
+  when a person writes there. The first turn of a person's own message there has the OpenBot tools of the agent. Later
+  turns, work that a member assigns, and work that another agent posts there have the limits of the linked server, and
+  start only while **Post in its own channels** is on. Use another channel for your own work. After you unlink a server,
+  its channels stay and keep these limits permanently. Tasks of a new link cannot use them.
+- **Teammates.** Work for a teammate always runs in a new thread of that agent. It has the same limits as the first task:
+  only the permitted tools, no apps and no Computer Use. The limits also apply when that agent sends work to one more
+  agent. The thread and the channel request show the name of the linked server.
+- **Results.** The result of a teammate or a channel starts a new turn in the task. The first receipt has the answer of
+  the first turn, which can be interim, such as "I gave the work to the reviewer". OpenBot does not send the later result
+  to the other server. To get it, ask for it with `send_task_message` in the same task. Do not start the work again. When
+  an agent posts work in a channel of a linked server from its own work, the result that it gets names the linked server.
+- **Always off.** All other OpenBot tools stay off, also with all permissions: the Vault, API keys, MCP servers, agent
+  access and profiles, members, routines and memories.
+- **Changes.** A change applies to the next tool call, also in a running task. When you turn off a permission or unlink the
+  servers, waiting work that needs it does not start, and later results of that work do not come back to the task. A turn
+  that runs continues without the tools.
+- **A person in the task.** When the owner writes in the task, the tools are available for that turn only. A later turn,
+  such as one that a teammate's answer starts, has the limits of the task again.
+- **Direct access.** These permissions do not change the MCP tools of the link itself, and they do not apply to apps or to
+  connections with an API key. One exception: a direct post of the link in its own channel is saved, but its work starts
+  only while **Post in its own channels** is on.
+- **Limits.** Limits for each hour, budget and concurrent tasks count the tasks that the linked server starts, not the work
+  that an agent then gives to teammates and channels.
+- **Files and commands.** The agent can always read files, run commands and use the network as its access permits. Give
+  linked servers agents with **Workspace only** when you do not trust all content of their tasks.
+- **Versions.** The server that receives the tasks must have this update. The other server can have an older version.
+  Before you go back to an older version, turn off all permissions, wait until running work of linked servers ends,
+  archive their channels and close their open threads. An older version does not know these limits.
+
 ## Use the local command instead
 
 1. Open the agent's workspace. The folder name under `~/OpenBot/Agents/` is the agent ID.
@@ -170,9 +219,9 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 | `get_usage` | `{}` | Estimated cost, quota and active work |
 | `wait_for_task` | `receipt`, optional `seconds` | Answer, request for help or state after up to 25 seconds |
 | `read_task_file` | `receipt`, `fileId` | Reply file as base64, up to 4 MiB |
-| `start_task` | `agentId`, `text`, `requestId` | A new task reference, receipt and state |
-| `get_task_result` | `receipt` | State and the final text answer, when available |
-| `send_task_message` | `taskRef`, `text`, `requestId` | A new receipt on the same task |
+| `start_task` | `agentId`, `text`, `requestId` | A new task reference, receipt and state. Use it for all new work |
+| `get_task_result` | `receipt` | State and the text answer to that message, when available |
+| `send_task_message` | `taskRef`, `text`, `requestId` | A new receipt on the same task, for a follow-up or a later result |
 | `stop_task` | `taskRef` | Stop current work and cancel queued messages in the task |
 | `close_task` | `taskRef` | Stop and close the task |
 | `reopen_task` | `taskRef` | Reopen the task for follow-up messages |

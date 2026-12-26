@@ -3,6 +3,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "來自 {name} 的任務",
+  "mobile.server.incomingMcp.tasksFooter":
+    "選擇此伺服器上的智慧體在處理來自已關聯伺服器的任務時可以做什麼。智慧體始終可以使用自己的檔案和命令，因此請只關聯你信任的伺服器。權限僅適用於已關聯伺服器傳送到此伺服器的任務。關聯伺服器時，包括再次關聯時，當時線上的每台伺服器上的所有權限都會關閉。",
+  "mobile.server.incomingMcp.toolChannels": "檢視頻道",
+  "mobile.server.incomingMcp.toolChannelEdit": "建立和更改自己的頻道",
+  "mobile.server.incomingMcp.toolChannelPost": "在自己的頻道中發布",
+  "mobile.server.incomingMcp.toolAgents": "向智慧體傳送工作",
   "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",

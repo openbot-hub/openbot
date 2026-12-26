@@ -1,6 +1,9 @@
+import { type McpLinkTool, supportedMcpLinkTools } from "@openbot/contracts/openbot-mcp";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
+import { useUniwind } from "uniwind";
 import {
   ActionRow,
   McpAccessUnavailable,
@@ -17,11 +20,19 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
+import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { History, Link, PlugZap, Plus, RefreshCcw } from "@/shared/ui/icons";
+
+const LINK_TOOL_LABELS = {
+  channels: "mobile.server.incomingMcp.toolChannels",
+  channelEdit: "mobile.server.incomingMcp.toolChannelEdit",
+  channelPost: "mobile.server.incomingMcp.toolChannelPost",
+  agents: "mobile.server.incomingMcp.toolAgents",
+} as const satisfies Record<McpLinkTool, MobileTextKey>;
 
 type McpAccessPath =
   | "/server-settings/openbot-mcp-link"
@@ -43,8 +54,9 @@ export function ServerOpenBotMcpScreen() {
 
 function McpAccess({ serverId }: { serverId: string }) {
   const { t, format, errorMessage } = useText();
+  const { theme } = useUniwind();
   const links = useServerLinks(serverId);
-  const { snapshot, state } = links.own;
+  const { snapshot, state, manage } = links.own;
   const summary = useGrantSummary(state);
   const startConnection = useConnectionFlow((flow) => flow.start);
   const action = useLockedAction();
@@ -102,6 +114,15 @@ function McpAccess({ serverId }: { serverId: string }) {
     );
   }
 
+  function changeLinkTool(peerHostId: string, tool: McpLinkTool, on: boolean) {
+    void action.perform(
+      async () => {
+        await manage({ action: "linkTool", peerHostId, tool, on });
+      },
+      (failure) => errorMessage(failure, t("error.mcp.managementFailed")),
+    );
+  }
+
   function newConnection() {
     if (!state) return;
     startConnection(serverId, state);
@@ -138,6 +159,27 @@ function McpAccess({ serverId }: { serverId: string }) {
           />
         </SettingsSection>
       ) : null}
+      {(state?.links ?? []).map(({ hostId, name, tools }) =>
+        tools ? (
+          <SettingsSection
+            key={hostId}
+            title={t("mobile.server.incomingMcp.tasksFrom", { name: links.linkNames.get(hostId) ?? name })}
+            footer={t("mobile.server.incomingMcp.tasksFooter")}
+          >
+            {supportedMcpLinkTools(state).map((tool) => (
+              <SettingsRow key={tool} disclosure={false}>
+                <SettingsSwitch
+                  value={tools.includes(tool)}
+                  disabled={busy}
+                  label={t(LINK_TOOL_LABELS[tool])}
+                  dark={theme === "dark"}
+                  onValueChange={(on) => changeLinkTool(hostId, tool, on)}
+                />
+              </SettingsRow>
+            ))}
+          </SettingsSection>
+        ) : null,
+      )}
       {state ? (
         <SettingsSection title={t("mobile.server.incomingMcp.connectionsTitle")}>
           {state.grants.length === 0 ? (

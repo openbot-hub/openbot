@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "{name}의 작업",
+  "mobile.server.incomingMcp.tasksFooter":
+    "연결된 서버에서 온 작업을 할 때 이 서버의 에이전트가 할 수 있는 일을 선택하세요. 에이전트는 항상 자신의 파일과 명령을 사용할 수 있으므로 신뢰하는 서버만 연결하세요. 권한은 연결된 서버가 이 서버로 보내는 작업에만 적용됩니다. 서버를 연결하면, 다시 연결할 때도 그때 온라인인 각 서버에서 모든 권한이 꺼집니다.",
+  "mobile.server.incomingMcp.toolChannels": "채널 보기",
+  "mobile.server.incomingMcp.toolChannelEdit": "자체 채널 만들기 및 변경",
+  "mobile.server.incomingMcp.toolChannelPost": "자체 채널에 게시",
+  "mobile.server.incomingMcp.toolAgents": "에이전트에게 작업 보내기",
   "mobile.server.incomingMcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
   "mobile.server.drawer.local": "로컬",
   "mobile.server.remoteDesktop.title": "컴퓨터 제어",

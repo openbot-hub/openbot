@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Attività dai server collegati",
+  "server.links.tasksHint":
+    "Scegli che cosa può fare un agente di questo server durante un'attività di un server collegato. L'agente può sempre usare i suoi file e comandi, quindi collega solo server di cui ti fidi. I permessi valgono solo per le attività che il server collegato invia a questo server. Quando colleghi i server, anche di nuovo, tutti i permessi vengono disattivati su ogni server online in quel momento.",
+  "server.links.tasksFrom": "Attività da {name}",
+  "server.links.tasksOff": "Tutti i permessi sono disattivati.",
+  "server.links.toolChannels": "Vedere i canali",
+  "server.links.toolChannelEdit": "Creare e modificare i propri canali",
+  "server.links.toolChannelPost": "Pubblicare nei propri canali",
+  "server.links.toolAgents": "Inviare lavoro agli agenti",
   "server.mcp.place": "Dove viene eseguita l'app",
   "server.mcp.placeLocal": "Sul computer di questo server",
   "server.mcp.placeLocalHint": "Usa un indirizzo locale. Gli altri computer non possono connettersi.",

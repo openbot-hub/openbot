@@ -45,7 +45,6 @@ import {
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
 import { MAIN_CHAT_TASK_ID } from "../agent/history-tools";
-import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { profileToolErrorMessage } from "../agent/profile-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { ThreadModels } from "../agent/thread-models";
@@ -1066,7 +1065,7 @@ export class AgentTasks implements TaskLanes {
 
   isMcpTaskThread(threadId: string): boolean {
     const taskId = this.taskForThread(threadId);
-    return taskId !== null && this.#mailbox.taskHasSender(taskId, isMcpTaskSender);
+    return taskId !== null && this.#mailbox.mcpSendersOfTask(taskId).length > 0;
   }
 
   isRoutineThreadId(threadId: string): boolean {

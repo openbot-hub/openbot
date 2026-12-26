@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.links.tasksTitle": "Tâches des serveurs liés",
+  "server.links.tasksHint":
+    "Choisissez ce qu'un agent de ce serveur peut faire pendant une tâche d'un serveur lié. L'agent peut toujours utiliser ses fichiers et ses commandes : ne liez que des serveurs de confiance. Les autorisations s'appliquent uniquement aux tâches que le serveur lié envoie à ce serveur. Quand vous liez des serveurs, même à nouveau, toutes les autorisations sont désactivées sur chaque serveur en ligne à ce moment-là.",
+  "server.links.tasksFrom": "Tâches de {name}",
+  "server.links.tasksOff": "Toutes les autorisations sont désactivées.",
+  "server.links.toolChannels": "Voir les canaux",
+  "server.links.toolChannelEdit": "Créer et modifier ses propres canaux",
+  "server.links.toolChannelPost": "Publier dans ses propres canaux",
+  "server.links.toolAgents": "Envoyer du travail aux agents",
   "server.mcp.place": "Où l’application s’exécute",
   "server.mcp.placeLocal": "Sur l’ordinateur de ce serveur",
   "server.mcp.placeLocalHint": "Utilise une adresse locale. Les autres ordinateurs ne peuvent pas se connecter.",

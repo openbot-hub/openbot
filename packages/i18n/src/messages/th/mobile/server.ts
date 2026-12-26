@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.tasksFrom": "งานจาก {name}",
+  "mobile.server.incomingMcp.tasksFooter":
+    "เลือกสิ่งที่เอเจนต์บนเซิร์ฟเวอร์นี้ทำได้ระหว่างทำงานจากเซิร์ฟเวอร์ที่เชื่อมโยง เอเจนต์ใช้ไฟล์และคำสั่งของตนได้เสมอ จึงควรเชื่อมโยงเฉพาะเซิร์ฟเวอร์ที่คุณเชื่อถือ สิทธิ์ใช้กับงานที่เซิร์ฟเวอร์ที่เชื่อมโยงส่งมายังเซิร์ฟเวอร์นี้เท่านั้น เมื่อเชื่อมโยงเซิร์ฟเวอร์ รวมถึงการเชื่อมโยงอีกครั้ง สิทธิ์ทั้งหมดจะปิดบนทุกเซิร์ฟเวอร์ที่ออนไลน์อยู่ในขณะนั้น",
+  "mobile.server.incomingMcp.toolChannels": "ดูช่อง",
+  "mobile.server.incomingMcp.toolChannelEdit": "สร้างและเปลี่ยนช่องของตนเอง",
+  "mobile.server.incomingMcp.toolChannelPost": "โพสต์ในช่องของตนเอง",
+  "mobile.server.incomingMcp.toolAgents": "ส่งงานให้เอเจนต์",
   "mobile.server.incomingMcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
   "mobile.server.drawer.local": "ในเครื่อง",
   "mobile.server.remoteDesktop.title": "ควบคุมคอมพิวเตอร์",

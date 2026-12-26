@@ -12,6 +12,34 @@ export const messages = defineMessages("error.agent", {
     "Invalid tool discovery arguments. Use the declared schema and an original qualified tool name.",
   "error.agent.mcpTaskToolsOff":
     "The tool did not run. OpenBot tools are off in a task that another server or an app sent. Only delegation runs, when the access of the sender permits it. Do not try other OpenBot tools in this task. Give your answer as text.",
+  "error.agent.mcpChatToolsOff":
+    "The tool did not run. OpenBot tools are off for a message that another server or an app sent to your chat. Only delegation runs, when the access of the sender permits it. Do not try other OpenBot tools for this message. Give your answer as text.",
+  "error.agent.linkedChatToolsOff":
+    "The tool did not run. This message comes from the linked server {server}, and permissions for linked servers apply only to tasks. Do not try other OpenBot tools for this message. Say in your answer that the other server must start this work as a new task with start_task.",
+  "error.agent.linkedWorkAgentsOff":
+    'This work did not start. It comes from the linked server {server}, and the permission "Send work to agents" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers.',
+  "error.agent.linkedWorkChannelPostOff":
+    'This work did not start. It comes from the linked server {server}, and the permission "Post in its own channels" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers.',
+  "error.agent.linkedWorkNotLinked":
+    "This work did not start, because its linked server has no access to it now. The servers are no longer linked, or the channel belongs to another link.",
+  "error.agent.linkedTaskChannelsOff":
+    'The tool did not run. This work comes from the linked server {server}, and the permission "See channels" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers. Continue without the tool and say in your answer which permission is missing.',
+  "error.agent.linkedTaskChannelEditOff":
+    'The tool did not run. This work comes from the linked server {server}, and the permission "Create and change its own channels" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers. Continue without the tool and say in your answer which permission is missing.',
+  "error.agent.linkedTaskChannelPartlySaved":
+    'Only a part of the call was saved in channel {channel}, because the permission "Create and change its own channels" went off or the servers were unlinked during the call. Saved: {saved}. Not saved: {refused}. Do not call the tool again. Say in your answer what was saved and which permission is missing.',
+  "error.agent.linkedTaskChannelPostOff":
+    'The tool did not run. This work comes from the linked server {server}, and the permission "Post in its own channels" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers. Continue without the tool and say in your answer which permission is missing.',
+  "error.agent.linkedTaskChannelNotOwn":
+    "The tool did not run. Work from a linked server can change and post only in channels that work from the same linked server created. If this work can use openbot.list_channels, it shows them with own true. To use another channel, ask a person of this server in your answer.",
+  "error.agent.linkedTaskAgentsOff":
+    'The tool did not run. This work comes from the linked server {server}, and the permission "Send work to agents" is off for it on this server. The owner or an admin can turn it on in Server settings > MCP access > Tasks from linked servers. Continue without the tool and say in your answer which permission is missing.',
+  "error.agent.linkedTaskToolNotPermitted":
+    "The tool did not run. This work comes from the linked server {server}. It can use only these OpenBot tools now: {tools}. No permission for linked servers turns on the tool that you called. Give your answer as text.",
+  "error.agent.linkedTaskMessageRefused":
+    "The message was not sent. In work from a linked server, send new work to one agent at a time, without expectsReply false. Use replyToMessageId only for a message of this work.",
+  "error.agent.linkedTaskThreadClosed":
+    "This message did not start, because it belongs to work from a linked server and the thread of that work is closed.",
   "error.agent.toolCallArgumentsNotObject":
     "The tool did not run. In tool_call, arguments must be a JSON object, not text. Send the call again with arguments as an object.",
   "error.agent.toolCallDiscoveryTool":
