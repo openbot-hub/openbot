@@ -679,13 +679,7 @@ async function afterAction<T>(
 }
 
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
   try {
     const watch = await watchPage(tabId, { navigating: true, committed: true });
@@ -701,13 +695,7 @@ async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
 }
 
 async function navigated(tabId: number, action: () => Promise<void>): Promise<chrome.tabs.Tab> {
-  const attachedNow = await attach(tabId).then(
-    () => true,
-    (error: unknown) => {
-      if (endsCommand(error)) throw error;
-      return false;
-    },
-  );
+  const attachedNow = await attach(tabId).catch(quiet);
   if (attachedNow) return (await afterAction(tabId, action, true)).tab;
   await action();
   return waitForLoad(tabId);
