@@ -1122,7 +1122,9 @@ the chat that side threads do not have: `OpenBotToolRouter` does not count a rou
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the chat from the mailbox message of the wait's request (`chatOfWait`). `RoutineScheduler` sends a run
-that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). It gives each other conversation with woken waits a
+that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). A run with no
+wait ID goes there too when exactly one open wait has its routine (`onlyWaitOfRoutine`): before, the routine's thread and the
+chat worked at the same time, and both could do the last step of the request, such as a publish (#41433). It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
 the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
 status and answer of the run (`endedRunOfWake`). A run that is queued while an

@@ -3836,6 +3836,7 @@ try {
       assert.ok(run.deliveryId);
       assert.equal(await settled(run.deliveryId), "completed");
       const woken = turnsSince(mark).slice(2);
+      assert.equal(woken.length, 1, "The event makes one turn.");
       assert.ok(
         woken.some(
           (turn) => turn.text.includes("Render the video.") && turn.text.includes("Wait for the render webhook."),

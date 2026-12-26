@@ -167,7 +167,8 @@ after that wake, the run wakes it too, after the run ends.
 
 A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
 opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
-when the routine has its own thread or its own model. That one turn does the routine task and
+when the routine has its own thread or its own model. A run without `waitId` does the same when exactly
+one open wait of the agent has this routine: two turns could both do the last step of the request. That one turn does the routine task and
 continues the wait, with the agent's model. When the chat is busy, the run waits for its current turn.
 When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
 report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.

@@ -579,7 +579,7 @@ try {
         const answer = `The deploy result for ${label}.`;
         const text = `Wait for the deploy. KEEP-HISTORY ${finalAnswer(answer)} ${wakeCalls(...wakeCase.woken)} ${calls({
           tool: "await_event",
-          arguments: { routineId: routine.id, note: "The deploy." },
+          arguments: { note: "The deploy." },
         })}`;
         if (place === "main chat") await runCauseEffect(agents.sendMessage({ agentId: waiter.id, text }));
         else await runCauseEffect(agents.startTask({ agentId: waiter.id, text }));

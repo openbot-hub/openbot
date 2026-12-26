@@ -220,7 +220,7 @@ async function requestInTurn(
   return turnId;
 }
 
-function awaitEvent(agentId: string, threadId: string, turnId: string, note: string) {
+function awaitEvent(agentId: string, threadId: string, turnId: string, note: string, routineId?: string) {
   return body(
     waits.handleTool(
       {
@@ -229,7 +229,7 @@ function awaitEvent(agentId: string, threadId: string, turnId: string, note: str
         callId: crypto.randomUUID(),
         namespace: "openbot",
         tool: AWAIT_EVENT_TOOL,
-        arguments: { note },
+        arguments: { note, ...(routineId ? { routineId } : {}) },
       },
       { agentId, inExecutionThread: false },
     ),
@@ -430,6 +430,63 @@ try {
     }
     assert.equal(threads.threadForRoutine(agent.id, separate.id), null, "The run opens no routine thread.");
     return { deliveries };
+  });
+
+  await step("An event with no wait ID runs once, in the chat of the only wait that names its routine", async () => {
+    const publisher = await runCauseEffect(
+      store.createAgent({ name: "Publisher", description: "Publishes", avatarSeed: "one-turn", avatarHue: null }),
+    );
+    const rendered = scheduler.create(
+      parseCreateRoutine({
+        agentId: publisher.id,
+        name: "Render finished",
+        instruction: "Continue the request that waits for the render.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+        runIn: "thread",
+      }),
+      { recordConversationEvent: false },
+    );
+    const start = () =>
+      runCauseEffect(
+        scheduler.runWithPayload({ agentId: publisher.id, routineId: rendered.id, payload: "done", source: "script" }),
+      );
+    const publishTurn = await requestInTurn(publisher.id, "Publish the video after the render.");
+    const named = awaitEvent(publisher.id, publisher.threadId ?? "", publishTurn, "Render runs", rendered.id);
+    const other = tasks.create(publisher.id, "Watch each event", "user");
+    const otherTurn = await requestInTurn(publisher.id, "Tell me about each event.", other.taskId);
+    const unnamed = awaitEvent(publisher.id, other.threadId, otherTurn, "Any event");
+    const namedId = String(named.value.waitId);
+    const unnamedId = String(unnamed.value.waitId);
+
+    const run = await start();
+    assert.ok(run.deliveryId);
+    assert.equal(deliveryTask(run.deliveryId), null, "The run goes to the main chat.");
+    assert.equal(threads.threadForRoutine(publisher.id, rendered.id), null, "The run opens no routine thread.");
+    assert.deepEqual(
+      waits.wokenBy(run.deliveryId).map((wait) => wait.id),
+      [namedId],
+    );
+    const prompt = promptText(publisher.id, run.deliveryId);
+    assert.ok(prompt.includes("Perform the task below now") && prompt.includes(namedId), "One turn does both parts.");
+    const unnamedWake = waits.list(publisher.id).waits.find((wait) => wait.id === unnamedId)?.wakeDeliveryId;
+    assert.equal(deliveryTask(unnamedWake), other.taskId, "A wait with no routine still wakes in its own chat.");
+    assert.deepEqual(new Set(mailbox.queuedDeliveryIds(publisher.id)), new Set([run.deliveryId, unnamedWake]));
+    assert.equal(waits.chatOfWait(publisher.id, namedId), undefined, "Another run does not join a pending wake.");
+    assert.equal(waits.chatOfWait(publisher.id, namedId, run.deliveryId), null, "A new try of the run keeps its chat.");
+    await finish(publisher.id, [run.deliveryId, unnamedWake]);
+
+    const secondTurn = await requestInTurn(publisher.id, "Publish the teaser after the render.", other.taskId);
+    const second = awaitEvent(publisher.id, other.threadId, secondTurn, "Teaser render runs", rendered.id);
+    const shared = await start();
+    const routineThread = threads.threadForRoutine(publisher.id, rendered.id)?.taskId;
+    assert.ok(routineThread);
+    assert.equal(deliveryTask(shared.deliveryId), routineThread, "With two such waits, the run keeps its usual place.");
+    const wakes = waits.list(publisher.id).waits.map((wait) => wait.wakeDeliveryId);
+    assert.ok(!wakes.includes(shared.deliveryId), "Each chat gets its own message.");
+    await finish(publisher.id, [shared.deliveryId, ...new Set(wakes)]);
+    return { oneTurn: run.deliveryId, second: second.success };
   });
 
   await step("An archived side thread opens again when its wait wakes", async () => {
