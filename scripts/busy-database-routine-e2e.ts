@@ -29,12 +29,43 @@ const SCENARIOS = [
   "end-date-before-attach",
   "end-date-at-attach",
   "lock-at-end-date",
+  "lock-at-report",
+  "long-lock-at-report",
+  "restart-before-report",
+  "other-error-at-report",
   "other-error",
   "channel-short-lock",
   "channel-lock-at-request",
+  "channel-test-lock",
+  "archived-channel-test-lock",
+  "script-short-lock-before-attach",
+  "script-lock-before-delivery",
+  "script-lock-before-attach",
+  "script-started-before-attach",
   "chat-send",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
+
+const LOCK_HOLDER = `
+const { DatabaseSync } = require("node:sqlite");
+const { existsSync, writeFileSync } = require("node:fs");
+const [path, signal, held, milliseconds] = process.argv.slice(-4);
+const database = new DatabaseSync(path);
+database.exec("PRAGMA busy_timeout = 5000");
+process.stdout.write("ready");
+process.stdin.on("end", () => process.exit()).resume();
+const wait = setInterval(() => {
+  if (!existsSync(signal)) return;
+  clearInterval(wait);
+  database.exec("BEGIN IMMEDIATE");
+  writeFileSync(held, "");
+  setTimeout(() => {
+    database.exec("ROLLBACK");
+    database.close();
+    process.exit();
+  }, Number(milliseconds));
+}, 2);
+`;
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -147,6 +178,18 @@ async function runScenario(name: Scenario) {
     if (!holder) return;
     holder.exec("ROLLBACK");
     holder.close();
+  };
+  const lockFromOtherProcess = async (milliseconds: number) => {
+    const signal = join(root, "take-lock");
+    const held = join(root, "lock-held");
+    const child = spawn(process.execPath, ["-e", LOCK_HOLDER, database.path, signal, held, String(milliseconds)], {
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    await new Promise<void>((ready) => child.stdout.once("data", () => ready()));
+    return () => {
+      writeFileSync(signal, "");
+      while (!existsSync(held)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    };
   };
   const turns = (text: string) =>
     existsSync(fakeLog)
@@ -264,6 +307,63 @@ async function runScenario(name: Scenario) {
       assert.deepEqual(errors, []);
     }
 
+    if (
+      name === "script-short-lock-before-attach" ||
+      name === "script-lock-before-delivery" ||
+      name === "script-lock-before-attach" ||
+      name === "script-started-before-attach"
+    ) {
+      await runCauseEffect(agents.updateAgent({ agentId: agent.id, allowAutomation: true }));
+      const routine = createRoutine();
+      const enqueue = mailbox.enqueue;
+      const takeShortLock =
+        name === "script-short-lock-before-attach" ? await lockFromOtherProcess(SHORT_LOCK_MS) : null;
+      let pending = true;
+      const lockOnce = () => {
+        if (!pending) return;
+        pending = false;
+        if (takeShortLock) takeShortLock();
+        else lock(LONG_LOCK_MS);
+      };
+      Object.defineProperty(mailbox, "enqueue", {
+        value: (...input: Parameters<typeof enqueue>) =>
+          name === "script-lock-before-delivery"
+            ? Effect.suspend(() => {
+                lockOnce();
+                return enqueue.apply(mailbox, input);
+              })
+            : enqueue.apply(mailbox, input).pipe(Effect.tap(() => Effect.sync(lockOnce))),
+      });
+      const callFromScript = () =>
+        runCauseEffect(agents.runRoutineFromAutomation({ agentId: agent.id, routineId: routine.id, payload: "" })).then(
+          () => null,
+          (error: unknown) => error,
+        );
+      const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id });
+      assert.equal(userErrorMessage(await callFromScript(), "fallback"), PLAIN_TEXT);
+      assert.equal(runs()[0]?.status, takeShortLock ? "failed" : "queued", "The run after the refused call.");
+      if (name === "script-started-before-attach") {
+        agents.holdRoutines();
+        await waitFor("the lock to end", () => other === null, 20_000);
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Next message." }));
+        await waitFor("the saved message to run", () => turns(INSTRUCTION) === 1 && idle(), 30_000);
+        agents.releaseRoutines();
+        await oneRunSucceeds(routine.id);
+      } else {
+        await waitFor("the run to fail", () => runs()[0]?.status === "failed", 30_000);
+        assert.equal(runs()[0]?.error, PLAIN_TEXT);
+        assert.equal(await callFromScript(), null);
+        await waitFor("the next run", () => runs()[0]?.status === "succeeded", 30_000);
+        assert.equal(turns(INSTRUCTION), 1, "The refused event did not run.");
+        assert.deepEqual(
+          runs().map((run) => run.status),
+          ["succeeded", "failed"],
+        );
+      }
+      await waitFor("the restart to be possible", () => agents.workBeforeRestart().length === 0, 30_000);
+      assert.deepEqual(errors, []);
+    }
+
     if (name === "lock-at-end-date") {
       const routine = createRoutine();
       endAt(routine.id, -1_000);
@@ -278,6 +378,110 @@ async function runScenario(name: Scenario) {
       await waitFor("the end notice", () => notices() === 1, 30_000);
       assert.ok(agents.listRoutines(agent.id).find((item) => item.id === routine.id)?.ended);
       assert.deepEqual(errors, []);
+    }
+
+    if (
+      name === "lock-at-report" ||
+      name === "long-lock-at-report" ||
+      name === "restart-before-report" ||
+      name === "other-error-at-report"
+    ) {
+      const routine = createRoutine();
+      const reports = (from = database) =>
+        from.connection
+          .prepare(
+            "SELECT thread_id, message_json FROM projection_thread_messages WHERE message_id LIKE 'routine-report:%'",
+          )
+          .all();
+      const dueRecords = (from = database) =>
+        Number(
+          from.connection
+            .prepare("SELECT COUNT(*) AS n FROM orchestration_command_receipts WHERE command_id LIKE ?")
+            .get("routine:report-due:%")?.n,
+        );
+      const runs = () => agents.listRoutineRuns({ agentId: agent.id, routineId: routine.id });
+      const persist = database.persistConversationChanges;
+      let tries = 0;
+      const takeLock =
+        name === "lock-at-report" || name === "long-lock-at-report"
+          ? await lockFromOtherProcess(name === "lock-at-report" ? SHORT_LOCK_MS : LONG_LOCK_MS)
+          : null;
+      Object.defineProperty(database, "persistConversationChanges", {
+        value: (...input: Parameters<typeof persist>) => {
+          if (input[0].eventType === "routine.report") {
+            tries += 1;
+            if (name === "restart-before-report") throw busyError();
+            if (name === "other-error-at-report") throw new Error("other failure");
+            if (tries === 1) takeLock?.();
+          }
+          return persist.apply(database, input);
+        },
+      });
+      makeDue("projection_routine_triggers", routine.id);
+      agents.armRoutines();
+      await waitFor("the first try", () => tries > 0, 45_000);
+      await waitFor("the end of the run", () => runs()[0]?.status === "succeeded" && idle(), 45_000);
+      const mainThread = store.ensureThreadIdNow(agent.id);
+      const isTheReport = (rows: ReturnType<typeof reports>) => {
+        assert.equal(rows.length, 1, "The chat has the report one time.");
+        assert.equal(rows[0]?.thread_id, mainThread, "The report is in the agent's chat.");
+        assert.ok(String(rows[0]?.message_json).includes("Report: all good."));
+      };
+      if (name === "lock-at-report" || name === "long-lock-at-report") {
+        await waitFor("the late report", () => reports().length > 0, 45_000);
+        await waitFor("the end of the wait", () => dueRecords() === 0, 5_000);
+        assert.ok(tries > 1, "The first try failed.");
+        isTheReport(reports());
+        assert.equal(turns(INSTRUCTION), 1, "The routine ran one time.");
+        assert.deepEqual(
+          errors.filter((error) => error.code === "routine_report_failed"),
+          [],
+        );
+      } else {
+        assert.equal(reports().length, 0);
+        assert.equal(dueRecords(), 1, "The missing report is on record.");
+        if (name === "other-error-at-report") {
+          assert.deepEqual(errors, [{ code: "routine_report_failed", message: "other failure", agentId: agent.id }]);
+          const thread = agents
+            .listArchivedTasks({ agentId: agent.id, before: null })
+            .tasks.find((task) => task.routineId === routine.id);
+          assert.ok(thread, "The routine has its own thread.");
+          persist.call(database, {
+            agentId: agent.id,
+            threadId: thread.threadId,
+            activeTurnId: null,
+            changedMessages: Array.from({ length: 120 }, (_, index) => ({
+              id: `later-${index}`,
+              author: "assistant" as const,
+              source: "assistant" as const,
+              text: `Later message ${index}`,
+              createdAt: new Date(Date.now() + index).toISOString(),
+              status: "completed" as const,
+            })),
+            eventType: "conversation.snapshot-updated",
+          });
+        } else assert.deepEqual(errors, []);
+        await runCauseEffect(agents.stop());
+        const nextDatabase = new OpenBotDatabase(userData);
+        const nextStore = new AgentStore(userData, home, nextDatabase);
+        const next = new AgentService({
+          store: nextStore,
+          mailbox: new MailboxStore(userData, nextStore.sharedRoot, nextStore.database),
+          browser,
+          preferredProvider: "codex",
+          offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+        });
+        try {
+          await runCauseEffect(next.initialize());
+          await waitFor("the report after a restart", () => reports(nextDatabase).length > 0, 30_000);
+          await waitFor("the end of the wait", () => dueRecords(nextDatabase) === 0, 5_000);
+          isTheReport(reports(nextDatabase));
+          assert.equal(turns(INSTRUCTION), 1, "The routine ran one time.");
+        } finally {
+          await runCauseEffect(next.stop()).catch(() => {});
+          nextDatabase.close();
+        }
+      }
     }
 
     if (name === "other-error") {
@@ -295,7 +499,8 @@ async function runScenario(name: Scenario) {
       });
     }
 
-    if (name === "channel-short-lock" || name === "channel-lock-at-request") {
+    const testsChannel = name === "channel-test-lock" || name === "archived-channel-test-lock";
+    if (name === "channel-short-lock" || name === "channel-lock-at-request" || testsChannel) {
       const channelId = randomUUID();
       const author = { id: "local", name: "Alex" };
       await runCauseEffect(
@@ -323,7 +528,11 @@ async function runScenario(name: Scenario) {
         timezone: "UTC",
         schedule,
       });
-      makeDue("projection_channel_routine_triggers", routine.id);
+      if (name === "archived-channel-test-lock")
+        await runCauseEffect(
+          agents.channels.command({ type: "archive", channelId, operationId: randomUUID() }, author),
+        );
+      if (!testsChannel) makeDue("projection_channel_routine_triggers", routine.id);
       if (name === "channel-short-lock") lock(SHORT_LOCK_MS);
       else {
         const command = agents.channels.command;
@@ -333,14 +542,22 @@ async function runScenario(name: Scenario) {
             Effect.suspend(() => {
               if (pending) {
                 pending = false;
-                lock(SHORT_LOCK_MS);
+                lock(testsChannel ? LONG_LOCK_MS : SHORT_LOCK_MS);
               }
               return command.apply(agents.channels, input);
             }),
         });
       }
-      agents.armRoutines();
       const runs = () => agents.listChannelRoutineRuns({ channelId, routineId: routine.id });
+      if (testsChannel) {
+        const failure = await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id })).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        assert.equal(userErrorMessage(failure, "fallback"), PLAIN_TEXT);
+        assert.equal(runs()[0]?.status, "queued", "The database refused the failed status too.");
+        await waitFor("the channel run to fail", () => runs()[0]?.status === "failed", 30_000);
+      } else agents.armRoutines();
       const requests = () =>
         agents.channels.store.get(channelId) &&
         Number(
@@ -350,9 +567,18 @@ async function runScenario(name: Scenario) {
             )
             .get(channelId, `%${INSTRUCTION}%`)?.n,
         );
-      await waitFor("the channel run", () => runs().some((run) => run.status !== "queued") && requests() === 1, 45_000);
+      if (testsChannel) {
+        await waitFor("the restart to be possible", () => agents.workBeforeRestart().length === 0, 30_000);
+        assert.equal(requests(), 0, "The refused test did not reach the channel.");
+      } else {
+        await waitFor(
+          "the channel run",
+          () => runs().some((run) => run.status !== "queued") && requests() === 1,
+          45_000,
+        );
+        assert.notEqual(runs()[0]?.status, "failed");
+      }
       assert.equal(runs().length, 1);
-      assert.notEqual(runs()[0]?.status, "failed");
       assert.deepEqual(errors, []);
     }
 
@@ -388,6 +614,10 @@ async function runScenario(name: Scenario) {
     await rm(root, { recursive: true, force: true });
   }
   process.exit();
+}
+
+function busyError(): Error {
+  return Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
 }
 
 function fakeCodexSource(fakeLog: string): string {

@@ -64,8 +64,9 @@ A home moves from single to slots with one cold restart, with developer approval
       disk), because a starting host connects to the new process;
    4. starts two wave series at the same time:
       - the ingress series closes `REMOTE_DRAIN_INGRESS_PER_SECOND` (10) ingress sockets each
-        second, waits up to 5 s for them to go, then hands over the Discord gateway session and the
-        entries that the Discord gateway queued during the drain. Each ingress socket that opens again asks the
+        second, waits up to 5 s for them to go, then hands over the Discord gateway session, waits
+        up to 2 s for the deliveries that it still seals, and hands over the entries that were queued
+        during the drain. Each ingress socket that opens again asks the
         account service for new route tickets, which read D1 on the primary. On 2026-11-29, 5.8k
         ingress sockets in 45 s raised the D1 primary from 4.7k to 13.5k queries a minute. At 10 a
         second, the rise is less than 3k. When the ingress sockets need more than 900 s at this
@@ -94,7 +95,7 @@ the trust came over in the snapshot and the live sync.
 | Client | Code | Close handling | Reconnect |
 | --- | --- | --- | --- |
 | Desktop host Signal socket | `src/renderer/src/features/team/team-webrtc.ts` | 4000 ends the peer. 1008 with `rate_limited` or no refusal holds 60 s. Others reconnect. | 0.5–4 s, then backoff to 30 s |
-| Desktop host gateway | `src/main/team-webrtc-host-gateway.ts` | Moves to another home only after 20 s not ready (`SIGNAL_MOVE_AFTER_MS`). | Same URL first |
+| Desktop host gateway | `src/main/team-webrtc-host-gateway.ts` | Moves to another home only after 20 s not ready (`SIGNAL_MOVE_AFTER_MS`), plus up to 20 s spread. Each later wait doubles, with up to 60 s spread. | Same URL first |
 | Desktop ingress | `src/main/signal-ingress.ts` | Any code: state `unavailable`. | 2 s backoff, plus up to 14 s spread when it was online |
 | Client peer (desktop, web, mobile) | `packages/team-client/src/remote-peer.ts` | 1008 holds. Others reconnect. `followHost` only after 2 failed opens, after 10 s waiting for the host, or on `go-away`. With `home-watch` in `host-waiting`, the wait ticket comes after about 60 min. | `signalRetryDelay` backoff, resume token kept |
 
@@ -266,6 +267,13 @@ forward, the byte-for-byte body, the refused forwards, the single hop and the fa
 
 The Discord gateway moves once: the old process sends the session of each shard (session ID, sequence, resume URL) and the
 new process resumes it. Discord deliveries that the old process holds go to the new process.
+
+A Discord session token works only on the process that holds the ingress socket. While the processes
+are linked, the new process forwards a Discord call with an unknown token to the old one. When they
+lose the link during the drain, it answers 401 `unauthorized`. The desktop then opens its ingress
+socket again to get a new session, at most one time each minute, and repeats the call one time when
+the call only reads. It does not repeat a post or a change: a forward that takes more than 15 s also
+gives 401, and the old process can have done that call.
 
 ## Ingress socket on the host home
 

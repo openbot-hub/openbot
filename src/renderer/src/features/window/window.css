@@ -969,6 +969,8 @@
   flex: 1 1 auto;
   overflow-y: auto;
   padding-bottom: var(--openbot-space-3);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--openbot-text-primary) 24%, transparent) transparent;
 }
 
 @property --settings-page-fade-start {
@@ -1324,13 +1326,17 @@
     min-width: 0;
   }
 
+  .app-frame[data-narrow-pane="conversation"] > .conversation-panel.window-page {
+    grid-column: 1 / -1;
+  }
+
   .app-frame[data-narrow-pane="workspace"] {
     grid-template-columns: 56px minmax(0, 1fr);
   }
 
   .app-frame[data-narrow-pane="workspace"] .conversation-panel,
   .app-frame[data-narrow-pane="workspace"] .remote-compatibility-screen,
-  .app-frame[data-narrow-pane="workspace"] > .server-connection-workspace {
+  .app-frame[data-narrow-pane="workspace"] > .server-connection-workspace:not([data-loading-cover]) {
     display: none;
   }
 

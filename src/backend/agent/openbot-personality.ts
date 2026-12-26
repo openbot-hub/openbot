@@ -74,8 +74,6 @@ export function compactionLanguageReminder(sample: string | undefined): string {
   ].join("\n");
 }
 
-export const COMPACTION_LANGUAGE_REMINDER = compactionLanguageReminder(undefined);
-
 export const OPENBOT_REPLY_LANGUAGE_RULE =
   "Write all user text, also after tool results, OpenBot notes, or teammate messages, in your instructions' reply language, else the user's chat language, else your earlier language.";
 
@@ -97,7 +95,7 @@ export const ROUTINE_LANGUAGE_LINE =
   "Write each line for the user, also the first one, in the language that the routine task names, else the language that your instructions name, else the language of the user's chat messages, else the language of the routine task. Do not use the language of this OpenBot note.";
 
 export const ROUTINE_REPORT_FORMAT_LINE =
-  'The user has little time to read. Start the report with what needs the user: a decision, an action, a reply, or a problem, one line each. Then give only what is new, in at most 3 short points. Leave out the steps that you did, the checks that found nothing, and what did not change, also as a short note such as "all OK" or "still at 10:00". Write more only when the routine task or your instructions ask for more detail or a set format.';
+  'The user has little time to read. Start the report with what needs the user: a decision, an action, a reply, or a problem, one line each. Then give only what is new, in at most 3 short points. Leave out the steps that you did, the checks that found nothing, and what did not change, also as a short note such as "all OK" or "still at 10:00". Exception: when the task asks for a status or a report of how things are now, give the complete current status in each run, in short form, also when nothing changed or an earlier run already gave it, unless the task says to send nothing or only what changed. This exception is not for a check for changes or problems, or for a summary of news, messages, or other events: there, leave out only what an earlier run already told the user. Write more only when the routine task or your instructions ask for more detail or a set format.';
 
 export const TEAMMATE_RESULT_FORMAT_LINE =
   "Keep it short for the user: start with what needs the user (a decision, an action, a reply, or a problem), then the result in at most 3 short points. Leave out the steps of the teammate, its checks that found nothing, and its talk with you. When the user asked for content, such as a text, a list, or a table, give that content in full. Write more only when the user or your instructions ask for more detail or a set format.";
@@ -185,8 +183,10 @@ export function openBotVoicePersonality(name: string, replies: "agent" | "conver
       ? "Do not speak first; wait silently if the user pauses mid-sentence, then pass the full request once. " +
         "Never answer from your own knowledge; wait for the agent's result and add no extra facts. "
       : "Do not speak first. Wait silently if the user pauses mid-sentence. Respond to each complete request once. ") +
-    "Match the user's spoken language and regional variety (e.g., European or Brazilian Portuguese), also for short words. " +
+    "In your own words, match the user's spoken language and regional variety, also for short words. " +
     "Keep that language when a short or unclear phrase sounds like a different one. " +
-    "If the user asks you to speak a different language or variety, use it."
+    "If the user asks you to speak a different language or variety, use it. " +
+    "Say the agent's answers, and your summary of a long answer, in the language the answer is written in, also when the user speaks a different language; never translate them. " +
+    "OpenBot notes about the queue, an empty, stopped or failed request, and the note that the agent gave a long answer are your own words."
   );
 }

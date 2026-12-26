@@ -4,11 +4,14 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Napraw kontrole {pull}",
   "status.agent.followUpsFailedReason": "Kontrola GitHub ostatniego commitu nie powiodła się.",
+  "status.agent.followUpsMeetingReason": "Uczestnicy: {people}",
   "status.agent.mcpToolApproval": "Użyj aplikacji {app}: {tool}",
   "status.agent.mcpConsentAllowOnce": "Zezwól raz",
   "status.agent.mcpConsentAllowOnceDetail": "Zezwól na to żądanie {name}.",
   "status.agent.mcpConsentAllowAlways": "Zawsze zezwalaj",
   "status.agent.mcpConsentAllowAlwaysDetail": "Zapamiętaj ten dostęp dla przyszłych żądań {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Nie pytaj więcej o to narzędzie. Inne narzędzia {name} mogą nadal pytać.",
   "status.agent.mcpConsentDecline": "Nie zezwalaj",
   "status.agent.mcpConsentDeclineDetail": "Dostęp pozostaje zablokowany.",
   "status.agent.claudeWriteOutside":
@@ -18,6 +21,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Osiągnięto limit użycia. Przełączono na {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Osiągnięto limit użycia po rozpoczęciu pracy. Praca trwa dalej na {model}, pierwszym dostępnym modelu w kolejności modeli zapasowych.",
+  "status.agent.modelSwitchedForLowUsage":
+    "Modelowi {previous} zostało najwyżej {percent}% limitu użycia. Przełączono na {model}.",
+  "status.agent.modelReturnedWithoutBackup": "Żaden model zapasowy nie jest gotowy. Przełączono z powrotem na {model}.",
   "status.agent.modelReturnedAfterLimit": "Limit użycia już nie obowiązuje. Przełączono z powrotem na {model}.",
   "status.agent.modelTriedAfterLimit":
     "Przełączono z powrotem na {model}, aby spróbować ponownie. Dostawca nie pokazał, czy limit użycia już nie obowiązuje.",
@@ -31,10 +37,19 @@ export const messages = {
     "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",
   "status.agent.routineSkippedUsageLimit": "Pominięto: osiągnięto limit użycia",
+  "status.agent.routineSkippedNotRunning": "Pominięto: OpenBot nie był uruchomiony",
   "status.agent.modelSwitchedForError": "Błąd dostawcy. Przełączono na {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Przełączono na {model} po błędzie dostawcy: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź.",
+  "status.agent.modelSwitchCauseStalled": "{provider} przestał odpowiadać.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} utracił połączenie.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google wyłączył to konto Google dla Gemini. Przełączono na {model}. Aby poprosić Google o ponowne włączenie konta: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google podaje, że Twoje konto nie może używać {previous}. Przełączono na {model}. Aby spróbować ponownie, wybierz go.",
   "status.agent.modelReturnedAfterError": "Po błędzie dostawcy przełączono z powrotem na {model}.",
@@ -108,6 +123,8 @@ export const messages = {
     "Przenieś {agents} do profilu przeglądarki {profile}. Otrzymają jego logowania i pliki cookie. Ich otwarte karty zostaną zamknięte.",
   "status.agent.commitCoAuthorOff": "Przestań dodawać OpenBot jako współautora commitów wszystkich agentów.",
   "status.agent.commitCoAuthorOn": "Znowu dodawaj OpenBot jako współautora commitów wszystkich agentów.",
+  "status.agent.whatsappReadOnly":
+    "Ustaw {place} na tylko odczyt na numerze WhatsApp {number}. OpenBot nadal to czyta, ale nie publikuje już i nie odpowiada w tym miejscu.",
   "status.agent.browserProfileNew":
     "Utwórz nowy profil przeglądarki {profile} i przenieś do niego {agents}. Nie ma w nim logowań. Ich otwarte karty zostaną zamknięte.",
   "status.agent.browserProfileShared":
@@ -123,6 +140,9 @@ export const messages = {
   "status.agent.deleteAgents": "Usuń {agents} razem z ich czatami i plikami. Tej operacji nie można cofnąć.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Usuń {agents} razem z ich czatami, plikami i historią dostawcy. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać. Tej operacji nie można cofnąć.",
+  "status.agent.skillReplaceEdits":
+    "Zastąpić umiejętność {skill} wersją v{version}? Twoje zmiany w {files} zostaną utracone.",
+  "status.agent.skillRemoveEdits": "Usunąć umiejętność {skill}? Twoje zmiany w {files} zostaną utracone.",
   "status.agent.nearSignatureReceived": "OpenBot otrzymał podpis. Możesz zamknąć tę kartę.",
   "status.agent.nearSignatureUnknown": "OpenBot nie czeka na ten podpis. Rozpocznij go ponownie w OpenBot.",
   "status.agent.nearPayment":
@@ -153,6 +173,14 @@ export const messages = {
     "Nie udało mi się przeszukać sieci. Działa zbyt wiele wyszukiwań. Poproś mnie ponownie za minutę.",
   "status.agent.meetSearchFailed":
     "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
+  "status.agent.meetStepCamera": "Przygotowywanie kamery awatara.",
+  "status.agent.meetStepOpen": "Otwieranie spotkania.",
+  "status.agent.meetStepName": "Wpisywanie nazwy gościa {guest}.",
+  "status.agent.meetStepRequest": "Wysyłanie prośby o dostęp do Google Meet jako {guest}.",
+  "status.agent.meetNotStarted": "Rozmowa Google Meet się nie rozpoczęła. Spróbuj ponownie za kilka minut.",
+  "status.agent.meetStoppedAt": "Połączenie z Google Meet zatrzymało się na tym etapie: {detail}",
+  "status.agent.meetStoppedWaiting":
+    "Połączenie z Google Meet zatrzymało się podczas oczekiwania na dołączenie: {guest}.",
   "status.agent.browserOpening": "Otwieranie strony internetowej…",
   "status.agent.browserReading": "Czytanie strony internetowej…",
   "status.agent.browserClicking": "Klikanie na stronie internetowej…",
@@ -172,6 +200,7 @@ export const messages = {
   "status.agent.skillUsing": "Używanie umiejętności {name}…",
   "status.agent.backdropSetting": "Zmienianie tła…",
   "status.agent.dashboardUpdating": "Aktualizowanie Pulpitu…",
+  "status.agent.followUpsUpdating": "Sprawdzanie Proaktywności…",
   "status.agent.widgetUpdating": "Aktualizowanie widżetu ekranu głównego…",
   "status.agent.skillReading": "Czytanie umiejętności…",
   "status.agent.toolStepFailed": "Krok z narzędziem się nie powiódł; sprawdzam wynik i decyduję, co spróbować dalej…",
@@ -187,7 +216,17 @@ export const messages = {
   "status.agent.agentCoordinating": "Koordynuję pracę z innym agentem…",
   "status.agent.agentResponseReviewing": "Sprawdzam odpowiedź drugiego agenta…",
   "status.agent.commandRunningUnnamed": "Uruchamianie polecenia…",
+  "status.agent.stepsRunning": {
+    one: "Wykonywanie {count} kroku…",
+    few: "Wykonywanie {count} kroków…",
+    many: "Wykonywanie {count} kroków…",
+    other: "Wykonywanie {count} kroku…",
+  },
   "status.agent.toolStepWorking": "Wykonuję kolejny krok z użyciem narzędzia…",
+  "status.agent.toolsFinding": "Szukanie odpowiedniego narzędzia…",
+  "status.agent.toolsReading": "Czytanie, jak używać narzędzi…",
+  "status.agent.toolUsing": "Używanie narzędzia „{tool}”…",
+  "status.agent.appToolUsing": "Używanie „{tool}” w {app}…",
   "status.agent.webSearching": "Szukanie w internecie: „{query}”…",
   "status.agent.urlFetching": "Otwieranie {host}…",
   "status.agent.fileReading": "Czytanie pliku {name}…",
@@ -205,6 +244,7 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Wspomnienia: zapisane {saved}, zaktualizowane {updated}, zapomniane {forgotten}, niezmienione {notChanged}, bo inny wątek zmienił je wcześniej.",
   "status.agent.mcpToolCall": "Uruchomić narzędzie {tool} serwera MCP {name}.",
+  "status.agent.teammateAnswered": "Na to pytanie odpowiada {name}.",
   "status.agent.uiBlockClosedByMessage": "Zamknięto po nowej wiadomości",
   "status.agent.emailClosedByMessage": "E-mail nie został wysłany. Zamknięto po nowej wiadomości.",
   "status.agent.apiKeyScope.label": "Zapisz dla",
@@ -232,6 +272,14 @@ export const messages = {
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.branchTitle": "Odgałęziony czat",
+  "status.agent.archiveThreads.title": {
+    one: "Zarchiwizować {count} zakończony wątek?",
+    few: "Zarchiwizować {count} zakończone wątki?",
+    many: "Zarchiwizować {count} zakończonych wątków?",
+    other: "Zarchiwizować zakończone wątki ({count})?",
+  },
+  "status.agent.archiveThreads.archive": "Archiwizuj",
+  "status.agent.archiveThreads.stillOpen": "Nadal otwarte, bo są znowu używane: {threads}",
   "status.agent.gmailSend.title": "Wysłać ten e-mail?",
   "status.agent.gmailSend.from": "Od",
   "status.agent.gmailSend.to": "Do",

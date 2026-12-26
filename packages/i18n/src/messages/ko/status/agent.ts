@@ -4,11 +4,14 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} 검사 수정",
   "status.agent.followUpsFailedReason": "최근 커밋의 GitHub 검사가 실패했어요.",
+  "status.agent.followUpsMeetingReason": "참석자: {people}",
   "status.agent.mcpToolApproval": "{app} 앱 사용: {tool}",
   "status.agent.mcpConsentAllowOnce": "한 번만 허용",
   "status.agent.mcpConsentAllowOnceDetail": "이 {name} 요청을 허용해요.",
   "status.agent.mcpConsentAllowAlways": "항상 허용",
   "status.agent.mcpConsentAllowAlwaysDetail": "앞으로의 {name} 요청에도 이 액세스를 기억해요.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "이 도구는 다시 묻지 않아요. 다른 {name} 도구는 계속 물어볼 수 있어요.",
   "status.agent.mcpConsentDecline": "허용 안 함",
   "status.agent.mcpConsentDeclineDetail": "액세스는 계속 차단돼요.",
   "status.agent.claudeWriteOutside": "에이전트의 워크스페이스, 공유 폴더, 임시 폴더 밖에 있는 {path}에 써요.",
@@ -17,6 +20,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "사용 한도에 도달했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "작업을 시작한 뒤 사용 한도에 도달해서, 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
+  "status.agent.modelSwitchedForLowUsage":
+    "{previous}의 사용량이 {percent}% 이하로 남았어요. {model}(으)로 전환했어요.",
+  "status.agent.modelReturnedWithoutBackup": "준비된 백업 모델이 없어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelReturnedAfterLimit": "사용 한도가 끝났어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelTriedAfterLimit":
     "다시 시도하려고 {model}(으)로 전환했어요. 사용 한도가 끝났는지 제공자가 알려주지 않았어요.",
@@ -29,10 +35,18 @@ export const messages = {
     "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
   "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
+  "status.agent.routineSkippedNotRunning": "건너뜀: OpenBot이 실행 중이 아니었음",
   "status.agent.modelSwitchedForError": "제공자 오류가 발생했어요. {model}(으)로 전환했어요.",
+  "status.agent.modelSwitchedForErrorReason": "제공자 오류로 {model}(으)로 전환했어요. {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "모델의 응답이 출력 한도를 세 번 넘었어요.",
+  "status.agent.modelSwitchCauseContextFull": "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요.",
+  "status.agent.modelSwitchCauseStalled": "{provider}이(가) 응답하지 않았어요.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider}의 연결이 끊겼어요.",
   "status.agent.modelSwitchedForNoAnswer": "{previous}이(가) 답변 없이 턴을 끝냈어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous}의 크레딧이 모두 소진되었습니다. {model}(으)로 전환했습니다. 다시 사용하려면 크레딧을 추가한 후 선택하세요.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google이 이 Google 계정의 Gemini 사용을 중지했습니다. {model}(으)로 전환했습니다. Google에 계정을 다시 활성화해 달라고 요청하려면: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google에 따르면 이 계정은 {previous}을(를) 사용할 수 없습니다. {model}(으)로 전환했습니다. 다시 시도하려면 선택하세요.",
   "status.agent.modelReturnedAfterError": "제공자 오류 후 {model}(으)로 다시 전환했어요.",
@@ -93,6 +107,8 @@ export const messages = {
     "{agents}을(를) 브라우저 프로필 {profile}(으)로 옮깁니다. 그 프로필의 로그인 정보와 쿠키를 사용하게 됩니다. 열린 탭은 닫힙니다.",
   "status.agent.commitCoAuthorOff": "모든 에이전트의 커밋에 OpenBot을 공동 작성자로 추가하지 않습니다.",
   "status.agent.commitCoAuthorOn": "모든 에이전트의 커밋에 OpenBot을 다시 공동 작성자로 추가합니다.",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 번호 {number}의 {place}을(를) 읽기 전용으로 바꿉니다. OpenBot은 계속 읽지만 더 이상 게시하거나 답하지 않습니다.",
   "status.agent.browserProfileNew":
     "새 브라우저 프로필 {profile}을(를) 만들고 {agents}을(를) 옮깁니다. 로그인 정보가 없습니다. 열린 탭은 닫힙니다.",
   "status.agent.browserProfileShared":
@@ -106,6 +122,8 @@ export const messages = {
   "status.agent.deleteAgents": "{agents}을(를) 채팅 및 파일과 함께 삭제합니다. 되돌릴 수 없습니다.",
   "status.agent.deleteAgentsWithProviderHistory":
     "{agents}을(를) 채팅, 파일, 제공자 기록과 함께 삭제합니다. Codex는 채팅을 보관만 하고, 제공자 기록 일부가 남을 수 있습니다. 되돌릴 수 없습니다.",
+  "status.agent.skillReplaceEdits": "{skill} 스킬을 v{version}(으)로 바꿀까요? {files}에서 편집한 내용이 사라집니다.",
+  "status.agent.skillRemoveEdits": "{skill} 스킬을 제거할까요? {files}에서 편집한 내용이 사라집니다.",
   "status.agent.nearSignatureReceived": "OpenBot이 서명을 받았습니다. 이 탭은 닫아도 됩니다.",
   "status.agent.nearSignatureUnknown": "OpenBot이 이 서명을 기다리고 있지 않습니다. OpenBot에서 다시 시작하세요.",
   "status.agent.nearPayment":
@@ -133,6 +151,13 @@ export const messages = {
   "status.agent.meetSearchBusy": "웹을 검색하지 못했어요. 실행 중인 검색이 너무 많아요. 1분 후에 다시 요청하세요.",
   "status.agent.meetSearchFailed":
     "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
+  "status.agent.meetStepCamera": "아바타 카메라를 준비하는 중입니다.",
+  "status.agent.meetStepOpen": "회의를 여는 중입니다.",
+  "status.agent.meetStepName": "게스트 이름 {guest}을(를) 입력하는 중입니다.",
+  "status.agent.meetStepRequest": "{guest}(으)로 Google Meet 참여를 요청하는 중입니다.",
+  "status.agent.meetNotStarted": "Google Meet 통화가 시작되지 않았습니다. 몇 분 후에 다시 시도하세요.",
+  "status.agent.meetStoppedAt": "Google Meet이 이 단계에서 중지되었습니다: {detail}",
+  "status.agent.meetStoppedWaiting": "{guest}이(가) 참여를 기다리는 동안 Google Meet이 중지되었습니다.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",
@@ -149,6 +174,7 @@ export const messages = {
   "status.agent.skillUsing": "스킬 {name}을(를) 사용하는 중…",
   "status.agent.backdropSetting": "배경을 변경하는 중…",
   "status.agent.dashboardUpdating": "대시보드를 업데이트하는 중…",
+  "status.agent.followUpsUpdating": "프로액티브를 확인하는 중…",
   "status.agent.widgetUpdating": "홈 화면 위젯 업데이트 중…",
   "status.agent.skillReading": "스킬을 읽는 중…",
   "status.agent.toolStepFailed": "도구 단계가 실패했어요. 결과를 살펴보고 다음에 무엇을 시도할지 정하고 있어요…",
@@ -164,7 +190,12 @@ export const messages = {
   "status.agent.agentCoordinating": "다른 에이전트와 조율하고 있어요…",
   "status.agent.agentResponseReviewing": "다른 에이전트의 응답을 살펴보고 있어요…",
   "status.agent.commandRunningUnnamed": "명령을 실행하는 중…",
+  "status.agent.stepsRunning": { other: "단계 {count}개를 실행하는 중…" },
   "status.agent.toolStepWorking": "도구를 활용하는 다음 단계를 진행하고 있어요…",
+  "status.agent.toolsFinding": "알맞은 도구를 찾는 중…",
+  "status.agent.toolsReading": "도구 사용법을 읽는 중…",
+  "status.agent.toolUsing": "도구 “{tool}” 사용 중…",
+  "status.agent.appToolUsing": "{app}에서 “{tool}” 사용 중…",
   "status.agent.webSearching": "웹에서 “{query}” 검색 중…",
   "status.agent.urlFetching": "{host} 여는 중…",
   "status.agent.fileReading": "{name} 읽는 중…",
@@ -192,6 +223,7 @@ export const messages = {
   "status.agent.mcpToolCall": "MCP 서버 {name}의 도구 {tool}을(를) 실행해요.",
   "status.agent.mcpSignInRequested":
     "MCP 서버 {name}에 로그인이 필요해요. 마켓플레이스, 앱, {name}에서 로그인해 주세요.",
+  "status.agent.teammateAnswered": "{name}님이 이 질문에 답했어요.",
   "status.agent.uiBlockClosedByMessage": "새 메시지로 종료되었어요",
   "status.agent.emailClosedByMessage": "이메일이 전송되지 않았어요. 새 메시지로 종료되었어요.",
   "status.agent.apiKeyScope.label": "저장 대상",
@@ -218,6 +250,9 @@ export const messages = {
   "status.agent.compactionContinues": "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겼어요. 에이전트가 계속해요.",
   "status.agent.providerExitContinues": "에이전트가 답변을 끝내기 전에 멈췄어요. 에이전트가 계속해요.",
   "status.agent.branchTitle": "분기된 채팅",
+  "status.agent.archiveThreads.title": { other: "완료된 스레드 {count}개를 보관할까요?" },
+  "status.agent.archiveThreads.archive": "보관",
+  "status.agent.archiveThreads.stillOpen": "다시 사용 중이어서 아직 열려 있음: {threads}",
   "status.agent.gmailSend.title": "이 이메일을 보낼까요?",
   "status.agent.gmailSend.from": "보낸 사람",
   "status.agent.gmailSend.to": "받는 사람",

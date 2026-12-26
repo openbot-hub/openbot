@@ -69,7 +69,7 @@ const nth = z
   .exactOptional();
 
 const browserTargetSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ref"), ref: elementRef, revision }),
+  z.object({ kind: z.literal("ref"), ref: elementRef, revision: revision.describe("Required for kind=ref.") }),
   z.object({
     kind: z.literal("role"),
     role: nonBlankString(64),
@@ -587,13 +587,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "recording_start",
-    description:
-      "Start a sandboxed video-only WebM recording of a tab. It stops automatically after 5 minutes or 100 MB.",
+    description: "Start a silent WebM recording of a tab. It ends at 5 minutes, 100 MB, submit_secret or fill_card.",
     shape: { tabId },
   }),
   browserTool({
     name: "recording_stop",
-    description: "Stop a tab recording and return the saved Downloads path and artifact metadata.",
+    description: "Stop a tab recording, or get one that ended. Returns the Downloads path and metadata.",
     shape: { tabId },
   }),
   browserTool({

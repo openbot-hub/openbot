@@ -88,11 +88,12 @@ export const readUploadBody = Effect.fn("HostedSites.readUploadBody")(
       siteDecode(() => body.getReader()),
       (reader) =>
         Effect.gen(function* () {
-          const chunks: Uint8Array[] = [];
+          const bytes = new Uint8Array(expectedSize);
           let totalSize = 0;
           while (true) {
             const result = yield* siteCall(() => reader.read());
             if (result.done) break;
+            const start = totalSize;
             totalSize += result.value.byteLength;
             if (totalSize > expectedSize) {
               yield* siteCall(() => reader.cancel()).pipe(Effect.catch(() => Effect.void));
@@ -102,18 +103,12 @@ export const readUploadBody = Effect.fn("HostedSites.readUploadBody")(
                 "The file size does not match the manifest.",
               );
             }
-            chunks.push(result.value);
+            bytes.set(result.value, start);
           }
           if (totalSize !== expectedSize) {
             return yield* new HostedSiteInputError(400, "size_mismatch", "The file size does not match the manifest.");
           }
-          const combined = new Uint8Array(totalSize);
-          let offset = 0;
-          for (const chunk of chunks) {
-            combined.set(chunk, offset);
-            offset += chunk.byteLength;
-          }
-          return combined;
+          return bytes;
         }),
       (reader) => Effect.sync(() => reader.releaseLock()),
     ),
@@ -264,6 +259,8 @@ const RESERVED_PREFIXES = new Set([
   "www",
 ]);
 
+const SLUG_PADDING = ["interactive", "static", "website"];
+
 export function slugWords(value: string): string[] {
   const words = value
     .normalize("NFKD")
@@ -273,7 +270,10 @@ export function slugWords(value: string): string[] {
     .trim()
     .split(/\s+/u)
     .filter((word, index, all) => word.length >= 2 && !RESERVED_PREFIXES.has(word) && all.indexOf(word) === index);
-  while (words.length < 3) words.push(["interactive", "static", "website"][words.length] ?? "project");
+  while (words.length < 3) {
+    const choices = [...SLUG_PADDING.slice(words.length), ...SLUG_PADDING];
+    words.push(choices.find((word) => !words.includes(word)) ?? "project");
+  }
   return words;
 }
 

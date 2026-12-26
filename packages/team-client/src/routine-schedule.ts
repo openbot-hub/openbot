@@ -341,6 +341,38 @@ function formattedZonedParts(date: Date, timezone: string): CalendarParts {
   };
 }
 
+const DAY_MS = 86_400_000;
+const DAYS_OF_A_YEAR = Array.from({ length: 366 }, (_, day) => day);
+const sameClockCache = new Map<string, boolean>();
+
+export function sameZoneClock(left: string, right: string): boolean {
+  if (left === right) return true;
+  const pair = `${left} ${right}`;
+  const known = sameClockCache.get(pair);
+  if (known !== undefined) return known;
+  const same = sameClockForAYear(left, right);
+  sameClockCache.set(pair, same);
+  return same;
+}
+
+function sameClockForAYear(left: string, right: string): boolean {
+  try {
+    const now = Date.now();
+    const leftClock = zoneClock(left);
+    const rightClock = zoneClock(right);
+    return DAYS_OF_A_YEAR.every((day) => {
+      const instant = now + day * DAY_MS;
+      return leftClock.format(instant) === rightClock.format(instant);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function zoneClock(timeZone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-US", { timeZone, day: "numeric", hour: "numeric", minute: "numeric" });
+}
+
 const validTimezones = new Set<string>();
 
 function validateTimezone(timezone: string): void {
@@ -396,7 +428,8 @@ function parseCronField(
     if (rangeSource === undefined)
       throw new RoutineInputError(sourceText("error.backend.routineCronValueInvalid", { field: label }));
     const step = stepSource === undefined ? 1 : Number(stepSource);
-    if (!Number.isInteger(step) || step < 1) throw new RoutineInputError(`The cron ${label} step is invalid.`);
+    if (!Number.isInteger(step) || step < 1)
+      throw new RoutineInputError(sourceText("error.backend.routineCronValueInvalid", { field: label }));
     let start: number;
     let end: number;
     if (rangeSource === "*") {
@@ -405,7 +438,7 @@ function parseCronField(
     } else if (rangeSource.includes("-")) {
       const [rangeStart, rangeEnd, ...extra] = rangeSource.split("-").map(Number);
       if (rangeStart === undefined || rangeEnd === undefined || extra.length > 0)
-        throw new RoutineInputError(`The cron ${label} range is invalid.`);
+        throw new RoutineInputError(sourceText("error.backend.routineCronValueInvalid", { field: label }));
       start = rangeStart;
       end = rangeEnd;
     } else {

@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Latar jendela gagal dihapus.",
   "settings.chatColor.title": "Warna obrolan",
   "settings.chatColor.description":
-    "Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya.",
+    'Memberi warna pada gelembung pesan Anda. Pengguna lain di server Anda juga melihatnya. Dengan "Tidak ada", gelembung pesan Anda dapat menggunakan warna agen.',
   "settings.chatColor.yours": "Warna obrolan Anda",
   "settings.chatColor.agentLabel": "Warna obrolan {name}",
   "settings.chatColor.none": "Tidak ada",
@@ -112,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Biru",
   "settings.bubbleStyle.title": "Gelembung pesan Anda",
   "settings.bubbleStyle.description":
-    "Saat mengobrol dengan agen, gelembung pesan Anda menggunakan warna agen. Hanya Anda yang melihatnya.",
+    'Saat mengobrol dengan agen, "Pekat" dan "Semburat" menggunakan warna obrolan Anda. Jika "Tidak ada", keduanya menggunakan warna agen. Hanya Anda yang melihat gaya ini.',
   "settings.bubbleStyle.solid": "Pekat",
   "settings.bubbleStyle.tint": "Semburat",
   "settings.bubbleStyle.classic": "Klasik",
@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Gunakan",
   "settings.externalLinks.fallback.title": "Gagal membuka {name}",
   "settings.externalLinks.fallback.description": "Tautan dibuka di browser bawaan.",
+  "settings.linkSource.title": "Beri tahu situs bahwa Anda datang dari OpenBot",
+  "settings.linkSource.description": "Menambahkan utm_source=openbot ke tautan web yang Anda buka dari obrolan.",
   "settings.sendShortcut.title": "Pintasan kirim",
   "settings.sendShortcut.description": "Pilih tombol untuk mengirim pesan di perangkat dan browser ini.",
   "settings.chatOrder.description":
@@ -178,7 +180,7 @@ export const messages = {
     "Tampilkan Reaksi, Balas, dan Lainnya di samping pesan, serta waktu di antara pesan. Jika nonaktif, semua tindakan dan waktu muncul di bawah setiap pesan.",
   "settings.busyMessage.title": "Arahkan agen saat bekerja",
   "settings.busyMessage.description":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "settings.agentDefaults.title": "Pengaturan bawaan",
   "settings.agentDefaults.description":
     "Agen mengikuti pengaturan bawaan ini kecuali jika Anda mengubahnya untuk agen tertentu.",
@@ -207,6 +209,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "Ubah agen dengan {model}",
   "settings.agentModels.change": { other: "Ubah {count} agen" },
   "settings.agentModels.newModel": "Model baru",
+  "settings.agentModels.keepEffort": "Pertahankan yang sekarang",
+  "settings.agentModels.effortReplaced": {
+    other: "{count} agen beralih ke {effort}, karena {model} tidak memiliki tingkat upayanya saat ini.",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} agen sudah menggunakannya." },
   "settings.agentModels.cannotUse": {
     other: "{count} agen hanya bekerja di foldernya dan tidak dapat menggunakannya.",
@@ -389,11 +395,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Perlu dimulai ulang",
   "settings.notch.xwayland.description":
     "Di Wayland, OpenBot harus menggunakan XWayland agar Dynamic Island tampil di atas aplikasi lain. Sebelum itu, Dynamic Island tidak muncul.",
+  "settings.notch.xwayland.unsupportedTitle": "Tidak tampil di desktop ini",
   "settings.notch.xwayland.unsupported":
     "Di desktop Wayland ini, Dynamic Island tidak dapat tampil di atas aplikasi lain.",
   "settings.notch.xwayland.restart": "Mulai ulang",
   "settings.notch.idle.title": "Tampilkan saat tidak aktif",
   "settings.notch.idle.description": "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif.",
+  "settings.notch.idle.descriptionNotch":
+    "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
   "settings.notch.haptics.title": "Umpan balik haptik",
@@ -673,7 +682,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "Anda memiliki {count} server yang digunakan orang lain. Keluarkan pengguna lain atau alihkan kepemilikan server.",
+      "Anda memiliki {count} server yang digunakan orang lain. Di setiap server, keluarkan pengguna lain di Pengaturan server > Anggota. Jika “Alihkan kepemilikan” muncul di sana, Anda juga dapat mengalihkan server itu ke pemilik baru.",
   },
   "settings.profile.deletion.openBilling": "Buka Tagihan",
   "settings.profile.deletion.action": "Hapus akun",
@@ -884,11 +893,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Dikte lalu menggunakan Whisper large-v3 turbo ({size}) dan teks baru muncul setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa lain menggunakan Whisper large-v3 turbo ({size}), yang baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
@@ -967,8 +976,21 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tekan tombol",
   "settings.voice.talkKey.refused": "Tambah satu tombol lagi",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "Tombol ini mengetik teks. Tombol ini tidak memulai bicara saat kursor berada di kotak teks. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
+  "settings.voice.talkKey.pressesNote":
+    "Tombol ini mengetik teks dan menekan tombol di layar. Tombol ini tidak memulai bicara saat kursor berada di kotak teks atau pada tombol di layar. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
   "settings.tab.keyboard.title": "Papan ketik",
   "settings.tab.keyboard.description": "Ubah pintasan papan ketik di perangkat ini.",
+  "settings.tab.readAloud.title": "Bacakan",
+  "settings.tab.readAloud.description": "Dengarkan teks yang Anda pilih di aplikasi apa pun di komputer ini.",
+  "settings.readAloud.voice.title": "Suara pembacaan",
+  "settings.readAloud.cloudNotice":
+    "OpenBot mengirim teks yang Anda dengarkan ke {provider}. Kata sandi dan kunci API yang dikenali dihapus terlebih dahulu.",
+  "settings.readAloud.checkKey": "Periksa kunci API {provider} di Pengaturan > Bacakan.",
+  "settings.readAloud.keepLoaded.title": "Biarkan model tetap dimuat",
+  "settings.readAloud.keepLoaded.description":
+    "Pembacaan dimulai lebih cepat, tetapi OpenBot memakai lebih banyak memori.",
   "settings.shortcuts.section": "Pintasan",
   "settings.shortcuts.fixed.section": "Pintasan tetap",
   "settings.shortcuts.command.readSelection": "Bacakan teks yang dipilih",
@@ -1072,6 +1094,8 @@ export const messages = {
   "settings.voice.model.results": "Hasil",
   "settings.voice.model.noMatches": "Tidak ada model yang cocok dengan pencarian.",
   "settings.voice.model.noSuggested": "Tidak ada model di sini yang menguasai semua bahasa Anda.",
+  "settings.voice.model.noneKnowsWell":
+    "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
   "settings.voice.model.parakeetUltra.description":
@@ -1089,7 +1113,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
-  "settings.voice.languages.description": "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran.",
+  "settings.voice.languages.description":
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",

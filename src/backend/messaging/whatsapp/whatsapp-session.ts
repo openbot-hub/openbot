@@ -1,3 +1,4 @@
+import { NodeCache } from "@cacheable/node-cache";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { WhatsAppAuthStore } from "@openbot/whatsapp/auth-store";
 import {
@@ -5,12 +6,15 @@ import {
   type BaileysEventMap,
   type BinaryNode,
   Browsers,
+  type CacheStore,
   type ConnectionState,
+  DEFAULT_CACHE_TTLS,
   DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   fetchLatestWaWebVersion,
   type GroupMetadata,
   generateMessageIDV2,
+  isJidGroup,
   isLidUser,
   isPnUser,
   jidNormalizedUser,
@@ -29,11 +33,12 @@ import {
   WhatsAppFailureSend,
   WhatsAppNoDeviceList,
   WhatsAppPostNeedsConfirmation,
+  WhatsAppPostNotSent,
   WhatsAppPostUnconfirmed,
   WhatsAppRefusedError,
 } from "../messaging-types";
 import type { WhatsAppUpsertWindow } from "./whatsapp-events";
-import { FAILURE_NOTICE_SUFFIX } from "./whatsapp-loop-guard";
+import { FAILURE_NOTICE_SUFFIX, groupPostId } from "./whatsapp-loop-guard";
 
 const logger = createOpenBotLogger("whatsapp");
 
@@ -192,6 +197,7 @@ export class WhatsAppSession {
   readonly #handling = new Map<BinaryNode, number>();
   #stalls: number[] = [];
   #socket: WhatsAppSocket | null = null;
+  #signalKeys: CacheStore | null = null;
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   #browserName = "OpenBot";
@@ -348,6 +354,13 @@ export class WhatsAppSession {
     return metadata;
   });
 
+  readonly lidOf = Effect.fn("WhatsAppSession.lidOf")(function* (this: WhatsAppSession, jid: string) {
+    const socket = this.socket();
+    if (!socket) return null;
+    const address = yield* Effect.promise(() => this.#address(socket, jid));
+    return isLidUser(address) ? address : null;
+  });
+
   readonly registered = Effect.fn("WhatsAppSession.registered")(function* (
     this: WhatsAppSession,
     numbers: readonly string[],
@@ -370,7 +383,8 @@ export class WhatsAppSession {
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
     const at = this.#now();
-    for (const metadata of Object.values(all)) this.#groups.set(metadata.id, { metadata, at });
+    for (const metadata of Object.values(all))
+      if (metadata.participants.length) this.#groups.set(metadata.id, { metadata, at });
     return Object.values(all);
   });
 
@@ -388,8 +402,17 @@ export class WhatsAppSession {
     if (!this.#started) return;
     const version = await this.#waVersion();
     if (!this.#started || this.#socket) return;
+    const signalKeys: CacheStore = new NodeCache<never>({
+      stdTTL: DEFAULT_CACHE_TTLS.SIGNAL_STORE,
+      useClones: false,
+      deleteOnExpire: true,
+    });
+    this.#signalKeys = signalKeys;
     const socket = this.#createSocket({
-      auth: { creds: this.#store.creds, keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger) },
+      auth: {
+        creds: this.#store.creds,
+        keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger, signalKeys),
+      },
       makeSignalRepository: this.#makeSignalRepository,
       logger: baileysLogger,
       version,
@@ -418,6 +441,7 @@ export class WhatsAppSession {
       this.#store.saveCreds();
     });
     socket.ev.on("connection.update", (update) => this.#update(socket, update));
+    socket.ev.on("group-participants.update", (update) => this.#groups.delete(update.id));
     socket.ev.on("messages.upsert", (event) => {
       if (this.#socket !== socket || (this.#pairing && !this.#store.linked)) return;
       if (this.#upsertListeners.size === 0) {
@@ -549,6 +573,8 @@ export class WhatsAppSession {
     this.#watchdog = null;
     this.#handling.clear();
     this.#socketOpenedAt = 0;
+    this.#signalKeys?.close?.();
+    this.#signalKeys = null;
     const socket = this.#socket;
     this.#socket = null;
     if (!socket) return;
@@ -618,15 +644,19 @@ export class WhatsAppSession {
     let messageId = options?.messageId;
     const deadline = this.#now() + SEND_DEADLINE_MS;
     for (let attempt = 1; ; attempt += 1) {
+      const stopped = (code: string) => (attempt > 1 ? new Error(code) : new WhatsAppPostNotSent(code));
       const socket = await this.#openSocket(deadline);
+      if (!socket) throw stopped("not_connected");
       const address = this.#postChat(content) ?? (await this.#address(socket, jid));
       const gap = CHAT_PACING_MS * (1 + Math.random() / 2) - (this.#now() - (this.#lastSend.get(jid) ?? 0));
       if (gap > 0) await new Promise((resume) => setTimeout(resume, gap));
-      if (this.#readOnly(jid)) throw new Error("place_read_only");
+      if (this.#readOnly(jid)) throw stopped("place_read_only");
       if (canSendFailure && ("text" in content || ("react" in content && content.react.text)) && !canSendFailure())
         throw new Error("failure_destination_changed");
+      const newId = generateMessageIDV2(socket.user?.id);
       messageId ??=
-        generateMessageIDV2(socket.user?.id) + (canSendFailure && "text" in content ? FAILURE_NOTICE_SUFFIX : "");
+        (isJidGroup(jid) ? groupPostId(newId, jid) : newId) +
+        (canSendFailure && "text" in content ? FAILURE_NOTICE_SUFFIX : "");
       this.#remember(messageId);
       const ack = this.#ackOf(messageId);
       try {
@@ -712,11 +742,11 @@ export class WhatsAppSession {
     };
   }
 
-  async #openSocket(deadline: number): Promise<WhatsAppSocket> {
+  async #openSocket(deadline: number): Promise<WhatsAppSocket | null> {
     for (;;) {
       const socket = this.socket();
       if (socket) return socket;
-      if (!this.#started || this.#now() >= deadline) throw new Error("not_connected");
+      if (!this.#started || this.#now() >= deadline) return null;
       await new Promise<void>((resume) => {
         const wake = () => {
           clearTimeout(timer);

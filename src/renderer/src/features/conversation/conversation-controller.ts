@@ -26,6 +26,7 @@ import {
   appendSkillExample,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
+  type QueueEditBackup,
   readStoredQueueEdit,
   readStoredThreadQueueEdit,
   type StoredQueueEdit,
@@ -35,6 +36,7 @@ import {
 import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, previewPageOwner } from "./conversation-port";
+import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
@@ -111,6 +113,7 @@ interface ConversationResources {
       }
     | undefined;
   voiceDisposed: boolean;
+  voiceLanguageDownloading: boolean;
   voiceRequestGeneration: number;
   filePreviewRequestGeneration: number;
   runtimeSettingsSaveTails: Map<string, Promise<boolean>>;
@@ -153,7 +156,9 @@ export function createStableConversationState(
   const [editingServerId, setEditingServerId] = createSignal<string | null>(restoredEdit?.serverId ?? null);
   const [editingEditId, setEditingEditId] = createSignal<string | null>(restoredEdit?.editId ?? null);
   const [editingDeliveryId, setEditingDeliveryId] = createSignal<string | null>(restoredEdit?.deliveryId ?? null);
-  const [editingDraftBackup, setEditingDraftBackup] = createSignal<ComposerDraft | null>(restoredEdit?.backup ?? null);
+  const [editingDraftBackup, setEditingDraftBackup] = createSignal<QueueEditBackup | null>(
+    restoredEdit?.backup ?? null,
+  );
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
@@ -189,6 +194,7 @@ export function createStableConversationState(
         link?: string;
         details?: string;
         notice?: true;
+        compactionRefusal?: true;
         retry?: { offer: TurnRetryOffer; provider: string | null };
       }
     >
@@ -344,6 +350,7 @@ export function createStableConversationState(
     voiceThreadSend: false,
     voiceSubmitRequest: undefined,
     voiceDisposed: false,
+    voiceLanguageDownloading: false,
     voiceRequestGeneration: 0,
     filePreviewRequestGeneration: 0,
     runtimeSettingsSaveTails: new Map(),
@@ -509,7 +516,22 @@ export function createStableConversationState(
   };
 }
 
-export function createServerConversationState(keepSidePanelFiles = false) {
+type TasksPageDraft = Pick<ComposerDraft, "text" | "attachments"> & { sendingId?: string };
+
+export function createServerConversationState(keepSidePanelFiles = false, desktopServerId?: string) {
+  const [tasksPageDrafts, setTasksPageDrafts] = createStore<Record<string, Record<string, TasksPageDraft>>>({});
+  onCleanup(() => {
+    if (desktopServerId) {
+      const unsent = untrack(() =>
+        Object.values(tasksPageDrafts)
+          .flatMap((drafts) => Object.values(drafts))
+          .filter((draft) => !draft.sendingId)
+          .flatMap((draft) => draft.attachments.map((file) => file.id)),
+      );
+      for (const id of unsent) discardDraft(conversationPort().agent, id, desktopServerId);
+    }
+    setTasksPageDrafts(() => ({}));
+  });
   const storedSidePanels = keepSidePanelFiles ? readStoredSidePanels() : { shown: false, side: {} };
   const [showComposerActions, setShowComposerActions] = createSignal(false);
   const [importingDrafts, setImportingDrafts] = createSignal<ReadonlySet<string>>(new Set());
@@ -527,6 +549,7 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     splits: {},
     subagents: {},
     threads: {},
+    teammates: {},
   });
   const [sidePanelShown, setSidePanelShown] = createSignal(storedSidePanels.shown);
   if (keepSidePanelFiles) writeSidePanelsOnChange(sidePanels, rightPanels);
@@ -550,12 +573,13 @@ export function createServerConversationState(keepSidePanelFiles = false) {
   const [activeChatSearchIndex, setActiveChatSearchIndex] = createSignal(-1);
   const [chatSearchMessageIds, setChatSearchMessageIds] = createSignal<string[]>([]);
   const [chatSearchTotal, setChatSearchTotal] = createSignal(0);
-  const [hiddenAwaitingReplyIds, setHiddenAwaitingReplyIds] = createSignal<ReadonlySet<string>>(new Set());
   const [sideQuestions, setSideQuestions] = createStore<Record<string, SideQuestionState>>({});
   const [chatBrowserWindowBridges, setChatBrowserWindowBridges] = createSignal(0);
   const voiceSessions = createVoiceSessions();
 
   return {
+    tasksPageDrafts,
+    setTasksPageDrafts,
     showComposerActions,
     setShowComposerActions,
     importingDrafts,
@@ -604,8 +628,6 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     setChatSearchMessageIds,
     chatSearchTotal,
     setChatSearchTotal,
-    hiddenAwaitingReplyIds,
-    setHiddenAwaitingReplyIds,
     sideQuestions,
     setSideQuestions,
     chatBrowserWindowBridges,

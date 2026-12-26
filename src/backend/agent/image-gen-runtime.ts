@@ -1,3 +1,4 @@
+import type { ImageSize } from "@openbot/contracts/image-size";
 import {
   type AttachmentSummary,
   type ImageGenerationInfo,
@@ -6,11 +7,11 @@ import {
   type VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import { isNumber, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { newAssistantMessage } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
-import { type ImageSize, imageSize, imageSizeOfBytes } from "../image-size";
+import { readImageHeaderSize } from "../image-header-size";
+import { imageSizeOfBytes } from "../image-size";
 import type { MailboxStore } from "../mailbox-store";
 import { getString, type ThreadItem } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -21,7 +22,9 @@ import {
   generatedMediaInfo,
   generatedMediaKind,
   generatedVideoName,
+  generationFailedText,
   generationInterruptedText,
+  generationNoMediaText,
   imageGenerationAspectRatio,
   imageGenerationFailure,
 } from "./image-generation";
@@ -208,8 +211,6 @@ export class ImageGenRuntime {
       message.imageGeneration = image;
       info = image;
     }
-    const failedText =
-      kind === "video" ? sourceText("error.backend.videoGenerationFailed") : "Image generation failed.";
     message.status = operation.interrupted ? "interrupted" : completed ? "completed" : "streaming";
     if (operation.interrupted) info.error ??= generationInterruptedText(kind);
     this.#hooks.trackItem(item.id, turnId);
@@ -220,7 +221,7 @@ export class ImageGenRuntime {
     }
     if (providerStatus === "failed" || failure) {
       message.status = "failed";
-      info.error = failure ?? failedText;
+      info.error = failure ?? generationFailedText(kind);
       this.#conversation.emitConversation(snapshot);
       return;
     }
@@ -233,11 +234,7 @@ export class ImageGenRuntime {
       const storeBytes = Effect.gen({ self: this }, function* () {
         if (!result)
           return yield* new GeneratedImageFailed({
-            cause: new Error(
-              kind === "video"
-                ? sourceText("error.backend.videoGenerationNoVideo")
-                : "Image generation did not return an image.",
-            ),
+            cause: new Error(generationNoMediaText(kind)),
           });
         const bytes = yield* imageStep(() => decodeGeneratedImage(result));
         size = imageSizeOfBytes(bytes);
@@ -265,8 +262,7 @@ export class ImageGenRuntime {
         );
         if (Result.isSuccess(saved)) {
           attachment = saved.success;
-          if (kind === "image")
-            size = yield* Effect.tryPromise(() => imageSize(savedPath)).pipe(Effect.orElseSucceed(() => null));
+          if (kind === "image") size = yield* readImageHeaderSize(savedPath).pipe(Effect.orElseSucceed(() => null));
         } else {
           if (!result) return yield* saved.failure;
           attachment = yield* storeBytes;

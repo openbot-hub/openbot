@@ -52,6 +52,7 @@ import {
   chatRowIndex,
   keptIdSet,
   latestReadBoundaryMessage,
+  progressUpdateIds,
   projectChatMessages,
   withCompactionMarker,
   withQuestionContext,
@@ -69,6 +70,7 @@ import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-s
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
+import { useDraftThreadModel, useDraftThreadModels } from "@/features/servers/model/draft-thread-model";
 import { taskStartId } from "@/features/servers/model/task-start-id";
 import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
@@ -107,6 +109,7 @@ import { ArrowDown, ArrowLeft } from "@/shared/ui/icons";
 const NO_MESSAGES: never[] = [];
 const PINS_ACTION = "pinned-messages";
 const BROWSER_ACTION = "open-browser";
+const MODEL_ACTION = "thread-model";
 const NO_ALIASES: ReadonlyMap<string, string> = new Map();
 const AWAIT_TURN_MS = 10_000;
 const OPENING_TARGET_PAGES = 4;
@@ -248,6 +251,13 @@ function AgentTaskChat({
   const access = useAgentAccessLevels(serverId);
   const level = access.level(agentId);
   const canChat = !access.limited || level === "chat" || level === "manage";
+  const managesAgent = !access.limited || level === "manage";
+  const modelsAllowed = useMobileWorkspaceSelector((workspace) => workspace.canUseThreadModels(serverId));
+  const draftModel = useDraftThreadModel(serverId, agentId);
+  const chooseDraftModel = useDraftThreadModels((state) => state.choose);
+  useEffect(() => {
+    if (isDraft) return () => chooseDraftModel(serverId, agentId, null);
+  }, [isDraft, chooseDraftModel, serverId, agentId]);
   const filesAllowed = useMobileWorkspaceSelector((workspace) => workspace.canAttachThreadFiles(serverId));
   const repliesAllowed = useMobileWorkspaceSelector((workspace) => workspace.canReplyInThreads(serverId));
   const browserViewAvailable = useMobileWorkspaceSelector((workspace) => workspace.browserViewSupport(serverId).view);
@@ -300,6 +310,7 @@ function AgentTaskChat({
   useEffect(() => {
     if (enabled && keptConversation && !conversation.isFetching) setOpeningRefreshDone(true);
   }, [enabled, keptConversation, conversation.isFetching]);
+  const openedConversation = list.isLoading ? undefined : conversation.data;
   const recentTask = list.data?.tasks.find((item) => item.id === taskId);
   const archived = useQuery({
     queryKey: queryKeys.archivedRoutineTask(queryScope, serverId, agentId, { taskId }),
@@ -317,13 +328,13 @@ function AgentTaskChat({
     serverId,
     agentId,
     taskId,
-    snapshot: conversation.data,
+    snapshot: openedConversation,
     enabled: enabled && !isDraft,
   });
   const threadMessages = older.messages;
   const memberId = server?.membershipId ?? null;
   const accountUserId = useMobileSession().session?.user.id ?? null;
-  const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
+  const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId, task?.model?.provider);
   const activeTurnId = task?.activeTurnId ?? null;
   const currentFailure =
     task?.state === "idle" && task.outcome === "failed" && threadMessages
@@ -386,8 +397,8 @@ function AgentTaskChat({
   const openingUnread = useThreadOpeningUnread(serverId, agentId, isDraft ? null : taskId);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const connecting = Boolean(server?.initialConnectionPending) || (online && server?.state !== "online");
-  if (unreadLine === null && openingUnread.firstUnread !== undefined && !connecting && (isDraft || conversation.data))
-    setUnreadLine({ messageId: openingUnread.firstUnread });
+  if (unreadLine === null && openingUnread !== undefined && !connecting && (isDraft || openedConversation))
+    setUnreadLine({ messageId: openingUnread });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
@@ -433,7 +444,7 @@ function AgentTaskChat({
     unreadOpening === "pending" &&
     online &&
     (unreadLine === null
-      ? !isDraft && !connecting && openingUnread.keptUnread
+      ? !isDraft && !connecting && openingUnread === undefined
       : unreadLineMessageIds !== null || seekingOpeningTarget);
   const clearFocus = useCallback(() => {
     setFocusing(false);
@@ -442,12 +453,16 @@ function AgentTaskChat({
   const turnLines = useTurnStepLines(serverId);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(threadMessages ?? [], progressUpdates),
+    [threadMessages, progressUpdates],
+  );
   const allTurnSummaries = useMemo(() => {
     lastTurnSummaries.current = threadMessages
-      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, lastTurnSummaries.current)
+      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
-  }, [threadMessages, activeTurnId, turnLines]);
+  }, [threadMessages, activeTurnId, turnLines, bubbleIds]);
   const answerlessSummaries = useMemo(() => answerlessTurnSummaries(allTurnSummaries), [allTurnSummaries]);
   const turnSummaries = showThinking ? allTurnSummaries : answerlessSummaries;
   const rowShown = useChatRowShown(turnSummaries);
@@ -546,7 +561,7 @@ function AgentTaskChat({
   const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
   const menuProgress = useSharedValue(0);
   const [awaitingTurn, setAwaitingTurn] = useState(false);
-  const ready = isDraft || Boolean(conversation.data);
+  const ready = isDraft || Boolean(openedConversation);
   const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
   const motion = useChatMotion(
     insets.top + 84,
@@ -555,7 +570,6 @@ function AgentTaskChat({
     messages.some(rowShown),
     lastUserId,
     questionForm.question ? (questionForm.messageId ?? null) : null,
-    focusing || opensAtUnread,
     catchingUp,
   );
   const seesLatest = motion.atLatest || (motion.historyVisible && !motion.userScrolled);
@@ -570,7 +584,7 @@ function AgentTaskChat({
   );
   const focusMissing =
     focusing &&
-    Boolean(conversation.data) &&
+    Boolean(openedConversation) &&
     !seekingOpeningTarget &&
     (focus === null || chatRowIndex(messages, focus) < 0);
   useEffect(() => {
@@ -668,15 +682,26 @@ function AgentTaskChat({
       });
     if (isDraft) {
       setSending(true);
+      const model = modelsAllowed && managesAgent ? draftModel : null;
       const start = taskStartId(
         serverId,
         agentId,
         text,
         files.map((file) => file.id),
+        model,
       );
       try {
         const started = await withFiles((attachmentDraftIds) =>
-          startAgentTask({ agentId, text, attachmentDraftIds, clientMessageId: start.id }, serverId),
+          startAgentTask(
+            {
+              agentId,
+              text,
+              attachmentDraftIds,
+              clientMessageId: start.id,
+              ...(model ? { model } : {}),
+            },
+            serverId,
+          ),
         );
         attachments.clear();
         addStartedTask(queryClient, queryScope, serverId, started);
@@ -812,24 +837,32 @@ function AgentTaskChat({
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
   const browserShown = browserAllowed && online && browserViewAvailable;
   const actionsMenu = useMemo(() => {
-    if (!task || !canChat) return null;
+    const modelShown = online && modelsAllowed && managesAgent && (isDraft || (!!task && !task.routineId));
+    if (!canChat || (!task && !modelShown)) return null;
+    const modelAction: MenuAction = { id: MODEL_ACTION, title: t("mobile.agent.runtime.model"), image: "cpu" };
     const browserAction: MenuAction = { id: BROWSER_ACTION, title: t("mobile.browser.open"), image: "globe" };
     const pinsAction: MenuAction = { id: PINS_ACTION, title: t("mobile.chat.pins.title"), image: "pin" };
     return {
       label: t("mobile.server.threads.actions"),
       actions: [
-        ...threadMenuActions(task),
-        ...(browserShown ? [browserAction] : []),
+        ...(modelShown ? [modelAction] : []),
+        ...(task ? threadMenuActions(task) : []),
+        ...(task && browserShown ? [browserAction] : []),
         ...(pinsEnabled && !isDraft ? [pinsAction] : []),
       ],
       onPressAction: (id: string) => {
+        if (id === MODEL_ACTION) {
+          void haptics.impact("soft");
+          router.push({ pathname: "/thread-model", params: { serverId, agentId, taskId } });
+          return;
+        }
         if (id === BROWSER_ACTION) {
           void haptics.impact("soft");
           router.push({ pathname: "/browser/[agentId]", params: { agentId, serverId } });
           return;
         }
         if (id !== PINS_ACTION) {
-          runThreadAction(task, id);
+          if (task) runThreadAction(task, id);
           return;
         }
         void haptics.impact("soft");
@@ -840,6 +873,9 @@ function AgentTaskChat({
     task,
     t,
     browserShown,
+    online,
+    modelsAllowed,
+    managesAgent,
     pinsEnabled,
     isDraft,
     threadMenuActions,
@@ -944,6 +980,7 @@ function AgentTaskChat({
           messageAliases={NO_ALIASES}
           referenceMessages={NO_MESSAGES}
           hasOlder={older.hasOlder}
+          expectsOlder={older.expectsOlder}
           olderCursor={older.olderCursor}
           olderLoading={older.olderLoading}
           olderError={older.olderError}
@@ -970,6 +1007,7 @@ function AgentTaskChat({
           onRetryHistory={retryHistory}
         />
         <Animated.View
+          ref={motion.composerRef}
           style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
           pointerEvents="box-none"
           onLayout={motion.onComposerLayout}

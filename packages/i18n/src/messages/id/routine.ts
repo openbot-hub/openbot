@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "Pada hari {weekday} pukul {time}",
   "routine.summary.monthly": "tanggal {day} setiap bulan pukul {time}",
   "routine.summary.monthlySentence": "Pada tanggal {day} setiap bulan pukul {time}",
-  "routine.summary.intervalMinutes": "Setiap {amount} menit",
-  "routine.summary.intervalHours": "Setiap {amount} jam",
-  "routine.summary.intervalDays": "Setiap {amount} hari",
+  "routine.summary.intervalMinutes": {
+    other: "Setiap {count} menit",
+  },
+  "routine.summary.intervalHours": {
+    other: "Setiap {count} jam",
+  },
+  "routine.summary.intervalDays": {
+    other: "Setiap {count} hari",
+  },
   "routine.summary.advanced": "Jadwal lanjutan",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "Sekali pada {date} pukul {time}",
@@ -109,6 +115,8 @@ export const messages = {
   "routine.history.skippedMore": { other: "Lebih dari {count} dilewati: tidak berjalan sesuai jadwal" },
   "routine.history.ranLate": "Terlambat dijalankan pada pukul {time}",
   "routine.history.nothingNew": "Tidak ada yang baru",
+  "routine.history.linkedFailed": "{name} gagal: {reason}",
+  "routine.history.linkedUnfinished": "{name} tidak selesai.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Gagal memuat permintaan webhook.",
   "routine.card.running": { other: "Menjalankan {count} rutinitas" },
@@ -350,6 +358,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Jelaskan apa yang harus dilakukan saluran ini.",
   "routine.settings.instructionNoUpdateHint":
     "Agar agen tetap diam jika tidak ada yang perlu dilaporkan, minta agen menjawab [[no-update]].",
+  "routine.settings.model.agent": "Sama dengan agen ({model}, {effort})",
+  "routine.settings.model.own": "Model lain",
+  "routine.settings.model.saveFailed": "Rutinitas disimpan, tetapi modelnya gagal disimpan. Coba lagi.",
   "routine.settings.limitPolicy": "Jika akun mencapai batas",
   "routine.settings.limitPolicy.wait": "Tunggu dan jalankan setelah reset",
   "routine.settings.limitPolicy.skip": "Lewati pelaksanaan ini",

@@ -60,9 +60,11 @@ import {
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import {
   createDashboardPageDraft,
+  type DashboardChatLinkAgent,
   type DashboardModelPicker,
   DashboardPageDocument,
   type DashboardPagePublishing,
+  isRtl,
 } from "./DashboardPageDocument";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
 import { createClock, relativeTime } from "./dashboard-time";
@@ -83,6 +85,7 @@ export type DashboardViewProps = Readonly<{
   onRefresh?: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate?: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
+  chatLinkAgent?: DashboardChatLinkAgent | undefined;
   onOpenWindow?: (() => void) | undefined;
   pages?: readonly DashboardPageSummary[] | undefined;
   selectedPageId?: string | null | undefined;
@@ -304,6 +307,7 @@ function createDashboardGrid(props: DashboardViewProps) {
     const startY = event.clientY;
     const startWidth = slot.offsetWidth;
     const startHeight = slot.offsetHeight;
+    const rtl = isRtl(grid);
     const column = (grid.clientWidth - GRID_GAP * (DASHBOARD_LIMITS.columns - 1)) / DASHBOARD_LIMITS.columns;
     const minCols = Number(getComputedStyle(slot).getPropertyValue("--dashboard-min-cols")) || 1;
     const minimum = cardPixels(fittedSize(card, 1, 1) ?? { cols: 1, rows: 1 }, column, minCols);
@@ -312,8 +316,11 @@ function createDashboardGrid(props: DashboardViewProps) {
       event,
       (pointer) => {
         if (!grid) return;
-        const maximumWidth = grid.getBoundingClientRect().right - slot.getBoundingClientRect().left;
-        const width = clamp(startWidth + pointer.clientX - startX, minimum.width, maximumWidth);
+        const gridBox = grid.getBoundingClientRect();
+        const slotBox = slot.getBoundingClientRect();
+        const maximumWidth = rtl ? slotBox.right - gridBox.left : gridBox.right - slotBox.left;
+        const outward = rtl ? startX - pointer.clientX : pointer.clientX - startX;
+        const width = clamp(startWidth + outward, minimum.width, maximumWidth);
         const height = clamp(startHeight + pointer.clientY - startY, minimum.height, maximumHeight);
         setLive({ id: card.id, width, height, settling: false });
         const shown = current(card.id) ?? card;
@@ -653,6 +660,7 @@ function CardBody(props: {
   showTable: boolean;
   height: number;
   onOpenLink: (url: string) => void;
+  chatLinkAgent?: DashboardChatLinkAgent | undefined;
 }) {
   const body = () => props.card.body;
   const stat = () => {
@@ -697,6 +705,7 @@ function CardBody(props: {
               agents={[]}
               onSelectAgent={() => undefined}
               onOpenLink={props.onOpenLink}
+              chatLinkAgent={props.chatLinkAgent}
             />
           </div>
         )}
@@ -736,6 +745,7 @@ function DashboardGridCard(props: {
   onRefresh: DashboardViewProps["onRefresh"];
   onAskUpdate: ((card: DashboardCard) => void) | undefined;
   onOpenLink: (url: string) => void;
+  chatLinkAgent?: DashboardChatLinkAgent | undefined;
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -854,6 +864,7 @@ function DashboardGridCard(props: {
           showTable={showTable()}
           height={height()}
           onOpenLink={props.onOpenLink}
+          chatLinkAgent={props.chatLinkAgent}
         />
         <Show when={props.canChange}>
           <Button
@@ -1005,6 +1016,7 @@ function DashboardCards(props: DashboardViewProps & { grid: DashboardGrid }) {
               onRefresh={props.onRefresh}
               onAskUpdate={props.onAskUpdate}
               onOpenLink={props.onOpenLink}
+              chatLinkAgent={props.chatLinkAgent}
             />
           )}
         </For>
@@ -1077,6 +1089,7 @@ function DashboardPageArea(
           onSetIcon={setIcon()}
           onOpenChat={openChat()}
           onOpenLink={props.onOpenLink}
+          chatLinkAgent={props.chatLinkAgent}
           publishing={publishing()}
           remoteContent={props.remoteContent}
           htmlSource={props.pageSource}

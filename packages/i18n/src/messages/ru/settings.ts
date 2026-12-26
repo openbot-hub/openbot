@@ -89,7 +89,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Фон не сохранён.",
   "settings.chatBackdrop.removeFailed": "Фон не удалён.",
   "settings.chatColor.title": "Цвет чата",
-  "settings.chatColor.description": "Подкрашивает пузыри ваших сообщений. Люди на ваших серверах тоже его видят.",
+  "settings.chatColor.description":
+    "Подкрашивает пузыри ваших сообщений. Люди на ваших серверах тоже его видят. Если выбрано «Нет», ваши пузыри могут принимать цвет агента.",
   "settings.chatColor.yours": "Ваш цвет чата",
   "settings.chatColor.agentLabel": "Цвет чата {name}",
   "settings.chatColor.none": "Нет",
@@ -108,7 +109,8 @@ export const messages = {
   "settings.chatColor.green": "Зелёный",
   "settings.chatColor.blue": "Синий",
   "settings.bubbleStyle.title": "Ваши пузыри",
-  "settings.bubbleStyle.description": "В чате с агентом ваши пузыри принимают цвет агента. Это видите только вы.",
+  "settings.bubbleStyle.description":
+    "В чате с агентом «Заливка» и «Оттенок» используют ваш цвет чата. Если выбрано «Нет», они используют цвет агента. Этот стиль видите только вы.",
   "settings.bubbleStyle.solid": "Заливка",
   "settings.bubbleStyle.tint": "Оттенок",
   "settings.bubbleStyle.classic": "Классика",
@@ -156,6 +158,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Применить",
   "settings.externalLinks.fallback.title": "Не удалось открыть {name}",
   "settings.externalLinks.fallback.description": "Ссылка открылась в основном браузере.",
+  "settings.linkSource.title": "Сообщать сайтам, что вы перешли из OpenBot",
+  "settings.linkSource.description": "Добавляет utm_source=openbot к веб-ссылкам, которые вы открываете из чата.",
   "settings.sendShortcut.title": "Клавиши отправки",
   "settings.sendShortcut.description": "Выберите клавиши для отправки сообщения на этом устройстве и в этом браузере.",
   "settings.chatOrder.description":
@@ -174,7 +178,7 @@ export const messages = {
     "Показывает «Реакция», «Ответить» и «Ещё» рядом с сообщением, а время — между сообщениями. Если выключено, все действия и время показываются под каждым сообщением.",
   "settings.busyMessage.title": "Направлять агентов во время работы",
   "settings.busyMessage.description":
-    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди.",
+    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "settings.agentDefaults.title": "По умолчанию",
   "settings.agentDefaults.description": "Агенты следуют этим настройкам, если вы не измените их для агента.",
   "settings.agentDefaults.value": "По умолчанию: {value}",
@@ -218,6 +222,13 @@ export const messages = {
     other: "Изменить {count} агента",
   },
   "settings.agentModels.newModel": "Новая модель",
+  "settings.agentModels.keepEffort": "Оставить текущий",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} агент получит уровень «{effort}», потому что у {model} нет его текущего уровня усилий.",
+    few: "{count} агента получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+    many: "{count} агентов получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+    other: "{count} агента получат уровень «{effort}», потому что у {model} нет их текущего уровня усилий.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} агент уже использует её.",
     few: "{count} агента уже используют её.",
@@ -420,11 +431,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Нужен перезапуск",
   "settings.notch.xwayland.description":
     "В Wayland OpenBot должен использовать XWayland, чтобы показать Dynamic Island поверх других приложений. До этого остров не показан.",
+  "settings.notch.xwayland.unsupportedTitle": "Не показывается на этом рабочем столе",
   "settings.notch.xwayland.unsupported":
     "На этом рабочем столе Wayland Dynamic Island не может быть поверх других приложений.",
   "settings.notch.xwayland.restart": "Перезапустить",
   "settings.notch.idle.title": "Показывать остров в покое",
   "settings.notch.idle.description": "Когда нет активного статуса, показывать логотип OpenBot и приветствие.",
+  "settings.notch.idle.descriptionNotch":
+    "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
   "settings.notch.haptics.title": "Вибрация",
@@ -719,11 +733,11 @@ export const messages = {
     other: "Вы оплачиваете {count} тарифа. Отмените их в разделе «Оплата» и дождитесь окончания оплаченного периода.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей или передайте сервер новому владельцу.",
-    few: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
-    many: "Вы владеете {count} серверами, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+    one: "Вы владеете {count} сервером, которым пользуются другие люди. Удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать сервер новому владельцу.",
+    few: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
+    many: "Вы владеете {count} серверами, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
     other:
-      "Вы владеете {count} сервера, которыми пользуются другие люди. Удалите других людей или передайте серверы новым владельцам.",
+      "Вы владеете {count} сервера, которыми пользуются другие люди. На каждом сервере удалите других людей в разделе «Параметры сервера» > «Участники». Если там есть «Передать владение», вместо этого можно передать этот сервер новому владельцу.",
   },
   "settings.profile.deletion.openBilling": "Открыть раздел «Оплата»",
   "settings.profile.deletion.action": "Удалить аккаунт",
@@ -954,11 +968,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой язык. Тогда диктовка будет использовать Whisper large-v3 turbo ({size}), и текст появится только после остановки.",
+    "Parakeet сам определяет язык речи. Если он пишет не на том языке, выберите здесь свой. Для английского используется Parakeet Unified EN ({englishSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для других языков — Whisper large-v3 turbo ({size}), который показывает текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
@@ -1015,8 +1029,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Зажмите клавиши",
   "settings.voice.talkKey.refused": "Нужна ещё одна клавиша",
   "settings.voice.talkKey.reset": "Сброс",
+  "settings.voice.talkKey.typesNote":
+    "Эта клавиша вводит текст. Она не начинает разговор, пока курсор в текстовом поле. Добавьте ещё одну клавишу, например Ctrl, или сбросьте её.",
+  "settings.voice.talkKey.pressesNote":
+    "Эта клавиша вводит текст и нажимает кнопки. Она не начинает разговор, пока курсор в текстовом поле или на кнопке. Добавьте ещё одну клавишу, например Ctrl, или сбросьте её.",
   "settings.tab.keyboard.title": "Клавиатура",
   "settings.tab.keyboard.description": "Измените сочетания клавиш на этом устройстве.",
+  "settings.tab.readAloud.title": "Чтение вслух",
+  "settings.tab.readAloud.description": "Слушайте текст, выделенный в любом приложении на этом компьютере.",
+  "settings.readAloud.voice.title": "Голос чтения",
+  "settings.readAloud.cloudNotice":
+    "OpenBot отправляет читаемый текст в {provider}. Распознанные пароли и ключи API сначала удаляются.",
+  "settings.readAloud.checkKey": "Проверьте ключ API {provider} в разделе «Настройки» > «Чтение вслух».",
+  "settings.readAloud.keepLoaded.title": "Держать модель загруженной",
+  "settings.readAloud.keepLoaded.description": "Чтение начинается быстрее, но OpenBot использует больше памяти.",
   "settings.shortcuts.section": "Сочетания клавиш",
   "settings.shortcuts.fixed.section": "Постоянные сочетания",
   "settings.shortcuts.command.readSelection": "Прочитать выделенный текст вслух",
@@ -1095,6 +1121,7 @@ export const messages = {
   "settings.voice.model.results": "Результаты",
   "settings.voice.model.noMatches": "Нет модели, подходящей под поиск.",
   "settings.voice.model.noSuggested": "Здесь нет модели, которая хорошо знает все ваши языки.",
+  "settings.voice.model.noneKnowsWell": "Здесь пока нет модели, которая хорошо знает эти языки: {languages}.",
   "settings.voice.model.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
   "settings.voice.model.parakeetUltra.description":
@@ -1112,7 +1139,7 @@ export const messages = {
     "Lomasub-open распознаёт только тайский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.languages.title": "Предпочтительные языки",
   "settings.voice.languages.description":
-    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые.",
+    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
     "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",

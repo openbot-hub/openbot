@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentSummary, ConversationMessage, ConversationTurnTrace } from "@openbot/contracts/ipc";
+import {
+  AGENT_EXCHANGE_ITEM_TYPE,
+  type AgentSummary,
+  type ConversationMessage,
+  type ConversationTurnTrace,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { capturedNote } from "../src/backend/agent/handoff-tool-steps";
@@ -63,6 +68,39 @@ function trace(second: number, steps: readonly (string | { tool: string })[]): C
       endedAt: at(second + 1),
       ...(typeof step === "string" ? {} : { text: step.tool }),
     })),
+  };
+}
+
+function teammateMessage(
+  id: string,
+  second: number,
+  direction: "incoming" | "outgoing",
+  recipientAgentIds: string[],
+): ConversationMessage {
+  const author = direction === "outgoing" ? "system" : "agent";
+  return {
+    id,
+    turnId: "team",
+    author,
+    source: author,
+    text: `The heron plan, ${id}.`,
+    createdAt: at(second),
+    status: "completed",
+    ...(direction === "outgoing" ? { itemType: AGENT_EXCHANGE_ITEM_TYPE } : {}),
+    exchange: {
+      direction,
+      messageId: `mail-${id}`,
+      senderAgentId: direction === "outgoing" ? agent.id : "mate",
+      recipientAgentIds,
+      replyToMessageId: null,
+      deliveries: recipientAgentIds.map((recipientAgentId) => ({
+        id: `delivery-${id}-${recipientAgentId}`,
+        recipientAgentId,
+        status: "completed",
+        position: null,
+        error: null,
+      })),
+    },
   };
 }
 
@@ -154,7 +192,7 @@ try {
     assert.ok(JSON.stringify(response).length <= (tool === "history_read" ? 16_000 : 8_000));
     const value = JSON.parse(item.text);
     assert.ok(isDynamicRecord(value) && Array.isArray(value.messages));
-    return { messages: value.messages.filter(isDynamicRecord), cursor: value.nextCursor };
+    return { messages: value.messages.filter(isDynamicRecord), cursor: value.nextCursor, next: String(value.next) };
   };
   const ids = async (tool: Tool, args: Args) => (await result(tool, args)).messages.map((entry) => entry.messageId);
 
@@ -255,6 +293,40 @@ try {
   const recentOnly = await result("history_search", { query: "invoice", after: "1h" });
   assert.deepEqual([recentOnly.messages, recentOnly.cursor], [[], null]);
 
+  save(
+    [
+      ...messages,
+      message("team-ask", "team", 50, "user", "Send the heron plan."),
+      teammateMessage("to-one", 51, "outgoing", ["mate"]),
+      teammateMessage("to-two", 52, "outgoing", ["mate", "helper"]),
+      teammateMessage("from-mate", 53, "incoming", [agent.id]),
+      message("team-answer", "team", 54, "assistant", "I sent the heron plan."),
+    ],
+    null,
+  );
+  const teammateNotes: { tool: Tool; note: string }[] = [];
+  for (const [tool, args] of [
+    ["history_read", { limit: 5 }],
+    ["history_search", { query: "heron" }],
+    ["search all chats", { query: "heron" }],
+  ] as const) {
+    const entries = (await result(tool, args)).messages;
+    assert.deepEqual(
+      entries.map((entry) => [entry.messageId, entry.sentTo, typeof entry.shown]),
+      [
+        ["team-answer", undefined, "undefined"],
+        ["from-mate", undefined, "undefined"],
+        ["to-two", ["mate", "helper"], "string"],
+        ["to-one", ["mate"], "string"],
+        ["team-ask", undefined, "undefined"],
+      ],
+      tool,
+    );
+    const teammateNote = String(entries.find((entry) => entry.messageId === "to-one")?.shown);
+    assert.match(teammateNote, /not a reply to the user.*closed row/);
+    teammateNotes.push({ tool, note: teammateNote });
+  }
+
   const running = Array.from({ length: 1_300 }, (_, index) =>
     note(`msg_${index}`, "now", 60 + index / 100, "Working."),
   );
@@ -316,10 +388,19 @@ try {
     Array.from({ length: 60 }, (_, turn) => `busy-${59 - turn}:narration:3`),
   );
 
+  save([...messages, ...busy(1_100, 0)], null);
+  assert.deepEqual(await ids("search all chats", { query: "mailbox" }), ["warning"]);
+  save([...messages, ...busy(2_100, 0)], null);
+  const tooFar = await result("search all chats", { query: "mailbox" });
+  assert.deepEqual(tooFar.messages, []);
+  assert.match(tooFar.next, /not finished/);
+  assert.ok(typeof tooFar.cursor === "string");
+  assert.deepEqual(await ids("history_search", { query: "mailbox", cursor: tooFar.cursor }), ["warning"]);
+
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),
-    `${JSON.stringify({ found, traced, kept, deep, passed: true }, null, 2)}\n`,
+    `${JSON.stringify({ found, traced, kept, deep, teammateNotes, passed: true }, null, 2)}\n`,
   );
 } finally {
   database.close();

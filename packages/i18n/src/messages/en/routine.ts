@@ -27,9 +27,18 @@ export const messages = defineMessages("routine", {
   "routine.summary.weeklySentence": "On {weekday} at {time}",
   "routine.summary.monthly": "day {day} of every month at {time}",
   "routine.summary.monthlySentence": "On day {day} of every month at {time}",
-  "routine.summary.intervalMinutes": "Every {amount} minutes",
-  "routine.summary.intervalHours": "Every {amount} hours",
-  "routine.summary.intervalDays": "Every {amount} days",
+  "routine.summary.intervalMinutes": {
+    one: "Every minute",
+    other: "Every {count} minutes",
+  },
+  "routine.summary.intervalHours": {
+    one: "Every hour",
+    other: "Every {count} hours",
+  },
+  "routine.summary.intervalDays": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
   "routine.summary.advanced": "Advanced schedule",
   "routine.summary.cron": "Cron {expression}",
 
@@ -127,6 +136,8 @@ export const messages = defineMessages("routine", {
   },
   "routine.history.ranLate": "Ran late at {time}",
   "routine.history.nothingNew": "Nothing new",
+  "routine.history.linkedFailed": "{name} failed: {reason}",
+  "routine.history.linkedUnfinished": "{name} did not finish.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Could not load the webhook requests.",
 
@@ -377,6 +388,9 @@ export const messages = defineMessages("routine", {
   "routine.settings.instructionPlaceholderChannel": "Describe what this channel should do.",
   "routine.settings.instructionNoUpdateHint":
     "To stay silent when there is nothing to report, ask the agent to answer [[no-update]].",
+  "routine.settings.model.agent": "Same as agent ({model}, {effort})",
+  "routine.settings.model.own": "Another model",
+  "routine.settings.model.saveFailed": "The routine is saved, but its model is not. Try again.",
   "routine.settings.limitPolicy": "If the account is at its limit",
   "routine.settings.limitPolicy.wait": "Wait and run after the reset",
   "routine.settings.limitPolicy.skip": "Skip this run",

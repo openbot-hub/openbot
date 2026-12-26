@@ -6,6 +6,7 @@ import { type Client, ClientSideConnection, ndJsonStream } from "@agentclientpro
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
+import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
@@ -16,7 +17,12 @@ import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } 
 import { registerProviderProcess } from "./provider-processes";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
 import { createDiagnosticStream } from "./stderr-diagnostics";
-import { reportsWindowsFileBlock } from "./windows-file-block";
+import {
+  reportsWindowsFileBlock,
+  type WindowsBlockedStartError,
+  windowsBlockedStart,
+  withWindowsBlockNamed,
+} from "./windows-file-block";
 import { endProcessTree } from "./windows-process-tree";
 
 const EXIT_REPORT_WAIT_MS = 2_000;
@@ -27,6 +33,7 @@ const execFileAsync = promisify(execFile);
 interface ProcessEnd {
   ending: string;
   detail: string | null;
+  windowsBlock?: WindowsBlockedStartError | null;
 }
 export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
 export interface AcpConnectionOptions {
@@ -39,9 +46,12 @@ export interface AcpConnectionOptions {
   causeLine?: ((message: string) => boolean) | undefined;
   privateTemp?: Omit<ProviderTempOptions, "provider"> | undefined;
   launchProcess?: ProcessLaunch | undefined;
+  cwd?: (() => string) | undefined;
+  namesWindowsBlock?: boolean;
   label(): string;
   redact(text: string): string;
   consume?: ((message: unknown) => boolean) | undefined;
+  retriesRefusedRequestsTyped?: boolean | undefined;
   diagnostic(message: string, origin: DiagnosticOrigin): void;
   exit(error: Error): void;
   client(): Client;
@@ -86,11 +96,17 @@ export class AcpConnection {
   }
   start(): void {
     if (this.running) return;
+    if (this.options.namesWindowsBlock) withWindowsBlockNamed(this.options.label(), () => this.#startProcess());
+    else this.#startProcess();
+  }
+
+  #startProcess(): void {
     this.#stopping = false;
     const direct = cliSpawnTarget(this.options.cli.executable, this.options.argv);
     const target = this.options.confine ? this.options.confine(direct) : direct;
     const privateTemp = this.options.privateTemp;
     const launchProcess = this.options.launchProcess;
+    const cwd = this.options.cwd?.();
     const spawnedAt = Date.now();
     const child = spawnWithProviderTemp(
       privateTemp && { ...privateTemp, provider: this.options.label() },
@@ -106,12 +122,14 @@ export class AcpConnection {
           return launchProcess({
             command: target.command,
             args: target.args,
+            cwd,
             env,
             windowsVerbatimArguments: target.windowsVerbatimArguments,
           });
-        const launch = withParentDeathSignal(target.command, target.args, { env });
+        const launch = withParentDeathSignal(target.command, target.args, { cwd, env });
         const spawned = spawn(launch.command, launch.args, {
           stdio: ["pipe", "pipe", "pipe"],
+          cwd,
           env,
           windowsVerbatimArguments: target.windowsVerbatimArguments,
           windowsHide: true,
@@ -158,13 +176,14 @@ export class AcpConnection {
         return error;
       }),
     );
-    const lines = ndJsonStream(
+    const wire = ndJsonStream(
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Writable.toWeb(child.stdin) as unknown as WritableStream<Uint8Array>,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Readable.toWeb(stdout) as unknown as ReadableStream<Uint8Array>,
       { maxMessageBytes: PROVIDER_LINE_LIMIT_BYTES },
     );
+    const lines = this.options.retriesRefusedRequestsTyped ? retryRefusedRequestsTyped(wire) : wire;
     const consume = this.options.consume;
     const stream = consume
       ? {
@@ -216,7 +235,11 @@ export class AcpConnection {
     child.once("error", (error) =>
       Deferred.doneUnsafe(
         ended,
-        Effect.succeed({ ending: "it could not start", detail: this.options.redact(error.message) }),
+        Effect.succeed({
+          ending: "it could not start",
+          detail: this.options.redact(error.message),
+          windowsBlock: this.options.namesWindowsBlock ? windowsBlockedStart(this.options.label(), error) : null,
+        }),
       ),
     );
     child.once("error", (error) => this.#fail(error, child));
@@ -283,6 +306,7 @@ export class AcpConnection {
           Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
         );
     return yield* providerSync(() => {
+      if (ending?.windowsBlock) return ending.windowsBlock;
       const exit = ending
         ? new AgentProcessExitError(
             `${this.options.label()} stopped before it answered (${ending.ending}).`,

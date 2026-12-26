@@ -1,10 +1,12 @@
-import type {
-  CreateRoutineInput,
-  Routine,
-  RoutineRun,
-  RoutineRunStatus,
-  UpdateRoutineInput,
+import {
+  type CreateRoutineInput,
+  latestTurnAnswer,
+  type Routine,
+  type RoutineRun,
+  type RoutineRunStatus,
+  type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { readCommandResults } from "./database/database-core";
 import {
   databaseRow,
@@ -27,9 +29,33 @@ import {
   type WebhookReceiveResult,
 } from "./routine-store";
 import { ROUTINE_TABLES } from "./routine-tables";
+import { latestWebhookReceipt } from "./webhook-route-store";
 
 function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
+}
+
+function runWaitsKey(runId: string): string {
+  return `routine:run-waits:${runId}`;
+}
+
+export interface LinkedRoutineStep {
+  agentId: string;
+  status: string;
+  error: string | null;
+}
+
+export interface RunWaits {
+  missed: readonly string[];
+  woken: readonly string[];
+}
+
+function waitIds(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(isString) : [];
+}
+
+function nextAgentReportKey(agentId: string, turnId: string): string {
+  return `routine:next-agent-report:${agentId}:${turnId}`;
 }
 
 const HIDDEN_AGENT_ROUTINE_PAUSE_COMMAND_ID = "routine:hidden-agent-pause:v1";
@@ -88,6 +114,10 @@ export class AgentRoutineStore extends RoutineStore {
     return legacyChat;
   }
 
+  lastWebhookEvent(routineId: string) {
+    return latestWebhookReceipt(this.database.connection, "agent", routineId);
+  }
+
   get(agentId: string, routineId: string): Routine | null {
     const routine = this.getRoutine(agentId, routineId);
     return routine ? toRoutine(routine) : null;
@@ -125,7 +155,7 @@ export class AgentRoutineStore extends RoutineStore {
     return toRoutine(this.createRoutine(agentId, fields, now));
   }
 
-  update(input: UpdateRoutineInput & { legacyChat?: boolean }, now = new Date()): Routine {
+  update(input: UpdateRoutineInput & { legacyChat?: boolean; timezone?: string }, now = new Date()): Routine {
     const { agentId, ...fields } = input;
     return toRoutine(this.updateRoutine(agentId, fields, now));
   }
@@ -170,6 +200,30 @@ export class AgentRoutineStore extends RoutineStore {
     return runs.map((run) => (quiet.get(quietRunKey(run.id)) === true ? { ...run, quiet: true } : run));
   }
 
+  linkedSteps(runs: readonly RoutineRun[]): ReadonlyMap<string, LinkedRoutineStep[]> {
+    const steps = new Map<string, LinkedRoutineStep[]>();
+    const ended = runs.filter((run) => run.status === "succeeded");
+    if (ended.length === 0) return steps;
+    const rows = cachedStatement(
+      this.database.connection,
+      `SELECT step.run_id, step.agent_id, step.status, step.error FROM routine_flow_steps AS step
+       JOIN projection_routine_runs AS run ON run.run_id = step.run_id
+       WHERE step.run_id IN (SELECT value FROM json_each(?))
+         AND step.agent_id <> run.agent_id AND step.status <> 'skipped'
+       ORDER BY step.created_at, step.step_id`,
+    ).all(JSON.stringify(ended.map((run) => run.id)));
+    for (const row of databaseRows(rows)) {
+      const runId = requiredStringColumn(row, "run_id");
+      const step = {
+        agentId: requiredStringColumn(row, "agent_id"),
+        status: requiredStringColumn(row, "status"),
+        error: isString(row.error) ? row.error : null,
+      };
+      steps.set(runId, [...(steps.get(runId) ?? []), step]);
+    }
+    return steps;
+  }
+
   rememberQuietRun(run: RoutineRun): void {
     this.database.dispatch(
       quietRunKey(run.id),
@@ -183,6 +237,64 @@ export class AgentRoutineStore extends RoutineStore {
       ],
       () => true,
     );
+  }
+
+  runWaits(runId: string): RunWaits {
+    const saved = this.database.commandResult(runWaitsKey(runId));
+    return isDynamicRecord(saved)
+      ? { missed: waitIds(saved.missed), woken: waitIds(saved.woken) }
+      : { missed: [], woken: [] };
+  }
+
+  saveRunWaits(run: RoutineRun, waits: RunWaits): void {
+    const key = runWaitsKey(run.id);
+    this.database.deleteEventsAndReceipt(key);
+    this.database.dispatch(
+      key,
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.run-waits",
+          payload: { runId: run.id },
+        },
+      ],
+      () => ({ missed: [...waits.missed], woken: [...waits.woken] }),
+    );
+  }
+
+  hasNextAgent(run: RoutineRun, agentId: string): boolean {
+    return (
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM routine_flow_links
+         WHERE routine_id = ? AND from_agent_id = ? AND created_at <= ? LIMIT 1`,
+      ).get(run.routineId, agentId, run.createdAt) !== undefined
+    );
+  }
+
+  rememberNextAgentReport(run: RoutineRun, agentId: string, turnId: string, report: string): void {
+    const key = nextAgentReportKey(agentId, turnId);
+    this.database.deleteEventsAndReceipt(key);
+    this.database.dispatch(
+      key,
+      [
+        {
+          aggregateType: this.tables.runAggregate,
+          aggregateId: run.routineId,
+          eventType: "routine.next-agent-report",
+          payload: { runId: run.id, turnId },
+        },
+      ],
+      () => report,
+    );
+  }
+
+  answerToHandOn(agentId: string, turnId: string): string | null {
+    const shown = latestTurnAnswer(this.database.readTurnAssistantMessages(agentId, turnId), turnId);
+    if (shown) return shown.text;
+    const report = this.database.commandResult(nextAgentReportKey(agentId, turnId));
+    return isString(report) ? report : null;
   }
 
   pendingRuns(): RoutineRun[] {

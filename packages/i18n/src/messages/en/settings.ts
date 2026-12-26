@@ -87,7 +87,8 @@ export const messages = defineMessages("settings", {
   "settings.chatBackdrop.saveFailed": "The backdrop was not saved.",
   "settings.chatBackdrop.removeFailed": "The backdrop was not removed.",
   "settings.chatColor.title": "Chat color",
-  "settings.chatColor.description": "Tints the bubbles of your messages. People on your servers see it too.",
+  "settings.chatColor.description":
+    "Colors the bubbles of your messages. People on your servers see it too. With None, your bubbles can take the agent's color.",
   "settings.chatColor.yours": "Your chat color",
   "settings.chatColor.agentLabel": "Chat color of {name}",
   "settings.chatColor.none": "None",
@@ -106,7 +107,8 @@ export const messages = defineMessages("settings", {
   "settings.chatColor.green": "Green",
   "settings.chatColor.blue": "Blue",
   "settings.bubbleStyle.title": "Your bubbles",
-  "settings.bubbleStyle.description": "In a chat with an agent, your bubbles take the agent's color. Only you see it.",
+  "settings.bubbleStyle.description":
+    "In a chat with an agent, Solid and Tint use your chat color. If it is None, they use the agent's color. Only you see this style.",
   "settings.bubbleStyle.solid": "Solid",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Classic",
@@ -153,6 +155,8 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.useCommand": "Use",
   "settings.externalLinks.fallback.title": "Could not open {name}",
   "settings.externalLinks.fallback.description": "The link opened in the default browser.",
+  "settings.linkSource.title": "Tell sites you came from OpenBot",
+  "settings.linkSource.description": "Adds utm_source=openbot to web links you open from a chat.",
   "settings.sendShortcut.title": "Send shortcut",
   "settings.sendShortcut.description": "Choose the keys that send a message on this device and browser.",
   "settings.chatOrder.description":
@@ -171,7 +175,7 @@ export const messages = defineMessages("settings", {
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",
   "settings.busyMessage.title": "Steer agents while they work",
   "settings.busyMessage.description":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "settings.agentDefaults.title": "Defaults",
   "settings.agentDefaults.description": "Agents follow these defaults, unless you change them for an agent.",
   "settings.agentDefaults.value": "Default: {value}",
@@ -199,6 +203,11 @@ export const messages = defineMessages("settings", {
   "settings.agentModels.changeOnModel": "Change agents on {model}",
   "settings.agentModels.change": { one: "Change {count} agent", other: "Change {count} agents" },
   "settings.agentModels.newModel": "New model",
+  "settings.agentModels.keepEffort": "Keep current",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent gets {effort}, because {model} does not have its current effort.",
+    other: "{count} agents get {effort}, because {model} does not have their current effort.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent already uses it.",
     other: "{count} agents already use it.",
@@ -388,10 +397,13 @@ export const messages = defineMessages("settings", {
   "settings.notch.xwayland.title": "Restart needed",
   "settings.notch.xwayland.description":
     "On Wayland, OpenBot must use XWayland to show the Dynamic Island above other apps. Until then, the island does not show.",
+  "settings.notch.xwayland.unsupportedTitle": "Not shown on this desktop",
   "settings.notch.xwayland.unsupported": "On this Wayland desktop, the Dynamic Island cannot show above other apps.",
   "settings.notch.xwayland.restart": "Restart",
   "settings.notch.idle.title": "Show idle island",
   "settings.notch.idle.description": "Show the OpenBot logo and greeting when no status is active.",
+  "settings.notch.idle.descriptionNotch":
+    "Show the OpenBot logo and greeting when no status is active. On a display with a notch, move the pointer onto the notch to see them.",
   "settings.notch.displays.title": "Show on additional displays",
   "settings.notch.displays.description": "Show Dynamic Island on connected external displays.",
   "settings.notch.haptics.title": "Haptic feedback",
@@ -672,8 +684,9 @@ export const messages = defineMessages("settings", {
     other: "You pay for {count} plans. Cancel them in Billing, and wait until their paid time ends.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "You own {count} server that other people use. Remove the other people, or give the server to a new owner.",
-    other: "You own {count} servers that other people use. Remove the other people, or give the servers to new owners.",
+    one: "You own {count} server that other people use. Remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give the server to a new owner instead.",
+    other:
+      "You own {count} servers that other people use. For each server, remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give that server to a new owner instead.",
   },
   "settings.profile.deletion.openBilling": "Open Billing",
   "settings.profile.deletion.action": "Delete account",
@@ -880,11 +893,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
@@ -963,8 +976,20 @@ export const messages = defineMessages("settings", {
   "settings.voice.talkKey.recording": "Press the keys",
   "settings.voice.talkKey.refused": "Add one more key",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "This key types text. It does not start talking while the cursor is in a text box. Add one more key, such as Ctrl, or reset it.",
+  "settings.voice.talkKey.pressesNote":
+    "This key types text and presses buttons. It does not start talking while the cursor is in a text box or on a button. Add one more key, such as Ctrl, or reset it.",
   "settings.tab.keyboard.title": "Keyboard",
   "settings.tab.keyboard.description": "Change the keyboard shortcuts on this device.",
+  "settings.tab.readAloud.title": "Read aloud",
+  "settings.tab.readAloud.description": "Listen to text that you select in any app on this computer.",
+  "settings.readAloud.voice.title": "Reading voice",
+  "settings.readAloud.cloudNotice":
+    "OpenBot sends the text that it reads to {provider}. It first removes the passwords and API keys that it recognizes.",
+  "settings.readAloud.checkKey": "Check the {provider} API key in Settings > Read aloud.",
+  "settings.readAloud.keepLoaded.title": "Keep the model loaded",
+  "settings.readAloud.keepLoaded.description": "Reading starts faster, but OpenBot uses more memory.",
   "settings.shortcuts.section": "Shortcuts",
   "settings.shortcuts.fixed.section": "Fixed shortcuts",
   "settings.shortcuts.command.readSelection": "Read selected text aloud",
@@ -1068,6 +1093,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.results": "Results",
   "settings.voice.model.noMatches": "No model matches the search.",
   "settings.voice.model.noSuggested": "No model here knows all your languages well.",
+  "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
   "settings.voice.model.parakeetUltra.description":
@@ -1084,7 +1110,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open recognizes Thai only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.languages.title": "Preferred languages",
-  "settings.voice.languages.description": "Models that know these languages well show first, as suggested.",
+  "settings.voice.languages.description":
+    "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
   "settings.voice.languages.search": "Search languages",

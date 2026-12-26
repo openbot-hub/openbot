@@ -56,6 +56,10 @@ const STEP_LIST_STATUSES: ReadonlyMap<unknown, ConversationPlanStepStatus> = new
   ["failed", "completed"],
 ]);
 
+export function isStepListTool(name: unknown): boolean {
+  return isString(name) && /^(?:Run(?:ning)? )?update_steps$/u.test(name);
+}
+
 export function stepListPlan(rawInput: unknown): PlanUpdateStep[] | null {
   if (!isRecord(rawInput) || !Array.isArray(rawInput.steps)) return null;
   const steps: PlanUpdateStep[] = [];
@@ -120,7 +124,8 @@ export function foldClaudePlanCall(
     if (!isString(input.taskId)) return null;
     const current =
       state.steps.get(input.taskId) ?? (isString(input.subject) ? { step: input.subject, status: "pending" } : null);
-    if (!current) return UNTRACKED_CLAUDE_PLAN;
+    const namesChange = Object.keys(input).some((key) => key !== "taskId");
+    if (!current || !namesChange) return UNTRACKED_CLAUDE_PLAN;
     if (input.status === "deleted") {
       state.steps.delete(input.taskId);
       return [...state.steps.values()];

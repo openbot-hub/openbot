@@ -51,6 +51,7 @@ import { setCompactMessageActions, useCompactMessageActions } from "../../compac
 import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-sound";
 import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
+import { linkSourceShown, setLinkSourceShown } from "../../link-source-preference";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
@@ -352,6 +353,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 onChange={(checked) => setCompactMessageActions(checked)}
                 label={t("settings.compactMessageActions.title")}
                 description={t("settings.compactMessageActions.description")}
+              />
+              <SwitchField
+                checked={linkSourceShown()}
+                onChange={setLinkSourceShown}
+                label={t("settings.linkSource.title")}
+                description={t("settings.linkSource.description")}
               />
               <Item class="settings-modal-row">
                 <ItemContent>

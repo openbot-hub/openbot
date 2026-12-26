@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Il server non è riuscito a eseguire questa azione. Prova di nuovo.",
   "mobile.agent.menu.deleteTitle": "Vuoi eliminare {name}?",
   "mobile.agent.menu.deleteBody": "Questo rimuove l'agente da questo server.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Questo rimuove dall’app l’agente e la sua conversazione OpenBot. Coda, memorie, routine e workspace dell’agente vengono eliminati. Viene eliminata anche la cronologia delle sue chat salvata dal provider CLI collegato. Codex archivia soltanto le sue chat e parte della cronologia del provider può restare.",
   "mobile.agent.menu.markRead": "Segna come letta",
   "mobile.agent.menu.markUnread": "Segna come da leggere",
   "mobile.agent.menu.mute": "Silenzia",
@@ -201,6 +203,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Salvataggio delle modifiche non riuscito. Prova di nuovo.",
   "mobile.agent.record.testFailed": "Impossibile avviare l’esecuzione di prova.",
   "mobile.agent.record.memory": "Memoria",
+  "mobile.agent.record.memoryTooLong":
+    "Accorcia la memoria a {limit} caratteri o dividila in più memorie. Una memoria più lunga non viene salvata.",
   "mobile.agent.record.deleteMemoryTitle": "Vuoi eliminare la memoria?",
   "mobile.agent.record.deleteMemoryBody": "La memoria sarà rimossa.",
   "mobile.agent.record.deleteMemory": "Elimina la memoria",
@@ -307,9 +311,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Se un mese non ha il giorno {day}, viene saltato.",
   "mobile.agent.record.cronHint":
     "Cinque campi: minuto, ora, giorno del mese, mese e giorno della settimana. Per esempio, 0 9 * * 1-5 viene eseguito alle 9:00 nei giorni feriali.",
-  "mobile.agent.record.intervalMinutes": "Una volta ogni {amount} minuti",
-  "mobile.agent.record.intervalHours": "Una volta ogni {amount} ore",
-  "mobile.agent.record.intervalDays": "Una volta ogni {amount} giorni",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Una volta al minuto",
+    other: "Una volta ogni {count} minuti",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Una volta all’ora",
+    other: "Una volta ogni {count} ore",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Una volta al giorno",
+    other: "Una volta ogni {count} giorni",
+  },
   "mobile.agent.record.intervalFirstRun": "Prima esecuzione: {start}",
   "mobile.agent.record.intervalStarted": "Inizio: {start}",
   "mobile.agent.record.problem.invalidDate": "In questo mese quel giorno non esiste.",
@@ -376,6 +389,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Chiave API",
   "mobile.agent.runtime.accountUnsupported":
     "Questo host non può modificare l'account dell'agente da un dispositivo remoto.",
+  "mobile.agent.record.model.agent": "Come l’agente ({model}, {effort})",
+  "mobile.agent.record.model.own": "Altro modello",
   "mobile.agent.runtime.model": "Modello",
   "mobile.agent.runtime.reasoning": "Ragionamento",
   "mobile.agent.runtime.effort.none": "Nessuno",
@@ -387,6 +402,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Massimo",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Persistente",
+  "mobile.agent.runtime.effortFixed": "{effort}, fissato da {provider}",
   "mobile.agent.runtime.loadingModels": "Sto caricando i modelli…",
   "mobile.agent.runtime.noModels": "Per questo provider non ci sono modelli disponibili.",
   "mobile.agent.runtime.searchModels": "Cerca modelli",
@@ -409,7 +425,7 @@ export const messages = {
   "mobile.agent.access.autoApproveLocked": "Su questo host è attiva la modalità Turbo: ogni agente approva da solo.",
   "mobile.agent.access.workspaceNote": "L'agente lavora nel suo workspace e nella cartella condivisa sull'host.",
   "mobile.agent.access.askNote":
-    "L'agente ti chiede prima di usare un tool di OpenBot o pubblicare un sito, e quando il suo provider chiede un'approvazione.",
+    "L'agente ti chiede prima di azioni delicate, come pubblicare un sito, e quando il suo provider chiede un'approvazione.",
   "mobile.agent.access.fullNote": "L'agente agisce senza chiedere, tranne per le domande che ti pone.",
   "mobile.agent.access.fullTitle": "Dare accesso completo a questo agente?",
   "mobile.agent.access.askTitle": "Far lavorare questo agente fuori dal suo workspace?",
@@ -436,7 +452,12 @@ export const messages = {
     "Quando {model} raggiunge il limite di utilizzo prima che {name} inizi a scrivere, {name} ti chiede quale modello usare.",
   "mobile.agent.backupModels.introAutomatic":
     "Quando {model} raggiunge il limite di utilizzo o di spesa, {name} passa al primo modello disponibile nell'ordine. {name} può cambiare modello anche quando {model} fallisce per un errore del provider.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Quando a {model} resta {percent} o meno di un limite di utilizzo, {name} inizia il messaggio successivo con il primo modello disponibile nell'ordine. Torna a {model} dopo il ripristino. {name} può cambiare modello anche quando {model} fallisce per un errore del provider.",
   "mobile.agent.backupModels.ask": "Chiedi prima di cambiare",
+  "mobile.agent.backupModels.switchAt": "Cambia a",
+  "mobile.agent.backupModels.switchAtLimit": "Al limite",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} rimasto",
   "mobile.agent.backupModels.order": "Ordine",
   "mobile.agent.backupModels.empty": "Nessun ordine impostato. {name} propone ogni modello disponibile.",
   "mobile.agent.backupModels.add": "Aggiungi modello di riserva",
@@ -454,7 +475,7 @@ export const messages = {
     "Se un limite di utilizzo ferma {name} dopo l'inizio del lavoro, {name} continua lo stesso lavoro con il primo modello disponibile nell'ordine. Torna a {model} quando il limite termina, o 10 minuti dopo un errore del provider.",
   "mobile.agent.busyMessage.label": "Mentre lavora",
   "mobile.agent.busyMessage.footer":
-    "Cosa fa un tuo messaggio, o quello di un altro agente, quando arriva mentre l'agente lavora. Accoda lo tiene finché il turno non finisce. Indirizza lo consegna all'agente durante il turno.",
+    "Cosa fa un tuo messaggio, o quello di un altro agente, quando arriva mentre l'agente lavora. Accoda lo tiene finché il turno non finisce. Indirizza lo consegna all'agente durante il turno. Mentre l'agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",
   "mobile.agent.busyMessage.queue": "Accoda",
   "mobile.agent.busyMessage.steer": "Indirizza",
   "mobile.agent.busyMessage.hostDefaultQueue": "Predefinita dell'host (Accoda)",
@@ -618,7 +639,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} token",
   "mobile.agent.usage.noDailyCost": "In questo intervallo non ci sono stime giornaliere della spesa.",
   "mobile.agent.usage.noDailyTokens": "In questo intervallo non risulta alcun consumo giornaliero di token.",
-  "mobile.agent.usage.selectedDay": "{date} · {sessions} sessioni · {tokens} token · {cost}",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {sessions} sessione · {tokens} token · {cost}",
+    other: "{date} · {sessions} sessioni · {tokens} token · {cost}",
+  },
   "mobile.agent.usage.selectDay": "Seleziona un giorno per vedere i suoi totali.",
   "mobile.agent.usage.tryOtherRange": "Prova un altro intervallo di date per vedere l’attività precedente.",
   "mobile.agent.usage.activity": "Attività",

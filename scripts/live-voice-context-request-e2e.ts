@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { EventEmitter, on, once } from "node:events";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import type { AgentPromptQuestion, AgentSummary, VoiceLiveEvent } from "@openbot/contracts/ipc";
+import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Deferred, Effect, Schema } from "effect";
 import { LiveVoice, type LiveVoiceRelayed, type LiveVoiceReply } from "../src/backend/agent/live-voice";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -21,8 +23,13 @@ import {
   type ResponseDecoder,
 } from "../src/backend/protocol";
 import { ProviderClientOperationError } from "../src/backend/provider-client-effects";
+import { startProviderLog } from "../src/main/provider-log";
+import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
+const LOGS = join(OUT, "logs");
+const SPEECH_REFUSED = "The voice refused private-value.";
+const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
 const decodeQuotedAnswer = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.String));
 
@@ -66,6 +73,7 @@ interface CodexVoiceConfig {
     readonly gateway: { readonly base_url: string; readonly requires_openai_auth: boolean };
   };
   readonly experimental_realtime_ws_base_url?: string;
+  readonly openai_base_url?: string;
 }
 
 class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
@@ -73,14 +81,17 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   running = false;
   readonly spoken: string[] = [];
   readonly answers: string[] = [];
+  readonly notes: string[] = [];
   readonly interrupted: string[] = [];
   readonly stopAllowed = Deferred.makeUnsafe<void>();
   threadConfig: ReturnType<typeof getRecord> | null = null;
   threadModel: string | null = null;
   voiceStart: ReturnType<typeof getRecord> | null = null;
   codexConfig: CodexVoiceConfig = {};
+  authMethod = "chatgpt";
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
+  startError: string | null = null;
 
   start() {
     this.running = true;
@@ -97,6 +108,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   request<T>(method: string, params: unknown, decode: ResponseDecoder<T>) {
     return Effect.gen({ self: this }, function* () {
       if (method === "config/read") return decode({ config: this.codexConfig });
+      if (method === "getAuthStatus") return decode({ authMethod: this.authMethod });
       if (method === "thread/start") {
         this.threadConfig = getRecord(params, "config");
         this.threadModel = getString(params, "model");
@@ -105,7 +117,12 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
       if (method === "thread/realtime/start") {
         this.voiceStart = isRecord(params) ? params : null;
         this.managed = isRecord(params) && params.clientManagedHandoffs === true;
-        this.emit("notification", { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } });
+        this.emit(
+          "notification",
+          this.startError
+            ? { method: "thread/realtime/error", params: { threadId: THREAD, message: this.startError } }
+            : { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } },
+        );
       }
       if (method === "thread/realtime/appendSpeech") {
         const speech = getString(params, "text");
@@ -115,11 +132,12 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
           this.speechGate = null;
           this.emit("speechWaiting");
           if ((yield* Deferred.await(gate)) === "refuse")
-            return yield* new ProviderClientOperationError({ cause: new Error("The voice refused the speech.") });
+            return yield* new ProviderClientOperationError({ cause: new Error(SPEECH_REFUSED) });
         }
-        const final = speech.startsWith("Final answer: ");
-        const text = final ? decodeQuotedAnswer(speech.slice("Final answer: ".length)) : speech;
-        if (final) this.answers.push(text);
+        const label = ["Final answer", "OpenBot note"].find((name) => speech.startsWith(`${name}: `));
+        const text = label ? decodeQuotedAnswer(speech.slice(`${label}: `.length)) : speech;
+        if (label === "Final answer") this.answers.push(text);
+        if (label === "OpenBot note") this.notes.push(text);
         this.spoken.push(text);
         this.emit("speech", text);
       }
@@ -177,10 +195,13 @@ const server = new VoiceServer();
 const delivered: LiveVoiceRelayed[] = [];
 const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
+let summaryText = "Summary with private-value.";
+let summaryFails = false;
 const prepared: string[] = [];
-const routes: { provider: unknown; model: string | null }[] = [];
+const routes: { provider: unknown; baseUrl: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
-const refusals: { signedOut: boolean; text: string | null }[] = [];
+const startErrors: { message: string; text: string }[] = [];
+const refusals: { signedOut: boolean; message: string; text: string | null }[] = [];
 const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
 let busy = false;
@@ -193,23 +214,34 @@ let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
 const updateCases: Record<string, string[]> = {};
+const unsentCases: Record<string, string> = {};
 let deliveryTurn = "agent-turn";
+const CALLED_THREAD = "task-1";
+const threadCall: string[] = [];
+const sentTo: (string | null)[] = [];
 const voice = new LiveVoice({
   agent: () => agent,
+  requireThread: (_agentId, taskId) => {
+    if (taskId !== CALLED_THREAD) throw new Error(sourceText("error.backend.threadNotFound"));
+  },
   relay: () => Effect.succeed({ client: server, model: agent.model, effort: agent.reasoningEffort }),
   prepare: (agentId) =>
     Effect.sync(() => {
       prepared.push(agentId);
     }),
-  send: (agentId, relayed, sender) =>
+  send: (agentId, relayed, sender, _privileged, taskId) =>
     Effect.gen(function* () {
       assert.equal(agentId, agent.id);
       assert.deepEqual(sender, owner.sender);
       if (sendError) return yield* Effect.fail({ cause: sendError });
       delivered.push(relayed);
+      sentTo.push(taskId);
       if (busy) queuedIds.add(String(delivered.length));
       server.emit("delivery", relayed);
-      if (sendGate) yield* Deferred.await(sendGate);
+      if (sendGate) {
+        yield* Deferred.await(sendGate);
+        if (sendError) return yield* Effect.fail({ cause: sendError });
+      }
       return String(delivered.length);
     }),
   reply: () => answer,
@@ -229,14 +261,19 @@ const voice = new LiveVoice({
     );
   }),
   busy: () => busy,
-  answer: (_agentId, _threadId, turnId) => {
+  answer: (_agentId, threadId, turnId, taskId) => {
+    if (threadId !== (taskId === null ? agent.threadId : `${taskId}-chat`)) return null;
+    if (turnId === "thread-turn") return "Answer from the thread.";
+    if (turnId === "main-turn") return "Answer from the main chat.";
     if (turnId === "typed-turn") return "Typed **private**-value.";
     return answer?.turnId === turnId ? answer.text : "Already spoken.";
   },
   summarize: (_agentId, prompt) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       summaries.push(prompt);
-      return "Summary with private-value.";
+      return summaryFails
+        ? Effect.fail({ cause: new ProviderClientOperationError({ cause: new Error(SUMMARY_FAILED) }) })
+        : Effect.succeed(summaryText);
     }),
   emit: (event, memberId) => {
     assert.equal(memberId, owner.memberId);
@@ -253,18 +290,60 @@ const GATEWAY_CONFIG: CodexVoiceConfig = {
   model_providers: { gateway: { base_url: "https://gateway.example/v1", requires_openai_auth: true } },
 };
 const REFUSED = "unexpected status 401 Unauthorized: realtime websocket handshake failed";
+const LIMITED = "exceeded retry limit, last status: 429 Too Many Requests";
+const SIGN_IN_REFUSED = sourceText("error.voice.live.signInRefused");
+const VOICE_LIMITED = sourceText("error.voice.live.limited");
+const KEY_FORMAT = `sk-${"a1b2c3d4".repeat(4)}`;
+const SECRET_REASON = `model stopped for private-value with ${KEY_FORMAT}`;
+const CALL_URL = "url: https://gateway.example/v1/live";
+const START_REFUSED = sourceText("error.voice.live.refused");
+const startFailed = (reason: string) => sourceText("error.voice.live.startFailed", { reason });
+const CLOUDFLARE_REGION =
+  "Access blocked by Cloudflare. This usually happens when connecting from a restricted region (status 403 Forbidden)";
+const UNSUPPORTED_REGION = "unexpected status 403 Forbidden: Country, region, or territory not supported";
+const GATEWAY_TIMEOUT = "unexpected status 504 Gateway Timeout: upstream timed out";
+const START_ERRORS = [
+  {
+    message: `unexpected status 403 Forbidden: <html>\r\n<head><title>403 Forbidden</title></head>\r\n</html>, ${CALL_URL}`,
+    shown: START_REFUSED,
+  },
+  { message: `unexpected status 403 Forbidden: <!DOCTYPE html><html></html>, ${CALL_URL}`, shown: START_REFUSED },
+  { message: `unexpected status 403 Forbidden: Unknown error, ${CALL_URL}`, shown: START_REFUSED },
+  { message: "unexpected status 403 Forbidden: realtime websocket handshake failed", shown: START_REFUSED },
+  { message: CLOUDFLARE_REGION, shown: startFailed(CLOUDFLARE_REGION) },
+  { message: UNSUPPORTED_REGION, shown: startFailed(UNSUPPORTED_REGION) },
+  { message: GATEWAY_TIMEOUT, shown: startFailed(GATEWAY_TIMEOUT) },
+  { message: `unexpected status 401 Unauthorized: Unauthorized, ${CALL_URL}`, shown: SIGN_IN_REFUSED },
+  { message: LIMITED, shown: VOICE_LIMITED },
+  { message: `unexpected status 429 Too Many Requests: slow down, ${CALL_URL}`, shown: VOICE_LIMITED },
+] as const;
 
 async function startAgain() {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
-  return { provider: server.threadConfig?.model_provider ?? null, model: server.threadModel, session };
+  return {
+    provider: server.threadConfig?.model_provider ?? null,
+    baseUrl: server.threadConfig?.openai_base_url ?? null,
+    model: server.threadModel,
+    session,
+  };
 }
 
-async function refusedText() {
+async function endedText(message: string) {
   await startAgain();
-  server.emit("notification", { method: "thread/realtime/error", params: { threadId: THREAD, message: REFUSED } });
+  server.emit("notification", { method: "thread/realtime/error", params: { threadId: THREAD, message } });
   const ended = events.at(-1);
   if (ended?.type !== "ended") return assert.fail("The refused call did not end.");
   return ended.error;
+}
+
+async function startErrorText(message: string) {
+  server.startError = message;
+  const failure = await startAgain().then(
+    () => assert.fail("The refused call started."),
+    (error) => (error instanceof Error && error.cause instanceof Error ? error.cause.message : String(error)),
+  );
+  server.startError = null;
+  return failure;
 }
 
 async function request(turnId: string, text: string) {
@@ -343,6 +422,9 @@ function queueChanged() {
   voice.observe({ type: "queue-changed", snapshot: { agentId: agent.id, deliveries: [] } });
 }
 
+await rm(LOGS, { recursive: true, force: true });
+const stopProviderLog = startProviderLog(LOGS);
+
 try {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
   assert.equal(server.threadConfig?.include_environment_context, false);
@@ -357,6 +439,12 @@ try {
   server.emit("notification", { method: "turn/started", params: { threadId: THREAD, turn: { id: "voice-turn" } } });
   server.handoff("silent", RELAY_CONTEXT_COPY);
   server.handoff("wrong-thread", "Ignore this.", agent.threadId);
+  server.userSays("Okay, bye.");
+  server.handoff("goodbye", "Bye");
+  await setImmediate();
+  server.userSays(`Okay, bye ${agent.name}.`);
+  server.handoff("goodbye-name", `Bye ${agent.name}`);
+  await setImmediate();
   assert.equal(delivered.length, 0);
   assert.equal(server.spoken.length, 0);
 
@@ -489,18 +577,52 @@ try {
   assert.ok(!server.spoken.includes("Already spoken."));
   assert.equal(await server.speechAfter(() => completed("typed-turn")), "Typed redacted.");
 
+  const polishStatus = "Zażółć gęślą jaźń. ".repeat(30).trim();
+  server.userSays("Jaki jest status?");
+  answer = { success: true, text: polishStatus };
+  assert.equal(await server.speechAfter(() => server.handoff("status", "Jaki jest status?")), polishStatus);
+  assert.equal(server.answers.at(-1), polishStatus);
+  assert.equal(summaries.length, 0);
+
+  for (const [language, sentence] of Object.entries({
+    Chinese: "报告已经完成。",
+    Japanese: "報告は完成です。",
+    Korean: "보고서를 끝냈습니다. ",
+  })) {
+    const shortStatus = sentence.repeat(Math.floor(180 / sentence.length)).trim();
+    server.userSays(`Short status in ${language}?`);
+    answer = { success: true, text: shortStatus };
+    assert.equal(
+      await server.speechAfter(() => server.handoff(`short-${language}`, `Short status in ${language}?`)),
+      shortStatus,
+    );
+    assert.equal(server.answers.at(-1), shortStatus);
+
+    const longStatus = sentence.repeat(Math.floor(300 / sentence.length)).trim();
+    server.userSays(`Full status in ${language}?`);
+    answer = { success: true, text: longStatus };
+    assert.equal(
+      await server.speechAfter(() => server.handoff(`full-${language}`, `Full status in ${language}?`)),
+      `Long answer: ${JSON.stringify(longStatus)} End by saying that the full answer is in the chat.`,
+    );
+    assert.equal(summaries.length, 0);
+  }
+
   server.userSays("Give me the details.");
   answer = { success: true, text: "Details for private-value. ".repeat(40) };
   const details = await server.speechAfter(() => server.handoff("details", "Give me the details."));
-  assert.equal(details, `Long answer: ${JSON.stringify("Details for redacted. ".repeat(40))}`);
+  assert.equal(
+    details,
+    `Long answer: ${JSON.stringify("Details for redacted. ".repeat(40))} End by saying that the full answer is in the chat.`,
+  );
   assert.equal(summaries.length, 0);
 
-  const atLimit = `${"é".repeat(1992)}.`;
+  const atLimit = `${"é".repeat(1966)}e.`;
   server.userSays("Read the notes.");
   answer = { success: true, text: atLimit };
   const notes = await server.speechAfter(() => server.handoff("notes", "Read the notes."));
   assert.equal(Buffer.byteLength(notes), 4_000);
-  assert.ok(notes.endsWith(`${atLimit}"`));
+  assert.ok(notes.endsWith(`${atLimit}" End by saying that the full answer is in the chat.`));
   assert.equal(summaries.length, 0);
 
   server.userSays("Read the full report.");
@@ -512,6 +634,8 @@ try {
   assert.equal(summaries.length, 1);
   assert.ok(!summaries[0]?.includes("private-value"));
   assert.ok(summaries[0]?.endsWith("Report on redacted."));
+  assert.equal(server.answers.at(-1), "Summary with redacted.");
+  assert.deepEqual(server.notes, []);
 
   server.userSays("Where is the guide?");
   answer = { success: true, text: `See the [guide](https://example.org/${"page".repeat(160)}) for details.` };
@@ -666,7 +790,34 @@ try {
   answer = { success: false, text: "Cannot find private-value. ".repeat(400) };
   assert.equal(await server.speechAfter(() => server.handoff("cannot-find", "Check my seat.")), failed);
   assert.equal(summaries.length, beforeErrors);
-  assert.equal(delivered.at(-1)?.shown, "Check my seat.");
+  assert.deepEqual(
+    server.notes.splice(0),
+    ["Cannot send redacted.", failed, failed],
+    "A failure is an OpenBot note, not an answer.",
+  );
+
+  summaryText = " ";
+  answer = { success: true, text: `${atLimit} Report without a summary.` };
+  server.userSays("Read the other report.");
+  const noSummary = await server.speechAfter(() => server.handoff("no-summary", "Read the other report."));
+  assert.equal(noSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [noSummary], "The note about a long answer is not an answer.");
+  summaryText = "Summary with private-value.";
+
+  summaryFails = true;
+  answer = { success: true, text: `${atLimit} Report with a failed summary.` };
+  server.userSays("Read the last report.");
+  const failedSummary = await server.speechAfter(() => server.handoff("failed-summary", "Read the last report."));
+  assert.equal(failedSummary, "The agent gave a long answer. It is in the chat.");
+  assert.deepEqual(server.notes.splice(0), [failedSummary]);
+  summaryFails = false;
+
+  const noAnswer = "The agent finished and gave no answer.";
+  answer = { success: true, text: noAnswer, note: true };
+  server.userSays("Read the empty report.");
+  assert.equal(await server.speechAfter(() => server.handoff("no-answer", "Read the empty report.")), noAnswer);
+  assert.deepEqual(server.notes.splice(0), [noAnswer], "The note about a missing answer is not an answer.");
+  assert.equal(delivered.at(-1)?.shown, "Read the empty report.");
 
   const finish = (turnId: string, text: string) => {
     answer = { success: true, text, turnId };
@@ -792,6 +943,7 @@ try {
     ["I cannot find the plane.", "I cannot find the plane."],
     "A failure is always said.",
   );
+  assert.deepEqual(server.notes, ["I cannot find the plane."], "Only the failure is an OpenBot note.");
   deliveryTurn = "agent-turn";
 
   busy = true;
@@ -900,22 +1052,343 @@ try {
   };
   const keyedGatewayRoute = await startAgain();
   assert.deepEqual([keyedGatewayRoute.provider, keyedGatewayRoute.model], [null, agent.model]);
-  routes.push(defaultRoute, gatewayRoute, realtimeGatewayRoute, keyedGatewayRoute);
+  const localGateway: CodexVoiceConfig = { openai_base_url: "http://127.0.0.1:3425/backend-api/codex" };
+  server.codexConfig = localGateway;
+  const localGatewayRoute = await startAgain();
+  assert.deepEqual(
+    [localGatewayRoute.provider, localGatewayRoute.baseUrl, localGatewayRoute.model],
+    [null, "", agentProviderDescriptor("codex").defaultModel],
+  );
+  server.codexConfig = { ...GATEWAY_CONFIG, ...localGateway };
+  const bothGatewaysRoute = await startAgain();
+  assert.deepEqual([bothGatewaysRoute.provider, bothGatewaysRoute.baseUrl], ["openai", ""]);
+  server.codexConfig = localGateway;
+  server.authMethod = "apikey";
+  const keyedLocalGatewayRoute = await startAgain();
+  assert.deepEqual([keyedLocalGatewayRoute.baseUrl, keyedLocalGatewayRoute.model], [null, agent.model]);
+  server.authMethod = "chatgpt";
+  server.codexConfig = { ...localGateway, experimental_realtime_ws_base_url: "ws://127.0.0.1:3425/v1" };
+  const localRealtimeRoute = await startAgain();
+  assert.deepEqual([localRealtimeRoute.baseUrl, localRealtimeRoute.model], [null, agent.model]);
+  server.codexConfig = {};
+  routes.push(
+    defaultRoute,
+    gatewayRoute,
+    realtimeGatewayRoute,
+    keyedGatewayRoute,
+    localGatewayRoute,
+    bothGatewaysRoute,
+    keyedLocalGatewayRoute,
+    localRealtimeRoute,
+  );
 
   assert.equal(server.voiceStart && "model" in server.voiceStart, false);
   await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", model: "gpt-live-1.2" }, "maple", owner));
   voiceModel = { model: server.voiceStart?.model, voice: server.voiceStart?.voice };
   assert.deepEqual(voiceModel, { model: "gpt-live-1.2", voice: "maple" });
 
-  const signedInText = await refusedText();
-  assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
+  const voiceRules = async (languages?: string[]) => {
+    await Effect.runPromise(
+      voice.start({ agentId: agent.id, sdp: "offer", ...(languages ? { languages } : {}) }, null, owner),
+    );
+    return JSON.stringify(server.voiceStart?.initialItems);
+  };
+  const rules = await voiceRules();
+  assert.equal(await voiceRules([]), rules);
+  assert.equal(await voiceRules(["qqq"]), rules);
+  assert.equal(rules.includes("most used first"), false);
+  assert.equal(rules.includes("Portuguese"), false);
+  const thaiRules = await voiceRules(["th", "nb", "fil", "qqq", "en"]);
+  assert.ok(
+    thaiRules.includes("The user's languages, most used first: Thai, Norwegian Bokmål, Filipino, English."),
+    thaiRules,
+  );
+  assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const english = ["en", "en-US", "en-GB"];
+  assert.deepEqual(liveVoiceLanguages(null, null, english), []);
+  assert.deepEqual(liveVoiceLanguages(null, null, []), []);
+  assert.deepEqual(liveVoiceLanguages(null, ["en"], english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("en", null, english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("th", null, english), ["th", "en"]);
+  assert.deepEqual(liveVoiceLanguages("th", ["no", "en"], ["fr-FR"]), ["th", "no", "en"]);
+  assert.deepEqual(liveVoiceLanguages(null, null, ["en-US", "de-DE", "fr", "es-419", "nb_NO", "th"]), [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "nb",
+    "th",
+  ]);
+
+  answer = null;
+  await assert.rejects(
+    Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", taskId: "task-gone" }, null, owner)),
+  );
+  const preparedBefore = prepared.length;
+  assert.ok(sentTo.every((taskId) => taskId === null));
+  await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", taskId: CALLED_THREAD }, null, owner));
+  await request("thread-request", "Update the media page");
+  assert.equal(sentTo.at(-1), CALLED_THREAD);
+  assert.equal(prepared.length, preparedBefore);
+  const spokenBeforeThread = server.spoken.length;
+  const threadSpeech = once(server, "speech", { signal: AbortSignal.timeout(5_000) });
+  voice.sayReport(agent.id, "report-1", "Report for the main chat.");
+  voice.observe({
+    type: "turn-completed",
+    agentId: agent.id,
+    threadId: agent.threadId,
+    turnId: "main-turn",
+    status: "completed",
+  });
+  voice.observe({
+    type: "turn-completed",
+    agentId: agent.id,
+    threadId: `${CALLED_THREAD}-chat`,
+    turnId: "thread-turn",
+    status: "completed",
+  });
+  await threadSpeech;
+  threadCall.push(...server.spoken.slice(spokenBeforeThread));
+  assert.deepEqual(threadCall, ["Answer from the thread."]);
+
+  async function wordsLeft(name: string, talk: () => void | Promise<void>, lost = false) {
+    const { session: call } = await startAgain();
+    await talk();
+    await setImmediate();
+    if (lost) server.emit("notification", { method: "thread/realtime/closed", params: { threadId: THREAD } });
+    const before = delivered.length;
+    const stopped = await Effect.runPromise(voice.stop(call.sessionId, owner.memberId));
+    assert.equal(stopped.agentId, agent.id);
+    assert.equal(delivered.length, before, name);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, owner.memberId)), stopped);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, "another-member")), {
+      agentId: null,
+      unsentWords: "",
+    });
+    unsentCases[name] = stopped.unsentWords;
+    return stopped.unsentWords;
+  }
+  const promisedTasks = () => {
+    server.userSays("Just listen, and log these when I am done.");
+    server.voiceSays("Okay, I will log them when you are done.");
+    server.userSays("Fix the pricing page.");
+    server.voiceSays("Got it, I will log that.");
+  };
+  const promised = "Just listen, and log these when I am done. Fix the pricing page.";
+  assert.equal(await wordsLeft("a promise with no request", promisedTasks), promised);
+  assert.equal(await wordsLeft("a lost connection", promisedTasks, true), promised);
+  assert.equal(await wordsLeft("a request that the agent has", () => request("sent-request", "Book a table.")), "");
+  assert.equal(
+    await wordsLeft("a goodbye after open tasks", () => {
+      promisedTasks();
+      server.userSays("Goodbye.");
+      server.handoff("goodbye", "Goodbye.");
+    }),
+    promised,
+  );
+  assert.equal(await wordsLeft("only a goodbye", () => server.userSays("Goodbye.")), "");
+  assert.equal(
+    await wordsLeft("the last sentence is still open", () => server.userSays("Call the printer", false)),
+    "Call the printer",
+  );
+  assert.equal(
+    await wordsLeft("a request that is not sent yet", () => {
+      server.userSays("Call the", false);
+      server.handoff("open-request", "Call the printer today.");
+    }),
+    "Call the printer today.",
+  );
+  assert.equal(
+    await wordsLeft("a refused request", async () => {
+      sendError = new Error("The agent is gone.");
+      server.userSays("Write to Tom.");
+      await server.speechAfter(() => server.handoff("refused-request", "Write to Tom."));
+      sendError = null;
+    }),
+    "Write to Tom.",
+  );
+  assert.equal(
+    await wordsLeft(
+      "a request that waits behind another one",
+      () => {
+        server.userSays("Book a", false);
+        server.handoff("first-request", "Book a table.");
+        server.handoff("second-request", "Call Ann.");
+        server.handoff("repeated-request", "call Ann");
+      },
+      true,
+    ),
+    "Book a table. Call Ann.",
+  );
+  assert.equal(
+    await wordsLeft("words after a request that is refused", async () => {
+      const gate = Deferred.makeUnsafe<void>();
+      sendGate = gate;
+      const sending = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Write to Tom", false);
+      server.handoff("gated-request", "Write to Tom");
+      await sending;
+      server.userSays(" and call Ann", false);
+      server.userSays("Write to Tom and call Ann.");
+      sendError = new Error("The agent is gone.");
+      await server.speechAfter(() => Deferred.doneUnsafe(gate, Effect.void));
+      sendError = null;
+      sendGate = null;
+    }),
+    "Write to Tom and call Ann.",
+  );
+  const handedOver = async (request: string) => {
+    const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+    server.handoff(request, request);
+    await sent;
+    await setImmediate();
+  };
+  const invoice = "Send the invoice to Anna.";
+  for (const [name, transcripts, left] of [
+    ["with other punctuation", ["send the invoice, to Anna"], ""],
+    ["after a greeting", ["Hi there.", invoice], "Hi there."],
+    ["in two lines", ["Send the invoice", "to Anna."], ""],
+    ["with a lead-in", ["Um, can you send the invoice to Anna?"], "Um, can you send the invoice to Anna?"],
+    ["with the opposite", ["Don't send the invoice to Anna, call Tom."], "Don't send the invoice to Anna, call Tom."],
+    ["with a task after it", ["Send the invoice to Anna, and call Tom."], "and call Tom."],
+    ["with another person", ["Send the invoice to Ana."], "Send the invoice to Ana."],
+    ["with another task", ["Send the report to Anna."], "Send the report to Anna."],
+  ] as const)
+    assert.equal(
+      await wordsLeft(`a late transcript ${name}`, async () => {
+        await handedOver(invoice);
+        for (const transcript of transcripts) server.userSays(transcript);
+      }),
+      left,
+    );
+  assert.equal(
+    await wordsLeft("a task like an earlier request that the voice said in other words", async () => {
+      server.userSays("Could you shoot Anna the bill?");
+      await handedOver(invoice);
+      server.userSays("Send the report to Anna.");
+    }),
+    "Send the report to Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a late transcript with a new task in Chinese", async () => {
+      await handedOver("把发票发给安娜");
+      server.userSays("把发票发给安娜，再打电话给汤姆");
+    }),
+    "再打电话给汤姆",
+  );
+  assert.equal(
+    await wordsLeft("a part of an earlier request with another meaning", async () => {
+      await handedOver("Don't call Tom.");
+      server.userSays("Call Tom.");
+    }),
+    "Call Tom.",
+  );
+  assert.equal(
+    await wordsLeft("the opposite in the same open line", async () => {
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Could you give Tom a ring?", false);
+      server.handoff("open-line", "Call Tom.");
+      await sent;
+      await setImmediate();
+      server.userSays(" Don't call Tom, call Anna.", false);
+    }),
+    "Don't call Tom, call Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a Hindi name that differs in its vowel signs", async () => {
+      await handedOver("राम को बुलाओ");
+      server.userSays("रीमा को बुलाओ और टॉम को ईमेल करो");
+    }),
+    "रीमा को बुलाओ और टॉम को ईमेल करो",
+  );
+  assert.equal(
+    await wordsLeft("two requests before their transcript", async () => {
+      await handedOver(invoice);
+      await handedOver("Call Tom.");
+      server.userSays("Send the invoice to Anna. Call Tom.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
+  assert.equal(
+    await wordsLeft("a new task after a request with no transcript", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
+  assert.equal(
+    await wordsLeft("a late transcript in a long call", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Book a table for two tomorrow.");
+      for (let line = 1; line <= 12; line += 1) {
+        server.voiceSays("Mm-hm.");
+        server.userSays(`Task number ${line}.`);
+      }
+    }),
+    Array.from({ length: 12 }, (_, line) => `Task number ${line + 1}.`).join(" "),
+  );
+  const longCall = await wordsLeft("a call of 60 lines", () => {
+    for (let line = 1; line <= 30; line += 1) {
+      server.userSays(`Task number ${line}.`);
+      server.voiceSays("Mm-hm.");
+    }
+  });
+  assert.equal(longCall, Array.from({ length: 30 }, (_, line) => `Task number ${line + 1}.`).join(" "));
+  const longTask = `Rewrite the report ${"with every detail ".repeat(70)}today.`;
+  assert.equal(
+    await wordsLeft("a line that is too long for the prompt", async () => {
+      server.userSays(longTask);
+      server.voiceSays("Sure, I will pass that on.");
+      await request("after-long-line", "What time is it?");
+    }),
+    longTask,
+  );
+  const masked = await wordsLeft("a saved secret", () => server.userSays("Use private-value for the login."));
+  assert.ok(!masked.includes("private-value"), masked);
+
+  for (const { message, shown } of START_ERRORS) {
+    const text = await startErrorText(message);
+    assert.equal(text, shown);
+    startErrors.push({ message, text });
+  }
+
+  for (const [message, shown] of [
+    [REFUSED, SIGN_IN_REFUSED],
+    [LIMITED, VOICE_LIMITED],
+  ] as const) {
+    const text = await endedText(message);
+    assert.equal(text, shown);
+    assert.equal(userErrorMessage(new Error(shown), "fallback"), shown);
+    refusals.push({ signedOut, message, text });
+  }
+  await endedText(SECRET_REASON);
   signedOut = true;
-  const signedOutText = await refusedText();
+  const signedOutText = await endedText(REFUSED);
   assert.equal(signedOutText, sourceText("error.voice.live.signIn"));
-  refusals.push({ signedOut: false, text: signedInText }, { signedOut: true, text: signedOutText });
+  refusals.push({ signedOut, message: REFUSED, text: signedOutText });
 } finally {
   await Effect.runPromise(voice.dispose());
 }
+
+await Effect.runPromise(appendRemoteDiagnosticLog(join(LOGS, "providers"), "providers", "end\n"));
+stopProviderLog();
+const voiceLog = (await readFile(join(LOGS, "providers", "providers.log"), "utf8"))
+  .split("\n")
+  .filter((line) => line.includes("[live-voice]"));
+for (const logged of [
+  REFUSED,
+  LIMITED,
+  GATEWAY_TIMEOUT,
+  "model stopped for redacted with [redacted]",
+  SPEECH_REFUSED.replace("private-value", "redacted"),
+  SUMMARY_FAILED.replace("private-value", "redacted"),
+])
+  assert.ok(
+    voiceLog.some((line) => line.includes(logged)),
+    logged,
+  );
+for (const secret of ["private-value", KEY_FORMAT]) assert.ok(!voiceLog.join("\n").includes(secret), secret);
 
 assert.equal(server.running, false);
 await mkdir(OUT, { recursive: true });
@@ -927,11 +1400,15 @@ const report = {
   spoken: server.spoken,
   cardsSpoken,
   updateCases,
+  unsentCases: Object.fromEntries(Object.entries(unsentCases).map(([name, words]) => [name, words.slice(0, 200)])),
   summaries: summaries.length,
   stopped: !server.running,
-  routes: routes.map(({ provider, model }) => ({ provider, model })),
+  routes: routes.map(({ provider, baseUrl, model }) => ({ provider, baseUrl, model })),
   voiceModel,
+  threadCall: { sentTo: sentTo.at(-1), spoken: threadCall },
+  startErrors,
   refusals,
+  voiceLog: voiceLog.map((line) => line.slice(line.indexOf(" ") + 1)),
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`Live voice context request e2e passed: ${join(OUT, "report.json")}\n`);

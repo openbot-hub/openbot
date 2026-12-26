@@ -300,6 +300,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "일시 정지됨",
   "mobile.server.routines.status.failed": "실패",
   "mobile.server.routines.status.completed": "완료",
+  "mobile.server.routines.zoneTime": "{city} 시간",
   "mobile.server.threads.unsupported": "이 호스트는 스레드를 지원하지 않아요. 호스트의 OpenBot을 업데이트하세요.",
   "mobile.server.threads.agentLabel": "{name}와 스레드 시작",
   "mobile.server.threads.section.needsYou": "확인 필요",
@@ -342,6 +343,13 @@ export const messages = {
   "mobile.server.threads.actions": "스레드 작업",
   "mobile.server.threads.stop": "스레드 중지",
   "mobile.server.threads.close": "보관",
+  "mobile.server.threads.archiveFinished.title": "완료된 스레드 보관",
+  "mobile.server.threads.archiveFinished.day": "1일 이상 지남",
+  "mobile.server.threads.archiveFinished.threeDays": "3일 이상 지남",
+  "mobile.server.threads.archiveFinished.week": "1주 이상 지남",
+  "mobile.server.threads.archiveFinished.all": "완료된 항목 모두",
+  "mobile.server.threads.archiveFinished.done": { other: "스레드 {count}개를 보관했습니다" },
+  "mobile.server.threads.archiveFinished.undo": "실행 취소",
   "mobile.server.threads.reopen": "복원",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
@@ -415,6 +423,14 @@ export const messages = {
   "mobile.server.members.create": "초대 링크 만들기",
   "mobile.server.members.permanentLimit": "새 영구 초대 링크를 만들려면 기존 영구 링크를 먼저 취소해 주세요.",
   "mobile.server.members.full": "이 서버는 최대 멤버 {limit}명에 도달했어요. 새로 초대하려면 멤버를 삭제해 주세요.",
+  "mobile.server.members.planFull": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 컴퓨터의 OpenBot에서 요금제를 변경하세요.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
+  },
   "mobile.server.members.inviteUsed": "초대가 수락되었어요. 멤버가 이 서버에 참여했어요.",
   "mobile.server.members.inviteSent": "{email}(으)로 초대를 보냈어요.",
   "mobile.server.members.permanentCreated":
@@ -450,6 +466,7 @@ export const messages = {
   "mobile.server.route.storage": "저장 공간",
   "mobile.server.route.storageFiles": "모든 파일",
   "mobile.server.storage.group.workspaces": "에이전트 워크스페이스",
+  "mobile.server.storage.group.shared": "공유 폴더",
   "mobile.server.storage.group.files": "채팅 파일",
   "mobile.server.storage.group.chats": "채팅 기록",
   "mobile.server.storage.group.downloads": "다운로드",
@@ -589,6 +606,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "상파울루",
   "mobile.server.settings.voiceModelDescription":
     "이 서버의 에이전트는 자막이 없는 동영상의 소리를 이 모델로 받아 적어요.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "말하는 언어예요. 이 모델은 이 언어들만 알고, 언어를 스스로 찾지 않아요.",
+  "mobile.server.settings.voiceLanguageAutomatic": "말하는 언어예요. 자동을 선택하면 녹음에서 언어를 찾아내요.",
   "mobile.server.settings.voiceModelLoading": "음성 인식을 불러오는 중…",
   "mobile.server.settings.voiceModelLoadFailed": "서버의 음성 인식 모델을 불러오지 못했어요.",
   "mobile.server.settings.voiceModelSaveFailed": "음성 인식 모델을 변경하지 못했어요. 다시 시도해 주세요.",
@@ -662,6 +682,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "끄기",
   "mobile.server.settings.memoryReviewTurns": { other: "{count}턴마다" },
   "mobile.server.settings.memoryReviewLoadFailed": "메모리 검토 설정을 불러올 수 없었어요.",
+  "mobile.server.settings.skillLimit": "에이전트당 스킬 수",
+  "mobile.server.settings.skillLimitDescription": "이 서버의 각 에이전트가 가질 수 있는 스킬 수예요.",
+  "mobile.server.settings.skillLimitLoadFailed": "이 서버의 스킬 한도를 불러오지 못했어요.",
+  "mobile.server.settings.skillLimitSaveFailed": "스킬 한도를 저장하지 못했어요. 다시 시도해 주세요.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "여기에서 스킬 한도를 변경하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.settings.skillLearning": "스킬 학습",
   "mobile.server.settings.skillLearningDescription": "이 서버의 에이전트가 배운 내용을 스킬로 저장할지 여부입니다.",
   "mobile.server.settings.skillLearningAutomatic": "자동",
@@ -844,7 +870,7 @@ export const messages = {
     "{host}에서 API 키와 마스터 비밀번호를 삭제해요. {host}의 에이전트가 더 이상 Bitwarden에서 로그인을 채울 수 없어요.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host}의 모든 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
+    "{host}의 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
   "mobile.server.connectors.github.unavailable": "이 서버의 OpenBot은 GitHub에 연결할 수 없어요.",
   "mobile.server.connectors.github.connect": "GitHub 연결",
   "mobile.server.connectors.github.codeTitle": "GitHub에 이 코드를 입력하세요",
@@ -853,6 +879,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "코드 복사 후 GitHub 열기",
   "mobile.server.connectors.github.accountTitle": "계정",
   "mobile.server.connectors.github.connectedAs": "@{login}(으)로 연결됨",
+  "mobile.server.connectors.github.agentsFooter":
+    "GitHub 도구, gh, git에 적용돼요. 에이전트가 실행되는 컴퓨터에 저장된 GitHub 로그인 정보는 여전히 찾을 수 있어요.",
   "mobile.server.connectors.github.chooseRepositories": "저장소 선택",
   "mobile.server.connectors.github.repositoriesFooter":
     "에이전트는 OpenBot GitHub 앱이 설치된 저장소만 사용할 수 있어요.",
@@ -1156,6 +1184,8 @@ export const messages = {
     "OpenBot이 {number}의 WhatsApp에서 로그아웃해요. OpenBot이 꺼져 있었다면 WhatsApp > 연결된 기기에서도 기기를 삭제하세요.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "더 이상 {number}을(를) 통해 내 에이전트에게 연락할 수 없어요.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.keep": "연결 유지",
@@ -1396,6 +1426,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name}의 변수를 불러올 수 없었어요.",
   "mobile.server.environment.invalid": "먼저 이름을 고치세요.",
   "mobile.server.providers.disconnect": "연결 해제",
+  "mobile.server.providers.deleteTitle": "{name} 삭제",
+  "mobile.server.providers.deleteBody":
+    "OpenBot이 {name}용으로 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
   "mobile.server.providers.disconnectTitle": "{name} 연결을 해제할까요?",
   "mobile.server.providers.disconnectBody":
     "OpenBot이 서버에서 {provider} 로그아웃을 합니다. 에이전트는 {provider}에 다시 연결할 때까지 기다립니다.",
@@ -1433,7 +1466,8 @@ export const messages = {
   "mobile.server.providers.claudeKeyAlternative":
     "또는 Anthropic API 키를 사용하세요. Claude 요금제 없이도 작동하며, Anthropic이 각 요청을 키에 청구합니다.",
   "mobile.server.providers.claudePlanHint": "Claude 로그인에는 Claude Code가 포함된 Claude 요금제가 필요합니다.",
-  "mobile.server.providers.museKeyInUse": "Muse는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
+  "mobile.server.providers.museKeyInUse":
+    "Muse Code는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
   "mobile.server.providers.sectionUse": "사용",
   "mobile.server.providers.useProvider": "{name} 사용",
   "mobile.server.providers.turnOnToUse": "{name}을(를) 사용하려면 켜세요.",
@@ -1447,12 +1481,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "에이전트를 업데이트할 수 없어요",
   "mobile.server.acpRegistry.removeFailedTitle": "런타임을 제거할 수 없어요",
   "mobile.server.acpRegistry.cancelFailedTitle": "설치를 취소할 수 없어요",
+  "mobile.server.customProviders.tooManyModels":
+    "엔드포인트 하나에는 모델을 {max}개까지만 둘 수 있어요. 이 엔드포인트를 편집해서 필요 없는 모델을 제거하세요.",
   "mobile.server.customProviders.removeFailedTitle": "엔드포인트를 제거할 수 없어요",
   "mobile.server.customProviders.unreadableUnnamed": "이름 없는 엔드포인트",
   "mobile.server.customProviders.unreadable":
     "OpenBot이 저장된 이 엔드포인트를 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 제거한 다음 다시 추가하세요.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "저장된 주소, 모델, API 키가 삭제돼요. 이 작업은 되돌릴 수 없어요.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot이 저장된 엔드포인트 파일을 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 새 목록을 시작한 다음 엔드포인트를 다시 추가하세요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newList": "새 목록 시작",
+  "mobile.server.customProviders.newListTitle": "새 목록을 시작할까요?",
+  "mobile.server.customProviders.newListBody":
+    "새 목록은 비어 있으므로 엔드포인트와 API 키를 다시 추가해야 해요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newListFailed": "새 목록을 시작할 수 없었어요.",
   "mobile.server.mcp.unsupported": "여기에서 MCP 서버를 관리하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.accessUnsupported": "MCP 서버를 받을 대상을 선택하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.loading": "MCP 서버 불러오는 중…",
@@ -1469,8 +1512,7 @@ export const messages = {
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "서버가 이 서버의 컴퓨터에서 이 명령을 실행해요.",
   "mobile.server.mcp.httpDescription": "모든 제공자가 HTTP MCP 서버를 사용할 수 있어요.",
-  "mobile.server.mcp.providerLimit":
-    "Claude 및 Codex 전용: 작업 디렉터리가 있는 서버는 다른 제공자에게 제공되지 않아요.",
+  "mobile.server.mcp.providerLimit": "일부 제공자는 작업 디렉터리에서 서버를 시작할 수 없어서 이 서버를 받지 못해요.",
   "mobile.server.mcp.command": "명령",
   "mobile.server.mcp.commandHint": "프로그램만 입력하세요. 뒤에 오는 각 단어는 인수에 넣으세요.",
   "mobile.server.mcp.arguments": "인수",
@@ -1600,6 +1642,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "전체",
   "mobile.server.planLimits.window.cursorModels": "Cursor 모델",
   "mobile.server.planLimits.window.otherModels": "기타 모델",
+  "mobile.server.planLimits.money.balance": "잔액",
+  "mobile.server.planLimits.money.spentThisMonth": "이번 달 사용액",
   "mobile.server.settings.updates": "업데이트",
   "mobile.server.settings.updateAvailable": "업데이트 가능",
   "mobile.server.route.updates": "업데이트",
@@ -1639,6 +1683,7 @@ export const messages = {
   "mobile.server.update.cancel": "업데이트 취소",
   "mobile.server.update.scheduledTitle": "에이전트가 대기 상태가 되면 {name}이(가) 다시 시작돼요",
   "mobile.server.update.scheduledNowTitle": "업데이트 다운로드가 끝나면 {name}이(가) 다시 시작돼요",
+  "mobile.server.update.waitingTitle": "{name} 업데이트",
   "mobile.server.update.requestedBy": "{member} 님이 이 업데이트를 요청했어요.",
   "mobile.server.update.automatic": "{name}이(가) 업데이트를 자동으로 설치해요.",
   "mobile.server.update.autoDownloadTitle": "업데이트 자동 다운로드",
@@ -1680,6 +1725,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "파일 전송",
   "mobile.server.update.reason.browserControl": "에이전트의 브라우저 제어",
   "mobile.server.update.reason.updateOperation": "다른 업데이트 단계",
+  "mobile.server.update.reason.temporarySpace": "서버의 임시 파일을 위한 여유 공간",
   "mobile.server.update.reason.initialization": "OpenBot 시작",
   "mobile.server.update.reason.other": "기타 작업",
   "mobile.server.update.actionFailed": "서버 작업에 실패했어요.",
@@ -2040,6 +2086,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "잔액",
   "mobile.server.googleApps.addCredits": "크레딧 추가",
   "mobile.server.googleApps.addCreditsHint": "내 계정의 크레딧을 이 서버로 옮겨요.",
+  "mobile.server.googleApps.noBuyInApp": "앱에서는 크레딧을 구매할 수 없어요.",
   "mobile.server.googleApps.limitSection": "월간 크레딧 한도",
   "mobile.server.googleApps.limit": "월간 크레딧 한도",
   "mobile.server.googleApps.limitAmount": "한도",

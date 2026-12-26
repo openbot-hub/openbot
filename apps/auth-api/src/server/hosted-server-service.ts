@@ -29,6 +29,7 @@ import {
   type HostedServerStatus,
   type HostedServerSummary,
   parseHostedServerName,
+  serverNameForOlderHost,
 } from "@openbot/contracts/hosted-servers";
 import { parseLicenseOrder } from "@openbot/contracts/license";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -156,6 +157,8 @@ const HELD_RESUME_START_TIMEOUT_SECONDS = 10;
 const FAILED_STOP_START_COMMAND =
   "if find /run/openbot-pre-stop -mmin +5 2>/dev/null | grep -q .; then sudo -n rm -f /run/openbot-pre-stop && sudo -n systemctl start --no-block openbot.service && echo started; fi";
 const SCHEDULE_WAKE_BEFORE_MS = 10 * 60_000;
+const PASSED_RUN_GRACE_MS = 3 * 60_000;
+const NO_ROUTINE_SOON_SQL = "(next_run_at IS NULL OR next_run_at <= ? OR next_run_at > ?)";
 const RETENTION_WAKE_AFTER_MS = 10 * 24 * 60 * 60_000;
 const RETENTION_DISK_KEPT_MS = 14 * 24 * 60 * 60_000;
 const RETENTION_WAKE_EVERY_MINUTES = 10;
@@ -1453,7 +1456,8 @@ export class HostedServerService {
         const reported = report.nextRunAt;
         const keepsNextRun = reported === undefined;
         const nextRunAt =
-          keepsNextRun || (reported !== null && reported > now && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
+          keepsNextRun ||
+          (reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS)
             ? (reported ?? null)
             : null;
         const hostTruth = dependencies.hostTruth;
@@ -1508,7 +1512,7 @@ export class HostedServerService {
       const nextRunAt =
         reported === undefined
           ? row.next_run_at
-          : reported !== null && reported > now && reported <= now + NEXT_RUN_MAX_AHEAD_MS
+          : reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS
             ? reported
             : null;
       const active = report.inUse && row.desired_state === "running";
@@ -1580,6 +1584,7 @@ export class HostedServerService {
     function* (
       this: HostedServerService,
       claim: unknown,
+      acceptsAnyServerName: boolean,
     ): Effect.fn.Return<HostedServerClaim, HostedFailure, HostedServerDependencies> {
       const dependencies = yield* HostedServerDependencies;
       if (!isString(claim) || claim.length < 16 || claim.length > 128) return yield* invalidClaim();
@@ -1690,7 +1695,7 @@ export class HostedServerService {
       if (!user) return yield* invalidClaim();
       return {
         hostId: row.server_id,
-        name: row.name,
+        name: acceptsAnyServerName ? row.name : serverNameForOlderHost(row.name),
         sessionToken,
         user: { id: user.id, email: user.email, name: user.name, avatarUrl: user.avatar_url },
       };
@@ -2274,12 +2279,12 @@ export class HostedServerService {
                 `SELECT ${ROW_COLUMNS} FROM hosted_servers
              WHERE desired_state = 'running' AND observed_state = 'running' AND provider_sandbox_id IS NOT NULL
                AND COALESCE(last_active_at, 0) <= ? AND updated_at <= ?
-               AND (next_run_at IS NULL OR next_run_at <= ? OR next_run_at > ?) LIMIT ?`,
+               AND ${NO_ROUTINE_SOON_SQL} LIMIT ?`,
               )
               .bind(
                 now - IDLE_STOP_AFTER_MS,
                 now - IDLE_STOP_AFTER_MS,
-                now,
+                now - PASSED_RUN_GRACE_MS,
                 now + SCHEDULE_WAKE_BEFORE_MS,
                 TICK_BATCH_SIZE,
               )
@@ -3257,9 +3262,9 @@ export class HostedServerService {
     const late = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
-          `SELECT server_id, plan, operator_host, move_started_at, late_ms FROM (
-             SELECT server_id, plan, operator_host, move_started_at,
-               CASE WHEN move_started_at IS NOT NULL THEN ?1 - move_started_at - ?2
+          `SELECT server_id, plan, operator_host, observed_state, move_started_at, late_ms FROM (
+             SELECT server_id, plan, operator_host, observed_state, move_started_at,
+               CASE WHEN move_started_at IS NOT NULL THEN ?1 - MAX(move_started_at + ?2, COALESCE(move_due_at, 0))
                  ELSE ?1 - move_requested_at - ?3 END AS late_ms
              FROM hosted_servers
              WHERE desired_state = 'running' AND deletion_scheduled_at IS NULL
@@ -3278,20 +3283,26 @@ export class HostedServerService {
           server_id: string;
           plan: string;
           operator_host: string | null;
+          observed_state: string;
           move_started_at: number | null;
           late_ms: number;
         }>(),
     );
     for (const row of late.results) {
       const started = row.move_started_at !== null;
-      const minutes = Math.floor(
-        (row.late_ms + (started ? MOVE_RUN_ALERT_AFTER_MS : MOVE_WAIT_ALERT_AFTER_MS)) / 60_000,
-      );
+      const since = row.move_started_at ?? now - row.late_ms - MOVE_WAIT_ALERT_AFTER_MS;
+      const minutes = Math.floor((now - since) / 60_000);
       yield* this.#alertPool(
         [
           `🔴 **Move ${started ? "not finished" : "not started"}** · ${row.plan} server`,
           row.server_id.slice(0, 8),
           `${started ? "started" : "requested"} ${minutes} min ago`,
+          ...(started
+            ? [
+                `${Math.floor(row.late_ms / 60_000)} min after its limit`,
+                row.observed_state === "running" ? "the server still runs" : "the server is offline",
+              ]
+            : []),
           ...(row.operator_host ? [row.operator_host] : []),
           "examine the pool operator",
         ].join(" · "),
@@ -3611,14 +3622,21 @@ export class HostedServerService {
     now: number,
   ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
     const dependencies = yield* HostedServerDependencies;
+    const checkedAt = dependencies.now();
     const idle = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
           `UPDATE hosted_servers SET desired_state = 'idle', updated_at = ?
          WHERE server_id = ? AND desired_state = 'running' AND observed_state = 'running'
-           AND COALESCE(last_active_at, 0) <= ? AND operator_host IS NULL`,
+           AND COALESCE(last_active_at, 0) <= ? AND operator_host IS NULL AND ${NO_ROUTINE_SOON_SQL}`,
         )
-        .bind(dependencies.now(), row.server_id, now - IDLE_STOP_AFTER_MS)
+        .bind(
+          checkedAt,
+          row.server_id,
+          now - IDLE_STOP_AFTER_MS,
+          checkedAt - PASSED_RUN_GRACE_MS,
+          checkedAt + SCHEDULE_WAKE_BEFORE_MS,
+        )
         .run(),
     );
     if (!d1Wrote(idle)) return;

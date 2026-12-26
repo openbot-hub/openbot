@@ -4,6 +4,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
+import { htmlToText } from "./html-text";
 import { readLimitedBody } from "./limited-body";
 import { type McpOperationError, mcpFailure } from "./mcp-effects";
 import { microsoftProtectedResourceMetadataUrl, withMicrosoftProtectedResourceMetadata } from "./microsoft-mcp-sign-in";
@@ -693,8 +694,11 @@ const graphSegmentSchema = (max = 512) =>
     .max(max)
     .refine((value) => value !== "." && value !== "..", "Invalid Microsoft Graph identifier.");
 
+const optionalReadFilter = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), schema.optional());
+
 const listFoldersSchema = z.object({
-  parentFolder: graphSegmentSchema(256).optional(),
+  parentFolder: optionalReadFilter(graphSegmentSchema(256)),
   top: z.number().int().min(1).max(100).optional(),
   skip: z.number().int().min(0).max(5000).optional(),
 });
@@ -703,13 +707,13 @@ const createFolderSchema = z.object({
   parentFolder: graphSegmentSchema(256).optional(),
 });
 const listMessagesSchema = z.object({
-  folder: graphSegmentSchema(256).optional(),
+  folder: optionalReadFilter(graphSegmentSchema(256)),
   top: z.number().int().min(1).max(50).optional(),
   skip: z.number().int().min(0).max(500).optional(),
   unreadOnly: z.boolean().optional(),
-  from: z.string().trim().min(1).max(320).optional(),
-  after: z.string().trim().min(1).max(64).optional(),
-  before: z.string().trim().min(1).max(64).optional(),
+  from: optionalReadFilter(z.string().trim().min(1).max(320)),
+  after: optionalReadFilter(z.string().trim().min(1).max(64)),
+  before: optionalReadFilter(z.string().trim().min(1).max(64)),
 });
 const searchMessagesSchema = z.object({
   query: z.string().trim().min(1).max(500),
@@ -762,14 +766,14 @@ const listCalendarsSchema = z.object({ top: z.number().int().min(1).max(50).opti
 const listEventsSchema = z.object({
   startDateTime: z.string().trim().min(1).max(64),
   endDateTime: z.string().trim().min(1).max(64),
-  calendarId: graphSegmentSchema().optional(),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  calendarId: optionalReadFilter(graphSegmentSchema()),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
   top: z.number().int().min(1).max(100).optional(),
 });
 const getEventSchema = z.object({
   eventId: graphSegmentSchema(),
-  calendarId: graphSegmentSchema().optional(),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  calendarId: optionalReadFilter(graphSegmentSchema()),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
 });
 const createEventSchema = z.object({
   subject: z.string().trim().min(1).max(1_000),
@@ -812,7 +816,7 @@ const findFreeBusySchema = z.object({
   schedules: z.array(z.string().trim().min(1).max(320)).min(1).max(20),
   startDateTime: z.string().trim().min(1).max(64),
   endDateTime: z.string().trim().min(1).max(64),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
   availabilityViewInterval: z.number().int().min(5).max(1440).optional(),
 });
 
@@ -1488,6 +1492,7 @@ function formatEvent(raw: unknown, includeBody = false) {
     end: end ? { dateTime: stringField(end, "dateTime"), timeZone: stringField(end, "timeZone") } : null,
     isAllDay: booleanField(raw, "isAllDay"),
     isCancelled: booleanField(raw, "isCancelled"),
+    sensitivity: stringField(raw, "sensitivity"),
     location,
     organizer,
     attendees,
@@ -1541,21 +1546,6 @@ function booleanField(raw: unknown, key: string): boolean | null {
 
 function stringArrayField(raw: unknown, key: string): string[] {
   return arrayField(raw, key).filter((entry): entry is string => typeof entry === "string");
-}
-
-export function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/giu, "")
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n")
-    .replace(/<[^>]+>/gu, "")
-    .replace(/&nbsp;/gu, " ")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'")
-    .replace(/&amp;/gu, "&")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
 }
 
 interface GraphFetchOptions {

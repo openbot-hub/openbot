@@ -22,9 +22,10 @@ profile can also read local credentials.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
-3. For a client on another computer, select **Use the public HTTPS address for this key**. On an
-   OpenBot Cloud server this option is always there. On another server, first configure
-   [remote access](openbot-mcp-remote.md).
+3. In **Where the app runs**, select **On another computer or in the cloud** for a client that is not
+   on the computer of the server. The client then gets a public HTTPS address
+   ([limits](openbot-mcp-remote.md#public-address-of-openbot)). The choice shows when the server is
+   signed in to OpenBot, or when you set up your own HTTPS origin.
    Leave the OAuth redirect blank for API keys. Select **Create**.
 4. Copy the URL and API key now. In a Streamable HTTP client, set the URL and use the key as
    the bearer token (`Authorization: Bearer <key>`). The key is available in settings only
@@ -82,8 +83,9 @@ message. A retry uses the same ID. The router waits up to 20 seconds for the rep
 delegated task cannot use this route to delegate again. A refused call tells the agent that
 OpenBot tools are off in the task and that it must give its answer as text.
 
-An incoming task also gets no MCP servers, so **Computer Use** is not available in it, also when it is
-on and ready for the agent. The agent's instructions say this and do not send the user to Settings.
+OpenBot also gives an incoming task no MCP servers, with every provider and also after its session opens
+again. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
+for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's instructions say this and do not send the user to Settings.
 
 ## Link your own servers
 
@@ -161,7 +163,7 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability |
+| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability; `deleting: true` while OpenBot deletes the agent |
 | `list_tasks` | Optional `query`, `offset`, `limit` | Your task messages and references |
 | `get_usage` | `{}` | Estimated cost, quota and active work |
 | `wait_for_task` | `receipt`, optional `seconds` | Answer, request for help or state after up to 25 seconds |

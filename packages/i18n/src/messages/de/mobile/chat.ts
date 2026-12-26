@@ -74,6 +74,7 @@ export const messages = {
   "mobile.chat.subagents.ran": { one: "{count} Subagent ausgeführt", other: "{count} Subagenten ausgeführt" },
   "mobile.chat.subagents.progress": "{finished} von {total}",
   "mobile.chat.subagents.done": { one: "{count} fertig", other: "{count} fertig" },
+  "mobile.chat.subagents.stopped": { one: "{count} gestoppt", other: "{count} gestoppt" },
   "mobile.chat.subagents.failed": { one: "{count} fehlgeschlagen", other: "{count} fehlgeschlagen" },
   "mobile.chat.subagents.state.running": "Arbeitet",
   "mobile.chat.subagents.state.completed": "Fertig",
@@ -253,6 +254,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Antwort abbrechen",
   "mobile.chat.composer.messageAgent": "Nachricht an {name}",
   "mobile.chat.composer.pasteFailed": "Eingefügter Text konnte nicht angehängt werden",
+  "mobile.chat.composer.suggestionCount": { one: "{count} Vorschlag", other: "{count} Vorschläge" },
   "mobile.chat.composer.suggestionUse": "Leertaste zum Übernehmen",
   "mobile.chat.composer.suggestionHint":
     "Vorgeschlagene Nachricht: {text}. Gib ein Leerzeichen ein, um sie zu übernehmen.",
@@ -293,6 +295,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed":
     "GPT Live Voice konnte nicht starten. Hebe die Stummschaltung auf, um es erneut zu versuchen.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice wurde beendet. Hebe die Stummschaltung auf, um es neu zu starten.",
+  "mobile.chat.liveVoice.wordsKept":
+    "Der Agent hat deine letzten Worte nicht erhalten. Sie stehen im Nachrichtenfeld seines Chats.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice konnte nicht starten",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice wurde beendet",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -352,7 +356,7 @@ export const messages = {
   "mobile.chat.sideQuestion.send": "Nebenfrage senden",
   "mobile.chat.sideQuestion.emptyTitle": "Frage zu diesem Chat",
   "mobile.chat.sideQuestion.emptyBody":
-    "{name} liest diesen Chat, um zu antworten. Nichts von hier gelangt in den Chat.",
+    "{name} liest diesen Chat, um zu antworten. Nichts von hier gelangt in den Chat. Diese Fragen und Antworten sind nur vorübergehend, OpenBot speichert sie nicht.",
   "mobile.chat.sideQuestion.error": "Der Agent hat nicht geantwortet. Deine Frage steht wieder im Feld unten.",
   "mobile.chat.sideQuestion.delete": "Nebenfrage löschen",
   "mobile.chat.sideQuestion.deleteTitle": "Diese Nebenfrage löschen?",
@@ -468,6 +472,12 @@ export const messages = {
   "mobile.chat.imageGallery.saveFailed": "Bilder konnten nicht gespeichert werden",
   "mobile.chat.imageGallery.shareFailed": "Bilder konnten nicht geteilt werden",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Zum Teilen mehrerer Bilder wird die neueste Version der App benötigt.",
+  "mobile.chat.fileGallery.count": { one: "{count} Datei", other: "{count} Dateien" },
+  "mobile.chat.fileGallery.options": "Dateioptionen",
+  "mobile.chat.fileGallery.downloadAll": "Alle laden",
+  "mobile.chat.fileGallery.download": "{name} laden",
+  "mobile.chat.fileGallery.stopped": "Gestoppt · Zum Wiederholen tippen",
+  "mobile.chat.fileGallery.cancelDownload": "Download von {name} abbrechen",
   "mobile.chat.video.play": "{name} abspielen",
   "mobile.chat.video.retry": "Video neu laden",
   "mobile.chat.video.downloaded": "{received} von {total}",
@@ -582,6 +592,7 @@ export const messages = {
   "mobile.chat.reply.to": "Antwort auf: {text}",
   "mobile.chat.reply.attachment": "Anhang",
   "mobile.chat.reply.unavailable": "Nachricht nicht verfügbar",
+  "mobile.chat.reply.stillWorking": "Arbeitet noch daran",
   "mobile.chat.question.inputRequired": "Eingabe erforderlich. {question}",
   "mobile.chat.activity.waitingForAnswer": "Wartet auf deine Antwort",
   "mobile.chat.activity.waitingForApproval": "Wartet auf deine Genehmigung",
@@ -608,6 +619,11 @@ export const messages = {
   "mobile.chat.approval.loading": "Vollständige Anfrage wird geladen …",
   "mobile.chat.approval.loadFailed":
     "Die vollständige Anfrage konnte nicht geladen werden. Ablehnen kannst du sie hier.",
+  "mobile.chat.approval.skill.replaceTitle": "Fähigkeit {skill} durch v{version} ersetzen?",
+  "mobile.chat.approval.skill.removeTitle": "Fähigkeit {skill} entfernen?",
+  "mobile.chat.approval.skill.editsLost": "Deine Änderungen in {files} gehen verloren.",
+  "mobile.chat.approval.skill.keepEdits": "Änderungen behalten",
+  "mobile.chat.approval.skill.remove": "Entfernen",
   "mobile.chat.approval.retry": "Erneut",
   "mobile.chat.approval.report.bugHeadline": "Einen Fehler gefunden? Lass ihn uns beheben.",
   "mobile.chat.approval.report.ideaHeadline": "Eine Idee? Lass sie uns umsetzen.",
@@ -624,6 +640,7 @@ export const messages = {
   "mobile.chat.activity.waitingForBrowser": "Wartet auf dich im Browser",
   "mobile.chat.activity.responding": "Antwortet…",
   "mobile.chat.activity.thinking": "Denkt nach…",
+  "mobile.chat.activity.starting": "{provider} wird gestartet…",
   "mobile.chat.activity.waitingForProvider": "Warte auf {provider}…",
   "mobile.chat.providerSilent": {
     one: "{provider} hat seit {count} Minute nichts gesendet.",
@@ -715,6 +732,12 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "Der Agent erhält sie nie.",
   "mobile.chat.queue.keep": "Behalten",
   "mobile.chat.queue.editedElsewhere": "Ein anderes Gerät bearbeitet diese Nachricht.",
+  "mobile.chat.queue.waitsForAgent": "Wartet auf anderen Agenten",
+  "mobile.chat.queue.waitsForRoutine": "Wartet auf eine Routine",
+  "mobile.chat.queue.waitsForRoutineReason":
+    "Gerade läuft eine Routine, daher wartet die Nachricht in der Warteschlange.",
+  "mobile.chat.queue.waitsForAgentReason":
+    "Gerade läuft eine Anfrage eines anderen Agenten, daher wartet die Nachricht in der Warteschlange.",
   "mobile.chat.queue.steerNeedsTurn": "Steuern braucht einen laufenden Durchlauf.",
   "mobile.chat.queue.sendNowNeedsTurn": "Jetzt senden braucht einen laufenden Durchlauf.",
   "mobile.chat.queue.stillHoldingTitle": "Nachricht wird noch angehalten",
@@ -761,6 +784,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "Deine erste Nachricht startet einen neuen Thread. Der Haupt-Chat mit {name} bleibt, wie er ist.",
   "mobile.chat.threads.draftPlaceholder": "Neuer Thread mit {name}",
+  "mobile.chat.threads.modelScope": "Nur dieser Thread",
   "mobile.chat.threads.rename": "Umbenennen",
   "mobile.chat.threads.renameTitle": "Thread umbenennen",
   "mobile.chat.threads.renameSave": "Sichern",
@@ -883,6 +907,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "Rückgängig",
   "mobile.chat.appSuggestion.notAllowed": "Nur der Serverbesitzer oder ein Admin kann {name} verbinden.",
   "mobile.chat.appSuggestion.unavailable": "Dieser Server kann {name} nicht verbinden.",
+  "mobile.chat.appSuggestion.needsMac": "{name} funktioniert nur auf einem Mac, auf dem OpenBot läuft.",
   "mobile.chat.mcpSignIn.signInNamed": "Bei {name} anmelden",
   "mobile.chat.mcpSignIn.signedIn": "Angemeldet",
   "mobile.chat.skillSuggestion.saveNamed": "{name} als Fähigkeit speichern",

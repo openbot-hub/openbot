@@ -92,7 +92,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "L’arrière-plan n’a pas été enregistré.",
   "settings.chatBackdrop.removeFailed": "L’arrière-plan n’a pas été supprimé.",
   "settings.chatColor.title": "Couleur du chat",
-  "settings.chatColor.description": "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi.",
+  "settings.chatColor.description":
+    "Teinte les bulles de vos messages. Les personnes de vos serveurs la voient aussi. Avec « Aucune », vos bulles peuvent prendre la couleur de l'agent.",
   "settings.chatColor.yours": "Votre couleur de chat",
   "settings.chatColor.agentLabel": "Couleur de chat de {name}",
   "settings.chatColor.none": "Aucune",
@@ -112,7 +113,7 @@ export const messages = {
   "settings.chatColor.blue": "Bleu",
   "settings.bubbleStyle.title": "Vos bulles",
   "settings.bubbleStyle.description":
-    "Dans une discussion avec un agent, vos bulles prennent la couleur de l'agent. Vous seul la voyez.",
+    "Dans une discussion avec un agent, « Plein » et « Teinte » utilisent votre couleur du chat. Si elle est sur « Aucune », ils utilisent la couleur de l'agent. Vous seul voyez ce style.",
   "settings.bubbleStyle.solid": "Plein",
   "settings.bubbleStyle.tint": "Teinte",
   "settings.bubbleStyle.classic": "Classique",
@@ -161,6 +162,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Utiliser",
   "settings.externalLinks.fallback.title": "Impossible d’ouvrir {name}",
   "settings.externalLinks.fallback.description": "Le lien s’est ouvert dans le navigateur par défaut.",
+  "settings.linkSource.title": "Indiquer aux sites que vous venez d’OpenBot",
+  "settings.linkSource.description": "Ajoute utm_source=openbot aux liens web que vous ouvrez depuis une discussion.",
   "settings.sendShortcut.title": "Raccourci d’envoi",
   "settings.sendShortcut.description":
     "Choisissez les touches qui envoient un message sur cet appareil et dans ce navigateur.",
@@ -180,7 +183,7 @@ export const messages = {
     "Affiche Réagir, Répondre et Plus à côté d’un message, et l’heure entre les messages. Désactivé, toutes les actions et l’heure s’affichent sous chaque message.",
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
-    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file.",
+    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -221,6 +224,12 @@ export const messages = {
     other: "Changer {count} agents",
   },
   "settings.agentModels.newModel": "Nouveau modèle",
+  "settings.agentModels.keepEffort": "Conserver l’actuel",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent passe à {effort}, car {model} ne propose pas son effort actuel.",
+    many: "{count} agents passent à {effort}, car {model} ne propose pas leur effort actuel.",
+    other: "{count} agents passent à {effort}, car {model} ne propose pas leur effort actuel.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent l’utilise déjà.",
     many: "{count} agents l’utilisent déjà.",
@@ -418,11 +427,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Redémarrage requis",
   "settings.notch.xwayland.description":
     "Sous Wayland, OpenBot doit utiliser XWayland pour afficher l’îlot dynamique au-dessus des autres apps. D’ici là, l’îlot ne s’affiche pas.",
+  "settings.notch.xwayland.unsupportedTitle": "Non affiché sur ce bureau",
   "settings.notch.xwayland.unsupported":
     "Sur ce bureau Wayland, l’îlot dynamique ne peut pas s’afficher au-dessus des autres apps.",
   "settings.notch.xwayland.restart": "Redémarrer",
   "settings.notch.idle.title": "Afficher l’îlot au repos",
   "settings.notch.idle.description": "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif.",
+  "settings.notch.idle.descriptionNotch":
+    "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif. Sur un écran avec encoche, amenez le pointeur sur l’encoche pour les voir.",
   "settings.notch.displays.title": "Afficher sur les écrans supplémentaires",
   "settings.notch.displays.description": "Afficher l’îlot dynamique sur les écrans externes connectés.",
   "settings.notch.haptics.title": "Retour haptique",
@@ -713,9 +725,9 @@ export const messages = {
     other: "Vous payez {count} offres. Résiliez-les dans « Facturation », puis attendez la fin de leur période payée.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Vous possédez {count} serveur que d’autres personnes utilisent. Retirez ces personnes ou transférez le serveur à un nouveau propriétaire.",
+    one: "Vous possédez {count} serveur que d’autres personnes utilisent. Retirez ces personnes dans Réglages du serveur > Membres. Si « Transférer » y est affiché, vous pouvez plutôt transférer le serveur à un nouveau propriétaire.",
     other:
-      "Vous possédez {count} serveurs que d’autres personnes utilisent. Retirez ces personnes ou transférez les serveurs à de nouveaux propriétaires.",
+      "Vous possédez {count} serveurs que d’autres personnes utilisent. Pour chaque serveur, retirez ces personnes dans Réglages du serveur > Membres. Si « Transférer » y est affiché, vous pouvez plutôt transférer ce serveur à un nouveau propriétaire.",
   },
   "settings.profile.deletion.openBilling": "Ouvrir Facturation",
   "settings.profile.deletion.action": "Supprimer le compte",
@@ -928,11 +940,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "La langue que vous parlez. Ce modèle ne connaît que ces langues et ne détecte pas la langue lui-même.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez votre langue ici. La dictée utilise alors Whisper large-v3 turbo ({size}), et le texte ne s’affiche qu’après l’arrêt.",
+    "Parakeet détecte seul la langue parlée. S’il écrit dans la mauvaise langue, choisissez la vôtre ici. L’anglais utilise Parakeet Unified EN ({englishSize}). Les autres langues utilisent Whisper large-v3 turbo ({size}), qui n’affiche le texte qu’après l’arrêt.",
   "settings.voice.language.englishOnly":
     "Bark reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Les autres langues utilisent Whisper large-v3 turbo ({size}), qui n’affiche le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.pause.title": "Pause avant l’envoi",
   "settings.voice.pause.description":
@@ -989,8 +1001,21 @@ export const messages = {
   "settings.voice.talkKey.recording": "Pressez les touches",
   "settings.voice.talkKey.refused": "Ajoutez une touche de plus",
   "settings.voice.talkKey.reset": "Réinitialiser",
+  "settings.voice.talkKey.typesNote":
+    "Cette touche saisit du texte. Elle ne démarre pas la prise de parole quand le curseur est dans une zone de texte. Ajoutez une touche de plus, comme Ctrl, ou réinitialisez-la.",
+  "settings.voice.talkKey.pressesNote":
+    "Cette touche saisit du texte et active les boutons. Elle ne démarre pas la prise de parole quand le curseur est dans une zone de texte ou sur un bouton. Ajoutez une touche de plus, comme Ctrl, ou réinitialisez-la.",
   "settings.tab.keyboard.title": "Clavier",
   "settings.tab.keyboard.description": "Modifiez les raccourcis clavier sur cet appareil.",
+  "settings.tab.readAloud.title": "Lecture à voix haute",
+  "settings.tab.readAloud.description":
+    "Écoutez le texte que vous sélectionnez dans n’importe quelle application de cet ordinateur.",
+  "settings.readAloud.voice.title": "Voix de lecture",
+  "settings.readAloud.cloudNotice":
+    "OpenBot envoie à {provider} le texte que vous écoutez. Il supprime d’abord les mots de passe et les clés API qu’il reconnaît.",
+  "settings.readAloud.checkKey": "Vérifiez la clé API {provider} dans Réglages > Lecture à voix haute.",
+  "settings.readAloud.keepLoaded.title": "Garder le modèle chargé",
+  "settings.readAloud.keepLoaded.description": "La lecture démarre plus vite, mais OpenBot utilise plus de mémoire.",
   "settings.shortcuts.section": "Raccourcis",
   "settings.shortcuts.fixed.section": "Raccourcis fixes",
   "settings.shortcuts.command.readSelection": "Lire la sélection à voix haute",
@@ -1069,6 +1094,7 @@ export const messages = {
   "settings.voice.model.results": "Résultats",
   "settings.voice.model.noMatches": "Aucun modèle ne correspond à la recherche.",
   "settings.voice.model.noSuggested": "Aucun modèle ici ne connaît bien toutes vos langues.",
+  "settings.voice.model.noneKnowsWell": "Aucun modèle ici ne connaît encore bien ces langues : {languages}.",
   "settings.voice.model.gradeHelp":
     "Les notes sont l’estimation d’OpenBot de la façon dont un modèle connaît chacune de vos langues, de A (la meilleure) à C. Avec 3 langues ou plus, la ligne affiche la note la plus faible. Un tiret signifie que le modèle ne prend pas en charge la langue.",
   "settings.voice.model.parakeetUltra.description":
@@ -1086,7 +1112,7 @@ export const messages = {
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
   "settings.voice.languages.description":
-    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions.",
+    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues.",

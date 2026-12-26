@@ -55,6 +55,7 @@ function Page(props: { value: AgentBackupModels | null; picker?: BackupModelPick
         value={value()}
         source={SOURCE}
         picker={props.picker}
+        switchPercentEditable
         onChange={setValue}
       />
     </div>
@@ -67,6 +68,10 @@ export const SavedOrder: Story = { render: () => <Page value={ORDER} /> };
 
 export const SavedOrderWithEffort: Story = { render: () => <Page value={ORDER} picker={PICKER} /> };
 
+export const SwitchAtPercentLeft: Story = {
+  render: () => <Page value={{ ...ORDER, automatic: true, switchAtPercentLeft: 5 }} picker={PICKER} />,
+};
+
 export const AskCard: Story = {
   render: () => (
     <div style={{ width: "640px" }}>
@@ -74,6 +79,7 @@ export const AskCard: Story = {
         provider="claude"
         resetsAt={RESETS_AT}
         options={usageLimitAskOptions(OWN, ORDER, SOURCE)}
+        rememberable
         onSend={fn(async () => undefined)}
         onWait={fn()}
       />

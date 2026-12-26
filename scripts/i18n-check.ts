@@ -24,11 +24,16 @@ const CODE_ROOTS = [
 const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
+  "error.agent.deleteFolderInUse",
+  "error.agent.deleteFolderLocked",
+  "error.agent.deleteWhenFolderFree",
+  "error.team.serverNameHostname",
   "status.agent.feedbackSending",
   "status.agent.deleteAgents",
   "error.update.downloadStalled",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",
+  "error.agent.waitBeforeClearContext",
   "error.provider.claudeSafetyBlocked",
   "error.provider.claudeSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
@@ -45,6 +50,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.backend.recipientHidden",
   "error.provider.customEndpointKeyRefused",
   "error.provider.endpointSecretUnreadable",
+  "error.provider.endpointsReadOnly",
   "error.provider.noAnswerAfterSteps",
   "error.connector.protonPassPlan",
   "error.remote.fileSetTooLarge",
@@ -55,6 +61,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.skill.publishLocalFirst",
   "error.skill.publishGithub",
   "error.provider.codeLoginRefused",
+  "error.backend.googleAppsNoCredits",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");

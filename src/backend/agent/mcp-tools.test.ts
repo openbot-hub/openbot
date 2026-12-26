@@ -60,7 +60,7 @@ describe("mcpToolCallResponse", () => {
   it("stages an oversized embedded resource blob instead of stringifying it", () => {
     const { stager, staged } = trackStager("/agents/a/mcp-tool-files/tool-1.pdf");
     const item = {
-      type: "resource",
+      type: "resource" as const,
       resource: { uri: "file:///msg/1.pdf", mimeType: "application/pdf", blob: oversized },
     };
     const result = mcpToolCallResponse({ content: [item] }, stager);
@@ -76,7 +76,7 @@ describe("mcpToolCallResponse", () => {
 
   it("keeps a small embedded resource as structured text", () => {
     const item = {
-      type: "resource",
+      type: "resource" as const,
       resource: { uri: "file:///msg/1.pdf", mimeType: "application/pdf", blob: smallPdf },
     };
     const result = mcpToolCallResponse({ content: [item] }, () => "/agents/a/mcp-tool-files/tool.pdf");

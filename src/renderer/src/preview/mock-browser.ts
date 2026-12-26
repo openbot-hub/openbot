@@ -30,6 +30,12 @@ export function createMockBrowser(
 ) {
   let browserTabs = clone(options.browserTabs ?? STORY_BROWSER_TABS);
   let activeBrowserTabId = browserTabs.at(-1)?.id ?? null;
+  let lastTabNumber = browserTabs.length;
+  const nextTabId = () => {
+    do lastTabNumber += 1;
+    while (browserTabs.some((tab) => tab.id === `browser-tab-${lastTabNumber}`));
+    return `browser-tab-${lastTabNumber}`;
+  };
   const browserControlState = clone(options.browserControlState ?? STORY_BROWSER_CONTROL);
   const browserPreview =
     options.browserPreview === undefined
@@ -55,7 +61,7 @@ export function createMockBrowser(
   const browser: OpenBotDesktopApi["browser"] = {
     open: async (input: BrowserOpenInput) => {
       const tab: BrowserTab = {
-        id: `browser-tab-${browserTabs.length + 1}`,
+        id: nextTabId(),
         title: input.url,
         url: input.url,
         loading: false,
@@ -90,6 +96,7 @@ export function createMockBrowser(
     },
     reload: async () => undefined,
     stop: async () => undefined,
+    clearSiteData: async () => undefined,
     answerPermission: async ({ tabId, requestId }) => {
       browserTabs = browserTabs.map((tab) => {
         if (tab.id !== tabId || tab.permissionRequest?.id !== requestId) return tab;
@@ -139,10 +146,11 @@ export function createMockBrowser(
       return clone(preview);
     },
     setVisible: async () => undefined,
-    startLiveView: async (tabId) => {
+    startLiveView: async ({ tabId }) => {
       emit(browserLiveViewListeners, { type: "stopped", tabId, reason: "The preview has no host to watch." });
     },
     stopLiveView: async () => undefined,
+    sendLiveViewFiles: async () => undefined,
     sendLiveViewInput: async () => undefined,
     onLiveViewEvent: (listener) => {
       browserLiveViewListeners.add(listener);
@@ -155,6 +163,7 @@ export function createMockBrowser(
     openPictureInPicture: async (bounds) => bounds ?? { x: 16, y: 16, width: 420, height: 300 },
     closePictureInPicture: async () => undefined,
     openLocalSignIn: async () => undefined,
+    restartLocalSignIn: async () => undefined,
     finishLocalSignIn: async ({ send }) => (send ? { cookies: 12, signedIn: true } : null),
     answerHttpSignIn: async ({ tabId }) => {
       if (!browserTabs.some((tab) => tab.id === tabId && tab.httpSignIn))

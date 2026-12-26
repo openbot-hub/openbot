@@ -1,8 +1,10 @@
+import { providerRunsToolless } from "@openbot/contracts/agent-providers";
 import {
   type AgentReasoningEffort,
   canAdministerServer,
   type WorkflowNode,
   workflowReasoningEfforts,
+  workflowStepRunsInThread,
 } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQuery } from "@tanstack/react-query";
@@ -17,7 +19,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
-import { SettingsPicker } from "@/features/settings/components/settings-controls";
+import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { AssetFields } from "@/features/workflows/components/workflow-asset-fields";
 import {
   SlackOutputFields,
@@ -27,7 +29,7 @@ import {
 import { DiscordOutputFields } from "@/features/workflows/components/workflow-discord-fields";
 import { GitHubOutputFields } from "@/features/workflows/components/workflow-github-fields";
 import { MediaFields } from "@/features/workflows/components/workflow-media-fields";
-import { confirmRemove } from "@/features/workflows/model/use-workflow-step-menu";
+import { confirmRemove, connectLooseStep } from "@/features/workflows/model/use-workflow-step-menu";
 import { useWorkflowGitHubSupported } from "@/features/workflows/model/use-workflows";
 import {
   SLACK_OUTPUT_DEFAULTS,
@@ -132,6 +134,25 @@ function AgentChoice({ node, agents }: { node: WorkflowNode; agents: readonly Mo
   );
 }
 
+function ThreadChoice({ node, editable }: { node: WorkflowNode; editable: boolean }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const setFields = useWorkflowDraft((state) => state.setFields);
+  return (
+    <SettingsSection>
+      <SettingsRow>
+        <SettingsSwitch
+          value={workflowStepRunsInThread(node.fields)}
+          disabled={!editable}
+          label={t("mobile.workflow.step.runInThread")}
+          dark={theme === "dark"}
+          onValueChange={(on) => setFields(node.id, { runIn: on ? "thread" : "chat" })}
+        />
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
 function ModelChoice({ node, serverId }: { node: WorkflowNode; serverId: string }) {
   const { t } = useText();
   const { theme } = useUniwind();
@@ -146,8 +167,9 @@ function ModelChoice({ node, serverId }: { node: WorkflowNode; serverId: string 
   const provider = fieldText(node, "provider");
   const model = fieldText(node, "model");
   const value = provider && model ? `${provider}:${model}` : "";
-  const options = models.data ?? [];
-  const current = options.find((option) => option.provider === provider && option.id === model);
+  const all = models.data ?? [];
+  const current = all.find((option) => option.provider === provider && option.id === model);
+  const options = all.filter((option) => option === current || providerRunsToolless(option.provider));
   const efforts =
     current && current.reasoningEffortConfigurable !== false
       ? workflowReasoningEfforts(current.supportedReasoningEfforts)
@@ -309,7 +331,7 @@ export function WorkflowStepScreen() {
   const { t } = useText();
   const { nodeId } = useLocalSearchParams<{ nodeId: string }>();
   const draft = useWorkflowDraft((state) => state.draft);
-  const { move, duplicate, remove, connect } = useWorkflowDraft.getState();
+  const { move, duplicate, remove } = useWorkflowDraft.getState();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const node = draft?.graph.nodes.find((item) => item.id === nodeId);
   if (!draft || !node)
@@ -354,6 +376,7 @@ export function WorkflowStepScreen() {
             label={t("mobile.workflow.step.task")}
             placeholder={t("mobile.workflow.step.taskDefault")}
           />
+          {draft.stepThreads ? <ThreadChoice node={node} editable={draft.mode !== "read-only"} /> : null}
         </>
       ) : null}
       {node.kind === "llm" ? (
@@ -431,8 +454,7 @@ export function WorkflowStepScreen() {
             <SettingsRow
               disclosure={false}
               onPress={() => {
-                connect(node.id);
-                router.back();
+                if (connectLooseStep(node.id)) router.back();
               }}
             >
               <Typography.Paragraph>{t("mobile.workflow.editor.connect")}</Typography.Paragraph>

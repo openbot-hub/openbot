@@ -66,6 +66,7 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
   const [restarting, setRestarting] = createSignal(false);
   const [restartError, setRestartError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [openError, setOpenError] = createSignal<string | null>(null);
   const [grantAttempts, setGrantAttempts] = createSignal<ReadonlySet<MacPermissionId>>(new Set());
   const [stillMissing, setStillMissing] = createSignal<ReadonlySet<MacPermissionId>>(new Set());
   let disposed = false;
@@ -80,6 +81,7 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     if (loading() || savingAccess()) return;
     setLoading(true);
     setError(null);
+    setOpenError(null);
     const pushedBefore = pushedState;
     try {
       const next = newestState(await computerUsePort().computerUse.getState(), pushedBefore);
@@ -124,13 +126,14 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     }
     setBusyPermission(permission);
     setError(null);
+    setOpenError(null);
     desktopAnalytics.track("computer_use_action", { action: "permission_opened", permission });
     const pushedBefore = pushedState;
     try {
       const next = newestState(await computerUsePort().computerUse.openPermissionPane(permission), pushedBefore);
       if (!disposed) setState(next);
     } catch (cause) {
-      if (!disposed) setError(errorMessage(cause, t("computerUse.error.openSettings")));
+      if (!disposed) setOpenError(errorMessage(cause, t("computerUse.error.openSettings")));
     } finally {
       if (!disposed) setBusyPermission(null);
     }
@@ -162,6 +165,7 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     pushedState = next;
     if (disposed) return;
     setError(null);
+    setOpenError(null);
     setState(next);
   });
 
@@ -247,7 +251,10 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
           </AlertIcon>
           <AlertContent>
             <AlertTitle>{t("computerUse.restartRequired.title")}</AlertTitle>
-            <AlertDescription>{restartError() ?? t("computerUse.restartRequired.description")}</AlertDescription>
+            <AlertDescription>
+              {restartError() ??
+                `${t("computerUse.restartRequired.description")} ${t("computerUse.permission.accessibility.newName")}`}
+            </AlertDescription>
           </AlertContent>
           <AlertActions>
             <Button type="button" variant="outline" size="sm" loading={restarting()} onClick={() => void restart()}>
@@ -332,14 +339,14 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
         </Show>
       </Show>
 
-      <Show when={error() && showPermissions()}>
+      <Show when={openError() && showPermissions()}>
         <Alert tone="danger" class="computer-use-alert" role="alert">
           <AlertIcon>
             <Info />
           </AlertIcon>
           <AlertContent>
             <AlertTitle>{t("computerUse.openSettingsFailed.title")}</AlertTitle>
-            <AlertDescription>{error()}</AlertDescription>
+            <AlertDescription>{openError()}</AlertDescription>
           </AlertContent>
         </Alert>
       </Show>
@@ -390,6 +397,9 @@ function PermissionGroup(props: {
                 <ItemDescription>{t(details.description)}</ItemDescription>
                 <Show when={!permission.granted && props.stillMissing.has(permission.id)}>
                   <ItemDescription class="computer-use-still-missing">{t(details.stillMissing)}</ItemDescription>
+                  <Show when={permission.id === "accessibility"}>
+                    <ItemDescription>{t("computerUse.permission.accessibility.newName")}</ItemDescription>
+                  </Show>
                 </Show>
               </ItemContent>
               <ItemActions>

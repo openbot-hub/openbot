@@ -52,7 +52,9 @@ import { clearStoredComposerDrafts } from "../conversation/composer-draft-storag
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
+import { SignInScene } from "../onboarding/SignInScene";
 import { keepLoadedSchedules } from "../schedule/schedule-cache";
+import { connectionBarToastOffset } from "../servers/connection-bar";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
 import { keepUsageReports } from "../usage/usage-report-cache";
 import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
@@ -70,11 +72,13 @@ import { deleteSavedAgentPictures } from "./web-agent-pictures";
 import { createWebAppearancePreference } from "./web-appearance-preference";
 import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
 import { syncWebChatBackground } from "./web-chat-background";
+import { saveChatLinkForSignIn, takeChatLink } from "./web-chat-link";
 import type { WebRuntimeFactory } from "./web-client-context";
 import { extensionReturnUrl, forgetExtensionConnect, takeExtensionConnect } from "./web-extension-connect";
 import { deleteCachedWebHosts } from "./web-host-cache";
 import { takeHostingReturn } from "./web-hosted-servers";
 import { createWebLanguagePreference } from "./web-language-preference";
+import { restorePendingLinks, savePendingLinksForSignIn } from "./web-pending-links";
 
 export { loadSavedLanguage } from "./web-language-preference";
 
@@ -270,12 +274,14 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     setAnalyticsChoice(webReportsEnabled());
     analyticsTouched = false;
   }
+  restorePendingLinks();
   const [agentTemplateId, setAgentTemplateId] = createSignal(takeAgentTemplateLink());
   const [inviteUrl, setInviteUrl] = createSignal(takeInviteLink());
   const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
   const [mcpInstallRequest, setMcpInstallRequest] = createSignal(takeMcpInstallLink());
   const [emailLink, setEmailLink] = createSignal(takeEmailLink());
+  const [chatLink, setChatLink] = createSignal(takeChatLink());
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const extensionConnect = takeExtensionConnect();
   createEffect(
@@ -301,6 +307,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     marketplaceListing() !== null ||
     mcpInstallRequest() !== null ||
     emailLink() !== null ||
+    chatLink() !== null ||
     startLink() !== null ||
     extensionConnect !== null ||
     initialBillingReturn !== null ||
@@ -384,7 +391,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       ...(body ? { body: JSON.stringify(body) } : {}),
       ...(send ? { signal: send.signal } : {}),
     });
-    const value = await response.json();
+    const value = await response.json().catch((error: unknown) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      if (response.ok) throw new Error(text.t("webClient.login.responseInvalid"));
+      return undefined;
+    });
     if (!response.ok) {
       if (
         path === "email/start" &&
@@ -508,7 +519,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                 message:
                   error instanceof DOMException && error.name === "TimeoutError"
                     ? sourceText("error.auth.sessionTimeout")
-                    : sourceText("error.auth.serviceUnavailable"),
+                    : sourceText("error.auth.serviceUnreachable"),
               },
             };
           });
@@ -599,6 +610,17 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     });
     const value = await response.json().catch(() => null);
     if (response.ok && isDynamicRecord(value) && isString(value.authorizationUrl)) {
+      const link = chatLink();
+      if (link) saveChatLinkForSignIn(link);
+      savePendingLinksForSignIn({
+        agentTemplateId: agentTemplateId(),
+        inviteUrl: inviteUrl(),
+        pluginSlug: pluginSlug(),
+        marketplaceListing: marketplaceListing(),
+        mcpInstallRequest: mcpInstallRequest(),
+        emailLink: emailLink(),
+        start: startLink(),
+      });
       window.location.assign(value.authorizationUrl);
       return;
     }
@@ -630,7 +652,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       setState((draft) => {
         draft.login = {
           status: "error",
-          issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnavailable") },
+          issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnreachable") },
         };
       });
       return;
@@ -681,7 +703,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       <ChatChartProvider>
         <NotificationObserver onShown={reportNotification}>
           <div class="web-app">
-            <Toaster onToastShown={reportNotification} />
+            <Toaster
+              offset={connectionBarToastOffset()}
+              mobileOffset={connectionBarToastOffset()}
+              onToastShown={reportNotification}
+            />
             <Show when={state.loaded && phoneAppShown()}>
               <WebPhoneAppScreen variant={variant} onContinue={() => setPhoneAppShown(false)} />
             </Show>
@@ -694,7 +720,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     when={!languageWheelOpen()}
                     fallback={
                       <WebLanguageStep
-                        variant={variant}
                         language={languagePreference.language()}
                         onChangeLanguage={languagePreference.setLanguage}
                         onDone={() => setLanguageWheelOpen(false)}
@@ -703,6 +728,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   >
                     <AccountLogin
                       variant={variant}
+                      scene={() => <SignInScene />}
                       language={resolveLocale(languagePreference.language(), navigator.language)}
                       onChangeLanguage={() => setLanguageWheelOpen(true)}
                       state={state.login}
@@ -778,6 +804,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         onMcpInstallRequestConsumed={() => setMcpInstallRequest(null)}
                         emailLink={emailLink()}
                         onEmailLinkConsumed={() => setEmailLink(null)}
+                        chatLink={chatLink()}
+                        onChatLinkConsumed={() => setChatLink(null)}
                         start={startLink()}
                         onStartConsumed={() => setStartLink(null)}
                         billingReturn={billingReturn()}

@@ -6,14 +6,14 @@ import type { ServerSafeModeReason } from "@openbot/contracts/team-protocol/serv
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Schema, Scope } from "effect";
-import { app, session } from "electron";
+import { app } from "electron";
 import { createCentralAuthManager } from "./account-service-access";
 import { isFinalClientError } from "./central-auth-manager";
 import { readSignalHomeChoice, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal-home";
 import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER } from "./hosted-update-adapter";
 import { listenLoopback } from "./listen-loopback";
 import { toRemoteWorkflowError } from "./remote-service-effects";
-import { configureApplicationProtocol } from "./session-configuration";
+import { ensureDefaultSessionConfigured } from "./session-configuration";
 import { handleServerSafeModeRequest, refuseServerSafeModeUpgrade } from "./team-api/server-safe-mode-api";
 import { TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
@@ -88,7 +88,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
     .issueRemoteHostTicket(identity.serverId, { preferredSignalHome })
     .pipe(Effect.mapError(unavailable));
 
-  if (!session.defaultSession.protocol.isProtocolHandled("openbot-app")) configureApplicationProtocol();
+  ensureDefaultSessionConfigured();
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const bridge = yield* Effect.acquireRelease(
     Effect.sync(

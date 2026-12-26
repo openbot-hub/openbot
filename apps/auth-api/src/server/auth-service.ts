@@ -57,7 +57,7 @@ import type {
   SessionReads,
 } from "./types";
 
-const CHALLENGE_TTL_MS = 10 * 60_000;
+const CHALLENGE_TTL_MS = 60 * 60_000;
 const RESEND_COOLDOWN_MS = 60_000;
 const TEAM_TICKET_TTL_MS = 2 * 60_000;
 const SERVER_CLAIM_TTL_MS = 15 * 60_000;
@@ -1172,7 +1172,7 @@ export class AuthService {
       return yield* new AuthServiceError(
         429,
         "rate_limited",
-        "Too many sign-in attempts. Try again later.",
+        key.startsWith("start:") ? sourceText("error.team.tooManySignInAttempts") : sourceText("error.kind.rateLimit"),
         retryAfterSeconds,
       );
     }
@@ -1399,6 +1399,9 @@ function verificationResult(result: EmailVerificationResult): {
   }
   if (result.status === "expired") {
     throw new AuthServiceError(401, "sign_in_code_expired", "The sign-in code expired.");
+  }
+  if (result.status === "earlier_code_expired") {
+    throw new AuthServiceError(401, "invalid_sign_in_code", sourceText("error.auth.earlierCodeExpired"));
   }
   throw new AuthServiceError(401, "invalid_sign_in_code", "The sign-in code is incorrect.");
 }

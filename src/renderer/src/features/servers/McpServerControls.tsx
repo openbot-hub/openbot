@@ -24,6 +24,7 @@ import {
   asksForSignInApp,
   type McpServerTools,
   type SettledTest,
+  takeSignInAppNeed,
   takesKeyOnly,
   useMcpRuns,
 } from "./mcp-server-tools";
@@ -43,7 +44,7 @@ import {
 interface ControlsState {
   busy: string | null;
   error: string;
-  test: { test: McpTestState; config: McpServerConfig; noSignIn?: boolean } | null;
+  test: { test: McpTestState; config: McpServerConfig } | null;
   signInAppShown: boolean;
   signInAppSaved: boolean;
   signInAppOpened: boolean;
@@ -53,11 +54,12 @@ interface ControlsState {
 export function McpServerControls(props: { tools: McpServerTools; id: string }) {
   const { t, errorMessage } = useText();
   const runs = useMcpRuns(() => props.tools);
+  const signInAppNeed = takeSignInAppNeed(props.id);
   const [state, setState] = createStore<ControlsState>({
     busy: null,
     error: "",
-    test: null,
-    signInAppShown: false,
+    test: signInAppNeed ?? null,
+    signInAppShown: asksForSignInApp(signInAppNeed?.test),
     signInAppSaved: false,
     signInAppOpened: false,
     alreadySignedIn: false,
@@ -81,19 +83,9 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     return undefined;
   });
   const waiting = () => (test()?.status === "signing-in" ? state.test?.config : undefined);
-  const unsigned = () => {
-    const current = props.tools.signIns()[props.id];
-    return current !== undefined && !current.signedIn && !current.needsSignIn;
-  };
   const noSignInNeeded = () => {
-    const entry = state.test;
     const current = config();
-    return (
-      entry?.noSignIn === true &&
-      current !== undefined &&
-      !mcpConfigChanged({ ...current, enabled: entry.config.enabled }, entry.config) &&
-      unsigned()
-    );
+    return current !== undefined && props.tools.signInChecks.noSignInNeeded(current);
   };
   const needsSignInApp = () => signInApp() !== undefined && !state.signInAppSaved && asksForSignInApp(test());
   const offersSignInApp = () => {
@@ -149,16 +141,16 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
     if (!current || (saveSignInAppDraft && !(await saveSignInAppDraft()))) return;
     const mine = ++run;
     const tested = normalizeMcpConfig(current);
-    const knewNoSignIn = noSignInNeeded();
+    const finishCheck = props.tools.signInChecks.begin(tested, pending);
     setState((draft) => {
-      draft.test = { test: { status: pending }, config: tested, ...(knewNoSignIn ? { noSignIn: true } : {}) };
+      draft.test = { test: { status: pending }, config: tested };
       draft.alreadySignedIn = false;
     });
     const result = await answer(tested);
     if (mine !== run) return;
-    const noSignIn = result?.status === "passed" && (pending === "signing-in" || knewNoSignIn) && unsigned();
+    finishCheck?.(result);
     setState((draft) => {
-      draft.test = result ? { test: result, config: tested, ...(noSignIn ? { noSignIn } : {}) } : null;
+      draft.test = result ? { test: result, config: tested } : null;
       if (result?.status === "failed" && result.kind === "sign-in-app") draft.signInAppShown = true;
     });
   }

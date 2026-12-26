@@ -1266,13 +1266,28 @@ export function AgentDock(props: AgentDockProps) {
     },
   );
 
+  const microphoneInUse = () => {
+    const phase = props.voice?.phase;
+    return phase === "preparing" || phase === "requesting" || phase === "recording";
+  };
+
   createEffect(
     () => props.blurRequest,
     (request, previous) => {
-      if (request !== previous && previous !== undefined && !untrack(() => state.pinned))
-        untrack(() => closeChat(false));
+      if (request === previous || previous === undefined) return;
+      untrack(() => {
+        const recordsHere = microphoneInUse() && props.voice?.seatKey === state.open;
+        if (!state.pinned && !recordsHere) closeChat(false);
+      });
     },
   );
+
+  createEffect(microphoneInUse, (inUse, wasInUse) => {
+    if (inUse || !wasInUse) return;
+    untrack(() => {
+      if (props.blurRequest !== undefined && !state.pinned && !document.hasFocus()) closeChat(false);
+    });
+  });
 
   createEffect(
     () => props.tucked ?? false,
@@ -1684,6 +1699,7 @@ export function AgentDock(props: AgentDockProps) {
                       props.onOpenThread ? (threadId) => props.onOpenThread?.(refOfKey(id), threadId) : undefined
                     }
                     onNewThread={props.onNewThread ? () => props.onNewThread?.(refOfKey(id)) : undefined}
+                    onRetryLoad={props.onOpenChange ? () => props.onOpenChange?.(refOfKey(id)) : undefined}
                     voice={chatVoice(id)}
                     agents={props.agents}
                     onSelectAgent={(agentId) => {

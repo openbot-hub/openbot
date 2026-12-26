@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "Еженедельно: {weekday}, {time}",
   "routine.summary.monthly": "{day}-го числа ежемесячно в {time}",
   "routine.summary.monthlySentence": "{day}-го числа ежемесячно, в {time}",
-  "routine.summary.intervalMinutes": "Раз в {amount} мин",
-  "routine.summary.intervalHours": "Раз в {amount} ч",
-  "routine.summary.intervalDays": "Раз в {amount} дн.",
+  "routine.summary.intervalMinutes": {
+    other: "Раз в {count} мин",
+  },
+  "routine.summary.intervalHours": {
+    other: "Раз в {count} ч",
+  },
+  "routine.summary.intervalDays": {
+    other: "Раз в {count} дн.",
+  },
   "routine.summary.advanced": "Сложное расписание",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "Один раз {date} в {time}",
@@ -141,6 +147,8 @@ export const messages = {
   },
   "routine.history.ranLate": "Запущено с опозданием в {time}",
   "routine.history.nothingNew": "Ничего нового",
+  "routine.history.linkedFailed": "Сбой агента {name}: {reason}",
+  "routine.history.linkedUnfinished": "Агент {name} не завершил работу.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Запросы вебхука загрузить не удалось.",
   "routine.card.running": {
@@ -411,6 +419,9 @@ export const messages = {
 
   "routine.settings.instructionNoUpdateHint":
     "Чтобы агент молчал, когда сообщать нечего, попросите его отвечать [[no-update]].",
+  "routine.settings.model.agent": "Как у агента ({model}, {effort})",
+  "routine.settings.model.own": "Другая модель",
+  "routine.settings.model.saveFailed": "Регулярная задача сохранена, но её модель — нет. Повторите попытку.",
   "routine.settings.limitPolicy": "Если достигнут лимит аккаунта",
   "routine.settings.limitPolicy.wait": "Дождаться сброса и запустить",
   "routine.settings.limitPolicy.skip": "Пропустить запуск",

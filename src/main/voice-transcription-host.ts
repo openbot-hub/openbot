@@ -277,7 +277,7 @@ function recognizerConfig(
         cohereTranscribe: {
           encoder: file("encoder.int8.onnx"),
           decoder: file("decoder.int8.onnx"),
-          language: language || "en",
+          language,
           usePunct: 1,
           useItn: 1,
         },
@@ -477,7 +477,10 @@ async function decode(
 ): Promise<Decoded> {
   try {
     const stream = addon.createOfflineStream(recognizer);
-    if (engine === "cohere-transcribe") addon.offlineStreamSetOption(stream, "language", language || "en");
+    if (engine === "cohere-transcribe") {
+      if (!language) throw new HostFailure("inference-failed");
+      addon.offlineStreamSetOption(stream, "language", language);
+    }
     if (engine === "whisper")
       addon.offlineStreamSetOption(stream, "max_tokens_per_second", String(WHISPER_TOKENS_PER_SECOND));
     addon.acceptWaveformOffline(stream, { samples, sampleRate: SAMPLE_RATE });
@@ -552,7 +555,7 @@ function splitIntoParts(
 }
 
 const NO_SPACE_SCRIPT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303f\uff01-\uff60]/u;
 
 function joinText(left: string, right: string): string {
   if (!left || !right) return left || right;

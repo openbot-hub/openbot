@@ -163,6 +163,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -180,6 +181,7 @@ const teamBrowser: TeamApiBrowser = {
   dispatchViewInput: unused,
   copyViewSelection: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
   importSignIn: unused,
   answerHttpSignIn: unused,
   changeElementNotes: unused,
@@ -585,6 +587,9 @@ try {
     const searched = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "#120" });
     assert.equal(searched.total, 1);
     const match = record(list(searched.items, "items")[0], "q");
+    await deliver(workflowId, "bulk-letters", "Zamówienie ŁÓDŹ");
+    const letters = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "łódź" });
+    assert.equal(letters.total, 1);
     const wildcard = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20, query: "%" });
     assert.equal(wildcard.total, 0, "A % in the search matched every event.");
     const removed = await ok(WORKFLOWS_CONCURRENCY_ROUTES.removeQueued, owner, { workflowId, queueId: match.id });
@@ -592,7 +597,7 @@ try {
     const again = await ok(WORKFLOWS_CONCURRENCY_ROUTES.removeQueued, owner, { workflowId, queueId: match.id });
     assert.equal(again.removed, false);
     const cleared = await ok(WORKFLOWS_CONCURRENCY_ROUTES.clearQueue, owner, { workflowId });
-    assert.equal(cleared.cleared, 124);
+    assert.equal(cleared.cleared, 125);
     const empty = await ok(WORKFLOWS_CONCURRENCY_ROUTES.queue, owner, { workflowId, limit: 20 });
     assert.deepEqual(empty, { items: [], total: 0 });
     return { total: first.queuedTotal, cleared: cleared.cleared };

@@ -28,17 +28,19 @@ import {
   twoStepKeySecret,
   twoStepRemainingMs,
 } from "@openbot/contracts/two-step-code";
-import { vaultPrimaryWebsite, vaultWebsiteAddresses as websiteAddresses } from "@openbot/contracts/vault-website";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
-import { Effect, Semaphore } from "effect";
 import {
-  isWebProtocol,
-  type PasswordVault,
-  PasswordVaultError,
-  websiteMatchesOrigin,
+  vaultAddressListKey,
+  vaultPrimaryWebsite,
+  vaultWebAddressList,
+  vaultWebsiteAddresses as websiteAddresses,
   websiteUrl,
-} from "../backend/password-vault";
+} from "@openbot/contracts/vault-website";
+import type { AppTextKey } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
+import { parseLoginCsv } from "@openbot/team-client/vault-csv";
+import { Effect, Semaphore } from "effect";
+import { type PasswordVault, PasswordVaultError, websiteMatchesOrigin } from "../backend/password-vault";
 import type {
   VaultAgent,
   VaultAgentApiKey,
@@ -46,15 +48,15 @@ import type {
   VaultAgentResult,
   VaultCardCharge,
   VaultCardSecret,
+  VaultEnteredAgentKey,
   VaultEnteredItem,
   VaultItems,
   VaultTypedLogin,
 } from "../backend/vault-items";
-import { parseLoginCsv } from "./vault-csv";
 import { decodeVaultSaveInput, vaultWebsite } from "./vault-inputs";
 import type { StoredApiKey, StoredCard, StoredContact, StoredLogin, VaultRecord, VaultStore } from "./vault-store";
 
-type VaultErrorKey = Extract<keyof SourceMessages, `error.vault.${string}`>;
+type VaultErrorKey = Extract<AppTextKey, `error.vault.${string}`>;
 
 function vaultError(key: VaultErrorKey): PasswordVaultError {
   return new PasswordVaultError({ cause: new Error(sourceText(key)) });
@@ -90,24 +92,8 @@ function makeCode(key: TwoStepKey, at: number): Effect.Effect<string, PasswordVa
   return Effect.tryPromise({ try: () => twoStepCode(key, at), catch: (cause) => new PasswordVaultError({ cause }) });
 }
 
-function isWebAddress(address: string): boolean {
-  const url = websiteUrl(address);
-  return url !== null && isWebProtocol(url);
-}
-
-function webAddressList(website: string): string {
-  return websiteAddresses(website).filter(isWebAddress).join(",");
-}
-
-function addressListKey(website: string): string {
-  const addresses = websiteAddresses(website);
-  const web = addresses.filter(isWebAddress);
-  return (web.length > 0 ? web : addresses)
-    .map((address) => {
-      const url = websiteUrl(address);
-      return url ? `${url.protocol}//${url.hostname}` : address;
-    })
-    .join(",");
+function loginKey(website: string, username: string, password: string): string {
+  return JSON.stringify([vaultAddressListKey(website), username, password]);
 }
 
 function loginMatchesOrigin(website: string, origin: string, schemeOf?: string): boolean {
@@ -362,13 +348,20 @@ function replaceOrAdd<T extends { id: string }>(items: readonly T[], item: T): T
     : [...items, item];
 }
 
-export const VAULT_CSV_LIMIT = 4 * 1024 * 1024;
-
 const logger = createOpenBotLogger("vault");
 
 export interface VaultServiceOptions {
   store: VaultStore;
   canPersist: () => boolean;
+}
+
+export type VaultChangeGuard = <E>(change: Effect.Effect<VaultEnteredAgentKey | null, E>) => Effect.Effect<void, E>;
+
+function enteredAgentKey(record: VaultRecord, id: string, input: VaultSaveInput): VaultEnteredAgentKey | null {
+  if (input.kind !== "apiKey" || input.key === null) return null;
+  const saved = record.apiKeys.find((item) => item.id === id);
+  const [agentId, ...others] = saved?.agents ?? [];
+  return saved && agentId !== undefined && others.length === 0 ? { agentId, name: saved.name } : null;
 }
 
 export class VaultService {
@@ -378,6 +371,7 @@ export class VaultService {
   readonly #loading = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<(state: VaultState) => void>();
   readonly #cardPayments = new Map<string, VaultCardPayment>();
+  #guardPersonChange: VaultChangeGuard = Effect.asVoid;
 
   constructor(options: VaultServiceOptions) {
     this.#store = options.store;
@@ -423,14 +417,27 @@ export class VaultService {
     return () => this.#listeners.delete(listener);
   }
 
+  guardPersonChanges(guard: VaultChangeGuard): void {
+    this.#guardPersonChange = guard;
+  }
+
   readonly save = Effect.fn("VaultService.save")(function* (this: VaultService, input: VaultSaveInput) {
-    yield* this.#change((record) => this.#putNew(record, input, () => true, undefined).record);
+    const outcome: { entered: VaultEnteredAgentKey | null } = { entered: null };
+    yield* this.#guardPersonChange(
+      this.#change((record) => {
+        const next = this.#putNew(record, input, () => true, undefined);
+        outcome.entered = enteredAgentKey(next.record, next.id, input);
+        return next.record;
+      }).pipe(Effect.map(() => outcome.entered)),
+    );
     return this.state();
   });
 
   readonly delete = Effect.fn("VaultService.delete")(function* (this: VaultService, id: string) {
-    yield* this.#change((record) =>
-      itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+    yield* this.#guardPersonChange(
+      this.#change((record) =>
+        itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+      ).pipe(Effect.as(null)),
     );
     return this.state();
   });
@@ -468,10 +475,15 @@ export class VaultService {
     let skipped = parsed.otherRows;
     yield* this.#change((record) => {
       const logins = [...record.logins];
+      const savedIndex = new Map<string, number>();
+      logins.forEach((login, index) => {
+        const key = loginKey(login.website, login.username, login.password);
+        if (!savedIndex.has(key)) savedIndex.set(key, index);
+      });
       imported = 0;
       skipped = parsed.otherRows;
       for (const row of parsed.logins) {
-        const website = vaultWebsite(webAddressList(row.website));
+        const website = vaultWebsite(vaultWebAddressList(row.website));
         const valid =
           website !== null &&
           row.password.trim().length > 0 &&
@@ -483,12 +495,8 @@ export class VaultService {
           continue;
         }
         const twoStepKey = row.twoStepKey ? normalizeTwoStepKey(row.twoStepKey) : null;
-        const duplicate = logins.findIndex(
-          (login) =>
-            addressListKey(login.website) === addressListKey(website) &&
-            login.username === row.username &&
-            login.password === row.password,
-        );
+        const key = loginKey(website, row.username, row.password);
+        const duplicate = savedIndex.get(key) ?? -1;
         if (duplicate >= 0) {
           const saved = logins[duplicate];
           if (saved && twoStepKey && !saved.twoStepKey) {
@@ -507,6 +515,7 @@ export class VaultService {
           notes: row.notes.slice(0, VAULT_NOTES_LIMIT),
           ...(twoStepKey ? { twoStepKey } : {}),
         });
+        savedIndex.set(key, logins.length - 1);
         imported += 1;
       }
       return imported > 0 ? { ...record, logins } : record;
@@ -813,6 +822,11 @@ export class VaultService {
         })),
         contacts: record.contacts.map(({ agents: _agents, ...contact }) => ({ ...contact })),
       };
+    },
+    hiddenFromAgent: (agentId) => {
+      if (this.#status !== "ready") return 0;
+      const { logins, cards, contacts } = this.#store.read();
+      return [...logins, ...cards, ...contacts].filter((item) => !vaultItemAllows(item, agentId)).length;
     },
     cardSecret: (cardId, agentId): VaultCardSecret | null => {
       if (this.#status !== "ready") return null;

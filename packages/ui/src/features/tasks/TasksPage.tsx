@@ -13,9 +13,10 @@ import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { AgentSearchSelect, agentOf } from "@openbot/ui/features/agents/AgentSearchSelect";
 import { AgentTaskMark, type AgentTaskWait, agentTaskStatus } from "@openbot/ui/features/conversation/AgentTasks";
+import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
-  type ComposerPendingImage,
+  type ComposerPendingFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
   ComposerEditor,
@@ -68,11 +69,13 @@ interface TasksPageProps {
   onDraftChange: (text: string) => void;
   files?: readonly DraftAttachment[] | undefined;
   rowFiles?: readonly DraftAttachment[] | undefined;
-  pendingImages?: readonly ComposerPendingImage[] | undefined;
+  pendingImages?: readonly ComposerPendingFile[] | undefined;
   onRemoveFile?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?:
     | ((files: File[], selection: ComposerSelection, text?: string) => Promise<ComposerPasteResult | undefined>)
     | undefined;
+  onAttachFiles?: (() => void) | undefined;
+  onDropFiles?: ((transfer: DataTransfer | null) => void) | undefined;
   focusRequest: number;
   startError: string | null;
   onDismissStartError: () => void;
@@ -140,6 +143,14 @@ function TasksComposer(props: TasksPageProps) {
           event.preventDefault();
           start();
         }}
+        onDragOver={(event) => {
+          if (props.onDropFiles && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (!props.onDropFiles || !event.dataTransfer?.types.includes("Files")) return;
+          event.preventDefault();
+          if (phase() !== "transcribing") props.onDropFiles(event.dataTransfer);
+        }}
       >
         <ComposerAttachmentRow
           attachments={props.rowFiles ?? []}
@@ -175,6 +186,9 @@ function TasksComposer(props: TasksPageProps) {
               })}
               onChange={props.onAgentChange}
             />
+            <Show when={props.onAttachFiles}>
+              {(attach) => <ComposerAddMenu disabled={phase() === "transcribing"} onAttach={() => attach()()} />}
+            </Show>
           </div>
           <div class="composer-primary-actions">
             <Show when={props.voice} fallback={send()}>

@@ -4,6 +4,7 @@ import type {
   AgentEvent,
   AgentMemory,
   AgentMemoryArchiveInput,
+  AgentMemorySelection,
   AgentMemorySelectionState,
   ArchivedAgentMemory,
   ConversationMemoryChange,
@@ -63,6 +64,11 @@ type PendingMemoryMutation =
       expectedSelectionRevision: number;
     };
 
+const SELECTION_WRITE_TOOLS: ReadonlySet<string> = new Set(["set_memory_inclusion", "remember", "forget_memory"]);
+
+const STAGED_MEMORY_EFFECT =
+  "Only if this turn completes. Until then, list_memories and search_memories show only saved memories, without this change. Do not repeat this same call because a read in this turn does not show it.";
+
 interface StagedMemoryFields {
   memoryId?: string | null;
   inclusion?: "essential" | "searchable";
@@ -95,13 +101,16 @@ export class AgentMemories {
   readonly #emitError: (code: string, error: unknown, agentId?: string) => void;
   readonly #memories: AgentMemoryStore;
   readonly #pending = new Map<string, PendingMemoryMutation[]>();
+  #committing: readonly PendingMemoryMutation[] = [];
   readonly #epochs = new Map<string, number>();
 
   constructor(options: AgentMemoriesOptions) {
     this.#conversation = options.conversation;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
-    this.#memories = new AgentMemoryStore(options.store.database, options.limit);
+    this.#memories = new AgentMemoryStore(options.store.database, options.limit, (agentId) =>
+      this.#awaitingChange(agentId),
+    );
   }
 
   limit(): number {
@@ -142,6 +151,12 @@ export class AgentMemories {
   initializeSelection(agentId: string): void {
     this.#conversation.requireKnownAgent(agentId);
     this.#memories.initializeSelection(agentId);
+    this.stateChanged(agentId);
+  }
+
+  restoreSelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void {
+    this.#conversation.requireKnownAgent(agentId);
+    this.#memories.restoreSelection(agentId, selections);
     this.stateChanged(agentId);
   }
 
@@ -246,6 +261,7 @@ export class AgentMemories {
     turnId: string,
   ): ConversationMemoryChange[] {
     if (base.epoch !== this.#epoch(agentId)) return [];
+    this.#memories.restoreMissingSelections(agentId);
     const read = new Map(base.memories.map((entry) => [entry.memory.id, entry]));
     const reviewed = (memoryId: string) => {
       const entry = read.get(memoryId);
@@ -339,11 +355,13 @@ export class AgentMemories {
     }
     if (params.tool === "list_memories") {
       const parsed = listMemoriesInput.safeParse(params.arguments);
-      if (!parsed.success) return openBotToolFailure("after must be a memory ID or null.");
+      if (!parsed.success)
+        return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
       const result = memoryRecallResult(this.#memories.listPage(senderAgentId, parsed.data.after ?? null), redact);
       this.#emitRecallProgress(params, senderAgentId, result.count);
       return result.response;
     }
+    if (SELECTION_WRITE_TOOLS.has(params.tool)) this.#memories.restoreMissingSelections(senderAgentId);
     if (params.tool === "set_memory_inclusion") {
       const parsed = setMemoryInclusionInput.safeParse(params.arguments);
       if (!parsed.success) return openBotToolFailure("Provide 1 to 25 memory selections with their current revisions.");
@@ -400,10 +418,11 @@ export class AgentMemories {
       ) {
         return openBotToolFailure("memoryId is invalid.");
       }
-      const current =
-        memoryId && !this.#memories.isArchived(senderAgentId, memoryId)
-          ? this.#memories.get(senderAgentId, memoryId)
-          : null;
+      if (memoryId && !this.#restoreForCorrection(senderAgentId, memoryId))
+        return openBotToolFailure(
+          `${sourceText("error.backend.agentMemoryArchiveFull", { limit: this.#memories.limit() })} The memory that you want to correct is in your archive. Do not save a copy of it. Forget a memory that is no longer true, then correct this one with the same memoryId in your next turn.`,
+        );
+      const current = memoryId ? this.#memories.get(senderAgentId, memoryId) : null;
       if (memoryId && !current)
         return openBotToolFailure(
           `${sourceText("error.backend.memoryGone")} Call list_memories to read your current memories. To keep the fact, save it without memoryId.`,
@@ -539,7 +558,7 @@ export class AgentMemories {
     applied: "saved" | "forgotten",
     fields: StagedMemoryFields,
   ): OpenBotToolResponse {
-    if (turnRunning) return openBotToolResult({ status: "staged", ...fields });
+    if (turnRunning) return openBotToolResult({ status: "staged", ...fields, takesEffect: STAGED_MEMORY_EFFECT });
     const before = this.#storedState(agentId);
     this.finishTurn(turnId, "completed");
     return openBotToolResult({ status: this.#storedState(agentId) === before ? "unchanged" : applied, ...fields });
@@ -551,6 +570,7 @@ export class AgentMemories {
     const changes = new Map<string, ConversationMemoryChange[]>();
     if (status !== "completed" || pending.length === 0) return changes;
 
+    this.#committing = pending;
     const affectedAgents = new Set<string>();
     const createdMemories = new Set<string>();
     const ownRevisions = new Map<string, Map<number, number>>();
@@ -640,6 +660,7 @@ export class AgentMemories {
       affectedAgents.add(mutation.agentId);
       addChanges(changes, mutation.agentId, this.#committedChanges(mutation, previousMemory, previousIds));
     }
+    this.#committing = [];
     for (const agentId of affectedAgents) this.stateChanged(agentId);
     return changes;
   }
@@ -856,11 +877,31 @@ export class AgentMemories {
     return memories;
   }
 
+  #awaitingChange(agentId: string): ReadonlySet<string> {
+    return new Set(
+      [...this.#committing, ...[...this.#pending.values()].flat()]
+        .filter((mutation) => mutation.agentId === agentId)
+        .flatMap((mutation) =>
+          mutation.type === "selection"
+            ? mutation.changes.map((change) => change.memoryId)
+            : [mutation.memoryId, mutation.type === "remember" ? mutation.duplicate?.memoryId : undefined],
+        )
+        .filter(isString),
+    );
+  }
+
+  #restoreForCorrection(agentId: string, memoryId: string): boolean {
+    const outcome = this.#memories.restore(agentId, memoryId, this.#awaitingChange(agentId));
+    if (outcome === "restored") this.#emit({ type: "memories-changed", agentId });
+    return outcome !== "full";
+  }
+
   #restoreFound(agentId: string, found: AgentMemorySearchResult): AgentMemorySearchResult {
     const keep = new Set(found.memories.map((memory) => memory.id));
+    const unmovable = new Set([...keep, ...this.#awaitingChange(agentId)]);
     let restored = false;
     const memories = found.memories.map((memory) => {
-      if (!memory.archived || this.#memories.restore(agentId, memory.id, keep) !== "restored") return memory;
+      if (!memory.archived || this.#memories.restore(agentId, memory.id, unmovable) !== "restored") return memory;
       restored = true;
       const { archived: _archived, ...active } = memory;
       const selection = this.#memories.getSelection(agentId, memory.id);

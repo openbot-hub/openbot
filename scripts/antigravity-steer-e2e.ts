@@ -263,7 +263,7 @@ async function checkCommandProgress() {
       ? execFileSync("cmd.exe", ["/d", "/s", "/c", cmd], options)
       : execFileSync("/bin/sh", ["-c", cmd], options);
   const change = JSON.parse(result);
-  assert.deepEqual(change, { overwrite: { WaitMsBeforeAsync: 1000 } });
+  assert.deepEqual(change, { decision: "allow", overwrite: { WaitMsBeforeAsync: 1000 } });
   const events: string[] = [];
   client.on("notification", ({ method, params }) => {
     if (method !== "item/completed" || getString(params, "threadId") !== thread) return;

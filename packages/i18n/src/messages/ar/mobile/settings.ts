@@ -222,6 +222,33 @@ export const messages = {
   "mobile.settings.gestures.drawerSwipe": "السحب للرجوع يفتح الشريط الجانبي",
   "mobile.settings.gestures.drawerSwipeFooter":
     "عند إيقاف هذا الخيار، يعيدك السحب للرجوع من علامة تبويب رئيسية إلى «الوكلاء».",
+  "mobile.settings.lowPower.title": "وضع الطاقة المنخفضة",
+  "mobile.settings.lowPower.on": "مفعّل",
+  "mobile.settings.lowPower.automatic": "تلقائي",
+  "mobile.settings.lowPower.off": "متوقف",
+  "mobile.settings.lowPower.auto": "وضع الطاقة المنخفضة التلقائي",
+  "mobile.settings.lowPower.startLevel": "التفعيل عند",
+  "mobile.settings.lowPower.autoFooter":
+    "يعمل أيضًا أثناء تفعيل توفير البطارية في هاتفك. بعد انخفاض البطارية، يتوقف عند شحن الهاتف.",
+  "mobile.settings.lowPower.reduceTitle": "التقليل في وضع الطاقة المنخفضة",
+  "mobile.settings.lowPower.motionText":
+    "تتوقف وجوه الوكلاء ونقاط العمل وكتابة الردود والخلفيات. يبقى السحب والانتقال بين الشاشات.",
+  "mobile.settings.lowPower.chats": "تحميل المحادثات مسبقًا",
+  "mobile.settings.lowPower.chatsText": "تُحمَّل المحادثة عند فتحها.",
+  "mobile.settings.lowPower.files": "الملفات الكبيرة",
+  "mobile.settings.lowPower.filesText": "الملفات الأكبر من {size} تنتظر نقرة منك.",
+  "mobile.settings.lowPower.refresh": "التحديث في الخلفية",
+  "mobile.settings.lowPower.refreshText": "تُحدَّث المحادثات عند فتح التطبيق.",
+  "mobile.settings.lowPower.hapticsText": "لا اهتزاز أثناء ظهور الرد.",
+  "mobile.settings.lowPower.unchangedFooter":
+    "تعمل الإشعارات والرسائل والمكالمات كالمعتاد. يحتفظ وكلاؤك بسرعتهم الكاملة.",
+  "mobile.settings.lowPower.notice.on": "وضع الطاقة المنخفضة مفعّل",
+  "mobile.settings.lowPower.notice.off": "عودة إلى الطاقة الكاملة",
+  "mobile.settings.lowPower.notice.battery": "البطارية عند {level}.",
+  "mobile.settings.lowPower.notice.systemSaver": "توفير البطارية في هاتفك مفعّل.",
+  "mobile.settings.lowPower.notice.charging": "هاتفك قيد الشحن.",
+  "mobile.settings.lowPower.notice.close": "حسنًا",
+  "mobile.settings.lowPower.notice.keepFullPower": "الطاقة الكاملة",
   "mobile.settings.animations.title": "الحركات",
   "mobile.settings.animations.fullMotion": "حركة كاملة",
   "mobile.settings.animations.reduced": "مخفّضة",
@@ -564,9 +591,10 @@ export const messages = {
   "mobile.settings.voice.interruptions.footer":
     "في المحادثة الصوتية، تكلّم أثناء رد الوكيل لإيقاف الرد، فيستمع إليك الوكيل. إذا أصدرت صوتًا قصيرًا فقط، يستمر الرد. يعمل ذلك مع سماعات الرأس، أو مع مكبر الصوت عندما يستطيع الهاتف إلغاء الصدى.",
   "mobile.settings.voice.languages.title": "اللغات المفضلة",
-  "mobile.settings.voice.languages.rowFooter": "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة.",
+  "mobile.settings.voice.languages.rowFooter":
+    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة. ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.rowFooterDictation":
-    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة. لتحديد اللغة التي تتحدث بها، استخدم «لغة الإملاء».",
+    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا في صفحات النماذج، كمقترحة. لتحديد اللغة التي تتحدث بها، استخدم «لغة الإملاء». ويتوقع GPT Live Voice أيضًا سماع هذه اللغات.",
   "mobile.settings.voice.languages.search": "ابحث عن لغات",
   "mobile.settings.voice.languages.chosen": "لغاتك",
   "mobile.settings.voice.languages.all": "كل اللغات",
@@ -704,7 +732,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} لـ {agent}",
   "mobile.settings.agents.steer": "توجيه الوكلاء أثناء عملهم",
   "mobile.settings.agents.steerFooter":
-    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار.",
+    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
   "mobile.settings.agents.planCardFooter": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "mobile.settings.agents.commitSection": "إيداعات Git",
   "mobile.settings.agents.commitCoAuthor": "ذكر OpenBot في الإيداعات",

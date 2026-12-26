@@ -17,7 +17,7 @@ export function placedPagesOf(messages: readonly ChatMessage[]): PlacedChatPages
         },
       ];
     }),
-    (text) => parseFinishedChatMarkdown(text, true),
+    (text) => parseFinishedChatMarkdown(text, true, true),
   );
 }
 

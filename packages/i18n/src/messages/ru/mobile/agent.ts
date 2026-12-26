@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Сервер не смог выполнить это действие. Попробуйте ещё раз.",
   "mobile.agent.menu.deleteTitle": "Удалить {name}?",
   "mobile.agent.menu.deleteBody": "Агент пропадёт с этого сервера.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Агент и его диалог в OpenBot будут удалены из приложения. Его очередь, воспоминания, регулярные задачи и рабочее пространство удаляются. История его чатов, которую хранит подключённый CLI-провайдер, тоже удаляется. Codex только архивирует свои чаты, и часть истории провайдера может остаться.",
   "mobile.agent.menu.markRead": "Отметить прочитанным",
   "mobile.agent.menu.markUnread": "Непрочитано",
   "mobile.agent.menu.mute": "Отключить уведомления",
@@ -205,6 +207,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Не удалось сохранить изменения. Попробуйте ещё раз.",
   "mobile.agent.record.testFailed": "Не удалось начать пробный запуск.",
   "mobile.agent.record.memory": "Запись памяти",
+  "mobile.agent.record.memoryTooLong":
+    "Сократите запись памяти до {limit} символов или разделите её на несколько записей. Более длинная запись не сохраняется.",
   "mobile.agent.record.deleteMemoryTitle": "Удалить эту запись памяти?",
   "mobile.agent.record.deleteMemoryBody": "Эта запись памяти будет удалена.",
   "mobile.agent.record.deleteMemory": "Удалить запись памяти",
@@ -312,9 +316,15 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Месяцы без числа {day} пропускаются.",
   "mobile.agent.record.cronHint":
     "Пять полей: минута, час, день месяца, месяц и день недели. Например, 0 9 * * 1-5 запускает задачу в 9:00 по будням.",
-  "mobile.agent.record.intervalMinutes": "Раз в {amount} мин",
-  "mobile.agent.record.intervalHours": "Раз в {amount} ч",
-  "mobile.agent.record.intervalDays": "Раз в {amount} дн.",
+  "mobile.agent.record.intervalMinutes": {
+    other: "Раз в {count} мин",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "Раз в {count} ч",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "Раз в {count} дн.",
+  },
   "mobile.agent.record.intervalFirstRun": "Первый запуск — {start}",
   "mobile.agent.record.intervalStarted": "Начало — {start}",
   "mobile.agent.record.problem.invalidDate": "В этом месяце такого числа нет.",
@@ -379,6 +389,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API-ключ {number}",
   "mobile.agent.runtime.accountApiKey": "API-ключ",
   "mobile.agent.runtime.accountUnsupported": "Этот хост не позволяет менять аккаунт агента с удалённого устройства.",
+  "mobile.agent.record.model.agent": "Как у агента ({model}, {effort})",
+  "mobile.agent.record.model.own": "Другая модель",
   "mobile.agent.runtime.model": "Модель",
   "mobile.agent.runtime.reasoning": "Уровень рассуждения",
   "mobile.agent.runtime.effort.none": "Нет",
@@ -390,6 +402,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Предельный",
   "mobile.agent.runtime.effort.ultra": "Ультра",
   "mobile.agent.runtime.effort.persistent": "Непрерывный",
+  "mobile.agent.runtime.effortFixed": "{effort}, задаёт {provider}",
   "mobile.agent.runtime.loadingModels": "Загружаем модели…",
   "mobile.agent.runtime.noModels": "Для этого провайдера моделей нет.",
   "mobile.agent.runtime.searchModels": "Поиск моделей",
@@ -413,7 +426,7 @@ export const messages = {
     "На этом хосте включён турбо-режим, поэтому все агенты одобряют действия автоматически.",
   "mobile.agent.access.workspaceNote": "Агент работает в своём рабочем пространстве и общей папке на хосте.",
   "mobile.agent.access.askNote":
-    "Агент спрашивает вас, прежде чем использовать инструмент OpenBot или опубликовать сайт, а также когда его провайдер запрашивает одобрение.",
+    "Агент спрашивает вас перед важными действиями, например перед публикацией сайта, а также когда его провайдер запрашивает одобрение.",
   "mobile.agent.access.fullNote": "Агент действует без подтверждения, кроме вопросов, которые он задаёт вам.",
   "mobile.agent.access.fullTitle": "Выдать этому агенту полный доступ?",
   "mobile.agent.access.askTitle": "Разрешить этому агенту работать за пределами рабочего пространства?",
@@ -445,7 +458,12 @@ export const messages = {
     "Если {model} достигнет лимита использования до того, как {name} начнёт писать, {name} спросит вас, какую модель использовать.",
   "mobile.agent.backupModels.introAutomatic":
     "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Если у {model} останется не более {percent} лимита использования, {name} начнёт следующее сообщение на первой доступной модели по порядку. После обновления лимита {name} вернётся к {model}. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
   "mobile.agent.backupModels.ask": "Спрашивать перед переключением",
+  "mobile.agent.backupModels.switchAt": "Переключать",
+  "mobile.agent.backupModels.switchAtLimit": "При лимите",
+  "mobile.agent.backupModels.switchAtPercent": "Осталось {percent}",
   "mobile.agent.backupModels.order": "Порядок",
   "mobile.agent.backupModels.empty": "Порядок не задан. {name} предлагает каждую доступную модель.",
   "mobile.agent.backupModels.add": "Добавить резервную модель",
@@ -463,7 +481,7 @@ export const messages = {
     "Если лимит использования остановит {name} после начала работы, {name} продолжит ту же работу на первой доступной модели из списка. Когда лимит закончится или через 10 минут после ошибки провайдера, {name} вернётся к {model}.",
   "mobile.agent.busyMessage.label": "Во время работы",
   "mobile.agent.busyMessage.footer":
-    "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода.",
+    "Что происходит с сообщением от вас или другого агента, которое приходит во время работы агента. «Очередь» хранит его до конца хода. «Направлять» передаёт его агенту во время хода. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "mobile.agent.busyMessage.queue": "Очередь",
   "mobile.agent.busyMessage.steer": "Направлять",
   "mobile.agent.busyMessage.hostDefaultQueue": "Очередь (по умолчанию на хосте)",
@@ -629,7 +647,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "Токенов: {tokens}",
   "mobile.agent.usage.noDailyCost": "Оценок стоимости по дням за этот период нет.",
   "mobile.agent.usage.noDailyTokens": "За этот период нет записанных данных о токенах по дням.",
-  "mobile.agent.usage.selectedDay": "{date} · токенов: {tokens} · {cost} · сеансов: {sessions}",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · токенов: {tokens} · {cost} · сеансов: {sessions}",
+  },
   "mobile.agent.usage.selectDay": "Выберите день, чтобы увидеть итоги.",
   "mobile.agent.usage.tryOtherRange": "Выберите другой диапазон дат, чтобы посмотреть более раннюю активность.",
   "mobile.agent.usage.activity": "Активность",

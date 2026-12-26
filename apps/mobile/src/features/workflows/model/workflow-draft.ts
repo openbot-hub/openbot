@@ -1,10 +1,11 @@
-import type {
-  RoutineSchedule,
-  WorkflowBranch,
-  WorkflowDetail,
-  WorkflowFieldValue,
-  WorkflowGraph,
-  WorkflowNode,
+import {
+  type RoutineSchedule,
+  WORKFLOW_STEP_THREAD_FORMAT,
+  type WorkflowBranch,
+  type WorkflowDetail,
+  type WorkflowFieldValue,
+  type WorkflowGraph,
+  type WorkflowNode,
 } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
 import { create } from "zustand";
@@ -30,6 +31,7 @@ export interface WorkflowDraft {
   serverId: string;
   workflowId: string | null;
   baseRevision: number;
+  stepThreads: boolean;
   title: string;
   graph: WorkflowGraph;
   outline: WorkflowOutline | null;
@@ -58,6 +60,7 @@ export function draftFrom(serverId: string, detail: WorkflowDetail | null, title
     serverId,
     workflowId: detail?.summary.id ?? null,
     baseRevision: detail?.revision ?? 0,
+    stepThreads: (detail?.hostFormat ?? 1) >= WORKFLOW_STEP_THREAD_FORMAT,
     title: name,
     graph,
     outline,
@@ -93,7 +96,7 @@ interface DraftStore {
   setSchedule: (nodeId: string, schedule: RoutineSchedule | undefined) => void;
   add: (key: AddKey, list: FlowList, index: number) => string | null;
   addAt: (key: AddKey, place: GraphPlace) => string | null;
-  connect: (nodeId: string) => void;
+  connect: (nodeId: string) => boolean;
   remove: (nodeId: string) => void;
   move: (nodeId: string, direction: -1 | 1) => boolean;
   duplicate: (nodeId: string) => string | null;
@@ -187,9 +190,7 @@ export const useWorkflowDraft = create<DraftStore>((set, get) => {
       set({ draft: { ...draft, graph } });
       return node.id;
     },
-    connect: (nodeId) => {
-      changeOutline((draft, outline) => connectStep(draft.graph, outline, nodeId));
-    },
+    connect: (nodeId) => changeOutline((draft, outline) => connectStep(draft.graph, outline, nodeId)),
     remove: (nodeId) => {
       changeOutline((draft, outline) => removeStep(draft.graph, outline, nodeId));
     },

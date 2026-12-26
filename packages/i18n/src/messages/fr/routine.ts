@@ -27,9 +27,18 @@ export const messages = {
   "routine.summary.weeklySentence": "Le {weekday} à {time}",
   "routine.summary.monthly": "le {day} de chaque mois à {time}",
   "routine.summary.monthlySentence": "Le {day} de chaque mois à {time}",
-  "routine.summary.intervalMinutes": "Toutes les {amount} minutes",
-  "routine.summary.intervalHours": "Toutes les {amount} heures",
-  "routine.summary.intervalDays": "Tous les {amount} jours",
+  "routine.summary.intervalMinutes": {
+    one: "Toutes les minutes",
+    other: "Toutes les {count} minutes",
+  },
+  "routine.summary.intervalHours": {
+    one: "Toutes les heures",
+    other: "Toutes les {count} heures",
+  },
+  "routine.summary.intervalDays": {
+    one: "Tous les jours",
+    other: "Tous les {count} jours",
+  },
   "routine.summary.advanced": "Planification avancée",
   "routine.summary.cron": "Cron {expression}",
 
@@ -127,6 +136,8 @@ export const messages = {
   },
   "routine.history.ranLate": "Exécutée en retard à {time}",
   "routine.history.nothingNew": "Rien de nouveau",
+  "routine.history.linkedFailed": "Échec de {name} : {reason}",
+  "routine.history.linkedUnfinished": "{name} n’a pas terminé.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Impossible de charger les requêtes du webhook.",
 
@@ -360,6 +371,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Décrivez ce que ce canal doit faire.",
   "routine.settings.instructionNoUpdateHint":
     "Pour ne rien publier quand il n’y a rien à signaler, demandez à l’agent de répondre [[no-update]].",
+  "routine.settings.model.agent": "Comme l’agent ({model}, {effort})",
+  "routine.settings.model.own": "Autre modèle",
+  "routine.settings.model.saveFailed": "La routine est enregistrée, mais pas son modèle. Réessayez.",
   "routine.settings.limitPolicy": "Si le compte atteint sa limite",
   "routine.settings.limitPolicy.wait": "Attendre et exécuter après la réinitialisation",
   "routine.settings.limitPolicy.skip": "Ignorer cette exécution",

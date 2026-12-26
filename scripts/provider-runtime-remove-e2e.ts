@@ -38,12 +38,14 @@ interface Report {
   heldRefused?: string;
   heldWhole?: boolean;
   siblingKept?: boolean;
+  agentVersionKept?: boolean;
   turnedOffRemoved?: boolean;
   sharedKept?: boolean;
   readyPhase?: string;
   readyBackupCollected?: boolean;
   readyRecentKept?: boolean;
   readyRecentStampedAgain?: boolean;
+  readyRunning?: { kept: boolean; stamped: boolean; collectedAfter: boolean };
   readyMeasured?: number;
   storageBefore?: { bytes: number; providers: ManagedProviderId[] };
   storageHeldFailure?: string;
@@ -181,6 +183,19 @@ try {
   report.readyRecentStampedAgain = (await stat(readyRecent)).mtimeMs !== recent.getTime();
   assert.equal(report.readyRecentStampedAgain, false, "the replaced version is not stamped again");
 
+  const readyRunning = await install(READY, "0.0.3", old);
+  manager.setRunningExecutables(() => [join(readyRunning, "bin", "codex")]);
+  await runCauseEffect(manager.removeOldVersions());
+  const kept = await exists(readyRunning);
+  assert.ok(kept, "an old version that a client runs from stays");
+  const stamped = (await stat(readyRunning)).mtimeMs > old.getTime();
+  assert.ok(stamped, "it is stamped, so a sibling keeps it too");
+  manager.setRunningExecutables(() => []);
+  await utimes(readyRunning, old, old);
+  await runCauseEffect(manager.removeOldVersions());
+  report.readyRunning = { kept, stamped, collectedAfter: await gone(readyRunning) };
+  assert.ok(report.readyRunning.collectedAfter, "it goes when no client runs from it");
+
   const measure = async (provider: ManagedProviderId) =>
     (await runCauseEffect(manager.measureDownload(provider))).bytes;
   report.bytesBefore = {
@@ -244,6 +259,15 @@ try {
   report.siblingKept = await exists(siblingVersion);
   assert.ok(report.siblingKept, "a version a sibling stamped recently stays");
 
+  const agentVersion = await install(OFF, "0.0.4", old);
+  manager.setRunningExecutables(() => [join(agentVersion, "bin", "claude")]);
+  await runCauseEffect(manager.removeDownload(OFF));
+  report.agentVersionKept = await exists(agentVersion);
+  assert.ok(report.agentVersionKept, "a version that an agent's own process runs from stays");
+  manager.setRunningExecutables(() => []);
+  await runCauseEffect(manager.removeDownload(OFF));
+  assert.ok(await gone(agentVersion), "the version goes when no own process runs from it");
+
   off.add(TURNED_OFF);
   off.add(SHARED);
   const sharedStamp = new Date((await stat(sharedVersion)).mtimeMs + 5000);
@@ -277,7 +301,7 @@ try {
   } finally {
     await chmod(targetRoot(HELD), 0o755);
   }
-  assert.equal(report.storageHeldFailure, "Could not remove the CLI downloads of Muse.", "the failure names it");
+  assert.equal(report.storageHeldFailure, "Could not remove the CLI downloads of Muse Code.", "the failure names it");
   report.storageOffRemoved = !(await exists(offLater));
   assert.ok(report.storageOffRemoved, "one failure does not stop the others");
   report.storageAfter = await runCauseEffect(manager.removeRemovableRuntimes());

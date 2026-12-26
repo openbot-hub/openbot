@@ -193,6 +193,33 @@ export const messages = {
   "mobile.settings.gestures.drawerSwipe": "뒤로 스와이프하여 사이드바 열기",
   "mobile.settings.gestures.drawerSwipeFooter":
     "이 옵션을 끄면 기본 탭에서 뒤로 스와이프할 때 에이전트 목록으로 돌아갑니다.",
+  "mobile.settings.lowPower.title": "저전력 모드",
+  "mobile.settings.lowPower.on": "켬",
+  "mobile.settings.lowPower.automatic": "자동",
+  "mobile.settings.lowPower.off": "끔",
+  "mobile.settings.lowPower.auto": "자동 저전력 모드",
+  "mobile.settings.lowPower.startLevel": "켜는 잔량",
+  "mobile.settings.lowPower.autoFooter":
+    "휴대폰의 배터리 절약이 켜져 있는 동안에도 켜집니다. 배터리 부족으로 켜진 경우 휴대폰을 충전하면 꺼집니다.",
+  "mobile.settings.lowPower.reduceTitle": "저전력 모드에서 줄이기",
+  "mobile.settings.lowPower.motionText":
+    "에이전트 얼굴, 작업 점, 답장 입력 효과, 배경이 멈춥니다. 스와이프와 화면 전환은 그대로입니다.",
+  "mobile.settings.lowPower.chats": "채팅 미리 불러오기",
+  "mobile.settings.lowPower.chatsText": "채팅을 열 때 불러옵니다.",
+  "mobile.settings.lowPower.files": "큰 파일",
+  "mobile.settings.lowPower.filesText": "{size}보다 큰 파일은 탭할 때까지 기다립니다.",
+  "mobile.settings.lowPower.refresh": "백그라운드 새로 고침",
+  "mobile.settings.lowPower.refreshText": "앱을 열 때 채팅이 업데이트됩니다.",
+  "mobile.settings.lowPower.hapticsText": "답장이 나타나는 동안 진동하지 않습니다.",
+  "mobile.settings.lowPower.unchangedFooter":
+    "알림, 메시지, 통화는 평소처럼 작동합니다. 에이전트는 최고 속도를 유지합니다.",
+  "mobile.settings.lowPower.notice.on": "저전력 모드 켜짐",
+  "mobile.settings.lowPower.notice.off": "다시 최대 성능",
+  "mobile.settings.lowPower.notice.battery": "배터리 잔량 {level}.",
+  "mobile.settings.lowPower.notice.systemSaver": "휴대폰의 배터리 절약이 켜져 있습니다.",
+  "mobile.settings.lowPower.notice.charging": "휴대폰을 충전하고 있습니다.",
+  "mobile.settings.lowPower.notice.close": "확인",
+  "mobile.settings.lowPower.notice.keepFullPower": "최대 성능 유지",
   "mobile.settings.animations.title": "애니메이션",
   "mobile.settings.animations.fullMotion": "전체 동작",
   "mobile.settings.animations.reduced": "줄임",
@@ -518,9 +545,10 @@ export const messages = {
   "mobile.settings.voice.interruptions.footer":
     "음성 대화에서 에이전트가 답하는 동안 말하면 답변이 멈추고 에이전트가 사용자의 말을 듣습니다. 짧은 소리만 내면 답변이 계속됩니다. 헤드폰을 쓰거나, 휴대폰이 에코를 제거할 수 있으면 스피커에서도 작동합니다.",
   "mobile.settings.voice.languages.title": "선호 언어",
-  "mobile.settings.voice.languages.rowFooter": "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다.",
+  "mobile.settings.voice.languages.rowFooter":
+    "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
   "mobile.settings.voice.languages.rowFooterDictation":
-    "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다. 말하는 언어는 받아쓰기 언어에서 설정하세요.",
+    "이 언어를 잘 아는 모델이 모델 페이지 맨 위에 추천으로 표시됩니다. 말하는 언어는 받아쓰기 언어에서 설정하세요. GPT Live Voice도 이 언어를 예상하고 듣습니다.",
   "mobile.settings.voice.languages.search": "언어 검색",
   "mobile.settings.voice.languages.chosen": "내 언어",
   "mobile.settings.voice.languages.all": "모든 언어",
@@ -658,7 +686,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{agent}의 {setting}",
   "mobile.settings.agents.steer": "작업 중인 에이전트에 방향 지시",
   "mobile.settings.agents.steerFooter":
-    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요.",
+    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "mobile.settings.agents.planCardFooter": "긴 작업 전에 에이전트가 계획을 보여줘요.",
   "mobile.settings.agents.commitSection": "Git 커밋",
   "mobile.settings.agents.commitCoAuthor": "커밋에 OpenBot 표시",

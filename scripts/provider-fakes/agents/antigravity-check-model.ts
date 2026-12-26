@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
@@ -5,15 +6,44 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
-const models = (process.env.FAKE_MODELS ?? "").split(",");
+const addedAccount = process.argv.some((argument) => argument.includes("provider-accounts"));
+const accountModels = process.env.FAKE_ACCOUNT_MODELS_FILE;
+const listed = addedAccount && accountModels ? readFileSync(accountModels, "utf8") : process.env.FAKE_MODELS;
+const models = (listed ?? "").split(",");
+if (accountModels)
+  logEntry({ event: "start", kind: "process", model: null, pid: process.pid, addedAccount, at: Date.now() });
+const effortModels = (process.env.FAKE_EFFORT_MODELS ?? "").split(",").filter(Boolean);
 const current = new Map<string, string>();
+const efforts = new Map<string, string>();
 let sessions = 0;
 
 const ANSWERS = [
   { kind: "finish-check", marker: "OpenBot finish check", answer: { verdict: "done" } },
   { kind: "memory-review", marker: "You keep the long-term memory of the agent", answer: { operations: [] } },
+  { kind: "follow-up", marker: "You prepare private follow-ups", answer: { items: [], resolved: [] } },
   { kind: "thread-title", marker: "OpenBot thread title", answer: { title: "Garden notes" } },
 ];
+
+function configOptions(sessionId: string) {
+  if (!effortModels.length) return {};
+  const model = current.get(sessionId) ?? "";
+  const select = (id: string, category: string, currentValue: string, values: readonly string[]) => ({
+    id,
+    name: id,
+    category,
+    type: "select",
+    currentValue,
+    options: values.map((value) => ({ value, name: value })),
+  });
+  return {
+    configOptions: [
+      select("model", "model", model, models),
+      ...(effortModels.includes(model)
+        ? [select("thinking", "thought_level", efforts.get(sessionId) ?? "medium", ["low", "medium", "high"])]
+        : []),
+    ],
+  };
+}
 
 async function listOpenBotTools(servers: NonNullable<AcpParams["mcpServers"]>): Promise<void> {
   const initialize = {
@@ -37,12 +67,15 @@ async function listOpenBotTools(servers: NonNullable<AcpParams["mcpServers"]>): 
 }
 
 function open(sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]): void {
+  if (accountModels)
+    logEntry({ event: "open", kind: "process", model: null, pid: process.pid, addedAccount, at: Date.now() });
   const currentModelId = current.get(sessionId) ?? models[0] ?? "";
   current.set(sessionId, currentModelId);
   void listOpenBotTools(request.params.mcpServers ?? []).then(() =>
     peer.reply(request, {
       ...(request.method === "session/new" ? { sessionId } : {}),
       models: { availableModels: models.map((modelId) => ({ modelId, name: modelId })), currentModelId },
+      ...configOptions(sessionId),
     }),
   );
 }
@@ -65,11 +98,22 @@ serveFakeAcpAgent({
     current.set(request.params.sessionId ?? "", request.params.modelId ?? "");
     peer.reply(request, {});
   },
+  "session/set_config_option": (request, peer) => {
+    const { sessionId = "", configId, value = "" } = request.params;
+    (configId === "model" ? current : efforts).set(sessionId, String(value));
+    peer.reply(request, configOptions(sessionId));
+  },
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const side = ANSWERS.find(({ marker }) => text.includes(marker));
-    logEntry({ event: "prompt", kind: side?.kind ?? "chat", model: current.get(sessionId) ?? null });
+    logEntry({
+      event: "prompt",
+      kind: side?.kind ?? "chat",
+      model: current.get(sessionId) ?? null,
+      effort: efforts.get(sessionId) ?? null,
+      addedAccount,
+    });
     if (side) peer.say(sessionId, JSON.stringify(side.answer));
     else if (!text.includes("notes.txt")) peer.say(sessionId, "Hello.");
     else {

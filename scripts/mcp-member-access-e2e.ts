@@ -8,6 +8,7 @@ import {
   decodeMcpAccessSnapshot,
   decodeSignInRelayFlow,
   decodeSignInRelayStatus,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   MASKED_MCP_SECRET,
   type McpAccessSnapshot,
   type McpServerAccess,
@@ -24,7 +25,11 @@ import {
   teamCapabilitiesForProtocol,
   teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
-import { MCP_ACCESS_CAPABILITY, MCP_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/mcp-access-v1";
+import {
+  GITHUB_AGENT_ACCESS_CAPABILITY,
+  MCP_ACCESS_CAPABILITY,
+  MCP_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/mcp-access-v1";
 import { MCP_SIGN_IN_APP_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
 import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
@@ -165,6 +170,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -182,6 +188,7 @@ const teamBrowser: TeamApiBrowser = {
   dispatchViewInput: unused,
   copyViewSelection: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
   importSignIn: unused,
   answerHttpSignIn: unused,
   changeElementNotes: unused,
@@ -1085,6 +1092,42 @@ try {
     };
   });
 
+  await step("access: an owner limits the built-in GitHub app to chosen agents", async () => {
+    const token = await login(OWNER);
+    const onGitHub = (path: string, body: unknown, as = token, capabilities?: readonly string[]) =>
+      call("POST", path, {
+        token: as,
+        body,
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: capabilities ?? teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+      });
+    const github = (body: unknown) => decodeMcpAccessSnapshot(body).servers?.[GITHUB_CONNECTOR_MCP_SERVER_ID];
+    const open = await onGitHub(MCP_ACCESS_ROUTES.read, {});
+    assert.deepEqual(github(open.body), OPEN, "GitHub is not open to all agents at first.");
+    const older = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
+      (capability) => capability !== GITHUB_AGENT_ACCESS_CAPABILITY,
+    );
+    assert.equal(github((await onGitHub(MCP_ACCESS_ROUTES.read, {}, token, older)).body), undefined);
+    const forMember = decodeMcpAccessSnapshot((await onGitHub(MCP_ACCESS_ROUTES.read, {}, await login(MEMBER))).body);
+    assert.equal(forMember.mine[GITHUB_CONNECTOR_MCP_SERVER_ID], undefined, "A member got the GitHub entry.");
+    const change = {
+      revision: decodeMcpAccessSnapshot(open.body).revision,
+      mcpServerId: GITHUB_CONNECTOR_MCP_SERVER_ID,
+      access: { ...OPEN, agents: ["agent-a"] },
+    };
+    assert.equal((await onGitHub(MCP_ACCESS_ROUTES.set, change, token, older)).status, 400);
+    refused(await onGitHub(MCP_ACCESS_ROUTES.set, change, await login(MEMBER)), ADMIN_REQUIRED, "member GitHub set");
+    const saved = await onGitHub(MCP_ACCESS_ROUTES.set, change);
+    assert.equal(saved.status, 200, `Set returned ${saved.status}: ${JSON.stringify(saved.body)}`);
+    const other = await setAccess(token, ownerRow.id, { ...OPEN, agents: ["agent-b"] });
+    assert.equal(other.status, 200, `Set returned ${other.status}.`);
+    await stopHost();
+    host = await startHost(true);
+    const kept = await onGitHub(MCP_ACCESS_ROUTES.read, {}, await login(OWNER));
+    assert.deepEqual(github(kept.body), change.access, "The GitHub list did not stay after a save by an older client.");
+    return { kept: github(kept.body) };
+  });
+
   await step("access: a removed server loses its entry", async () => {
     const ownerAgain = await login(OWNER);
     assert.equal((await setAccess(ownerAgain, ownerRow.id, { ...OPEN, everyone: "none" })).status, 200);
@@ -1159,6 +1202,7 @@ try {
       const refused = await finish(denied.url);
       assert.equal(refused.error, sourceText("error.backend.mcpSignInUnsavedAccountRefused"));
       assert.equal(oauth.signedIn(denied.url), false);
+      assert.equal(records.has(denied.url), false, "A refused account of an unsaved app kept its record.");
       assert.equal(oauth.signedIn(allowed.url), true);
       assert.equal((await listedNames(token)).includes("gitlab"), false);
       await save(token, httpServer("gitlab", denied.url));

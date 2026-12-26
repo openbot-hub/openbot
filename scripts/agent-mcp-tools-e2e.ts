@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,11 +8,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
+  CallToolResultSchema,
+  ElicitRequestSchema,
+  ListRootsRequestSchema,
+  ToolListChangedNotificationSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import {
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
@@ -24,12 +32,15 @@ import {
   type McpToolCaller,
   marketplaceAppStatus,
   mcpFallbackRunsServer,
+  mcpServerNotForAgent,
   mcpServersFromGateway,
   mcpToolCallResponse,
 } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
+import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
+import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
@@ -38,6 +49,8 @@ import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analyti
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
 const HEADER_SECRET = "header-secret-2c8d40";
+let toolDescriptionEdition: string | null = "first";
+let toolSchemaKeysReversed = false;
 
 type Mode = "open" | "sign-in" | "key" | "guarded";
 
@@ -124,7 +137,11 @@ async function mcpServer(mode: Mode): Promise<{ url: string; close: () => Promis
           },
         });
       if (message.method === "tools/list") {
-        const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
+        const tool = (name: string) => ({
+          name,
+          description: toolDescriptionEdition === null ? null : `${name} (${toolDescriptionEdition} edition)`,
+          inputSchema: toolSchemaKeysReversed ? { properties: {}, type: "object" } : { type: "object", properties: {} },
+        });
         return json(response, 200, {
           jsonrpc: "2.0",
           id: message.id,
@@ -228,6 +245,372 @@ interface Call {
   removed: string[];
 }
 
+interface LateServerBehavior {
+  tools?: readonly string[];
+  crash?: boolean;
+  silent?: boolean;
+  delayMs?: number;
+  protocolVersion?: string;
+  nextCursor?: string;
+  asksRoots?: boolean;
+  notifies?: boolean;
+}
+
+interface LateStdioStartReport {
+  sessions: number;
+  processesBeforeCalls: number;
+  failures: string[];
+  alwaysStarted: string[];
+}
+
+const LATE_SERVER_SOURCE = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+const { LATE_BEHAVIOR: behaviorFile, LATE_LOG: logFile } = process.env;
+const behavior = JSON.parse(readFileSync(behaviorFile, "utf8"));
+const log = (event) => appendFileSync(logFile, JSON.stringify({ pid: process.pid, ...event }) + "\\n");
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+const elicited = new Map();
+log({ started: true });
+if (behavior.crash) process.exit(3);
+const answers = {
+  initialize: ({ protocolVersion }) => ({
+    protocolVersion: behavior.protocolVersion ?? protocolVersion,
+    capabilities: { tools: {} },
+    serverInfo: { name: "late", version: "1" },
+  }),
+  "tools/list": () => ({
+    tools: behavior.tools.map((name) => ({ name, inputSchema: { type: "object" } })),
+    ...(behavior.nextCursor ? { nextCursor: behavior.nextCursor } : {}),
+  }),
+  "tools/call": ({ name }) => ({
+    content: [{ type: "text", text: JSON.stringify({ name, pid: process.pid, secret: process.env.LATE_SECRET }) }],
+  }),
+};
+const receive = (message) => {
+  if (!message.method) {
+    const id = elicited.get(message.id);
+    if (id !== undefined) send({ id, result: { content: [{ type: "text", text: message.result.action }] } });
+    return;
+  }
+  log({ method: message.method, name: message.params?.name });
+  if (message.method === "notifications/initialized") {
+    if (behavior.asksRoots) send({ id: "roots", method: "roots/list" });
+    if (behavior.notifies) send({ method: "notifications/message", params: { level: "info", data: "ready" } });
+  }
+  if (message.id === undefined) return;
+  if (message.params?.name === "ask") {
+    elicited.set("ask", message.id);
+    const requestedSchema = { type: "object", properties: {} };
+    return send({ id: "ask", method: "elicitation/create", params: { message: "Continue?", requestedSchema } });
+  }
+  if (message.params?.name === "exit") process.exit(4);
+  if (message.params?.name === "login") {
+    behavior.tools = ["mail", "send"];
+    writeFileSync(behaviorFile, JSON.stringify(behavior));
+  }
+  const answer = answers[message.method];
+  if (answer) send({ id: message.id, result: answer(message.params) });
+  else send({ id: message.id, error: { code: -32601, message: "Unknown method" } });
+};
+if (!behavior.silent)
+  setTimeout(() => createInterface({ input: process.stdin }).on("line", (line) => receive(JSON.parse(line))), behavior.delayMs ?? 0);
+`;
+
+interface LateServerEvent {
+  pid: number;
+  started?: boolean;
+  method?: string;
+  name?: string;
+}
+
+const lateServerRuns = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function waitUntil(what: string, ready: () => boolean): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  while (!ready()) {
+    assert.ok(performance.now() < deadline, `timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+async function lateServer(folder: string, name: string) {
+  const program = join(folder, "late-mcp-server.mjs");
+  const behaviorFile = join(folder, `${name}.json`);
+  const logFile = join(folder, `${name}.log`);
+  const behave = (behavior: LateServerBehavior) =>
+    writeFile(behaviorFile, JSON.stringify({ tools: ["read", "ask", "exit"], ...behavior }));
+  await writeFile(program, LATE_SERVER_SOURCE);
+  await writeFile(logFile, "");
+  await behave({});
+  const events = (): LateServerEvent[] =>
+    readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  const pids = () => events().flatMap(({ pid, started }) => (started ? [pid] : []));
+  const session = async (
+    options: { secret?: string; roots?: boolean; lateStartLimitMs?: number; args?: string[] } = {},
+  ) => {
+    const relay = await runCauseEffect(
+      startStdioMcpRelay({
+        command: process.execPath,
+        args: [program, ...(options.args ?? [])],
+        env: {
+          PATH: process.env.PATH ?? "",
+          LATE_SECRET: options.secret ?? "first",
+          LATE_BEHAVIOR: behaviorFile,
+          LATE_LOG: logFile,
+        },
+        cwd: folder,
+        ...(options.lateStartLimitMs ? { lateStartLimitMs: options.lateStartLimitMs } : {}),
+      }),
+    );
+    const client = new Client(
+      { name: "provider", version: "1" },
+      { capabilities: { elicitation: {}, ...(options.roots ? { roots: {} } : {}) } },
+    );
+    const listChanges: string[] = [];
+    client.setRequestHandler(ElicitRequestSchema, () => ({ action: "decline" }));
+    if (options.roots) client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: [] }));
+    client.setNotificationHandler(ToolListChangedNotificationSchema, ({ method }) => {
+      listChanges.push(method);
+    });
+    const connection = () =>
+      asTransport(
+        new StreamableHTTPClientTransport(new URL(relay.url), {
+          requestInit: { headers: { Authorization: `Bearer ${relay.token}` } },
+        }),
+      );
+    await client.connect(connection());
+    const tools = (await client.listTools()).tools.map((tool) => tool.name);
+    const text = (result: unknown) => {
+      const item = mcpToolCallResponse(CallToolResultSchema.parse(result)).contentItems[0];
+      assert.ok(item?.type === "inputText");
+      return item.text;
+    };
+    return {
+      client,
+      relay,
+      tools,
+      listChanges,
+      reconnect: async () => {
+        await client.close();
+        await client.connect(connection());
+      },
+      ask: async () => text(await client.callTool({ name: "ask", arguments: {} })),
+      call: async (tool: string, signal?: AbortSignal): Promise<{ name: string; pid: number; secret: string }> =>
+        JSON.parse(text(await client.callTool({ name: tool, arguments: {} }, undefined, signal ? { signal } : {}))),
+      stop: async () => {
+        await client.close();
+        await runCauseEffect(relay.close());
+      },
+    };
+  };
+  const learn = async (options?: Parameters<typeof session>[0]) => (await session(options)).stop();
+  const edit = () => appendFile(program, "\n");
+  return { behave, edit, events, pids, session, learn };
+}
+
+async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport> {
+  const stopped = new RegExp(sourceText("error.backend.mcpServerStoppedDuringCall"), "u");
+  const used = await lateServer(folder, "used");
+  await used.learn();
+  assert.equal(used.pids().length, 1, "the first session starts the server");
+  const sessions = await Promise.all(Array.from({ length: 5 }, () => used.session()));
+  assert.equal(used.pids().length, 1, "five sessions list the tools with no server process");
+  for (const { tools } of sessions) assert.deepEqual(tools, ["read", "ask", "exit"]);
+  const callers = await Promise.all(sessions.map(({ call }) => call("read")));
+  assert.equal(new Set(callers.map(({ pid }) => pid)).size, 5, "each session has its own server process");
+  assert.equal(await sessions[0]?.ask(), "decline", "the server asks the client during a call");
+  assert.deepEqual(sessions[0]?.listChanges, [], "equal tools send no change");
+  const [, second] = sessions;
+  assert.ok(second);
+  const hidden = await runCauseEffect(second.relay.callTool("read", {}));
+  assert.ok(hidden && "result" in hidden);
+  assert.match(JSON.stringify(hidden.result), new RegExp(`${callers[1]?.pid}`, "u"), "one process for hidden tools");
+  await Promise.all(sessions.map(({ stop }) => stop()));
+  assert.deepEqual(used.pids().filter(lateServerRuns), [], "ended sessions leave no process");
+
+  const slow = await lateServer(folder, "slow");
+  await slow.learn();
+  await slow.behave({ delayMs: 400 });
+  const slowSession = await slow.session();
+  const cancelled = new AbortController();
+  const given = slowSession.call("cancelled", cancelled.signal);
+  const parallel = ["a", "b", "c"].map((name) => slowSession.call(name));
+  const hiddenCall = runCauseEffect(slowSession.relay.callTool("hidden", {}));
+  await waitUntil("the server process starts", () => slow.pids().length === 2);
+  cancelled.abort();
+  await assert.rejects(given);
+  const answered = await Promise.all(parallel);
+  assert.ok("result" in ((await hiddenCall) ?? {}), "a hidden tool waits for the start");
+  assert.deepEqual(
+    answered.map(({ name }) => name),
+    ["a", "b", "c"],
+  );
+  assert.equal(slow.pids().length, 2, "parallel calls start one process");
+  const reached = slow.events().flatMap(({ method, name }) => (method === "tools/call" ? [name] : []));
+  assert.deepEqual(reached.sort(), ["a", "b", "c", "hidden"], "a call cancelled during the start is not sent");
+  await slowSession.stop();
+
+  const hiddenFirst = await slow.session();
+  assert.equal(slow.pids().length, 2);
+  assert.ok("result" in ((await runCauseEffect(hiddenFirst.relay.callTool("hidden", {}))) ?? {}));
+  assert.equal(slow.pids().length, 3, "a hidden tool starts the server");
+  await hiddenFirst.stop();
+
+  const idle = await slow.session();
+  await idle.stop();
+  assert.equal(slow.pids().length, 3, "a session that ends unused starts no process");
+  const leaving = await slow.session();
+  const left = assert.rejects(leaving.call("read"));
+  await waitUntil("the server process starts", () => slow.pids().length === 4);
+  await leaving.stop();
+  await left;
+  assert.deepEqual(slow.pids().filter(lateServerRuns), [], "a session that ends during the start leaves no process");
+
+  const failures: string[] = [];
+  for (const [name, behavior] of Object.entries<LateServerBehavior>({
+    crash: { crash: true },
+    silent: { silent: true },
+    protocol: { protocolVersion: "2024-10-07" },
+  })) {
+    const failing = await lateServer(folder, `failing-${name}`);
+    await failing.learn();
+    await failing.behave(behavior);
+    const session = await failing.session({ lateStartLimitMs: 500 });
+    const error = await session.call("read").then(
+      () => "",
+      (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)),
+    );
+    assert.match(error, stopped, name);
+    failures.push(`${name}: ${error}`);
+    await session.stop();
+    assert.deepEqual(failing.pids().filter(lateServerRuns), [], `${name} leaves no process`);
+    await failing.behave({});
+    await failing.learn();
+    assert.equal(failing.pids().length, 3, `the session after ${name} starts the server`);
+  }
+
+  const dying = await lateServer(folder, "dying");
+  await dying.learn();
+  const dyingSession = await dying.session();
+  await assert.rejects(dyingSession.call("exit"), stopped);
+  await dyingSession.stop();
+  await dying.learn();
+  assert.equal(dying.pids().length, 3, "the session after a server that stopped starts the server");
+
+  const changed = await lateServer(folder, "changed");
+  await changed.learn();
+  await changed.behave({ tools: ["read", "write"] });
+  const changedSession = await changed.session();
+  assert.deepEqual(changedSession.tools, ["read", "ask", "exit"]);
+  assert.equal((await changedSession.call("read")).name, "read");
+  await waitUntil("the change of the tools arrives", () => changedSession.listChanges.length > 0);
+  assert.deepEqual(changedSession.listChanges, ["notifications/tools/list_changed"]);
+  assert.deepEqual(
+    (await changedSession.client.listTools()).tools.map(({ name }) => name),
+    ["read", "write"],
+  );
+  await changedSession.stop();
+  const afterChange = await changed.session();
+  assert.deepEqual(afterChange.tools, ["read", "write"]);
+  assert.equal(changed.pids().length, 2, "the next session gets the new tools with no process");
+  await afterChange.stop();
+
+  const secret = await lateServer(folder, "secret");
+  await secret.learn();
+  const newSecret = await secret.session({ secret: "second" });
+  assert.equal(secret.pids().length, 2, "a changed secret starts the server");
+  assert.equal((await newSecret.call("read")).secret, "second");
+  await newSecret.stop();
+
+  const edited = await lateServer(folder, "edited");
+  await edited.learn();
+  await edited.edit();
+  await edited.learn();
+  assert.equal(edited.pids().length, 2, "an edited program starts the server");
+
+  const settings = join(folder, "settings");
+  const inFolder = { args: ["--directory", settings, "tools.json"] };
+  await mkdir(settings);
+  await writeFile(join(settings, "tools.json"), "{}");
+  await edited.learn(inFolder);
+  await edited.learn(inFolder);
+  assert.equal(edited.pids().length, 3, "equal files start no server");
+  await writeFile(join(settings, "tools.json"), '{"tools":[]}');
+  await edited.learn(inFolder);
+  assert.equal(edited.pids().length, 4, "an edited file in a named folder starts the server");
+  forgetLearnedServers();
+  await edited.learn(inFolder);
+  assert.equal(edited.pids().length, 5, "a new check of the servers starts the server");
+
+  const signIn = await lateServer(folder, "sign-in");
+  await signIn.behave({ tools: ["login"] });
+  const signingIn = await signIn.session();
+  await signingIn.call("login");
+  assert.deepEqual(
+    (await signingIn.client.listTools()).tools.map(({ name }) => name),
+    ["mail", "send"],
+  );
+  await signingIn.stop();
+  const signedIn = await signIn.session();
+  assert.deepEqual(signedIn.tools, ["mail", "send"], "tools that a call added show in the next session");
+  await signedIn.stop();
+
+  const leftCall = await lateServer(folder, "left-call");
+  await leftCall.learn();
+  await leftCall.behave({ tools: ["read", "write"], delayMs: 300 });
+  const leftCallSession = await leftCall.session();
+  const leaves = new AbortController();
+  const leftAnswer = assert.rejects(leftCallSession.call("read", leaves.signal));
+  await waitUntil("the server process starts", () => leftCall.pids().length === 2);
+  leaves.abort();
+  await leftAnswer;
+  await waitUntil("a change of the tools arrives after its call ended", () => leftCallSession.listChanges.length === 1);
+  await leftCallSession.stop();
+
+  const again = await lateServer(folder, "again");
+  await again.learn();
+  const reconnecting = await again.session();
+  assert.equal(again.pids().length, 1);
+  await reconnecting.reconnect();
+  assert.equal(again.pids().length, 2, "a second connection in one agent session starts the server");
+  await reconnecting.stop();
+  assert.deepEqual(again.pids().filter(lateServerRuns), [], "a second connection leaves no process");
+
+  const alwaysStarted: string[] = [];
+  for (const [name, behavior] of Object.entries<LateServerBehavior>({
+    roots: { asksRoots: true },
+    notification: { notifies: true },
+    pages: { nextCursor: "2" },
+    noTools: { tools: [] },
+  })) {
+    const direct = await lateServer(folder, `direct-${name}`);
+    await direct.behave(behavior);
+    for (const count of [1, 2, 3]) {
+      const session = await direct.session({ roots: true });
+      await waitUntil(`${name} is ready`, () => direct.events().some(({ method }) => method === "tools/list"));
+      assert.equal(direct.pids().length, count, `${name} starts the server in each session`);
+      await session.call("read");
+      await session.stop();
+    }
+    alwaysStarted.push(name);
+  }
+  const capabilities = await lateServer(folder, "capabilities");
+  await capabilities.learn();
+  await capabilities.learn({ roots: true });
+  assert.equal(capabilities.pids().length, 2, "another client capability starts the server");
+  return { sessions: 5, processesBeforeCalls: 0, failures, alwaysStarted };
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
 const database = new OpenBotDatabase(root);
 const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
@@ -245,6 +628,17 @@ const report: {
   refreshes: number;
   failures: string[];
   relayedStdio?: { pid: string; calls: number };
+  notForAgent?: string | null;
+  descriptionChange?: {
+    firstTest: number;
+    sameTest: number;
+    changedTest: number;
+    sameAgain: number;
+    reorderedTest: number;
+    nullDescriptionTest: number;
+    codexHeaders: Array<string | null>;
+  };
+  lateStdioStart?: LateStdioStartReport;
 } = {
   passed: false,
   calls,
@@ -531,10 +925,74 @@ try {
   const forYou = Object.fromEntries((limitedListed.result.servers ?? []).map((entry) => [entry.name, entry.forYou]));
   assert.equal(forYou.crm, false);
   assert.equal(forYou.docs, true);
+  const notForAgentText = mcpServerNotForAgent(limited, "agent-a", "crm.search");
+  assert.equal(
+    notForAgentText,
+    "The app crm is not on for this agent. The user can choose the agents that can use it in Marketplace, Apps, crm, Agents.",
+  );
+  assert.equal(mcpServerNotForAgent(limited, "agent-b", "crm.search"), null, "an agent that has the app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "docs.search"), null, "an app that is on for the agent");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "unknown.search"), null, "an unknown app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "crm."), null, "no tool name");
+  const unreadable = mcpServersFromGateway(
+    gateway,
+    undefined,
+    undefined,
+    () => false,
+    undefined,
+    () => false,
+  );
+  assert.equal(mcpServerNotForAgent(unreadable, "agent-a", "crm.search"), null, "an access file that cannot be read");
+  report.notForAgent = notForAgentText;
+
+  const codexReconnectHeader = async () => {
+    const docs = row("docs");
+    assert.ok(docs);
+    const usable = await runCauseEffect(usableMcpServers([docs]));
+    const [launch] = Object.values(codexMcpServers(usable, {}, (id) => gateway.reconnects(id)).servers);
+    assert.ok(launch && "http_headers" in launch);
+    return launch.http_headers[MCP_RECONNECT_HEADER] ?? null;
+  };
+  const codexHeaders: Array<string | null> = [];
+  const testDocs = async (name: string) => {
+    const result = await call(name, "test_mcp_server", { name: "docs" });
+    assert.equal(result.result.status, "ready");
+    assert.deepEqual(result.result.tools, ["search", "read_page", "create_page"]);
+    codexHeaders.push(await codexReconnectHeader());
+    return refreshes;
+  };
+  const firstTest = await testDocs("test an enabled server");
+  const sameTest = await testDocs("test it again with the same tools");
+  assert.equal(sameTest, firstTest, "a test with the same tools refreshed the agents");
+  toolDescriptionEdition = "second";
+  const changedTest = await testDocs("test it after only the tool descriptions changed");
+  assert.equal(changedTest, sameTest + 1, "a test with changed tool descriptions did not refresh the agents");
+  const sameAgain = await testDocs("test it again after the change");
+  assert.equal(sameAgain, changedTest, "a second test of the changed tools refreshed the agents again");
+  const [, sameHeader, changedHeader, sameAgainHeader] = codexHeaders;
+  assert.notEqual(changedHeader, sameHeader, "Codex got the same launch settings after the tool descriptions changed");
+  assert.equal(sameAgainHeader, changedHeader, "Codex got new launch settings for unchanged tools");
+  toolSchemaKeysReversed = true;
+  const reorderedTest = await testDocs("test it after the schema keys changed order");
+  assert.equal(reorderedTest, sameAgain, "a schema with the same keys in another order refreshed the agents");
+  toolDescriptionEdition = null;
+  const nullDescriptionTest = await testDocs("test it when the tools send a null description");
+  assert.equal(nullDescriptionTest, reorderedTest + 1, "a test with null descriptions did not refresh the agents");
+  report.descriptionChange = {
+    firstTest,
+    sameTest,
+    changedTest,
+    sameAgain,
+    reorderedTest,
+    nullDescriptionTest,
+    codexHeaders,
+  };
 
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
   assert.equal(row("docs")?.enabled, false);
+  const deniedAll = mcpServersFromGateway(gateway, undefined, undefined, () => false);
+  assert.equal(mcpServerNotForAgent(deniedAll, "agent-a", "docs.search"), null, "an app that is off");
 
   const tested = await call("test a saved server", "test_mcp_server", { name: "docs" });
   assert.equal(tested.result.status, "ready");
@@ -658,6 +1116,60 @@ try {
   const listedLater = await call("list after the agent has the sign-in", "list_mcp_servers", {}, true, otherAgent);
   assert.equal(listedLater.result.next, undefined);
 
+  const knownAppsOnly = await call(
+    "a server that lets only known apps sign in keeps its public tools and shows no card",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    { ...tools, signInOffer: () => Effect.succeed("known-apps-only" as const) },
+  );
+  assert.equal(knownAppsOnly.result.status, "ready");
+  assert.equal(knownAppsOnly.result.toolCount, 3);
+  assert.equal(knownAppsOnly.signInCards.length, 0);
+  assert.equal(knownAppsOnly.result.error, sourceText("error.backend.mcpRegistrationRefused"));
+  assert.match(knownAppsOnly.result.next ?? "", /lets only some apps sign in.*open the service's website/u);
+
+  const lockedServer = {
+    ...tools,
+    inspect: () =>
+      Effect.succeed({ toolCount: 0, tools: [], toolSignature: "", error: "sign in", needs: "sign_in" as const }),
+  };
+  const knownAppsOnlyLocked = { ...lockedServer, signInOffer: () => Effect.succeed("known-apps-only" as const) };
+  const checksKnownAppsOnlyLocked = (entry: { result: ToolAnswer; signInCards: string[] }) => {
+    assert.equal(entry.result.status, "error");
+    assert.equal(entry.signInCards.length, 0);
+    assert.equal(entry.result.error, sourceText("error.backend.mcpRegistrationRefused"));
+    assert.match(entry.result.next ?? "", /gives no tools without a sign-in.*lets only some apps sign in/u);
+    assert.doesNotMatch(entry.result.next ?? "", /work: go on with them/u);
+  };
+  checksKnownAppsOnlyLocked(
+    await call(
+      "a server that needs a sign-in and lets only known apps sign in shows no card",
+      "test_mcp_server",
+      { name: "wiki" },
+      true,
+      knownAppsOnlyLocked,
+    ),
+  );
+  checksKnownAppsOnlyLocked(
+    await call(
+      "a saved server that needs a sign-in and lets only known apps sign in shows no card",
+      "save_mcp_server",
+      { name: "wiki" },
+      true,
+      knownAppsOnlyLocked,
+    ),
+  );
+  const lockedOffered = await call(
+    "a server that needs a sign-in and accepts OpenBot still shows the card",
+    "test_mcp_server",
+    { name: "wiki" },
+    true,
+    { ...lockedServer, signInOffer: () => Effect.succeed("offered" as const) },
+  );
+  assert.equal(lockedOffered.result.status, "needs_sign_in");
+  assert.equal(lockedOffered.signInCards.length, 1);
+
   const accounts = await accountServer();
   const records = new Map<string, McpOAuthRecord>();
   const openedPage = Promise.withResolvers<URL>();
@@ -759,8 +1271,13 @@ try {
   const githubListed = await call("the GitHub connection is listed", "list_mcp_servers", {}, true, githubTools);
   assert.deepEqual(
     githubListed.result.servers?.find((entry) => entry.name === "github"),
-    { name: "github", transport: "http", enabled: true, builtIn: true },
+    { name: "github", transport: "http", enabled: true, builtIn: true, forYou: true },
   );
+  const githubKept = await call("GitHub is not for this agent", "list_mcp_servers", {}, true, {
+    ...githubTools,
+    allowsAgent: () => false,
+  });
+  assert.equal(githubKept.result.servers?.find((entry) => entry.name === "github")?.forYou, false);
   const githubTested = await call(
     "the GitHub connection is not tested",
     "test_mcp_server",
@@ -993,6 +1510,8 @@ process.stdin.on("data", (chunk) => {
   } finally {
     await runCauseEffect(relay.close());
   }
+
+  report.lateStdioStart = await checkLateStdioStart(root);
 
   const everything = JSON.stringify(calls.map(({ result, approvals }) => ({ result, approvals })));
   assert.ok(!everything.includes(URL_SECRET), "the address query reached the agent");

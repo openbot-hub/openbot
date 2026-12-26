@@ -163,6 +163,7 @@ const SECRET_TEXT = {
 
 const digitsOf = (value: string) => value.replace(/\D/gu, "");
 const LINE_BREAK = /[\r\n]/u;
+const OUTER_LINE_BREAKS = /^\n+|\n+$/gu;
 
 function parseExpiry(text: string): { month: number; year: number } | null {
   const plain = text.normalize("NFKC").trim();
@@ -770,7 +771,7 @@ export function VaultPanel(props: VaultPanelProps) {
             agents={agentChoices()}
             cardLimits={props.state.cardLimits}
             savedCode={editingCode()}
-            onCopyCode={copyCode}
+            onCopyCode={props.onCopyText}
             onSave={(input) => props.onSave(input)}
             onReveal={props.onReveal}
             onClose={closeDialogs}
@@ -1116,8 +1117,10 @@ function SecretInput(props: {
   }
   const lines = () => props.field === "key" && LINE_BREAK.test(props.value);
   function pasteLines(event: ClipboardEvent & { currentTarget: HTMLInputElement }): void {
-    const text = (event.clipboardData?.getData("text") ?? "").replace(/\r\n?/gu, "\n");
-    if (props.field !== "key" || !LINE_BREAK.test(text)) return;
+    if (props.field !== "key") return;
+    const pasted = (event.clipboardData?.getData("text") ?? "").replace(/\r\n?/gu, "\n");
+    const text = pasted.replace(OUTER_LINE_BREAKS, "");
+    if (!text || (text === pasted && !LINE_BREAK.test(text) && !lines())) return;
     event.preventDefault();
     const input = event.currentTarget;
     const start = input.selectionStart ?? input.value.length;
@@ -1180,7 +1183,7 @@ function ItemDialog(props: {
   agents?: readonly VaultAgentChoice[] | undefined;
   cardLimits?: boolean | undefined;
   savedCode?: LiveTwoStepCode | undefined;
-  onCopyCode?: ((code: string) => void) | undefined;
+  onCopyCode?: ((code: string) => Promise<void>) | undefined;
   onSave: (input: VaultSaveInput) => Promise<void>;
   onReveal: (request: VaultSecretRequest) => Promise<string>;
   onClose: () => void;
@@ -1258,6 +1261,15 @@ function ItemDialog(props: {
     onRevealFailed: (error: unknown) => setFailure(errorDetails(error, t("vault.revealFailed"))),
   });
 
+  async function copyCode(code: string): Promise<void> {
+    setFailure(null);
+    try {
+      await props.onCopyCode?.(code);
+    } catch (error) {
+      setFailure(errorDetails(error, t("vault.copyFailed")));
+    }
+  }
+
   async function submit(): Promise<void> {
     if (step() === "key") {
       if (typedKey.valid()) setStep("check");
@@ -1328,7 +1340,7 @@ function ItemDialog(props: {
                 now={typedKey.now()}
                 onSetUp={startSetup}
                 onRemove={removeTwoStep}
-                onCopy={(code) => props.onCopyCode?.(code)}
+                onCopy={(code) => void copyCode(code)}
               />
             </Show>
             <Show when={!props.fromChat}>
@@ -1696,10 +1708,4 @@ export function VaultRequestDialog(props: {
   );
 }
 
-export {
-  BRAND_NAME as VAULT_BRAND_NAME,
-  CardLogo as VaultCardLogo,
-  ContactLogo as VaultContactLogo,
-  SecretInput as VaultSecretInput,
-  SiteLogo as VaultSiteLogo,
-};
+export { BRAND_NAME as VAULT_BRAND_NAME, SecretInput as VaultSecretInput };

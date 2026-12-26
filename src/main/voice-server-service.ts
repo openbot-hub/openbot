@@ -19,13 +19,15 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   decodeVoiceServerWav,
-  OPENAI_VOICES,
+  joinSpeechAudio,
   shortVoiceServerModel,
   transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
   voiceServerHost,
   voiceServerModelLists,
+  voiceServerSpeechInputs,
   voiceServerVoiceNames,
+  voiceTranscriptionLanguageHint,
   voiceTranscriptionPrompt,
 } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
@@ -191,33 +193,40 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     const routes = server?.routes;
     if (!server || !routes?.speech || !routes.speechModel || !routes.voice) return yield* routeOff();
     const model = routes.speechModel;
-    const body = JSON.stringify({
-      model,
-      input: text,
-      voice: routes.voice,
-      response_format: "wav",
-    });
-    return yield* exchange(
-      this.#fetch,
-      { address: server.address, apiKey: this.#apiKeys.get() },
-      "audio/speech",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body },
-      SPEECH_TIMEOUT_MS,
-      (response, host) =>
-        readBody(response, host, SPEECH_BODY_LIMIT).pipe(
-          Effect.flatMap((wav) => {
-            const audio = decodeVoiceServerWav(wav);
-            return audio ? Effect.succeed(audio) : Effect.fail(invalidAudio(host));
-          }),
-        ),
-      (status) =>
-        status === 404
-          ? sourceText("error.voice.server.speechModelUnsupported", {
-              host: voiceServerHost(server.address),
-              model: shortVoiceServerModel(model),
-            })
-          : null,
-    ).pipe(Effect.mapError((failure) => new VoiceOperationError({ cause: new Error(failure.message) })));
+    const voice = routes.voice;
+    const request = (input: string) =>
+      exchange(
+        this.#fetch,
+        { address: server.address, apiKey: this.#apiKeys.get() },
+        "audio/speech",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, input, voice, response_format: "wav" }),
+        },
+        SPEECH_TIMEOUT_MS,
+        (response, host) =>
+          readBody(response, host, SPEECH_BODY_LIMIT).pipe(
+            Effect.flatMap((wav) => {
+              const audio = decodeVoiceServerWav(wav);
+              return audio ? Effect.succeed(audio) : Effect.fail(invalidAudio(host));
+            }),
+          ),
+        (status) =>
+          status === 404
+            ? sourceText("error.voice.server.speechModelUnsupported", {
+                host: voiceServerHost(server.address),
+                model: shortVoiceServerModel(model),
+              })
+            : null,
+      );
+    return yield* Effect.forEach(voiceServerSpeechInputs(model, text), request).pipe(
+      Effect.flatMap((parts) => {
+        const audio = joinSpeechAudio(parts);
+        return audio ? Effect.succeed(audio) : Effect.fail(invalidAudio(voiceServerHost(server.address)));
+      }),
+      Effect.mapError((failure) => new VoiceOperationError({ cause: new Error(failure.message) })),
+    );
   }).bind(this);
 
   #keyFor(connection: VoiceServerConnection): string | null {
@@ -255,7 +264,7 @@ export function transcribeRecording(
   form.set("model", model);
   form.set("response_format", "json");
   const hint = language === AUTOMATIC_VOICE_LANGUAGE ? null : language;
-  if (hint) form.set("language", hint);
+  if (hint) form.set(...voiceTranscriptionLanguageHint(model, hint));
   const prompt = voiceTranscriptionPrompt(model, hint);
   if (prompt) form.set("prompt", prompt);
   const startedAt = Date.now();
@@ -414,6 +423,6 @@ function listVoices(fetcher: typeof fetch, target: ServerTarget): Effect.Effect<
       const voices = yield* attempt(path);
       if (voices.length > 0) return voices;
     }
-    return [...OPENAI_VOICES];
+    return [];
   });
 }

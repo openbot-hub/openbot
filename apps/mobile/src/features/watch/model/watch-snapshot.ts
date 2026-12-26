@@ -65,6 +65,7 @@ const WATCH_TEXT_KEYS = [
   "mobile.watch.done.stopped",
   "mobile.watch.done.onPhone",
   "mobile.watch.listen.reading",
+  "mobile.chat.liveVoice.speakFailed",
   "mobile.watch.reply.none",
   "mobile.watch.offline.title",
   "mobile.watch.offline.detail",
@@ -141,6 +142,7 @@ function watchTexts(t: MobileText["t"], waiting: number): Record<string, string>
 
 export const WATCH_SNAPSHOT_LIVE_KEYS = [
   "activityByServer",
+  "workingAgentIdsByServer",
   "approvalRequests",
   "threadWaitsByServer",
   "unreadAgentIds",
@@ -264,9 +266,13 @@ function waitingActivity(activity: MobileAgentActivity | undefined): WatchWait |
   return { kind: "phone", reason: activity.reason ?? "question", text: null };
 }
 
-function stateOf(wait: WatchWait | null, activity: MobileAgentActivity | undefined): WatchAgent["state"] {
+function stateOf(
+  wait: WatchWait | null,
+  activity: MobileAgentActivity | undefined,
+  listedAsWorking: boolean,
+): WatchAgent["state"] {
   if (wait) return "waiting";
-  return activity ? "working" : "idle";
+  return activity || listedAsWorking ? "working" : "idle";
 }
 
 interface PlacedAgent {
@@ -400,6 +406,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
     const approvals = live.approvalRequests[server.id] ?? [];
     const waits = live.threadWaitsByServer[server.id] ?? [];
     const activities = live.activityByServer[server.id] ?? {};
+    const working = new Set(live.workingAgentIdsByServer[server.id]);
     const placed = appOrder(input, server);
     const agentsById = new Map(
       input.agents.filter((agent) => agent.serverId === server.id).map((agent) => [agent.id, agent]),
@@ -411,7 +418,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
       const conversation = input.conversation(agent.id);
       const activity = activities[agent.id];
       const wait = agentWait(agent, approvals, waits, conversation, text) ?? waitingActivity(activity);
-      const state = stateOf(wait, activity);
+      const state = stateOf(wait, activity, working.has(agent.id));
       const agentKey = `${server.id}/${agent.id}`;
       sources.set(agentKey, agent);
       listed.push({

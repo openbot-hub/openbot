@@ -35,6 +35,7 @@ export function createWebChannelsPort(
   webhookSenderSecretEnabled: () => boolean,
   routinesOnceEnabled: () => boolean,
   webhookDomainEnabled: () => boolean,
+  routinesOnceTimezoneEnabled: () => boolean,
 ): ChannelsPort {
   const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
@@ -52,6 +53,8 @@ export function createWebChannelsPort(
         undefined,
         undefined,
         webhookDomainEnabled,
+        undefined,
+        routinesOnceTimezoneEnabled,
       )
     : undefined;
   async function importAttachments(chosen: File[]): Promise<AttachmentSummary[]> {
@@ -72,6 +75,8 @@ export function createWebChannelsPort(
       listChannels: channels?.listChannels ?? unavailable,
       readChannel: channels?.readChannel ?? unavailable,
       channelCommand: channels?.channelCommand ?? unavailable,
+      listChannelThreads: channels?.listChannelThreads ?? unavailable,
+      channelThreadCommand: channels?.channelThreadCommand ?? unavailable,
       setChannelImage: channels?.setChannelImage ?? unavailable,
       listChannelMemories: channels?.listChannelMemories ?? unavailable,
       createChannelMemory: channels?.createChannelMemory ?? unavailable,
