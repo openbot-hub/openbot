@@ -12,6 +12,7 @@ import { STORAGE_CAPABILITY } from "../ipc-storage";
 import { MCP_LINK_CHECK_CAPABILITY } from "../openbot-mcp";
 import { ACP_REGISTRY_CAPABILITY } from "./acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "./agent-access-v1";
+import { AGENT_ACCOUNTS_CAPABILITY } from "./agent-accounts-v1";
 import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "./agent-archived-threads-v1";
@@ -1366,6 +1367,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
   [AGENT_BACKUP_HOLD_CAPABILITY, V10],
+  [AGENT_ACCOUNTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -592,7 +592,20 @@ export function ConversationComposer() {
     return unreadableContent() || currentChatErrorNotice() ? "warning" : "danger";
   });
   const [now, setNow] = createSignal(Date.now());
-  const agentAccountId = () => props.agent?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  const knownAccountId = () => {
+    const agent = props.agent;
+    if (!agent) return null;
+    return (
+      agent.providerAccountId ?? (props.reportedAccount ? props.reportedAccount(agent.id) : DEFAULT_PROVIDER_ACCOUNT_ID)
+    );
+  };
+  const agentAccountId = () => knownAccountId() ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  const accountUncertain = () =>
+    knownAccountId() === null &&
+    props.accountUsage?.limits.some(
+      (limit) =>
+        limit.id === props.agent?.provider && (limit.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) !== agentAccountId(),
+    ) === true;
   const agentUsageLimit = (limit: AccountUsageLimit) =>
     limit.id === props.agent?.provider && (limit.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === agentAccountId();
   const heldAtUsageLimit = (provider: AgentModelChoice["provider"]) => {
@@ -626,7 +639,7 @@ export function ConversationComposer() {
   };
   const usageNotice = () => {
     const limit = usageExhausted();
-    if (!limit?.covers || signInRequired() || poolHasRoom()) return null;
+    if (!limit?.covers || signInRequired() || poolHasRoom() || accountUncertain()) return null;
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
   };

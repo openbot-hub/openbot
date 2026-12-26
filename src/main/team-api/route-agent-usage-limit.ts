@@ -5,6 +5,7 @@ import {
   isReasoningEffort,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
+import { AGENT_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-accounts-v1";
 import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
@@ -57,6 +58,19 @@ export async function routeAgentUsageLimit(
         ? {
             agentsWaitingForBackup: (snapshot.agentsWaitingForBackup ?? [])
               .filter((agentId) => !hiddenAgentIds.has(agentId))
+              .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
+          }
+        : {}),
+      ...(capabilities.has(AGENT_ACCOUNTS_CAPABILITY)
+        ? {
+            agentAccounts: agents
+              .listAgents()
+              .filter((agent) => visible(agent) && !hiddenAgentIds.has(agent.id))
+              .flatMap(({ id, providerAccountId }) =>
+                providerAccountId && providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID
+                  ? [{ agentId: id, accountId: providerAccountId }]
+                  : [],
+              )
               .slice(0, AGENT_USAGE_LIMIT_LIST_LIMIT),
           }
         : {}),

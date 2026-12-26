@@ -301,6 +301,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
+import { AGENT_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-accounts-v1";
 import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
@@ -29185,6 +29186,40 @@ try {
         ),
       [summary(listed), summary(withBackupHold)],
     );
+    const accountOwners = agents.filter(({ id }) => id === "agent-ada" || id === "agent-pi");
+    for (const agent of accountOwners) agent.providerAccountId = "a0123456789abcdef";
+    const accountsRequest = {
+      token: bobToken,
+      capabilities: [...capabilities, AGENT_ACCOUNTS_CAPABILITY],
+      protocol: 6,
+      json: {},
+    };
+    const withoutAccounts = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
+      ...accountsRequest,
+      capabilities,
+    });
+    const withAccounts = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, accountsRequest);
+    for (const agent of accountOwners) agent.providerAccountId = "default";
+    const ownSignIns = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, accountsRequest);
+    for (const agent of accountOwners) delete agent.providerAccountId;
+    check(
+      "a member's peer without agent-accounts gets no accounts, and a peer with it gets the added account of each agent that it can see, with no agent on the provider's own sign-in",
+      accountOwners.length === 2 &&
+        withoutAccounts.status === 200 &&
+        isDynamicRecord(withoutAccounts.body) &&
+        !("agentAccounts" in withoutAccounts.body) &&
+        withAccounts.status === 200 &&
+        isAgentUsageLimits(withAccounts.body) &&
+        isDeepStrictEqual(field(withAccounts.body, "agentAccounts"), [
+          { agentId: "agent-ada", accountId: "a0123456789abcdef" },
+        ]) &&
+        isDeepStrictEqual(
+          AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list)?.response(200, withAccounts.body),
+          withAccounts.body,
+        ) &&
+        isDeepStrictEqual(field(ownSignIns.body, "agentAccounts"), []),
+      [summary(withoutAccounts), summary(withAccounts), summary(ownSignIns)],
+    );
     const olderHostAnswer = Object.fromEntries(
       Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),
     );
@@ -29194,7 +29229,8 @@ try {
       isAgentUsageLimits(olderHostAnswer) &&
         isDeepStrictEqual(listCodec?.response(200, olderHostAnswer), olderHostAnswer) &&
         isAgentUsageLimits(listed.body) &&
-        !isAgentUsageLimits({ ...olderHostAnswer, agentFailedModels: [{ provider: "claude", model: "claude" }] }),
+        !isAgentUsageLimits({ ...olderHostAnswer, agentFailedModels: [{ provider: "claude", model: "claude" }] }) &&
+        !isAgentUsageLimits({ ...olderHostAnswer, agentAccounts: [{ agentId: "agent-ada" }] }),
       [Object.keys(olderHostAnswer)],
     );
     const moved = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, { token: bobToken, ...v9, json: move });

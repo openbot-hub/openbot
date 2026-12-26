@@ -1,4 +1,9 @@
-import { type AgentFailedModel, isAgentFailedModel } from "../ipc-agent-runtime";
+import {
+  type AgentAccountUse,
+  type AgentFailedModel,
+  isAgentAccountUse,
+  isAgentFailedModel,
+} from "../ipc-agent-runtime";
 import { type AgentModelChoice, isAgentModelChoice } from "../ipc-agents";
 import { isDynamicRecord, isString } from "../runtime-values";
 import {
@@ -48,6 +53,7 @@ const agentChoice = fields(
   { agentId: identifier, provider: pattern(OPEN_PROVIDER_ID), model: pattern(MODEL) },
   { providerAccountId: pattern(ACCOUNT_ID) },
 );
+const accountUse = fields({ agentId: identifier, accountId: pattern(ACCOUNT_ID) });
 const hold = fields({ agentId: identifier, resetsAt: nullable(count) });
 
 export const AGENT_USAGE_LIMIT_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
@@ -65,6 +71,7 @@ export const AGENT_USAGE_LIMIT_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
           agentFailedModels: list(agentChoice, AGENT_USAGE_LIMIT_LIST_LIMIT),
           agentsWithPoolRoom: list(identifier, AGENT_USAGE_LIMIT_LIST_LIMIT),
           agentsWaitingForBackup: list(identifier, AGENT_USAGE_LIMIT_LIST_LIMIT),
+          agentAccounts: list(accountUse, AGENT_USAGE_LIMIT_LIST_LIMIT),
         },
       ),
     ),
@@ -96,6 +103,7 @@ export interface AgentUsageLimits {
   agentFailedModels?: AgentFailedModel[];
   agentsWithPoolRoom?: string[];
   agentsWaitingForBackup?: string[];
+  agentAccounts?: AgentAccountUse[];
 }
 
 export function isAgentUsageLimits(value: unknown): value is AgentUsageLimits {
@@ -117,6 +125,8 @@ export function isAgentUsageLimits(value: unknown): value is AgentUsageLimits {
     (value.agentsWithPoolRoom === undefined ||
       (Array.isArray(value.agentsWithPoolRoom) && value.agentsWithPoolRoom.every(isString))) &&
     (value.agentsWaitingForBackup === undefined ||
-      (Array.isArray(value.agentsWaitingForBackup) && value.agentsWaitingForBackup.every(isString)))
+      (Array.isArray(value.agentsWaitingForBackup) && value.agentsWaitingForBackup.every(isString))) &&
+    (value.agentAccounts === undefined ||
+      (Array.isArray(value.agentAccounts) && value.agentAccounts.every(isAgentAccountUse)))
   );
 }

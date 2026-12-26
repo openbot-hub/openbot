@@ -1069,6 +1069,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #announcedPoolRoom = "";
+  #announcedAgentAccounts = "";
   #announcedWorkingAgentIds: ReadonlySet<string> = new Set();
   readonly #readWorkingAgentIds = new Set<string>();
 
@@ -7354,8 +7355,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((agent) => agent.id);
   }
 
-  #announcePoolRoom(): void {
-    if (this.#stopping || this.#agentsWithPoolRoom().join() === this.#announcedPoolRoom) return;
+  #addedAgentAccounts(): string {
+    return this.listAgents()
+      .flatMap(({ id, providerAccountId }) => (providerAccountId ? [`${id}:${providerAccountId}`] : []))
+      .join();
+  }
+
+  #announceAccountUse(): void {
+    if (this.#stopping) return;
+    if (
+      this.#addedAgentAccounts() === this.#announcedAgentAccounts &&
+      this.#agentsWithPoolRoom().join() === this.#announcedPoolRoom
+    )
+      return;
     this.#emitRuntimeSnapshot();
   }
 
@@ -7378,7 +7390,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => {
             this.#poolReading.delete(provider);
             this.#refreshPoolInUse(provider);
-            this.#announcePoolRoom();
+            this.#announceAccountUse();
             for (const agent of this.#store.list())
               if (
                 (agentModelChoice(agent).provider === provider || agent.usageLimitReturn?.provider === provider) &&
@@ -12700,6 +12712,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emitRuntimeSnapshot(): void {
     const snapshot = this.getRuntimeSnapshot();
     this.#announcedPoolRoom = (snapshot.agentsWithPoolRoom ?? []).join();
+    this.#announcedAgentAccounts = this.#addedAgentAccounts();
     this.#announcedWorkingAgentIds = new Set((snapshot.workingAgents ?? []).map(({ agentId }) => agentId));
     this.#readWorkingAgentIds.clear();
     this.#emit({ type: "runtime-snapshot", snapshot });
@@ -12756,7 +12769,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     recordAgentRestartActivity(event);
     if (event.type === "usage-changed") {
       for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
-      this.#announcePoolRoom();
+      this.#announceAccountUse();
     }
     this.#liveVoice?.observe(event);
     this.#geminiLive?.observe(event);
@@ -12783,7 +12796,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#announceWorkingAgents(keptFromClients === true && event.type === "turn-started");
     if (keptFromClients) return;
     if (event.type === "status") this.#providerStatusChanged(event.status);
-    if (event.type === "status" || event.type === "agents-changed") this.#announcePoolRoom();
+    if (event.type === "status" || event.type === "agents-changed") this.#announceAccountUse();
   }
 
   readonly #forgetExecutionThread = Effect.fn("AgentService.forgetExecutionThread")(function* (

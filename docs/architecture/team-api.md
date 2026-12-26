@@ -1083,6 +1083,17 @@ A member's agent list carries no backup models, so a client cannot know this by 
 the field only to a peer that declares the capability. A client shows no usage-limit card for these
 agents. Without the field the card shows as before.
 
+The optional `agent-accounts-v1` capability (protocol 10) adds `agentAccounts` to the
+`agent-usage-limit-v1` list: the agent ID and the opaque provider account ID of each visible agent that
+runs on an added account. An agent that is not in the list runs on the provider's own sign-in. A
+member's agent list carries no account, so without the field a client does not know whose usage to
+show. The field has no label and no email, and it does not change the account that the client saves for
+the agent. The desktop and the web client use it only for the "Usage limit reached" and "Using credits"
+banner above the message field. The host sends the field only to a peer that declares the capability.
+Without the field, the client of a member shows no banner when it has the usage of more than one
+account of the provider, because it cannot know which of them the agent uses. The host sends
+the released `runtime-snapshot` event when the list changes, also for a new agent that has no message.
+
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
 individual agent and avatar responses, and roster changes. The host rejects a request

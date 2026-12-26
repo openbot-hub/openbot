@@ -405,7 +405,12 @@ import {
   sideThreadToOpen,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
-import { listAgentsWithAccounts, withHostAccountUsage, withHostProfileAccount } from "../agents/host-provider-accounts";
+import {
+  listAgentsWithAccounts,
+  reportedAgentAccount,
+  withHostAccountUsage,
+  withHostProfileAccount,
+} from "../agents/host-provider-accounts";
 import { showMcpStartFailureToast } from "../agents/mcp-start-failure-toast";
 import { showModelSwitchErrorToast } from "../agents/model-switch-error-toast";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
@@ -5876,6 +5881,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   usageLimited={usageLimitsShown() ? usageLimited : undefined}
                   providerFailed={usageLimitsShown() ? providerFailed : undefined}
                   poolHasRoom={(agentId) => hostUsageLimits()?.poolHasRoom(agentId) === true}
+                  reportedAccount={(agentId) =>
+                    reportedAgentAccount(hostUsageLimits()?.agentAccounts(), agentId, agentAccountChoice())
+                  }
                   onRespondToBrowserTakeover={(decision, options) =>
                     workspace.respondToBrowserTakeover(decision, openThreadId(), options)
                   }

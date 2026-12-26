@@ -427,6 +427,33 @@ try {
   pass("With the pool off, no agent is in the list and clients get the change", announced().length === 0, announced());
   await readUsage(0, 0);
 
+  const snapshotsOfQuietCreate = async (name: string, providerAccountId?: string) => {
+    const since = snapshots();
+    await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: name,
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "codex",
+        model: BACKED_MODEL,
+        quietStart: true,
+        ...(providerAccountId ? { providerAccountId } : {}),
+      }),
+    );
+    return snapshots() - since;
+  };
+  const quietCreates = {
+    ownSignIn: await snapshotsOfQuietCreate("QuietOwn"),
+    addedAccount: await snapshotsOfQuietCreate("QuietAdded", second.id),
+  };
+  pass(
+    "A new agent with no first message sends clients a snapshot only when it runs on an added account",
+    quietCreates.ownSignIn === 0 && quietCreates.addedAccount > 0,
+    quietCreates,
+  );
+
   const alone = await create("Alone");
   const aloneResult = await runEmptyWorkspaceTurn("Pool off", alone);
   pass(
