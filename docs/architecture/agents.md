@@ -958,8 +958,8 @@ An agent routine has one background thread. Each run has one message in the conv
 started it. That conversation can be the main chat or an ordinary side thread. The user
 can continue the conversation while a run works or waits for input. A test that the user requests
 in chat returns to that conversation. Later scheduled runs keep their original destination.
-A test from settings stays in the current view. An agent routine that continues a specific wait in a side thread still uses
-that thread. Channel routines have a separate delivery path.
+A test from settings stays in the current view. An agent routine that continues a specific wait uses the chat of that
+wait, the main chat or a side thread. Channel routines have a separate delivery path.
 
 The host marks a new routine thread as hidden in its creation receipt. Older threads keep
 their visibility. The host records the first chat visit for each member and thread. A preview,
@@ -1090,16 +1090,17 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
 screen at the same time, as two agents can. A task from a linked server or an MCP client is the
-exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
-resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
-each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
+exception: it gets no MCP servers. The task instructions, `test_mcp_server` and a note on each message
+that a person writes in it (`personWritesInMcpTask`) tell the agent why. `ThreadLifecycle` sends
+`withoutMcpServers` with the start and the resume of its session, and `sessionMcpServers` in
+`src/backend/mcp-provider-shapes.ts` applies it for each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
 thread, for each turn of it. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
 process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
-finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
-that names the wait to that side thread. It gives each other conversation with woken waits a
+finds the chat from the mailbox message of the wait's request (`chatOfWait`). `RoutineScheduler` sends a run
+that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
 the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
 status and answer of the run (`endedRunOfWake`). A run that is queued while an
@@ -1109,14 +1110,15 @@ again. When the wait closed before that message started, the message tells the a
 turn with no step and no text ends quietly, with no error and no notification (#36107).
 A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
 
-The turn of such a message can also end with `routine_no_update` while the woken wait stays open, for example when
-the event belongs to other work (#40856). This applies in the main chat and in a side thread, and the prompt of the
-message says so. When the agent closes a woken wait in that turn, the request needs an answer: the tool answers
-`shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back
-(`TurnLifecycle.wokenWaitClosed`). The stored message keeps that the agent closed its wait (`waitClosed`), so a turn that
-continues it after a usage limit or on a backup model still asks for the answer. A wait that closed before the turn, or that the user cancelled, still permits a
-quiet end. After a restart, the history import keeps an answer that the chat showed. The routine's own run does not
-use this rule.
+When the agent closes a wait that its own turn woke, the request needs an answer, also when the routine task gives
+nothing to report. The run prompt says so, and `TurnLifecycle.wokenWaitClosed` enforces it: `routine_no_update` then answers
+`shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back. A turn that leaves the
+wait open can end quietly. After a restart, the history import keeps an answer that the chat showed (#40777).
+The message that continues a wait in its own chat, apart from the run, can also end with `routine_no_update` while
+the wait stays open, for example when the event belongs to other work (#40856). This applies in the main chat and in
+a side thread, and the prompt of the message says so. A wait that closed before the turn, or that the user cancelled,
+still permits a quiet end. The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
+continues it after a usage limit or on a backup model still asks for the answer.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.

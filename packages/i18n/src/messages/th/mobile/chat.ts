@@ -445,6 +445,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "แชร์รูปภาพไม่ได้",
   "mobile.chat.imageGallery.shareNeedsUpdate": "การแชร์รูปภาพหลายรูปต้องใช้แอปเวอร์ชันล่าสุด",
   "mobile.chat.fileGallery.count": { other: "{count} ไฟล์" },
+  "mobile.chat.fileGallery.seeAll": { other: "ดูทั้งหมด {count} ไฟล์" },
+  "mobile.chat.fileGallery.position": "{current} จาก {total}",
   "mobile.chat.fileGallery.options": "ตัวเลือกไฟล์",
   "mobile.chat.fileGallery.downloadAll": "ดาวน์โหลดทั้งหมด",
   "mobile.chat.fileGallery.download": "ดาวน์โหลด {name}",

@@ -12,6 +12,7 @@ import { isNoUpdateCallText } from "./agent/no-update-call-text";
 import { isHostNoteId } from "./agent/prompts";
 import {
   isAcceptedFailureReport,
+  isCloseWaitCall,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -98,7 +99,6 @@ export interface ProviderHistoryImportInput {
   findMessageDelivery(messageId: string): DeliveryContext | null;
   redactModelText(text: string): string;
   quietRoutineDelivery(deliveryId: string): boolean;
-  continuesWait?(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
@@ -499,12 +499,12 @@ function routineTurnAnswers(
     let callTextEndsRun = true;
     let replied = true;
     let noUpdateCalled = false;
+    let waitClosed = false;
     let failureReported = false;
     let failureQuestioned = false;
     let imageGenerated = false;
     let needsNoUpdate = false;
     let reportsTask = false;
-    let continuesWait = false;
     let eligibleOnly = true;
     let teammateUpdates = true;
     let prompts = 0;
@@ -520,7 +520,9 @@ function routineTurnAnswers(
       for (const { item } of rows) {
         if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
-          const delivery = input.findDelivery(item.clientId)?.delivery;
+          const context = input.findDelivery(item.clientId);
+          const delivery = context?.delivery;
+          if (context?.waitClosed) waitClosed = true;
           prompts += 1;
           teammateUpdates &&= delivery !== undefined && teammateUpdate(delivery);
           const continuesQuietRun =
@@ -533,7 +535,6 @@ function routineTurnAnswers(
             input.skippableTaskReport?.(delivery.id) === true;
           if (continuesQuietRun || skippableTaskReport) needsNoUpdate = true;
           if (skippableTaskReport) reportsTask = true;
-          if (delivery !== undefined && input.continuesWait?.(delivery.id) === true) continuesWait = true;
           const eligible =
             delivery !== undefined &&
             ((input.quietTeammateThread === true &&
@@ -560,6 +561,7 @@ function routineTurnAnswers(
         answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
         if (isNoUpdateToolCall(item)) noUpdateCalled = true;
+        if (isCloseWaitCall(item)) waitClosed = true;
         if (isAcceptedFailureReport(item)) failureQuestioned = true;
       }
       const cursor = rows.at(-1)?.itemIndex;
@@ -568,7 +570,7 @@ function routineTurnAnswers(
     }
     if (!eligibleOnly || !foundDelivery || (needsNoUpdate && !noUpdateCalled)) return turnAnswers("none");
     const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
-    if (continuesWait && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
+    if (waitClosed && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
     if (noUpdateCalled && !failureQuestioned)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");

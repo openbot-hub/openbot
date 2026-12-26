@@ -59,6 +59,7 @@ export interface ProviderTurn {
 
 export interface QuietBackgroundRelease {
   tellAgent?: boolean;
+  stopped?: (threadId: string, work: readonly string[]) => void;
 }
 
 export interface ModelResponseSignal {

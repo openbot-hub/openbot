@@ -671,6 +671,7 @@ try {
     approved = true,
     using = tools,
     inAgentTask = false,
+    inMcpTask = false,
   ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
@@ -693,6 +694,7 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        inMcpTask,
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -719,10 +721,16 @@ try {
     calls.push(entry);
     return entry;
   };
-  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
+  const appStatus = async (
+    name: string,
+    appId: string,
+    app: MarketplaceAppServer,
+    using = tools,
+    inMcpTask = false,
+  ) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a" }, (config) =>
+      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a", inMcpTask }, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -997,6 +1005,20 @@ try {
   const tested = await call("test a saved server", "test_mcp_server", { name: "docs" });
   assert.equal(tested.result.status, "ready");
   assert.equal(tested.approvals.length, 0);
+  assert.equal(tested.result.next, undefined);
+
+  const testedInMcpTask = await call(
+    "test a server in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    tools,
+    false,
+    true,
+  );
+  assert.equal(testedInMcpTask.result.status, "ready");
+  assert.match(String(testedInMcpTask.result.next), /not available in a task from another server or app/);
+  assert.match(String(testedInMcpTask.result.next), /ask in your own chat/);
 
   const setupSteps = ["Open the desktop app.", "Turn on its MCP server."];
   const disabledApp = row("docs");
@@ -1004,6 +1026,32 @@ try {
   const disabled = await appStatus("an installed app that is off", "notion", { config: disabledApp, setupSteps: [] });
   assert.equal(disabled.result.status, "disabled");
   assert.equal(disabled.signInCards.length, 0);
+
+  const offersSignIn = { ...tools, signInOffer: () => Effect.succeed("offered" as const) };
+  const offered = await call("a sign-in offer", "test_mcp_server", { name: "docs" }, true, offersSignIn);
+  assert.equal(offered.signInCards.length, 1);
+  const offeredInMcpTask = await call(
+    "a sign-in offer in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    offersSignIn,
+    false,
+    true,
+  );
+  assert.equal(offeredInMcpTask.result.next, testedInMcpTask.result.next);
+  assert.equal(offeredInMcpTask.signInCards.length, 0);
+
+  const installed = { config: { ...disabledApp, enabled: true }, setupSteps: [] };
+  const installedInMcpTask = await appStatus(
+    "an installed app in a task from another server",
+    "notion",
+    installed,
+    tools,
+    true,
+  );
+  assert.equal(installedInMcpTask.result.status, "ready");
+  assert.equal(installedInMcpTask.result.next, testedInMcpTask.result.next);
 
   const calendar = row("calendar");
   assert.ok(calendar);

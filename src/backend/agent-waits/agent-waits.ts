@@ -115,10 +115,10 @@ export class AgentWaits {
     this.#changed(agentId);
   }
 
-  sideThreadOfWait(agentId: string, waitId: string): string | null {
+  chatOfWait(agentId: string, waitId: string): string | null | undefined {
     const wait = this.#store.get(agentId, waitId);
-    if (!wait || (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId))) return null;
-    return this.#sideThreadOf(wait);
+    if (!wait || (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId))) return undefined;
+    return this.#requestChatOf(wait);
   }
 
   wakeForRun(
@@ -310,11 +310,6 @@ export class AgentWaits {
     const request = this.#mailbox.getDelivery(wait.requestMessageId)?.delivery;
     if (request?.sender.kind !== "agent" || request.sender.agentId === wait.agentId) return [];
     return this.#mailbox.userRequestsOfReply(wait.agentId, request.messageId).map((context) => context.delivery.id);
-  }
-
-  #sideThreadOf(wait: AgentWait): string | null {
-    const taskId = this.#mailbox.taskIdForDelivery(wait.requestMessageId);
-    return taskId !== null && this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : null;
   }
 
   #wakesText(wait: AgentWait): string {

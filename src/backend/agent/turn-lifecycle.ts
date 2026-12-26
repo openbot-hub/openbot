@@ -91,7 +91,7 @@ import type {
   CodexSubagentParent,
 } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
-import { modelAtCapacity, retryCause } from "./codex-error-cause";
+import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
@@ -213,6 +213,7 @@ import {
 import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
+import { StoppedPrograms } from "./stopped-programs";
 import {
   codexSubagentStatus,
   endCodexChild,
@@ -276,7 +277,6 @@ const turnMetrics = createOpenBotLogger("provider-turn");
 const RETRY_NOTICE_ATTEMPTS = 3;
 const GAVE_UP_RETRY_LIMIT = 64;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
-const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
 const RETRY_COUNTS = /\b(\d+)\/(\d+)\s*$/u;
 function retryNotice(cause: CauseCode) {
   switch (cause) {
@@ -914,6 +914,7 @@ export class TurnLifecycle {
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
+  readonly stoppedPrograms = new StoppedPrograms();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
   readonly #questionedFailures = new Map<string, string>();
@@ -1056,6 +1057,7 @@ export class TurnLifecycle {
     for (const [childId, parent] of this.#codexChildUsage)
       if (parent.agentId === agentId) this.#codexChildUsage.delete(childId);
     for (const [threadId, stop] of this.#stopNotes) if (stop.agentId === agentId) this.#stopNotes.delete(threadId);
+    this.stoppedPrograms.forget(agentId);
     for (const [deliveryId, stop] of this.#stoppedTaskDeliveries)
       if (stop.agentId === agentId) this.#stoppedTaskDeliveries.delete(deliveryId);
   }
@@ -1372,6 +1374,7 @@ export class TurnLifecycle {
     this.#skippedWelcomes.clear();
     this.#openBotStops.clear();
     this.#stopNotes.clear();
+    this.stoppedPrograms.clear();
     this.#quietRepeats.clear();
     this.#reportedFailures.clear();
     this.#questionedFailures.clear();
@@ -1966,6 +1969,7 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const turnModel = this.#hooks.turnModel(agentId, turnId);
+    const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
       .openWaitsInChat(agentId, taskId)
       .map(({ note, requestText }) => ({ note: redact(note), request: redact(requestText) }));
@@ -2004,6 +2008,7 @@ export class TurnLifecycle {
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(turnModel ? { turnModel: redact(turnModel) } : {}),
+      ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -4115,7 +4120,7 @@ export class TurnLifecycle {
             getString(params, "turnId"),
             source.provider,
             details ?? message,
-            modelAtCapacity(error, details) ? CAPACITY_CAUSE : retryCause(error, details ?? message),
+            retryNoticeCause(error, message),
             modelAtCapacity(error, details),
             message,
           );
@@ -4848,7 +4853,7 @@ export class TurnLifecycle {
     const wokeTurn = this.#mailbox
       .findDeliveriesByTurn(agentId, turnId)
       .some(({ delivery }) => delivery.id === wakeDeliveryId);
-    if (!wokeTurn || !this.#hooks.continuesWait(wakeDeliveryId)) return null;
+    if (!wokeTurn) return null;
     this.#mailbox.noteClosedWait(wakeDeliveryId);
     if (this.#quietStops.has(turnId) || !this.#noUpdateTurns.delete(turnId)) return null;
     this.#answeredBeforeNoUpdate.delete(turnId);

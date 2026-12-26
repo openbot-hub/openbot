@@ -456,6 +456,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "이미지를 공유할 수 없어요",
   "mobile.chat.imageGallery.shareNeedsUpdate": "여러 이미지를 공유하려면 앱을 최신 버전으로 업데이트해야 해요.",
   "mobile.chat.fileGallery.count": { other: "파일 {count}개" },
+  "mobile.chat.fileGallery.seeAll": { other: "파일 {count}개 모두 보기" },
+  "mobile.chat.fileGallery.position": "{total}개 중 {current}번째",
   "mobile.chat.fileGallery.options": "파일 옵션",
   "mobile.chat.fileGallery.downloadAll": "모두 다운로드",
   "mobile.chat.fileGallery.download": "{name} 다운로드",

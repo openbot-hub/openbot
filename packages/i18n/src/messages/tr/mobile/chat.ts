@@ -461,6 +461,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Görseller paylaşılamadı",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Birden çok görseli paylaşmak uygulamanın en son sürümünü gerektirir.",
   "mobile.chat.fileGallery.count": { one: "{count} dosya", other: "{count} dosya" },
+  "mobile.chat.fileGallery.seeAll": { one: "{count} dosyayı gör", other: "{count} dosyanın tümünü gör" },
+  "mobile.chat.fileGallery.position": "{current} / {total}",
   "mobile.chat.fileGallery.options": "Dosya seçenekleri",
   "mobile.chat.fileGallery.downloadAll": "Tümünü indir",
   "mobile.chat.fileGallery.download": "{name} indir",

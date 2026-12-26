@@ -241,6 +241,7 @@ const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
+const PROVIDER_WARNING_LINE = /^\s*⚠/;
 
 export class MessagingService {
   readonly #locale: () => TranslatedLocale;
@@ -3558,7 +3559,13 @@ function answersQuestion(message: InboundMessage, question: MessagingQuestion): 
 }
 
 function isQuietAnswer(answer: string): boolean {
-  return isQuietLine(answer) || isQuietLine(answer.trim().split("\n").at(-1) ?? "");
+  const lines = answer.split("\n").filter((line) => line.trim() !== "");
+  return isQuietLine(answer) || isQuietLine(lines.at(-1) ?? "") || isProviderWarningAfterQuietLine(lines);
+}
+
+function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
+  const [first, second] = lines;
+  return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
 function token(): string {

@@ -224,8 +224,8 @@ const answer = (message) => {
       const task = start >= 0 ? text.slice(start) : text;
       const answered = text.includes("This replies to message:") ? /<<REPLY([\\s\\S]*?)REPLY>>/.exec(task) : null;
       const wokenWaitId = /^Wait ID: (\\S+)$/m.exec(text)?.[1];
-      const woken = text.includes("continues a wait that you opened") ? /<<WAKE([\\s\\S]*?)WAKE>>/.exec(task.replaceAll(${JSON.stringify(WOKEN_WAIT_ID)}, wokenWaitId)) : null;
-      const resumedWake = !woken && text.includes("continues a wait that you opened");
+      const woken = wokenWaitId ? /<<WAKE([\\s\\S]*?)WAKE>>/.exec(task.replaceAll(${JSON.stringify(WOKEN_WAIT_ID)}, wokenWaitId)) : null;
+      const resumedWake = !woken && text.includes("still needs your answer");
       const named = woken || answered || /<<CALLS([\\s\\S]*?)CALLS>>/.exec(task);
       const next = /<<NEXT([\\s\\S]*?)NEXT>>/.exec(task);
       const request = !named && task.includes("TEAMMATE-REQUEST") ? /Message from OpenBot teammate .*? \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)/.exec(task) : null;
@@ -3092,7 +3092,7 @@ try {
     stepTasks().every((task) => task.state === "closed"),
     stepTasks(),
   );
-  for (const place of ["MAIN", "SIDE"]) {
+  for (const place of ["MAIN", "SIDE", "RUN"]) {
     const limited = await createAgent(`Limited-${place.toLowerCase()}`);
     const answer = `The deploy result after the limit in ${place}.`;
     const events = createRoutine(limited.id, "Deploy events", `Handle the deploy event. ${finalAnswer(answer)}`);
@@ -3100,20 +3100,27 @@ try {
       tool: "await_event",
       arguments: { routineId: events.id, note: "The deploy." },
     })}`;
-    if (place === "MAIN") await runCauseEffect(agents.sendMessage({ agentId: limited.id, text }));
-    else await runCauseEffect(agents.startTask({ agentId: limited.id, text }));
+    if (place === "SIDE") await runCauseEffect(agents.startTask({ agentId: limited.id, text }));
+    else await runCauseEffect(agents.sendMessage({ agentId: limited.id, text }));
     const queue = () => agents.listQueue(limited.id).deliveries;
     await waitFor(
       `the wait in ${place}`,
       () => agents.listWaits(limited.id).waits.length === 1 && queue().every(({ status }) => ended(status)),
     );
-    await runCauseEffect(agents.testRoutine({ agentId: limited.id, routineId: events.id }));
+    if (place === "RUN") {
+      await runCauseEffect(agents.updateAgent({ agentId: limited.id, allowAutomation: true }));
+      const waitId = agents.listWaits(limited.id).waits[0]?.id;
+      assert.ok(waitId);
+      await runCauseEffect(
+        agents.runRoutineFromAutomation({ agentId: limited.id, routineId: events.id, payload: "", waitId }),
+      );
+    } else await runCauseEffect(agents.testRoutine({ agentId: limited.id, routineId: events.id }));
     const wakes = () =>
       fakeEntries().filter(
         (entry) =>
           entry.method === "turn/start" &&
-          entry.text?.includes("continues a wait that you opened") === true &&
-          entry.text.includes(answer),
+          entry.text?.includes(answer) === true &&
+          /^Wait ID: |still needs your answer/m.test(entry.text),
       );
     await waitFor(`the limit in ${place}`, () => {
       const [first] = wakes();
