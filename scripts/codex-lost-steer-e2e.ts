@@ -395,11 +395,15 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 let busyMessageMode: BusyMessageMode = "steer";
 let memoryLevel: HostMemoryLevel = "ok";
 let turnLimit: number | null = null;
+let turnReserved = () => {};
 const hostMemory: HostMemory = {
   level: () => memoryLevel,
   recentShortage: () => false,
   turnLimit: () => turnLimit,
-  reserveTurn: () => () => {},
+  reserveTurn: () => {
+    turnReserved();
+    return () => {};
+  },
   subscribe: () => () => {},
   host: "server",
 };
@@ -797,6 +801,23 @@ try {
     await waitFor(`${name}: the message to run by itself`, () => statusOfMessage() === "completed");
     await releaseAll();
   }
+
+  await setControl({ mode: "teammate" });
+  const startingText = "SLOW-START on a server.";
+  await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: startingText }));
+  await waitFor("the recipient's turn to start", () =>
+    agents.listQueue(recipient.id).deliveries.some((item) => item.text === startingText && item.status === "starting"),
+  );
+  turnReserved = () => {
+    memoryLevel = "low";
+  };
+  const whileStarting = await sendAs(asker.id, recipient.id, { text: "For your start.", expectsReply: false });
+  turnReserved = () => {};
+  report.waits.push({ name: "low memory while the recipient starts", ...whileStarting });
+  assert.equal(memoryLevel, "low", "low memory while the recipient starts: memory is not low");
+  assert.equal(whileStarting.queuedBecause, null, "low memory while the recipient starts: wrong reason");
+  memoryLevel = "ok";
+  await releaseAll();
 
   const startedInputs = () =>
     completeLines(readFileSync(logPath, "utf8"))

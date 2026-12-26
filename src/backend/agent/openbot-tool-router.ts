@@ -6107,11 +6107,13 @@ export class OpenBotToolRouter {
   }
 
   #firstProviderWait(agentId: string, queued: readonly { id: string }[]): ProviderWait | null {
+    let serverBusy: ProviderWait | null = null;
     for (const { id } of queued) {
       const wait = this.#hooks.providerWait(agentId, id);
-      if (wait) return wait;
+      if (wait && wait.reason !== "server-busy") return wait;
+      serverBusy ??= wait;
     }
-    return null;
+    return serverBusy;
   }
 
   #providerUnsupportedNote({ id, recipientAgentId }: QueuedMessageReceipt["deliveries"][number]): string {
