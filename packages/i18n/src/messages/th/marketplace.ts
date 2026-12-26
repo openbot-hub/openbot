@@ -290,6 +290,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.retain": "เก็บการตัดสินใจและคำถามที่ยังค้างจากเธรดนี้ไว้ใน Hindsight",
   "marketplace.plugin.hindsight.prompt.reflect": "ทบทวนความจำ Hindsight ของฉัน: คุณเห็นรูปแบบอะไรในงานเดือนที่ผ่านมาของฉัน",
   "marketplace.plugin.hindsight.hint.apiKey": "สร้างคีย์ในหน้า Connect ของ Hindsight Cloud",
+  "marketplace.plugin.knowzMemory.tagline": "ความจำเดียวสำหรับเอเจนต์ทั้งหมดของคุณ",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory ทำให้ Knowz เป็นความจำของเอเจนต์ OpenBot ของคุณ ไม่ว่าเอเจนต์จะทำงานด้วยโมเดลใด คุณเลือกได้ว่าเอเจนต์แต่ละตัวอ่านหรือแก้ไขห้องนิรภัย Knowz ใดได้บ้าง เขียนกฎว่าจะบันทึกอะไรไว้ที่ไหน และป้องกันห้องนิรภัยที่ไม่ให้เอเจนต์แก้ไข เลือก “เชื่อมต่อ” แล้วบอกเอเจนต์ว่า “ตั้งค่าความจำ Knowz ของฉัน” เอเจนต์จะถามว่าจะเก็บความจำไว้ที่ไหน ในบัญชี Knowz หรือในไฟล์บน Mac เครื่องนี้โดยไม่ต้องมีบัญชี ต้องใช้แอป OpenBot บน Mac และ Node.js 22.18 ขึ้นไป แอปนี้จะติดตั้งโปรแกรมโอเพนซอร์สขนาดเล็กจาก Knowz ที่ทำงานอยู่เบื้องหลัง และ OpenBot จะรีสตาร์ตในตอนท้าย หลังจากนั้นเอเจนต์จะไม่เห็นสิ่งที่ OpenBot จำไว้ก่อนหน้านี้ จนกว่าคุณจะคัดลอกไปยัง Knowz คุณกลับไปใช้ความจำของ OpenBot ได้ทุกเมื่อ",
+  "marketplace.plugin.knowzMemory.app":
+    "ตั้งค่า Knowz เป็นความจำของเอเจนต์ ตรวจสอบ และเปิดการตั้งค่า ผ่านเซิร์ฟเวอร์ในเครื่องจาก Knowz ต้องใช้แอป OpenBot บน Mac และ Node.js",
+  "marketplace.plugin.knowzMemory.prompt.setup": "ตั้งค่าความจำ Knowz ของฉัน",
+  "marketplace.plugin.knowzMemory.prompt.settings": "เปิดการตั้งค่าความจำ Knowz ของฉัน",
+  "marketplace.plugin.knowzMemory.prompt.check": "ตรวจสอบว่าความจำ Knowz ของฉันทำงานหรือไม่",
   "marketplace.plugin.figma.tagline": "งานออกแบบและโปรโตไทป์",
   "marketplace.plugin.figma.description":
     "Figma ช่วยให้เอเจนต์อ่านไฟล์ออกแบบ ตรวจดูคอมโพเนนต์ สไตล์ และตัวแปร และส่งสเปกสำหรับการผลิตให้วิศวกร ปลั๊กอินนี้เชื่อมต่อกับเซิร์ฟเวอร์ MCP ในแอปเดสก์ท็อป Figma บนคอมพิวเตอร์เครื่องนี้ เซิร์ฟเวอร์อ่านงานออกแบบได้อย่างเดียว การเขียนกำลังอยู่ระหว่างพัฒนา",

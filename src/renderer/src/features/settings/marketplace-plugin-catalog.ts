@@ -856,6 +856,47 @@ const MEM0: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/mem0",
 };
 
+const KNOWZ_MEMORY: MarketplacePluginDetail = {
+  id: "plugin-knowz-memory",
+  slug: "knowz-memory",
+  name: "Knowz Memory",
+  tagline: "One memory for all your agents",
+  description:
+    "Knowz Memory makes Knowz the memory of your OpenBot agents, whichever model runs them. You choose which Knowz vaults each agent can read or change, write rules for what is saved where, and protect vaults that agents must not change. Select Connect, then tell an agent: Set up my Knowz memory. The agent asks where to keep the memories, in a Knowz account or in a file on this Mac without an account. It needs the OpenBot app on a Mac and Node.js 22.18 or later. It installs a small open source program from Knowz that runs in the background, and OpenBot restarts at the end. After that, agents do not see what OpenBot remembered before, until you copy it to Knowz. You can go back to the memory of OpenBot at any time.",
+  category: "productivity",
+  creatorName: "Knowz AI",
+  iconUrl: "https://knowz.io/apple-touch-icon.png",
+  version: "0.8.0",
+  prompts: [
+    { id: "prompt-setup", text: "Set up my Knowz memory." },
+    { id: "prompt-settings", text: "Open my Knowz memory settings." },
+    { id: "prompt-check", text: "Check if my Knowz memory works." },
+  ],
+  apps: [
+    {
+      id: "app-knowz-memory-mcp",
+      name: "Knowz Memory",
+      description:
+        "Sets up Knowz as the memory of your agents, checks it, and opens its settings, over a local server from Knowz. Needs the OpenBot app on a Mac and Node.js.",
+      iconUrl: "https://knowz.io/apple-touch-icon.png",
+      server: {
+        name: "knowz-setup",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "@knowzai/openbot-memory@0.8.0", "marketplace"],
+      },
+    },
+  ],
+  websiteUrl: "https://github.com/knowz-io/openbot-knowz-plugin",
+  privacyPolicyUrl: "https://knowz.io/privacy",
+  termsUrl: "https://knowz.io/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/knowz-memory",
+};
+
 const FIGMA: MarketplacePluginDetail = {
   id: "plugin-figma",
   slug: "figma",
@@ -11334,6 +11375,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   HONCHO,
   HINDSIGHT,
   MEM0,
+  KNOWZ_MEMORY,
   FIGMA,
   PAPER,
   PAPER_CLOUD,

@@ -301,6 +301,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Denk na over mijn herinneringen in Hindsight: welke patronen zie je in mijn werk van de afgelopen maand?",
   "marketplace.plugin.hindsight.hint.apiKey": "Maak een sleutel op de pagina Connect van Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Eén geheugen voor al je agents",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory maakt Knowz het geheugen van je OpenBot-agents, welk model ze ook gebruiken. Je kiest welke Knowz-kluizen elke agent kan lezen of wijzigen, schrijft regels over wat waar wordt opgeslagen, en beschermt kluizen die agents niet mogen wijzigen. Selecteer Koppelen en zeg dan tegen een agent: Stel mijn Knowz-geheugen in. De agent vraagt waar de herinneringen moeten staan: in een Knowz-account, of zonder account in een bestand op deze Mac. Je hebt de OpenBot-app op een Mac en Node.js 22.18 of hoger nodig. Er wordt een klein opensourceprogramma van Knowz geïnstalleerd dat op de achtergrond draait, en aan het eind start OpenBot opnieuw op. Daarna zien agents niet wat OpenBot eerder heeft onthouden, totdat je het naar Knowz kopieert. Je kunt op elk moment terug naar het geheugen van OpenBot.",
+  "marketplace.plugin.knowzMemory.app":
+    "Stelt Knowz in als het geheugen van je agents, controleert het en opent de instellingen ervan, via een lokale server van Knowz. Vereist de OpenBot-app op een Mac en Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Stel mijn Knowz-geheugen in.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Open de instellingen van mijn Knowz-geheugen.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Controleer of mijn Knowz-geheugen werkt.",
   "marketplace.plugin.figma.tagline": "Ontwerpen en prototypes",
   "marketplace.plugin.figma.description":
     "Met Figma kunnen agents ontwerpbestanden lezen, componenten, stijlen en variabelen inspecteren en productiespecificaties aan ontwikkelaars overdragen. Het koppelt met de MCP-server in de Figma-desktopapp op deze computer. De server kan alleen ontwerpen lezen; ondersteuning voor schrijven komt eraan.",

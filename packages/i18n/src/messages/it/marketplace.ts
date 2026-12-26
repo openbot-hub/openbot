@@ -328,6 +328,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Rifletti sui miei ricordi in Hindsight: quali schemi vedi nel mio lavoro dell'ultimo mese?",
   "marketplace.plugin.hindsight.hint.apiKey": "Crea una chiave nella pagina Connect di Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "Un'unica memoria per tutti i tuoi agenti",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory fa di Knowz la memoria dei tuoi agenti OpenBot, qualunque modello usino. Scegli quali vault Knowz ogni agente può leggere o modificare, scrivi regole su cosa viene salvato e dove, e proteggi i vault che gli agenti non devono modificare. Seleziona Connetti, poi di' a un agente: Configura la mia memoria Knowz. L'agente chiede dove tenere i ricordi: in un account Knowz oppure, senza account, in un file su questo Mac. Servono l'app OpenBot su un Mac e Node.js 22.18 o successivo. Installa un piccolo programma open source di Knowz che resta attivo in background, e alla fine OpenBot si riavvia. Dopo, gli agenti non vedono ciò che OpenBot ricordava prima, finché non lo copi in Knowz. Puoi tornare alla memoria di OpenBot in qualsiasi momento.",
+  "marketplace.plugin.knowzMemory.app":
+    "Configura Knowz come memoria dei tuoi agenti, la controlla e ne apre le impostazioni, tramite un server locale di Knowz. Richiede l'app OpenBot su un Mac e Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Configura la mia memoria Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Apri le impostazioni della mia memoria Knowz.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Controlla se la mia memoria Knowz funziona.",
   "marketplace.plugin.figma.tagline": "Progetti grafici e prototipi",
   "marketplace.plugin.figma.description":
     "Figma permette agli agenti di leggere i file di design, ispezionare componenti, stili e variabili e passare le specifiche di produzione agli ingegneri. Si connette al server MCP nell'app desktop di Figma, su questo computer. Il server può solo leggere i design; il supporto alla scrittura è in lavorazione.",

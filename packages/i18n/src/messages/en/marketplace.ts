@@ -313,6 +313,14 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Reflect on my Hindsight memories: what patterns do you see in my last month of work?",
   "marketplace.plugin.hindsight.hint.apiKey": "Create a key on the Connect page of Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "One memory for all your agents",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory makes Knowz the memory of your OpenBot agents, whichever model runs them. You choose which Knowz vaults each agent can read or change, write rules for what is saved where, and protect vaults that agents must not change. Select Connect, then tell an agent: Set up my Knowz memory. The agent asks where to keep the memories, in a Knowz account or in a file on this Mac without an account. It needs the OpenBot app on a Mac and Node.js 22.18 or later. It installs a small open source program from Knowz that runs in the background, and OpenBot restarts at the end. After that, agents do not see what OpenBot remembered before, until you copy it to Knowz. You can go back to the memory of OpenBot at any time.",
+  "marketplace.plugin.knowzMemory.app":
+    "Sets up Knowz as the memory of your agents, checks it, and opens its settings, over a local server from Knowz. Needs the OpenBot app on a Mac and Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "Set up my Knowz memory.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "Open my Knowz memory settings.",
+  "marketplace.plugin.knowzMemory.prompt.check": "Check if my Knowz memory works.",
   "marketplace.plugin.figma.tagline": "Designs and prototypes",
   "marketplace.plugin.figma.description":
     "Figma lets agents read design files, inspect components, styles and variables, and hand production specs to engineers. It connects to the MCP server in the Figma desktop app, on this computer. The server can read designs only; write support is in progress.",

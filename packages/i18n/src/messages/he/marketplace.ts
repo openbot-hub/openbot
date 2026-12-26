@@ -315,6 +315,14 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "הרהר בזיכרונות שלי ב-Hindsight: אילו דפוסים אתה רואה בעבודה שלי בחודש האחרון?",
   "marketplace.plugin.hindsight.hint.apiKey": "צור מפתח בדף Connect של Hindsight Cloud.",
+  "marketplace.plugin.knowzMemory.tagline": "זיכרון אחד לכל הסוכנים שלך",
+  "marketplace.plugin.knowzMemory.description":
+    "Knowz Memory הופך את Knowz לזיכרון של סוכני OpenBot שלך, בלי קשר למודל שמריץ אותם. אפשר לבחור אילו כספות Knowz כל סוכן יכול לקרוא או לשנות, לכתוב כללים שקובעים מה נשמר ואיפה, ולהגן על כספות שאסור לסוכנים לשנות. יש לבחור ״חיבור״ ואז לומר לסוכן: הגדר את זיכרון Knowz שלי. הסוכן שואל איפה לשמור את הזיכרונות: בחשבון Knowz, או בקובץ ב-Mac הזה, בלי חשבון. נדרשות אפליקציית OpenBot ב-Mac וגרסה 22.18 ומעלה של Node.js. מותקנת תוכנה קטנה בקוד פתוח של Knowz שפועלת ברקע, ובסוף OpenBot מופעל מחדש. אחרי זה הסוכנים לא רואים מה ש-OpenBot זכר קודם, עד שמעתיקים אותו ל-Knowz. אפשר לחזור לזיכרון של OpenBot בכל עת.",
+  "marketplace.plugin.knowzMemory.app":
+    "מגדיר את Knowz כזיכרון של הסוכנים שלך, בודק אותו ופותח את ההגדרות שלו, דרך שרת מקומי של Knowz. דורש את אפליקציית OpenBot ב-Mac ו-Node.js.",
+  "marketplace.plugin.knowzMemory.prompt.setup": "הגדר את זיכרון Knowz שלי.",
+  "marketplace.plugin.knowzMemory.prompt.settings": "פתח את ההגדרות של זיכרון Knowz שלי.",
+  "marketplace.plugin.knowzMemory.prompt.check": "בדוק אם זיכרון Knowz שלי עובד.",
   "marketplace.plugin.figma.tagline": "עיצובים ואבות טיפוס",
   "marketplace.plugin.figma.description":
     "Figma מאפשר לסוכנים לקרוא קובצי עיצוב, לבדוק רכיבים, סגנונות ומשתנים ולמסור מפרטי ייצור למהנדסים. הוא מתחבר לשרת MCP באפליקציית Figma לשולחן העבודה, במחשב הזה. השרת יכול לקרוא עיצובים בלבד; תמיכה בכתיבה בפיתוח.",

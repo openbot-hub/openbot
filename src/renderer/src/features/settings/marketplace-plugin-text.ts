@@ -125,6 +125,17 @@ const listings: readonly ListingText[] = [
     ],
   },
   {
+    slug: "knowz-memory",
+    tagline: "marketplace.plugin.knowzMemory.tagline",
+    description: "marketplace.plugin.knowzMemory.description",
+    app: "marketplace.plugin.knowzMemory.app",
+    prompts: [
+      "marketplace.plugin.knowzMemory.prompt.setup",
+      "marketplace.plugin.knowzMemory.prompt.settings",
+      "marketplace.plugin.knowzMemory.prompt.check",
+    ],
+  },
+  {
     slug: "figma",
     tagline: "marketplace.plugin.figma.tagline",
     description: "marketplace.plugin.figma.description",
