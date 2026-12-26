@@ -226,6 +226,9 @@ export const messages = {
   "error.backend.agentIdUnknown": "没有 ID 为 {id} 的助手。请用 openbot.list_agents 获取 ID，然后重试。",
   "error.backend.agentIdNear":
     "没有 ID 为 {id} 的助手。助手 {name} 的 ID {nearId} 几乎相同。如果你指的是该助手，请用它的 ID 重试。",
+  "error.backend.replyReferenceUnknown":
+    "replyToMessageId {id} 没有对应的消息。请使用你所回复消息的 Message ID，或省略 replyToMessageId。",
+  "error.backend.replyReferenceRequests": "本轮中来自这些收件人的消息：{ids}。",
   "error.backend.attachBetween": "附加 1 到 {limit} 个文件。",
   "error.backend.attachmentNotFile": "附件不是一个文件：{path}",
   "error.backend.generatedImageTooLarge": "生成的图片超过 100 MB 的上限。",
@@ -423,12 +426,38 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.computerUseNotStarted":
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
+  "error.backend.mcpAppReconnect":
+    "ChatGPT 上的 {name} 要求你重新登录。请在 ChatGPT 上重新连接 {name}，然后再次询问助手。",
+  "error.backend.mcpAppAutoReview":
+    "助手的访问权限为“先询问”或“完全访问”时，该 ChatGPT 应用无法运行。该应用需要 Codex 的自动审批审核，OpenBot 暂不支持。你可以在助手设置中把访问权限改为“仅限工作区”，然后再次询问助手。",
+  "error.backend.mcpServerSignInPage":
+    "MCP 服务器 {name} 要求你在网页上登录。OpenBot 不会为服务器打开该页面，因此拒绝了请求。请在“市场”的“应用”中打开 {name} 并登录，然后再次询问助手。",
+  "error.backend.mcpServerRequestDeclined": "MCP 服务器 {name} 提出了 OpenBot 无法显示的请求，因此 OpenBot 拒绝了它。",
+  "error.backend.mcpRequestDeclined": "某个 MCP 服务器提出了 OpenBot 无法显示的请求，因此 OpenBot 拒绝了它。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",
+  "error.backend.mcpOAuthProxyBusy":
+    "OpenBot 正在向 MCP 服务器发送其他大型请求。请等待这些请求完成，然后重新发送该请求。",
   "error.backend.mcpOAuthSignInNeeded": "该 MCP 服务器的登录已结束。用户必须在 OpenBot 中重新登录。",
   "error.backend.mcpOAuthRenewalFailed":
     "OpenBot 暂时无法续期此 MCP 服务器的登录。登录信息已保留，下一次请求会重试。如果此错误持续出现，用户可以在 OpenBot 中退出该服务器的登录，然后重新登录。",
+  "error.backend.mcpOAuthRequestRefused":
+    "MCP 服务器拒绝了该请求，但对它的登录仍然有效。可能是该账号无权使用该工具，或登录时没有授予全部所需权限。用户可以在该服务中检查账号的套餐和权限，或在 OpenBot 中重新登录该服务器，并允许它请求的所有权限。",
+  "error.backend.mcpOAuthRequestTooLarge":
+    "该请求过大，OpenBot 无法将其发送到 MCP 服务器。OpenBot 在一次请求中最多发送 {limit} MB，而文件在请求中的大小会比在磁盘上大三分之一左右。请让用户使用更小的文件，或通过该服务的网站上传文件。",
+  "error.backend.mcpOAuthScopeNeeded":
+    "该请求需要 MCP 服务器获得比当前登录更多的权限。该登录会保留给其他工具使用。用户必须在 OpenBot 中重新登录该服务器，并允许它请求的权限。",
+  "error.backend.mcpApprovalDeclined":
+    "用户没有在 OpenBot 中批准这项操作，因此该应用没有执行它。除非用户要求，否则不要再次尝试。",
+  "error.backend.mcpApprovalClosed":
+    "用户回答之前，这项操作的批准已关闭，因此该应用没有执行它。再次尝试之前，先询问用户。",
+  "error.backend.mcpApprovalNobodyAnswers":
+    "该应用要求用户批准这项操作，但在该对话中没有人能回答批准请求，例如在聊天应用的对话中，或者 OpenBot 无法判断是哪个对话发起了调用。该应用没有执行它。请让用户在 OpenBot 对话中或直接在该应用中执行这项操作。",
+  "error.backend.googleItemsWithheld":
+    "由于数据保护规则，Google 没有在该结果中提供一个或多个项目，且没有获得可放行这些项目的批准。这并不表示没有匹配的内容。请告诉用户有项目缺失。除非用户要求，否则不要再次尝试。在 OpenBot 对话中，Google 可以请求用户批准，但仍可能因用户所在组织的规则而不提供某些项目。用户可以在相应的 Google 应用中打开这些项目。",
   "error.backend.mcpOAuthScopeUnavailable":
     "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
+  "error.backend.mcpApprovalUnavailable":
+    "该应用要求用户批准这项操作，但该助手目前还无法显示审批。未做任何更改。用户可以直接在该应用中执行这项操作，例如在它的网页上。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任该服务器的安全证书。请确认运行 OpenBot 的电脑信任此证书。如果你是在 OpenBot 启动后才信任它的，请在那台电脑上退出 OpenBot，然后重新打开。",
@@ -580,11 +609,23 @@ export const messages = {
   "error.backend.browserViewProtected": "认证期间，浏览器视图受到保护。",
   "error.backend.browserPreviewPageChanged": "预览期间浏览器页面发生了变化。请重试。",
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
+  "error.backend.browserClickMoved":
+    "没有点击任何内容。指针靠近时，页面移动了目标，点击落到了 {element} 上。请重新获取快照。",
+  "error.backend.browserTypingFocusMoved": "输入前，页面把焦点从目标移开了。没有输入任何内容。请重新获取快照。",
+  "error.backend.browserTypingFocusMovedWhileTyping":
+    "文字输入完成前，页面把焦点移开了。输入框中只有文字的前半部分。请重新获取快照并检查输入框，然后再输入。",
   "error.backend.browserScreenshotViewportCut":
     "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
+  "error.backend.browserTypingSubmitSkipped":
+    "文字已在输入框中，但页面把焦点移开了，所以没有发送 Enter。不要再次输入这段文字。请重新获取快照。",
+  "error.backend.browserTypingTargetHidden":
+    "输入框已隐藏，所以没有输入任何内容。请点击能让它显示的控件，例如它所在的行或按钮，重新获取快照，然后再输入。",
+  "error.backend.browserTypingTargetNotFocusable":
+    "输入框现在无法获得焦点，所以没有输入任何内容。它可能已停用，或被打开的对话框挡住。请重新获取快照。",
   "error.backend.browserTypingValueRefused": "该字段未接受此文本，其值保持不变。请使用格式 {format}。",
   "error.backend.browserTypingReadOnly": "该字段为只读，其值保持不变。",
   "error.backend.browserTypingValueChanged": "输入后，页面更改了该值。继续之前，请读取该字段的值。",
+  "error.backend.browserTargetNoMatch": "没有与 {target} 匹配的元素。如果该元素已隐藏，请先点击能让它显示的控件。",
   "error.backend.mcpServerHttpCredentials": "该服务器返回了 {status}。请检查 API 密钥或其他凭据。",
   "error.backend.mcpServerHttpUrl": "该服务器返回了 {status}。请检查 URL。链接可能有误、已过期或已被删除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 当前出现问题。请几分钟后再试。",

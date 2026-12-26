@@ -700,6 +700,7 @@ export const messages = {
     "{agent} 未接受 OpenBot 的會話請求。請更新 {agent}，或在「自定義智慧體」中更改它的命令。",
   "error.provider.customAgentRemoveBusy": "請等目前輪次和佇列完成後，再移除此自定義助手。",
   "error.provider.customAgentNone": "沒有已儲存的自定義助手。",
+  "error.provider.customAgentsUnavailable": "該伺服器無法更改其自定義助手。請更新其上的 OpenBot。",
   "error.provider.customAgentMissing": "該自定義助手目前未儲存。請選擇其他模型。",
   "error.provider.customAgentSignIn": "請使用該助手自己的命令登入，然後重試。",
   "error.provider.customAgentsReadOnly":

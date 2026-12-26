@@ -2,15 +2,16 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
+  "error.mcp.managementFailed": "OpenBot 无法更新 MCP 访问权限。请检查连接名称、权限和限制，然后重试。",
   "error.mcp.publicAddressUnavailable": "公共 HTTPS 地址尚未就绪。请在一分钟后重试。",
   "error.mcp.linkOwner": "无法关联这两台服务器。请检查两台服务器是否都已发布到同一个所有者账号。",
   "error.mcp.linkCheckFailed": "OpenBot 无法验证服务器账号。请稍后重试。",
+  "error.mcp.linkUnavailable": "该服务器无法与其他服务器关联。请先将它发布到你的账户。",
   "error.mcp.linkCallNotSent":
-    "调用未执行，因为此服务器无法连接到已关联的服务器。可以安全地重试。如果问题持续，请检查另一台服务器是否在线，以及在“Server links”中是否仍处于关联状态。",
+    "调用未执行，因为此服务器无法连接到已关联的服务器。可以安全地重试。如果问题持续，请检查另一台服务器是否在线，以及在“服务器关联”中是否仍处于关联状态。",
   "error.mcp.linkCallUnconfirmed":
     "未收到已关联服务器的回复。操作可能已完成。请先检查结果。如果未执行，请使用相同的 requestId 重复调用。",
-  "error.mcp.linkCallUnlinked":
-    "调用未执行，因为另一台服务器已不再与此服务器关联。可以在“Server links”中重新开启关联。",
+  "error.mcp.linkCallUnlinked": "调用未执行，因为另一台服务器不再与此服务器关联。可以在“服务器关联”中重新开启关联。",
   "error.mcp.linkDataTooLarge":
     "请求或其回复过大，超出服务器关联的限制。请在一次调用中发送或读取更少的数据。如果该调用会进行更改，请先检查结果。",
   "error.mcp.redirectByName": "无法通过名称访问此地址。",

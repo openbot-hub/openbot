@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "無法讀取指令檔案。",
   "error.agent.instructionsSaveFailed": "無法儲存指令檔案。",
   "error.agent.profileGenerationBusy": "資料生成正忙，請稍後再試。",
+  "error.agent.instructionsHiddenSecrets":
+    "指令中包含指令碼無法檢視的機密資訊。請在 OpenBot 中開啟該助手的設定來更改指令。",
   "error.agent.instructionsChanged": "智慧體已更改指令檔案。你的最後一次更改未儲存。請重新更改。",
   "error.agent.initialMessageRequired": "需要初始訊息。",
   "error.agent.initialMessageTooLong": "初始訊息太長。",
@@ -237,6 +239,9 @@ export const messages = {
   "error.agent.screenCaptureDeclined": "使用者沒有允許此次螢幕擷取。未擷取任何內容。",
   "error.agent.creditMediaDeclined": "使用者未允許此次生成。未花費任何點數。",
   "error.agent.creditMediaNotSaved": "檔案已生成，但 OpenBot 無法將其儲存到聊天中。",
+  "error.agent.cardDiskFull":
+    "卡片沒有顯示，因為執行 OpenBot 的電腦磁碟已滿。未執行任何操作。請讓使用者釋放磁碟空間，然後再次詢問。",
+  "error.agent.cardNotSaved": "卡片沒有顯示，因為 OpenBot 無法儲存它。未執行任何操作。請重試。",
   "error.agent.mcpServerDeclined": "使用者沒有允許此次 MCP 伺服器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "使用者未允許這次 MCP 工具呼叫，工具沒有執行。",
   "error.agent.mcpServerNotForAgent":

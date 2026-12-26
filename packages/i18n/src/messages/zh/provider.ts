@@ -166,7 +166,7 @@ export const messages = {
   "provider.picker.effortLabel": "助手的推理强度",
   "provider.picker.effortFixed": "{effort}（由 {provider} 固定）",
   "provider.picker.effortLimited": "你的 Claude 设置或组织将推理强度限制为 {effort}。",
-  "provider.picker.fast": "极速",
+  "provider.picker.fast": "快速",
   "provider.picker.fastText": "响应更快，用量更多",
   "provider.picker.speed": "速度",
   "provider.picker.standard": "标准",
@@ -202,7 +202,15 @@ export const messages = {
     "在主机上保存 Gemini API 密钥。保存后会替代 Google 账号登录。若要用 Google 登录，请先移除密钥，再在 Gemini 行上选择“连接”。",
   "provider.geminiKey.label": "Gemini API 密钥",
   "provider.claudeKey.title": "Anthropic API 密钥",
+  "provider.claudeKey.description":
+    "在主机上保存 Anthropic API 密钥。Anthropic 按该密钥的 API 额度对每个请求计费，而不是按你的 Claude 套餐。如需为某个助手使用它，请在该助手的模型菜单中选择 API 密钥账号。如果你从未登录 Claude，或断开了它的连接，所有助手都使用该密钥。如果你的 Claude 登录过期，使用该账号的助手会停止，直到你再次登录。",
   "provider.claudeKey.label": "Anthropic API 密钥",
+  "provider.codexKey.title": "使用 OpenAI API 密钥登录",
+  "provider.codexKey.description":
+    "Codex 会把密钥保存在这台电脑上。OpenAI 按该密钥对每个请求计费，而不是按你的 ChatGPT 套餐。如需重新使用该套餐，请断开账号并连接 ChatGPT。",
+  "provider.codexKey.descriptionHost":
+    "Codex 会把密钥保存在主机上。OpenAI 按该密钥对每个请求计费，而不是按你的 ChatGPT 套餐。如需重新使用该套餐，请断开账号并连接 ChatGPT。",
+  "provider.codexKey.label": "OpenAI API 密钥",
   "provider.codexAccountKey.description":
     "Codex 将密钥保存在这台电脑上，仅供此账号使用。OpenAI 按密钥对每个请求计费，而不是按 ChatGPT 套餐。其他账号不受影响。",
   "provider.codexAccountKey.descriptionHost":
@@ -352,6 +360,11 @@ export const messages = {
   "provider.settings.geminiKeyInUse": "Gemini 使用此密钥，而不是你的 Google AI 套餐。不会显示该套餐的用量。",
   "provider.settings.geminiKeyReplacesAccount":
     "已保存的 Gemini API 密钥代替 Google 登录使用。要使用 Google 套餐及其模型，请删除该密钥。",
+  "provider.settings.claudeKeyInUse":
+    "Anthropic 按该密钥的 API 额度计费，而不是按你的 Claude 套餐。请在助手的模型菜单中选择 API 密钥账号。如果你从未登录 Claude，或断开了它的连接，所有助手都使用该密钥。如果你的 Claude 登录过期，使用该账号的助手会停止，直到你再次登录。",
+  "provider.settings.codexKeyInUse":
+    "ChatGPT 使用该密钥，而不是你的 ChatGPT 套餐。OpenAI 按该密钥对每个请求计费。套餐的用量不会显示。",
+  "provider.settings.codexKeyAlternative": "或者使用 OpenAI API 密钥登录。OpenAI 按该密钥对每个请求计费。",
   "provider.settings.claudeKeyAlternative":
     "或使用 Anthropic API 密钥。没有 Claude 套餐也能用，Anthropic 按密钥对每个请求计费。",
   "provider.settings.claudePlanHint": "登录 Claude 需要包含 Claude Code 的 Claude 套餐。",

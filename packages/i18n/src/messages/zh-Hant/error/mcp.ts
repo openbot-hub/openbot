@@ -3,15 +3,16 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
+  "error.mcp.managementFailed": "OpenBot 無法更新 MCP 存取權限。請檢查連線名稱、權限和限制，然後重試。",
   "error.mcp.publicAddressUnavailable": "公共 HTTPS 地址尚未就緒。請在一分鐘後重試。",
   "error.mcp.linkOwner": "無法關聯這兩台伺服器。請檢查兩台伺服器是否都已發布到同一個所有者帳號。",
   "error.mcp.linkCheckFailed": "OpenBot 無法驗證伺服器帳號。請稍後重試。",
+  "error.mcp.linkUnavailable": "該伺服器無法與其他伺服器關聯。請先將它發布到你的帳戶。",
   "error.mcp.linkCallNotSent":
-    "呼叫未執行，因為此伺服器無法連線到已關聯的伺服器。可以安全地重試。如果問題持續，請檢查另一台伺服器是否線上，以及在「Server links」中是否仍處於關聯狀態。",
+    "呼叫未執行，因為此伺服器無法連線到已關聯的伺服器。可以安全地重試。如果問題持續，請檢查另一台伺服器是否線上，以及在「伺服器關聯」中是否仍處於關聯狀態。",
   "error.mcp.linkCallUnconfirmed":
     "未收到已關聯伺服器的回覆。操作可能已完成。請先檢查結果。如果未執行，請使用相同的 requestId 重複呼叫。",
-  "error.mcp.linkCallUnlinked":
-    "呼叫未執行，因為另一台伺服器已不再與此伺服器關聯。可以在「Server links」中重新開啟關聯。",
+  "error.mcp.linkCallUnlinked": "呼叫未執行，因為另一台伺服器不再與此伺服器關聯。可以在「伺服器關聯」中重新開啟關聯。",
   "error.mcp.linkDataTooLarge":
     "請求或其回覆過大，超出伺服器關聯的限制。請在一次呼叫中傳送或讀取更少的資料。如果該呼叫會進行更改，請先檢查結果。",
   "error.mcp.redirectByName": "無法透過名稱訪問此地址。",
