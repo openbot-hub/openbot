@@ -511,8 +511,8 @@ else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPE
 };
 const jump=(fragment)=>{
 const target=document.getElementById(decodeURIComponent(fragment.slice(1)));
-if(target)target.scrollIntoView();
-else if(fragment.length>1)location.replace(location.href.split("#")[0]+fragment);
+if(fragment.length>1)location.replace(location.href.split("#")[0]+fragment);
+target?.scrollIntoView();
 };
 document.addEventListener("click",(event)=>{
 if(event.button!==0||!(event.target instanceof Element))return;
