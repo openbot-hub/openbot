@@ -7071,10 +7071,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "Public",
     tagline: "Brokerage accounts and trading",
     description:
-      "Public lets agents read the accounts, portfolio, order history and market quotes of a Public customer, and preview and place orders. Each user signs in to their own Public account through the browser, and an order placed through it is a real order with real money.",
+      "Public lets agents read the accounts, portfolio, order history and market quotes of a Public customer, and preview and place orders. Each user connects with an API key from their own Public account. The key can place real orders with real money, so give it only to agents that you trust.",
     category: "data-analytics",
     creatorName: "Public",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-portfolio", text: "Summarize my Public portfolio and how it moved today." },
       { id: "prompt-quotes", text: "What are the latest quotes for AAPL and MSFT?" },
@@ -7088,12 +7088,29 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
       {
         id: "app-public-mcp",
         name: "Public",
-        description: "Accounts, portfolio, market data and orders, over Public's MCP server with browser sign-in.",
+        description: "Accounts, portfolio, market data and orders, over Public's MCP server with an API key.",
         server: {
           name: "public",
           transport: "http",
           url: "https://mcp.public.com/mcp",
-          auth: [{ id: "public-oauth", kind: "link", label: "Sign in" }],
+          auth: [
+            {
+              id: "public-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "Open the API settings of your Public account and create an API key.",
+                },
+              ],
+              docsUrl: "https://public.com/settings/v2/api",
+              docsLabel: "Create a key",
+            },
+          ],
         },
       },
     ],

@@ -1937,11 +1937,19 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const publicBrokerage = {
+      mcpUrl: "https://mcp.public.com/mcp",
+      issuer: "https://prod-api.154310543964.hellopublic.com/userapiauthservice/oauth2",
+      registers: false,
+      asksOffer: true,
+    };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
       { name: "xero-new-client-opens-no-page", options: xero },
       { name: "xero-document-client-opens-no-page", options: { ...xero, stored: "document" as const } },
+      { name: "public-new-client-opens-no-page", options: publicBrokerage },
+      { name: "public-document-client-opens-no-page", options: { ...publicBrokerage, stored: "document" as const } },
       {
         name: "xero-web-client-opens-no-page",
         options: { ...xero, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },

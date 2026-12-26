@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "cf85d83524c115fa77b3e34f5d3ebce2516ca349b027d15539c6c503ce295534",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1252,9 +1252,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "public",
-      version: "1.0.0",
+      version: "1.1.0",
       featured: false,
-      detailSha256: "e77906770e2c899462d8e7a47a503447975f4ebce992bd0415f9fee009ea78eb",
+      detailSha256: "23de8ed9da8413650785ee2e80d01fa725b740a023ab09543b9473991a21c216",
     },
     {
       slug: "pylon",
@@ -9145,12 +9145,12 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "Public",
     tagline: "Brokerage accounts and trading",
     description:
-      "Public lets agents read the accounts, portfolio, order history and market quotes of a Public customer, and preview and place orders. Each user signs in to their own Public account through the browser, and an order placed through it is a real order with real money.",
+      "Public lets agents read the accounts, portfolio, order history and market quotes of a Public customer, and preview and place orders. Each user connects with an API key from their own Public account. The key can place real orders with real money, so give it only to agents that you trust.",
     category: "data-analytics",
     creatorName: "Public",
     iconUrl:
       "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/3a/fd/9e3afdec-0f26-740b-bc67-2e3c62bf8f97/AppIconProd-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-portfolio", text: "Summarize my Public portfolio and how it moved today." },
       { id: "prompt-quotes", text: "What are the latest quotes for AAPL and MSFT?" },
@@ -9160,14 +9160,31 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
       {
         id: "app-public-mcp",
         name: "Public",
-        description: "Accounts, portfolio, market data and orders, over Public's MCP server with browser sign-in.",
+        description: "Accounts, portfolio, market data and orders, over Public's MCP server with an API key.",
         iconUrl:
           "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/3a/fd/9e3afdec-0f26-740b-bc67-2e3c62bf8f97/AppIconProd-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
         server: {
           name: "public",
           transport: "http",
           url: "https://mcp.public.com/mcp",
-          auth: [{ id: "public-oauth", kind: "link", label: "Sign in" }],
+          auth: [
+            {
+              id: "public-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "Open the API settings of your Public account and create an API key.",
+                },
+              ],
+              docsUrl: "https://public.com/settings/v2/api",
+              docsLabel: "Create a key",
+            },
+          ],
         },
       },
     ],

@@ -414,6 +414,21 @@ Troubleshooting:
 - HTTP 429 when the connection opens: the user has 10 open sessions. Wait for old sessions to end.
 - Deleting needs 2FA on the Cloud 66 account.
 
+## Public
+
+The listing connects to Public's MCP server at `https://mcp.public.com/mcp` with a Public API key in
+`Authorization: Bearer`. Public documents this in its Meta Muse guide
+(<https://public.com/api/docs/templates/meta-muse>). The user creates the key at
+<https://public.com/settings/v2/api>.
+
+The listing has no browser sign-in (#38913). Public's sign-in page accepts only the apps that it knows,
+such as Claude and Codex, and answers OpenBot's client document with 400 `client_id`. The listing was
+not tested with a real key. Add a `link` flow again when Public accepts OpenBot's document.
+
+Troubleshooting:
+
+- The connection test answers 401: the key is wrong or was deleted. Create a new key and connect again.
+
 ## HighLevel
 
 The listing connects to HighLevel's MCP server at `https://services.leadconnectorhq.com/mcp` with a

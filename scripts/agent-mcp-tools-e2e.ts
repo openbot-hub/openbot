@@ -1140,6 +1140,7 @@ try {
     assert.equal(entry.signInCards.length, 0);
     assert.equal(entry.result.error, sourceText("error.backend.mcpRegistrationRefused"));
     assert.match(entry.result.next ?? "", /gives no tools without a sign-in.*lets only some apps sign in/u);
+    assert.match(entry.result.next ?? "", /an API key or a local MCP server when the service has one/u);
     assert.doesNotMatch(entry.result.next ?? "", /work: go on with them/u);
   };
   checksKnownAppsOnlyLocked(

@@ -1234,9 +1234,9 @@
     },
     {
       "slug": "public",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "featured": false,
-      "detailSha256": "e77906770e2c899462d8e7a47a503447975f4ebce992bd0415f9fee009ea78eb"
+      "detailSha256": "23de8ed9da8413650785ee2e80d01fa725b740a023ab09543b9473991a21c216"
     },
     {
       "slug": "pylon",

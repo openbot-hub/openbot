@@ -501,6 +501,12 @@ document lists, and its firewall answers a 403 page to each request that contain
 saved sign-in app also ends on that page. Remove the entry when Xero's sign-in page accepts
 OpenBot's document.
 
+Public (#38913, `https://mcp.public.com/mcp`) is in the same list. It lists support for client
+documents and has no registration endpoint, but answers `client_id` to each document that it does not
+know, OpenBot's too. Its server also takes a Public API key as `Authorization: Bearer`, so the
+Marketplace listing asks for that key. A server with a credential header does not use the list.
+Remove the entry when Public's sign-in page accepts OpenBot's document.
+
 The list is in [`known-apps-only-mcp.ts`](../../packages/contracts/src/known-apps-only-mcp.ts),
 because the settings page of the desktop and the web client reads it too. For a listed address, the
 page shows the refusal and does not ask for a sign-in app, and a new server can still be saved. The

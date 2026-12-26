@@ -6,6 +6,10 @@ export interface KnownAppsOnlyMcpServer {
 export const KNOWN_APPS_ONLY_MCP_SERVERS: readonly KnownAppsOnlyMcpServer[] = [
   { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
   { resource: "https://mcp.xero.com/mcp", issuer: "https://mcp.xero.com/" },
+  {
+    resource: "https://mcp.public.com/mcp",
+    issuer: "https://prod-api.154310543964.hellopublic.com/userapiauthservice/oauth2",
+  },
 ];
 
 function addressWithoutQuery(address: string): string | null {
