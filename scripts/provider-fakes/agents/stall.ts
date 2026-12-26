@@ -49,13 +49,14 @@ function openStep(
   title: string,
   kind: "execute" | "other",
   status: "pending" | "in_progress" = "in_progress",
-  rawInput: Readonly<Record<string, string>> = {},
+  rawInput: Readonly<Record<string, string | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
 }
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   command: openStep("open-command", "backup.sh", "execute"),
+  daemon: openStep("open-daemon", "dev-server.sh", "execute", "in_progress", { IsDaemon: true }),
   "unstarted-command": openStep("open-unstarted", "shell", "execute", "pending", { command: "backup.sh" }),
   "code-app": openStep("open-code-app", "execute", "other", "in_progress", {
     code: 'return await tools.figma.get_file({ key: "design" })',

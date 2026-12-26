@@ -2683,6 +2683,13 @@ command still runs, such as a timer report, keeps the wait. A later turn that fa
 user stopped that turn or OpenBot cancelled the session. After a failed turn no prompt is open, and the CLI
 sends no `usage_update` for its report, so that report ends after `ACP_OWN_REPLY_QUIET_MS` with no update. Threads, teammate requests, channels, chat apps,
 routines and plan continuations keep the turn open, as their result must be complete.
+The CLI sends no update while a command runs, also when the command prints. A turn that waits for a command
+thus ends as failed only after 4 hours with no update (`AcpFlavor.awaitedCommandStallMs`, the same time as
+the hold after a turn), and not at the open-step limit of 30 minutes (#41152). This applies only while each open
+step is a started command and at least one is not a daemon. A daemon alone keeps the 30 minutes, and so does a
+routine run that already answered `routine_no_update`, because it waits for no result. An older CLI can end its
+prompt while the command runs. Its turn then ends as completed after `ACP_BACKGROUND_WATCH_MS` (30 minutes).
+`scripts/acp-turn-stall-e2e.ts` checks these limits.
 `scripts/antigravity-background-command-e2e.ts` checks a CLI that holds its prompt.
 
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and

@@ -58,6 +58,7 @@ import {
 } from "./acp-configuration";
 import { AcpConnection, type AcpConnectionOptions, type AcpFailureContext } from "./acp-connection";
 import {
+  ACP_WORK_HOLD_MAX_MS,
   type AcpAgentRetryCause,
   type AcpCompactionNotice,
   type AcpConnectionFailure,
@@ -381,8 +382,6 @@ const ACP_LATE_REPLY_TEXT_MS = 1_000;
 const ACP_WORK_HOLD_POLL_MS = 60_000;
 
 const ACP_SILENT_MCP_CHECK_MS = 20_000;
-
-const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
 const idleStoppedSessions = new Set<string>();
 
@@ -6873,6 +6872,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
+    if (this.#flavor.awaitedCommandStallMs !== undefined && this.#onlyAwaitsCommands(turn))
+      return Math.max(limit, this.#flavor.awaitedCommandStallMs);
     if ([...turn.toolItems.keys()].some((id) => turn.subagentSteps.has(id))) return Number.POSITIVE_INFINITY;
     return Math.max(limit, this.#flavor.openToolStallMs);
   }
@@ -6883,6 +6884,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (runsCommand === undefined || approvalCanBeLost) return false;
     const open = [...turn.toolItems.values()].filter((step) => step.status !== "failed");
     return open.length > 0 && open.every(runsCommand);
+  }
+
+  #onlyAwaitsCommands(turn: AcpTurn): boolean {
+    const open = [...turn.toolItems.values()].filter((step) => step.status !== "failed");
+    return (
+      this.#backgroundCommandIds(turn).length > 0 &&
+      open.every((step) => step.toolKind === "execute" && step.status === "in_progress")
+    );
   }
 
   readonly #endSilentTurn = Effect.fn("AcpAgentClient.endSilentTurn")(function* (

@@ -277,6 +277,7 @@ export interface AcpFlavor {
   stallMovesToBackup?: true;
   openToolStallMs?: number;
   runsCommand?: (step: ThreadItem) => boolean;
+  awaitedCommandStallMs?: number;
   startsSubagent?: (update: SessionUpdate) => boolean;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
@@ -355,6 +356,8 @@ interface AcpUserRequest {
 }
 
 export const PARTIAL_LIST_RECHECK_MS = 5_000;
+
+export const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
 export const DEFAULT_ACP_FLAVOR: AcpFlavor = {};
 

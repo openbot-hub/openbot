@@ -5,7 +5,13 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
-import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, shownFailureDetail } from "./acp-flavor";
+import {
+  ACP_WORK_HOLD_MAX_MS,
+  type AcpFlavor,
+  ANTIGRAVITY_GOAL_MARKERS,
+  antigravityModelRefused,
+  shownFailureDetail,
+} from "./acp-flavor";
 import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
@@ -648,6 +654,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   promptOpenForBackgroundTasks: true,
   silentTurnLimitMs: 15 * 60_000,
   openToolStallMs: 30 * 60_000,
+  awaitedCommandStallMs: ACP_WORK_HOLD_MAX_MS,
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
