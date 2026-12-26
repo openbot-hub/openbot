@@ -4006,14 +4006,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       new Map(),
     );
     return new Map(
-      queues.map(({ agentId, deliveries }) => [
-        agentId,
-        {
-          working: working.has(agentId),
-          turnStartedAt: working.has(agentId) ? (turnStarts.get(agentId) ?? null) : null,
-          queuedMessages: deliveries.filter((delivery) => delivery.status === "queued").length,
-        },
-      ]),
+      queues.map(({ agentId, deliveries }) => {
+        const works = working.has(agentId);
+        const waiting = deliveries.filter(({ status }) => status === "queued" || (!works && status === "running"));
+        return [
+          agentId,
+          {
+            working: works,
+            turnStartedAt: works ? (turnStarts.get(agentId) ?? null) : null,
+            queuedMessages: waiting.length,
+          },
+        ];
+      }),
     );
   }
 

@@ -156,13 +156,13 @@ The agents that allow local scripts, with their status and routines:
 | Status | Meaning |
 | --- | --- |
 | `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
-| `working` | The agent runs a turn, in any of its chats, or starts one. |
-| `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit. |
+| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context. |
+| `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit or before the next turn of a plan. |
 | `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
 
 `turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
-and for a short time while a turn starts. `queuedMessages` counts the messages that wait in the main
-chat. This read does not count against the request limit, so a script can repeat it.
+while a turn starts, and while the agent compacts its context. `queuedMessages` counts the messages
+that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 

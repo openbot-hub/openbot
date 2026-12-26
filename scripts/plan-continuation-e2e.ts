@@ -669,6 +669,42 @@ try {
     return { turns: turns.length, line: continuationLines(agent.id)[0]?.id, shown };
   });
 
+  await check("local scripts see a request that waits for its next plan turn as queued", async () => {
+    const agent = await createAgent("Waitstoscript");
+    const { mailbox, service } = current;
+    const { nextQueued } = mailbox;
+    let holding = true;
+    let held = false;
+    mailbox.nextQueued = (agentId, lane) => {
+      if (agentId !== agent.id || !holding) return nextQueued.call(mailbox, agentId, lane);
+      const next = nextQueued.call(mailbox, agentId, lane);
+      if (next && !mailbox.getDelivery(next.delivery.id)?.planContinuation) return next;
+      held ||= next !== null;
+      return null;
+    };
+    const idle = service.agentActivity().get(agent.id);
+    const id = await send(
+      agent.id,
+      `Build it. ${plan(
+        { steps: [["Run the tests", "pending"]], answer: "The code is written." },
+        { steps: [["Run the tests", "completed"]], answer: "The tests pass." },
+      )}`,
+    );
+    try {
+      const waiting = { working: false, turnStartedAt: null, queuedMessages: 1 };
+      await waitFor("the held plan turn", () => held && service.agentActivity().get(agent.id)?.working === false);
+      assert.deepEqual(service.agentActivity().get(agent.id), waiting);
+    } finally {
+      holding = false;
+      mailbox.nextQueued = nextQueued;
+    }
+    await settled(await send(agent.id, "Still there?"));
+    await settled(id);
+    await waitFor("the idle agent", () => service.agentActivity().get(agent.id)?.working === false);
+    assert.deepEqual(service.agentActivity().get(agent.id), idle);
+    return { idle };
+  });
+
   await check("a request continues at most 30 times", async () => {
     const agent = await createAgent("Capped");
     const mark = loggedTurns().length;
