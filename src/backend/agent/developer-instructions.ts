@@ -11,6 +11,7 @@ import {
   type AgentDefaults,
   type AgentInstructionFileName,
   type AgentMemory,
+  type AgentMemoryApp,
   type AgentMemoryChoice,
   type AgentSummary,
   agentAutomationAllowed,
@@ -414,6 +415,15 @@ export const MEMORY_OFF_UPDATE = [
   "The user turned OpenBot memory off for you. The saved memories in earlier saved-memory blocks are no longer current: do not use them.",
   "</openbot_saved_memories_update>",
 ].join("\n");
+
+export function externalMemoryUpdate(app: AgentMemoryApp): string {
+  const name = AGENT_MEMORY_APP_NAMES[app];
+  return [
+    MEMORY_UPDATE_START,
+    `Your memory is in ${name}: openbot.search_memories and openbot.remember work with ${name}. The saved memories in earlier saved-memory blocks are no longer current: do not use them. An earlier note that the user turned OpenBot memory off no longer applies.`,
+    "</openbot_saved_memories_update>",
+  ].join("\n");
+}
 
 export function memoryContext(
   memories: AgentMemory[],

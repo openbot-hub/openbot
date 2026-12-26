@@ -10,6 +10,7 @@ import {
   type AgentSummary,
   agentAutomationAllowed,
   agentComputerUseEnabled,
+  agentExternalMemory,
   agentMemoryChoice,
   agentOpenBotMemoryActive,
   agentProviderDescriptor,
@@ -1949,6 +1950,7 @@ export class ThreadLifecycle {
     reactionsRefused: boolean,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
+    const externalMemory = agentExternalMemory(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
     const mcpToolsByToolCall = mcpToolCallFallback(client, agent.model);
     const options = {
@@ -2015,6 +2017,7 @@ export class ThreadLifecycle {
       ? {
           developerInstructions: instructions,
           ...(options.memoriesInTurns ? { memoryContext: memoryContext(memories, options) } : {}),
+          ...(externalMemory ? { memoryApp: externalMemory.app } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
           ...(options.instructionsFileInTurns ? { instructionsFile: options.instructionsFile } : {}),
