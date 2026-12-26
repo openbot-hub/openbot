@@ -1,5 +1,6 @@
 import {
   GEMINI_LIVE_ANSWERED_MARK,
+  GEMINI_LIVE_LONG_ANSWER_MARK,
   type GeminiLiveEvent,
   type GeminiLiveLine,
   type OpenBotDesktopApi,
@@ -151,6 +152,17 @@ function serverMessage(data: unknown): typeof ServerMessage.Type | null {
 
 type GeminiServerContent = typeof ServerContent.Type;
 type GeminiFunctionCall = typeof FunctionCall.Type;
+
+function joinedResult(parts: readonly string[]): string {
+  const split = parts.map((part) => {
+    const [mark, reminder, ...text] = part.split("\n");
+    return mark === GEMINI_LIVE_LONG_ANSWER_MARK
+      ? { header: `${mark}\n${reminder}\n`, text: text.join("\n") }
+      : { header: "", text: part };
+  });
+  const header = split.find((part) => part.header)?.header ?? "";
+  return header + split.map((part) => part.text).join("\n\n");
+}
 
 const comparableWords = (text: string) =>
   text
@@ -380,7 +392,7 @@ export function createGeminiLiveConversation(
     }
     heldParts.delete(answer.id);
     if (parts.length === 0) return [whole];
-    return [{ id: answer.id, name: answer.name, response: { result: parts.join("\n\n"), scheduling: "WHEN_IDLE" } }];
+    return [{ id: answer.id, name: answer.name, response: { result: joinedResult(parts), scheduling: "WHEN_IDLE" } }];
   }
 
   function sendAnswers(given: readonly ToolAnswer[]): void {

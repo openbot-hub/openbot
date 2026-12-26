@@ -3,6 +3,7 @@ import {
   type AgentEvent,
   type AgentSummary,
   GEMINI_LIVE_ANSWERED_MARK,
+  GEMINI_LIVE_LONG_ANSWER_MARK,
   GEMINI_LIVE_PROVIDER_NAME,
   type GeminiLiveAsk,
   type GeminiLiveEvent,
@@ -30,7 +31,6 @@ const VOICE_NAME_LIMIT = 80;
 const HEARD_LINE_LIMIT = 20;
 const ANSWER_LIMIT = 100_000;
 const ASK_TOOL = "ask_agent";
-const LONG_ANSWER_MARK = "[long answer]";
 const EMPTY_REQUEST = "The request is empty.";
 const TURN_END_DETECTION = {
   automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", silenceDurationMs: 1_500 },
@@ -49,7 +49,7 @@ const RELAY_INSTRUCTIONS =
   "Say one short goodbye in the user's language. " +
   "Never answer anything else on your own. After the call, say nothing until its result comes, unless the user speaks again. " +
   "The result is the agent's answer, and you say it aloud. " +
-  `If the first line of the result is ${LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
+  `If the first line of the result is ${GEMINI_LIVE_LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
   "Then do what the second line of the result says. " +
   "If the result has no such first line, say the complete result word for word and nothing else: " +
@@ -324,7 +324,8 @@ export class GeminiLiveVoice {
         (session.turnAnswers.has(key) || later.some((other) => other.answers.some((answer) => answer.key === key)));
       const unsaid = answers.filter((answer) => !said.has(answer.text) && !answeredByOther(answer));
       if (unsaid.length === 0) {
-        if (!more) this.#sendResult(session, callId, true, GEMINI_LIVE_ANSWERED_MARK);
+        if (more) for (const { text } of answers) said.add(text);
+        else this.#sendResult(session, callId, true, GEMINI_LIVE_ANSWERED_MARK);
         continue;
       }
       for (const { key, text } of unsaid) {
@@ -468,6 +469,7 @@ function requestAnswers(
 }
 
 function toolText(reply: LiveVoiceReply): string {
-  if (reply.success && !isReadInFull(reply.text)) return `${LONG_ANSWER_MARK}\n${CHAT_REMINDER}\n${reply.text}`;
+  if (reply.success && !isReadInFull(reply.text))
+    return `${GEMINI_LIVE_LONG_ANSWER_MARK}\n${CHAT_REMINDER}\n${reply.text}`;
   return (reply.success && speechTextFromMarkdown(reply.text)) || reply.text;
 }

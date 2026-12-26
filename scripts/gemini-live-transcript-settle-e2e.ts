@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type AgentSummary,
   GEMINI_LIVE_ANSWERED_MARK,
+  GEMINI_LIVE_LONG_ANSWER_MARK,
   type GeminiLiveAsk,
   type GeminiLiveEvent,
   type GeminiLiveLine,
@@ -21,6 +22,7 @@ import { plugin } from "bun";
 import { Effect } from "effect";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { GeminiLiveVoice, type GeminiLiveVoiceHooks } from "../src/backend/agent/gemini-live-voice";
+import type { LiveVoiceReply } from "../src/backend/agent/live-voice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-live-transcript-settle-e2e");
 const GEMINI_LIVE_STORE = resolve(
@@ -239,6 +241,44 @@ class SocketStub {
     this.emit("message", { data: JSON.stringify(message) });
   }
 }
+const sharedReplies = new Map<string, LiveVoiceReply>();
+const sharedEvents: string[][] = [];
+let sharedSends = 0;
+let sharedChecking = true;
+const sharedVoice = geminiVoice(false, {
+  send: () => Effect.sync(() => `shared-${++sharedSends}`),
+  reply: (_agentId, deliveryId) => sharedReplies.get(deliveryId) ?? null,
+  inFinishCheck: (deliveryId) => sharedChecking && deliveryId !== "shared-3",
+  turn: (deliveryId) => (deliveryId === "shared-3" ? "turn-b" : "turn-a"),
+  emit: (event) => {
+    if (event.type === "answer") sharedEvents.push([event.callId, event.text, ...(event.more ? ["more"] : [])]);
+  },
+});
+const sharedCall = await Effect.runPromise(sharedVoice.start({ agentId: agent.id }));
+const askShared = (callId: string, request: string) =>
+  Effect.runPromise(sharedVoice.ask({ sessionId: sharedCall.sessionId, callId, request, heard: [] }));
+const settleShared = () =>
+  sharedVoice.observe({ type: "queue-changed", snapshot: { agentId: agent.id, deliveries: [] } });
+await askShared("shared-a", "Fix a.ts");
+await askShared("shared-b", "Use tabs");
+for (const id of ["shared-1", "shared-2"]) sharedReplies.set(id, { success: true, text: "I fixed a.ts." });
+settleShared();
+await askShared("shared-c", "Fix a.ts");
+sharedChecking = false;
+sharedReplies.set("shared-3", { success: true, text: "It is fixed already." });
+settleShared();
+check(
+  "a request that the user repeats during the finish check gets its own answer when another call got the first one",
+  sharedSends === 3 &&
+    isDeepStrictEqual(sharedEvents, [
+      ["shared-b", "I fixed a.ts.", "more"],
+      ["shared-a", GEMINI_LIVE_ANSWERED_MARK],
+      ["shared-b", GEMINI_LIVE_ANSWERED_MARK],
+      ["shared-c", "It is fixed already."],
+    ]),
+  { sharedSends, sharedEvents },
+);
+
 Object.assign(globalThis, { AudioContext: AudioContextStub, WebSocket: SocketStub });
 
 const { createRoot } = await import("solid-js");
@@ -667,6 +707,10 @@ hostPart("refused-1", "I fixed b.ts.");
 askParts(wholeSocket, "refused-2");
 hostPart("refused-2", "You have two mails.", true);
 hostPart("refused-2", GEMINI_LIVE_ANSWERED_MARK);
+const longHeader = `${GEMINI_LIVE_LONG_ANSWER_MARK}\nSay that the full answer is in the chat.\n`;
+askParts(wholeSocket, "refused-3");
+hostPart("refused-3", "I fixed c.ts.", true);
+hostPart("refused-3", `${longHeader}A long report.\nIts second line.`);
 check(
   "when Google refuses a call with more than one result, the call resumes and each answer goes out once, as one result",
   waitedForWhole &&
@@ -674,6 +718,7 @@ check(
     sameResponses(wholeSocket, [
       spokenResult("refused-1", "I fixed a.ts.\n\nI fixed b.ts."),
       spokenResult("refused-2", "You have two mails."),
+      spokenResult("refused-3", `${longHeader}I fixed c.ts.\n\nA long report.\nIts second line.`),
     ]),
   { waitedForWhole, responses: toolResponses(wholeSocket) },
 );
