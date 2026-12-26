@@ -904,9 +904,14 @@
 
 .app-window > .app-frame-edge-layout > .window-page .skills-marketplace-topbar {
   min-height: 0;
+  margin-inline-start: var(--top-row-tabs-start, var(--left-panel-width));
   padding: 0;
   border-bottom: 0;
   -webkit-app-region: drag;
+}
+
+.app-window > .app-frame-edge-layout > .window-page .skills-marketplace-topbar > .page-header {
+  margin-inline-start: 0;
 }
 
 .settings-page {
