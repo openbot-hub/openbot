@@ -3073,6 +3073,12 @@ in place of the pool and version line, so the user sees why the list is not Open
 `openbot_environment` provider above is not a source: the user set it on this page, and Codex keeps
 OpenAI's list with it. A joined server gives the source on `provider-model-source-v1`.
 
+Codex saves the model provider with each thread and refuses another provider on `thread/resume`. Before a
+turn, `codexThreadUsesCurrentProvider` compares the provider in `thread/read` with `model_provider` in
+`config/read`. When they differ, OpenBot starts a new Codex session with the history handoff, so the chat
+does not send its messages to the earlier address (#41517). When Codex does not give one of the two, the
+session stays.
+
 When Codex lists a model with an empty effort list, the model has no effort setting. OpenBot then sends no
 effort, because Codex reports the default `none` also when the catalog gives no default. Codex keeps the last
 effort of a loaded thread, so OpenBot closes and resumes a thread that had one before the next turn. While the

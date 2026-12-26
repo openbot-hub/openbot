@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,6 +28,7 @@ const claudeMessages = join(root, "claude-messages.jsonl");
 const fakeCodex = join(root, "codex");
 const codexLog = join(root, "codex.jsonl");
 const searchMode = join(root, "web-search");
+const codexProvider = join(root, "codex-model-provider");
 const codexConfig = join(root, "codex-mcp-servers.json");
 const mcpScript = join(root, "echo-mcp.js");
 const agyInstall = join(root, "antigravity");
@@ -117,6 +118,8 @@ const FAKE_CODEX = fakeCodexProgram({
   setup: `${START_GROUP_CHILD}
 const fs = require("node:fs");
 const threadTurns = new Map();
+const threadProviders = new Map();
+const modelProvider = () => fs.existsSync(${JSON.stringify(codexProvider)}) ? fs.readFileSync(${JSON.stringify(codexProvider)}, "utf8") : undefined;
 const logRequest = (message) => {
   const params = message.params || {};
   const reference = params.input?.find?.((item) => item.text?.startsWith("<openbot_api_reference>"));
@@ -126,11 +129,15 @@ const logRequest = (message) => {
   cases: `
     case "config/read": {
       const servers = JSON.parse(fs.readFileSync(${JSON.stringify(codexConfig)}, "utf8"));
-      return reply(message, { config: { web_search: fs.existsSync(${JSON.stringify(searchMode)}) ? fs.readFileSync(${JSON.stringify(searchMode)}, "utf8") : "disabled", mcp_servers: servers }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: servers } }] });
+      return reply(message, { config: { model_provider: modelProvider(), web_search: fs.existsSync(${JSON.stringify(searchMode)}) ? fs.readFileSync(${JSON.stringify(searchMode)}, "utf8") : "disabled", mcp_servers: servers }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: servers } }] });
     }
     case "thread/archive": return reply(message, {});
     case "thread/turns/list": return reply(message, { data: (threadTurns.get(params.threadId) || []).map((id) => ({ id, status: "completed", items: [] })).reverse(), nextCursor: null });
     case "thread/items/list": return reply(message, { data: [{ turnId: params.turnId, item: { type: "commandExecution", id: "command-" + params.turnId, command: "run-in-" + params.threadId, status: "completed", exitCode: 0, aggregatedOutput: "" } }], nextCursor: null });
+    case "thread/start":
+      threadProviders.set("thread-" + (++threads), modelProvider() ?? "openai");
+      return reply(message, { thread: { id: "thread-" + threads, turns: [] } });
+    case "thread/read": return reply(message, { thread: { id: params.threadId, modelProvider: threadProviders.get(params.threadId), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + (++turns);
       threadTurns.set(params.threadId, [...(threadTurns.get(params.threadId) || []), turnId]);
@@ -576,6 +583,35 @@ try {
     assert.ok(!lastTurn().text.includes("run-in-"), "A new chat got the work steps of the chat before it.");
   });
 
+  await runCase("codex-model-provider-change-starts-session", "codex", async (profile, details) => {
+    writeFileSync(codexConfig, "{}");
+    const agent = await createAgent(profile.agents, "Codex provider", "codex");
+    const turns: Record<string, { threadId: string; text: string }> = {};
+    const send = async (name: string) => {
+      await sendTurn(profile, agent.id, name);
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, `${name}: Codex got no turn.`);
+      turns[name] = turn;
+      return turn;
+    };
+    const first = await send("turn-with-openai");
+    writeFileSync(codexProvider, "openai");
+    const named = await send("turn-with-openai-named");
+    writeFileSync(codexProvider, "custom");
+    const custom = await send("turn-with-custom");
+    const customAgain = await send("turn-with-custom-again");
+    rmSync(codexProvider);
+    const back = await send("turn-with-openai-back");
+    details.sessions = Object.fromEntries(Object.entries(turns).map(([name, turn]) => [name, [turn.threadId]]));
+    assert.equal(named.threadId, first.threadId, "The default provider and its name are the same provider.");
+    assert.notEqual(custom.threadId, first.threadId, "Another provider starts a new Codex session.");
+    assert.ok(custom.text.includes("turn-with-openai-named"), "The new session gets the earlier messages.");
+    assert.equal(customAgain.threadId, custom.threadId, "The same provider keeps the Codex session.");
+    assert.notEqual(back.threadId, custom.threadId, "The return to the default provider starts a new session.");
+  });
+
   const urls: string[] = [];
   const registry = "https://registry.npmjs.org";
   const dependencies = new Map([
@@ -946,7 +982,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 12 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 13 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

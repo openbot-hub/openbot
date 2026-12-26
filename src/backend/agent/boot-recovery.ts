@@ -957,8 +957,7 @@ export class BootRecovery {
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {
-        const requestId = answeredRequestId(delivery);
-        const run = requestId ? this.#mailbox.routineDeliveryOfRequest(agentId, requestId) : null;
+        const run = answeredRequestId(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
       skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),

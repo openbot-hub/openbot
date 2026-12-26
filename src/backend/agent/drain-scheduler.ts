@@ -2463,7 +2463,7 @@ export class DrainScheduler {
 
   answeredRoutine(delivery: DeliveryContext["delivery"]): AnsweredRoutine | null {
     if (delivery.sender.kind !== "agent" || !delivery.replyToMessageId) return null;
-    const run = this.#mailbox.routineDeliveryOfRequest(delivery.recipientAgentId, delivery.replyToMessageId);
+    const run = this.#mailbox.routineDeliveryOfAnswer(delivery);
     if (run?.delivery.sender.kind !== "routine" || !this.#runsInOwnSession(run)) return null;
     return { routineName: run.delivery.sender.routineName, task: run.delivery.text };
   }

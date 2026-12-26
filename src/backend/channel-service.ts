@@ -181,7 +181,6 @@ const ROUTING_RECENT_MESSAGES = 5;
 const ROUTING_TEXT_CHARACTERS = 600;
 const ROUTING_REQUEST_BYTES = 20_000;
 const ROUTING_PROMPT_CHARACTERS = 120_000;
-const HANDOFF_TURN_LIMIT = 1_000;
 const QUEUE_START_NOTICE_MS = 60_000;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const OPEN_WORK_ROUTING =
@@ -256,6 +255,12 @@ export function channelHandoffSenderTaskId(request: ChannelMessage): string | nu
     : null;
 }
 
+export function channelHandoffSenderTurnId(request: ChannelMessage): string | null {
+  return "senderTurnId" in request && isString(request.senderTurnId) && request.senderTurnId
+    ? request.senderTurnId
+    : null;
+}
+
 interface JoinedChannelRequest {
   request: ChannelMessage;
   revision: number;
@@ -311,7 +316,6 @@ export class ChannelService {
   readonly #summaries = new Map<string, Fiber.Fiber<void>>();
   #stopped = false;
   readonly #wakeAgain = new Set<string>();
-  readonly #handoffTurns = new Map<string, string>();
   readonly #resourceQueue = new Set<string>();
   readonly #heldBehind = new Map<string, Set<string>>();
   readonly #waitingForAgents = new Set<string>();
@@ -431,18 +435,6 @@ export class ChannelService {
       Effect.suspend(() => this.apply(command, actor)),
     );
   });
-
-  handoffTurnId(requestMessageId: string): string | null {
-    return this.#handoffTurns.get(requestMessageId) ?? null;
-  }
-
-  #rememberHandoffTurn(requestMessageId: string, turnId: string): void {
-    this.#handoffTurns.set(requestMessageId, turnId);
-    for (const oldest of this.#handoffTurns.keys()) {
-      if (this.#handoffTurns.size <= HANDOFF_TURN_LIMIT) break;
-      this.#handoffTurns.delete(oldest);
-    }
-  }
 
   readonly postNote = Effect.fn("ChannelService.postNote")(function* (
     this: ChannelService,
@@ -1513,12 +1505,15 @@ export class ChannelService {
       const others = rest.map((agentId) => scoped(this.newTask(current.id, id, text, agentId)));
       const message = this.message(current.id, task.id, { kind: "member", ...actor }, text, id);
       if (committed) message.message.attachments = committed.attachments;
-      const request = command.senderTaskId ? { ...message, senderTaskId: command.senderTaskId } : message;
+      const request = {
+        ...message,
+        ...(command.senderTaskId ? { senderTaskId: command.senderTaskId } : {}),
+        ...(command.senderTurnId ? { senderTurnId: command.senderTurnId } : {}),
+      };
       return yield* channelSync(() =>
         this.store.update(current, { messages: [request], tasks: [task, ...others] }, operationId),
       );
     }).pipe(Effect.onExit((exit) => this.#finishTransfers(committed, Exit.isSuccess(exit))));
-    if (command.senderTurnId) this.#rememberHandoffTurn(id, command.senderTurnId);
     this.publish(channel.id);
     yield* this.wake(channel.id);
     return result;
