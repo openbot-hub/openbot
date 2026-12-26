@@ -5982,7 +5982,7 @@ export class OpenBotToolRouter {
         .map((candidate) => candidate.delivery.id);
       const target = quote
         ? this.#messagePins.findByQuote(threadId, quote, {
-            exclude: new Set(turnMessages),
+            turnMessages: new Set(turnMessages),
             pinned,
           })?.id
         : turnMessages.at(-1);
