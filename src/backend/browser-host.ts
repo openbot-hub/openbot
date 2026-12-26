@@ -2156,6 +2156,7 @@ export class BrowserHost {
             host: logUrlHost(tab.requestedUrl),
             pendingOperations: tab.pendingOperations,
           });
+          tab.pageClosing = true;
           yield* closeAfterPageLeaves(tab.contents);
           drained = yield* queueDrains(CLOSED_PAGE_DRAIN_MS);
         }
