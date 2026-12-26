@@ -2269,7 +2269,7 @@ When the turn did no work and the agent only acknowledged the request ("Understo
 acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with
 `continuationLimitReached`. Now the request stays open and its turn runs one more time, with a note for this case
 (`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
-request or announce work, in English or Portuguese. A written answer and `send_message` count the same. The turn gets
+request or announce work, in English, Portuguese or Spanish. A written answer and `send_message` count the same. The turn gets
 no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
 question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
 continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
