@@ -1,3 +1,4 @@
+import { fileReferenceName } from "@openbot/brand/file-reference";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, filePreviewKindForFile } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -91,7 +92,7 @@ export function createFileOpener(
   }
 
   function openLinked(key: string, path: string, routes: string[]): void {
-    const name = linkedFileName(path);
+    const name = fileReferenceName(path.replace(/[/\\]+$/u, ""));
     void run(key, name, async () => {
       const file = await firstFile(routes, readFile);
       return openInTab(file, file.name, attachmentMimeTypeForName(file.name));
@@ -183,10 +184,6 @@ function decodedPath(path: string): string {
   } catch {
     return path;
   }
-}
-
-function linkedFileName(path: string): string {
-  return decodedPath(path).split(/[/\\]/u).filter(Boolean).at(-1) ?? path;
 }
 
 function hasKey(error: unknown, keys: ReadonlySet<string>): boolean {
