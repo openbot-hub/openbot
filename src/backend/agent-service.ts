@@ -2836,7 +2836,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => this.#codexIdleSessions.releaseIdle()).pipe(
             Effect.andThen(this.#providers.releaseIdleThreads()),
           ),
-        releaseQuietBackgroundThreads: () => this.#providers.releaseQuietBackgroundThreads({ tellAgent: true }),
+        releaseQuietBackgroundThreads: () =>
+          this.#providers.releaseQuietBackgroundThreads({
+            tellAgent: true,
+            stopped: (threadId, work) => {
+              const agentId = this.#conversation.agentForThread(threadId);
+              if (agentId) this.#turn.stoppedPrograms.addTold(agentId, work);
+            },
+          }),
         releaseIdleBrowserTabs: () =>
           Effect.suspend(
             () =>

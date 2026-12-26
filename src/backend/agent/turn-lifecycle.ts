@@ -1969,6 +1969,7 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const turnModel = this.#hooks.turnModel(agentId, turnId);
+    const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
       .openWaitsInChat(agentId, taskId)
       .map(({ note, requestText }) => ({ note: redact(note), request: redact(requestText) }));
@@ -2007,6 +2008,7 @@ export class TurnLifecycle {
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(turnModel ? { turnModel: redact(turnModel) } : {}),
+      ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),

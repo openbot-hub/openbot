@@ -1480,6 +1480,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     {
       quietForMs = CLAUDE_BACKGROUND_QUIET_RELEASE_MS,
       tellAgent = false,
+      stopped,
     }: QuietBackgroundRelease & { quietForMs?: number | undefined } = {},
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const now = Date.now();
@@ -1488,7 +1489,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
     for (const runtime of closed) {
       const lost = tellAgent ? lostBackgroundWork(runtime) : null;
-      if (lost) rememberBackgroundStop(runtime.id, "lowMemory", lost.tasks);
+      if (lost) {
+        rememberBackgroundStop(runtime.id, "lowMemory", lost.tasks);
+        stopped?.(
+          runtime.id,
+          lost.tasks.map(({ id, description }) => description || id),
+        );
+      }
       queryLogger.warn("Closed a Claude thread with quiet background work, because memory is low.", {
         threadId: runtime.id,
         backgroundTasks: runtime.backgroundTasks,
