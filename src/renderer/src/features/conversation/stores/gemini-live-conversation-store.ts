@@ -38,6 +38,7 @@ const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
 const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
+const SAME_SPEECH_CALLS_MS = 3_000;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
@@ -58,6 +59,24 @@ interface SettlingAsk {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
+interface UserSpeech {
+  words: string;
+  started: boolean;
+  calledAt: number;
+  readonly requests: Set<string>;
+}
+
+interface DoubtfulAsk {
+  readonly callId: string;
+  readonly request: string;
+  readonly calledAt: number;
+  readonly speechStarts: number;
+  words: string;
+  isItsSpeech: boolean;
+  hasNewerCall: boolean;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
 interface LastCall {
   readonly callId: string;
   readonly carried: string;
@@ -74,6 +93,7 @@ interface ToolAnswer {
   readonly name: string;
   readonly response: Readonly<Record<string, string>>;
   readonly silent?: boolean;
+  readonly answers?: string;
 }
 
 function downsampled(input: Float32Array, rate: number): Int16Array<ArrayBuffer> {
@@ -187,6 +207,7 @@ function wordsInPrompt(lines: readonly GeminiLiveLine[]): string[] {
 }
 
 const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
+const newSpeech = (started = false): UserSpeech => ({ words: "", started, calledAt: 0, requests: new Set() });
 const includesWords = (request: string, said: string) =>
   ` ${comparableWords(request)} `.includes(` ${comparableWords(said)} `);
 
@@ -235,6 +256,11 @@ export function createGeminiLiveConversation(
   let silenced = false;
   const asking = new Map<string, string>();
   const answered = new Set<string>();
+  const answeredRequests = new Set<string>();
+  const doubtfulAsks = new Map<string, DoubtfulAsk>();
+  const endedDoubts: Promise<void>[] = [];
+  let speech = newSpeech();
+  let speechStarts = 0;
   const heldResponses: ToolAnswer[] = [];
   let answersSinceSilent: ToolAnswer[] = [];
   let silentRefused = false;
@@ -334,11 +360,14 @@ export function createGeminiLiveConversation(
     }
     if (event.success && event.text !== GEMINI_LIVE_ANSWERED_MARK) answered.add(event.callId);
     if (!reportsSpeech && lastCall?.callId === event.callId) lastCall = null;
+    const request = comparableWords(asking.get(event.callId) ?? "");
     if (!asking.delete(event.callId)) return;
+    if (!event.success) answeredRequests.delete(request);
+    const answers = event.success && request ? { answers: request } : {};
     respond(
       event.text === GEMINI_LIVE_ANSWERED_MARK
-        ? { id: event.callId, name: ASK_TOOL, response: { result: event.text }, silent: true }
-        : { id: event.callId, name: ASK_TOOL, response: { result: event.text, scheduling: "WHEN_IDLE" } },
+        ? { id: event.callId, name: ASK_TOOL, response: { result: event.text }, silent: true, ...answers }
+        : { id: event.callId, name: ASK_TOOL, response: { result: event.text, scheduling: "WHEN_IDLE" }, ...answers },
     );
     if (asking.size === 0 && step === "thinking") setStep("listening");
   });
@@ -358,9 +387,10 @@ export function createGeminiLiveConversation(
   }
 
   function sendAnswers(answers: readonly ToolAnswer[]): void {
-    const functionResponses = answers.map(({ silent, ...answer }) =>
-      silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
-    );
+    const functionResponses = answers.map(({ silent, answers: request, ...answer }) => {
+      if (request) answeredRequests.add(request);
+      return silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer;
+    });
     if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
@@ -434,13 +464,110 @@ export function createGeminiLiveConversation(
     respond({ id: pending.callId, name: ASK_TOOL, response: { result: GOODBYE_RESULT, scheduling: "WHEN_IDLE" } });
   }
 
-  function hold(callId: string, request: string): void {
-    void sendSettled();
-    if (!userLine.trim()) flushLines();
+  function isRepeat(request: string): boolean {
+    const words = comparableWords(request);
+    if (!answeredRequests.has(words) || [...asking.values()].some((waiting) => sameWords(waiting, request)))
+      return false;
+    if (speech.requests.size === 0) return !speech.words.trim();
+    if (speech.requests.has(words)) return true;
+    const isAnswering = [...asking.values()].some((waiting) => speech.requests.has(comparableWords(waiting)));
+    const isNextCall = isAnswering && performance.now() - speech.calledAt <= SAME_SPEECH_CALLS_MS;
+    return !isNextCall && !includesWords(speech.words, request);
+  }
+
+  function skipAsk(callId: string): void {
+    respond({ id: callId, name: ASK_TOOL, response: { result: GEMINI_LIVE_ANSWERED_MARK }, silent: true });
+  }
+
+  function onRepeat(callId: string, request: string): void {
+    for (const doubtful of doubtfulAsks.values())
+      if (sameWords(doubtful.request, request)) settleDoubtful(doubtful, false);
+    const canHaveLateWords = !reportsSpeech || (speech.started && speech.requests.size === 0);
+    if (!canHaveLateWords) {
+      skipAsk(callId);
+      return;
+    }
+    doubtfulAsks.set(callId, {
+      callId,
+      request,
+      calledAt: performance.now(),
+      speechStarts,
+      words: "",
+      isItsSpeech: false,
+      hasNewerCall: false,
+      timer: undefined,
+    });
+  }
+
+  function settleDoubtful(doubtful: DoubtfulAsk, wasSaid: boolean): Promise<void> | undefined {
+    const { callId, request, timer } = doubtful;
+    clearTimeout(timer);
+    doubtfulAsks.delete(callId);
+    if (!wasSaid) {
+      skipAsk(callId);
+      return;
+    }
+    startAsk(callId, request, !doubtful.hasNewerCall);
+    return ask(callId, request);
+  }
+
+  function endDoubtful(): void {
+    const since = performance.now() - TRANSCRIPT_WAIT_MS;
+    for (const doubtful of doubtfulAsks.values()) {
+      const sent = settleDoubtful(doubtful, doubtful.calledAt > since);
+      if (sent) endedDoubts.push(sent);
+    }
+  }
+
+  function wasSaid({ request, words, isItsSpeech, hasNewerCall }: DoubtfulAsk): boolean {
+    if (isGoodbye(words)) return false;
+    if (includesWords(words, request)) return true;
+    return !hasNewerCall && (isItsSpeech || includesWords(request, words));
+  }
+
+  function hearDoubtful(text: string): void {
+    const now = performance.now();
+    for (const doubtful of doubtfulAsks.values()) {
+      doubtful.words += text;
+      if (now - doubtful.calledAt <= TRANSCRIPT_WAIT_MS || (reportsSpeech && doubtful.speechStarts === speechStarts))
+        doubtful.isItsSpeech = true;
+      clearTimeout(doubtful.timer);
+      doubtful.timer = setTimeout(() => void settleDoubtful(doubtful, wasSaid(doubtful)), TRANSCRIPT_QUIET_MS);
+    }
+  }
+
+  function hearSpeech(text: string): void {
+    const now = performance.now();
+    const isLateTranscript =
+      settling !== null ||
+      now - heardAt <= TRANSCRIPT_QUIET_MS ||
+      (!speech.words.trim() && now - speech.calledAt <= TRANSCRIPT_WAIT_MS);
+    if (!reportsSpeech && speech.requests.size > 0 && !isLateTranscript) speech = newSpeech();
+    speech.words += text;
+    hearDoubtful(text);
+  }
+
+  function startAsk(callId: string, request: string, isNewest = true): void {
     asking.set(callId, request);
     if (step !== "speaking") setStep("thinking");
-    lastCall = { callId, carried: request };
-    spokeSinceRequest = hearing;
+    if (isNewest) {
+      lastCall = { callId, carried: request };
+      spokeSinceRequest = hearing;
+    }
+    speech.requests.add(comparableWords(request));
+    speech.calledAt = performance.now();
+    if (hearing && speech.words.trim()) speech = newSpeech(true);
+  }
+
+  function hold(callId: string, request: string): void {
+    void sendSettled();
+    if (isRepeat(request)) {
+      onRepeat(callId, request);
+      return;
+    }
+    if (!userLine.trim()) flushLines();
+    for (const doubtful of doubtfulAsks.values()) doubtful.hasNewerCall = true;
+    startAsk(callId, request);
     settling = { callId, request, calledAt: performance.now(), timer: undefined };
     settleTranscript(settling);
   }
@@ -491,6 +618,7 @@ export function createGeminiLiveConversation(
       .catch((error: unknown) => {
         if (!answered.has(callId)) refuse(current, { request, words: sentWords, lines });
         if (lastCall?.callId === callId) lastCall = null;
+        answeredRequests.delete(comparableWords(request));
         if (current !== sessionId || !asking.delete(callId)) return;
         const { t, errorMessage } = currentText();
         respond({
@@ -564,6 +692,7 @@ export function createGeminiLiveConversation(
       if (!settling && assistantLine.trim()) flushLines();
       userLine += heardText;
       if (!hearing) transcriptDue = false;
+      hearSpeech(heardText);
       heardAt = performance.now();
       if (settling) settleTranscript(settling);
     }
@@ -594,6 +723,11 @@ export function createGeminiLiveConversation(
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
     if (/\S$/u.test(userLine)) userLine += " ";
+    for (const doubtful of doubtfulAsks.values()) doubtful.words += " ";
+    if (speech.requests.size > 0) speech = newSpeech();
+    speech.started = true;
+    speech.words += " ";
+    speechStarts += 1;
     reportsSpeech = true;
     hearing = true;
     transcriptDue = true;
@@ -641,6 +775,8 @@ export function createGeminiLiveConversation(
       socket = null;
       ready = false;
       if (disposed || failed) return;
+      endDoubtful();
+      answeredRequests.clear();
       const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterSchedulingRefusal(event);
       if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
@@ -683,7 +819,7 @@ export function createGeminiLiveConversation(
     setStep("starting");
     const previous = sessionId;
     sessionId = null;
-    await lastAsk;
+    await Promise.all([lastAsk, ...endedDoubts.splice(0)]);
     if (previous) void port.stopGeminiLive({ sessionId: previous }).catch(() => undefined);
     if (disposed) return;
     try {
@@ -773,6 +909,8 @@ export function createGeminiLiveConversation(
     keptWords = false;
     asking.clear();
     answered.clear();
+    answeredRequests.clear();
+    speech = newSpeech();
     try {
       microphone = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -841,13 +979,15 @@ export function createGeminiLiveConversation(
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
     const lastAsk = sendSettled();
+    endDoubtful();
+    const lastAsks = [...endedDoubts.splice(0), ...(lastAsk ? [lastAsk] : [])];
     flushLines();
     const keptEarlier = keepWords([...refusedAsks.splice(0).flatMap(({ words }) => words), ...unsentWords.splice(0)]);
     const stopping = sessionId;
     sessionId = null;
     if (stopping) {
       const stop = () => port.stopGeminiLive({ sessionId: stopping }).catch(() => undefined);
-      void (lastAsk ? lastAsk.then(stop) : stop());
+      void (lastAsks.length > 0 ? Promise.all(lastAsks).then(stop) : stop());
     }
     const closing = socket;
     const awaitsWords = ready && !saidGoodbye && (transcriptDue || !reportsSpeech);
