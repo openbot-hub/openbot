@@ -32,13 +32,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
       case "error":
         return { kind: "error", text: props.errorText ?? t("routine.card.webhookSaveFailed") };
       case "idle":
-        if (props.secret) return undefined;
-        return {
-          kind: "note",
-          text: props.agentSecret
-            ? t("routine.card.webhookSecretAgentNote", { name: props.agentSecret.agentName })
-            : t("routine.card.webhookSecretNote"),
-        };
+        return undefined;
     }
   };
   return (

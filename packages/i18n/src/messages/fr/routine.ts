@@ -183,9 +183,6 @@ export const messages = {
   "routine.card.updated": "Routine mise à jour",
   "routine.card.open": "Ouvrir la routine {name}",
   "routine.card.webhookCreated": "Routine webhook créée",
-  "routine.card.webhookSecretNote":
-    "Pour obtenir le secret de signature, régénérez-le. L’agent ne reçoit pas le secret.",
-  "routine.card.webhookSecretAgentNote": "Pour obtenir le secret de signature, régénérez-le ou donnez-le à {name}.",
   "routine.card.webhookUpdated": "Routine webhook mise à jour",
   "routine.card.webhookChanged": "Modifications non enregistrées",
   "routine.card.webhookSaveFailed": "Impossible d’enregistrer les événements.",
@@ -338,14 +335,17 @@ export const messages = {
   "routine.webhook.addFilter": "Ajouter un filtre",
   "routine.webhook.removeFilter": "Retirer le filtre",
   "routine.webhook.secretTitle": "Secret de signature",
-  "routine.webhook.secretWarning": "Copiez ce secret maintenant. Il ne sera plus affiché.",
-  "routine.webhook.secretHidden": "Masqué",
+  "routine.webhook.newSecret": "Nouveau secret",
+  "routine.webhook.moreSecretActions": "Autres façons de définir le secret",
+  "routine.webhook.secretOnce": "Affiché une seule fois",
+  "routine.webhook.secretKeyRule":
+    "Utilisez le texte entier, avec whsec_, comme clé HMAC. Les bibliothèques Standard Webhooks le décodent pour vous.",
+  "routine.webhook.senderCannotSign": "L’expéditeur ne peut pas signer ?",
   "routine.webhook.copySecret": "Copier le secret",
   "routine.webhook.secretUrl": "URL avec secret",
   "routine.webhook.copySecretUrl": "Copier l’URL avec secret",
   "routine.webhook.secretUrlHint":
     "Donnez cette URL à un expéditeur qui ne peut pas créer la signature OpenBot, comme Tally ou Gumroad. Elle accepte tout corps JSON ou un corps de formulaire.",
-  "routine.webhook.regenerateSecret": "Régénérer le secret de signature",
   "routine.webhook.regenerateTitle": "Régénérer le secret de signature ?",
   "routine.webhook.regenerateDescription":
     "Le secret actuel cesse de fonctionner immédiatement. Les requêtes signées avec ce secret sont rejetées jusqu’à ce que l’expéditeur utilise le nouveau secret.",

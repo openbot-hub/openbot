@@ -52,7 +52,7 @@ const WEBHOOK_REQUEST_FORMAT = {
     [WEBHOOK_DELIVERY_ID_HEADER]:
       "A unique ID for each event, up to 256 characters: a letter or a digit first, then letters, digits, '.', '_', ':' or '-'. A repeat of an ID is a duplicate.",
     [WEBHOOK_SIGNATURE_HEADER]:
-      "sha256=<hex HMAC-SHA256 of '<timestamp>.<delivery ID>.<exact body bytes>', keyed with the signing secret>",
+      "sha256=<hex HMAC-SHA256 of '<timestamp>.<delivery ID>.<exact body bytes>', keyed with the whole text of the signing secret, prefix included>",
   },
   responses: {
     "202": "accepted",

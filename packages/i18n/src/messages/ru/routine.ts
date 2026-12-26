@@ -211,9 +211,6 @@ export const messages = {
   "routine.card.open": "Открыть регулярную задачу «{name}»",
 
   "routine.card.webhookCreated": "Создана регулярная задача с вебхуком",
-  "routine.card.webhookSecretNote": "Чтобы получить секрет подписи, создайте его заново. Агент не получает секрет.",
-  "routine.card.webhookSecretAgentNote":
-    "Чтобы получить секрет подписи, создайте его заново или передайте агенту {name}.",
   "routine.card.webhookUpdated": "Обновлена регулярная задача с вебхуком",
   "routine.card.webhookChanged": "Изменения не сохранены",
   "routine.card.webhookSaveFailed": "Не удалось сохранить события.",
@@ -385,14 +382,17 @@ export const messages = {
   "routine.webhook.addFilter": "Новый фильтр",
   "routine.webhook.removeFilter": "Удалить фильтр",
   "routine.webhook.secretTitle": "Секретный ключ подписи",
-  "routine.webhook.secretWarning": "Скопируйте этот секрет сейчас. Повторно он не отображается.",
-  "routine.webhook.secretHidden": "Скрыто",
+  "routine.webhook.newSecret": "Новый секрет",
+  "routine.webhook.moreSecretActions": "Другие способы задать секрет",
+  "routine.webhook.secretOnce": "Показан один раз",
+  "routine.webhook.secretKeyRule":
+    "Используйте весь текст, вместе с whsec_, как ключ HMAC. Библиотеки Standard Webhooks декодируют его сами.",
+  "routine.webhook.senderCannotSign": "Отправитель не может подписывать?",
   "routine.webhook.copySecret": "Копировать секрет",
   "routine.webhook.secretUrl": "URL с секретом",
   "routine.webhook.copySecretUrl": "Копировать URL с секретом",
   "routine.webhook.secretUrlHint":
     "Дайте этот URL отправителю, который не может создать подпись OpenBot, например Tally или Gumroad. Он принимает любое тело JSON или тело формы.",
-  "routine.webhook.regenerateSecret": "Заново создать секрет подписи",
   "routine.webhook.regenerateTitle": "Заново создать секрет подписи?",
   "routine.webhook.regenerateDescription":
     "Текущий секрет перестанет работать сразу. Запросы, подписанные им, отклоняются, пока отправитель не начнёт использовать новый секрет.",

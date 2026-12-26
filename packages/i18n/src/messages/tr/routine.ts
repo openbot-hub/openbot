@@ -181,8 +181,6 @@ export const messages = {
   "routine.card.open": "{name} rutinini göster",
 
   "routine.card.webhookCreated": "Webhook rutini oluşturuldu",
-  "routine.card.webhookSecretNote": "İmza sırrını almak için yeniden oluşturun. Ajan sırrı almaz.",
-  "routine.card.webhookSecretAgentNote": "İmza sırrını almak için yeniden oluşturun ya da {name} ajanına verin.",
   "routine.card.webhookUpdated": "Webhook rutini güncellendi",
   "routine.card.webhookChanged": "Değişiklikler kaydedilmedi",
   "routine.card.webhookSaveFailed": "Olaylar kaydedilemedi.",
@@ -341,14 +339,17 @@ export const messages = {
   "routine.webhook.addFilter": "Filtre ekle",
   "routine.webhook.removeFilter": "Filtreyi kaldır",
   "routine.webhook.secretTitle": "İmzalama gizli anahtarı",
-  "routine.webhook.secretWarning": "Bu gizli anahtarı şimdi kopyalayın. Tekrar gösterilmez.",
-  "routine.webhook.secretHidden": "Gizli",
+  "routine.webhook.newSecret": "Yeni anahtar",
+  "routine.webhook.moreSecretActions": "Gizli anahtarı ayarlamanın diğer yolları",
+  "routine.webhook.secretOnce": "Bir kez gösterilir",
+  "routine.webhook.secretKeyRule":
+    "whsec_ dahil metnin tamamını HMAC anahtarı olarak kullanın. Standard Webhooks kitaplıkları bunu sizin için çözer.",
+  "routine.webhook.senderCannotSign": "Gönderen imzalayamıyor mu?",
   "routine.webhook.copySecret": "Gizli anahtarı kopyala",
   "routine.webhook.secretUrl": "Gizli anahtarlı URL",
   "routine.webhook.copySecretUrl": "Gizli anahtarlı URL’yi kopyala",
   "routine.webhook.secretUrlHint":
     "Bu URL'yi OpenBot imzasını oluşturamayan bir göndericiye verin, örneğin Tally veya Gumroad. Her JSON gövdesini veya bir form gövdesini kabul eder.",
-  "routine.webhook.regenerateSecret": "İmzalama gizli anahtarını yeniden oluştur",
   "routine.webhook.regenerateTitle": "İmzalama gizli anahtarı yeniden oluşturulsun mu?",
   "routine.webhook.regenerateDescription":
     "Mevcut gizli anahtar hemen çalışmayı durdurur. Gönderen yeni gizli anahtarı kullanana kadar onunla imzalanan istekler reddedilir.",

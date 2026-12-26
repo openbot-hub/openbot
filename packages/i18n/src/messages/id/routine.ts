@@ -157,10 +157,6 @@ export const messages = {
   "routine.card.updated": "Memperbarui rutinitas",
   "routine.card.open": "Buka rutinitas {name}",
   "routine.card.webhookCreated": "Rutinitas webhook dibuat",
-  "routine.card.webhookSecretNote":
-    "Untuk mendapatkan rahasia penandatanganan, buat ulang rahasia tersebut. Agen tidak menerima rahasia ini.",
-  "routine.card.webhookSecretAgentNote":
-    "Untuk mendapatkan rahasia penandatanganan, buat ulang rahasia tersebut atau berikan kepada {name}.",
   "routine.card.webhookUpdated": "Rutinitas webhook diperbarui",
   "routine.card.webhookChanged": "Perubahan belum disimpan",
   "routine.card.webhookSaveFailed": "Gagal menyimpan peristiwa.",
@@ -302,14 +298,17 @@ export const messages = {
   "routine.webhook.addFilter": "Tambah filter",
   "routine.webhook.removeFilter": "Hapus filter",
   "routine.webhook.secretTitle": "Rahasia penandatanganan",
-  "routine.webhook.secretWarning": "Salin rahasia ini sekarang. Rahasia tidak akan ditampilkan lagi.",
-  "routine.webhook.secretHidden": "Tersembunyi",
+  "routine.webhook.newSecret": "Buat baru",
+  "routine.webhook.moreSecretActions": "Cara lain untuk mengatur rahasia",
+  "routine.webhook.secretOnce": "Ditampilkan sekali",
+  "routine.webhook.secretKeyRule":
+    "Gunakan seluruh teks, termasuk whsec_, sebagai kunci HMAC. Pustaka Standard Webhooks mendekodekannya untuk Anda.",
+  "routine.webhook.senderCannotSign": "Pengirim tidak bisa menandatangani?",
   "routine.webhook.copySecret": "Salin rahasia",
   "routine.webhook.secretUrl": "URL dengan rahasia",
   "routine.webhook.copySecretUrl": "Salin URL dengan rahasia",
   "routine.webhook.secretUrlHint":
     "Berikan URL ini kepada pengirim yang tidak dapat membuat tanda tangan OpenBot, seperti Tally atau Gumroad. URL ini menerima isi permintaan berupa JSON apa pun atau data formulir.",
-  "routine.webhook.regenerateSecret": "Buat ulang rahasia penandatanganan",
   "routine.webhook.regenerateTitle": "Buat ulang rahasia penandatanganan?",
   "routine.webhook.regenerateDescription":
     "Rahasia saat ini langsung berhenti berfungsi. Permintaan yang ditandatangani dengan rahasia tersebut akan ditolak hingga pengirim menggunakan rahasia baru.",

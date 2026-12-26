@@ -181,9 +181,6 @@ export const messages = {
   "routine.card.updated": "Atualizou a rotina",
   "routine.card.open": "Abrir a rotina {name}",
   "routine.card.webhookCreated": "Rotina de webhook criada",
-  "routine.card.webhookSecretNote":
-    "Para obter o segredo de assinatura, gere-o novamente. O agente não recebe o segredo.",
-  "routine.card.webhookSecretAgentNote": "Para obter o segredo de assinatura, gere-o novamente ou dê-o a {name}.",
   "routine.card.webhookUpdated": "Rotina de webhook atualizada",
   "routine.card.webhookChanged": "Alterações não salvas",
   "routine.card.webhookSaveFailed": "Não foi possível salvar os eventos.",
@@ -334,14 +331,17 @@ export const messages = {
   "routine.webhook.addFilter": "Adicionar filtro",
   "routine.webhook.removeFilter": "Remover filtro",
   "routine.webhook.secretTitle": "Segredo de assinatura",
-  "routine.webhook.secretWarning": "Copie este segredo agora. Ele não será mostrado de novo.",
-  "routine.webhook.secretHidden": "Oculto",
+  "routine.webhook.newSecret": "Novo segredo",
+  "routine.webhook.moreSecretActions": "Mais formas de definir o segredo",
+  "routine.webhook.secretOnce": "Mostrado uma vez",
+  "routine.webhook.secretKeyRule":
+    "Use o texto inteiro, com whsec_, como chave HMAC. As bibliotecas do Standard Webhooks o decodificam para você.",
+  "routine.webhook.senderCannotSign": "O remetente não consegue assinar?",
   "routine.webhook.copySecret": "Copiar segredo",
   "routine.webhook.secretUrl": "URL com segredo",
   "routine.webhook.copySecretUrl": "Copiar URL com segredo",
   "routine.webhook.secretUrlHint":
     "Dê esta URL a um remetente que não pode criar a assinatura do OpenBot, como o Tally ou o Gumroad. Ela aceita qualquer corpo JSON ou um corpo de formulário.",
-  "routine.webhook.regenerateSecret": "Regenerar segredo de assinatura",
   "routine.webhook.regenerateTitle": "Regenerar o segredo de assinatura?",
   "routine.webhook.regenerateDescription":
     "O segredo atual para de funcionar imediatamente. Requisições assinadas com ele são rejeitadas até o remetente usar o novo segredo.",

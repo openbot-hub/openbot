@@ -181,9 +181,6 @@ export const messages = {
   "routine.card.updated": "Rutina actualizada",
   "routine.card.open": "Abrir la rutina {name}",
   "routine.card.webhookCreated": "Rutina de webhook creada",
-  "routine.card.webhookSecretNote":
-    "Para obtener el secreto de firma, vuelve a generarlo. El agente no recibe el secreto.",
-  "routine.card.webhookSecretAgentNote": "Para obtener el secreto de firma, vuelve a generarlo o dáselo a {name}.",
   "routine.card.webhookUpdated": "Rutina de webhook actualizada",
   "routine.card.webhookChanged": "Cambios sin guardar",
   "routine.card.webhookSaveFailed": "No se pudieron guardar los eventos.",
@@ -339,14 +336,17 @@ export const messages = {
   "routine.webhook.addFilter": "Añadir filtro",
   "routine.webhook.removeFilter": "Eliminar filtro",
   "routine.webhook.secretTitle": "Secreto de firma",
-  "routine.webhook.secretWarning": "Copia este secreto ahora. No se volverá a mostrar.",
-  "routine.webhook.secretHidden": "Oculto",
+  "routine.webhook.newSecret": "Nuevo secreto",
+  "routine.webhook.moreSecretActions": "Más formas de definir el secreto",
+  "routine.webhook.secretOnce": "Se muestra una vez",
+  "routine.webhook.secretKeyRule":
+    "Usa el texto completo, con whsec_, como clave HMAC. Las bibliotecas de Standard Webhooks lo decodifican por ti.",
+  "routine.webhook.senderCannotSign": "¿El remitente no puede firmar?",
   "routine.webhook.copySecret": "Copiar secreto",
   "routine.webhook.secretUrl": "URL con secreto",
   "routine.webhook.copySecretUrl": "Copiar URL con secreto",
   "routine.webhook.secretUrlHint":
     "Da esta URL a un remitente que no puede crear la firma de OpenBot, como Tally o Gumroad. Acepta cualquier cuerpo JSON o un cuerpo de formulario.",
-  "routine.webhook.regenerateSecret": "Regenerar secreto de firma",
   "routine.webhook.regenerateTitle": "¿Regenerar el secreto de firma?",
   "routine.webhook.regenerateDescription":
     "El secreto actual deja de funcionar de inmediato. Las solicitudes firmadas con él se rechazan hasta que el remitente use el nuevo secreto.",

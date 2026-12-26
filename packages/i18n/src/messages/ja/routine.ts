@@ -172,9 +172,6 @@ export const messages = {
   "routine.card.updated": "ルーティンを更新しました",
   "routine.card.open": "ルーティン {name} を開く",
   "routine.card.webhookCreated": "Webhook ルーティンを作成しました",
-  "routine.card.webhookSecretNote":
-    "署名シークレットを取得するには、再生成してください。エージェントはシークレットを受け取りません。",
-  "routine.card.webhookSecretAgentNote": "署名シークレットを取得するには、再生成するか、{name} に渡してください。",
   "routine.card.webhookUpdated": "Webhook ルーティンを更新しました",
   "routine.card.webhookChanged": "変更は保存されていません",
   "routine.card.webhookSaveFailed": "イベントを保存できませんでした。",
@@ -320,14 +317,17 @@ export const messages = {
   "routine.webhook.addFilter": "フィルターを追加",
   "routine.webhook.removeFilter": "フィルターを削除",
   "routine.webhook.secretTitle": "署名シークレット",
-  "routine.webhook.secretWarning": "このシークレットを今すぐコピーしてください。再表示されません。",
-  "routine.webhook.secretHidden": "非表示",
+  "routine.webhook.newSecret": "新規作成",
+  "routine.webhook.moreSecretActions": "シークレットのその他の設定方法",
+  "routine.webhook.secretOnce": "表示は一度だけ",
+  "routine.webhook.secretKeyRule":
+    "whsec_ を含む全文を HMAC キーとして使ってください。Standard Webhooks のライブラリは自動でデコードします。",
+  "routine.webhook.senderCannotSign": "送信元が署名できない場合",
   "routine.webhook.copySecret": "シークレットをコピー",
   "routine.webhook.secretUrl": "シークレット付き URL",
   "routine.webhook.copySecretUrl": "シークレット付き URL をコピー",
   "routine.webhook.secretUrlHint":
     "OpenBot の署名を作成できない送信元（Tally や Gumroad など）には、この URL を渡します。任意の JSON 本文またはフォーム形式の本文を受け付けます。",
-  "routine.webhook.regenerateSecret": "署名シークレットを再生成",
   "routine.webhook.regenerateTitle": "署名シークレットを再生成しますか？",
   "routine.webhook.regenerateDescription":
     "現在のシークレットはすぐに使えなくなります。送信元が新しいシークレットを使うまで、古いシークレットで署名されたリクエストは拒否されます。",

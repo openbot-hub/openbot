@@ -166,10 +166,6 @@ export const messages = {
   "routine.card.updated": "Routine bijgewerkt",
   "routine.card.open": "Routine {name} openen",
   "routine.card.webhookCreated": "Webhookroutine gemaakt",
-  "routine.card.webhookSecretNote":
-    "Genereer het ondertekeningsgeheim opnieuw om het te krijgen. De agent krijgt het geheim niet.",
-  "routine.card.webhookSecretAgentNote":
-    "Genereer het ondertekeningsgeheim opnieuw om het te krijgen, of geef het aan {name}.",
   "routine.card.webhookUpdated": "Webhookroutine bijgewerkt",
   "routine.card.webhookChanged": "Wijzigingen niet opgeslagen",
   "routine.card.webhookSaveFailed": "Kan de events niet opslaan.",
@@ -319,14 +315,17 @@ export const messages = {
   "routine.webhook.addFilter": "Filter toevoegen",
   "routine.webhook.removeFilter": "Filter verwijderen",
   "routine.webhook.secretTitle": "Ondertekeningsgeheim",
-  "routine.webhook.secretWarning": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
-  "routine.webhook.secretHidden": "Verborgen",
+  "routine.webhook.newSecret": "Nieuw geheim",
+  "routine.webhook.moreSecretActions": "Meer manieren om het geheim in te stellen",
+  "routine.webhook.secretOnce": "Eenmalig getoond",
+  "routine.webhook.secretKeyRule":
+    "Gebruik de hele tekst, met whsec_, als HMAC-sleutel. Standard Webhooks-bibliotheken decoderen die voor je.",
+  "routine.webhook.senderCannotSign": "Kan de afzender niet ondertekenen?",
   "routine.webhook.copySecret": "Geheim kopiëren",
   "routine.webhook.secretUrl": "URL met geheim",
   "routine.webhook.copySecretUrl": "URL met geheim kopiëren",
   "routine.webhook.secretUrlHint":
     "Geef deze URL aan een afzender die de OpenBot-handtekening niet kan maken, zoals Tally of Gumroad. Deze accepteert elke JSON-body of een formulierbody.",
-  "routine.webhook.regenerateSecret": "Ondertekeningsgeheim opnieuw genereren",
   "routine.webhook.regenerateTitle": "Ondertekeningsgeheim opnieuw genereren?",
   "routine.webhook.regenerateDescription":
     "Het huidige geheim werkt direct niet meer. Verzoeken die ermee zijn ondertekend worden geweigerd tot de afzender het nieuwe geheim gebruikt.",
