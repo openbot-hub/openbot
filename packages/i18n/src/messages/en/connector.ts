@@ -414,7 +414,7 @@ export const messages = defineMessages("connector", {
     "Only your “Message yourself” chat and the people you allow can write. Other people get no reply. When it is off, OpenBot replies to unknown people with a code.",
   "connector.whatsapp.workingMessage": "“Working on it…” message",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. Turn off to post only the answer.",
+    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. When “Personal number” is off, a direct chat still gets your own “Assigned to a teammate” text, and a short message when a request stops or ends without an answer. Turn off to post only the answer.",
   "connector.whatsapp.statusReactions": "Status reactions",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",

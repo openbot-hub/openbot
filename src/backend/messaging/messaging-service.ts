@@ -2056,6 +2056,16 @@ export class MessagingService {
     return name ? `OpenBot, a post by your teammate ${name}` : "OpenBot";
   }
 
+  #handoffText(activity: MessagingActivity, target: MessageTarget, onlyThisMessage: boolean): string | null {
+    const { connectionId, linkId } = activity.link;
+    const messageId = activity.origin?.platformMessageId ?? null;
+    const text = this.#delegatedStatus(linkId, messageId, onlyThisMessage);
+    if (this.#whatsapp?.postsStatus(connectionId, target.platformChannelId) !== false) return text;
+    if (text && this.#status.texts(connectionId)?.delegated) return text;
+    const handedOver = text !== null || (messageId !== null && this.#threads.handedToTeammate(linkId, messageId));
+    return handedOver ? "" : null;
+  }
+
   #delegatedStatus(linkId: string, platformMessageId: string | null, onlyThisMessage: boolean): string | null {
     const requests = this.#threads.teammateRequests(linkId, platformMessageId, onlyThisMessage);
     const [request] = requests;
@@ -2634,8 +2644,7 @@ export class MessagingService {
     if (groupFailure && activity.reason) this.#noteUndelivered(activity.link.linkId, activity.reason, "main");
     const final = finalPost(
       groupFailure ? { ...activity, reason: null } : activity,
-      (onlyThisMessage) =>
-        this.#delegatedStatus(activity.link.linkId, activity.origin?.platformMessageId ?? null, onlyThisMessage),
+      (onlyThisMessage) => this.#handoffText(activity, target, onlyThisMessage),
       () => this.#handled(activity, target),
       this.#quietEnd(activity.link.connectionId, target),
       this.#withoutNotice(activity.link.connectionId, target),
@@ -3657,7 +3666,7 @@ function finalPost(
   const quietFollowUp = activity.followUp && activity.quiet === true;
   if (quiet || answerOnly || activity.teammateRequest || quietFollowUp) return { answer: false, text: "", reaction };
   const delegatedText = activity.followUp ? null : delegated(false);
-  if (delegatedText) return { answer: false, text: delegatedText, status: "delegated", reaction };
+  if (delegatedText !== null) return { answer: false, text: delegatedText, status: "delegated", reaction };
   if (sendsFiles && activity.files.length) return { answer: false, text: "", reaction };
   return { answer: false, status: "noAnswer", text: sourceText("status.messaging.noAnswer"), reaction };
 }
