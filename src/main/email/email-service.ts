@@ -912,7 +912,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const accountId = input.accountId;
     const mark = threads.mark(accountId);
     const versions = sync.cachedFolders(accountId)?.versions ?? {};
-    const refFolders = [...new Set(input.refs.map((ref) => ref.folderPath))];
+    const refFolders = [...new Set(refPaths(input.refs))];
     const access = yield* requireAccess(accountId);
     const listed = sync.cachedFolders(accountId);
     const folders =
@@ -1064,7 +1064,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     moved: readonly EmailMessageRef[] = [],
   ): Effect.Effect<void> {
     return Effect.sync(() => {
-      const edited = paths === null ? null : [...new Set([...paths, ...refs.map((ref) => ref.folderPath)])];
+      const edited = paths === null ? null : [...new Set([...paths, ...refPaths(refs)])];
       if (patch) threads.patchFlags(accountId, patch.refs, patch);
       else threads.invalidate(accountId, edited, moved);
       listGenerations.set(accountId, (listGenerations.get(accountId) ?? 0) + 1);
@@ -1113,11 +1113,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     refs: readonly EmailMessageRef[],
     role: "archive" | "trash",
   ) {
-    const folders = yield* knownFolders(
-      session,
-      accountId,
-      refs.map((ref) => ref.folderPath),
-    );
+    const folders = yield* knownFolders(session, accountId, refPaths(refs));
     if (role === "trash") {
       const trash = folderWithRole(folders, "trash");
       if (!trash) return yield* emailError("missing");
@@ -1182,11 +1178,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
           refPaths(change.refs),
           (session) =>
             Effect.gen(function* () {
-              yield* knownFolders(
-                session,
-                change.accountId,
-                change.refs.map((ref) => ref.folderPath),
-              );
+              yield* knownFolders(session, change.accountId, refPaths(change.refs));
               return yield* setFlags(session, change.refs, change);
             }),
           { refs: change.refs, seen: change.seen, flagged: change.flagged },
@@ -1197,11 +1189,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
           refPaths(change.refs),
           (session) =>
             Effect.gen(function* () {
-              yield* knownFolders(
-                session,
-                change.accountId,
-                change.refs.map((ref) => ref.folderPath),
-              );
+              yield* knownFolders(session, change.accountId, refPaths(change.refs));
               return yield* setKeywords(session, change.refs, preferences.get().tags, change.add, change.remove);
             }),
           { refs: change.refs },
@@ -1212,10 +1200,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
           [...refPaths(change.refs), change.to],
           (session) =>
             Effect.gen(function* () {
-              const folders = yield* knownFolders(session, change.accountId, [
-                ...change.refs.map((ref) => ref.folderPath),
-                change.to,
-              ]);
+              const folders = yield* knownFolders(session, change.accountId, [...refPaths(change.refs), change.to]);
               return yield* moveMessages(session, folders, change.refs, change.to);
             }),
           null,

@@ -44,7 +44,7 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { z } from "zod";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
-import { openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { githubTriggerRepositories } from "./github-matching";
 import {

@@ -478,18 +478,17 @@ export class McpOAuthProxy {
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
     if (call) held.body = null;
     else this.#sent(held);
-    if (refusedCallId !== null) {
-      const approval =
-        call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
-      const rewriter = explainsRefusals
-        ? approvalRefusalRewriter(
-            upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
-          )
-        : null;
+    const approval =
+      call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
+    const rewriter = explainsRefusals
+      ? approvalRefusalRewriter(
+          upstream.headers.get("content-type"),
+          target.url,
+          sourceText("error.backend.mcpApprovalUnavailable"),
+        )
+      : null;
+    if (refusedCallId !== null)
       return yield* this.#relayRefusedCall(upstream, refusedCallId, response, controller, approval, rewriter);
-    }
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
     start.answered = upstream.ok;
@@ -498,27 +497,9 @@ export class McpOAuthProxy {
       return;
     }
     const stream = upstream.body;
-    if (call && agentKey && upstream.ok) {
-      const approval: ApprovalContext = {
-        call,
-        origin: callOrigin(call),
-        agentKey,
-        target,
-        token,
-        controller,
-        startedAt,
-      };
+    if (approval && upstream.ok)
       return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval);
-    }
-    const rewriter =
-      explainsRefusals && upstream.ok
-        ? approvalRefusalRewriter(
-            upstream.headers.get("content-type"),
-            target.url,
-            sourceText("error.backend.mcpApprovalUnavailable"),
-          )
-        : null;
-    yield* mcpCall(() => pipeBody(stream, response, controller.signal, rewriter));
+    yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : null));
   });
 
   readonly #relayRefusedCall = Effect.fn("McpOAuthProxy.relayRefusedCall")(function* (

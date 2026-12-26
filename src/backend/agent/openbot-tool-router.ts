@@ -64,7 +64,6 @@ import {
 } from "@openbot/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
-  AgentApproval,
   AgentModelChoice,
   AgentModelOption,
   AgentSummary,
@@ -109,6 +108,7 @@ import {
   mcpSignInItemType,
   SETTING_LINK_SCOPES,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
+  type SkillConversationEvent,
   sameAgentModelChoice,
   settingLinkItemType,
   skillConversationEventItemType,
@@ -301,13 +301,7 @@ import {
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./dashboard-tools";
 import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
-import {
-  backdropMessageId,
-  type QueuedWait,
-  responseAttachmentMessageId,
-  visualReplyFileName,
-  visualReplyMessageId,
-} from "./delivery-content";
+import { callMessageId, type QueuedWait, visualReplyFileName } from "./delivery-content";
 import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
@@ -381,6 +375,7 @@ import {
   skippedBackupsNote,
   unlistedModelText,
 } from "./model-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import {
   type AgentProactivity,
   PROACTIVITY_TOOL,
@@ -406,6 +401,7 @@ import {
   hiddenMcpToolWaitingResult,
   locationFormSpec,
   ownerCardWaitingResult,
+  permissionApproval,
 } from "./prompts";
 import {
   ROUTINE_NO_UPDATE_MARKER,
@@ -415,7 +411,6 @@ import {
   saysNothingFailed,
 } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
 import {
   captureScreenToolSchema,
   type ScreenCaptureFailed,
@@ -1506,20 +1501,12 @@ export class OpenBotToolRouter {
               return;
             }
             if (toolRequest.params.tool === "request_vault_item") {
-              const result = yield* this.#attention.requestVaultItem(client, toolRequest, {
-                ...toolRequest.params,
-                threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-                ownerAgentId: agentId,
-              });
+              const result = yield* this.#attention.requestVaultItem(client, toolRequest, params);
               if (result && client.running) client.respond(toolRequest.id, result);
               return;
             }
             if (toolRequest.params.tool === "request_near_payment") {
-              const result = yield* this.#attention.requestNearPayment(client, toolRequest, {
-                ...toolRequest.params,
-                threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-                ownerAgentId: agentId,
-              });
+              const result = yield* this.#attention.requestNearPayment(client, toolRequest, params);
               if (client.running && !toolRequest.signal?.aborted) client.respond(toolRequest.id, result);
               return;
             }
@@ -1820,18 +1807,13 @@ export class OpenBotToolRouter {
       .awaitToolApproval(
         client,
         request,
-        {
+        permissionApproval({
           requestId: request.id,
           agentId,
           threadId: this.#conversation.publicThreadId(agentId, params.threadId),
           turnId: params.turnId,
-          kind: "permissions",
-          command: null,
-          cwd: null,
           reason: sourceText("status.agent.mcpToolCall", { tool: found.tool, name: found.config.name }),
-          grantRoot: null,
-          permissions: null,
-        },
+        }),
         { appTool: [found.config.id, found.tool].join("\u0000"), callAgain: true, subject: found.config.id },
       )
       .pipe(Effect.catch(() => Effect.succeed("cancel" as const)));
@@ -2556,23 +2538,19 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can send feedback. Describe the problem in your reply instead. Do not open an OpenBot issue with GitHub tools, gh, or a browser: the repository closes issues that do not use its forms. A person can report it at https://github.com/openbot-hub/openbot/issues/new/choose.",
       );
     if (!sender.signedIn()) return form(FEEDBACK_SIGNED_OUT_NEXT);
-    const approval: AgentApproval = {
+    const approval = permissionApproval({
       requestId: request.id,
       agentId: senderAgentId,
       threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
       turnId: params.turnId,
-      kind: "permissions",
       command: feedbackPreview(feedback, {
         recentErrors: sourceText("status.agent.feedbackRecentErrors"),
         sameAs: (issue) => sourceText("status.agent.feedbackSameAs", { issue: String(issue) }),
       }),
-      cwd: null,
       reason: sourceText(
         idea ? "status.agent.sendIdea" : phoneReport ? "status.agent.reportPhoneProblem" : "status.agent.reportProblem",
       ),
-      grantRoot: null,
-      permissions: null,
-    };
+    });
     const answer = yield* this.#attention.awaitFeedbackApproval(client, request, approval, phoneReport);
     if (answer.decision === "message")
       return openBotToolResult({
@@ -2673,22 +2651,13 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can remove a report.",
       );
     const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    const decision = yield* this.#attention.awaitToolApproval(
+    const decision = yield* this.#ownerApproval(
       client,
       request,
-      {
-        requestId: request.id,
-        agentId: senderAgentId,
-        threadId,
-        turnId: params.turnId,
-        kind: "permissions",
-        command: sourceText("status.agent.feedbackWithdrawCommand", { issue: String(issue) }),
-        cwd: null,
-        reason: sourceText("status.agent.feedbackWithdrawReason"),
-        grantRoot: null,
-        permissions: null,
-      },
-      { ownerOnly: true, callAgain: true },
+      params,
+      senderAgentId,
+      sourceText("status.agent.feedbackWithdrawReason"),
+      { command: sourceText("status.agent.feedbackWithdrawCommand", { issue: String(issue) }) },
     );
     if (decision === "cancel")
       return openBotToolResult({
@@ -2861,23 +2830,19 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
-    subject?: string,
+    { command, subject }: { command?: string; subject?: string } = {},
   ) {
     return this.#attention.awaitToolApproval(
       client,
       request,
-      {
+      permissionApproval({
         requestId: request.id,
         agentId: senderAgentId,
         threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
         turnId: params.turnId,
-        kind: "permissions",
-        command: null,
-        cwd: null,
+        command,
         reason,
-        grantRoot: null,
-        permissions: null,
-      },
+      }),
       { ownerOnly: true, callAgain: true, ...(subject === undefined ? {} : { subject }) },
     );
   }
@@ -2908,22 +2873,13 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can ask for an install command.",
       );
     const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    const decision = yield* this.#attention.awaitToolApproval(
+    const decision = yield* this.#ownerApproval(
       client,
       request,
-      {
-        requestId: request.id,
-        agentId: senderAgentId,
-        threadId,
-        turnId: params.turnId,
-        kind: "permissions",
-        command: installServerCommand("<one-time code>", name),
-        cwd: null,
-        reason: sourceText("status.agent.serverInstallCommand", { name }),
-        grantRoot: null,
-        permissions: null,
-      },
-      { ownerOnly: true, callAgain: true },
+      params,
+      senderAgentId,
+      sourceText("status.agent.serverInstallCommand", { name }),
+      { command: installServerCommand("<one-time code>", name) },
     );
     if (decision === "cancel")
       return openBotToolResult({
@@ -3129,32 +3085,18 @@ export class OpenBotToolRouter {
             params.tool,
             params.arguments,
             (agentId) => this.#requireAgent(agentId ?? senderAgentId, senderAgentId).id,
-            (event) => {
-              const executionThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-              const snapshot = structuredClone(this.#conversation.ensureSnapshot(senderAgentId, executionThreadId));
-              const message: ConversationMessage = {
-                id: randomUUID(),
-                turnId: params.turnId,
-                author: "system",
-                source: "system",
-                status: "completed",
-                createdAt: new Date().toISOString(),
-                itemType: skillConversationEventItemType(event),
-                text: redactText(event.skillName),
-              };
-              snapshot.messages.push(message);
-              snapshot.revision = this.#store.database.persistConversationChanges({
-                agentId: senderAgentId,
-                threadId: executionThreadId,
-                activeTurnId: snapshot.activeTurnId,
-                changedMessages: [message],
-                eventType: `skill.${event.action}`,
-                detail: event,
-              });
-              const persisted = snapshot;
-              this.#conversation.setSnapshot(senderAgentId, persisted);
-              this.#conversation.publishConversation(persisted);
-            },
+            (event) =>
+              this.#postSystemCard(
+                senderAgentId,
+                this.#conversation.publicThreadId(senderAgentId, params.threadId),
+                params.turnId,
+                {
+                  itemType: skillConversationEventItemType(event),
+                  text: redactText(event.skillName),
+                  eventType: `skill.${event.action}`,
+                  detail: event,
+                },
+              ),
             this.#requestedByAdministrator(senderAgentId, params.turnId, params.threadId)
               ? (question) =>
                   this.#ownerApproval(
@@ -3163,7 +3105,7 @@ export class OpenBotToolRouter {
                     params,
                     senderAgentId,
                     this.#skillEditsReason(senderAgentId, question),
-                    question.fingerprint,
+                    { subject: question.fingerprint },
                   )
               : undefined,
           ),
@@ -3383,7 +3325,7 @@ export class OpenBotToolRouter {
       }
       if (args.folder !== undefined && !isString(args.folder)) throw new Error("folder must be a string.");
 
-      const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+      const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
       return yield* this.#attachments.attachFiles(senderAgentId, params, args.paths, messageId, args.folder);
     }
 
@@ -3500,18 +3442,17 @@ export class OpenBotToolRouter {
               : protectedPage
                 ? sourceText("status.site.publishLockedDashboard", { title })
                 : sourceText("status.site.publishDashboard", { title });
-        const decision = yield* this.#attention.awaitToolApproval(client, request, {
-          requestId: request.id,
-          agentId: senderAgentId,
-          threadId: executionThreadId,
-          turnId: params.turnId,
-          kind: "permissions",
-          command: null,
-          cwd: null,
-          reason,
-          grantRoot: null,
-          permissions: null,
-        });
+        const decision = yield* this.#attention.awaitToolApproval(
+          client,
+          request,
+          permissionApproval({
+            requestId: request.id,
+            agentId: senderAgentId,
+            threadId: executionThreadId,
+            turnId: params.turnId,
+            reason,
+          }),
+        );
         if (decision !== "accept") return openBotToolFailure("The Dashboard change was declined.");
         const current = pages.getSnapshot().pages.find((page) => page.id === target.id);
         if (
@@ -3941,18 +3882,13 @@ export class OpenBotToolRouter {
             .awaitToolApproval(
               client,
               request,
-              {
+              permissionApproval({
                 requestId: request.id,
                 agentId: senderAgentId,
                 threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
                 turnId: params.turnId,
-                kind: "permissions",
-                command: null,
-                cwd: null,
                 reason: sourceText("status.agent.workflowDelete", { title }),
-                grantRoot: null,
-                permissions: null,
-              },
+              }),
               { alwaysAsk: true },
             )
             .pipe(
@@ -4374,7 +4310,7 @@ export class OpenBotToolRouter {
     const parsed = htmlRenderToolSchema.safeParse(params.arguments, { reportInput: true });
     if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
-    const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("visual-reply", params.threadId, params.turnId, params.callId);
     const servesExternalChat =
       Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
       this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
@@ -4425,7 +4361,7 @@ export class OpenBotToolRouter {
     const parsed = setBackdropToolSchema.safeParse(params.arguments, { reportInput: true });
     if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
-    const messageId = backdropMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("window-backdrop", params.threadId, params.turnId, params.callId);
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
@@ -4662,7 +4598,7 @@ export class OpenBotToolRouter {
     const parsed = captureScreenToolSchema.safeParse(params.arguments, { reportInput: true });
     if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const capture = parsed.data;
-    const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
     if (this.#conversation.ensureSnapshot(agent.id, threadId).messages.some(({ id }) => id === messageId)) {
       return openBotToolResult({ status: "shown", messageId });
     }
@@ -4680,18 +4616,13 @@ export class OpenBotToolRouter {
     const decision = yield* this.#attention.awaitToolApproval(
       client,
       request,
-      {
+      permissionApproval({
         requestId: request.id,
         agentId: agent.id,
         threadId,
         turnId: params.turnId,
-        kind: "permissions",
-        command: null,
-        cwd: null,
         reason,
-        grantRoot: null,
-        permissions: null,
-      },
+      }),
       { alwaysAsk: channelId !== null || promptsForPermission },
     );
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.screenCaptureDeclined"));
@@ -4719,27 +4650,23 @@ export class OpenBotToolRouter {
             timedOut: request.timedOut,
             late: this.#attention.lateNoteSender(agentId, threadId),
           };
-    const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
     if (
       params.tool !== LIST_MEDIA_MODELS_TOOL &&
       this.#conversation.ensureSnapshot(agentId, threadId).messages.some(({ id }) => id === messageId)
     )
       return openBotToolResult({ status: "shown", messageId });
     const channelId = this.#channels.store.channelForThread(threadId);
-    const approval = (reason: string) => ({
-      requestId: request.id,
-      agentId,
-      threadId,
-      turnId: params.turnId,
-      kind: "permissions" as const,
-      command: null,
-      cwd: null,
-      reason: channelId
-        ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.channelName(channelId) })}`
-        : reason,
-      grantRoot: null,
-      permissions: null,
-    });
+    const approval = (reason: string) =>
+      permissionApproval({
+        requestId: request.id,
+        agentId,
+        threadId,
+        turnId: params.turnId,
+        reason: channelId
+          ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.channelName(channelId) })}`
+          : reason,
+      });
     return yield* tools.handle({
       agentId,
       threadId,
@@ -4841,18 +4768,18 @@ export class OpenBotToolRouter {
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
-          .awaitToolApproval(client, request, {
-            requestId: request.id,
-            agentId,
-            threadId,
-            turnId: params.turnId,
-            kind: "permissions",
-            command: null,
-            cwd: cwd ?? null,
-            reason,
-            grantRoot: null,
-            permissions: null,
-          })
+          .awaitToolApproval(
+            client,
+            request,
+            permissionApproval({
+              requestId: request.id,
+              agentId,
+              threadId,
+              turnId: params.turnId,
+              cwd: cwd ?? null,
+              reason,
+            }),
+          )
           .pipe(
             Effect.map((decision) => decision === "accept"),
             toToolOperationFailed,
@@ -5495,6 +5422,7 @@ export class OpenBotToolRouter {
         | { settingId: string }
         | { pageId: string }
         | { widgetId: string }
+        | SkillConversationEvent
         | Record<string, never>;
       replaces?: string | undefined;
     },
@@ -5749,25 +5677,17 @@ export class OpenBotToolRouter {
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              ...created,
-              ...(foldersAdded.length > 0
-                ? {
-                    foldersAdded,
-                    foldersNext:
-                      "The user approved these folders on the card. The new agent can already change files in them.",
-                  }
-                : {}),
-              ...(folderNotes.length > 0 ? { foldersNotAdded: folderNotes } : {}),
-            }),
-          },
-        ],
-      };
+      return openBotToolResult({
+        ...created,
+        ...(foldersAdded.length > 0
+          ? {
+              foldersAdded,
+              foldersNext:
+                "The user approved these folders on the card. The new agent can already change files in them.",
+            }
+          : {}),
+        ...(folderNotes.length > 0 ? { foldersNotAdded: folderNotes } : {}),
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
@@ -5904,35 +5824,27 @@ export class OpenBotToolRouter {
         requested?.ownRequested ? ownBackupNote(own, returnTo !== undefined) : null,
         backups !== undefined || access === "workspace" ? skippedBackupsNote(updated) : null,
       ].filter((note) => note !== null);
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              id: updated.id,
-              name: updated.name,
-              title: updated.title,
-              description: updated.description,
-              avatarSeed: updated.avatarSeed,
-              avatarHue: updated.avatarHue,
-              avatarUrl: updated.avatarUrl,
-              provider: updated.provider,
-              model: updated.model,
-              ...agentReasoningEffort(
-                updated,
-                this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
-              ),
-              ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
-              ...agentAccountSetup(updated),
-              access: workspaceAccessEnforced(updated) ? "workspace" : "full",
-              computerUse: agentComputerUseEnabled(updated),
-              notifications: updated.notifications,
-              ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
-            }),
-          },
-        ],
-      };
+      return openBotToolResult({
+        id: updated.id,
+        name: updated.name,
+        title: updated.title,
+        description: updated.description,
+        avatarSeed: updated.avatarSeed,
+        avatarHue: updated.avatarHue,
+        avatarUrl: updated.avatarUrl,
+        provider: updated.provider,
+        model: updated.model,
+        ...agentReasoningEffort(
+          updated,
+          this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
+        ),
+        ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
+        ...agentAccountSetup(updated),
+        access: workspaceAccessEnforced(updated) ? "workspace" : "full",
+        computerUse: agentComputerUseEnabled(updated),
+        notifications: updated.notifications,
+        ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
@@ -6344,19 +6256,11 @@ export class OpenBotToolRouter {
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              ...receipt,
-              deliveries,
-              ...thread,
-            }),
-          },
-        ],
-      };
+      return openBotToolResult({
+        ...receipt,
+        deliveries,
+        ...thread,
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,

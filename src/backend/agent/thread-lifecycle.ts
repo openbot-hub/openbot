@@ -780,16 +780,7 @@ export class ThreadLifecycle {
       sessions,
       ([externalThreadId, client]) =>
         Effect.gen({ self: this }, function* () {
-          yield* this.#releaseMcpToolSessions(externalThreadId);
-          const releaseThread = client.releaseThread?.bind(client);
-          if (releaseThread)
-            yield* releaseThread(externalThreadId)
-              .pipe(toThreadOperationFailed)
-              .pipe(
-                Effect.catch((failure) =>
-                  Effect.sync(() => this.#hooks.logReleaseFailure(client.provider, failure.cause)),
-                ),
-              );
+          yield* this.#releaseProviderSession(externalThreadId, client);
           yield* this.#archiveSession(client, externalThreadId);
           this.#conversation.unloadThread(externalThreadId);
         }),
@@ -1135,15 +1126,7 @@ export class ThreadLifecycle {
     const handoff = this.#pendingHandoffs.get(previousSessionId);
     yield* threadStep(() => {
       this.retireProviderSession(agent, previousSessionId);
-      if (publicThreadId === agent.threadId) this.#store.bindProviderSession(agent.id, client.provider, carried);
-      else
-        this.#store.database.bindProviderSession({
-          threadId: publicThreadId,
-          provider: client.provider,
-          externalSessionId: carried,
-          model: agent.model,
-          effort: agent.reasoningEffort,
-        });
+      this.#bindSession(agent, client, publicThreadId, carried);
     });
     this.#conversation.bindThread(carried, agent.id, publicThreadId);
     if (handoff !== undefined)
@@ -1416,16 +1399,7 @@ export class ThreadLifecycle {
           this.#pendingHandoffs.set(externalThreadId, handoff);
         }
         yield* threadStep(() => {
-          const session =
-            publicThreadId === agent.threadId
-              ? this.#store.bindProviderSession(agent.id, client.provider, externalThreadId)
-              : this.#store.database.bindProviderSession({
-                  threadId: publicThreadId,
-                  provider: client.provider,
-                  externalSessionId: externalThreadId,
-                  model: agent.model,
-                  effort: agent.reasoningEffort,
-                });
+          const session = this.#bindSession(agent, client, publicThreadId, externalThreadId);
           const pending = this.#pendingRuntimeRefreshes.get(agent.id);
           if (pending && pending !== refreshAtStart) pending.sessions.set(publicThreadId, session);
         });
@@ -2322,15 +2296,7 @@ export class ThreadLifecycle {
     const next = applied.externalThreadId;
     const handoff = this.#pendingHandoffs.get(externalThreadId);
     yield* threadStep(() => {
-      if (publicThreadId === agent.threadId) this.#store.bindProviderSession(agent.id, client.provider, next);
-      else
-        this.#store.database.bindProviderSession({
-          threadId: publicThreadId,
-          provider: client.provider,
-          externalSessionId: next,
-          model: agent.model,
-          effort: agent.reasoningEffort,
-        });
+      this.#bindSession(agent, client, publicThreadId, next);
     });
     this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.bindThread(next, agent.id, publicThreadId);
@@ -2533,6 +2499,23 @@ export class ThreadLifecycle {
       this.#routineSources.delete(session.externalSessionId);
     }
   }, Effect.uninterruptible);
+
+  #bindSession(
+    agent: AgentSummary,
+    client: AgentClient,
+    publicThreadId: string,
+    externalSessionId: string,
+  ): ProviderSession {
+    return publicThreadId === agent.threadId
+      ? this.#store.bindProviderSession(agent.id, client.provider, externalSessionId)
+      : this.#store.database.bindProviderSession({
+          threadId: publicThreadId,
+          provider: client.provider,
+          externalSessionId,
+          model: agent.model,
+          effort: agent.reasoningEffort,
+        });
+  }
 
   readonly #releaseProviderSession = Effect.fn("ThreadLifecycle.releaseProviderSession")(function* (
     this: ThreadLifecycle,

@@ -155,7 +155,12 @@ import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import {
+  type DynamicToolNamespace,
+  isDynamicToolNamespace,
+  LocalMcpBridge,
+  type LocalMcpSession,
+} from "./local-mcp-bridge";
 import { isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
 import {
   type AcpMcpServer,
@@ -213,11 +218,12 @@ import {
   requiredString,
   toProviderClientOperationError,
 } from "./provider-client-effects";
-import type {
-  ProviderHistoryConsumer,
-  ProviderHistoryFragment,
-  ProviderHistoryRequest,
-  ReadProviderHistory,
+import {
+  collectHistoryTurns,
+  type ProviderHistoryConsumer,
+  type ProviderHistoryFragment,
+  type ProviderHistoryRequest,
+  type ReadProviderHistory,
 } from "./provider-history";
 import { isSlashCommand } from "./slash-command";
 import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
@@ -2149,42 +2155,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
         const includeTurns = isRecord(params) && params.includeTurns === true;
         if (includeTurns) {
-          const turns = new Map<string, { id: string; status?: string; startedAt?: number; items: ThreadItem[] }>();
-          const seenItems = new Map<string, Set<string>>();
-          const cwd = getString(params, "cwd");
-          yield* this.readHistory(
-            {
-              threadId,
-              items: "full",
-              ...(cwd === null ? {} : { cwd }),
-            },
-            (fragment) =>
-              Effect.sync(() => {
-                let turn = turns.get(fragment.turnId);
-                if (!turn) {
-                  turn = { id: fragment.turnId, items: [] };
-                  turns.set(fragment.turnId, turn);
-                }
-                if (fragment.status !== undefined) turn.status = fragment.status;
-                if (fragment.startedAt !== undefined) turn.startedAt = fragment.startedAt;
-                const ids = seenItems.get(fragment.turnId) ?? new Set<string>();
-                for (const item of fragment.items) {
-                  if (item.id && ids.has(item.id)) continue;
-                  if (item.id) ids.add(item.id);
-                  turn.items.push(item);
-                }
-                seenItems.set(fragment.turnId, ids);
-                return true;
-              }),
-          );
-          return yield* providerSync(() =>
-            decoder({
-              thread: {
-                id: threadId,
-                turns: [...turns.values()].reverse(),
-              },
-            }),
-          );
+          const turns = yield* collectHistoryTurns(this.readHistory.bind(this), threadId, getString(params, "cwd"));
+          return yield* providerSync(() => decoder({ thread: { id: threadId, turns } }));
         }
         yield* this.#readableThreadEffect(threadId, params);
         return yield* providerSync(() => decoder({ thread: { id: threadId, turns: [] } }));
@@ -2703,11 +2675,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const capability = this.#flavor.steerByPromptCapability;
     const meta = this.#initialization?.agentCapabilities?._meta;
     if (capability !== undefined && isRecord(meta) && meta[capability] === true) return true;
-    const since = this.#flavor.steerByPromptSince;
-    const version = this.#initialization?.agentInfo?.version;
-    return (
-      since !== undefined && typeof version === "string" && isVersion(version) && compareReleases(version, since) >= 0
-    );
+    return this.#agentIsSince(this.#flavor.steerByPromptSince);
   }
 
   #refusesSessionMcp(servers: readonly unknown[], failure: ProviderClientOperationError): boolean {
@@ -2751,15 +2719,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #toolsListedSince(mcp: LocalMcpSession, sentAt: number): boolean {
     const limit = this.#flavor.mcpListLimit;
-    const version = this.#initialization?.agentInfo?.version;
-    if (
-      !limit ||
-      mcp.servers.length === 0 ||
-      typeof version !== "string" ||
-      !isVersion(version) ||
-      compareReleases(version, limit.since) < 0
-    )
-      return true;
+    if (!limit || mcp.servers.length === 0 || !this.#agentIsSince(limit.since)) return true;
     return mcp.listedWithin(sentAt, Number.POSITIVE_INFINITY);
   }
 
@@ -5456,22 +5416,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
-    turn.text = "";
-    resetResponses(turn);
-    turn.sdkFailureAt = null;
-    turn.textToolCallAt = null;
-    turn.answerMarkerTail = "";
-    turn.answerMarkerDropped = false;
-    turn.inventedPrompt?.end();
+    this.#clearMessage(turn);
     turn.receivedOutput = false;
-    turn.textMessageId = null;
-    turn.textMessageStart = 0;
-    turn.leadingThought = new LeadingThoughtSplitter();
-    turn.steeredReplyId = null;
-    turn.replyStreaming = false;
-    turn.steerCut = "none";
-    turn.messageChunks = 0;
-    turn.lastChunkAt = null;
     return true;
   });
 
@@ -6551,6 +6497,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #endMessage(turn: AcpTurn): void {
+    this.#clearMessage(turn);
+    turn.answerPaused = false;
+    turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
+  }
+
+  #clearMessage(turn: AcpTurn): void {
     turn.text = "";
     resetResponses(turn);
     turn.sdkFailureAt = null;
@@ -6558,7 +6510,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.answerMarkerTail = "";
     turn.answerMarkerDropped = false;
     turn.inventedPrompt?.end();
-    turn.answerPaused = false;
     turn.textMessageId = null;
     turn.textMessageStart = 0;
     turn.leadingThought = new LeadingThoughtSplitter();
@@ -6567,7 +6518,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.steerCut = "none";
     turn.messageChunks = 0;
     turn.lastChunkAt = null;
-    turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
   }
 
   #takeLeadingThought(thread: AcpThread, turn: AcpTurn, messageId: string | null, text: string): string {
@@ -8384,18 +8334,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #requireConnection(): ClientSideConnection {
     return this.#transport.requireConnection();
   }
-}
-
-function isDynamicToolNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
 }
 
 interface PromptMedia {

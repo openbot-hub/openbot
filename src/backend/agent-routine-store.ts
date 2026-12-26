@@ -18,7 +18,6 @@ import {
 import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
 import {
-  type DueRoutine,
   type ImportedRoutineRun,
   type OwnedRoutine,
   type OwnedRoutineRun,
@@ -59,13 +58,6 @@ function nextAgentReportKey(agentId: string, turnId: string): string {
 }
 
 const HIDDEN_AGENT_ROUTINE_PAUSE_COMMAND_ID = "routine:hidden-agent-pause:v1";
-
-export interface DueRoutineTrigger {
-  routine: Routine;
-  triggerId: string;
-  nextRunAt: string;
-  schedule: DueRoutine["schedule"];
-}
 
 export class AgentRoutineStore extends RoutineStore {
   readonly #legacyChat = new Map<string, { sequence: number; legacyChat: boolean }>();
@@ -313,13 +305,8 @@ export class AgentRoutineStore extends RoutineStore {
     return new Set(this.openRunRows(agentId).flatMap((run) => (run.handleId ? [run.handleId] : [])));
   }
 
-  due(now = new Date(), excludedAgentIds: ReadonlySet<string> = new Set()): DueRoutineTrigger[] {
-    return this.dueRoutines(now, excludedAgentIds).map((entry) => ({
-      routine: toRoutine(entry.routine),
-      triggerId: entry.triggerId,
-      nextRunAt: entry.nextRunAt,
-      schedule: entry.schedule,
-    }));
+  due(now = new Date(), excludedAgentIds: ReadonlySet<string> = new Set()): Routine[] {
+    return this.dueRoutines(now, excludedAgentIds).map(toRoutine);
   }
 
   createRun(

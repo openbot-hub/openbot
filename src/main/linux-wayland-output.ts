@@ -125,7 +125,8 @@ function listWaylandGlobals(socketPath: string): Effect.Effect<ReadonlySet<strin
 function startOnX11(
   environment: NodeJS.ProcessEnv,
   reason: XWaylandRestartReason,
-): Effect.Effect<void, WaylandProbeFailure> {
+  warning: string,
+): Effect.Effect<boolean> {
   return Effect.callback<void, WaylandProbeFailure>((resume) => {
     const executable = environment.APPIMAGE || process.execPath;
     const launcher = launcherPlatform(process.argv);
@@ -145,7 +146,15 @@ function startOnX11(
       child.unref();
       resume(Effect.void);
     });
-  });
+  }).pipe(
+    Effect.as(true),
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logger.warn(warning, toLogValue(error.cause));
+        return false;
+      }),
+    ),
+  );
 }
 
 export function takeXWaylandRestartMarker(
@@ -264,14 +273,10 @@ export const restartOnXWaylandForAboveApps = Effect.fn("restartOnXWaylandForAbov
   if (!aboveAppsXWaylandChosen(userDataPath)) return false;
   if (launcherPlatform(process.argv) !== null && !existsSync(join(userDataPath, ABOVE_APPS_OVER_LAUNCHER_FILE)))
     return false;
-  return yield* startOnX11(environment, "above-apps").pipe(
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        logger.warn("Could not start OpenBot on XWayland for the windows above other apps:", toLogValue(error.cause));
-        return false;
-      }),
-    ),
+  return yield* startOnX11(
+    environment,
+    "above-apps",
+    "Could not start OpenBot on XWayland for the windows above other apps:",
   );
 });
 
@@ -281,14 +286,10 @@ export const restartOnXWaylandForSoftwareRendering = Effect.fn("restartOnXWaylan
 ) {
   if (process.platform !== "linux" || !softwareRendering || !chromiumChoosesWayland() || !environment.DISPLAY)
     return false;
-  return yield* startOnX11(environment, "software-rendering").pipe(
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        logger.warn("Could not start OpenBot on XWayland for software rendering:", toLogValue(error.cause));
-        return false;
-      }),
-    ),
+  return yield* startOnX11(
+    environment,
+    "software-rendering",
+    "Could not start OpenBot on XWayland for software rendering:",
   );
 });
 
@@ -325,13 +326,5 @@ export const restartOnXWaylandWithoutMonitor = Effect.fn("restartOnXWaylandWitho
     logger.warn("The Wayland session has no monitor and no XWayland. OpenBot starts when a monitor is on.");
     return false;
   }
-  return yield* startOnX11(environment, "monitor").pipe(
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        logger.warn("Could not start OpenBot on XWayland:", toLogValue(error.cause));
-        return false;
-      }),
-    ),
-  );
+  return yield* startOnX11(environment, "monitor", "Could not start OpenBot on XWayland:");
 });

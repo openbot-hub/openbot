@@ -2250,17 +2250,19 @@ if (!hasSingleInstanceLock) {
             else reopenMainWindow();
           }
         : null;
-      configureApplicationMenu(
-        service,
-        updater,
-        interfaceSize,
-        language.translate,
-        () => windowHolder.current,
-        workingAgents,
-        quitGuard,
-        quitFor,
-        askScreen,
-      );
+      const applyMenu = () =>
+        configureApplicationMenu(
+          service,
+          updater,
+          interfaceSize,
+          language.translate,
+          () => windowHolder.current,
+          workingAgents,
+          quitGuard,
+          quitFor,
+          askScreen,
+        );
+      applyMenu();
       backgroundTray = createBackgroundTray({
         icon: appIconColorImage ?? nativeImage.createFromPath(appIconPath),
         menuBar:
@@ -2333,17 +2335,7 @@ if (!hasSingleInstanceLock) {
         tray.destroy();
       });
       language.subscribe((preference) => {
-        configureApplicationMenu(
-          service,
-          updater,
-          interfaceSize,
-          language.translate,
-          () => windowHolder.current,
-          workingAgents,
-          quitGuard,
-          quitFor,
-          askScreen,
-        );
+        applyMenu();
         tray.relabel();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);

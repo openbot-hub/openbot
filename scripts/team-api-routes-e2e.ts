@@ -1124,7 +1124,7 @@ import {
 import { BitwardenConnectorStore } from "../src/main/bitwarden-connector-store";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
 import { BrowsingMemoryPreferenceStore } from "../src/main/browsing-memory-preference-store";
-import { BusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
+import { createBusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
 import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
 import {
   backgroundCompactionControl,
@@ -1179,7 +1179,7 @@ import {
 } from "../src/main/media-approval-credits-preference-store";
 import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
 import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
-import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
+import { createMemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
 import { openRouterToolOnlyModels } from "../src/backend/openrouter-tool-only-models";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
@@ -1311,7 +1311,7 @@ mkdirSync(OUT, { recursive: true });
 const root = mkdtempSync(join(tmpdir(), "openbot-team-api-routes-"));
 const agentDefaultsPath = join(root, "agent-defaults.json");
 const agentDefaultsPreferences = createAgentDefaultsPreferenceStore(agentDefaultsPath);
-const busyMessageModePreferences = new BusyMessageModePreferenceStore(join(root, "busy-message-mode.json"));
+const busyMessageModePreferences = createBusyMessageModePreferenceStore(join(root, "busy-message-mode.json"));
 const hostTurnLimitsPath = join(root, "host-turn-limits.json");
 const hostTurnLimits = new HostTurnLimitsPreferenceStore(hostTurnLimitsPath, () => 8);
 await runCauseEffect(hostTurnLimits.load());
@@ -4214,7 +4214,7 @@ const memoryReviewFile = join(root, "memory-review.json");
 const ROTATED_HOST_KEY = "-----BEGIN PUBLIC KEY-----\nrotated-e2e\n-----END PUBLIC KEY-----\n";
 let refuseHostKeyRotation = false;
 const localServerList: { serverId: string; name: string; published: boolean }[] = [];
-const memoryReview = new MemoryReviewPreferenceStore(memoryReviewFile);
+const memoryReview = createMemoryReviewPreferenceStore(memoryReviewFile);
 const skillLimitFile = join(root, "agent-skill-limit.json");
 const skillLimit = createAgentSkillLimitPreferenceStore(skillLimitFile);
 const newAgentSkillsFile = join(root, "new-agent-skills.json");
@@ -12069,7 +12069,7 @@ try {
       json: { interval: 0 },
       capabilities,
     });
-    const reloaded = new MemoryReviewPreferenceStore(memoryReviewFile);
+    const reloaded = createMemoryReviewPreferenceStore(memoryReviewFile);
     await runCauseEffect(reloaded.load());
     check(
       "an admin turns the memory review off; the host saves it and a restart reads it",

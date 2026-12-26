@@ -165,7 +165,7 @@ import {
   claudeWriteOutsideRoots,
 } from "./claude-workspace-sandbox";
 import {
-  type ClaudeCliInfo,
+  type AgentCliInfo,
   claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
@@ -1195,15 +1195,6 @@ function withWorkspaceRoute(
 }
 
 function claudeSignInSettings(parsed: DynamicRecord): Settings {
-  const stringSetting = (key: string): string | null => {
-    const value = parsed[key];
-    return isString(value) ? value : null;
-  };
-  const apiKeyHelper = stringSetting("apiKeyHelper");
-  const proxyAuthHelper = stringSetting("proxyAuthHelper");
-  const awsCredentialExport = stringSetting("awsCredentialExport");
-  const awsAuthRefresh = stringSetting("awsAuthRefresh");
-  const gcpAuthRefresh = stringSetting("gcpAuthRefresh");
   const forceLoginMethod = parsed.forceLoginMethod;
   const forceLoginOrgUUID = parsed.forceLoginOrgUUID;
   const env = isDynamicRecord(parsed.env)
@@ -1214,11 +1205,12 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
       )
     : {};
   const settings: Settings = {
-    ...(apiKeyHelper ? { apiKeyHelper } : {}),
-    ...(proxyAuthHelper ? { proxyAuthHelper } : {}),
-    ...(awsCredentialExport ? { awsCredentialExport } : {}),
-    ...(awsAuthRefresh ? { awsAuthRefresh } : {}),
-    ...(gcpAuthRefresh ? { gcpAuthRefresh } : {}),
+    ...Object.fromEntries(
+      CLAUDE_AUTH_HELPERS.flatMap((helper) => {
+        const value = parsed[helper];
+        return isString(value) && value ? [[helper, value]] : [];
+      }),
+    ),
     ...(isOneOf(["claudeai", "console", "gateway"] as const, forceLoginMethod) ? { forceLoginMethod } : {}),
     ...(isString(forceLoginOrgUUID) || (Array.isArray(forceLoginOrgUUID) && forceLoginOrgUUID.every(isString))
       ? { forceLoginOrgUUID }
@@ -1247,7 +1239,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly structuredOutput = true;
   #queryRestarts = 0;
   readonly provider: AgentProvider = "claude";
-  readonly #cli: ClaudeCliInfo;
+  readonly #cli: AgentCliInfo;
   readonly #sdkLaunch: ClaudeSdkLaunch;
   readonly #createQuery: QueryFactory;
   readonly #requestTimeoutMs: number;
@@ -1303,7 +1295,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #scope = Scope.makeUnsafe();
 
   constructor(
-    cli: ClaudeCliInfo,
+    cli: AgentCliInfo,
     createQuery: QueryFactory = query,
     requestTimeoutMs = 30_000,
     mcpServers: McpServerSource = () => [],
@@ -6183,7 +6175,7 @@ function claudeMcpStartupEnvironment(env: NodeJS.ProcessEnv): Record<string, str
   };
 }
 
-function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
+function claudeEnvironment(cli: AgentCliInfo): NodeJS.ProcessEnv {
   return {
     ...process.env,
     ...cliPathEnvironment(cli),
@@ -6447,10 +6439,7 @@ function shortPromptCacheEnvironment(environment: NodeJS.ProcessEnv): Record<str
 }
 
 function readThreadConfig(params: unknown): ThreadConfig {
-  const roots =
-    isRecord(params) && Array.isArray(params.runtimeWorkspaceRoots)
-      ? params.runtimeWorkspaceRoots.filter((value): value is string => isString(value))
-      : [];
+  const roots = getArray(params, "runtimeWorkspaceRoots").filter(isString);
   const cwd = requiredString(params, "cwd");
   const model = getString(params, "model");
   const effort = getString(params, "effort");
@@ -6471,15 +6460,9 @@ function readThreadConfig(params: unknown): ThreadConfig {
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
-    excludedFolders:
-      isRecord(params) && Array.isArray(params.excludedFolders)
-        ? params.excludedFolders.filter((value): value is string => isString(value))
-        : [],
+    excludedFolders: getArray(params, "excludedFolders").filter(isString),
     writeAreas: readWriteAreas(params) ?? [],
-    excludedInstructionFiles:
-      isRecord(params) && Array.isArray(params.excludedInstructionFiles)
-        ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
-        : [],
+    excludedInstructionFiles: getArray(params, "excludedInstructionFiles").filter(isString),
     claudeSettingsFolder:
       isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
   };

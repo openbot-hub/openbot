@@ -16,7 +16,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import { CLAUDE_CLI_API_KEY_ACCOUNT_TYPE, type ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
@@ -146,7 +146,7 @@ let withoutExtraModel: string | null = null;
 class AccountStandIn extends ClaudeStandIn {
   readonly accountName: string;
 
-  constructor(cli: ClaudeCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
+  constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
     super(
       new ClaudeAgentClient(
         cli,

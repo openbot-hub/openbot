@@ -27,7 +27,7 @@ import { generateTextWithoutTools, startToolless, stopToolless } from "../src/ba
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
-import { type ClaudeCliInfo, cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
+import { type AgentCliInfo, cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -2434,7 +2434,7 @@ async function measure(
   };
 }
 
-function claudeCall(cli: ClaudeCliInfo, model: AgentModelOption) {
+function claudeCall(cli: AgentCliInfo, model: AgentModelOption) {
   return async (prompt: string) => {
     const seen = { input: 0, output: 0 };
     const createQuery = observedQuery(

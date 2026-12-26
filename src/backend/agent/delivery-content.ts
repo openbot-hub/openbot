@@ -53,19 +53,14 @@ import {
 import { COMPLETE_ROUTINE_TOOL } from "./routine-tools";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
-export function responseAttachmentMessageId(threadId: string, turnId: string, callId: string): string {
+export function callMessageId(
+  prefix: "agent-attachments" | "visual-reply" | "window-backdrop",
+  threadId: string,
+  turnId: string,
+  callId: string,
+): string {
   const digest = createHash("sha256").update(`${threadId}\0${turnId}\0${callId}`).digest("hex").slice(0, 32);
-  return `agent-attachments:${digest}`;
-}
-
-export function visualReplyMessageId(threadId: string, turnId: string, callId: string): string {
-  const digest = createHash("sha256").update(`${threadId}\0${turnId}\0${callId}`).digest("hex").slice(0, 32);
-  return `visual-reply:${digest}`;
-}
-
-export function backdropMessageId(threadId: string, turnId: string, callId: string): string {
-  const digest = createHash("sha256").update(`${threadId}\0${turnId}\0${callId}`).digest("hex").slice(0, 32);
-  return `window-backdrop:${digest}`;
+  return `${prefix}:${digest}`;
 }
 
 export function visualReplyFileName(title: string): string {

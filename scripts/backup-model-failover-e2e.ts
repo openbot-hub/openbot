@@ -24,7 +24,7 @@ import { PARTIAL_LIST_RECHECK_MS } from "../src/backend/acp-flavor";
 import type { StoredProviderAccountPool } from "../src/backend/agent/provider-account-store";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentClient } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AgentCliInfo } from "../src/backend/cli";
 import type { RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -728,7 +728,7 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
   readonly toolAnswers = new Map<RequestId, unknown>();
   readonly #started = new Set<string>();
 
-  constructor(cli: ClaudeCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
+  constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
     super();
     this.#real = accountEnvironment
       ? new ClaudeAgentClient(

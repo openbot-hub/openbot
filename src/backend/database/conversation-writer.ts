@@ -55,6 +55,22 @@ export interface ConversationWriterOptions {
   roster: AgentRoster;
 }
 
+const UPSERT_THREAD_MESSAGE_SQL = `
+  INSERT INTO projection_thread_messages (
+    thread_id, message_id, turn_id, author, status, item_type, created_at,
+    ordinal, message_json, last_event_sequence
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(thread_id, message_id) DO UPDATE SET
+    turn_id = excluded.turn_id,
+    author = excluded.author,
+    status = excluded.status,
+    item_type = excluded.item_type,
+    created_at = excluded.created_at,
+    ordinal = excluded.ordinal,
+    message_json = excluded.message_json,
+    last_event_sequence = excluded.last_event_sequence
+`;
+
 export class ConversationWriter {
   readonly #core: DatabaseCore;
   readonly #roster: AgentRoster;
@@ -113,21 +129,7 @@ export class ConversationWriter {
           deleteAttachments.run(`${threadId}:${messageId}`);
           deleteMessage.run(threadId, messageId);
         }
-        const upsert = db.prepare(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `);
+        const upsert = db.prepare(UPSERT_THREAD_MESSAGE_SQL);
         const insertAttachment = db.prepare(`
           INSERT OR REPLACE INTO projection_attachments
             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
@@ -257,21 +259,7 @@ export class ConversationWriter {
         } else {
           const ordinal = stored ? requiredNumberColumn(stored, "ordinal") : nextOrdinal(this.#core, threadId);
           this.#core
-            .statement(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `)
+            .statement(UPSERT_THREAD_MESSAGE_SQL)
             .run(
               threadId,
               message.id,
@@ -491,21 +479,7 @@ export class ConversationWriter {
         const nextOrdinal = this.#core.statement(
           "SELECT COALESCE(MAX(ordinal), -1) + 1 AS ordinal FROM projection_thread_messages WHERE thread_id = ?",
         );
-        const upsert = this.#core.statement(`
-          INSERT INTO projection_thread_messages (
-            thread_id, message_id, turn_id, author, status, item_type, created_at,
-            ordinal, message_json, last_event_sequence
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(thread_id, message_id) DO UPDATE SET
-            turn_id = excluded.turn_id,
-            author = excluded.author,
-            status = excluded.status,
-            item_type = excluded.item_type,
-            created_at = excluded.created_at,
-            ordinal = excluded.ordinal,
-            message_json = excluded.message_json,
-            last_event_sequence = excluded.last_event_sequence
-        `);
+        const upsert = this.#core.statement(UPSERT_THREAD_MESSAGE_SQL);
         const deleteAttachments = this.#core.statement(
           "DELETE FROM projection_attachments WHERE owner_kind = 'thread-message' AND owner_id = ?",
         );

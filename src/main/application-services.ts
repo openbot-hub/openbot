@@ -213,8 +213,8 @@ import { AgentInitializationGate } from "./agent-initialization";
 import { type AgentInstructionsFiles, createAgentInstructionsFiles } from "./agent-instructions-files";
 import { AgentMarketplaceService } from "./agent-marketplace-service";
 import {
-  AgentMemoryLimitPreferenceStore,
   type AgentMemoryLimitSetting,
+  createAgentMemoryLimitPreferenceStore,
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
@@ -263,7 +263,10 @@ import {
 } from "./browser-profile-service";
 import type { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
-import { BusyMessageModePreferenceStore } from "./busy-message-mode-preference-store";
+import {
+  type BusyMessageModePreferenceStore,
+  createBusyMessageModePreferenceStore,
+} from "./busy-message-mode-preference-store";
 import {
   type CacheExpiryCompactionControl,
   cacheExpiryCompactionControl,
@@ -511,7 +514,7 @@ import {
   type MediaApprovalCreditsControl,
   mediaApprovalCreditsControl,
 } from "./media-approval-credits-preference-store";
-import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
+import { createMemoryReviewPreferenceStore, type MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
 import { MessagingInstallAttempts } from "./messaging-install-attempts";
 import { MissingLinkHosts } from "./missing-link-hosts";
@@ -681,6 +684,7 @@ import {
   voiceAudioControl,
 } from "./voice-audio-preference-store";
 import { openScribeSocket } from "./voice-cloud-stream";
+import { spawnVoiceHost } from "./voice-host-process";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
   COHERE_TRANSCRIBE_MODEL_DIRECTORY,
@@ -690,9 +694,7 @@ import {
 } from "./voice-model-service";
 import { VoicePreferenceStore } from "./voice-preference-store";
 import { createVoiceServerPreferenceStore, VoiceServerService } from "./voice-server-service";
-import { spawnVoiceSpeechHost } from "./voice-speech-host-process";
 import { VoiceSpeechService } from "./voice-speech-service";
-import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process";
 import { VoiceTranscriptionService } from "./voice-transcription-service";
 import { visibleWatchChannels, WatchRelayCommands } from "./watch-relay-commands";
 import { createWatchRelayWantedStore, loadWatchRelayKey } from "./watch-relay-key";
@@ -1093,6 +1095,12 @@ function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
     default:
       return "refused";
   }
+}
+
+function workflowFailure(key: "error.workflow.modelFailed" | "error.workflow.mediaFailed") {
+  return (failure: { readonly cause: unknown }) => ({
+    message: failure.cause instanceof Error ? failure.cause.message : sourceText(key),
+  });
 }
 
 function computerUseCapability(state: ComputerUseState): CapabilityState {
@@ -2164,18 +2172,18 @@ export async function createApplicationServices({
   const notificationPreference = new NotificationPreferenceStore(
     join(app.getPath("userData"), NOTIFICATION_PREFERENCE_FILE),
   );
-  const busyMessageMode = new BusyMessageModePreferenceStore(
+  const busyMessageMode = createBusyMessageModePreferenceStore(
     join(app.getPath("userData"), BUSY_MESSAGE_MODE_PREFERENCE_FILE),
   );
   const retentionPolicy = createRetentionPolicyStore(join(app.getPath("userData"), RETENTION_POLICY_FILE));
-  const agentMemoryLimit = new AgentMemoryLimitPreferenceStore(
+  const agentMemoryLimit = createAgentMemoryLimitPreferenceStore(
     join(app.getPath("userData"), AGENT_MEMORY_LIMIT_PREFERENCE_FILE),
   );
   const agentSkillLimit = createAgentSkillLimitPreferenceStore(
     join(app.getPath("userData"), AGENT_SKILL_LIMIT_PREFERENCE_FILE),
   );
   const newAgentSkills = createNewAgentSkillsStore(join(app.getPath("userData"), NEW_AGENT_SKILLS_FILE));
-  const memoryReview = new MemoryReviewPreferenceStore(join(app.getPath("userData"), MEMORY_REVIEW_PREFERENCE_FILE));
+  const memoryReview = createMemoryReviewPreferenceStore(join(app.getPath("userData"), MEMORY_REVIEW_PREFERENCE_FILE));
   const agentNotificationLevels = new AgentNotificationLevelStore(
     join(app.getPath("userData"), AGENT_NOTIFICATION_LEVELS_FILE),
   );
@@ -3657,23 +3665,11 @@ export async function createApplicationServices({
       stopDelivery: stopHandoff,
       agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
       generateText: (request) =>
-        service.generateWorkflowText(request).pipe(
-          Effect.mapError((failure) => ({
-            message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.modelFailed"),
-          })),
-        ),
+        service.generateWorkflowText(request).pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),
       chooseTextModel: (request) =>
-        service.chooseWorkflowModel(request).pipe(
-          Effect.mapError((failure) => ({
-            message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.modelFailed"),
-          })),
-        ),
+        service.chooseWorkflowModel(request).pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),
       generateMedia: (request) =>
-        service.generateWorkflowMedia(request).pipe(
-          Effect.mapError((failure) => ({
-            message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.mediaFailed"),
-          })),
-        ),
+        service.generateWorkflowMedia(request).pipe(Effect.mapError(workflowFailure("error.workflow.mediaFailed"))),
       sizePicture: (attachmentId, size) =>
         Effect.gen(function* () {
           const file = yield* mailbox.resolveAttachment(attachmentId);
@@ -3764,35 +3760,25 @@ export async function createApplicationServices({
     service.notifyNearWalletChanged();
   });
   vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
+  const mentionUnreached = (message: string) => (failure: { readonly cause: unknown }) =>
+    Effect.sync(() => {
+      logger.warn(message, { cause: String(failure.cause) });
+      return "none" as const;
+    });
   service.messaging.setMentionHandler((mention) =>
-    workflowRuntime.receiveDiscord(mention).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("A Discord mention could not reach the workflows.", { cause: String(failure.cause) });
-          return "none" as const;
-        }),
-      ),
-    ),
+    workflowRuntime
+      .receiveDiscord(mention)
+      .pipe(Effect.catch(mentionUnreached("A Discord mention could not reach the workflows."))),
   );
   service.messaging.setTelegramMentionHandler((mention) =>
-    workflowRuntime.receiveTelegram(mention).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("A Telegram message could not reach the workflows.", { cause: String(failure.cause) });
-          return "none" as const;
-        }),
-      ),
-    ),
+    workflowRuntime
+      .receiveTelegram(mention)
+      .pipe(Effect.catch(mentionUnreached("A Telegram message could not reach the workflows."))),
   );
   service.messaging.setSlackMentionHandler((mention) =>
-    workflowRuntime.receiveSlack(mention).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() => {
-          logger.warn("A Slack mention could not reach the workflows.", { cause: String(failure.cause) });
-          return "none" as const;
-        }),
-      ),
-    ),
+    workflowRuntime
+      .receiveSlack(mention)
+      .pipe(Effect.catch(mentionUnreached("A Slack mention could not reach the workflows."))),
   );
   let workflowsOpen = true;
   teardown.push(TEARDOWN_ORDER.workflows, "the workflows", () => {
@@ -3851,11 +3837,9 @@ export async function createApplicationServices({
     onTemplatesChanged: () => service.notifyEmailTemplatesChanged(),
     onSyncChanged: (accounts) => service.notifyEmailSyncChanged(accounts),
     generateText: (request) =>
-      service.generateWorkflowText({ ...request, effort: null, images: [], light: true }).pipe(
-        Effect.mapError((failure) => ({
-          message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.modelFailed"),
-        })),
-      ),
+      service
+        .generateWorkflowText({ ...request, effort: null, images: [], light: true })
+        .pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),
     drafts: {
       read: (id) => mailbox.draftFile(id),
       discard: (ids) => Effect.forEach(ids, (id) => Effect.ignore(mailbox.discardDraft(id)), { discard: true }),
@@ -5957,7 +5941,7 @@ export async function createApplicationServices({
     },
     preferences: voicePreferences,
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
-    spawnHost: spawnVoiceTranscriptionHost,
+    spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
     modelFetch: voiceModelFetch,
   });
@@ -5984,7 +5968,7 @@ export async function createApplicationServices({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
     modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
     preferences: speechPreferences,
-    spawnHost: spawnVoiceSpeechHost,
+    spawnHost: () => spawnVoiceHost("voice-speech-host.js", "OpenBot speech"),
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
     modelFetch: voiceModelFetch,
   });

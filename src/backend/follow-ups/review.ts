@@ -20,7 +20,7 @@ import { extractJsonObject } from "../structured-output";
 import { otherLanguage } from "./assistance-language";
 import { calendarDayWord, clockMatches, dateMatches, statedTimeWithinSevenDays } from "./date-evidence";
 import { DAY, editEntry, HOUR, iso, localTime, MINUTE, replyCutoff } from "./policy";
-import { replyWatch } from "./reply-watch";
+import { includesTerm, replyWatch } from "./reply-watch";
 import { type FollowUpEntry, type FollowUpSignal, type FollowUpState, mailPairs, ReplyCondition } from "./store";
 
 const limits = FOLLOW_UP_LIMITS;
@@ -526,22 +526,8 @@ function deadline(
 
 type Finding = ReviewResult["items"][number] | ReviewResult["resolved"][number];
 
-function mentions(text: string, value: string) {
-  const clean = (s: string) =>
-    s
-      .normalize("NFKC")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
-      .trim();
-  const phrase = clean(value);
-  if (!phrase) return false;
-  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u.test(phrase))
-    return clean(text).includes(phrase);
-  return ` ${clean(text)} `.includes(` ${phrase} `);
-}
-
 function identifies(item: FollowUpItem, value: string) {
-  return mentions(item.title, value) || mentions(item.evidence, value);
+  return includesTerm(item.title, value) || includesTerm(item.evidence, value);
 }
 
 function sharedNames(item: FollowUpItem, evidence: string) {
@@ -549,8 +535,8 @@ function sharedNames(item: FollowUpItem, evidence: string) {
   return words.filter(
     (word) =>
       /^\p{Lu}[\p{L}\p{M}\p{N}]{2,}$/u.test(word) &&
-      mentions(item.title, word) &&
-      mentions(item.evidence, word) &&
+      includesTerm(item.title, word) &&
+      includesTerm(item.evidence, word) &&
       !calendarDayWord(word),
   );
 }
@@ -596,8 +582,8 @@ export function continuesPlan(entries: readonly FollowUpEntry[], text: string, r
   const related = (item: FollowUpItem) => {
     const shared = [...planWords(`${item.title} ${item.evidence}`)].filter((word) => words.has(word));
     return (
-      (shared.length >= 2 && shared.some((word) => mentions(item.title, word))) ||
-      sharedNames(item, item.evidence).some((name) => mentions(request, name))
+      (shared.length >= 2 && shared.some((word) => includesTerm(item.title, word))) ||
+      sharedNames(item, item.evidence).some((name) => includesTerm(request, name))
     );
   };
   return entries.filter(({ item, previous }) => related(item) || (previous && related(previous.item))).length === 1;
@@ -610,7 +596,7 @@ function matchesOne(open: readonly FollowUpItem[], prior: FollowUpItem, found: F
   if (
     found.match &&
     (!found.evidence.toLowerCase().includes(found.match.toLowerCase()) ||
-      !mentions(found.evidence, found.match) ||
+      !includesTerm(found.evidence, found.match) ||
       normalized(found.match).length < 2 ||
       calendarDayWord(found.match))
   )
@@ -623,7 +609,7 @@ function matchesOne(open: readonly FollowUpItem[], prior: FollowUpItem, found: F
 
 function includeChangeLabel(found: Finding, text: string, open: readonly FollowUpItem[]): Finding {
   const { match, evidence } = found;
-  if (!match || mentions(evidence, match) || !("replaces" in found) || !found.replaces) return found;
+  if (!match || includesTerm(evidence, match) || !("replaces" in found) || !found.replaces) return found;
   const start = text.indexOf(evidence);
   if (start < 1 || text.lastIndexOf(evidence) !== start) return found;
   const label = text
@@ -755,8 +741,8 @@ function repeatedPlan(
     !found.due?.includes("T") ||
     prior.text.length > limits.evidence ||
     result.items.some((item) => item.source === found.source - 1) ||
-    !mentions(prior.text, found.title) ||
-    !mentions(found.evidence, found.title)
+    !includesTerm(prior.text, found.title) ||
+    !includesTerm(found.evidence, found.title)
   )
     return;
   const title = normalized(found.title);

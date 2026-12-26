@@ -22,7 +22,6 @@ import {
   type DirectThreadSummary,
   type DirectTypingRealtimeEvent,
   type DuplicateAgentResult,
-  type GeminiLiveEvent,
   isAgentEvent,
   isTeamRealtimeEvent,
   isWorkflowBuilderAgentId,
@@ -30,7 +29,6 @@ import {
   type TeamMemberSummary,
   type TeamPresenceSnapshot,
   type TeamRealtimeEvent,
-  type VoiceLiveEvent,
   WORKFLOW_BUILDER_AGENT_ID,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
@@ -907,13 +905,7 @@ import { routeWorkflows } from "./team-api/route-workflows";
 import { routeWorkspaceDirectory, routeWorkspacePathFind } from "./team-api/route-workspace-directory";
 import { type TeamSyncViewer, teamSyncCollections, teamSyncViewer } from "./team-api/sync-collections";
 import { SyncHub, type SyncHubViewer } from "./team-api/sync-hub";
-import {
-  channelWaitsMark,
-  type TeamSyncLogBody,
-  type TeamSyncLogSources,
-  teamSyncLogs,
-  teamSyncPageMetas,
-} from "./team-api/sync-logs";
+import { channelWaitsMark, type TeamSyncLogSources, teamSyncLogs, teamSyncPageMetas } from "./team-api/sync-logs";
 import { ThreadConversationChanges, type ThreadConversationUpdate } from "./team-api/thread-conversation-changes";
 import { TEAM_API_WEBSOCKET_COMPRESSION, UNCOMPRESSED_EVENT_SEND } from "./team-api/websocket-compression";
 import { WorkflowPresenceRelay, type WorkflowPresenceSeat } from "./team-api/workflow-presence-relay";
@@ -1053,6 +1045,13 @@ interface TeamProtocolIssue {
   };
 }
 
+type MemberWireEvent =
+  | MachineAlertEvent
+  | ClientBrowserCommandEvent
+  | ClientComputerEvent
+  | ReturnType<typeof liveVoiceWireEvent>
+  | ReturnType<typeof geminiLiveVoiceWireEvent>;
+
 export class TeamApiServer {
   readonly #options: Omit<TeamApiOptions, "sidebarLayout"> & { sidebarLayout: TeamApiSidebarLayout };
   readonly #rateLimits = new Map<string, RateEntry>();
@@ -1062,7 +1061,7 @@ export class TeamApiServer {
     agents: () => this.#options.agents,
     channels: () => this.#options.channels,
     database: () => this.#options.channels?.store.database,
-    response: (viewer, method, path, value) => this.#syncLogResponse(viewer, method, path, value),
+    response: (viewer, method, path, value) => this.#syncResponse(viewer, method, path, value),
   };
   readonly #sync = new SyncHub<TeamSyncViewer, Ws.WebSocket>(
     {
@@ -1076,18 +1075,7 @@ export class TeamApiServer {
         sidebarLayout: () => this.#options.sidebarLayout,
         workflows: () => this.#options.workflows,
         crm: () => this.#options.crm,
-        response: (viewer, method, path, value) =>
-          this.#encodeBodyValue(
-            {
-              method,
-              path,
-              protocol: viewer.protocol,
-              capabilities: viewer.capabilities,
-              hiddenAgentIds: viewer.hiddenAgentIds,
-            },
-            200,
-            value,
-          ),
+        response: (viewer, method, path, value) => this.#syncResponse(viewer, method, path, value),
       }).concat(teamSyncPageMetas(this.#syncLogSources)),
       logs: teamSyncLogs(this.#syncLogSources),
     },
@@ -1293,25 +1281,25 @@ export class TeamApiServer {
     this.#stopAgentAccessListener = this.#options.agentAccess?.subscribe(() => this.agentAccessChanged()) ?? null;
     this.#stopMachineAlertListener =
       this.#options.machine?.subscribe((memberId, event) => {
-        if (memberId) this.#sendMachineAlert(memberId, event);
+        if (memberId) this.#sendMemberEvent(memberId, MACHINE_RESOURCES_CAPABILITY, event);
       }) ?? null;
     this.#stopLiveVoiceListener =
       this.#options.liveVoice?.subscribe((event, memberId) => {
         if (event.type === "ended") this.#liveVoiceSessions.remove(event.sessionId);
-        if (memberId) this.#sendLiveVoice(memberId, event);
+        if (memberId) this.#sendMemberEvent(memberId, LIVE_VOICE_CAPABILITY, liveVoiceWireEvent(event));
       }) ?? null;
     this.#stopGeminiLiveListener =
       this.#options.geminiLive?.subscribe((event, memberId) => {
         if (event.type === "ended") this.#geminiLiveSessions.remove(event.sessionId);
-        if (memberId) this.#sendGeminiLive(memberId, event);
+        if (memberId) this.#sendMemberEvent(memberId, GEMINI_LIVE_VOICE_CAPABILITY, geminiLiveVoiceWireEvent(event));
       }) ?? null;
     this.#stopClientBrowserListener =
       this.#options.clientBrowser?.subscribe((memberId, sessionId, event) =>
-        this.#sendClientBrowserCommand(memberId, sessionId, event),
+        this.#sendMemberEvent(memberId, CLIENT_BROWSER_CAPABILITY, event, sessionId),
       ) ?? null;
     this.#stopClientComputerListener =
       this.#options.clientComputer?.subscribe((memberId, sessionId, event) =>
-        this.#sendClientComputerCommand(memberId, sessionId, event),
+        this.#sendMemberEvent(memberId, CLIENT_COMPUTER_CAPABILITY, event, sessionId),
       ) ?? null;
     this.#stopNotificationLevelsListener =
       this.#options.agentNotificationLevels?.subscribe((memberId) => this.#sendNotificationLevels(memberId)) ?? null;
@@ -1576,61 +1564,13 @@ export class TeamApiServer {
       client.send(JSON.stringify(this.#hostRestart), UNCOMPRESSED_EVENT_SEND);
   }
 
-  #sendMachineAlert(memberId: string, event: MachineAlertEvent): void {
-    for (const [client, connection] of this.#eventClients) {
-      if (
-        connection.memberId === memberId &&
-        connection.capabilities.has(MACHINE_RESOURCES_CAPABILITY) &&
-        client.readyState === webSockets.WebSocket.OPEN
-      )
-        client.send(JSON.stringify(event), UNCOMPRESSED_EVENT_SEND);
-    }
-  }
-
-  #sendLiveVoice(memberId: string, event: VoiceLiveEvent): void {
-    const payload = JSON.stringify(liveVoiceWireEvent(event));
-    for (const [client, connection] of this.#eventClients) {
-      if (
-        connection.memberId === memberId &&
-        connection.capabilities.has(LIVE_VOICE_CAPABILITY) &&
-        client.readyState === webSockets.WebSocket.OPEN
-      )
-        client.send(payload, UNCOMPRESSED_EVENT_SEND);
-    }
-  }
-
-  #sendGeminiLive(memberId: string, event: GeminiLiveEvent): void {
-    const payload = JSON.stringify(geminiLiveVoiceWireEvent(event));
-    for (const [client, connection] of this.#eventClients) {
-      if (
-        connection.memberId === memberId &&
-        connection.capabilities.has(GEMINI_LIVE_VOICE_CAPABILITY) &&
-        client.readyState === webSockets.WebSocket.OPEN
-      )
-        client.send(payload, UNCOMPRESSED_EVENT_SEND);
-    }
-  }
-
-  #sendClientBrowserCommand(memberId: string, sessionId: string, event: ClientBrowserCommandEvent): boolean {
-    return this.#sendClientSessionEvent(memberId, sessionId, CLIENT_BROWSER_CAPABILITY, event);
-  }
-
-  #sendClientComputerCommand(memberId: string, sessionId: string, event: ClientComputerEvent): boolean {
-    return this.#sendClientSessionEvent(memberId, sessionId, CLIENT_COMPUTER_CAPABILITY, event);
-  }
-
-  #sendClientSessionEvent(
-    memberId: string,
-    sessionId: string,
-    capability: string,
-    event: ClientBrowserCommandEvent | ClientComputerEvent,
-  ): boolean {
+  #sendMemberEvent(memberId: string, capability: string, event: MemberWireEvent, sessionId?: string): boolean {
     const payload = JSON.stringify(event);
     let sent = false;
     for (const [client, connection] of this.#eventClients) {
       if (
         connection.memberId === memberId &&
-        connection.sessionId === sessionId &&
+        (sessionId === undefined || connection.sessionId === sessionId) &&
         connection.capabilities.has(capability) &&
         client.readyState === webSockets.WebSocket.OPEN
       ) {
@@ -1740,11 +1680,7 @@ export class TeamApiServer {
       .listTabs()
       .filter((tab) => tab.userControl)
       .map((tab) => tab.id);
-    if (client.readyState !== webSockets.WebSocket.OPEN) return;
-    client.send(
-      JSON.stringify(this.#eventFor(connection, { type: "browser-user-control-changed", tabIds })),
-      UNCOMPRESSED_EVENT_SEND,
-    );
+    this.#sendEventFor(client, connection, { type: "browser-user-control-changed", tabIds });
   }
 
   listDirectThreads(memberId: string): DirectThreadSummary[] {
@@ -3217,38 +3153,22 @@ export class TeamApiServer {
       canGoBack: tab.canGoBack === true,
       canGoForward: tab.canGoForward === true,
     }));
-    if (client.readyState !== webSockets.WebSocket.OPEN) return;
-    client.send(
-      JSON.stringify(this.#eventFor(connection, { type: "browser-page-state-changed", tabs })),
-      UNCOMPRESSED_EVENT_SEND,
-    );
+    this.#sendEventFor(client, connection, { type: "browser-page-state-changed", tabs });
   }
 
   #sendBrowserPermissions(client: Ws.WebSocket, connection: EventClientState): void {
     const requests = browserPermissionRequests(this.#options.browser.listTabs());
-    if (client.readyState !== webSockets.WebSocket.OPEN) return;
-    client.send(
-      JSON.stringify(this.#eventFor(connection, { type: "browser-permissions-changed", requests })),
-      UNCOMPRESSED_EVENT_SEND,
-    );
+    this.#sendEventFor(client, connection, { type: "browser-permissions-changed", requests });
   }
 
   #sendBrowserHttpSignIn(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = browserHttpSignInPrompts(this.#options.browser.listTabs());
-    if (client.readyState !== webSockets.WebSocket.OPEN) return;
-    client.send(
-      JSON.stringify(this.#eventFor(connection, { type: "browser-http-sign-in-changed", tabs })),
-      UNCOMPRESSED_EVENT_SEND,
-    );
+    this.#sendEventFor(client, connection, { type: "browser-http-sign-in-changed", tabs });
   }
 
   #sendBrowserElementNotes(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = browserElementNotes(this.#options.browser.listTabs());
-    if (client.readyState !== webSockets.WebSocket.OPEN) return;
-    client.send(
-      JSON.stringify(this.#eventFor(connection, { type: "browser-element-notes-changed", tabs })),
-      UNCOMPRESSED_EVENT_SEND,
-    );
+    this.#sendEventFor(client, connection, { type: "browser-element-notes-changed", tabs });
   }
 
   #seesUsageMoney(connection: EventClientState): boolean {
@@ -3256,6 +3176,11 @@ export class TeamApiServer {
       connection.capabilities.has(TEAM_USAGE_MONEY_CAPABILITY) &&
       canAdministerServer(this.#connectionMember(connection).role)
     );
+  }
+
+  #sendEventFor(client: Ws.WebSocket, connection: EventClientState, event: AgentEvent): void {
+    if (client.readyState !== webSockets.WebSocket.OPEN) return;
+    client.send(JSON.stringify(this.#eventFor(connection, event)), UNCOMPRESSED_EVENT_SEND);
   }
 
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
@@ -3280,40 +3205,20 @@ export class TeamApiServer {
       return { ...event, tabIds: event.tabIds.filter((tabId) => !hidden(tabId)) };
     }
     if (event.type === "browser-page-state-changed") {
-      const hidden = this.#hiddenTab(
-        connection,
-        event.tabs.map((tab) => tab.tabId),
-        access,
-      );
-      if (!hidden) return event;
-      return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
+      const tabs = this.#shownTabRows(connection, event.tabs, access);
+      return tabs ? { ...event, tabs } : event;
     }
     if (event.type === "browser-permissions-changed") {
-      const hidden = this.#hiddenTab(
-        connection,
-        event.requests.map((request) => request.tabId),
-        access,
-      );
-      if (!hidden) return event;
-      return { ...event, requests: event.requests.filter((request) => !hidden(request.tabId)) };
+      const requests = this.#shownTabRows(connection, event.requests, access);
+      return requests ? { ...event, requests } : event;
     }
     if (event.type === "browser-element-notes-changed") {
-      const hidden = this.#hiddenTab(
-        connection,
-        event.tabs.map((tab) => tab.tabId),
-        access,
-      );
-      if (!hidden) return event;
-      return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
+      const tabs = this.#shownTabRows(connection, event.tabs, access);
+      return tabs ? { ...event, tabs } : event;
     }
     if (event.type === "browser-http-sign-in-changed") {
-      const hidden = this.#hiddenTab(
-        connection,
-        event.tabs.map((tab) => tab.tabId),
-        access,
-      );
-      if (!hidden) return event;
-      return { ...event, tabs: event.tabs.filter((tab) => !hidden(tab.tabId)) };
+      const tabs = this.#shownTabRows(connection, event.tabs, access);
+      return tabs ? { ...event, tabs } : event;
     }
     if (event.type === "browser-control-changed") {
       const tabIds = event.state.sessions.flatMap((session) => (session.tabId === null ? [] : [session.tabId]));
@@ -3333,6 +3238,19 @@ export class TeamApiServer {
     if (!hidden) return shown;
     const tabs = fitted.filter((tab) => !hidden(tab.id));
     return { ...shown, tabs, activeTabId: tabs.some((tab) => tab.id === event.activeTabId) ? event.activeTabId : null };
+  }
+
+  #shownTabRows<Row extends { tabId: string }>(
+    connection: EventClientState,
+    rows: readonly Row[],
+    access?: () => EventAccess,
+  ): Row[] | null {
+    const hidden = this.#hiddenTab(
+      connection,
+      rows.map((row) => row.tabId),
+      access,
+    );
+    return hidden ? rows.filter((row) => !hidden(row.tabId)) : null;
   }
 
   #hiddenTab(
@@ -4214,7 +4132,7 @@ export class TeamApiServer {
     }
   }
 
-  #syncLogResponse(viewer: TeamSyncViewer, method: string, path: string, value: TeamSyncLogBody): unknown {
+  #syncResponse(viewer: TeamSyncViewer, method: string, path: string, value: object | null): unknown {
     return this.#encodeBodyValue(
       {
         method,

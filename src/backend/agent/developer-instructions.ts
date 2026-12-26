@@ -28,6 +28,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { redactPostText, redactSecrets, redactText } from "@openbot/logging";
+import { shownFailureDetail } from "../acp-flavor";
 import { automationRunCommand } from "../automation-command";
 import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
@@ -984,10 +985,7 @@ const MAX_HOME_SKILL_DESCRIPTION = 200;
 const HOME_SKILL_DESCRIPTIONS_BUDGET = 6000;
 
 function shortSkillDescription(description: string): string {
-  const characters = Array.from(redactText(description).replace(/\s+/gu, " ").trim());
-  return characters.length > MAX_HOME_SKILL_DESCRIPTION
-    ? `${characters.slice(0, MAX_HOME_SKILL_DESCRIPTION - 1).join("")}…`
-    : characters.join("");
+  return shownFailureDetail(redactText(description).replace(/\s+/gu, " ").trim(), MAX_HOME_SKILL_DESCRIPTION);
 }
 
 function homeSkillInstructions(skills: readonly HomeSkill[]): string[] {

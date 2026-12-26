@@ -876,6 +876,35 @@ function piProfileClient(
   });
 }
 
+function keyOnlyDriver(id: KeyOnlyProviderId): BuiltInProviderDriver {
+  return {
+    id,
+    signIn: { kind: "external" },
+    cliProvider: "pi",
+    resolveCli: resolvePiCli,
+    createClient: (cli, timeout, context, confinement) => piClient(id, cli, timeout, context, confinement),
+    createProfileClient: (cli, timeout, context) => piProfileClient(id, cli, timeout, context),
+    authState: (account) => ({ kind: id, email: account?.email ?? null }),
+  };
+}
+
+function acpProfileOptions({ launchProcess, hostedPlan, servesModel }: ProviderClientContext) {
+  return { launchProcess, hostedPlan, servesModel };
+}
+
+function acpAgentOptions(context: ProviderClientContext) {
+  const { promptSuggestions, mcpServers, fitImage, reportMcpDrops, mcpToolRuntimes, mcpEndpoint } = context;
+  return {
+    ...acpProfileOptions(context),
+    promptSuggestions,
+    mcpServers,
+    fitImage,
+    reportMcpDrops,
+    mcpToolRuntimes,
+    mcpEndpoint,
+  };
+}
+
 export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "pi",
@@ -888,34 +917,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createProfileClient: (cli, timeout, context) => piProfileClient("pi", cli, timeout, context),
     authState: (account) => ({ kind: "pi", email: account?.email ?? null }),
   },
-  {
-    id: "inception",
-    signIn: { kind: "external" },
-    cliProvider: "pi",
-    resolveCli: resolvePiCli,
-    createClient: (cli, timeout, context, confinement) => piClient("inception", cli, timeout, context, confinement),
-    createProfileClient: (cli, timeout, context) => piProfileClient("inception", cli, timeout, context),
-    authState: (account) => ({ kind: "inception", email: account?.email ?? null }),
-  },
-  {
-    id: "deepseek",
-    signIn: { kind: "external" },
-    cliProvider: "pi",
-    resolveCli: resolvePiCli,
-    createClient: (cli, timeout, context, confinement) => piClient("deepseek", cli, timeout, context, confinement),
-    createProfileClient: (cli, timeout, context) => piProfileClient("deepseek", cli, timeout, context),
-    authState: (account) => ({ kind: "deepseek", email: account?.email ?? null }),
-  },
-  {
-    id: "openrouter",
-    signIn: { kind: "external" },
-    cliProvider: "pi",
-    resolveCli: resolvePiCli,
-    catalog: { modelFields: serviceTierFields, relistWhileRunning: true },
-    createClient: (cli, timeout, context, confinement) => piClient("openrouter", cli, timeout, context, confinement),
-    createProfileClient: (cli, timeout, context) => piProfileClient("openrouter", cli, timeout, context),
-    authState: (account) => ({ kind: "openrouter", email: account?.email ?? null }),
-  },
+  keyOnlyDriver("inception"),
+  keyOnlyDriver("deepseek"),
+  { ...keyOnlyDriver("openrouter"), catalog: { modelFields: serviceTierFields, relistWhileRunning: true } },
   {
     id: "muse",
     signIn: { kind: "muse-device", timeoutMs: CLI_LOGIN_TIMEOUT_MS },
@@ -1153,9 +1157,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     },
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         endsQuietWithCallText: context.endsQuietWithCallText,
         judgeUnfinishedReply: context.judgeUnfinishedReply,
         provider: "opencode",
@@ -1255,12 +1257,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           );
           return ownKey !== null && ownKey !== openCodeGoKey(context);
         },
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         mcpReconnect: context.mcpReconnect,
         readRateLimits: () =>
           (context.accountEnvironment && !openCodeGoKey(context)
@@ -1273,8 +1269,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],
@@ -1291,7 +1286,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         }),
         signInMessage: openCodeSignInMessage(openCodeEndpoints(context)().length),
         modelName: (id, name) => openCodeModelName(id, name, openCodeEndpoints(context)),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "opencode", email: account?.email ?? null }),
   },
@@ -1338,9 +1332,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       ),
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(antigravityLaunchCli(cli), timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
         argv: [
@@ -1357,12 +1349,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           : {}),
         ...antigravityKeyOptions(cli, context, true),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("antigravity"),
         readAccount: () =>
           antigravityUsesSavedKey(context)
@@ -1372,8 +1358,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(antigravityLaunchCli(cli), timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
         argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }),
@@ -1385,7 +1370,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         privateTemp: antigravityTemp(context),
         ...antigravityKeyOptions(cli, context, false),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "antigravity", email: account?.email ?? null }),
   },
@@ -1406,9 +1390,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveCursorCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "cursor",
         flavor: CURSOR_ACP_FLAVOR,
         argv: ["acp"],
@@ -1427,18 +1409,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               readRateLimits: () =>
                 readCursorUsage().pipe(Effect.mapError((failure) => providerFailure(failure.cause))),
             }),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("cursor"),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "cursor",
         flavor: CURSOR_ACP_FLAVOR,
         argv: ["acp"],
@@ -1447,7 +1422,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         discoveryCwd: () => discoveryFolder("cursor"),
         ...(context.accountEnvironment ? { extraEnv: () => ({ ...context.accountEnvironment }) } : {}),
         signInMessage: sourceText("error.provider.cursorSignIn"),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "cursor", email: account?.email ?? null }),
   },
@@ -1468,9 +1442,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveClineCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "cline",
         flavor: CLINE_ACP_FLAVOR,
         argv: CLINE_ARGV,
@@ -1480,18 +1452,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         additionalModels: clineFreeModels(),
         encodesModelIds: "whole",
         signInMessage: sourceText("error.provider.clineSignIn"),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("cline"),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "cline",
         flavor: CLINE_ACP_FLAVOR,
         argv: CLINE_ARGV,
@@ -1500,7 +1465,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         additionalModels: clineFreeModels(),
         encodesModelIds: "whole",
         signInMessage: sourceText("error.provider.clineSignIn"),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "cline", email: account?.email ?? null }),
   },
@@ -1535,9 +1499,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveKimiCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "kimi",
         flavor: isPythonKimiCli(cli) ? KIMI_CLI_ACP_FLAVOR : KIMI_ACP_FLAVOR,
         argv: ["acp"],
@@ -1556,12 +1518,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           : {}),
         extraEnv: () => kimiProcessEnv(cli, context.agentEnvironment?.()),
         signInMessage: sourceText("error.provider.kimiSignIn"),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("kimi"),
         readRateLimits: () =>
           readKimiUsage(isPythonKimiCli(cli), { ...process.env, ...context.agentEnvironment?.() }).pipe(
@@ -1589,8 +1545,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "kimi",
         flavor: KIMI_ACP_FLAVOR,
         argv: ["acp"],
@@ -1598,7 +1553,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: { ...KIMI_ENV },
         extraEnv: () => kimiProcessEnv(cli, undefined),
         signInMessage: sourceText("error.provider.kimiSignIn"),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "kimi", email: account?.email ?? null }),
   },
@@ -1610,9 +1564,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveDevinCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "devin",
         flavor: DEVIN_ACP_FLAVOR,
         argv: DEVIN_ARGV,
@@ -1625,18 +1577,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         extraEnv: () => ({ ...context.agentEnvironment?.() }),
         signInMessage: sourceText("error.provider.devinSignIn"),
         noModelsWhenSignedOut: true,
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("devin"),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "devin",
         flavor: DEVIN_ACP_FLAVOR,
         argv: DEVIN_ARGV,
@@ -1644,7 +1589,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: {},
         signInMessage: sourceText("error.provider.devinSignIn"),
         noModelsWhenSignedOut: true,
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "devin", email: account?.email ?? null }),
   },
@@ -1670,9 +1614,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveCopilotCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "copilot",
         flavor: COPILOT_ACP_FLAVOR,
         argv: COPILOT_ARGV,
@@ -1686,18 +1628,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         extraEnv: () => ({ ...context.agentEnvironment?.(), ...(confinement ? COPILOT_CONFINED_ENV : {}) }),
         signInMessage: sourceText("error.provider.copilotSignIn"),
         noModelsWhenSignedOut: true,
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("copilot"),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "copilot",
         flavor: COPILOT_ACP_FLAVOR,
         argv: COPILOT_ARGV,
@@ -1705,7 +1640,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: { ...COPILOT_ENV },
         signInMessage: sourceText("error.provider.copilotSignIn"),
         noModelsWhenSignedOut: true,
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "copilot", email: account?.email ?? null }),
   },
@@ -1730,9 +1664,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: resolveMistralCli,
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "mistral",
         flavor: MISTRAL_ACP_FLAVOR,
         argv: MISTRAL_ARGV,
@@ -1745,26 +1677,18 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           : {}),
         extraEnv: () => ({ ...context.agentEnvironment?.() }),
         signInMessage: sourceText("error.provider.mistralSignIn"),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("mistral"),
         readRateLimits: (connection) => readMistralUsage(connection, discoveryFolder("mistral")),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "mistral",
         flavor: MISTRAL_ACP_FLAVOR,
         argv: MISTRAL_ARGV,
         profileGeneration: true,
         env: { ...MISTRAL_ENV },
         signInMessage: sourceText("error.provider.mistralSignIn"),
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "mistral", email: account?.email ?? null }),
     catalog: { partialListAtStart: true, relistAfterStart: true },
@@ -1789,9 +1713,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     resolveCli: (options) => resolveHermesCli({ launchProcess: options?.launchProcess }),
     createClient: (cli, timeout, context, confinement) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
-        promptSuggestions: context.promptSuggestions,
+        ...acpAgentOptions(context),
         provider: "hermes",
         flavor: HERMES_ACP_FLAVOR,
         argv: HERMES_ARGV,
@@ -1812,20 +1734,13 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         },
         signInMessage: sourceText("error.provider.hermesSignIn"),
         authenticate: requireHermesProvider,
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
         storedSessionTotals: (sessionId) =>
           Effect.runSync(readHermesSessionTotals(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
         history: context.history?.("hermes"),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
-        launchProcess: context.launchProcess,
-        hostedPlan: context.hostedPlan,
+        ...acpProfileOptions(context),
         provider: "hermes",
         flavor: HERMES_ACP_FLAVOR,
         argv: HERMES_ARGV,
@@ -1835,7 +1750,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         extraEnv: () => hermesSettingsEnvironment(process.env, context.providerStateDirectory),
         signInMessage: sourceText("error.provider.hermesSignIn"),
         authenticate: requireHermesProvider,
-        servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "hermes", email: account?.email ?? null }),
   },

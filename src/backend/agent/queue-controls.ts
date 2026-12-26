@@ -6,10 +6,8 @@ import type {
   QueueSnapshot,
   ReorderQueueInput,
   SteerQueuedMessageInput,
-  TeamRole,
   UpdateQueuedMessageInput,
 } from "@openbot/contracts/ipc";
-import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { QueueEditRejectedError, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
@@ -18,42 +16,24 @@ import type { AgentStore } from "../agent-store";
 import type { ChannelAssignment } from "../channel-store";
 import { promptMessage } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
-import { type DeliveryContext, type MailboxStore, QUEUE_EDIT_HOLD_MS } from "../mailbox-store";
+import { type MailboxStore, QUEUE_EDIT_HOLD_MS } from "../mailbox-store";
 import { decodeRecordResponse } from "../protocol";
 import { isSlashCommand } from "../slash-command";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { CustomEndpoints } from "./custom-endpoints";
-import {
-  agentNamesById,
-  type ChatGuidance,
-  deliveryPromptInput,
-  readPastedTexts,
-  type TagReferenceSource,
-} from "./delivery-content";
+import { agentNamesById, deliveryPromptInput, readPastedTexts } from "./delivery-content";
 import { steerNote } from "./developer-instructions";
-import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE } from "./drain-scheduler";
-import type { LiveVoiceRelayed } from "./live-voice";
+import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE, type TurnInputHooks } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
 import { personWritesInMcpTask } from "./mcp-task-access";
 import type { ProviderRuntime } from "./provider-runtime";
 import { quietTeammateTurnDelivery } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
 
-export interface QueueControlsHooks {
+export interface QueueControlsHooks extends TurnInputHooks {
   channelAssignment(deliveryId: string): ChannelAssignment | null;
   taskThreadId(deliveryId: string): string | null;
   threadAgent(agent: AgentSummary, threadId: string | null): AgentSummary;
-  tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
-  liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
-  fromChrome(deliveryId: string): boolean;
-  appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
-  sendsVoiceAudio(provider: string): boolean;
-  sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
-  senderRole(memberId: string | undefined): TeamRole | null;
-  closedQuestions(deliveryId: string): readonly string[];
-  personAnswers(delivery: QueueDelivery): readonly string[];
-  dropClosedTeammateQuestion(deliveryId: string): boolean;
-  chatGuidance: ChatGuidance;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
   runningSession(agent: AgentSummary, threadId: string | null, turnId: string): string | undefined;
   asksUserInTurn(agentId: string, threadId: string, turnId: string, messageId: string): boolean;

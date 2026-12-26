@@ -83,6 +83,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { rememberNewestEntry } from "../remember-newest";
 import { shortMessageId, withShortItemId } from "../short-message-id";
 import { isCompactCommand } from "../slash-command";
 import { shortenDiagnostic } from "../stderr-diagnostics";
@@ -283,7 +284,6 @@ import { codexSandboxMode } from "./workspace-sandbox";
 const logger = createOpenBotLogger("turn-lifecycle");
 const turnMetrics = createOpenBotLogger("provider-turn");
 const RETRY_NOTICE_ATTEMPTS = 3;
-const GAVE_UP_RETRY_LIMIT = 64;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
 const RETRY_COUNTS = /\b(\d+)\/(\d+)\s*$/u;
 function retryNotice(cause: CauseCode) {
@@ -733,12 +733,7 @@ export function isStreamingDelta(method: string): boolean {
 }
 
 function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
-  map.delete(key);
-  map.set(key, value);
-  for (const oldest of map.keys()) {
-    if (map.size <= TURN_TIMING_LIMIT) break;
-    map.delete(oldest);
-  }
+  rememberNewestEntry(map, key, value, TURN_TIMING_LIMIT);
 }
 
 type FinishCheckOutcome = { kind: "gap"; gap: string } | { kind: "ends" | "noVerdict" | "waitsForUser" };
@@ -1182,15 +1177,6 @@ export class TurnLifecycle {
 
   gaveUpRetries(turnId: string): number | undefined {
     return this.#gaveUpRetries.get(turnId);
-  }
-
-  #noteGaveUpRetries(turnId: string, attempts: number): void {
-    this.#gaveUpRetries.delete(turnId);
-    this.#gaveUpRetries.set(turnId, attempts);
-    for (const oldest of this.#gaveUpRetries.keys()) {
-      if (this.#gaveUpRetries.size <= GAVE_UP_RETRY_LIMIT) break;
-      this.#gaveUpRetries.delete(oldest);
-    }
   }
 
   stopNote(threadId: string): StopNote | undefined {
@@ -2361,11 +2347,7 @@ export class TurnLifecycle {
       this.#compactionFailures.get(turnId)?.loop
     )
       return sourceText("error.agent.compactionLoopStopped", { provider });
-    this.#loopRestartTurns.add(turnId);
-    if (this.#loopRestartTurns.size > ENDED_TURN_LIMIT) {
-      const [oldest] = this.#loopRestartTurns;
-      if (oldest !== undefined) this.#loopRestartTurns.delete(oldest);
-    }
+    keepNewest(this.#loopRestartTurns, turnId);
     return sourceText("error.agent.compactionLoopFreshSession", { provider });
   }
 
@@ -3051,15 +3033,7 @@ export class TurnLifecycle {
       provider: agentProviderDescriptor(provider).displayName,
     }),
   ): string {
-    putLine(messages, {
-      id: `${turnId}:no-answer`,
-      author: "system",
-      source: "system",
-      status: "completed",
-      createdAt: new Date().toISOString(),
-      itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
-      text,
-    });
+    putLine(messages, systemNotice(`${turnId}:no-answer`, NO_ANSWER_NOTICE_ITEM_TYPE, text));
     return text;
   }
 
@@ -4252,66 +4226,13 @@ export class TurnLifecycle {
         }
         const errorTurnId = getString(params, "turnId");
         const retryAfter = reportedRetryAfter(params);
-        if (
-          notification.method === "error" &&
-          causeCode === "empty_answer" &&
-          agentId &&
-          threadId &&
-          errorTurnId &&
-          this.#quietAfterNoUpdate(agentId, threadId, errorTurnId)
-        ) {
-          this.#quietEmptyAnswers.add(errorTurnId);
-          logger.info("A quiet turn ended with no answer after its no-update call.", {
-            agentId,
-            turnId: errorTurnId,
-            provider: source.provider,
-          });
-          return;
-        }
-        if (
-          notification.method === "error" &&
-          causeCode === "empty_answer" &&
-          agentId &&
-          errorTurnId &&
-          (this.#answeredTeammateTurn(agentId, errorTurnId) || this.#unaskedTeammateTurn(agentId, errorTurnId))
-        ) {
-          this.#quietEmptyAnswers.add(errorTurnId);
-          logger.info("A turn that answered its teammate requests ended with no text.", {
-            agentId,
-            turnId: errorTurnId,
-            provider: source.provider,
-          });
-          return;
-        }
-        if (
-          notification.method === "error" &&
-          causeCode === "empty_answer" &&
-          agentId &&
-          errorTurnId &&
-          this.#silentClosedWaitTurn(agentId, errorTurnId)
-        ) {
-          this.#quietEmptyAnswers.add(errorTurnId);
-          logger.info("A turn for a closed wait ended quietly.", {
-            agentId,
-            turnId: errorTurnId,
-            provider: source.provider,
-          });
-          return;
-        }
-        if (
-          notification.method === "error" &&
-          causeCode === "empty_answer" &&
-          agentId &&
-          errorTurnId &&
-          this.#silentTaskReportTurn(agentId, errorTurnId)
-        ) {
-          this.#quietEmptyAnswers.add(errorTurnId);
-          logger.info("A turn for a task report ended quietly.", {
-            agentId,
-            turnId: errorTurnId,
-            provider: source.provider,
-          });
-          return;
+        if (notification.method === "error" && causeCode === "empty_answer" && agentId && errorTurnId) {
+          const quietEnd = this.#quietEmptyEnd(agentId, threadId, errorTurnId);
+          if (quietEnd) {
+            this.#quietEmptyAnswers.add(errorTurnId);
+            logger.info(quietEnd, { agentId, turnId: errorTurnId, provider: source.provider });
+            return;
+          }
         }
         const compactionRefused =
           notification.method === "error" &&
@@ -4353,7 +4274,7 @@ export class TurnLifecycle {
         const providerShownMessage = getString(params, "shownMessage");
         if (notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
           if (isRecord(params) && typeof params.retryAttempts === "number" && params.retryAttempts > 0)
-            this.#noteGaveUpRetries(errorTurnId, Math.round(params.retryAttempts));
+            keepBounded(this.#gaveUpRetries, errorTurnId, Math.round(params.retryAttempts));
           this.#turnErrors.set(errorTurnId, shownMessage);
           if (providerShownMessage !== null)
             this.#shownTurnErrors.set(errorTurnId, { message: shownMessage, shown: providerShownMessage });
@@ -5035,6 +4956,16 @@ export class TurnLifecycle {
       )
     )
       this.#answeredBeforeNoUpdate.add(turnId);
+  }
+
+  #quietEmptyEnd(agentId: string, threadId: string | null | undefined, turnId: string): string | null {
+    if (threadId && this.#quietAfterNoUpdate(agentId, threadId, turnId))
+      return "A quiet turn ended with no answer after its no-update call.";
+    if (this.#answeredTeammateTurn(agentId, turnId) || this.#unaskedTeammateTurn(agentId, turnId))
+      return "A turn that answered its teammate requests ended with no text.";
+    if (this.#silentClosedWaitTurn(agentId, turnId)) return "A turn for a closed wait ended quietly.";
+    if (this.#silentTaskReportTurn(agentId, turnId)) return "A turn for a task report ended quietly.";
+    return null;
   }
 
   #quietAfterNoUpdate(agentId: string, threadId: string, turnId: string): boolean {
@@ -6423,14 +6354,11 @@ export class TurnLifecycle {
       if (instructionsChange) putLine(snapshot.messages, instructionsChangeMessage(turnId, instructionsChange));
       if (continuation) {
         if (continuation.kind !== "finishCheck")
-          putLine(snapshot.messages, {
-            id: `${turnId}:plan-continuation`,
-            author: "system",
-            source: "system",
-            status: "completed",
-            createdAt: new Date().toISOString(),
-            itemType: PLAN_CONTINUATION_ITEM_TYPE,
-            text:
+          putLine(
+            snapshot.messages,
+            systemNotice(
+              `${turnId}:plan-continuation`,
+              PLAN_CONTINUATION_ITEM_TYPE,
               continuation.kind === "compaction"
                 ? sourceText("status.agent.compactionContinues")
                 : continuation.kind === "providerExit"
@@ -6442,17 +6370,17 @@ export class TurnLifecycle {
                         limit: continuation.limit,
                       },
                     ),
-          });
+            ),
+          );
       } else if (planStopped || limitReached) {
-        putLine(snapshot.messages, {
-          id: `${turnId}${PLAN_STOPPED_ID_SUFFIX}`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: PLAN_CONTINUATION_ITEM_TYPE,
-          text: sourceText(planStopped ? "status.agent.planStopped" : "status.agent.continuationLimitReached"),
-        });
+        putLine(
+          snapshot.messages,
+          systemNotice(
+            `${turnId}${PLAN_STOPPED_ID_SUFFIX}`,
+            PLAN_CONTINUATION_ITEM_TYPE,
+            sourceText(planStopped ? "status.agent.planStopped" : "status.agent.continuationLimitReached"),
+          ),
+        );
       } else if (routineStopReason !== null) {
         if (!snapshot.messages.some((message) => message.id === `${turnId}:stopped`))
           snapshot.messages.push({ ...turnStoppedNotice(turnId), text: routineStopReason });
@@ -6496,15 +6424,10 @@ export class TurnLifecycle {
         putLine(snapshot.messages, turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
-        putLine(snapshot.messages, {
-          id: `${turnId}:sign-in-failure`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
-          text: failure,
-        });
+        putLine(
+          snapshot.messages,
+          systemNotice(`${turnId}:sign-in-failure`, `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`, failure),
+        );
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
@@ -6959,11 +6882,7 @@ export class TurnLifecycle {
   }
 
   #markEnded(turnId: string): void {
-    this.#endedTurns.add(turnId);
-    if (this.#endedTurns.size > ENDED_TURN_LIMIT) {
-      const [oldest] = this.#endedTurns;
-      if (oldest !== undefined) this.#endedTurns.delete(oldest);
-    }
+    keepNewest(this.#endedTurns, turnId);
   }
 
   readonly #dropSafetyBlockedTurn = Effect.fn("TurnLifecycle.dropSafetyBlockedTurn")(function* (
@@ -8376,16 +8295,22 @@ function putLine(messages: ConversationMessage[], line: ConversationMessage): vo
   else messages[index] = line;
 }
 
-export function turnStoppedNotice(turnId: string): ConversationMessage {
+function systemNotice(id: string, itemType: string, text: string): ConversationMessage {
   return {
-    id: `${turnId}:stopped`,
-    turnId,
+    id,
     author: "system",
     source: "system",
     status: "completed",
     createdAt: new Date().toISOString(),
-    itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
-    text: sourceText("status.agent.turnStopped"),
+    itemType,
+    text,
+  };
+}
+
+export function turnStoppedNotice(turnId: string): ConversationMessage {
+  return {
+    ...systemNotice(`${turnId}:stopped`, NO_ANSWER_NOTICE_ITEM_TYPE, sourceText("status.agent.turnStopped")),
+    turnId,
   };
 }
 
@@ -8393,15 +8318,11 @@ function turnFailureNotice(turnId: string, failure: string, provider: AgentProvi
   const fallback = sourceText("error.provider.acpRefusedNoReason", {
     provider: agentProviderDescriptor(provider).displayName,
   });
-  return {
-    id: `${turnId}:turn-failure`,
-    author: "system",
-    source: "system",
-    status: "completed",
-    createdAt: new Date().toISOString(),
-    itemType: TURN_FAILURE_NOTICE_ITEM_TYPE,
-    text: redactText(userErrorMessage(failure, fallback)),
-  };
+  return systemNotice(
+    `${turnId}:turn-failure`,
+    TURN_FAILURE_NOTICE_ITEM_TYPE,
+    redactText(userErrorMessage(failure, fallback)),
+  );
 }
 
 function noteBeforeLastSteps(

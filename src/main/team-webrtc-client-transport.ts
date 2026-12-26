@@ -25,7 +25,11 @@ import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-c
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
-import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import {
+  TEAM_SIDE_ROUTE_RESPONSE_OPTIONS,
+  TEAM_SIDE_ROUTE_WRITE_OPTIONS,
+  teamSideRouteCodec,
+} from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
   decodeSyncServerMessage,
@@ -69,6 +73,7 @@ import {
   conditionalWire,
   startConditionalRead,
 } from "@openbot/team-client/conditional-read";
+import type { RemoteTeamInvite } from "@openbot/team-client/remote-directory";
 import { BUSY_HOST_WAIT_MS } from "@openbot/team-client/remote-path-watch";
 import {
   REMOTE_WAKE_PROBE_TIMEOUT_MS,
@@ -78,12 +83,7 @@ import {
 import { type RemoteRequestProfile, startRemoteRequest } from "@openbot/team-client/sync-profile";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
-import type {
-  RemoteHostSummary,
-  RemoteInvitePreview,
-  RemoteInviteRecord,
-  RemoteMemberRecord,
-} from "./central-auth-records";
+import type { RemoteHostSummary, RemoteInvitePreview, RemoteMemberRecord } from "./central-auth-records";
 import type { TransportConnectTrace } from "./remote-connect-trace";
 import { LOCAL_TEAM_PROTOCOL, transportFailure } from "./remote-server-connection-status";
 import {
@@ -161,7 +161,7 @@ interface TeamWebRtcClientTransportOptions {
     { inviteId: string; token: string; expiresAt: number; permanent: boolean; useCount: number },
     CentralAuthOperationError
   >;
-  listInvites: (hostId: string) => Effect.Effect<RemoteInviteRecord[], CentralAuthOperationError>;
+  listInvites: (hostId: string) => Effect.Effect<RemoteTeamInvite[], CentralAuthOperationError>;
   previewInvite: (token: string) => Effect.Effect<RemoteInvitePreview, CentralAuthOperationError>;
   acceptInvite: (
     token: string,
@@ -813,16 +813,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           ? null
           : yield* remoteDecode(() =>
               sideRoute
-                ? sideRoute.request(path, init.body, {
-                    channelIsolation: true,
-                    channelPicture: true,
-                    channelBrowser: true,
-                    channelTaskRetry: true,
-                    channelParallelLimit: true,
-                    channelAssignmentLimit: true,
-                    providerManyAccounts: true,
-                    providerManyAccountsV2: true,
-                  })
+                ? sideRoute.request(path, init.body, TEAM_SIDE_ROUTE_WRITE_OPTIONS)
                 : encodeTeamProtocolV10WebRtcHttpRequest(method, path, init.body, {
                     ...(init.preserveSemanticTags === undefined
                       ? {}
@@ -937,32 +928,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           ? null
           : yield* remoteDecode(() =>
               sideRoute
-                ? sideRoute.response(path, status, wire.body, {
-                    historyExtent: true,
-                    channelAttention: true,
-                    routineCards: true,
-                    agentTaskUiBlocks: true,
-                    promptMultiSelect: true,
-                    channelIsolation: true,
-                    channelPicture: true,
-                    channelBrowser: true,
-                    channelTaskRetry: true,
-                    channelParallelLimit: true,
-                    channelAssignmentLimit: true,
-                    channelSeenSubtasks: true,
-                    channelTaskWaits: true,
-                    channelTaskWaitsV2: true,
-                    channelTaskWaitsV3: true,
-                    channelTaskStarts: true,
-                    channelStoppedWork: true,
-                    mcpManyServers: true,
-                    providerManyAccounts: true,
-                    providerManyAccountsV2: true,
-                    providerAccountUsage: "receive",
-                    routineResultsWhatsApp: true,
-                    storageWorkflowFiles: true,
-                    storageShared: true,
-                  })
+                ? sideRoute.response(path, status, wire.body, TEAM_SIDE_ROUTE_RESPONSE_OPTIONS)
                 : decodeTeamProtocolV10WebRtcHttpResponse(
                     method,
                     path,

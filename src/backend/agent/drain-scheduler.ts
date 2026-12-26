@@ -146,17 +146,8 @@ interface SessionRetry {
   resumeTimeouts: Map<string, number>;
 }
 
-export interface DrainHooks {
-  apiReference: typeof automaticApiReference;
-  emitError(code: string, error: unknown, agentId?: string): void;
-  isStopping(): boolean;
-  isDeleting(agentId: string): boolean;
-  servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
-  prepareGame(agent: AgentSummary): void;
-  runsSubagents(agentId: string): boolean;
-  redactMcp(text: string): string;
+export interface TurnInputHooks {
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
-  hasMeetingTranscript(threadId: string): boolean;
   liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
   fromChrome(deliveryId: string): boolean;
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
@@ -167,6 +158,18 @@ export interface DrainHooks {
   personAnswers(delivery: QueueDelivery): readonly string[];
   dropClosedTeammateQuestion(deliveryId: string): boolean;
   chatGuidance: ChatGuidance;
+}
+
+export interface DrainHooks extends TurnInputHooks {
+  apiReference: typeof automaticApiReference;
+  emitError(code: string, error: unknown, agentId?: string): void;
+  isStopping(): boolean;
+  isDeleting(agentId: string): boolean;
+  servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
+  prepareGame(agent: AgentSummary): void;
+  runsSubagents(agentId: string): boolean;
+  redactMcp(text: string): string;
+  hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
@@ -423,12 +426,7 @@ export class DrainScheduler {
   }
 
   #laneTurnActive(lane: Lane): boolean {
-    if (lane.taskId === null || lane.taskId === MESSAGING_LANE || laneChannelId(lane.taskId) !== null)
-      return this.#heldTurnSnapshot(lane) !== undefined;
-    const threadId = this.#tasks.threadId(lane.taskId);
-    return this.#conversation
-      .workingTaskSnapshots(lane.agentId)
-      .some((snapshot) => snapshot.threadId === threadId && snapshot.activeTurnId);
+    return this.#activeTurnId(lane) !== null;
   }
 
   #waitsOnlyForPerson(lane: Lane): boolean {
@@ -2663,16 +2661,8 @@ export class DrainScheduler {
     for (const id of deliveryIds) if (this.#startAttempts.get(id) === attempt) this.#startAttempts.delete(id);
   }
 
-  #laneTurnId(lane: Lane): string | null | undefined {
-    const taskId = laneTaskId(lane);
-    if (taskId === null) return this.#heldTurnSnapshot(lane)?.activeTurnId;
-    const threadId = this.#tasks.threadId(taskId);
-    return this.#conversation.workingTaskSnapshots(lane.agentId).find((snapshot) => snapshot.threadId === threadId)
-      ?.activeTurnId;
-  }
-
   #startMayStillConfirm(lane: Lane): boolean {
-    const turnId = this.#laneTurnId(lane);
+    const turnId = this.#activeTurnId(lane);
     return (
       this.#drainingLanes.has(laneKey(lane)) ||
       !this.#providers.isReady() ||

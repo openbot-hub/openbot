@@ -34,7 +34,7 @@ import type { CreditMediaInputRead, CreditMediaWorkflows } from "../workflows/cr
 import type { CreditAnswerVia, CreditsHoldAnswer, CreditsHoldCall, CreditsHoldWallet } from "./attention-registry";
 import { generatedImageName, generatedVideoName } from "./image-generation";
 import type { ImageFitter } from "./image-reader";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 
 export const LIST_MEDIA_MODELS_TOOL = "list_media_models";
 const GENERATE_IMAGE_TOOL = "generate_image";
