@@ -6346,7 +6346,8 @@ export class TurnLifecycle {
           for (const { delivery } of deliveries) {
             const { id } = delivery;
             if (failureCause === "empty_answer" && this.#mailbox.answersHandedOnRequest(id)) {
-              const noResult = noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, redactText, null);
+              const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
+              const noResult = noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, redact, null);
               yield* this.#relayHandedOnResults(agentId, turnId, deliveries, snapshot.messages, undefined, noResult);
               continue;
             }

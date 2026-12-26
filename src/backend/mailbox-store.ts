@@ -4019,7 +4019,11 @@ export class MailboxStore {
     const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
     const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
     const answered = handedOnRequestId !== undefined && this.hasReplyFrom(teammateId, handedOnRequestId);
-    const laterTurn = answered && unfinishedLaterTurnNote(reason);
+    const laterTurn =
+      answered &&
+      !stoppedByUser &&
+      !steered &&
+      unfinishedLaterTurnNote(outcome === "failed" ? reason : "OpenBot or its provider restarted.");
     const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
