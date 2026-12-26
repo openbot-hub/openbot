@@ -42,10 +42,9 @@ function contrast(text: string, original: string) {
   const old = change?.[1] ?? oldFirst?.[1] ?? newFirst?.[2];
   const target = change?.[2] ?? oldFirst?.[2] ?? newFirst?.[1];
   if (!old || !target) return;
-  const start = original.toLowerCase().indexOf(old.toLowerCase());
-  if (start < 0 || /\p{L}/u.test(original[start - 1] ?? "") || /\p{L}/u.test(original[start + old.length] ?? ""))
-    return;
-  return { start, length: old.length, target };
+  const match = new RegExp(`(?<!\\p{L})${RegExp.escape(old)}(?!\\p{L})`, "iu").exec(original);
+  if (!match) return;
+  return { start: match.index, length: match[0].length, target };
 }
 
 function locationChange(previous: string, target: string, explicit: boolean): Omit<MeetChange, "kind"> | undefined {
