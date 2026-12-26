@@ -353,8 +353,8 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input image\b/iu.test(message);
 }
 
-export function isRefusedPicturePayload(message: string): boolean {
-  return /\bInvalid prompt: prompt\[\d+\]: image: invalid image\/[\w.+-]+ payload\b/u.test(message);
+export function isRefusedPromptPicture(message: string): boolean {
+  return /\bInvalid prompt: prompt\[\d+\]: image: /u.test(message);
 }
 
 export function isMediaUnreadableDiagnostic(message: string): boolean {

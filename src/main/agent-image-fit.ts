@@ -38,7 +38,7 @@ export function fitImageForAgent(bytes: Uint8Array, unchangedUpToBytes = 0): Ima
   if (!jpeg && !png) return "unsupported";
   const facts = jpeg ? jpegFacts(file) : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20) };
   if (facts.pixels > MAX_PIXELS) return "tooLarge";
-  if (facts.pixels === 0) return "unsupported";
+  if (facts.pixels === 0) return "damaged";
   const source = nativeImage.createFromBuffer(file);
   if (source.isEmpty()) return "damaged";
   const { width, height } = source.getSize();

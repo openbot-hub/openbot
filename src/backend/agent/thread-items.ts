@@ -44,7 +44,7 @@ import {
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
   isMediaUnreadableDiagnostic,
-  isRefusedPicturePayload,
+  isRefusedPromptPicture,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -238,7 +238,7 @@ function isCodexRefusedImage(provider: AgentProvider, message: string): boolean 
 }
 
 function isAntigravityRefusedPicture(provider: AgentProvider, message: string): boolean {
-  return provider === "antigravity" && isRefusedPicturePayload(message);
+  return provider === "antigravity" && isRefusedPromptPicture(message);
 }
 
 export function refusesSentPicture(provider: AgentProvider, message: string): boolean {
