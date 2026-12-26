@@ -1230,10 +1230,11 @@ const MessageRow = memo(function MessageRow({
       </Animated.View>
     );
   if (message.kind !== "message") return rendered;
-  const withReactions =
-    messageActions.open && messageActions.shown.length > 0 ? (
-      <View className="mb-5">
-        {rendered}
+  const showReactions = messageActions.open && messageActions.shown.length > 0;
+  const withReactions = (
+    <View className={showReactions ? "mb-5" : undefined}>
+      {rendered}
+      {showReactions ? (
         <ChatMessageReactions
           align={message.author === "user" ? "end" : "start"}
           reactions={messageActions.shown}
@@ -1241,10 +1242,9 @@ const MessageRow = memo(function MessageRow({
           agentsById={agentsById}
           onReact={messageActions.react}
         />
-      </View>
-    ) : (
-      rendered
-    );
+      ) : null}
+    </View>
+  );
   const replyPreview =
     source?.kind === "message"
       ? mentionDraft(source.body).text || t("mobile.chat.reply.attachment")
