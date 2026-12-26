@@ -415,19 +415,15 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
   return { path: created.path, created: true };
 });
 
-export const sentHasMessage = Effect.fn("EmailSend.sentHasMessage")(function* (
-  session: ImapSession,
-  path: string,
-  messageId: string,
-) {
+export const newestSentIds = Effect.fn("EmailSend.newestSentIds")(function* (session: ImapSession, path: string) {
   return yield* session.withMailbox(path, (mailbox) =>
     Effect.gen(function* () {
       yield* session.call((client) => client.noop());
       const { exists } = session.client.mailbox || mailbox;
-      if (exists === 0) return false;
+      if (exists === 0) return [];
       const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
       const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
-      return messages.some((message) => messageIds(message.envelope?.messageId)[0] === messageId);
+      return messages.flatMap((message) => messageIds(message.envelope?.messageId).slice(0, 1));
     }),
   );
 });

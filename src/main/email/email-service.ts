@@ -113,10 +113,10 @@ import {
   type EmailAutoSubmitted,
   type MailFile,
   markAnswered,
+  newestSentIds,
   replyHeaders,
   SmtpPool,
   sentFolder,
-  sentHasMessage,
   verifySmtp,
 } from "./email-send";
 import { EmailSnapshotFile } from "./email-snapshot";
@@ -1356,13 +1356,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     path: string,
     messageId: string,
   ) {
-    const waits = serverFilesSent.get(accountId) === false ? SERVER_COPY_WAITS_MS.slice(0, 1) : SERVER_COPY_WAITS_MS;
-    for (const wait of waits) {
+    for (const wait of SERVER_COPY_WAITS_MS) {
       yield* Effect.sleep(wait);
-      if (yield* withSession(accountId, (session) => sentHasMessage(session, path, messageId), path)) {
-        serverFilesSent.set(accountId, true);
-        return true;
-      }
+      const ids = yield* withSession(accountId, (session) => newestSentIds(session, path), path);
+      const filed = ids.includes(messageId);
+      const someEmailShowsTwice = new Set(ids).size < ids.length;
+      if (filed || someEmailShowsTwice) serverFilesSent.set(accountId, true);
+      if (filed) return true;
+      if (serverFilesSent.get(accountId) === false) return false;
     }
     if (!serverFilesSent.has(accountId)) serverFilesSent.set(accountId, false);
     return false;
