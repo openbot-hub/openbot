@@ -113,6 +113,7 @@ export interface MessagingReceiveInput {
   sourcePaths: string[];
   origin: Omit<MessagingOrigin, "linkId">;
   idempotencyKey: string;
+  joinsWaitingInChat?: true;
 }
 
 export type MessagingReceiveResult =
@@ -896,21 +897,18 @@ export class MessagingThreads {
     input: MessagingReceiveInput,
   ): Effect.fn.Return<MessagingReceiveResult, MessagingThreadFailed> {
     if (this.#mailbox.deliveryForKey(input.idempotencyKey)) return { status: "duplicate" };
-    const link = this.store.ensureLink({
-      connectionId: input.connectionId,
-      agentId: input.agentId,
-      platformChannelId: input.platformChannelId,
-      threadKey: input.threadKey,
-      isDirect: input.isDirect,
-      title: input.title.slice(0, MESSAGING_LIMITS.name),
-    });
-    const agentId = link.agentId;
+    const existing = this.store.linkByKey(input.connectionId, input.platformChannelId, input.threadKey);
+    const agentId = existing?.agentId ?? input.agentId;
     const previous = this.#admissions.get(agentId);
     const completed = Deferred.makeUnsafe<void>();
     this.#admissions.set(agentId, completed);
     return yield* Effect.gen({ self: this }, function* () {
       if (previous) yield* Deferred.await(previous);
-      return yield* this.#admit(agentId, link, input);
+      return yield* this.#admit(
+        agentId,
+        this.store.linkByKey(input.connectionId, input.platformChannelId, input.threadKey),
+        input,
+      );
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -924,7 +922,7 @@ export class MessagingThreads {
   readonly #admit = Effect.fn("MessagingThreads.admit")(function* (
     this: MessagingThreads,
     agentId: string,
-    link: MessagingLink,
+    existing: MessagingLink | null,
     input: MessagingReceiveInput,
   ): Effect.fn.Return<MessagingReceiveResult, MessagingThreadFailed> {
     const pending = yield* threadsStep(() =>
@@ -937,8 +935,9 @@ export class MessagingThreads {
       (context) => this.#mailbox.messagingOrigin(context.delivery.id)?.authorId === input.origin.authorId,
     );
     if (pending.length >= AGENT_QUEUE_LIMIT || byAuthor.length >= AUTHOR_QUEUE_LIMIT) {
-      const merged = yield* this.#mergeIntoWaiting(agentId, link, input, byAuthor);
+      const merged = yield* this.#mergeIntoWaiting(agentId, existing, input, byAuthor);
       if (merged) return merged;
+      const link = existing ?? this.#ensureLink(input);
       yield* threadsStep(() =>
         this.noteUndelivered(
           link.linkId,
@@ -947,6 +946,7 @@ export class MessagingThreads {
       ).pipe(Effect.catch(() => Effect.sync(() => logger.warn("A refused messaging request was not noted."))));
       return { status: "busy", link };
     }
+    const link = existing ?? this.#ensureLink(input);
     const waiting = this.#hooks.busy(agentId, link.linkId);
     const receipt = yield* this.#mailbox
       .enqueue({
@@ -971,16 +971,22 @@ export class MessagingThreads {
   readonly #mergeIntoWaiting = Effect.fn("MessagingThreads.mergeIntoWaiting")(function* (
     this: MessagingThreads,
     agentId: string,
-    link: MessagingLink,
+    existing: MessagingLink | null,
     input: MessagingReceiveInput,
     byAuthor: readonly DeliveryContext[],
   ): Effect.fn.Return<MessagingReceiveResult | null, MessagingThreadFailed> {
-    const target = byAuthor.findLast(
-      (context) =>
-        context.delivery.status === "queued" &&
-        this.#mailbox.messagingOrigin(context.delivery.id)?.linkId === link.linkId,
-    );
-    if (!target) return null;
+    const waiting = byAuthor.filter((context) => context.delivery.status === "queued");
+    const sameThread = existing
+      ? waiting.findLast((context) => this.#mailbox.messagingOrigin(context.delivery.id)?.linkId === existing.linkId)
+      : undefined;
+    const found =
+      existing && sameThread
+        ? { target: sameThread, targetLink: existing }
+        : !existing && input.joinsWaitingInChat
+          ? this.#newestWaitingInChat(input, waiting)
+          : null;
+    if (!found) return null;
+    const { target, targetLink } = found;
     const quote = input.origin.replyTo;
     const added = [
       quote ? `(In reply to ${quote.authorName}: ${quote.text.slice(0, REPLY_CHARACTERS)})` : "",
@@ -1001,11 +1007,43 @@ export class MessagingThreads {
       })
       .pipe(toMessagingThreadFailed);
     if (!merged) return null;
-    yield* threadsStep(() => this.store.touch(link.linkId));
+    yield* threadsStep(() => this.store.touch(targetLink.linkId));
     this.#hooks.queueChanged(agentId);
     this.#hooks.schedule(agentId);
-    return { status: "queued", link, deliveryId: target.delivery.id, waiting: false, merged: true };
+    return { status: "queued", link: targetLink, deliveryId: target.delivery.id, waiting: false, merged: true };
   });
+
+  #ensureLink(input: MessagingReceiveInput): MessagingLink {
+    return this.store.ensureLink({
+      connectionId: input.connectionId,
+      agentId: input.agentId,
+      platformChannelId: input.platformChannelId,
+      threadKey: input.threadKey,
+      isDirect: input.isDirect,
+      title: input.title.slice(0, MESSAGING_LIMITS.name),
+    });
+  }
+
+  #newestWaitingInChat(
+    input: MessagingReceiveInput,
+    waiting: readonly DeliveryContext[],
+  ): { target: DeliveryContext; targetLink: MessagingLink } | null {
+    let newest: { target: DeliveryContext; targetLink: MessagingLink } | null = null;
+    for (const context of waiting) {
+      const linkId = this.#mailbox.messagingOrigin(context.delivery.id)?.linkId;
+      const candidate = linkId ? this.store.link(linkId) : null;
+      if (
+        !candidate ||
+        candidate.isDirect ||
+        candidate.connectionId !== input.connectionId ||
+        candidate.platformChannelId !== input.platformChannelId
+      )
+        continue;
+      if (!newest || context.delivery.createdAt >= newest.target.delivery.createdAt)
+        newest = { target: context, targetLink: candidate };
+    }
+    return newest;
+  }
 
   threadForDelivery(deliveryId: string): string | null {
     const origin = this.#mailbox.messagingOrigin(deliveryId);

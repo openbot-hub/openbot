@@ -4317,6 +4317,62 @@ async function run() {
     );
 
     await step(
+      "mentions-only group: new-thread mentions of one member while two requests wait join the newest one (#31781)",
+      async () => {
+        const member = "48600100905@s.whatsapp.net";
+        const other = "48600100906@s.whatsapp.net";
+        const mention = (participant: string, id: string, text: string) =>
+          message({ chat: GROUP, participant, id, text: `@${OWNER} ${text}`, mentions: [OWNER_JID] });
+        const from = phone.sent.length;
+        const first = mention(member, "IN-MENTION-1", "check the invoice");
+        const second = mention(member, "IN-MENTION-2", "and the delivery date");
+        const otherMention = mention(other, "IN-MENTION-OTHER", "is the room booked?");
+        const third = mention(member, "IN-MENTION-3", "also the address");
+        const fourth = mention(member, "IN-MENTION-4", "and the phone number");
+        for (const entry of [first, second, otherMention, third, fourth]) {
+          phone.current().receive([entry]);
+          await until(() => received(agents, GROUP, entry.key.id ?? ""), `${entry.key.id} in a request`);
+        }
+        const linkOf = (entry: WAMessage) => {
+          const link = agents.messaging.store.linkByKey(connectionId(agents), GROUP, entry.key.id ?? "");
+          assert.ok(link, `No thread for ${entry.key.id}.`);
+          return link;
+        };
+        const requestsOf = (entry: WAMessage) => mailbox.unresolvedMessagingDeliveries(linkOf(entry).linkId);
+        const [joined] = requestsOf(second);
+        assert.ok(joined, "The second mention has no request.");
+        assert.deepEqual(mailbox.messagingOrigin(joined.delivery.id)?.mergedMessageIds, [
+          "IN-MENTION-3",
+          "IN-MENTION-4",
+        ]);
+        assert.ok(joined.delivery.text.includes("also the address"), "The third mention did not join.");
+        assert.ok(joined.delivery.text.includes("and the phone number"), "The fourth mention did not join.");
+        assert.equal(requestsOf(first).length, 1, "The first mention lost its request.");
+        for (const entry of [third, fourth])
+          assert.equal(
+            agents.messaging.store.linkByKey(connectionId(agents), GROUP, entry.key.id ?? ""),
+            null,
+            `${entry.key.id} made its own thread.`,
+          );
+        const [otherRequest] = requestsOf(otherMention);
+        assert.ok(otherRequest, "The other member's mention has no request.");
+        assert.deepEqual(mailbox.messagingOrigin(otherRequest.delivery.id)?.mergedMessageIds ?? [], []);
+        const sent = phone.sent.slice(from);
+        assert.ok(
+          !sent.some(({ content }) => "react" in content && content.react.text === "❌"),
+          "A mention was refused.",
+        );
+        assert.ok(
+          !sent.some(({ content }) => "text" in content && content.text === sourceText("status.messaging.busy")),
+          "The group got the busy text.",
+        );
+        for (const entry of [first, second, otherMention])
+          for (const context of requestsOf(entry)) mailbox.cancelNow(linkOf(entry).agentId, context.delivery.id);
+        return { requests: 3, joined: 2 };
+      },
+    );
+
+    await step(
       "numbered answers: 1 approves the quoted menu, 2 denies the newest one, only for its buttons; in an every-message group only a quoted answer counts",
       async () => {
         const chats = new WhatsAppChatState();
@@ -5193,6 +5249,14 @@ async function run() {
                 text: "Check my order.",
               }),
             ]);
+          const friendRequests = agents
+            .listAgents()
+            .flatMap((agent) => agents.messaging.store.links(agent.id))
+            .filter((link) => link.platformChannelId === GROUP)
+            .flatMap((link) => mailbox.unresolvedMessagingDeliveries(link.linkId))
+            .filter(({ delivery }) => mailbox.messagingOrigin(delivery.id)?.authorId === FRIEND);
+          assert.equal(friendRequests.length, 2, "The member does not have two open group requests.");
+          for (const { delivery } of friendRequests) await runCauseEffect(mailbox.markStarting(delivery.id));
           const beforeBusy = phone.sent.length;
           ask(FRIEND, "IN-BUSY");
           const busy = sourceTranslateFor("pt")("status.messaging.busy");
@@ -5211,6 +5275,8 @@ async function run() {
             "the custom private queue limit notice",
           );
           assert.ok(!phone.sent.slice(beforeBusy).some(({ jid }) => jid === GROUP));
+          for (const { delivery } of friendRequests)
+            await runCauseEffect(mailbox.markTerminal(delivery.id, "completed"));
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
           phone.current().receive([message({ chat: direct, id: directId, text: "When will the order arrive?" })]);
           await until(() => phone.reactedTo(directId), "the request to a personal number");

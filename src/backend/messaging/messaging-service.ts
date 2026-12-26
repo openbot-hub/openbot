@@ -1915,6 +1915,11 @@ export class MessagingService {
                 ...(replyTo ? { replyTo } : {}),
               },
               idempotencyKey: messagingIdempotencyKey(live.record.connectionId, message.dedupKey),
+              ...(live.record.platform === "whatsapp" &&
+              !message.isDirect &&
+              this.#whatsapp?.everyMessageGroup(live.record.connectionId, message.platformChannelId) === false
+                ? { joinsWaitingInChat: true as const }
+                : {}),
             })
             .pipe(toMessagingOperationFailed);
           if (result.status === "duplicate") return;
