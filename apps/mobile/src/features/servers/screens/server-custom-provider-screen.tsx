@@ -134,6 +134,12 @@ const PRESET_ROWS = [
     description: "mobile.server.customProviders.preset.lmstudioDescription",
   },
   {
+    preset: "elia",
+    icon: Globe,
+    title: "mobile.server.customProviders.preset.elia",
+    description: "mobile.server.customProviders.preset.eliaDescription",
+  },
+  {
     preset: "openai-compatible",
     icon: Globe,
     title: "mobile.server.customProviders.preset.openaiCompatible",

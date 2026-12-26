@@ -101,6 +101,12 @@ export function CustomProviderPresetDialog(props: CustomProviderPresetDialogProp
       description: () => t("customProvider.preset.lmstudioDescription"),
     },
     {
+      id: "elia",
+      icon: () => <Globe2 />,
+      title: () => t("customProvider.preset.elia"),
+      description: () => t("customProvider.preset.eliaDescription"),
+    },
+    {
       id: "openai-compatible",
       icon: () => <Globe2 />,
       title: () => t("customProvider.preset.openaiCompatible"),
