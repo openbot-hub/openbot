@@ -448,7 +448,7 @@ import {
 } from "../conversation/message-delete-access";
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
-import { absentSentMessageIds } from "../conversation/stores/pending-send-store";
+import { checkSentMessages, UNCHECKED_SENT_MESSAGES } from "../conversation/stores/pending-send-store";
 import { trackUsageLimitShown, usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
@@ -5827,12 +5827,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   discontinuous={workspace.conversation()?.around === true}
                   onLoadLatest={workspace.loadLatest}
                   onRestAtLatest={workspace.releaseOlder}
-                  onSentMessageMissing={async (agentId, messageIds, sentSince) => {
-                    if (workspace.state.status !== "online") return [];
+                  onSentMessageMissing={async (agentId, messageIds) => {
+                    if (workspace.state.status !== "online") return UNCHECKED_SENT_MESSAGES;
                     if (agentId === workspace.state.selectedId && workspace.conversation()?.around !== true)
                       void workspace.refresh();
                     const page = await workspace.runtime.conversation(agentId, undefined, true).catch(() => null);
-                    return page ? absentSentMessageIds(page, messageIds, sentSince) : [];
+                    if (!page) return UNCHECKED_SENT_MESSAGES;
+                    const readAround = workspace.runtime.conversationAround;
+                    return checkSentMessages(page, messageIds, readAround && ((id) => readAround(agentId, id, 1)));
                   }}
                   onSearchMessages={async (query) => {
                     const id = workspace.state.selectedId;

@@ -63,6 +63,7 @@ import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
+import type { SentMessageCheck } from "./stores/pending-send-store";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface RoutinePreset {
@@ -271,9 +272,7 @@ export interface ConversationProps {
   onLoadOlder?: (() => void) | undefined;
   onLoadLatest?: (() => Promise<void>) | undefined;
   onRestAtLatest?: ((stillAtLatest: () => boolean, oldestMessageInView: string | undefined) => void) | undefined;
-  onSentMessageMissing?:
-    | ((agentId: string, messageIds: readonly string[], sentSince: number) => Promise<readonly string[]>)
-    | undefined;
+  onSentMessageMissing?: ((agentId: string, messageIds: readonly string[]) => Promise<SentMessageCheck>) | undefined;
   onSearchMessages?: ((query: string) => Promise<{ messageIds: string[]; total: number }>) | undefined;
   onSearchThreads?: ((query: string) => Promise<ComposerThreadMessageMatch[]>) | undefined;
   onOpenSearchMessage?: ((messageId: string) => Promise<void>) | undefined;

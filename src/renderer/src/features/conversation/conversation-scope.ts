@@ -123,6 +123,7 @@ import {
   type PendingSend,
   pendingSendHoldsQueue,
   pendingSendMessage,
+  UNCHECKED_SENT_MESSAGES,
 } from "./stores/pending-send-store";
 import { createQueueStore } from "./stores/queue-store";
 import { createReadingPlaceStore } from "./stores/reading-place-store";
@@ -1129,17 +1130,17 @@ export function createConversationViewScope(props: ConversationProps) {
     () => {
       const drawnIds = drawnHostIds();
       const messageIds: string[] = [];
-      let sentSince = Number.POSITIVE_INFINITY;
+      let lastSentAt = 0;
       for (const send of currentPendingSends()) {
         if (send.state !== "sent" || (send.queued && !send.late)) continue;
         const messageId = sentMessageId(send);
         if (!messageId || drawnIds.has(messageId)) continue;
         messageIds.push(messageId);
-        sentSince = Math.min(sentSince, Date.parse(send.createdAt));
+        lastSentAt = Math.max(lastSentAt, Date.parse(send.createdAt));
       }
-      return { messageIds, sentSince };
+      return { messageIds, lastSentAt };
     },
-    { equals: (a, b) => a.sentSince === b.sentSince && sameList(a.messageIds, b.messageIds) },
+    { equals: (a, b) => a.lastSentAt === b.lastSentAt && sameList(a.messageIds, b.messageIds) },
   );
   createEffect(
     () => ({
@@ -1147,17 +1148,22 @@ export function createConversationViewScope(props: ConversationProps) {
       agentId: untrack(() => currentTarget()?.agentId),
       readMissing: untrack(() => props.onSentMessageMissing),
     }),
-    ({ messageIds, sentSince, agentId, readMissing }) => {
+    ({ messageIds, lastSentAt, agentId, readMissing }) => {
       if (!messageIds.length || !agentId || !readMissing) return;
       let stopped = false;
       const lastDelay = SENT_MESSAGE_CHECK_DELAYS_MS.at(-1);
-      const timers = SENT_MESSAGE_CHECK_DELAYS_MS.map((delay) =>
+      const sentLongAgo = lastDelay !== undefined && Date.now() - lastSentAt > lastDelay;
+      const delays = sentLongAgo ? [0, ...SENT_MESSAGE_CHECK_DELAYS_MS] : SENT_MESSAGE_CHECK_DELAYS_MS;
+      const timers = delays.map((delay) =>
         window.setTimeout(() => {
-          const read = readMissing(agentId, messageIds, sentSince).catch(() => []);
-          if (delay !== lastDelay) return;
-          void read.then((absentIds) => {
-            if (!stopped) unconfirmAbsentSends(agentId, absentIds);
-          });
+          void readMissing(agentId, messageIds)
+            .catch(() => UNCHECKED_SENT_MESSAGES)
+            .then(({ storedIds, absentIds }) => {
+              const target = currentTarget();
+              if (stopped || !target || target.agentId !== agentId) return;
+              if (storedIds.length > 0) pendingSends.settle(target, new Set(storedIds));
+              if (delay === lastDelay) unconfirmAbsentSends(target, absentIds);
+            });
         }, delay),
       );
       return () => {
@@ -1166,9 +1172,8 @@ export function createConversationViewScope(props: ConversationProps) {
       };
     },
   );
-  function unconfirmAbsentSends(agentId: string, absentIds: readonly string[]): void {
-    const target = currentTarget();
-    if (!target || target.agentId !== agentId || absentIds.length === 0) return;
+  function unconfirmAbsentSends(target: ConversationTarget, absentIds: readonly string[]): void {
+    if (absentIds.length === 0) return;
     const known = new Set([
       ...props.messages.map((message) => message.id),
       ...(props.queue?.deliveries ?? []).map((delivery) => delivery.id),

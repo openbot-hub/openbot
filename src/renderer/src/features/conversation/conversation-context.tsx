@@ -69,7 +69,7 @@ import type { AgentSendMessageResult, ConversationMessagePins } from "./conversa
 import { useDirectMessages } from "./direct-messages-context";
 import { noteAgentMessageSent } from "./github-star-prompt";
 import { noteSocialFollowMessageSent } from "./social-follow-prompt";
-import { absentSentMessageIds } from "./stores/pending-send-store";
+import { checkSentMessages, type SentMessageCheck, UNCHECKED_SENT_MESSAGES } from "./stores/pending-send-store";
 
 type ConversationDeltaEvent = Extract<AgentEvent, { type: "conversation-delta" }>;
 
@@ -91,7 +91,7 @@ const LEAVE_OLD_MESSAGES_READ_ATTEMPTS = 4;
 
 type MissingMessageReads = Map<
   string,
-  { messageId: string; attempts: number; reading: Promise<readonly string[]> | null }
+  { messageId: string; attempts: number; reading: Promise<SentMessageCheck> | null }
 >;
 
 function trimToLatestPage(conversation: ConversationState): void {
@@ -531,31 +531,27 @@ const Conversation = createSimpleContext({
       for (const reply of replies) void readMissingMessages(reply.agentId, [reply.id], runtimeReplyReads);
     }
 
-    function readMissingSentMessages(
-      agentId: string,
-      messageIds: readonly string[],
-      sentSince: number,
-    ): Promise<readonly string[]> {
-      return readMissingMessages(agentId, messageIds, sentMessageReads, sentSince);
+    function readMissingSentMessages(agentId: string, messageIds: readonly string[]): Promise<SentMessageCheck> {
+      return readMissingMessages(agentId, messageIds, sentMessageReads);
     }
 
     function readMissingMessages(
       agentId: string,
       messageIds: readonly string[],
       reads: MissingMessageReads,
-      sentSince?: number,
-    ): Promise<readonly string[]> {
+    ): Promise<SentMessageCheck> {
       const conversation = conversations[agentId];
-      if (conversation?.loaded !== true || conversation.windowMode === "around") return Promise.resolve([]);
+      if (conversation?.loaded !== true || conversation.windowMode === "around")
+        return Promise.resolve(UNCHECKED_SENT_MESSAGES);
       const loadedIds = new Set(conversation.messages.map((message) => message.id));
       const missing = messageIds.filter((messageId) => !loadedIds.has(messageId));
-      if (missing.length === 0) return Promise.resolve([]);
+      if (missing.length === 0) return Promise.resolve(UNCHECKED_SENT_MESSAGES);
       const key = missing.join("\n");
       const tried = reads.get(agentId);
       const attempts = tried?.messageId === key ? tried.attempts : 0;
       if (tried?.reading) return tried.reading;
-      if (attempts >= RUNTIME_REPLY_READ_ATTEMPTS) return Promise.resolve([]);
-      return readLatestPageFor(agentId, missing, attempts, reads, sentSince);
+      if (attempts >= RUNTIME_REPLY_READ_ATTEMPTS) return Promise.resolve(UNCHECKED_SENT_MESSAGES);
+      return readLatestPageFor(agentId, missing, attempts, reads);
     }
 
     function readLatestPageFor(
@@ -563,11 +559,10 @@ const Conversation = createSimpleContext({
       messageIds: readonly string[],
       attempts: number,
       reads: MissingMessageReads,
-      sentSince: number | undefined,
-    ): Promise<readonly string[]> {
+    ): Promise<SentMessageCheck> {
       const messageId = messageIds.join("\n");
       const server = activeServer();
-      if (server?.kind === "remote" && server.state !== "online") return Promise.resolve([]);
+      if (server?.kind === "remote" && server.state !== "online") return Promise.resolve(UNCHECKED_SENT_MESSAGES);
       const serverId = activeServerId();
       const request = conversationPageRequests.get(agentId) ?? 0;
       const finish = (failed: boolean) => {
@@ -582,17 +577,25 @@ const Conversation = createSimpleContext({
         .then((page) => {
           if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) {
             finish(false);
-            return [];
+            return UNCHECKED_SENT_MESSAGES;
           }
           const pageIds = new Set(page.messages.map((message) => message.id));
           const applied = messageIds.some((id) => pageIds.has(id)) && applyConversationPage(page, "latest", "latest");
           if (applied && agentId !== activeAgentId()) pruneInactiveAgentHistory(agentId);
-          finish(!applied);
-          return sentSince === undefined ? [] : absentSentMessageIds(page, messageIds, sentSince);
+          if (reads !== sentMessageReads) {
+            finish(!applied);
+            return UNCHECKED_SENT_MESSAGES;
+          }
+          return checkSentMessages(page, messageIds, (id) =>
+            conversationPort().agent.readConversationPage(
+              { agentId, anchor: { type: "around", messageId: id }, limit: 1 },
+              serverId,
+            ),
+          ).finally(() => finish(false));
         })
         .catch(() => {
           finish(true);
-          return [];
+          return UNCHECKED_SENT_MESSAGES;
         });
       reads.set(agentId, { messageId, attempts, reading });
       return reading;
