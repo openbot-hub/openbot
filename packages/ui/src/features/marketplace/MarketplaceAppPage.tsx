@@ -28,6 +28,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  KeyRound,
   Link2,
   LogIn,
   Pencil,
@@ -285,9 +286,12 @@ function AccountRow(props: {
   const [renaming, setRenaming] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const busy = () => model().appBusy(props.app.id);
-  const signInAgain = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
-  const signInNeeded = () => props.account.signInNeeded || !props.account.signedIn;
-  const above = () => props.account.renamable || signInNeeded();
+  const reconnect = () => void model().reconnectApp(props.app, props.entry.id, props.account.id);
+  const signInNeeded = () => props.account.signInNeeded;
+  const reconnectable = () => signInNeeded() || !props.account.signedIn;
+  const changesKey = () => Boolean(props.account.keySaved) && !signInNeeded();
+  const reconnectLabel = () => t(changesKey() ? "provider.settings.changeKey" : "provider.account.signInAgain");
+  const above = () => props.account.renamable || reconnectable();
   return (
     <Item class="settings-modal-row">
       <ItemMedia>
@@ -313,8 +317,10 @@ function AccountRow(props: {
       <ItemActions>
         <Show when={signInNeeded()}>
           <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
-          <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={signInAgain}>
-            {t("provider.account.signInAgain")}
+        </Show>
+        <Show when={reconnectable()}>
+          <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={reconnect}>
+            {reconnectLabel()}
           </Button>
         </Show>
         <Show when={model().canConnectApps() && (above() || props.removable)}>
@@ -334,10 +340,12 @@ function AccountRow(props: {
                     {t("common.rename")}
                   </DropdownMenu.Item>
                 </Show>
-                <Show when={signInNeeded()}>
-                  <DropdownMenu.Item onSelect={signInAgain}>
-                    <LogIn aria-hidden="true" />
-                    {t("provider.account.signInAgain")}
+                <Show when={reconnectable()}>
+                  <DropdownMenu.Item onSelect={reconnect}>
+                    <Show when={changesKey()} fallback={<LogIn aria-hidden="true" />}>
+                      <KeyRound aria-hidden="true" />
+                    </Show>
+                    {reconnectLabel()}
                   </DropdownMenu.Item>
                 </Show>
                 <Show when={props.removable}>

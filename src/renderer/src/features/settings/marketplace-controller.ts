@@ -26,6 +26,7 @@ import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
+  hasMcpCredentialHeader,
   isGithubSkillId,
   isOtherGithubCommit,
   isRemovableSkill,
@@ -949,6 +950,12 @@ export function createMarketplaceController(
   };
   const accountName = (app: MarketplacePluginApp, row: McpServerConfig) =>
     row.name === app.server.name ? app.name : row.name;
+  const accountSignInNeeded = (app: MarketplacePluginApp, row: McpServerConfig) => {
+    const state = signIns()[row.id];
+    if (state?.needsSignIn === true) return true;
+    const keySaved = hasMcpCredentialHeader(row) || savedKeyFlow(app.server.auth, row) !== null;
+    return app.server.auth?.[0]?.kind === "link" && !keySaved && state?.signedIn === false;
+  };
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
     mcpAccountFragment(row.url) !== null ||
     (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
@@ -957,8 +964,9 @@ export function createMarketplaceController(
     const accounts = rows.map((row) => ({
       id: row.id,
       name: accountName(app, row),
-      signInNeeded: signIns()[row.id]?.needsSignIn === true,
+      signInNeeded: accountSignInNeeded(app, row),
       signedIn: signIns()[row.id]?.signedIn ?? true,
+      keySaved: savedKeyFlow(app.server.auth, row) !== null,
       renamable: accountRenamable(app, row),
     }));
     return {
@@ -1838,7 +1846,7 @@ export function createMarketplaceController(
     }
     const app = plugin.apps.find((candidate) => candidate.id === appId);
     const rows = app ? heldApps(app) : [];
-    const refused = rows.find((candidate) => signIns()[candidate.id]?.needsSignIn) ?? rows[0];
+    const refused = (app && rows.find((candidate) => accountSignInNeeded(app, candidate))) ?? rows[0];
     const row = accountId === undefined ? refused : rows.find((candidate) => candidate.id === accountId);
     if (!app || !row || !canConnectHere(plugin, [app])) return false;
     const key = `app:${plugin.slug}`;
