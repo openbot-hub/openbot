@@ -1158,22 +1158,31 @@ check(
   { repeatsAfterAnswer, phaseAfterRepeat, repeatResults },
 );
 
-const repeatAfterNoise = await requestsOf(async (call) => {
+const repeatAfterLateTranscript = await requestsOf(async (call) => {
   call.receive(speechStarts);
   call.receive(speechEnds);
   await handOver(call, "call-55", mail);
   answers("call-55");
   call.receive(transcript(mail));
   await handOver(call, "call-56", mail);
+  advance(5_000);
+});
+const saidWithNoTranscript = await requestsOf(async (call) => {
+  say(call, "Yes.");
+  await handOver(call, "call-57", "Yes.");
+  answers("call-57");
+  voiceSays(call, "Shall I also send it to Tom?");
   call.receive(speechStarts);
   call.receive(speechEnds);
-  await handOver(call, "call-57", mail);
+  await handOver(call, "call-94", "Yes.");
+  answers("call-94");
+  await handOver(call, "call-95", "Yes.");
   advance(5_000);
 });
 check(
-  "the late transcript of an answered request, or a sound with no words, does not send the request again",
-  repeatAfterNoise.sent === mail,
-  repeatAfterNoise,
+  "the late transcript of an answered request does not send it again, and speech with no transcript sends it one time",
+  repeatAfterLateTranscript.sent === mail && saidWithNoTranscript.sent === "Yes.|Yes.",
+  { repeatAfterLateTranscript, saidWithNoTranscript },
 );
 
 const saidTwice: { sent: string; kept: string }[] = [];
@@ -1249,6 +1258,12 @@ check(
 const speaks = (to: SocketStub) => {
   to.receive(speechStarts);
   to.receive(speechEnds);
+};
+const answeredWithNoEvents = async (to: SocketStub) => {
+  to.receive(transcript(mail));
+  await handOver(to, "before", mail);
+  answers("before");
+  advance(5_000);
 };
 const answeredBefore = async (to: SocketStub, ...requests: string[]) => {
   for (const [at, request] of requests.entries()) {
@@ -1414,8 +1429,7 @@ for (const [name, waits, words] of [
   nextWords[name] = { ...result, firstWords: heardUser(asks[1]) };
 }
 const goodbyeAfterRepeat = await requestsOf(async (call) => {
-  await answeredBefore(call, mail);
-  speaks(call);
+  await answeredWithNoEvents(call);
   call.receive(toolCall("call-87", mail));
   advance(300);
   call.receive(transcript("Goodbye."));
@@ -1471,8 +1485,7 @@ check(
 );
 
 const lateWordsAtClose = await requestsOf(async (call) => {
-  await answeredBefore(call, mail);
-  speaks(call);
+  await answeredWithNoEvents(call);
   call.receive(toolCall("call-92", mail));
   advance(3_000);
   call.receive(transcript(mail));
@@ -1481,8 +1494,7 @@ const lateWordsAtClose = await requestsOf(async (call) => {
   await Bun.sleep(0);
 });
 const goodbyeAtEnd = await requestsOf(async (call) => {
-  await answeredBefore(call, mail);
-  speaks(call);
+  await answeredWithNoEvents(call);
   call.receive(toolCall("call-93", mail));
   advance(300);
   call.receive(transcript("Goodbye."));

@@ -70,7 +70,6 @@ interface DoubtfulAsk {
   readonly callId: string;
   readonly request: string;
   readonly calledAt: number;
-  readonly speechStarts: number;
   words: string;
   isItsSpeech: boolean;
   hasNewerCall: boolean;
@@ -260,7 +259,6 @@ export function createGeminiLiveConversation(
   const doubtfulAsks = new Map<string, DoubtfulAsk>();
   const endedDoubts: Promise<void>[] = [];
   let speech = newSpeech();
-  let speechStarts = 0;
   const heldResponses: ToolAnswer[] = [];
   let answersSinceSilent: ToolAnswer[] = [];
   let silentRefused = false;
@@ -468,7 +466,7 @@ export function createGeminiLiveConversation(
     const words = comparableWords(request);
     if (!answeredRequests.has(words) || [...asking.values()].some((waiting) => sameWords(waiting, request)))
       return false;
-    if (speech.requests.size === 0) return !speech.words.trim();
+    if (speech.requests.size === 0) return !speech.started && !speech.words.trim();
     if (speech.requests.has(words)) return true;
     const isAnswering = [...asking.values()].some((waiting) => speech.requests.has(comparableWords(waiting)));
     const isNextCall = isAnswering && performance.now() - speech.calledAt <= SAME_SPEECH_CALLS_MS;
@@ -482,8 +480,7 @@ export function createGeminiLiveConversation(
   function onRepeat(callId: string, request: string): void {
     for (const doubtful of doubtfulAsks.values())
       if (sameWords(doubtful.request, request)) void settleDoubtful(doubtful, false);
-    const canHaveLateWords = !reportsSpeech || (speech.started && speech.requests.size === 0);
-    if (!canHaveLateWords) {
+    if (reportsSpeech) {
       skipAsk(callId);
       return;
     }
@@ -491,7 +488,6 @@ export function createGeminiLiveConversation(
       callId,
       request,
       calledAt: performance.now(),
-      speechStarts,
       words: "",
       isItsSpeech: false,
       hasNewerCall: false,
@@ -529,8 +525,7 @@ export function createGeminiLiveConversation(
     const now = performance.now();
     for (const doubtful of doubtfulAsks.values()) {
       doubtful.words += text;
-      if (now - doubtful.calledAt <= TRANSCRIPT_WAIT_MS || (reportsSpeech && doubtful.speechStarts === speechStarts))
-        doubtful.isItsSpeech = true;
+      if (now - doubtful.calledAt <= TRANSCRIPT_WAIT_MS) doubtful.isItsSpeech = true;
       clearTimeout(doubtful.timer);
       doubtful.timer = setTimeout(() => void settleDoubtful(doubtful, wasSaid(doubtful)), TRANSCRIPT_QUIET_MS);
     }
@@ -723,11 +718,9 @@ export function createGeminiLiveConversation(
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
     if (/\S$/u.test(userLine)) userLine += " ";
-    for (const doubtful of doubtfulAsks.values()) doubtful.words += " ";
     if (speech.requests.size > 0) speech = newSpeech();
     speech.started = true;
     speech.words += " ";
-    speechStarts += 1;
     reportsSpeech = true;
     hearing = true;
     transcriptDue = true;
