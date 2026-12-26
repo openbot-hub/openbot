@@ -1834,6 +1834,13 @@ An earlier version, or a job that the version does not send, still uses the poll
 The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
 loaded the session again, shows only in OpenCode's own store.
 
+Kimi Code sends these turns itself with a message ID since 2.11.0 (`backgroundTurnsSentSince` of
+`KIMI_ACP_FLAVOR` and of the custom `kimi` agent), so OpenBot uses the live updates. The replay cannot be
+used for these versions: live text has the ID `msg_<turn>_<step>` and replayed text has
+`replay_msg_<n>`, so each reply showed two times (#41850). An earlier version sends no message ID and
+keeps the poll, which compares the text. A stop with `session/close` also ends the other background
+commands of a Kimi session. Kimi reports them to the model as `task.killed` with the next message.
+
 #### Model retries and the stall limit
 
 OpenCode 2.2.7 waits 300 s for a model's response headers (`headerTimeout`; 30 minutes for a custom
