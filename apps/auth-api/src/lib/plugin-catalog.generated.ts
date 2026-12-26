@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "a947def452806a9e64109fdbe2f5c48b4d69acf240be425577864fe1de12c0f6",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -247,6 +247,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "semrush", version: "1.0.0", featured: false },
     { slug: "seranking", version: "1.0.0", featured: false },
     { slug: "servicem8", version: "1.0.0", featured: false },
+    { slug: "shipmail", version: "1.0.0", featured: false },
     { slug: "smartlead", version: "1.0.0", featured: false },
     { slug: "snaptrade", version: "1.0.0", featured: false },
     { slug: "sonarqube", version: "1.0.0", featured: false },
@@ -8558,6 +8559,43 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.servicem8.com",
     privacyPolicyUrl: "https://www.servicem8.com/privacy-policy",
     termsUrl: "https://www.servicem8.com/terms-of-service",
+    skills: [],
+  },
+  shipmail: {
+    slug: "shipmail",
+    name: "Shipmail",
+    tagline: "Business email and calendar",
+    description:
+      "Shipmail lets agents find and summarize email, draft and send messages, check calendars and create events in the mailboxes you choose. With full account access, agents can also work with newsletters, booking pages, automations, domains and mailboxes. Each user signs in through the browser and chooses which access to give. Choose Read and draft if agents must never send email.",
+    category: "productivity",
+    creatorName: "Shipmail",
+    iconUrl: "https://shipmail.to/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-unread",
+        text: "Summarize my unread email and draft replies to customers, but do not send anything.",
+      },
+      { id: "prompt-needs-reply", text: "Which conversations from this week still need a reply from me?" },
+      { id: "prompt-calendar", text: "Find a free 30-minute slot tomorrow afternoon and add a call to my calendar." },
+    ],
+    apps: [
+      {
+        id: "app-shipmail-mcp",
+        name: "Shipmail",
+        description: "Email, calendar and newsletter access, over Shipmail's MCP server with browser sign-in.",
+        iconUrl: "https://shipmail.to/apple-touch-icon.png",
+        server: {
+          name: "shipmail",
+          transport: "http",
+          url: "https://shipmail.to/api/mcp",
+          auth: [{ id: "shipmail-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://shipmail.to",
+    privacyPolicyUrl: "https://shipmail.to/privacy",
+    termsUrl: "https://shipmail.to/terms",
     skills: [],
   },
   smartlead: {

@@ -9573,6 +9573,49 @@ const SERVICEM8: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/servicem8",
 };
 
+const SHIPMAIL: MarketplacePluginDetail = {
+  id: "plugin-shipmail",
+  slug: "shipmail",
+  name: "Shipmail",
+  tagline: "Business email and calendar",
+  description:
+    "Shipmail lets agents find and summarize email, draft and send messages, check calendars and create events in the mailboxes you choose. With full account access, agents can also work with newsletters, booking pages, automations, domains and mailboxes. Each user signs in through the browser and chooses which access to give. Choose Read and draft if agents must never send email.",
+  category: "productivity",
+  creatorName: "Shipmail",
+  iconUrl: "https://shipmail.to/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-unread",
+      text: "Summarize my unread email and draft replies to customers, but do not send anything.",
+    },
+    { id: "prompt-needs-reply", text: "Which conversations from this week still need a reply from me?" },
+    { id: "prompt-calendar", text: "Find a free 30-minute slot tomorrow afternoon and add a call to my calendar." },
+  ],
+  apps: [
+    {
+      id: "app-shipmail-mcp",
+      name: "Shipmail",
+      description: "Email, calendar and newsletter access, over Shipmail's MCP server with browser sign-in.",
+      iconUrl: "https://shipmail.to/apple-touch-icon.png",
+      server: {
+        name: "shipmail",
+        transport: "http",
+        url: "https://shipmail.to/api/mcp",
+        auth: [{ id: "shipmail-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://shipmail.to",
+  privacyPolicyUrl: "https://shipmail.to/privacy",
+  termsUrl: "https://shipmail.to/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/shipmail",
+};
+
 const SMARTLEAD: MarketplacePluginDetail = {
   id: "plugin-smartlead",
   slug: "smartlead",
@@ -11542,6 +11585,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SEMRUSH,
   SERANKING,
   SERVICEM8,
+  SHIPMAIL,
   SMARTLEAD,
   SNAPTRADE,
   SONARQUBE,
