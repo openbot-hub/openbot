@@ -27,6 +27,8 @@ describe("the command of a stopped program", () => {
     ["--apikey", SECRET],
     ["--login", `joe:${SECRET}`],
     [`--login=joe:${SECRET}`],
+    ["-L", `joe:${SECRET}@proxy.example:1080`],
+    [`-L=socks5://joe:${SECRET}@:1080`],
     ["--upstream", `http://joe:${SECRET}@proxy.example:3128`],
     ["--password", `${SECRET} with spaces`],
   ])("masks the value of %s", (...options) => {
@@ -40,10 +42,19 @@ describe("the command of a stopped program", () => {
     expect(shown("python3", "-u", "proxy.py", "--port", "1080")).toBe("python3 -u proxy.py --port 1080");
     expect(shown("python3", "-m", "http.server", "8000")).toBe("python3 -m http.server 8000");
     expect(shown("uvicorn", "main:app", "--bind", "0.0.0.0:8000")).toBe("uvicorn main:app --bind 0.0.0.0:8000");
-    expect(shown("ssh", "-N", "-L", "1080:localhost:22", "host")).toBe("ssh -N -L 1080:localhost:22 host");
+    expect(shown("uvicorn", "--reload", "main:app")).toBe("uvicorn --reload main:app");
+    expect(shown("ssh", "-N", "-L", "localhost:1080:db:5432", "joe@host")).toBe(
+      "ssh -N -L localhost:1080:db:5432 joe@host",
+    );
+  });
+
+  it("leaves out an argument that is too long to check", () => {
+    expect(shown("python3", "-c", `${"x".repeat(5000)}${SECRET}`)).toBe("python3 -c");
   });
 
   it("masks a password of only digits", () => {
-    expect(shown("curl", "-u", "joe:12345", "--proxy-user", "joe:12345")).not.toContain("12345");
+    expect(shown("curl", "-u", "joe:12345", "--proxy-user", "joe:12345", "--login", "joe:12345")).not.toContain(
+      "12345",
+    );
   });
 });
