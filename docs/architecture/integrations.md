@@ -485,6 +485,12 @@ registers. If the document cannot be read or does not list the hosted address, t
 Do not use the document first for all servers: Canva and others list support for it and refuse the
 hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
 
+Canva (#37979) answers a registration with 201 for the hosted address and for `openbot://mcp-auth`,
+but its sign-in page then answers `Invalid redirect URI.` OpenBot does not see that refusal, so the
+fallback of a refused registration does not start. The servers in `LOOPBACK_ONLY_MCP_SERVERS`,
+matched by resource and issuer, get only the loopback addresses, which Canva accepts. The phone app
+takes that return with its own listener or the paste field, and the web client shows the paste field.
+
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
 servers in `KNOWN_APPS_ONLY_MCP_SERVERS`, OpenBot offers no Sign in card, a sign-in ends with
