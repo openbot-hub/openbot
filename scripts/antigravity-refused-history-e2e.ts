@@ -39,7 +39,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const models = { availableModels: [{ modelId: "gemini-flash", name: "gemini-flash" }], currentModelId: "gemini-flash" };
+const models = { availableModels: ["gemini-flash", "gemini-pro"].map((id) => ({ modelId: id, name: id })), currentModelId: "gemini-flash" };
 const update = (sessionId, value) => write({ method: "session/update", params: { sessionId, update: value } });
 const text = (sessionId, value) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: value } });
 const poisoned = new Map();
@@ -62,11 +62,17 @@ function handle(message) {
   const params = message.params ?? {};
   if (message.id === undefined) return;
   if (message.method === "initialize")
-    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
+    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { resume: {} } } } });
   if (message.method === "session/new") return write({ id: message.id, result: { sessionId: "agy-" + process.pid + "-" + ++sessions, models } });
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: { sessionId: params.sessionId, models } });
   if (message.method === "session/prompt") {
     const prompt = params.prompt.map((block) => block.text ?? "").join("");
+    const pictures = params.prompt.filter((block) => block.type === "image");
+    const bad = params.prompt.findIndex((block) => block.type === "image" && Buffer.from(block.data, "base64").includes("SHORT"));
+    if (bad >= 0) {
+      log({ sessionId: params.sessionId, refused: true, tool: false, pictures: pictures.length, text: prompt });
+      return write({ id: message.id, error: { code: -32602, message: "Invalid prompt: prompt[" + bad + "]: image: invalid image/jpeg payload: invalid or corrupt image/jpeg: invalid JPEG format: short Huffman data" } });
+    }
     if (prompt.includes("POISON") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("OVERSIZE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, OVERSIZED);
     if (prompt.includes("UNENCODABLE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNENCODABLE);
@@ -89,7 +95,7 @@ function handle(message) {
     const shattered = refused && prompt.endsWith("SHATTERED document.");
     const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
-    log({ sessionId: params.sessionId, refused, tool, text: prompt });
+    log({ sessionId: params.sessionId, refused, tool, pictures: pictures.length, text: prompt });
     if (tool) {
       const toolCallId = "read-" + ++tools;
       update(params.sessionId, { sessionUpdate: "tool_call", toolCallId, title: "Read a file", kind: "read", status: "in_progress", locations: [{ path: file }] });
@@ -119,6 +125,7 @@ interface Prompt {
   sessionId: string;
   refused: boolean;
   tool: boolean;
+  pictures: number;
   text: string;
 }
 
@@ -146,14 +153,21 @@ const agents = new AgentService({
   browser: idleAgentBrowser,
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  fitImage: (bytes) => (Buffer.from(bytes).includes("DAMAGED") ? "damaged" : "unsupported"),
 });
 
 const sessionText = (sessionId: string | undefined) =>
   prompts().find((prompt) => prompt.sessionId === sessionId)?.text ?? "";
 
-async function send(agentId: string, text: string): Promise<Step> {
+async function send(agentId: string, text: string, pictures: readonly string[] = []): Promise<Step> {
   const before = prompts().length;
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const paths = pictures.map((name) => join(root, `${name}.jpg`));
+  for (const [index, path] of paths.entries())
+    await writeFile(path, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(pictures[index] ?? "")]));
+  const drafts = paths.length > 0 ? await runCauseEffect(mailbox.prepareAttachments(paths)) : [];
+  const receipt = await runCauseEffect(
+    agents.sendMessage({ agentId, text, attachmentDraftIds: drafts.map(({ id }) => id) }),
+  );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${text}: the message has a delivery`);
   await waitFor(`${text}: the queue to be idle`, () => {
@@ -166,7 +180,7 @@ async function send(agentId: string, text: string): Promise<Step> {
     error: mailbox.getDelivery(deliveryId)?.delivery.error ?? null,
     prompts: prompts()
       .slice(before)
-      .map(({ sessionId, refused, tool }) => ({ sessionId, refused, tool })),
+      .map(({ sessionId, refused, tool, pictures: sent }) => ({ sessionId, refused, tool, pictures: sent })),
   };
   report.steps.push(step);
   return step;
@@ -477,6 +491,52 @@ try {
     assert.ok(continued.includes("Continue the unfinished task below."), "The new session gets the continuation note.");
     assert.ok(continued.includes("PELICAN"), "The new session gets the conversation so far.");
   }
+
+  const viewer = await runCauseEffect(
+    agents.createAgent({
+      name: "Picture reader",
+      description: "Checks damaged pictures.",
+      avatarSeed: "refused-history",
+      avatarHue: null,
+      provider: "antigravity",
+      model: "gemini-flash",
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the picture agent", () => isIdle(agents, viewer.id));
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: viewer.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-pro" }] },
+    }),
+  );
+  const mixed = await send(viewer.id, "Look at these pictures.", ["DAMAGED", "GOOD"]);
+  assert.equal(mixed.status, "completed", `A damaged picture does not fail the message: ${mixed.error ?? ""}`);
+  assert.deepEqual(
+    mixed.prompts.map(({ pictures }) => pictures),
+    [1],
+    "Only the good picture goes to the model.",
+  );
+  const mixedText = prompts().at(-1)?.text ?? "";
+  assert.match(mixedText, /DAMAGED\.jpg" is not included: its file is damaged or incomplete/u);
+  assert.ok(!mixedText.includes('GOOD.jpg" is not included'), "The good picture has no note.");
+
+  const short = await send(viewer.id, "Look at this picture.", ["SHORT"]);
+  assert.equal(short.status, "failed", "A picture that Gemini refuses fails the message.");
+  assert.equal(
+    short.error,
+    sourceText("error.provider.imageUnreadable", { provider: agentProviderName("antigravity") }),
+    "The message shows the unreadable-image text.",
+  );
+  assert.equal(short.prompts.length, 1, "The refused picture goes out one time only.");
+  assert.equal(store.get(viewer.id)?.model, "gemini-flash", "The refusal does not start the backup model.");
+  const afterShort = await send(viewer.id, "Are you there without the picture?");
+  assert.equal(afterShort.status, "completed", `The next message answers: ${afterShort.error ?? ""}`);
+  assert.deepEqual(
+    afterShort.prompts.map(({ pictures }) => pictures),
+    [0],
+    "The next message does not send the refused picture again.",
+  );
 
   const stubborn = await send(agent.id, "STUBBORN IMAGES with a TOOL step.");
   assert.equal(stubborn.status, "failed", "A second image-count refusal of the same request fails it.");

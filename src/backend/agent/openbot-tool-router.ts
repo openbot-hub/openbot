@@ -329,7 +329,12 @@ import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
-import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
+import {
+  DAMAGED_PICTURE_FAILURE,
+  type ImageFitter,
+  READ_IMAGE_MAX_FILE_BYTES,
+  readImageToolSchema,
+} from "./image-reader";
 import {
   type AgentLibraryFolders,
   libraryFileAgents,
@@ -4487,6 +4492,7 @@ export class OpenBotToolRouter {
     const image = fitImage(file.success);
     if (image === "unsupported")
       return openBotToolFailure("OpenBot can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
+    if (image === "damaged") return openBotToolFailure(DAMAGED_PICTURE_FAILURE);
     if (image === "tooLarge")
       return openBotToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
     const { dataUrl, ...size } = image;

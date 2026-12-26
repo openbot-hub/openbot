@@ -101,7 +101,7 @@ import {
   withoutTurnContext,
 } from "./agent/developer-instructions";
 import type { GeneratedMediaKind } from "./agent/image-generation";
-import type { ImageFitter } from "./agent/image-reader";
+import { damagedPictureNote, type ImageFitter } from "./agent/image-reader";
 import { acpPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/plan-updates";
 import { acpElicitationQuestions, elicitationValue, isElicitationChoiceAnswer } from "./agent/prompts";
 import {
@@ -2662,6 +2662,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       acceptsImages: this.imageInput(),
       fitImage: this.options.fitImage,
       base64Bytes: this.#flavor.promptMediaBase64Bytes ?? ACP_PROMPT_MEDIA_BASE64_BYTES,
+      refusesDamagedPictures: this.#flavor.refusesDamagedPictures === true,
     };
   }
 
@@ -8369,6 +8370,7 @@ interface PromptMedia {
   acceptsImages: boolean;
   fitImage: ImageFitter | null | undefined;
   base64Bytes: number;
+  refusesDamagedPictures: boolean;
 }
 
 const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (params: unknown, media: PromptMedia) {
@@ -8396,9 +8398,11 @@ const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (p
     if (item.type === "localImage" && isString(item.path)) {
       const path = item.path;
       const image =
-        imagesFull || !media.acceptsImages
-          ? null
-          : promptImage(yield* providerCall(() => readFile(path)), path, media.fitImage);
+        imagesFull || !media.acceptsImages ? null : promptImage(yield* providerCall(() => readFile(path)), path, media);
+      if (image === "damaged") {
+        blocks.push({ type: "text", text: damagedPictureNote(path) });
+        continue;
+      }
       if (!image || mediaBase64Bytes + image.data.length > media.base64Bytes) {
         imagesFull = true;
         blocks.push({ type: "text", text: `Attached local file: ${path}` });
@@ -8414,9 +8418,11 @@ const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (p
 function promptImage(
   bytes: Buffer,
   path: string,
-  fitImage: ImageFitter | null | undefined,
-): { data: string; mimeType: string } {
-  const fitted = fitImage && bytes.length > ACP_PROMPT_IMAGE_FIT_BYTES ? fitImage(bytes) : null;
+  { fitImage, refusesDamagedPictures }: PromptMedia,
+): { data: string; mimeType: string } | "damaged" {
+  const checked = refusesDamagedPictures || bytes.length > ACP_PROMPT_IMAGE_FIT_BYTES;
+  const fitted = fitImage && checked ? fitImage(bytes, ACP_PROMPT_IMAGE_FIT_BYTES) : null;
+  if (refusesDamagedPictures && fitted === "damaged") return "damaged";
   const dataUrl = fitted && typeof fitted === "object" ? /^data:([^;,]+);base64,(.*)$/su.exec(fitted.dataUrl) : null;
   if (dataUrl?.[1] && dataUrl[2]) return { mimeType: dataUrl[1], data: dataUrl[2] };
   return { data: bytes.toString("base64"), mimeType: imageMimeTypeOfBytes(bytes) ?? attachmentMimeTypeForName(path) };
