@@ -164,12 +164,10 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
                 size="sm"
                 loading={props.store.presentation().busy}
                 loadingLabel={props.store.presentation().actionLabel}
-                disabled={!props.store.presentation().supported}
+                disabled={!props.store.presentation().actionable}
                 onClick={() => void props.store.runAction()}
               >
-                {props.store.presentation().supported
-                  ? props.store.presentation().actionLabel
-                  : t("settings.updates.unavailable")}
+                {props.store.presentation().actionLabel}
               </Button>
             </ItemActions>
           </Show>

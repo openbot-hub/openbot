@@ -9,12 +9,14 @@ export interface UpdateStatusPresentation {
   busy: boolean;
   detail: string;
   supported: boolean;
+  actionable: boolean;
   managed: boolean;
 }
 
 export function needsManualDownload(status: UpdateStatus): boolean {
+  if (status.managedByHost) return false;
+  if (status.phase === "unsupported") return status.message === sourceText("error.update.reinstallToUpdate");
   return (
-    !status.managedByHost &&
     status.phase === "error" &&
     status.errorCode === "install_failed" &&
     status.message === sourceText("error.update.macSignatureRejected")
@@ -52,6 +54,9 @@ export function presentUpdateStatus(
     case "installing":
       actionLabel = "update.action.restarting";
       break;
+    case "unsupported":
+      actionLabel = needsManualDownload(status) ? "update.required.download" : "settings.updates.unavailable";
+      break;
     case "error":
       if (needsManualDownload(status)) actionLabel = "update.required.download";
       else if (status.errorCode === "download_failed") actionLabel = "update.action.retryDownload";
@@ -70,6 +75,7 @@ export function presentUpdateStatus(
     busy,
     detail,
     supported: status.phase !== "unsupported",
+    actionable: status.phase !== "unsupported" || needsManualDownload(status),
     managed,
   };
 }
