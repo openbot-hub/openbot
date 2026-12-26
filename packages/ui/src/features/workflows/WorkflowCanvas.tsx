@@ -543,6 +543,7 @@ function caretAt(field: HTMLElement, x: number, y: number): () => void {
 
 const NO_DRAG = [
   ".wfn-port",
+  ".wfn-field-result p",
   `input:not(${DRAG_FIELD})`,
   "[data-wfn-portal]",
   ".wfn-edge-actions",

@@ -171,6 +171,10 @@
   max-height: 120px;
   margin: 0;
   overflow-y: auto;
+  cursor: text;
+  user-select: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
