@@ -305,7 +305,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const acceptsReplies = deps.draftThreads(key)?.acceptsReplies === true;
     const call = key ? deps.newThreadCall?.(key) : undefined;
     const sent = await afterUploads(key, () => sendDraft(call ?? threads, typed, key, target, acceptsReplies));
-    if (!sent && call && key) moveDraft(key, call.draftKey());
+    if (call && key) moveDraft(key, call.draftKey());
     return sent;
   }
 
