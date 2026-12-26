@@ -69,7 +69,11 @@ import {
   startConditionalRead,
 } from "@openbot/team-client/conditional-read";
 import { BUSY_HOST_WAIT_MS } from "@openbot/team-client/remote-path-watch";
-import { remoteWorkspaceReadTimeout, startRemoteRequestDeadline } from "@openbot/team-client/remote-recovery";
+import {
+  REMOTE_WAKE_PROBE_TIMEOUT_MS,
+  remoteWorkspaceReadTimeout,
+  startRemoteRequestDeadline,
+} from "@openbot/team-client/remote-recovery";
 import { type RemoteRequestProfile, startRemoteRequest } from "@openbot/team-client/sync-profile";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -228,6 +232,7 @@ interface ActiveHost {
   expirationTimer: ReturnType<typeof setTimeout> | null;
   retiring: Deferred.Deferred<void> | null;
   protocolProbe: Deferred.Deferred<void> | null;
+  checkingLink: boolean;
   capabilityListAcknowledged: string | null;
   hostWait: HostWait | null;
   ticketRefresh: Deferred.Deferred<void> | null;
@@ -636,15 +641,30 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       ? answered
       : Effect.raceFirst(answered, this.#untilLinkIsSilent(hostId, checked, timeoutMs, firstReading));
     if (answer !== "silent" && Result.isSuccess(answer)) return true;
-    const timedOut =
-      answer === "silent" ||
-      (answer.failure.cause instanceof TeamWebRtcRequestError && answer.failure.cause.code === "remote_timeout");
+    const timedOut = answer === "silent" || isRequestTimeout(answer.failure.cause);
     if (timedOut && checked.connected && this.#active.get(hostId) === checked) {
       this.#onDisconnected(hostId);
       yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.ignore);
     }
     return false;
   });
+
+  #checkLinkAfterTimeout(hostId: string): void {
+    const checked = this.#active.get(hostId);
+    if (!checked?.connected || checked.checkingLink || this.#stopping) return;
+    checked.checkingLink = true;
+    this.#inlineCompatibility.delete(hostId);
+    Effect.runFork(
+      this.#owned(this.#probeLink(hostId, checked, REMOTE_WAKE_PROBE_TIMEOUT_MS)).pipe(
+        Effect.ignore,
+        Effect.ensuring(
+          Effect.sync(() => {
+            checked.checkingLink = false;
+          }),
+        ),
+      ),
+    );
+  }
 
   #readLink(hostId: string): Effect.Effect<TeamWebRtcLinkReading | null, never, TeamClientBridge> {
     return TeamClientBridge.use((bridge) => bridge.readLink(hostId)).pipe(
@@ -968,7 +988,14 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         if (method === "GET" && path === "/v1/compatibility" && status === 200)
           yield* remoteDecode(() => this.#learnHostSupport(hostId, body));
         return { status: wire.status, body, ...(file ? { file } : {}) };
-      }).pipe(Effect.onExit((exit) => Effect.sync(() => profile?.end(exit)))),
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (path !== "/v1/compatibility" && isRequestTimeout(error.cause)) this.#checkLinkAfterTimeout(hostId);
+          }),
+        ),
+        Effect.onExit((exit) => Effect.sync(() => profile?.end(exit))),
+      ),
     );
   }).bind(this);
 
@@ -1284,6 +1311,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       expirationTimer: null,
       retiring: null,
       protocolProbe: null,
+      checkingLink: false,
       capabilityListAcknowledged: null,
       hostWait: null,
       ticketRefresh: null,
@@ -2306,6 +2334,10 @@ function binaryBody(value: unknown): Uint8Array | null {
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   return null;
+}
+
+function isRequestTimeout(error: unknown): boolean {
+  return error instanceof TeamWebRtcRequestError && error.code === "remote_timeout";
 }
 
 function isCapabilitiesRequiredError(error: unknown): boolean {

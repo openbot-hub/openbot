@@ -20,6 +20,7 @@ import {
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
@@ -40,7 +41,7 @@ import {
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
 import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type Ws from "ws";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -1164,7 +1165,11 @@ try {
     return { messages: page.messages.length, logChanges: changes.length, rows };
   });
 
-  const wakeWithBusyHost = async (linkReading: () => TeamWebRtcLinkReading | null, holdMs: number | null) => {
+  const checkBusyHost = async (
+    linkReading: () => TeamWebRtcLinkReading | null,
+    holdMs: number | null,
+    startCheck: () => Promise<unknown> = () => runCauseEffect(client.wake()),
+  ) => {
     const transport = clientTransport;
     assert.ok(transport);
     const answers = Promise.withResolvers<void>();
@@ -1180,7 +1185,7 @@ try {
       transport.once("disconnected", () => resolve(Math.round(performance.now() - startedAt)));
     });
     try {
-      await runCauseEffect(client.wake());
+      await startCheck();
       const droppedAfterMs = await (holdMs === null
         ? dropped
         : Promise.race([dropped, new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs))]));
@@ -1195,7 +1200,7 @@ try {
 
   await step("A wake keeps a link that still receives packets while the host does not answer", async () => {
     let received = 100;
-    const outcome = await wakeWithBusyHost(() => {
+    const outcome = await checkBusyHost(() => {
       received += 40;
       return { pairId: "pair", received };
     }, 7_500);
@@ -1204,8 +1209,8 @@ try {
   });
 
   await step("A wake replaces a link after 3 s when no packet arrives, or when the link cannot be read", async () => {
-    const silent = await wakeWithBusyHost(() => ({ pairId: "pair", received: 100 }), null);
-    const unreadable = await wakeWithBusyHost(() => null, null);
+    const silent = await checkBusyHost(() => ({ pairId: "pair", received: 100 }), null);
+    const unreadable = await checkBusyHost(() => null, null);
     for (const outcome of [silent, unreadable]) {
       assert.equal(outcome.dials, 1);
       assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 5_500);
@@ -1215,7 +1220,7 @@ try {
 
   await step("A link that goes silent during the longer wait is replaced in the next round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
     return outcome;
@@ -1223,9 +1228,47 @@ try {
 
   await step("A link that moves to a new candidate pair after a wake stays for one more round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
+  });
+
+  await step("A request timeout replaces a silent link and ends the requests that still wait", async () => {
+    const readTasks = () =>
+      runCauseEffect(
+        transport.request(serverId, AGENT_TASKS_ROUTES.list, { method: "POST", body: { agentId } }).pipe(Effect.result),
+      );
+    let waiting: ReturnType<typeof readTasks> | undefined;
+    const outcome = await checkBusyHost(
+      () => ({ pairId: "pair", received: 100 }),
+      null,
+      async () => {
+        waiting = readTasks();
+        const read = () =>
+          runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        const reads = await Promise.all([read(), read()]);
+        assert.ok(reads.every(Result.isFailure), "A read got an answer on a link that gives none.");
+      },
+    );
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 6_000);
+    assert.ok(waiting && Result.isFailure(await waiting), "The waiting task list did not end with its link.");
+    assert.ok(Result.isSuccess(await readTasks()), "The new link gave no task list.");
+    return outcome;
+  });
+
+  await step("A request timeout keeps a link that still receives packets while the host does not answer", async () => {
+    let received = 100;
+    const outcome = await checkBusyHost(
+      () => {
+        received += 40;
+        return { pairId: "pair", received };
+      },
+      7_500,
+      () => runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result)),
+    );
+    assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
     return outcome;
   });
 
