@@ -1148,7 +1148,12 @@ try {
       return markTerminal(id, terminal, error);
     };
     database.persistConversationChanges = (input) => {
-      if (refused === "chat" && refusedSaves < 2 && input.eventType === "turn.reconciled-after-restart") {
+      if (
+        refused === "chat" &&
+        refusedSaves < 2 &&
+        input.agentId === agentId &&
+        input.eventType === "turn.reconciled-after-restart"
+      ) {
         refusedSaves += 1;
         throw injected("lost routine chat");
       }

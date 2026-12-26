@@ -231,7 +231,6 @@ try {
   await waitFor(() => status(secondId) !== "queued", STUCK_MS);
   report.details.beforeStop = { first: status(firstId), second: status(secondId) };
   if (status(secondId) !== "queued") throw new Error("The agent was not stuck before Stop.");
-  database.persistConversationChanges = persistConversationChanges;
 
   report.details.stop = await runCauseEffect(agents.interrupt(agent.id, turnId)).then(
     () => "sent",
@@ -239,6 +238,7 @@ try {
       error instanceof Error ? `${error.message} ${String(error.cause ?? "")}`.trim() : String(error),
   );
   await waitFor(() => status(secondId) === "completed");
+  database.persistConversationChanges = persistConversationChanges;
   report.details.afterStop = { first: status(firstId), second: status(secondId) };
   report.details.interruptAnswers = requests("turn/interrupt").map((entry) =>
     getString(getRecord(entry, "params"), "threadId") === session.externalSessionId ? "old thread" : "other thread",

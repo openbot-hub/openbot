@@ -49,6 +49,7 @@ export interface DeliveryLane {
 interface UnclosedChat {
   delivery: UnresolvedDelivery;
   lane: DeliveryLane;
+  threadId: string | null;
   close: Effect.Effect<void, BootRecoveryFailed>;
 }
 
@@ -253,6 +254,10 @@ export class BootRecovery {
     return this.#orphanedDeliveryIds.has(deliveryId) || this.#recoveringDeliveryIds.has(deliveryId);
   }
 
+  forgetThread(threadId: string): void {
+    for (const [id, chat] of this.#unclosedChats) if (chat.threadId === threadId) this.#unclosedChats.delete(id);
+  }
+
   hasUnfinishedRecovery(lane: DeliveryLane): boolean {
     for (const chat of this.#unclosedChats.values()) if (sameLane(chat.lane, lane)) return true;
     for (const id of this.#orphanedDeliveryIds) {
@@ -359,7 +364,7 @@ export class BootRecovery {
     if (lostProvider === undefined)
       for (const chat of [...this.#unclosedChats.values()])
         if (lane === undefined || sameLane(chat.lane, lane))
-          yield* this.#recover(chat.delivery, chat.lane, this.#closeChat(chat));
+          yield* this.#recover(chat.delivery, chat.lane, this.#closeChat(chat.delivery.id));
     const laneOf = (delivery: { id: string; recipientAgentId: string }) =>
       `${delivery.recipientAgentId}\u0000${this.#mailbox.laneIdForDelivery(delivery.id) ?? ""}`;
     const unconfirmedStarts = new Map<string, Set<string>>();
@@ -373,6 +378,7 @@ export class BootRecovery {
       const goneProvider = this.#goneProviderOf(delivery);
       if (lostProvider !== undefined && goneProvider !== lostProvider) continue;
       if (goneProvider !== null && this.#providers.restartPending(goneProvider)) continue;
+      if (this.#failedRecoveryIds.has(delivery.id) && this.#waitsForProvider(delivery)) continue;
       if (this.#lostToProviderExit.has(delivery.id) && this.#hooks.startInProgress(delivery.id)) {
         this.#leftToStart.add(delivery.id);
         continue;
@@ -386,6 +392,16 @@ export class BootRecovery {
       );
     }
   });
+
+  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+    const saved = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+    const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+    return (
+      agent !== undefined &&
+      this.#providers.clientForAgent(agent) === null &&
+      this.#providers.restartPending(agent.provider)
+    );
+  }
 
   #laneOf(delivery: UnresolvedDelivery): DeliveryLane {
     return { agentId: delivery.recipientAgentId, laneId: this.#mailbox.laneIdForDelivery(delivery.id) };
@@ -422,9 +438,19 @@ export class BootRecovery {
     });
   }
 
-  #closeChat(chat: UnclosedChat): Effect.Effect<void, BootRecoveryFailed> {
-    const { id } = chat.delivery;
+  #emitRequesterQueue(requesterId: string): void {
+    try {
+      this.#mailboxSync.emitQueue(requesterId);
+    } catch (error) {
+      this.#hooks.emitError("delivery_reconciliation_pending", error, requesterId);
+      this.#mailboxSync.retryDeliveryReconciliation(requesterId);
+    }
+  }
+
+  #closeChat(id: string): Effect.Effect<void, BootRecoveryFailed> {
     return Effect.suspend(() => {
+      const chat = this.#unclosedChats.get(id);
+      if (!chat) return Effect.void;
       this.#unclosedChats.delete(id);
       return chat.close.pipe(Effect.tapCause(() => Effect.sync(() => this.#unclosedChats.set(id, chat))));
     });
@@ -649,7 +675,7 @@ export class BootRecovery {
             ),
             Effect.flatMap((requesterIds) =>
               Effect.sync(() => {
-                for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
+                for (const requesterId of requesterIds) this.#emitRequesterQueue(requesterId);
               }),
             ),
           );
@@ -750,7 +776,8 @@ export class BootRecovery {
       ),
       Effect.andThen(announceEnd),
     );
-    yield* this.#closeChat({ delivery, lane, close });
+    this.#unclosedChats.set(delivery.id, { delivery, lane, threadId: target?.threadId ?? null, close });
+    yield* this.#closeChat(delivery.id);
   });
 
   recoverPersistedTurns(): void {
