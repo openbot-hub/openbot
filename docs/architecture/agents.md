@@ -436,6 +436,13 @@ in the message box when the thread is open beside the chat. A new thread that co
 gets its choice. An instance transfer keeps the choice, without the account. When the new server does not
 offer the model, the import gives a warning and the thread follows its agent.
 
+The menu shows the choice, also while a backup model runs. When a thread with a choice starts on a backup,
+`ThreadModels.move` finds the change and the thread gets the same `model-switch:*` line that the main chat gets
+when the agent moves (#41458). The thread gets one line when it leaves its model and one when it goes back, not
+one for each turn. The last line that is newer than the choice is the saved state, so a restart does not lose or
+repeat a line, and a new choice starts again without a return line. Holds do not survive a restart, so the return
+line then says that the model is tried again, not that the limit ended. Routine threads get no such line.
+
 ## Routine end times
 
 A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).

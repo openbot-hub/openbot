@@ -47,6 +47,7 @@ export class LaneModels {
   readonly #tables: LaneModelTables;
   readonly #chosenAt = new Map<string, number>();
   readonly #lastRuns = new Map<string, { model: AgentBackupModelChoice; own: boolean }>();
+  readonly #backupRuns = new WeakSet<AgentSummary>();
 
   constructor(options: LaneModelsOptions, tables: LaneModelTables) {
     this.#database = options.database;
@@ -152,6 +153,19 @@ export class LaneModels {
     return this.#lastRuns.get(lastRunKey(agent, key))?.own === true;
   }
 
+  wantedModel(agent: AgentSummary, key: string): AgentModelChoice | null {
+    const own = this.#ownChoice(agent, key);
+    return own && this.#hooks.account(agent, own);
+  }
+
+  lastRunModel(agent: AgentSummary, key: string): AgentModelChoice | null {
+    return this.#lastRuns.get(lastRunKey(agent, key))?.model ?? null;
+  }
+
+  runsOnBackup(run: AgentSummary): boolean {
+    return this.#backupRuns.has(run);
+  }
+
   runsOwnModel(agent: AgentSummary, key: string): boolean {
     return this.#ownChoice(agent, key) !== null;
   }
@@ -166,11 +180,14 @@ export class LaneModels {
     const target = this.#hooks.account(agent, own);
     const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
     const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
-    const chosen =
+    const backup =
       agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
-        ? (this.#backup(agent, target) ?? { ...own, ...target })
-        : { ...own, ...target };
-    return onModel(agent, chosen, this.#hooks.effort(chosen, chosen.reasoningEffort ?? agent.reasoningEffort));
+        ? this.#backup(agent, target)
+        : undefined;
+    const chosen = backup ?? { ...own, ...target };
+    const run = onModel(agent, chosen, this.#hooks.effort(chosen, chosen.reasoningEffort ?? agent.reasoningEffort));
+    if (backup) this.#backupRuns.add(run);
+    return run;
   }
 
   runStarted(agent: AgentSummary, key: string, run: AgentSummary): void {

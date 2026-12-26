@@ -10,6 +10,7 @@ import {
   type AgentEvent,
   accountModelSpeed,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  modelSwitchReason,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -589,6 +590,28 @@ try {
       .slice(beforeThread)
       .every((turn) => !turn.empty),
     turnLogs().slice(beforeThread),
+  );
+
+  const switchLines = () =>
+    agents.readTask(owner, taskId).messages.flatMap((message) => (modelSwitchReason(message) ? [message.text] : []));
+  await waitFor("the end of the pooled thread turn", () => idle(owner));
+  pass("A thread that moves inside the account pool gets no switch line", switchLines().length === 0, switchLines());
+  await runCauseEffect(accounts.setPool("codex", null));
+  const backupLine = sourceText("status.agent.modelSwitchedForLimit", { model: "second@example.com · GPT-6 Orion" });
+  const sameModelBackup = { ...ownModel, providerAccountId: second.id };
+  await runCauseEffect(
+    agents.updateAgent({ agentId: owner, backupModels: { automatic: true, order: [sameModelBackup] } }),
+  );
+  for (const turn of ["first", "second"]) {
+    const since = turnLogs().length;
+    const again = `${MARK} Please check the build a ${turn} time on the backup.`;
+    await runCauseEffect(agents.sendMessage({ agentId: owner, taskId, text: again }));
+    await waitFor(`the ${turn} backup turn`, () => answeredBySecond(since) && idle(owner));
+  }
+  pass(
+    "A thread says once that a backup with the same model on another account answers",
+    isDeepStrictEqual(switchLines(), [backupLine]),
+    switchLines(),
   );
   report.passed = true;
 } catch (error) {

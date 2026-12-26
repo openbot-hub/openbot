@@ -494,7 +494,7 @@ import {
   type ToolUsageSignal,
 } from "./agent/thread-items";
 import { type RuntimeRefreshTiming, ThreadLifecycle, type ThreadOperationFailed } from "./agent/thread-lifecycle";
-import { ThreadModels } from "./agent/thread-models";
+import { type ThreadModelMove, ThreadModels } from "./agent/thread-models";
 import { cleanThreadTitle, THREAD_TITLE_DEADLINE, ThreadTitleResult, threadTitlePrompt } from "./agent/thread-title";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -2997,6 +2997,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runStarted: (agent, taskId, run, messageIds) => {
           const lane = this.#laneOfTask(taskId);
           if (!lane) return;
+          if (lane.models === this.#threadModels) this.#noteThreadModelMove(agent, lane.threadId, run, messageIds[0]);
           lane.models.runStarted(agent, lane.key, run);
           noteThreadRun(this.#store.database.connection, lane.threadId, run, messageIds);
         },
@@ -7969,15 +7970,59 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #appendModelSwitchMarker(
+  #noteThreadModelMove(agent: AgentSummary, threadId: string, run: AgentSummary, messageId: string | undefined): void {
+    try {
+      const move = this.#threadModels.move(agent, threadId, run);
+      if (!move) return;
+      const joined = agentModelChoice(run);
+      const left = move.left ?? undefined;
+      const { reason, held } = this.#threadMoveReason(agent.id, move, joined);
+      const { note } = this.#describeModelSwitch(agent, joined, reason, left, held, !move.returnsAfter);
+      const row = modelSwitchRow(reason, note(true), this.#modelSwitchTurn(messageId));
+      this.#appendSideThreadSystemMessage(agent.id, threadId, row, "thread.model-switched");
+    } catch (error) {
+      this.#emitError("model_switch_marker_failed", error, agent.id);
+    }
+  }
+
+  #threadMoveReason(
+    agentId: string,
+    { left, returnsAfter }: ThreadModelMove,
+    joined: AgentModelChoice,
+  ): { reason: ModelSwitchNote; held: ModelSwitchHold | null } {
+    const limit = usageLimitOf(returnsAfter ? joined : (left ?? joined));
+    if (returnsAfter === "provider-error") return { reason: "provider-error-ended", held: null };
+    if (returnsAfter)
+      return {
+        reason: this.#usageLimits.limitEndProven(limit) ? "usage-limit-ended" : "usage-limit-trial",
+        held: null,
+      };
+    const held = this.#usageLimits.isSpent(limit)
+      ? "spent"
+      : this.#usageLimits.isAccountDisabled(limit)
+        ? "account-disabled"
+        : this.#usageLimits.isUnlicensed(limit)
+          ? "unlicensed"
+          : this.#usageLimits.endedWithNoAnswer(limit, agentId)
+            ? "no-answer"
+            : null;
+    return { reason: !held && this.#usageLimits.reachedLimit(limit, agentId) ? "usage-limit" : "provider-error", held };
+  }
+
+  #modelSwitchTurn(messageId: string | undefined): string | undefined {
+    const context = messageId === undefined ? null : this.#mailbox.getDelivery(messageId);
+    return context && !context.resumeAfterUsageLimit && !context.planContinuation ? context.delivery.id : undefined;
+  }
+
+  #describeModelSwitch(
     agent: AgentSummary,
+    joined: AgentModelChoice,
     reason: ModelSwitchNote,
     left: AgentModelChoice | undefined,
-    held: "spent" | "account-disabled" | "unlicensed" | "no-answer" | null,
+    held: ModelSwitchHold | null,
     showsError: boolean,
     continuedStartedWork = false,
-  ): void {
-    const joined = agentModelChoice(agent);
+  ) {
     const accountOnly = left !== undefined && left.provider === joined.provider && left.model === joined.model;
     const providerChanged = left !== undefined && left.provider !== joined.provider;
     const name = (choice: AgentModelChoice, email: boolean) => {
@@ -8029,18 +8074,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return sourceText("status.agent.modelSwitchedForErrorReason", { model, reason: cause });
       return sourceText(MODEL_SWITCH_TEXT[reason], { model });
     };
-    const text = note(true);
+    return { note, name, failureReason };
+  }
+
+  #appendModelSwitchMarker(
+    agent: AgentSummary,
+    reason: ModelSwitchNote,
+    left: AgentModelChoice | undefined,
+    held: ModelSwitchHold | null,
+    showsError: boolean,
+    continuedStartedWork = false,
+  ): void {
+    const joined = agentModelChoice(agent);
+    const { note, name, failureReason } = this.#describeModelSwitch(
+      agent,
+      joined,
+      reason,
+      left,
+      held,
+      showsError,
+      continuedStartedWork,
+    );
     const itemType = MODEL_SWITCH_ITEM_TYPES[MODEL_SWITCH_NOTE_REASONS[reason]];
-    const switchRow = (turnId?: string): ConversationMessage => ({
-      id: `model-switch-${randomUUID()}`,
-      ...(turnId ? { turnId } : {}),
-      author: "system",
-      source: "system",
-      text,
-      createdAt: new Date().toISOString(),
-      status: "completed",
-      itemType,
-    });
     try {
       this.channels.noteModelSwitch(agent.id, note(false), itemType);
     } catch (error) {
@@ -8049,7 +8104,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const next = this.#mailbox.nextQueued(agent.id);
     const turnId = next && !next.resumeAfterUsageLimit && !next.planContinuation ? next.delivery.id : undefined;
     try {
-      this.#appendSystemMessage(agent.id, switchRow(turnId), "thread.model-switched");
+      this.#appendSystemMessage(agent.id, modelSwitchRow(reason, note(true), turnId), "thread.model-switched");
     } catch (error) {
       this.#emitError("model_switch_marker_failed", error, agent.id);
     }
@@ -8060,12 +8115,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
           )
         : [];
-    for (const threadId of stoppedTasks)
+    for (const threadId of stoppedTasks) {
+      if (this.#threadModels.runsOwnModel(agent, threadId)) continue;
       try {
-        this.#appendSideThreadSystemMessage(agent.id, threadId, switchRow(), "thread.model-switched");
+        this.#appendSideThreadSystemMessage(
+          agent.id,
+          threadId,
+          modelSwitchRow(reason, note(true)),
+          "thread.model-switched",
+        );
       } catch (error) {
         this.#emitError("model_switch_marker_failed", error, agent.id);
       }
+    }
     const returnsToLeft =
       left !== undefined &&
       agent.usageLimitReturn?.cause === "provider-error" &&
@@ -13005,6 +13067,8 @@ type ModelMove =
 
 type HigherBackupMove = "higher-backup" | "unproven-higher-backup" | "trial-higher-backup";
 
+type ModelSwitchHold = "spent" | "account-disabled" | "unlicensed" | "no-answer";
+
 type ModelSwitchNote =
   | ModelSwitchReason
   | "model-listed-again"
@@ -13132,6 +13196,19 @@ const MODEL_SWITCH_NOTE_REASONS = {
   "low-usage-ended": "usage-limit-ended",
   "no-backup-ready": "usage-limit-ended",
 } as const satisfies Record<ModelSwitchNote, ModelSwitchReason>;
+
+function modelSwitchRow(reason: ModelSwitchNote, text: string, turnId?: string): ConversationMessage {
+  return {
+    id: `model-switch-${randomUUID()}`,
+    ...(turnId ? { turnId } : {}),
+    author: "system",
+    source: "system",
+    text,
+    createdAt: new Date().toISOString(),
+    status: "completed",
+    itemType: MODEL_SWITCH_ITEM_TYPES[MODEL_SWITCH_NOTE_REASONS[reason]],
+  };
+}
 
 function agentModelChoice(agent: AgentSummary | AgentBackupModelChoice): AgentModelChoice {
   return {

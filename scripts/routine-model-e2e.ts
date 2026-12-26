@@ -760,6 +760,99 @@ try {
     await runCauseEffect(service.updateAgent({ agentId, backupModels: null }));
   });
 
+  await check("a thread says when a backup model answers, and when its own model is back", async () => {
+    const lines = (taskId: string) =>
+      database.connection
+        .prepare(
+          `SELECT item_type, message_json FROM projection_thread_messages
+           WHERE thread_id = ? AND author = 'system' ORDER BY created_at, ordinal`,
+        )
+        .all(taskOf(taskId)?.threadId ?? "")
+        .map((row) => [row.item_type, JSON.parse(String(row.message_json)).text]);
+    const middleLow = { provider: "codex", model: MIDDLE, reasoningEffort: "low" } as const;
+    const nameOf = (id: string) => service.listModels().find((model) => model.id === id)?.name ?? id;
+    const backup = { model: `Claude · ${nameOf(OPUS)}` };
+    const ownName = { model: `ChatGPT · ${nameOf(MIDDLE)}` };
+    const left = ["model-switch:usage-limit", sourceText("status.agent.modelSwitchedForLimit", backup)];
+    const back = ["model-switch:usage-limit-ended", sourceText("status.agent.modelTriedAfterLimit", ownName)];
+    const chatLines = () =>
+      database.connection
+        .prepare("SELECT count(*) AS count FROM projection_thread_messages WHERE item_type LIKE 'model-switch:%'")
+        .get()?.count;
+    const returns = async (text: string) => {
+      limited.delete(MIDDLE);
+      for (const deadline = Date.now() + 6_000; Date.now() < deadline; ) {
+        for (const wake of [...longTimers]) wake();
+        const [model] = await inThread(taskId, text);
+        if (model === `codex ${MIDDLE} low`) return;
+      }
+      throw new Error("The thread did not go back to its own model.");
+    };
+    const earlier = Number(chatLines());
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: { automatic: true, order: [opusMedium] } }));
+
+    const { taskId } = await startThread("CHAT-NOTE-FIRST", middleLow);
+    await waitFor("the end of the first turn", () => !taskOf(taskId)?.activeTurnId);
+    assert.deepEqual(lines(taskId), [], "A thread on its own model has no line.");
+    limited.add(MIDDLE);
+    longTimers.clear();
+    await inThread(taskId, "CHAT-NOTE-LIMIT");
+    assert.deepEqual(lines(taskId), [left]);
+    const shown = await waitFor("the backup's answer", () => {
+      const { messages } = service.readTask(agentId, taskId);
+      return messages.some((message) => message.text === `Done on ${OPUS}.`) && messages;
+    });
+    const at = (matches: (message: (typeof shown)[number]) => boolean) => shown.findIndex(matches);
+    const line = at((message) => message.text === left[1]);
+    assert.ok(at((message) => message.text === "CHAT-NOTE-LIMIT") < line, "The line is below the message.");
+    assert.ok(line < at((message) => message.text === `Done on ${OPUS}.`), "The line is above the backup's answer.");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-AGAIN"), [`claude ${OPUS} medium`]);
+    assert.deepEqual(lines(taskId), [left], "The next answer of the same backup model adds no line.");
+    const held = await startThread("CHAT-NOTE-HELD", middleLow);
+    await waitFor("the end of the held turn", () => !taskOf(held.taskId)?.activeTurnId);
+    assert.deepEqual([held.ran, lines(held.taskId)], [`claude ${OPUS} medium`, [left]]);
+    service.setTaskModel({ agentId, taskId: held.taskId, model: { ...middleLow, model: BIG } });
+    assert.deepEqual(await inThread(held.taskId, "CHAT-NOTE-CHOSEN"), [`codex ${BIG} low`]);
+    assert.deepEqual(lines(held.taskId), [left], "A model that a person chose adds no line.");
+
+    await returns("CHAT-NOTE-BACK");
+    assert.deepEqual(lines(taskId), [left, back]);
+    await inThread(taskId, "CHAT-NOTE-STAYS");
+    assert.deepEqual(lines(taskId), [left, back]);
+    assert.equal(taskOf(taskId)?.model?.model, MIDDLE, "The menu keeps the model that the person chose.");
+
+    limited.add(MIDDLE);
+    await inThread(taskId, "CHAT-NOTE-RESTART");
+    assert.deepEqual(lines(taskId), [left, back, left]);
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService());
+    limited.delete(MIDDLE);
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-RESTARTED"), [`codex ${MIDDLE} low`]);
+    assert.deepEqual(lines(taskId), [left, back, left, back], "A restart does not lose the return.");
+
+    signedOut.add("codex");
+    for (const client of everyClient) if (client.provider === "codex" && client.running) client.crash();
+    await runCauseEffect(service.refreshProvider("codex"));
+    const codexIs = (state: string) =>
+      waitFor(`codex to be ${state}`, () =>
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === state),
+      );
+    await codexIs("sign-in-required");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-SIGNED-OUT"), [`claude ${OPUS} medium`]);
+    signedOut.delete("codex");
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("available");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-SIGNED-IN"), [`codex ${MIDDLE} low`]);
+    assert.deepEqual(lines(taskId).slice(4), [
+      ["model-switch:provider-error", sourceText("status.agent.modelSwitchedForError", backup)],
+      ["model-switch:provider-error-ended", sourceText("status.agent.modelReturnedAfterError", ownName)],
+    ]);
+    assert.equal(Number(chatLines()), earlier + 7, "The main chat and the other threads get no line.");
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: null }));
+    return lines(taskId);
+  });
+
   await check("an agent chooses the model of a task that it starts", async () => {
     holdText = "CHAT-ASKS";
     const main = await chat("CHAT-ASKS");
