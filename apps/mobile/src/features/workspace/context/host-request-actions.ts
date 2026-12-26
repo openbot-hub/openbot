@@ -2377,7 +2377,13 @@ export function createHostRequestActions({
     },
     deleteAgentHistory: async (agentId, serverId) => {
       requireCapability(capabilities, serverId, CHAT_HISTORY_CAPABILITY, "error.team.historyDeleteUnsupported");
-      await request("POST", CHAT_HISTORY_ROUTES.agentDelete, ignoreResponse, { agentId }, serverId);
+      await request(
+        "POST",
+        CHAT_HISTORY_ROUTES.agentDelete,
+        ignoreResponse,
+        { agentId, deleteProviderHistory: true },
+        serverId,
+      );
     },
     listSharedTables: async (serverId) => runTeamRequest(listSharedTables(sharedTablesAdmin(serverId))),
     deleteSharedTable: async (name, serverId) => runTeamRequest(deleteSharedTable(sharedTablesAdmin(serverId), name)),

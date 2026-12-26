@@ -756,6 +756,10 @@ export class OpenBotDatabase {
     this.#providerHistory.markImportState(sessionId, state);
   }
 
+  forgetThreadProviderHistory(threadId: string): void {
+    this.#providerHistory.forgetThread(threadId);
+  }
+
   saveThreadSummary(
     threadId: string,
     throughMessageId: string | null,

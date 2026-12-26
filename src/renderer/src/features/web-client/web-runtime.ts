@@ -1924,8 +1924,13 @@ export function createWebWorkspaceRuntime(
     async deleteHistory(input) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.historyDeleteUnsupported"));
-      if (input.kind === "agent") await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId });
-      else await request("POST", CHAT_HISTORY_ROUTES.channelDelete, { channelId: input.channelId });
+      if (input.kind === "agent")
+        await request("POST", CHAT_HISTORY_ROUTES.agentDelete, { agentId: input.agentId, deleteProviderHistory: true });
+      else
+        await request("POST", CHAT_HISTORY_ROUTES.channelDelete, {
+          channelId: input.channelId,
+          deleteProviderHistory: true,
+        });
     },
     async clearChannelContext(channelId) {
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))

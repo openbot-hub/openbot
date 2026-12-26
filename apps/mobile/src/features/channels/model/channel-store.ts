@@ -937,7 +937,9 @@ export class MobileChannelStore {
             : "error.team.channelContextUnsupported",
         ),
       );
-    await this.request("POST", path, () => undefined, { channelId }, serverId);
+    const body: Record<string, string | boolean> = { channelId };
+    if (path === CHAT_HISTORY_ROUTES.channelDelete) body.deleteProviderHistory = true;
+    await this.request("POST", path, () => undefined, body, serverId);
     if (!changesHistory) return;
     entry.writes += 1;
     if (path === CHAT_HISTORY_ROUTES.channelDelete && entry.state.pages.has(channelId)) {

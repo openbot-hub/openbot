@@ -530,7 +530,7 @@ export function agentIpcHandlers({
   const remoteChatHistory = async (
     serverId: string,
     path: string,
-    body: { agentId: string } | { channelId: string },
+    body: ({ agentId: string } | { channelId: string }) & { deleteProviderHistory?: boolean },
     unsupported: "error.team.channelContextUnsupported" | "error.team.historyDeleteUnsupported",
   ) => {
     if (!remoteServers.supportsCapability(serverId, CHAT_HISTORY_CAPABILITY)) throw new Error(sourceText(unsupported));
@@ -1230,7 +1230,7 @@ export function agentIpcHandlers({
           remoteChatHistory(
             serverId,
             CHAT_HISTORY_ROUTES.channelDelete,
-            { channelId },
+            { channelId, deleteProviderHistory: true },
             "error.team.historyDeleteUnsupported",
           ),
       }),
@@ -2287,7 +2287,7 @@ export function agentIpcHandlers({
           remoteChatHistory(
             serverId,
             CHAT_HISTORY_ROUTES.agentDelete,
-            { agentId },
+            { agentId, deleteProviderHistory: true },
             "error.team.historyDeleteUnsupported",
           ),
       }),

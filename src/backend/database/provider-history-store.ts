@@ -262,6 +262,10 @@ export class ProviderHistoryStore {
     });
   }
 
+  forgetThread(threadId: string): void {
+    this.#transaction((db) => forgetThreadProviderHistory(db, threadId));
+  }
+
   readImport(sessionId: string): ProviderHistoryImportState | null {
     return this.#readImport(this.#core.connection, sessionId);
   }
@@ -511,6 +515,16 @@ export class ProviderHistoryStore {
     const db = this.#core.connection;
     return withTransaction(db, () => operation(db));
   }
+}
+
+export function forgetThreadProviderHistory(db: DatabaseSync, threadId: string): void {
+  const sessions = "SELECT session_id FROM provider_history_imports WHERE thread_id = ?";
+  db.prepare(`DELETE FROM provider_history_staging WHERE session_id IN (${sessions})`).run(threadId);
+  db.prepare(`DELETE FROM provider_history_turns WHERE session_id IN (${sessions})`).run(threadId);
+  db.prepare("UPDATE provider_history_imports SET state = 'complete', updated_at = ? WHERE thread_id = ?").run(
+    new Date().toISOString(),
+    threadId,
+  );
 }
 
 function hasCompactionSchema(db: DatabaseSync): boolean {

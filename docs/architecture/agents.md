@@ -3213,6 +3213,15 @@ agent `DELETE` route deletes it only when the client has `agent-delete-provider-
 (`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
 shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
 the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
+
+"Delete history" of an agent chat or a channel uses the same step for the sessions of its threads
+(`AgentRemoval.deleteChatHistory`, #41979), also for the inactive ones of an earlier "New conversation".
+It runs after OpenBot's own rows are gone and the sessions are released. The session rows stay. The last
+Codex session of the thread is archived, unless another Codex app continued it. The delete also clears the thread's `provider_history_staging` rows and
+marks its imports complete, so that the next start does not read the deleted chat again. The host keeps
+the provider history when a client does not send `deleteProviderHistory`
+([servers.md](servers.md#delete-history-and-channel-context)).
+
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the

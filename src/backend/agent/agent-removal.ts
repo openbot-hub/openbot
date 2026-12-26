@@ -30,6 +30,11 @@ import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 
 export type ProviderHistoryChoice = "delete" | "keep";
 
+export interface ChatThread {
+  agentId: string;
+  threadId: string;
+}
+
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   emitQueue(agentId: string): void;
@@ -43,6 +48,7 @@ export interface AgentRemovalHooks {
   releaseFolderHolders(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   folderProviders(agentId: string): AgentProvider[];
   currentClient(provider: AgentProvider): AgentClient | null;
+  chatClient(agentId: string, provider: AgentProvider): AgentClient | null;
   sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[];
   sessionHistoryClient(provider: AgentProvider): Effect.Effect<AgentClient | null>;
   usageLimitHolds(agentId: string): boolean;
@@ -186,7 +192,7 @@ export class AgentRemoval {
             duration: PROVIDER_STEP_WAIT_MS,
             orElse: () =>
               Effect.sync(() =>
-                this.#logger.warn("A provider step of an agent delete did not end in time.", { stage, agentId }),
+                this.#logger.warn("A provider step of a delete did not end in time.", { stage, agentId }),
               ).pipe(
                 Effect.andThen(Effect.forkDetach(this.#logLateFailure(stage, agentId, running))),
                 Effect.as(onTimeout),
@@ -202,7 +208,7 @@ export class AgentRemoval {
       Effect.tap((exit) =>
         Effect.sync(() => {
           if (Exit.isFailure(exit))
-            this.#logger.warn("A provider step of an agent delete failed after its time limit.", {
+            this.#logger.warn("A provider step of a delete failed after its time limit.", {
               stage,
               agentId,
               ...removalErrorCode(Option.getOrUndefined(Cause.findErrorOption(exit.cause))),
@@ -245,6 +251,33 @@ export class AgentRemoval {
     );
     logKeptSessionHistory(this.#logger, outcomes);
   });
+
+  readonly deleteChatHistory = Effect.fn("AgentRemoval.deleteChatHistory")(function* (
+    this: AgentRemoval,
+    chats: readonly ChatThread[],
+  ) {
+    const [first] = chats;
+    if (!first) return;
+    const history = chats
+      .flatMap(({ threadId }) => this.#store.database.listProviderSessions(threadId))
+      .filter((session) => session.provider !== "codex")
+      .map(({ provider, externalSessionId }) => ({
+        provider,
+        externalSessionId,
+        environments: this.#hooks.sessionHistoryEnvironments(provider),
+      }));
+    const archive = Effect.forEach(
+      chats,
+      ({ agentId, threadId }) => this.#threads.archiveDeletedChat(threadId, this.#hooks.chatClient(agentId, "codex")),
+      { discard: true },
+    );
+    yield* this.#providerStep(
+      "provider-history",
+      first.agentId,
+      Effect.andThen(archive, this.#deleteSessionHistory(history)),
+      undefined,
+    );
+  }, Effect.uninterruptible);
 
   #deletable(agentId: string): AgentSummary | undefined {
     if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
@@ -498,7 +531,7 @@ function logKeptSessionHistory(logger: Logger, outcomes: readonly SessionHistory
     });
   }
   for (const [provider, { sessions, code }] of kept)
-    logger.warn("Some provider history of a deleted agent stays on this computer.", {
+    logger.warn("Some provider history of a deleted agent or chat stays on this computer.", {
       provider,
       sessions,
       ...(code ? { code } : {}),
