@@ -111,6 +111,12 @@ export class ModelRecovery {
     return this.#known.has(key);
   }
 
+  endProven(key: string): boolean {
+    const state = this.#states.get(key);
+    if (!state?.needsProof) return this.#known.has(key);
+    return [state.resetAt, state.windowResetAt].some((resetAt) => resetAt !== null && Date.now() >= resetAt);
+  }
+
   holds(key: string): boolean {
     return this.#states.get(key)?.spent === true;
   }

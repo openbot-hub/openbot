@@ -152,6 +152,19 @@ export class LaneModels {
     return this.#lastRuns.get(lastRunKey(agent, key))?.own === true;
   }
 
+  wantedModel(agent: AgentSummary, key: string): AgentModelChoice | null {
+    const own = this.#ownChoice(agent, key);
+    return own && this.#hooks.account(agent, own);
+  }
+
+  lastRunModel(agent: AgentSummary, key: string, threadId: string): AgentModelChoice | null {
+    return (
+      this.#lastRuns.get(lastRunKey(agent, key))?.model ??
+      this.#database.listProviderSessions(threadId).findLast((session) => session.state === "active") ??
+      null
+    );
+  }
+
   runsOwnModel(agent: AgentSummary, key: string): boolean {
     return this.#ownChoice(agent, key) !== null;
   }

@@ -296,6 +296,10 @@ export class UsageLimitGate {
     return this.#recovery.returnCheck(limitKey(limit.provider, limit.accountId, limit.model), limit);
   }
 
+  limitEndProven(limit: UsageLimitKey): boolean {
+    return this.#recovery.endProven(limitKey(limit.provider, limit.accountId, limit.model));
+  }
+
   higherBackupCheck(agentId: string, limit: UsageLimitKey): HigherBackupCheck {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     const holds = [key, agentHoldKey(key, agentId)].map((holdKey) => this.#moveUpHolds.get(holdKey)?.endsAt ?? 0);
