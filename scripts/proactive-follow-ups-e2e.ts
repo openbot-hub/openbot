@@ -3080,10 +3080,23 @@ try {
     });
     host.completed("ada", [repeated]);
     await settle(HOUR);
-    reviewResult = () => undefined;
     assert.ok(host.list(owner).items.some((item) => item.messageId === "repeated" && item.state === "open"));
+    const again = host.list(owner).items.find((item) => item.messageId === "repeated");
+    assert.ok(again);
+    fill((stored.read(owner)?.items ?? []).filter(({ item }) => item.id !== again.id));
+    host.change(owner, { kind: "item", id: retired.item.id, action: "reopen" });
+    const closing = say("closing", evidence);
+    now += MINUTE;
+    host.change(owner, { kind: "item", id: retired.item.id, action: "done" });
+    host.completed("ada", [closing]);
+    await settle(HOUR);
+    reviewResult = () => undefined;
+    assert.equal(
+      host.list(owner).items.some((item) => item.messageId === "closing"),
+      false,
+    );
     pass(
-      "Items of the last day move only when no place is free, the oldest first. A request that repeats a moved item is saved again",
+      "Items of the last day move only when no place is free, the oldest first. A request that repeats a moved item is saved again, but not after the user reopened and closed that item",
     );
     const listFull = () =>
       followUpListFull({
