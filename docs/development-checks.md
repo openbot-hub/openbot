@@ -595,7 +595,7 @@ counts in `tools/agent-context/budget.json`. It uses the same rules as the type 
 baseline. A raise is a hand edit that a reviewer sees. The fixture agent has no memories, teammates,
 skills, or connected vault, so the counts measure only OpenBot's own text:
 
-- `instructions.claude` and `instructions.codex`: `developerInstructionParts()` with the options of each
+- `instructions.claude` and `instructions.codex`: `developerInstructions()` with the options of each
   provider.
 - `visible-tools`: the visible tool definitions that Codex and the local MCP bridge receive.
 - `catalog.schemas` and `catalog.descriptions`: all built-in catalog tools, which `tool_search` and
@@ -607,7 +607,7 @@ The script writes the counts to `.openbot-build/agent-context-budget/report.json
 measure the schemas that the Claude Agent SDK makes from the Zod shapes of Claude's visible tools.
 CI runs it in the `check` job.
 
-`developerInstructionParts()` adds some rules only on macOS or Windows. The script sets the `platform`
+`developerInstructions()` adds some rules only on macOS or Windows. The script sets the `platform`
 option to `linux`, so it measures the same sizes as CI on each computer.
 
 ### Frozen migrations
