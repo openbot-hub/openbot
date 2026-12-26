@@ -127,7 +127,7 @@ export function VaultAgentsButton(props: {
         onClick={() => setOpen(true)}
       >
         <AgentStack agents={chosen()} />
-        {summary()}
+        <span class="vault-agents-summary">{summary()}</span>
       </Button>
       <Show when={open()}>
         <VaultAgentsDialog

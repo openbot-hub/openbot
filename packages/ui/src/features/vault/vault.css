@@ -11,6 +11,13 @@
   white-space: nowrap;
 }
 
+.vault-agents-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vault-icon {
   display: inline-grid;
   flex: none;
@@ -691,4 +698,50 @@
   color: var(--openbot-text-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.vault-long-list {
+  --vault-row-height: 64px;
+  container: vault-long-list / inline-size;
+}
+
+.vault-panel .vault-long-list > .ui-item {
+  height: var(--vault-row-height);
+  flex-wrap: nowrap;
+  align-content: center;
+}
+
+.vault-panel .vault-long-list > .ui-item > .ui-item-media ~ .ui-item-content {
+  min-width: 0;
+}
+
+.vault-panel .vault-long-list > .ui-item > .ui-item-actions {
+  flex-wrap: nowrap;
+}
+
+.vault-long-list .marketplace-skill-agents-trigger {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+@container vault-long-list (width < 440px) {
+  .vault-panel .vault-long-list > .ui-item {
+    --vault-row-height: 104px;
+    flex-wrap: wrap;
+  }
+
+  .vault-panel .vault-long-list > .ui-item > .ui-item-media ~ .ui-item-content {
+    flex-basis: 75%;
+  }
+}
+
+@container vault-long-list (width < 560px) {
+  .vault-panel .vault-long-list[data-codes] > .ui-item {
+    --vault-row-height: 104px;
+    flex-wrap: wrap;
+  }
+
+  .vault-panel .vault-long-list[data-codes] > .ui-item > .ui-item-media ~ .ui-item-content {
+    flex-basis: 75%;
+  }
 }
