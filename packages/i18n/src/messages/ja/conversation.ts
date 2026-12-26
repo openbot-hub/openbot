@@ -92,6 +92,7 @@ export const messages = {
   "conversation.threads.waitingCount": "あなたを待っています: {count}",
   "conversation.threads.allUnread": "すべてのスレッド、新しい返信あり",
   "conversation.threads.notShownCount": { other: "{count} 件のスレッド" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "開いているスレッド",
   "conversation.threads.current": "スレッド: {title}",
   "conversation.threads.actions": "スレッドの操作",

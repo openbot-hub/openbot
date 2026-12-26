@@ -1822,6 +1822,7 @@ queues again, so a higher limit starts waiting turns at once.
 
 The chat header shows a tab for the main thread and one for each open side thread, a "+" button and a
 menu of all threads with an "Archived" group (`packages/ui/src/features/conversation/threads/`). The
+button of this menu shows the working or waiting mark of a thread that the header does not show. The
 user starts a side thread with "+" (a draft tab that becomes a thread with its first message) or moves
 a queued message to one ("Run in new thread"). Which tabs are open, their order and the open tab are
 kept per device in `localStorage` (`openbot:thread-tabs:v1`, server id → agent id); closing a tab

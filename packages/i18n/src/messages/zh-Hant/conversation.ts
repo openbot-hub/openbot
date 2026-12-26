@@ -91,6 +91,7 @@ export const messages = {
   "conversation.threads.waitingCount": "等待你處理：{count}",
   "conversation.threads.allUnread": "全部討論串，有新回覆",
   "conversation.threads.notShownCount": { other: "{count} 個討論串" },
+  "conversation.threads.hiddenStatus": "{title}：{status}",
   "conversation.threads.open": "開啟的討論串",
   "conversation.threads.current": "討論串：{title}",
   "conversation.threads.actions": "討論串操作",

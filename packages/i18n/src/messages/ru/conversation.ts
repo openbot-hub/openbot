@@ -96,6 +96,7 @@ export const messages = {
     many: "{count} веток",
     other: "Веток: {count}",
   },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Открытые ветки",
   "conversation.threads.current": "Ветка: {title}",
   "conversation.threads.actions": "Действия с веткой",

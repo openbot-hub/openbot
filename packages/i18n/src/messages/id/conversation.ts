@@ -92,6 +92,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Menunggu Anda: {count}",
   "conversation.threads.allUnread": "Semua utas, balasan baru",
   "conversation.threads.notShownCount": { other: "{count} utas" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Buka utas",
   "conversation.threads.current": "Utas: {title}",
   "conversation.threads.actions": "Tindakan utas",
