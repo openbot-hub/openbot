@@ -68,6 +68,7 @@ export const EMAIL_ERROR_CODES = [
   "auth",
   "app-password",
   "oauth-only",
+  "imap-disabled",
   "network",
   "tls",
   "timeout",

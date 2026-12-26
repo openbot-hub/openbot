@@ -1084,6 +1084,7 @@ function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
     case "auth":
     case "app-password":
     case "oauth-only":
+    case "imap-disabled":
     case "network":
     case "tls":
       return "not-running";
