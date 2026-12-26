@@ -79,7 +79,7 @@ function isMcpUnavailableDiagnostic(message: string): boolean {
 }
 
 function isMcpUnreachableDiagnostic(message: string): boolean {
-  return /\berror sending request\b|\bconnection (?:refused|reset)\b|\bECONNREFUSED\b|\bECONNRESET\b|\bENOTFOUND\b|\bEAI_AGAIN\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|\bdns error\b|\bfailed to lookup address\b|\bno route to host\b|\bnetwork is unreachable\b/i.test(
+  return /\berror sending request\b|\bconnection (?:refused|reset)\b|\bECONNREFUSED\b|\bECONNRESET\b|\bENOTFOUND\b|\bEAI_AGAIN\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|\bdns error\b|\bfailed to lookup address\b|\bno route to host\b|\bnetwork is unreachable\b|\b(?:HTTP|status(?:\s+code)?)\W{0,3}(?:404|410)\b|\bMCP endpoint not found\b/i.test(
     message,
   );
 }
