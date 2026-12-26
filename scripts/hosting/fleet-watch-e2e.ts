@@ -18,6 +18,41 @@ const MINUTE = 60_000;
 const checks: E2eCheck[] = [];
 const check = makeRecord(checks);
 
+interface PostedCard {
+  title: string;
+  color: number;
+  description: string;
+  fields: { name: string; value: string }[];
+  footer?: { text: string };
+}
+
+interface PostedMessage {
+  content?: string;
+  embeds?: PostedCard[];
+  allowed_mentions: unknown;
+}
+
+function messageText({ content, embeds = [] }: PostedMessage): string {
+  const cards = embeds.map(({ title, description, fields, footer }) =>
+    [
+      `${title}\n${description}`,
+      ...fields.map(({ name, value }) => `${name}\n${value}`),
+      ...(footer ? [footer.text] : []),
+    ].join("\n\n"),
+  );
+  return [...(content === undefined ? [] : [content]), ...cards].join("\n\n");
+}
+
+const fitsDiscord = ({ embeds = [] }: PostedMessage) =>
+  embeds.length === 1 &&
+  embeds.every(
+    ({ title, description, fields }) =>
+      title.length <= 256 &&
+      description.length <= 4096 &&
+      fields.length <= 25 &&
+      fields.every(({ name, value }) => name.length <= 256 && value.length <= 1024),
+  );
+
 interface World {
   now: number;
   leaseweb: { id: string; reference: string; ip: string }[];
@@ -214,13 +249,13 @@ async function main() {
       child.once("error", fail);
       child.once("close", done);
     });
-    const messages: { content: string; allowed_mentions: unknown }[] = existsSync(messagesFile)
+    const messages: PostedMessage[] = existsSync(messagesFile)
       ? readFileSync(messagesFile, "utf8")
           .trim()
           .split("\n")
           .map((line) => JSON.parse(line))
       : [];
-    return { code, texts: messages.map(({ content }) => content), messages, printed: output.slice(outputBefore) };
+    return { code, texts: messages.map(messageText), messages, printed: output.slice(outputBefore) };
   };
   const tagged = (text: string) => `<@&${BACKEND_TEAM_ROLE_ID}> ${text}`;
   const expect = (name: string, result: Awaited<ReturnType<typeof run>>, texts: string[], code = 0) =>
@@ -230,11 +265,11 @@ async function main() {
     expect("a healthy fleet before 09:00 is quiet", await run(), []);
     expect("the first run after 09:00 in Warsaw posts the status", await run(3 * 60), [
       [
-        "🟢 **Daily server status** · all OK",
-        "- Hosted servers: 62 of 62 up",
-        "- Custom and internal servers: 1 of 1 up",
-        "- Free pool machines: 1 of 1 up",
-        "- Signal homes: 8 of 8 up",
+        "🟢 Daily server status · all OK",
+        "🟢 **Hosted servers** · 62 of 62 up",
+        "🟢 **Custom and internal servers** · 1 of 1 up",
+        "🟢 **Free pool machines** · 1 of 1 up",
+        "🟢 **Signal homes** · 8 of 8 up",
         "",
         "No issues since the last status.",
       ].join("\n"),
@@ -300,21 +335,28 @@ async function main() {
     const nextDay = await run(24 * 60);
     expect("the next status has each group, the open issues, the fixed issues and the new list", nextDay, [
       [
-        "🔴 **Daily server status** · 3 open",
-        "- Hosted servers: 59 of 62 up · 2 down · 1 never connected",
-        "- Custom and internal servers: 1 of 1 up",
-        "- Free pool machines: 0 of 1 up · 1 down",
-        "- Signal homes: 8 of 8 up",
-        "- OpenBot versions: 3 on 0.96.10 · 2 on 0.96.6 · 1 on 0.95.0 · 53 not known",
-        "- Server list: +2 −2 since the last status",
+        "🔴 Daily server status · 3 open",
+        "🔴 **Hosted servers** · 59 of 62 up · **2 down** · 1 never connected",
+        "🟢 **Custom and internal servers** · 1 of 1 up",
+        "🔴 **Free pool machines** · 0 of 1 up · **1 down**",
+        "🟢 **Signal homes** · 8 of 8 up",
+        "-# Server list: +2 −2 since the last status",
         "",
-        "**Open issues** · 3",
-        "- starter server · 00000002 · leaseweb:102 · OpenBot is not connected to Signal · 24 h",
-        "- starter server · 00000061 · boat · OpenBot is not connected to Signal · 24 h",
-        "- free pool machine · leaseweb:200 · the machine does not answer · 24 h",
+        "Open issues · 3",
+        "- starter server · 00000002 · leaseweb:102 · OpenBot is not connected to Signal · **24 h**",
+        "- starter server · 00000061 · boat · OpenBot is not connected to Signal · **24 h**",
+        "- free pool machine · leaseweb:200 · the machine does not answer · **24 h**",
         "",
-        "**Fixed since the last status** · 1",
-        "- starter server · 00000000 · leaseweb:100 · OpenBot is not connected to Signal · 8 min",
+        "OpenBot versions · 59 connected",
+        "```",
+        "0.96.10    █░░░░░░░░░   3",
+        "0.96.6     █░░░░░░░░░   2",
+        "0.95.0     █░░░░░░░░░   1",
+        "not known  █████████░  53",
+        "```",
+        "",
+        "Fixed since the last status · 1",
+        "- starter server · 00000000 · leaseweb:100 · OpenBot is not connected to Signal · **8 min**",
       ].join("\n"),
     ]);
     check(
@@ -471,17 +513,17 @@ async function main() {
     const fixed = await run(24 * 60);
     check(
       "a status with many versions gives the 6 newest and the sum of the others",
-      fixed.texts[0]?.includes(
-        "- OpenBot versions: 1 on 0.96.8 · 1 on 0.96.7 · 1 on 0.96.6 · 1 on 0.96.5 · 1 on 0.96.4 · 1 on 0.96.3 · 3 on older versions · ",
-      ) === true,
+      /```\n0\.96\.8 .+ 1\n0\.96\.7 .+ 1\n(0\.96\.\d .+ 1\n){4}older .+ 3\nnot known .+\n```/u.test(
+        fixed.texts[0] ?? "",
+      ),
       fixed,
     );
     check(
       "a status with many fixed issues stays short",
       fixed.texts.length === 1 &&
-        fixed.texts[0]?.startsWith("🟢 **Daily server status** · all OK\n") === true &&
-        /\*\*Fixed since the last status\*\* · \d+\n(- .+\n){5}- and \d+ more$/u.test(fixed.texts[0]) &&
-        fixed.texts[0].length < 2000,
+        fixed.texts[0]?.startsWith("🟢 Daily server status · all OK\n") === true &&
+        /Fixed since the last status · \d+\n(- .+\n){5}- and \d+ more$/u.test(fixed.texts[0]) &&
+        fixed.messages.every(fitsDiscord),
       fixed,
     );
 

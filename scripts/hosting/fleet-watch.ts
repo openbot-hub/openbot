@@ -22,6 +22,8 @@ const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
 const VERSIONS_SHOWN = 6;
+const BAR_LENGTH = 10;
+const CARD_COLORS = { ok: 0x2ecc71, problem: 0xe74c3c };
 const DAILY_HOUR = 9;
 const DAILY_ZONE = "Europe/Warsaw";
 
@@ -119,6 +121,14 @@ interface Check {
 interface Message {
   text: string;
   keys: string[];
+}
+
+interface Card {
+  title: string;
+  color: number;
+  description: string;
+  fields: { name: string; value: string }[];
+  footer?: { text: string };
 }
 
 function kindOf(reference: string): Kind {
@@ -451,25 +461,36 @@ function groupLine(group: Member["group"], check: Check, open: ReadonlySet<strin
   if (members.length === 0) return [];
   const count = (state: Member["state"]) => members.filter(([, member]) => member.state === state).length;
   const down = members.filter(([key, { state }]) => state === "checked" && open.has(key)).length;
-  const parts = [`${group}: ${count("checked") - down} of ${members.length} up`];
-  if (down > 0) parts.push(`${down} down`);
+  const up = count("checked") - down;
+  const icon = down > 0 ? "🔴" : up > 0 ? "🟢" : "⚪";
+  const parts = [`${icon} **${group}** · ${up} of ${members.length} up`];
+  if (down > 0) parts.push(`**${down} down**`);
   for (const state of ["unchecked", "never connected"] as const) {
     if (count(state) > 0) parts.push(`${count(state)} ${state === "unchecked" ? "not checked" : state}`);
   }
   return [parts.join(" · ")];
 }
 
-function versionLine({ versions }: Check): string[] {
+function versionField({ versions }: Check): Card["fields"] {
   const counts = new Map<string, number>();
   for (const version of versions) if (version !== null) counts.set(version, (counts.get(version) ?? 0) + 1);
   if (counts.size === 0) return [];
   const newestFirst = [...counts].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }));
-  const parts = newestFirst.slice(0, VERSIONS_SHOWN).map(([version, count]) => `${count} on ${version}`);
   const older = newestFirst.slice(VERSIONS_SHOWN).reduce((sum, [, count]) => sum + count, 0);
-  if (older > 0) parts.push(`${older} on older versions`);
   const unknown = versions.filter((version) => version === null).length;
-  if (unknown > 0) parts.push(`${unknown} not known`);
-  return [`OpenBot versions: ${parts.join(" · ")}`];
+  const rows = [
+    ...newestFirst.slice(0, VERSIONS_SHOWN),
+    ...(older > 0 ? [["older", older] as const] : []),
+    ...(unknown > 0 ? [["not known", unknown] as const] : []),
+  ];
+  const nameWidth = Math.max(...rows.map(([name]) => name.length));
+  const countWidth = Math.max(...rows.map(([, count]) => String(count).length));
+  const table = rows.map(([name, count]) => {
+    const filled = Math.max(1, Math.round((count / versions.length) * BAR_LENGTH));
+    const bar = "█".repeat(filled) + "░".repeat(BAR_LENGTH - filled);
+    return `${name.padEnd(nameWidth)}  ${bar}  ${String(count).padStart(countWidth)}`;
+  });
+  return [{ name: `OpenBot versions · ${versions.length} connected`, value: ["```", ...table, "```"].join("\n") }];
 }
 
 function changeLine(state: State, check: Check): string[] {
@@ -478,32 +499,37 @@ function changeLine(state: State, check: Check): string[] {
   const current = new Set(serverKeys(check));
   const added = [...current].filter((key) => !before.has(key)).length;
   const removed = [...before].filter((key) => !current.has(key)).length;
-  return added + removed > 0 ? [`Server list: +${added} −${removed} since the last status`] : [];
+  return added + removed > 0 ? [`-# Server list: +${added} −${removed} since the last status`] : [];
 }
 
-function dailyText(state: State, check: Check, now: number): string {
+function dailyCard(state: State, check: Check, now: number): Card {
   const open = Object.entries(state.failures).filter(([key, failure]) => check.known.has(key) && confirmed(failure));
   const openKeys = new Set(open.map(([key]) => key));
-  const lines = [
-    ...GROUPS.flatMap((group) => groupLine(group, check, openKeys)),
-    ...versionLine(check),
-    ...changeLine(state, check),
-  ];
-  const title =
-    open.length === 0 ? "🟢 **Daily server status** · all OK" : `🔴 **Daily server status** · ${open.length} open`;
-  const sections = [`${title}\n${listed(lines, lines.length)}`];
-  if (open.length > 0) {
-    const openLines = open.map(([, { label, reason, since }]) => `${label} · ${reason} · ${duration(now - since)}`);
-    sections.push(`**Open issues** · ${open.length}\n${listed(openLines, OPEN_LINES)}`);
-  }
-  if (state.fixed.length > 0) {
-    const fixedLines = state.fixed.map(
-      ({ label, reason, since, until }) => `${label} · ${reason} · ${duration(until - since)}`,
-    );
-    sections.push(`**Fixed since the last status** · ${fixedLines.length}\n${listed(fixedLines, FIXED_LINES)}`);
-  }
-  if (sections.length === 1) sections.push("No issues since the last status.");
-  return sections.join("\n\n");
+  const openLines = open.map(([, { label, reason, since }]) => `${label} · ${reason} · **${duration(now - since)}**`);
+  const fixedLines = state.fixed.map(
+    ({ label, reason, since, until }) => `${label} · ${reason} · **${duration(until - since)}**`,
+  );
+  const issues = (name: string, lines: readonly string[], max: number) =>
+    lines.length > 0 ? [{ name: `${name} · ${lines.length}`, value: listed(lines, max) }] : [];
+  const quiet = openLines.length + fixedLines.length === 0;
+  return {
+    title: open.length === 0 ? "🟢 Daily server status · all OK" : `🔴 Daily server status · ${open.length} open`,
+    color: open.length === 0 ? CARD_COLORS.ok : CARD_COLORS.problem,
+    description: [...GROUPS.flatMap((group) => groupLine(group, check, openKeys)), ...changeLine(state, check)].join(
+      "\n",
+    ),
+    fields: [
+      ...issues("Open issues", openLines, OPEN_LINES),
+      ...versionField(check),
+      ...issues("Fixed since the last status", fixedLines, FIXED_LINES),
+    ],
+    ...(quiet ? { footer: { text: "No issues since the last status." } } : {}),
+  };
+}
+
+function cardText({ title, description, fields, footer }: Card): string {
+  const sections = fields.map(({ name, value }) => `${name}\n${value}`);
+  return [`${title}\n${description}`, ...sections, ...(footer ? [footer.text] : [])].join("\n\n");
 }
 
 function localTime(now: number) {
@@ -519,14 +545,14 @@ function localTime(now: number) {
   return { date: `${value("year")}-${value("month")}-${value("day")}`, hour: Number(value("hour")) };
 }
 
-async function post(webhook: string, text: string, tagTeam: boolean) {
+async function post(webhook: string, message: { content: string } | { embeds: Card[] }, tagTeam: boolean) {
   const url = URL.parse(webhook);
   if (url?.protocol !== "https:") throw new Error("HOSTED_POOL_ALERT_WEBHOOK_URL is not an HTTPS URL.");
   const status = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      content: tagTeam ? `<@&${BACKEND_TEAM_ROLE_ID}> ${text}` : text,
+      ...message,
       allowed_mentions: tagTeam ? { parse: [], roles: [BACKEND_TEAM_ROLE_ID] } : { parse: [] },
     }),
     signal: AbortSignal.timeout(10_000),
@@ -570,14 +596,14 @@ async function watch(environment: NodeJS.ProcessEnv, now: number) {
   const { date, hour } = localTime(now);
   try {
     for (const { text, keys } of problemMessages(state)) {
-      await post(webhook, text, true);
+      await post(webhook, { content: `<@&${BACKEND_TEAM_ROLE_ID}> ${text}` }, true);
       for (const key of keys) {
         const failure = state.failures[key];
         if (failure) failure.alerted = true;
       }
     }
     if (state.checked && hour >= DAILY_HOUR && state.daily?.date !== date) {
-      await post(webhook, dailyText(state, check, now), false);
+      await post(webhook, { embeds: [dailyCard(state, check, now)] }, false);
       state.daily = { date, servers: serverKeys(check) };
       state.fixed = [];
     }
@@ -596,7 +622,7 @@ async function dryRun(environment: NodeJS.ProcessEnv, now: number) {
   for (const failure of Object.values(state.failures)) failure.runs = FAILURES_BEFORE_ALERT[failure.group];
   const messages = problemMessages(state).map(({ text }) => text);
   const neverUp = check.neverUp.map((line) => `Never connected · ${line}`);
-  process.stdout.write(`${[dailyText(state, check, now), ...messages, ...neverUp].join("\n\n")}\n`);
+  process.stdout.write(`${[cardText(dailyCard(state, check, now)), ...messages, ...neverUp].join("\n\n")}\n`);
 }
 
 async function main(args: string[]) {
