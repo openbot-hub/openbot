@@ -152,7 +152,7 @@ import {
   readOpenCodeTruncatedReplyTokens,
   readOpenCodeTurnUsage,
 } from "./opencode-usage";
-import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
+import { openCodeWindowsDirectCommandsEnv, openCodeWindowsShellEnv } from "./opencode-windows-shell";
 import { openRouterServiceTiers } from "./openrouter-service-tiers";
 import { PiAgentClient } from "./pi-client";
 import {
@@ -1179,6 +1179,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             ...agentEnvironment,
             ...opencodeEnv(cli),
             ...openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
+            ...openCodeWindowsDirectCommandsEnv(cli.executable, processEnv),
             ...openCodeAgentDefaultsEnv(
               context.providerStateDirectory,
               { ...process.env, ...agentEnvironment },

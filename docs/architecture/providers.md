@@ -1354,6 +1354,14 @@ user's choice still wins. OpenCode has no variable of its own for the shell, so 
 stdio MCP servers of these agents also see this `SHELL`; GNU make on Windows reads it. Remove this
 when an OpenCode release ships anomalyco/opencode#64901.
 
+OpenCode 2.3.0 and later start each shell command through a helper process, `opencode-pty`. A helper
+that answers after 5 s makes the step fail with "opencode-pty request timed out", but the command can
+still run (anomalyco/opencode#73031, seen on Windows, #41190). On Windows, `opencode-windows-shell.ts`
+sets `OPENCODE_PTY_BIN` to a path that cannot exist, so OpenCode uses its own fallback and starts the
+command directly. A value that the user set stays. OpenCode then writes "process daemon unavailable"
+to its log for each command, and the commands of these agents see the variable. Remove this when an
+OpenCode release no longer reports a late answer as a failed command.
+
 OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog to each request of an
 agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
 `question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
