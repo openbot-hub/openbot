@@ -150,6 +150,8 @@ function hasComputerUse(mcpServers: readonly McpServerConfig[]): boolean {
 
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
+type ToolRepairScope = "agent" | "chat";
+
 interface PendingRuntimeRefresh {
   readonly since: number;
   readonly earlierSince: ReadonlyMap<string, number>;
@@ -401,6 +403,7 @@ export class ThreadLifecycle {
   readonly #threadRuntimeRefreshes = new Map<string, number>();
   readonly #sessionsWithoutComputerUse = new Set<string>();
   readonly #toolRepairs = new Map<string, { at: number; delay: number }>();
+  readonly #failedMcpCalls = new Map<string, Set<string>>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
   readonly #idleReleases = new Map<string, Deferred.Deferred<void>>();
@@ -482,16 +485,60 @@ export class ThreadLifecycle {
     else this.#sessionsWithoutComputerUse.add(externalThreadId);
   }
 
-  #requestRuntimeRefresh(agent: AgentSummary): void {
-    const sessions = new Map<string, ProviderSession>();
+  noteMcpCall(externalThreadId: string, server: string, failed: boolean): void {
+    const servers = this.#failedMcpCalls.get(externalThreadId) ?? new Set<string>();
+    if (failed) servers.add(server);
+    else servers.delete(server);
+    if (servers.size > 0) this.#failedMcpCalls.set(externalThreadId, servers);
+    else this.#failedMcpCalls.delete(externalThreadId);
+  }
+
+  forgetMcpCalls(externalThreadId: string): void {
+    this.#failedMcpCalls.delete(externalThreadId);
+  }
+
+  readonly mcpCallsFailUntilRefresh = Effect.fn("ThreadLifecycle.mcpCallsFailUntilRefresh")(function* (
+    this: ThreadLifecycle,
+    agentId: string,
+    threadId: string,
+    config: McpServerConfig,
+  ) {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    if (!agent || this.runtimeRefreshPendingSince(agentId, threadId) === null) return false;
+    const externalThreadId = this.#store.database.activeProviderSession(threadId, agent.provider)?.externalSessionId;
+    const failed = externalThreadId === undefined ? undefined : this.#failedMcpCalls.get(externalThreadId);
+    const client = externalThreadId === undefined ? undefined : this.#conversation.openClientFor(externalThreadId);
+    if (!failed || !client) return false;
+    const key = yield* this.#sessionMcpServerKey(agent, client, this.#agentMcpServers(agent, threadId), config);
+    return key !== null && failed.has(key);
+  }).bind(this);
+
+  readonly #sessionMcpServerKey = Effect.fn("ThreadLifecycle.sessionMcpServerKey")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    configs: readonly McpServerConfig[],
+    config: McpServerConfig,
+  ) {
+    const own = yield* Effect.result(this.codexOwnServersEffect(client, configs, this.#toolRuntimes()));
+    if (Result.isFailure(own)) return null;
+    return (
+      client.sessionMcpServerName?.(config, agent.workspacePath) ?? codexMcpServerKey(config, own.success.transports)
+    );
+  });
+
+  #requestRuntimeRefresh(agent: AgentSummary, onlyThreadId?: string): void {
+    const earlier = this.#pendingRuntimeRefreshes.get(agent.id);
+    const sessions = new Map<string, ProviderSession>(onlyThreadId === undefined ? [] : earlier?.sessions);
     const database = this.#store.database;
-    for (const threadId of database.activeProviderSessionThreads(agent.id)) {
+    const threadIds =
+      onlyThreadId === undefined ? database.activeProviderSessionThreads(agent.id) : new Set([onlyThreadId]);
+    for (const threadId of threadIds) {
       const active =
         database.activeProviderSession(threadId, agent.provider) ??
         database.listProviderSessions(threadId).findLast((session) => session.state === "active");
       if (active) sessions.set(threadId, active);
     }
-    const earlier = this.#pendingRuntimeRefreshes.get(agent.id);
     const earlierSince = new Map<string, number>();
     for (const [threadId, session] of sessions) {
       const since = this.runtimeRefreshPendingSince(agent.id, threadId);
@@ -552,57 +599,68 @@ export class ThreadLifecycle {
     tested: TestedMcpTools,
   ) {
     if (tested.toolCount === 0) return;
-    const checks = this.#store
-      .list()
-      .flatMap((agent) =>
-        this.#conversation
-          .openAgentThreads(agent.id)
-          .map(([externalThreadId, client]) =>
-            this.#chatNeedsToolRepair(agent, client, externalThreadId, config, tested).pipe(
-              Effect.map((needed) => (needed ? agent.id : null)),
-            ),
-          ),
-      );
-    const agentIds = new Set(yield* Effect.all(checks, { concurrency: "unbounded" }));
+    const checks = this.#store.list().flatMap((agent) =>
+      this.#conversation.openAgentThreads(agent.id).map(([externalThreadId, client]) =>
+        this.#chatToolRepair(agent, client, externalThreadId, config, tested).pipe(
+          Effect.map((scope) => ({
+            agent,
+            scope,
+            provider: client.provider,
+            externalThreadId,
+            threadId: this.#conversation.publicThreadId(agent.id, externalThreadId),
+          })),
+        ),
+      ),
+    );
+    const repairs = yield* Effect.all(checks, { concurrency: "unbounded" });
+    const agentIds = new Set(repairs.flatMap(({ agent, scope }) => (scope === "agent" ? [agent.id] : [])));
     for (const agentId of agentIds) {
-      if (agentId === null) continue;
       logger.info("A chat has other MCP tools than the server test found. Its session starts again.", { agentId });
       yield* this.refreshAgentRuntime(agentId);
     }
+    for (const { agent, scope, provider, externalThreadId, threadId } of repairs) {
+      if (scope !== "chat" || agentIds.has(agent.id)) continue;
+      yield* this.applyPendingRuntimeRefresh(agent);
+      const session = this.#store.database.activeProviderSession(threadId, provider);
+      if (session?.externalSessionId !== externalThreadId) continue;
+      logger.info("The last call of a chat to a tested MCP server failed. Its session starts again.", {
+        agentId: agent.id,
+      });
+      this.#requestRuntimeRefresh(agent, threadId);
+      yield* this.applyPendingRuntimeRefresh(agent);
+    }
   }).bind(this);
 
-  readonly #chatNeedsToolRepair = Effect.fn("ThreadLifecycle.chatNeedsToolRepair")(function* (
+  readonly #chatToolRepair = Effect.fn("ThreadLifecycle.chatToolRepair")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
     client: AgentClient,
     externalThreadId: string,
     config: McpServerConfig,
     tested: TestedMcpTools,
-  ) {
-    if (!client.threadMcpTools || this.#conversation.loadedClientFor(externalThreadId) !== client) return false;
+  ): Effect.fn.Return<ToolRepairScope | null> {
+    if (!client.threadMcpTools || this.#conversation.loadedClientFor(externalThreadId) !== client) return null;
     const threadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     const session = this.#store.database.activeProviderSession(threadId, client.provider);
-    if (session?.externalSessionId !== externalThreadId) return false;
+    if (session?.externalSessionId !== externalThreadId) return null;
     const configs = this.#agentMcpServers(agent, threadId);
-    if (!configs.some((row) => row.id === config.id)) return false;
-    const own = yield* Effect.result(this.codexOwnServersEffect(client, configs, this.#toolRuntimes()));
-    if (Result.isFailure(own)) return false;
-    const chat: ThreadMcpTools = yield* client.threadMcpTools(
-      externalThreadId,
-      client.sessionMcpServerName?.(config, agent.workspacePath) ?? codexMcpServerKey(config, own.success.transports),
-    );
-    if (chat === "pending") return false;
+    if (!configs.some((row) => row.id === config.id)) return null;
+    const serverKey = yield* this.#sessionMcpServerKey(agent, client, configs, config);
+    if (serverKey === null) return null;
+    const chat: ThreadMcpTools = yield* client.threadMcpTools(externalThreadId, serverKey);
+    if (chat === "pending") return null;
     const key = JSON.stringify([threadId, config.id]);
-    if (chat !== "unreadable" && chatHasTestedTools(chat, tested)) {
+    const sameTools = chat !== "unreadable" && chatHasTestedTools(chat, tested);
+    if (sameTools && !this.#failedMcpCalls.get(externalThreadId)?.has(serverKey)) {
       this.#toolRepairs.delete(key);
-      return false;
+      return null;
     }
     const now = Date.now();
     const last = this.#toolRepairs.get(key);
-    if (last && now < last.at) return false;
+    if (last && now < last.at) return null;
     const delay = last ? Math.min(last.delay * 2, TOOL_REPAIR_RETRY_MS.max) : TOOL_REPAIR_RETRY_MS.first;
     this.#toolRepairs.set(key, { at: now + delay, delay });
-    return true;
+    return sameTools ? "chat" : "agent";
   });
 
   pendingHandoff(threadId: string): string | undefined {
@@ -740,6 +798,7 @@ export class ThreadLifecycle {
     this.#refusedFiles.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
+    this.#failedMcpCalls.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
     this.#turnSessionStarts.clear();

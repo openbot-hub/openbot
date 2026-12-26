@@ -3238,6 +3238,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         waitServesRequests: (agentId, deliveryIds) => this.#waits.servesDeliveries(agentId, deliveryIds),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
+        noteMcpCall: (externalThreadId, server, failed) => this.#threads.noteMcpCall(externalThreadId, server, failed),
+        forgetMcpCalls: (externalThreadId) => this.#threads.forgetMcpCalls(externalThreadId),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
         followProviderModel: (agentId, from, to) => {
           Effect.runFork(
@@ -3499,6 +3501,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         {
           pendingSince: (agentId, threadId) => this.#threads.runtimeRefreshPendingSince(agentId, threadId),
           waitsForBackground: (agentId, threadId) => this.#threads.runtimeRefreshWaitsForBackground(agentId, threadId),
+          callsFailUntilReload: (agentId, threadId, config) =>
+            this.#threads.mcpCallsFailUntilRefresh(agentId, threadId, config),
         },
         () => options.mcpAgentAccessReadable?.() ?? true,
       ),
