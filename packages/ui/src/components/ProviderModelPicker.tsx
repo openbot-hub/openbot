@@ -220,6 +220,11 @@ const TRIGGER_SWAP: SwapMotion = {
   leave: { duration: 180, easing: "ease" },
 };
 
+export function accountRailKey(rail: RailId, accountId: string | null): RailKey {
+  if (!accountId || accountId === DEFAULT_PROVIDER_ACCOUNT_ID || rail === CUSTOM_RAIL) return rail;
+  return `${rail}:${accountId}`;
+}
+
 export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const text = useText();
   const { t, format } = text;
@@ -271,9 +276,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     visibleProviders().flatMap((rail): RailKey[] => {
       const accounts = railAccounts(rail);
       if (!accounts.length || rail === CUSTOM_RAIL) return [rail];
-      const keys = accounts.map((account) =>
-        account.id === DEFAULT_PROVIDER_ACCOUNT_ID ? rail : (`${rail}:${account.id}` as const),
-      );
+      const keys = accounts.map((account) => accountRailKey(rail, account.id));
       return railPool(rail) ? [rail, ...keys] : keys;
     }),
   );
@@ -306,11 +309,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     props.provider === "acp" || isCustomEndpointModel(props.provider, props.value, customIds())
       ? CUSTOM_RAIL
       : props.provider;
-  const activeKey = (): RailKey => {
-    const account = currentAccount();
-    const rail = activeProvider();
-    return account && rail !== CUSTOM_RAIL ? `${rail}:${account}` : rail;
-  };
+  const activeKey = (): RailKey => accountRailKey(activeProvider(), currentAccount());
   const [railProvider, setRailProvider] = createSignal<RailKey>(untrack(activeKey));
   let shownProvider = untrack(activeProvider);
 
