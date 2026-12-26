@@ -2181,7 +2181,9 @@ export class DrainScheduler {
               yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
           }
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-          yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
+          const reported = this.#replyRetry.tried(delivery.id);
+          if (!this.#scheduleReplyRetry(delivery, error))
+            yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
@@ -2200,8 +2202,6 @@ export class DrainScheduler {
             reason: detail,
             ...blockLog,
           });
-          const reported = this.#replyRetry.tried(delivery.id);
-          this.#scheduleReplyRetry(delivery, error);
           if (ref) this.#hooks.reminderFailed(ref);
           else if (!reported)
             this.#hooks.emitError(
@@ -2274,8 +2274,8 @@ export class DrainScheduler {
       .pipe(
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
-          onSuccess: (requesterId) => {
-            if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+          onSuccess: (requesterIds) => {
+            for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
           },
         }),
       );
@@ -2293,11 +2293,11 @@ export class DrainScheduler {
     );
   }
 
-  #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): void {
+  #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): boolean {
     const agent = this.#store.get(delivery.recipientAgentId);
-    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return;
-    if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return;
-    this.#replyRetry.schedule(delivery.id, agent.id, agent.provider);
+    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return false;
+    if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return false;
+    return this.#replyRetry.schedule(delivery.id, agent.id, agent.provider);
   }
 
   retryRecentReplies(): void {

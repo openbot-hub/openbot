@@ -571,7 +571,7 @@ export class BootRecovery {
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
-        const requesterId = yield* this.#mailbox
+        const requesterIds = yield* this.#mailbox
           .answerFailedRequest(
             id,
             (taskId) => this.#hooks.taskOpen(taskId),
@@ -582,11 +582,11 @@ export class BootRecovery {
             Effect.catch((failure) =>
               Effect.sync(() => {
                 this.#hooks.emitError("failed_request_answer_failed", failure.cause, delivery.recipientAgentId);
-                return null;
+                return [];
               }),
             ),
           );
-        if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+        for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
       }
     }
     if (ownChat && !continuation) {

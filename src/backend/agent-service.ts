@@ -11155,7 +11155,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#cancelQueued(agentId, deliveryId);
     const messageId = this.#mailbox.getDelivery(deliveryId)?.delivery.messageId;
     if (!messageId || this.#mailbox.teammateThreadOfRequest(agentId, messageId) === undefined) return;
-    const starterId = yield* this.#mailbox
+    const requesterIds = yield* this.#mailbox
       .answerFailedRequest(
         deliveryId,
         (taskId) => this.#tasks.threadId(taskId) !== null,
@@ -11166,9 +11166,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         true,
       )
       .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "answer cancelled request", cause })));
-    if (!starterId) return;
-    this.#mailboxSync.emitQueue(starterId);
-    this.#drain.scheduleDrain(starterId);
+    for (const requesterId of requesterIds) {
+      this.#mailboxSync.emitQueue(requesterId);
+      this.#drain.scheduleDrain(requesterId);
+    }
   }).bind(this);
 
   #cancelQueued(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
@@ -11850,7 +11851,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (taskId === null && this.#waitsForTeammateNewChat(agentId, deliveryId)) return "new-chat";
     if (entry !== "joins" && entry !== "own-turn") return entry;
     if (this.#personTurn(agentId, turnId, taskId)) return "person-turn";
-    if (entry === "own-turn") return entry;
+    if (entry === "own-turn" || this.#mailbox.answersHandedOnRequest(deliveryId)) return "own-turn";
     const recipientEndsChat = taskId === null && this.#requestedNewChats.get(agentId)?.by === "self";
     return recipientEndsChat || this.#noticeWaitsForQuietTurn(agentId, turnId, taskId, deliveryId) ? "own-turn" : null;
   }
@@ -11888,7 +11889,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #servesAgentRequest(agentId: string, turnId: string, taskId: string | null): boolean {
     return this.#turnDeliveries(agentId, turnId, taskId).some(
       ({ delivery }) =>
-        teammateRequest(delivery, (followUp) => this.#mailbox.followsUpOwnAnswer(followUp)) &&
+        (teammateRequest(delivery, (followUp) => this.#mailbox.followsUpOwnAnswer(followUp)) ||
+          this.#mailbox.answersHandedOnRequest(delivery.id)) &&
         !this.#mailbox.steeredIntoOtherWork(delivery.id),
     );
   }

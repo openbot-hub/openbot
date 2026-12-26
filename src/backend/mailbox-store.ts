@@ -295,6 +295,18 @@ function isActiveDelivery(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running";
 }
 
+const HANDED_ON_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
+
+type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string } };
+
+type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
+
+export interface HandedOnResult {
+  requestId: string;
+  requesterId: string;
+  heldTurnIds: string[];
+}
+
 interface ConversationIndexEntry {
   message: StoredMessage;
   ownMessage: boolean;
@@ -1797,20 +1809,22 @@ export class MailboxStore {
   awaitsTeammate(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean {
     const messages = this.#messagesById();
     const sourceTurnIds = this.#sourceTurnIds();
+    const handedOn = this.#handedOnCheck();
     return this.#state.deliveries.some(
       (delivery) =>
-        this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages) &&
+        this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages, handedOn) &&
         (turnIds === null || turnIds.has(sourceTurnIds.get(delivery.messageId) ?? "")),
     );
   }
 
   teammateStillWorks(agentId: string, taskId: string | null): boolean {
     const messages = this.#messagesById();
+    const handedOn = this.#handedOnCheck();
     return this.#state.deliveries.some(
       (delivery) =>
         delivery.status !== "queued" &&
-        this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages) &&
-        !this.hasResultFrom(delivery.recipientAgentId, delivery.messageId),
+        this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages, handedOn) &&
+        (!this.hasResultFrom(delivery.recipientAgentId, delivery.messageId) || handedOn(delivery)),
     );
   }
 
@@ -1819,16 +1833,142 @@ export class MailboxStore {
     taskId: string | null,
     delivery: StoredDelivery,
     messages: ReadonlyMap<string, StoredMessage>,
+    handedOn: HandedOnCheck,
   ): boolean {
-    const held = delivery.status === "completed";
-    if ((!held && !isActiveDelivery(delivery)) || delivery.recipientAgentId === agentId) return false;
+    if (delivery.recipientAgentId === agentId) return false;
     const request = messages.get(delivery.messageId);
     return (
       request?.sender.kind === "agent" &&
       request.sender.agentId === agentId &&
       request.expectsReply !== false &&
       (request.senderTaskId ?? null) === taskId &&
-      (!held || this.heldByTask(delivery.recipientAgentId, request.id))
+      (isActiveDelivery(delivery) ||
+        (delivery.status === "completed" && this.heldByTask(delivery.recipientAgentId, request.id)) ||
+        handedOn(delivery))
+    );
+  }
+
+  #requestsOfTurn(agentId: string, firstTurnId: string | null | undefined): AgentRequest[] {
+    const found = new Map<string, AgentRequest>();
+    const turnIds = new Set(firstTurnId ? [firstTurnId] : []);
+    for (const turnId of turnIds)
+      for (const delivery of this.#deliveriesOfTurn(agentId, turnId)) {
+        const message = this.#messageById(delivery.messageId);
+        if (!message || message.channelId) continue;
+        const behind = this.#turnAsking(agentId, message);
+        if (behind !== null) turnIds.add(behind);
+        else if (
+          isRequestTo(message, agentId) &&
+          HANDED_ON_STATUSES.has(delivery.status) &&
+          this.chainOriginAgentId(message.id) !== agentId
+        )
+          found.set(message.id, message);
+      }
+    return [...found.values()];
+  }
+
+  #turnAsking(agentId: string, reply: StoredMessage): string | null {
+    if (!isTeammateReply(reply)) return null;
+    if (isAnswer(reply)) return this.#turnBehind(agentId, reply.id, undefined);
+    const request = this.#answeredRequestOf(agentId, reply);
+    return (request && this.#sourceTurnIds().get(request.id)) ?? null;
+  }
+
+  #requestsBehindReply(agentId: string, messageId: string): AgentRequest[] {
+    const reply = this.#messageById(messageId);
+    return reply ? this.#requestsOfTurn(agentId, this.#turnAsking(agentId, reply)) : [];
+  }
+
+  #requestsBehindAnswer(agentId: string, messageId: string): AgentRequest[] {
+    const reply = this.#messageById(messageId);
+    return reply && isAnswer(reply) ? this.#requestsBehindReply(agentId, messageId) : [];
+  }
+
+  wroteTo(agentId: string, turnId: string, recipientAgentId: string): boolean {
+    return this.attemptTurnIds(agentId, turnId).some((id) =>
+      this.hasAgentMessageFromTurnTo(agentId, id, recipientAgentId, new Set()),
+    );
+  }
+
+  #requestsBehindRequest(request: AgentRequest, askedAgentId: string): AgentRequest[] {
+    return this.#requestsOfTurn(request.sender.agentId, this.#sourceTurnIds().get(request.id)).filter(
+      ({ sender }) => sender.agentId !== askedAgentId,
+    );
+  }
+
+  #handedOnKeys(): ReadonlySet<string> {
+    const keys = new Set<string>();
+    const hold = (agentId: string, requests: readonly AgentRequest[]) => {
+      for (const request of requests) {
+        const key = `${agentId}:${request.id}`;
+        if (keys.has(key)) continue;
+        keys.add(key);
+        hold(request.sender.agentId, this.#requestsBehindRequest(request, agentId));
+      }
+    };
+    for (const { messageId, recipientAgentId, turnId } of [
+      ...this.#openDeliveries(),
+      ...this.#heldRequestDeliveries(),
+    ]) {
+      const message = this.#messageById(messageId);
+      if (!message || message.channelId) continue;
+      hold(
+        recipientAgentId,
+        this.#requestsBehindReply(recipientAgentId, messageId).filter(
+          ({ sender }) => turnId === null || !this.wroteTo(recipientAgentId, turnId, sender.agentId),
+        ),
+      );
+      if (isRequestTo(message, recipientAgentId) && !this.hasResultFrom(recipientAgentId, messageId))
+        hold(message.sender.agentId, this.#requestsBehindRequest(message, recipientAgentId));
+    }
+    return keys;
+  }
+
+  #handedOnCheck(): HandedOnCheck {
+    let keys: ReadonlySet<string> | undefined;
+    return ({ recipientAgentId, messageId }) => {
+      keys ??= this.#handedOnKeys();
+      return keys.has(`${recipientAgentId}:${messageId}`);
+    };
+  }
+
+  handedOnResults(agentId: string, messageIds: readonly string[]): HandedOnResult[] {
+    const requests = new Map(
+      messageIds.flatMap((id) => this.#requestsBehindAnswer(agentId, id)).map((request) => [request.id, request]),
+    );
+    const handedOn = this.#handedOnCheck();
+    return [...requests.values()]
+      .filter(
+        ({ id }) =>
+          !messageIds.includes(id) &&
+          !handedOn({ recipientAgentId: agentId, messageId: id }) &&
+          !this.heldByTask(agentId, id),
+      )
+      .map(({ id, sender }) => ({
+        requestId: id,
+        requesterId: sender.agentId,
+        heldTurnIds: this.#heldAnswerTurnIds(agentId, id, sender.agentId),
+      }));
+  }
+
+  #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {
+    const chain = new Set<string>();
+    const held = new Set<string>();
+    for (const delivery of this.#deliveriesFor(agentId)) {
+      const isRequest = delivery.messageId === requestId;
+      const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
+      if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
+      for (const turnId of this.attemptTurnIds(agentId, delivery.turnId)) chain.add(turnId);
+      if (!isRequest && delivery.status === "completed" && !this.wroteTo(agentId, delivery.turnId, requesterId))
+        held.add(delivery.turnId);
+    }
+    return [...held];
+  }
+
+  answersHandedOnRequest(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    return (
+      delivery !== undefined && this.#requestsBehindAnswer(delivery.recipientAgentId, delivery.messageId).length > 0
     );
   }
 
@@ -2490,6 +2630,7 @@ export class MailboxStore {
     selectedStoredMessages.reverse();
     const messages: ConversationMessage[] = [];
     const holders = this.#requestHolders();
+    const handedOn = this.#handedOnCheck();
     for (const message of selectedStoredMessages) {
       const deliveries = deliveriesByMessage.get(message.id) ?? [];
       const onlyToSelf = deliveries.length > 0 && deliveries.every((delivery) => delivery.recipientAgentId === agentId);
@@ -2516,7 +2657,7 @@ export class MailboxStore {
               return {
                 id: delivery.id,
                 recipientAgentId: delivery.recipientAgentId,
-                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders),
+                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders, handedOn),
                 position: delivery.position,
                 error: delivery.error,
               };
@@ -3813,7 +3954,7 @@ export class MailboxStore {
     evidence: FailedTurnEvidence | null = null,
     stoppedByUser = false,
     blocked = false,
-  ): Effect.fn.Return<string | null, StoredStateFailure> {
+  ): Effect.fn.Return<string[], StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const request = delivery && this.#messageById(delivery.messageId);
     const steered = delivery?.status === "interrupted" && this.steeredIntoOtherWork(deliveryId);
@@ -3823,11 +3964,53 @@ export class MailboxStore {
       (delivery?.status === "cancelled" && stoppedByUser)
         ? delivery.status
         : null;
-    if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return null;
+    if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return [];
     const teammateId = delivery.recipientAgentId;
     const requesterId = request.sender.agentId;
     const originAgentId = this.chainOriginAgentId(request.id);
     const failedHandoff = outcome === "failed" && isPlainHandoff(request);
+    const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
+    const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
+    const text =
+      failedHandoff && !workEvidence
+        ? failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
+        : [
+            "Status: blocked",
+            workEvidence
+              ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
+              : outcome === "failed"
+                ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
+                : stoppedByUser
+                  ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
+                  : steered
+                    ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
+                    : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
+            `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
+            workEvidence
+              ? `Unblock: ${workEvidence.unblock}`
+              : outcome === "failed" && blocked
+                ? BLOCKED_REQUEST_UNBLOCK
+                : outcome === "failed" && temporary
+                  ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
+                  : outcome === "failed"
+                    ? "Unblock: The user must fix the cause, then ask for the request again."
+                    : stoppedByUser
+                      ? "Unblock: Do not send the request again unless the user asks for it."
+                      : steered
+                        ? "Unblock: Send the request again if you still need the result."
+                        : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
+          ].join("\n");
+    const key = `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`;
+    if (isAnswer(request)) {
+      const { turnId } = delivery;
+      const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
+        (result) =>
+          agentExists(result.requesterId) && (turnId === null || !this.wroteTo(teammateId, turnId, result.requesterId)),
+      );
+      for (const { requestId } of handedOn)
+        yield* this.#answerRequestOf(teammateId, requestId, text, `${key}-${requestId}`, taskOpen);
+      return handedOn.map((result) => result.requesterId);
+    }
     if (
       requesterId === teammateId ||
       !agentExists(requesterId) ||
@@ -3836,53 +4019,37 @@ export class MailboxStore {
       (request.expectsReply === false && !failedHandoff) ||
       this.hasResultFrom(teammateId, request.id)
     )
-      return null;
-    const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
+      return [];
+    yield* this.#answerRequestOf(teammateId, request.id, text, key, taskOpen);
+    return [requesterId];
+  }, Effect.uninterruptible).bind(this);
+
+  readonly #answerRequestOf = Effect.fn("MailboxStore.answerRequestOf")(function* (
+    this: MailboxStore,
+    teammateId: string,
+    requestId: string,
+    text: string,
+    idempotencyKey: string,
+    taskOpen: (taskId: string) => boolean,
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    const request = this.#messageById(requestId);
+    if (request?.sender.kind !== "agent") return;
+    const requesterId = request.sender.agentId;
+    const answerTaskId = this.answerTaskId(teammateId, requestId, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
-    const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
-    const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
-    const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
+    const senderTaskId = this.teammateThreadOfRequest(teammateId, requestId);
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
       recipientAgentIds: [requesterId],
-      text:
-        failedHandoff && !workEvidence
-          ? failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
-          : [
-              "Status: blocked",
-              workEvidence
-                ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
-                : outcome === "failed"
-                  ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
-                  : stoppedByUser
-                    ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
-                    : steered
-                      ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
-                      : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
-              `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
-              workEvidence
-                ? `Unblock: ${workEvidence.unblock}`
-                : outcome === "failed" && blocked
-                  ? BLOCKED_REQUEST_UNBLOCK
-                  : outcome === "failed" && temporary
-                    ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
-                    : outcome === "failed"
-                      ? "Unblock: The user must fix the cause, then ask for the request again."
-                      : stoppedByUser
-                        ? "Unblock: Do not send the request again unless the user asks for it."
-                        : steered
-                          ? "Unblock: Send the request again if you still need the result."
-                          : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
-            ].join("\n"),
-      replyToMessageId: request.id,
+      text,
+      replyToMessageId: requestId,
       ...(taskId ? { taskId } : {}),
       ...(senderTaskId ? { senderTaskId } : {}),
       expectsReply: false,
-      idempotencyKey: `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`,
+      idempotencyKey,
     });
-    return requesterId;
-  }, Effect.uninterruptible).bind(this);
+  }).bind(this);
 
   hasAgentMessageFromTurnTo(
     agentId: string,
@@ -4246,10 +4413,12 @@ export class MailboxStore {
     delivery: Pick<QueueDelivery, "id" | "messageId" | "recipientAgentId" | "status">,
     expectsReply: boolean,
     holders: ReadonlyMap<string, ReadonlySet<string>> = this.#requestHolders(),
+    handedOn: HandedOnCheck = this.#handedOnCheck(),
   ): QueueDeliveryStatus {
     if (!expectsReply) return delivery.status;
     if (delivery.status === "completed")
-      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders)
+      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders) ||
+        (!this.hasReplyFrom(delivery.recipientAgentId, delivery.messageId) && handedOn(delivery))
         ? "running"
         : "completed";
     const working = delivery.status === "starting" || delivery.status === "running";
@@ -6228,6 +6397,10 @@ function isTaskRequest(message: StoredMessage): message is TaskRequestMessage {
 function teammateRequester(request: StoredMessage | undefined, delivery: StoredDelivery): string | null {
   if (request?.sender.kind !== "agent" || request.expectsReply === false) return null;
   return request.sender.agentId === delivery.recipientAgentId ? null : request.sender.agentId;
+}
+
+function isRequestTo(message: StoredMessage, agentId: string): message is AgentRequest {
+  return message.sender.kind === "agent" && message.sender.agentId !== agentId && message.expectsReply !== false;
 }
 
 function heldTaskId(message: StoredMessage): string | undefined {

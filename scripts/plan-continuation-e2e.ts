@@ -8074,6 +8074,169 @@ try {
     return { turns: turnsSince(mark).length };
   });
 
+  for (const handover of ["text", "reply", "failure", "two helpers"] as const)
+    await check(`a request that a teammate passes on waits and gets its result: ${handover}`, async () => {
+      const name = handover.replace(" ", "");
+      const lead = await createAgent(`Passlead${name}`);
+      const middle = await createAgent(`Passmiddle${name}`);
+      const helpers = [await createAgent(`Passone${name}`), await createAgent(`Passtwo${name}`)];
+      const releases = helpers.map((_, index) => join(root, `passed-on-${name}-${index}`));
+      const count = handover === "two helpers" ? 2 : 1;
+      const asks = helpers.slice(0, count).map((helper, index) => ({
+        tool: "send_message",
+        arguments: {
+          recipientAgentIds: [helper.id],
+          text: plan({
+            steps: [],
+            answer: `Built. ${plan({ steps: [], answer: `Part ${index + 1} is ready.` })}`,
+            holdUntil: releases[index],
+            ...(handover === "failure" ? { cutOff: "The model is broken." } : {}),
+          }),
+        },
+      }));
+      const reply = {
+        tool: "send_message",
+        arguments: {
+          recipientAgentIds: ["$REQUESTER"],
+          text: "I gave it to a specialist.",
+          replyToMessageId: "$REQUEST",
+          expectsReply: false,
+        },
+      };
+      const work = plan({
+        steps: [],
+        answer: "A specialist has it.",
+        calls: handover === "reply" ? [...asks, reply] : asks,
+      });
+      const asked = await send(
+        lead.id,
+        `Get the build ${name}. ${plan({
+          steps: [],
+          answer: "I asked for it.",
+          calls: [{ tool: "send_message", arguments: { recipientAgentIds: [middle.id], text: work } }],
+        })}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      const incoming = () =>
+        chatMessages(lead.id).filter((message) => message.exchange?.direction === "incoming" && message.text !== "");
+      await waitFor("the note of the teammate", () => incoming().length === 1);
+      await waitFor("the lead to read the note", () =>
+        current.service.listQueue(lead.id).deliveries.every(({ status }) => ended(status)),
+      );
+      const mark = loggedTurns().length;
+      const status = await send(
+        lead.id,
+        `Is ${name} ready? ${verdicts({ verdict: "waiting" })} ${plan({
+          steps: [],
+          commands: ["ls builds"],
+          answer: "The specialist still works on it.",
+        })}`,
+      );
+      assert.equal(await settled(status), "completed");
+      assert.equal(turnsSince(mark).filter((turn) => turn.note).length, 0, "The lead does not continue.");
+      assert.ok(loggedChecks().at(-1)?.text.includes("they still work on them"), "The check knows about the wait.");
+      assert.equal(current.mailbox.awaitsTeammate(lead.id, null, null), true, "The request is still open.");
+      if (count === 2) {
+        await writeFile(releases[0] ?? "", "");
+        await waitFor("the first part", () => chatMessages(middle.id).some(({ text }) => text === "Part 1 is ready."));
+        assert.equal(incoming().length, 1, "The lead gets no result while the second helper works.");
+      }
+      await writeFile(releases[count - 1] ?? "", "");
+      const result = await waitFor("the result", () => incoming()[1]);
+      const expected = { text: "Part 1 is ready.", reply: "Part 1 is ready.", failure: "Done." };
+      assert.equal(
+        result.text,
+        handover === "two helpers" ? "Part 1 is ready.\n\nPart 2 is ready." : expected[handover],
+      );
+      await waitFor("the end of the wait", () => !current.mailbox.awaitsTeammate(lead.id, null, null));
+      return { result: result.text };
+    });
+
+  await check("a teammate that sends the result itself ends the wait before its turn ends", async () => {
+    const lead = await createAgent("Ownlead");
+    const middle = await createAgent("Ownmiddle");
+    const helper = await createAgent("Ownhelper");
+    const release = join(root, "own-result-turn");
+    const message = (to: string, text: string, expectsReply = true) => ({
+      tool: "send_message",
+      arguments: { recipientAgentIds: [to], text, expectsReply },
+    });
+    const report = plan({
+      steps: [],
+      answer: "I sent it.",
+      calls: [message(lead.id, "The build is ready.", false)],
+      holdUntil: release,
+    });
+    const work = plan({
+      steps: [],
+      answer: "The helper has it.",
+      calls: [message(helper.id, plan({ steps: [], answer: `Built. ${report}` }))],
+    });
+    const asked = await send(
+      lead.id,
+      `Get the own build. ${plan({ steps: [], answer: "I asked for it.", calls: [message(middle.id, work)] })}`,
+    );
+    assert.equal(await settled(asked), "completed");
+    await waitFor("the result", () => chatMessages(lead.id).some(({ text }) => text === "The build is ready."));
+    assert.ok(
+      current.service.listQueue(middle.id).deliveries.some(({ status }) => status === "running"),
+      "The turn of the teammate still runs.",
+    );
+    assert.equal(current.mailbox.awaitsTeammate(lead.id, null, null), false, "The lead waits for nothing more.");
+    await writeFile(release, "");
+    await waitFor("the end of the teammate", () =>
+      current.service.listQueue(middle.id).deliveries.every(({ status }) => ended(status)),
+    );
+    const results = chatMessages(lead.id).filter(({ exchange, text }) => exchange?.direction === "incoming" && text);
+    assert.equal(results.at(-1)?.text, "The build is ready.", "The lead gets the result one time.");
+    return { results: results.length };
+  });
+
+  await check("a person's message does not join the turn that reads a passed-on answer", async () => {
+    const lead = await createAgent("Privatelead");
+    const middle = await createAgent("Privatemiddle");
+    const helper = await createAgent("Privatehelper");
+    const release = join(root, "private-turn");
+    const ask = (to: string, text: string) => ({
+      tool: "send_message",
+      arguments: { recipientAgentIds: [to], text },
+    });
+    const reads = plan({ steps: [], answer: "The part is ready.", takesSteer: true, holdUntil: release });
+    const work = plan({
+      steps: [],
+      answer: "The helper has it.",
+      calls: [ask(helper.id, plan({ steps: [], answer: `Built. ${reads}` }))],
+    });
+    await settled(
+      await send(
+        lead.id,
+        `Get the private build. ${plan({ steps: [], answer: "I asked for it.", calls: [ask(middle.id, work)] })}`,
+      ),
+    );
+    await waitFor("the turn that reads the answer", () =>
+      current.service
+        .listQueue(middle.id)
+        .deliveries.some(({ status, text }) => status === "running" && text.startsWith("Built.")),
+    );
+    const question = await send(middle.id, `My own question. ${plan({ steps: [], answer: "A private answer." })}`);
+    await waitFor("the message to stay in the queue", () => {
+      const delivery = current.mailbox.getDelivery(question)?.delivery;
+      return delivery?.status === "queued" && delivery.steerFallback !== undefined;
+    });
+    await writeFile(release, "");
+    assert.equal(await settled(question), "completed");
+    await waitFor("the result", () => chatMessages(lead.id).some(({ text }) => text === "The part is ready."));
+    assert.ok(
+      chatMessages(middle.id).some(({ text }) => text === "A private answer."),
+      "The person gets the answer in the chat of the teammate.",
+    );
+    assert.ok(
+      !chatMessages(lead.id).some(({ author, text }) => author !== "user" && text.includes("A private answer.")),
+      "The answer for the person does not go to the lead.",
+    );
+    return { steerFallback: current.mailbox.getDelivery(question)?.delivery.steerFallback ?? null };
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

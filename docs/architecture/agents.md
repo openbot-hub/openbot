@@ -2306,7 +2306,16 @@ does not count. An agent with no turn and no queue that waits for a teammate's r
 status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
 (`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
 and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
-result. `turnStartedAt` and `lastActivityAt` come from the provider
+result. The finish check uses the same chain (`#handedOnKeys` in `mailbox-store.ts`): Lead does not
+continue while Worker works, or while Middle reads the answer of Worker and has not written to Lead. When the last request of the
+chain has its answer and that turn of Middle ends, OpenBot sends Middle's text to Lead as a result
+(`#relayHandedOnResults`), with the texts of Middle's earlier turns for other answers. It sends
+nothing when Middle wrote to Lead in that turn. An answer in such a chain joins no other turn, and a person's
+message waits until that turn ends, so the text for Lead answers nobody else. The chain comes from the stored messages and their
+source turns, never from the text of a reply. When Worker fails, Middle gets a blocked
+note and Lead gets the result of Middle's next turn. When that turn of Middle fails, Lead gets the
+blocked note (`answerFailedRequest`). When a person stops Worker or cancels its message, the wait of
+Lead ends with no note, so that no agent starts the stopped work again. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)

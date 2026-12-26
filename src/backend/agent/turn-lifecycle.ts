@@ -1902,7 +1902,8 @@ export class TurnLifecycle {
     const { messages } = this.#conversation.ensureSnapshot(agentId, null);
     const answer = latestTurnAnswer(messages, turnId);
     const acknowledged = this.#mailbox.hasReplyFrom(agentId, context.delivery.messageId);
-    if (!acknowledged && !(answer && acknowledgesOnly(answer))) return;
+    const handedOn = this.#mailbox.answersHandedOnRequest(deliveryId);
+    if (!handedOn && !acknowledged && !(answer && acknowledgesOnly(answer))) return;
     const note = noResultNote(
       messages,
       turnId,
@@ -1911,7 +1912,9 @@ export class TurnLifecycle {
       (text) => redactText(this.#hooks.redactMcp(text)),
       null,
     );
-    yield* this.#relayAgentResult(agentId, turnId, context, [context], acknowledged ? undefined : answer?.text, note);
+    if (handedOn) yield* this.#relayHandedOnResults(agentId, turnId, [context], messages, answer?.text, note);
+    else
+      yield* this.#relayAgentResult(agentId, turnId, context, [context], acknowledged ? undefined : answer?.text, note);
   });
 
   #onlyRepliesToWaitedRequest(agentId: string, deliveries: readonly DeliveryContext[]): boolean {
@@ -6294,6 +6297,16 @@ export class TurnLifecycle {
             )
               resulted.push(delivery);
           yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
+          resulted.push(
+            ...(yield* this.#relayHandedOnResults(
+              agentId,
+              turnId,
+              deliveries,
+              snapshot.messages,
+              resultText,
+              noResult,
+            )),
+          );
         }
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
@@ -7194,8 +7207,8 @@ export class TurnLifecycle {
       .pipe(
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
-          onSuccess: (requesterId) => {
-            if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+          onSuccess: (requesterIds) => {
+            for (const requesterId of requesterIds) this.#mailboxSync.emitQueue(requesterId);
           },
         }),
       );
@@ -7300,6 +7313,31 @@ export class TurnLifecycle {
         continue;
       yield* this.#sendResult(agentId, turnId, requestId, requesterId, text);
     }
+  });
+
+  readonly #relayHandedOnResults = Effect.fn("TurnLifecycle.relayHandedOnResults")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    messages: readonly ConversationMessage[],
+    text: string | undefined,
+    noResult: string,
+  ) {
+    const messageIds = deliveries.map(({ delivery }) => delivery.messageId);
+    const relayed: DeliveryContext[] = [];
+    const written = (answer: string | undefined) => (answer && !addsNoResult(answer) ? [answer] : []);
+    for (const { requestId, requesterId, heldTurnIds } of this.#mailbox.handedOnResults(agentId, messageIds)) {
+      if (!this.#store.has(requesterId) || this.#mailbox.wroteTo(agentId, turnId, requesterId)) continue;
+      const answers = heldTurnIds
+        .filter((id) => id !== turnId)
+        .flatMap((id) => written(latestTurnAnswer(messages, id)?.text));
+      const result = [...answers, ...written(text)].join("\n\n") || noResult;
+      yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
+      const request = this.#mailbox.deliveryForMessage(requestId, agentId);
+      if (request) relayed.push(request);
+    }
+    return relayed;
   });
 
   readonly #sendResult = Effect.fn("TurnLifecycle.sendResult")(function* (
