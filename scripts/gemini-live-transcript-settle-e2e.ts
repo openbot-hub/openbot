@@ -1108,6 +1108,550 @@ check(
   repeatedWords,
 );
 
+const answers = (callId: string, success = true) =>
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId, success, text: success ? "Done." : "It stopped." });
+const handOver = async (to: SocketStub, callId: string, request: string) => {
+  to.receive(toolCall(callId, request));
+  advance(700);
+  await Bun.sleep(0);
+};
+async function requestsOf(run: (call: SocketStub) => Promise<void>): Promise<{ sent: string; kept: string }> {
+  const words = await keptBy(async (call) => {
+    await run(call);
+    disposeConversation();
+  });
+  return { sent: asks.map((ask) => ask.request).join("|"), kept: words.join("|") };
+}
+const [mail, bank] = ["Check my mail.", "Call the bank."];
+let repeatCall: SocketStub | undefined;
+let phaseAfterRepeat: string | undefined;
+const repeatsAfterAnswer = await requestsOf(async (call) => {
+  repeatCall = call;
+  for (const [callId, request] of [
+    ["call-50", mail],
+    ["call-51", bank],
+  ] as const) {
+    say(call, request);
+    await handOver(call, callId, request);
+    answers(callId);
+    voiceSays(call, "Done.");
+  }
+  for (const [callId, request] of [
+    ["call-52", bank],
+    ["call-53", "check my mail"],
+    ["call-54", bank],
+  ] as const)
+    await handOver(call, callId, request);
+  phaseAfterRepeat = conversation?.phase();
+});
+const repeatResults = repeatCall ? toolResponses(repeatCall).slice(2) : [];
+check(
+  "a request that Gemini repeats after its answer, with no new speech, is not sent again and starts no speech (#40679)",
+  repeatsAfterAnswer.sent === `${mail}|${bank}` &&
+    repeatsAfterAnswer.kept === "" &&
+    phaseAfterRepeat === "listening" &&
+    repeatResults.length === 3 &&
+    repeatResults.every(
+      (result) =>
+        field(result, "scheduling") === "SILENT" && field(result, "response", "result") === GEMINI_LIVE_ANSWERED_MARK,
+    ),
+  { repeatsAfterAnswer, phaseAfterRepeat, repeatResults },
+);
+
+const repeatAfterLateTranscript = await requestsOf(async (call) => {
+  call.receive(speechStarts);
+  call.receive(speechEnds);
+  await handOver(call, "call-55", mail);
+  answers("call-55");
+  call.receive(transcript(mail));
+  await handOver(call, "call-56", mail);
+  advance(5_000);
+});
+const saidWithNoTranscript = await requestsOf(async (call) => {
+  say(call, "Yes.");
+  await handOver(call, "call-57", "Yes.");
+  answers("call-57");
+  voiceSays(call, "Shall I also send it to Tom?");
+  call.receive(speechStarts);
+  call.receive(speechEnds);
+  await handOver(call, "call-94", "Yes.");
+  answers("call-94");
+  await handOver(call, "call-95", "Yes.");
+  advance(5_000);
+});
+check(
+  "the late transcript of an answered request does not send it again, and speech with no transcript sends it one time",
+  repeatAfterLateTranscript.sent === mail && saidWithNoTranscript.sent === "Yes.|Yes.",
+  { repeatAfterLateTranscript, saidWithNoTranscript },
+);
+
+const saidTwice: { sent: string; kept: string }[] = [];
+for (const order of ["events", "no events", "late", "late with no events"])
+  saidTwice.push(
+    await requestsOf(async (call) => {
+      const events = !order.includes("no events");
+      const speak = () => {
+        if (!events) return;
+        call.receive(speechStarts);
+        call.receive(speechEnds);
+      };
+      speak();
+      call.receive(transcript("Yes."));
+      await handOver(call, "call-58", "Yes.");
+      answers("call-58");
+      voiceSays(call, "Shall I also send it to Tom?");
+      speak();
+      if (!order.startsWith("late")) call.receive(transcript("Yes."));
+      await handOver(call, "call-59", "Yes.");
+      if (!order.startsWith("late")) return;
+      advance(3_000);
+      call.receive(transcript("Yes."));
+      advance(700);
+      await Bun.sleep(0);
+    }),
+  );
+check(
+  "the same answer that the user says again is sent again, also with a transcript that comes 3 s late",
+  saidTwice.length === 4 && saidTwice.every(({ sent, kept }) => sent === "Yes.|Yes." && kept === ""),
+  saidTwice,
+);
+
+const otherLateWords = await requestsOf(async (call) => {
+  call.receive(transcript(mail));
+  await handOver(call, "call-60", mail);
+  answers("call-60");
+  voiceSays(call, "Done.");
+  await handOver(call, "call-61", mail);
+  call.receive(transcript(bank));
+  await handOver(call, "call-62", bank);
+  answers("call-62");
+  voiceSays(call, "Done.");
+  await handOver(call, "call-71", mail);
+  call.receive(transcript(bank));
+  await handOver(call, "call-72", bank);
+});
+const retriedAfterFailure = await requestsOf(async (call) => {
+  say(call, mail);
+  await handOver(call, "call-63", mail);
+  answers("call-63");
+  say(call, mail);
+  await handOver(call, "call-64", mail);
+  answers("call-64", false);
+  await handOver(call, "call-65", mail);
+});
+const splitSentence = await requestsOf(async (call) => {
+  say(call, mail);
+  await handOver(call, "call-66", mail);
+  answers("call-66");
+  say(call, "Call the bank. Check my mail.");
+  await handOver(call, "call-67", bank);
+  await handOver(call, "call-68", mail);
+});
+check(
+  "a repeat never takes the next words of the user, and a request that failed or that the user says again in a longer sentence is sent",
+  otherLateWords.sent === `${mail}|${bank}|${bank}` &&
+    retriedAfterFailure.sent === `${mail}|${mail}|${mail}` &&
+    splitSentence.sent === `${mail}|${bank}|${mail}`,
+  { otherLateWords, retriedAfterFailure, splitSentence },
+);
+
+const speaks = (to: SocketStub) => {
+  to.receive(speechStarts);
+  to.receive(speechEnds);
+};
+const answeredWithNoEvents = async (to: SocketStub) => {
+  to.receive(transcript(mail));
+  await handOver(to, "before", mail);
+  answers("before");
+  advance(5_000);
+};
+const answeredBefore = async (to: SocketStub, ...requests: string[]) => {
+  for (const [at, request] of requests.entries()) {
+    say(to, request);
+    await handOver(to, `before-${at}`, request);
+    answers(`before-${at}`);
+  }
+};
+const callsAtOnce = (to: SocketStub, ...requests: string[]) =>
+  to.receive({
+    toolCall: {
+      functionCalls: requests.map((request, at) => ({ id: `at-once-${at}`, name: "ask_agent", args: { request } })),
+    },
+  });
+const plants = "Water the plants.";
+const beforeTranscript: Record<string, { sent: string; kept: string }> = {};
+const wordsAfter = async (to: SocketStub, text: string) => {
+  to.receive(transcript(text));
+  advance(700);
+  await Bun.sleep(0);
+};
+beforeTranscript.cough = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-73", mail));
+  advance(300);
+  speaks(call);
+  await wordsAfter(call, mail);
+});
+beforeTranscript.interrupted = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-74", mail));
+  advance(300);
+  call.receive({ serverContent: { interrupted: true } });
+  await wordsAfter(call, mail);
+});
+beforeTranscript.resumed = await requestsOf(async (call) => {
+  call.receive({ sessionResumptionUpdate: { newHandle: "resume-4", resumable: true } });
+  await answeredBefore(call, mail);
+  speaks(call);
+  await handOver(call, "call-75", mail);
+  const next = new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+  call.emit("close", { code: 1011, reason: "" });
+  (await next).open();
+  await Bun.sleep(0);
+});
+beforeTranscript.hostEnds = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-76", mail));
+  advance(200);
+  hostEvent({ type: "ended", sessionId: session.sessionId, error: null });
+});
+check(
+  "a request that the user says again is not lost when a sound, an interruption, a new connection or the end comes before its transcript",
+  ["cough", "interrupted", "resumed"].every((name) => beforeTranscript[name]?.sent === `${mail}|${mail}`) &&
+    beforeTranscript.hostEnds?.sent === mail &&
+    beforeTranscript.hostEnds.kept === mail,
+  beforeTranscript,
+);
+
+const oneSentence: Record<string, string> = {};
+oneSentence.both = (
+  await requestsOf(async (call) => {
+    await answeredBefore(call, mail, bank);
+    speaks(call);
+    callsAtOnce(call, mail, bank);
+    advance(200);
+    await wordsAfter(call, `${mail} ${bank}`);
+  })
+).sent;
+oneSentence.third = (
+  await requestsOf(async (call) => {
+    await answeredBefore(call, bank);
+    say(call, `${mail} ${plants} ${bank}`);
+    callsAtOnce(call, mail, plants, bank);
+    advance(700);
+  })
+).sent;
+oneSentence.otherWords = (
+  await requestsOf(async (call) => {
+    await answeredBefore(call, "Check the calendar.");
+    say(call, "Check my mail and the calendar.");
+    callsAtOnce(call, mail, "Check the calendar.");
+    advance(700);
+  })
+).sent;
+oneSentence.noEvents = (
+  await requestsOf(async (call) => {
+    call.receive(transcript(mail));
+    await handOver(call, "call-77", mail);
+    answers("call-77");
+    advance(5_000);
+    call.receive(transcript(`${bank} ${mail}`));
+    await handOver(call, "call-78", bank);
+    answers("call-78");
+    advance(5_000);
+    await handOver(call, "call-79", mail);
+  })
+).sent;
+check(
+  "each request of one sentence is sent, also when the agent answered it before",
+  oneSentence.both === [mail, bank, mail, bank].join("|") &&
+    oneSentence.third === [bank, mail, plants, bank].join("|") &&
+    oneSentence.otherWords === ["Check the calendar.", mail, "Check the calendar."].join("|") &&
+    oneSentence.noEvents === [mail, bank, mail].join("|"),
+  oneSentence,
+);
+
+const otherWording = await requestsOf(async (call) => {
+  call.receive(transcript(mail));
+  await handOver(call, "call-80", mail);
+  answers("call-80");
+  advance(5_000);
+  await handOver(call, "call-81", mail);
+  await wordsAfter(call, "Schau noch mal in meine Post.");
+});
+const lateFirstTranscript: string[] = [];
+for (const events of [false, true])
+  lateFirstTranscript.push(
+    (
+      await requestsOf(async (call) => {
+        if (events) call.receive(speechStarts);
+        await handOver(call, "call-82", mail);
+        if (events) call.receive(speechEnds);
+        advance(200);
+        call.receive(transcript(mail));
+        answers("call-82");
+        advance(5_000);
+        await handOver(call, "call-83", mail);
+        advance(5_000);
+      })
+    ).sent,
+  );
+check(
+  "a late transcript in other words sends the request, and the late transcript of an answered request does not",
+  otherWording.sent === `${mail}|${mail}` && lateFirstTranscript.every((sent) => sent === mail),
+  { otherWording, lateFirstTranscript },
+);
+
+const nextWords: Record<string, { sent: string; kept: string; firstWords: string | undefined }> = {};
+for (const [name, waits, words] of [
+  ["much later", 60_000, bank],
+  ["other language", 300, "โทรหาธนาคาร"],
+] as const) {
+  const result = await requestsOf(async (call) => {
+    call.receive(transcript(mail));
+    await handOver(call, "call-84", mail);
+    answers("call-84");
+    advance(5_000);
+    call.receive(toolCall("call-85", mail));
+    advance(waits);
+    if (name === "other language") call.receive(transcript(words));
+    call.receive(toolCall("call-86", bank));
+    advance(200);
+    if (name === "much later") call.receive(transcript(words));
+    advance(700);
+    await Bun.sleep(0);
+  });
+  nextWords[name] = { ...result, firstWords: heardUser(asks[1]) };
+}
+const goodbyeAfterRepeat = await requestsOf(async (call) => {
+  await answeredWithNoEvents(call);
+  call.receive(toolCall("call-87", mail));
+  advance(300);
+  call.receive(transcript("Goodbye."));
+  call.receive(turnComplete);
+  advance(700);
+  await Bun.sleep(0);
+});
+const endAfterRepeat = await requestsOf(async (call) => {
+  call.receive(transcript(mail));
+  await handOver(call, "call-88", mail);
+  answers("call-88");
+  advance(5_000);
+  call.receive(toolCall("call-89", mail));
+  advance(1_000);
+  call.receive(toolCall("call-90", bank));
+  advance(200);
+  disposeConversation();
+  call.receive(transcript(bank));
+  advance(700);
+});
+check(
+  "words after a waiting repeat go with the request that they belong to, and only there",
+  Object.values(nextWords).every(({ sent, kept }) => sent === `${mail}|${bank}` && kept === "") &&
+    nextWords["much later"]?.firstWords === bank &&
+    nextWords["other language"]?.firstWords === "โทรหาธนาคาร" &&
+    goodbyeAfterRepeat.sent === mail &&
+    endAfterRepeat.kept === "",
+  { nextWords, goodbyeAfterRepeat, endAfterRepeat },
+);
+
+const stopsBefore = stops.length;
+let finishAsk: () => void = () => undefined;
+let stoppedTooEarly = true;
+const closedWhileWaiting = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-91", mail));
+  advance(200);
+  holdAsk = new Promise((resolveAsk) => {
+    finishAsk = resolveAsk;
+  });
+  call.emit("close", { code: 1011, reason: "" });
+  await Bun.sleep(5);
+  stoppedTooEarly = stops.length > stopsBefore;
+  finishAsk();
+  holdAsk = undefined;
+  await Bun.sleep(5);
+});
+check(
+  "a lost connection sends the request that the user says again before the call stops",
+  closedWhileWaiting.sent === `${mail}|${mail}` && !stoppedTooEarly && stops.length === stopsBefore + 1,
+  { closedWhileWaiting, stoppedTooEarly, stops: stops.length - stopsBefore },
+);
+
+const lateWordsAtClose = await requestsOf(async (call) => {
+  await answeredWithNoEvents(call);
+  call.receive(toolCall("call-92", mail));
+  advance(3_000);
+  call.receive(transcript(mail));
+  advance(200);
+  call.emit("close", { code: 1011, reason: "" });
+  await Bun.sleep(0);
+});
+const goodbyeAtEnd = await requestsOf(async (call) => {
+  await answeredWithNoEvents(call);
+  call.receive(toolCall("call-93", mail));
+  advance(300);
+  call.receive(transcript("Goodbye."));
+  advance(200);
+});
+check(
+  "words that came just before the end of the call decide if a waiting request is sent",
+  lateWordsAtClose.sent === `${mail}|${mail}` && lateWordsAtClose.kept === "" && goodbyeAtEnd.sent === mail,
+  { lateWordsAtClose, goodbyeAtEnd },
+);
+
+const twoSpeeches: string[] = [];
+for (const [pieces, secondRequest, secondWords] of [
+  [["Call the", " bank."], mail, "And look at my inbox again."],
+  [["Call the", " bank."], mail, ""],
+  [["", bank], bank, ""],
+  [["", bank], mail, ""],
+] as const)
+  twoSpeeches.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, mail);
+        speaks(call);
+        call.receive({ serverContent: { interrupted: true } });
+        call.receive(turnComplete);
+        if (pieces[0]) call.receive(transcript(pieces[0]));
+        call.receive(speechStarts);
+        call.receive(transcript(pieces[1]));
+        await handOver(call, "call-102", bank);
+        call.receive(speechEnds);
+        if (secondWords) call.receive(transcript(secondWords));
+        answers("call-102");
+        advance(5_000);
+        await handOver(call, "call-103", secondRequest);
+      })
+    ).sent,
+  );
+const threeSpeeches: string[] = [];
+for (const bankCallsInThird of [true, false])
+  threeSpeeches.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, mail);
+        speaks(call);
+        speaks(call);
+        call.receive(transcript(bank));
+        if (!bankCallsInThird) call.receive(toolCall("call-104", bank));
+        call.receive(speechStarts);
+        if (bankCallsInThird) call.receive(toolCall("call-104", bank));
+        call.receive(speechEnds);
+        call.receive(transcript(plants));
+        await handOver(call, "call-105", plants);
+        call.receive(transcript("And look at my inbox again."));
+        answers("call-104");
+        answers("call-105");
+        advance(5_000);
+        await handOver(call, "call-106", mail);
+      })
+    ).sent,
+  );
+check(
+  "speeches close together send all their requests, also when a late transcript of the first comes between",
+  twoSpeeches.join() === [mail, mail, bank, mail].map((second) => [mail, bank, second].join("|")).join() &&
+    threeSpeeches.every((sent) => sent === [mail, bank, plants, mail].join("|")),
+  { twoSpeeches, threeSpeeches },
+);
+
+const callBeforeSpeechEnds: string[] = [];
+for (const [first, rest] of [
+  [mail, ""],
+  ["Check my", " mail."],
+] as const)
+  callBeforeSpeechEnds.push(
+    (
+      await requestsOf(async (call) => {
+        call.receive(speechStarts);
+        call.receive(transcript(first));
+        await handOver(call, "call-96", mail);
+        call.receive(speechEnds);
+        if (rest) call.receive(transcript(rest));
+        answers("call-96");
+        advance(5_000);
+        await handOver(call, "call-97", mail);
+      })
+    ).sent,
+  );
+const callAfterSmallTalk: string[] = [];
+for (const [smallTalk, turnEnds] of [
+  ["Hello.", true],
+  ["Hello.", false],
+  [mail, true],
+  [mail, false],
+] as const)
+  callAfterSmallTalk.push(
+    (
+      await requestsOf(async (call) => {
+        say(call, smallTalk);
+        call.receive({ serverContent: { outputTranscription: { text: "Hi, what can I do?" } } });
+        if (turnEnds) call.receive(turnComplete);
+        call.receive(speechStarts);
+        call.receive(toolCall("call-100", mail));
+        call.receive(speechEnds);
+        await wordsAfter(call, mail);
+        answers("call-100");
+        advance(5_000);
+        await handOver(call, "call-101", mail);
+      })
+    ).sent,
+  );
+const speechAfterCall: string[] = [];
+for (const [words, answer] of [
+  [mail, ""],
+  ["Look at my inbox.", "Ja."],
+] as const)
+  speechAfterCall.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, "Yes.");
+        say(call, words);
+        call.receive(speechStarts);
+        await handOver(call, "call-98", mail);
+        call.receive(speechEnds);
+        if (answer) call.receive(transcript(answer));
+        answers("call-98");
+        advance(5_000);
+        await handOver(call, "call-99", "Yes.");
+      })
+    ).sent,
+  );
+check(
+  "a call that comes before the end of its speech is not sent again, and the next speech is",
+  callBeforeSpeechEnds.every((sent) => sent === mail) &&
+    callAfterSmallTalk.every((sent) => sent === mail) &&
+    speechAfterCall.every((sent) => sent === `Yes.|${mail}|Yes.`),
+  { callBeforeSpeechEnds, callAfterSmallTalk, speechAfterCall },
+);
+
+const repeatOnNewConnection = await requestsOf(async (call) => {
+  call.receive({ sessionResumptionUpdate: { newHandle: "resume-3", resumable: true } });
+  say(call, mail);
+  await handOver(call, "call-69", mail);
+  answers("call-69");
+  const next = new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+  call.emit("close", { code: 1011, reason: "" });
+  const again = await next;
+  again.open();
+  again.receive({ setupComplete: {} });
+  await handOver(again, "call-70", mail);
+});
+check(
+  "after a lost connection the request is sent again, because Gemini can miss the answer",
+  repeatOnNewConnection.sent === `${mail}|${mail}`,
+  repeatOnNewConnection,
+);
+
 const joinedWords = await keptBy(async (call) => {
   say(call, "Check my mail.");
   call.receive(toolCall("call-36", "Check my mail."));
