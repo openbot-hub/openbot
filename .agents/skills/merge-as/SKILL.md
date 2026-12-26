@@ -1,23 +1,24 @@
 ---
 name: merge-as
-description: Select the GitHub account in gh that can approve the pull request of the current branch, use it for the later work on the branch in this thread, and let it approve and merge the pull request when the user asks for the merge. This is the developer's own account when another person opened the pull request. If not, it is a second account, which also becomes the author of the developer's commits. Use only when the user types /merge-as.
+description: Select a GitHub account in gh for the current branch and use it for the later work in this thread - commits, pushes, issues and new pull requests. When the user asks for the merge, an account that did not open the pull request approves and merges it. The selected account is the developer's own when another person opened the pull request. If not, it is a second account, which also becomes the author of the developer's commits. Use only when the user types /merge-as.
 disable-model-invocation: true
 ---
 
 # Merge as
 
-`/merge-as` gives the current branch to a GitHub account that can approve its pull
-request. The later work on this branch in this thread then uses that account. When
-the user asks for the merge, the account approves the pull request and immediately
-merges it.
+`/merge-as` gives the current branch to one GitHub account. The later work on this
+branch in this thread then uses that account. When the user asks for the merge, one
+account approves the pull request and immediately merges it.
 
 GitHub refuses an approval from the account that opened the pull request. Thus the
-opener selects the account:
+opener selects the accounts:
 
-| Who opened the pull request | Account | Commit author |
-| --- | --- | --- |
-| Another account | the developer's own account (`<default>`) | does not change |
-| `<default>`, or there is no pull request | a second account in `gh` | changes to the second account |
+| Who opened the pull request | `<account>` does the work | `<approver>` approves and merges | Commit author |
+| --- | --- | --- | --- |
+| Another person | the developer's own account (`<default>`) | `<default>` | does not change |
+| `<default>` | a second account in `gh` | the second account | changes to the second account |
+| Nobody: there is no pull request | a second account, which also opens it | `<default>` | changes to the second account |
+| A second account in `gh` | the second account | `<default>` | changes to the second account |
 
 The skill uses an account that is already signed in to `gh` on this computer. It
 never starts a sign-in and never asks for a code.
@@ -39,8 +40,8 @@ When the user invokes this skill, they approve one author rewrite of this
 branch, one `--force-with-lease` push of it, and the end of auto-merge on its pull
 request. When `<account>` is `<default>`, there is no rewrite and no
 `--force-with-lease` push. When they later ask for the merge, they also permit the
-approval immediately before it. Do not start this skill when the user did not type
-its command: no sign-in stops you.
+approval by `<approver>` immediately before it. Do not start this skill when the
+user did not type its command: no sign-in stops you.
 
 When the second account belongs to a different person, that person must agree to
 these uses. Never ask for a password or a token, and never print a token.
@@ -51,8 +52,12 @@ In the commands below, write the real values in place of `<...>`:
   `/merge-as logout`.
 - `<default>`: the active account of `gh`. Other sessions on this computer use it
   at the same time. Never run `gh auth switch`, and never sign it out.
-- `<account>`: the account that approves and merges. Step 1 finds it. It can be
+- `<account>`: the account that does the work. Step 1 finds it. It can be
   `<default>`.
+- `<approver>`: the account that approves and merges. It is `<account>` when a
+  different account opened the pull request. When `<account>` opened it, it is
+  `<default>`. When `<account>` is `<default>` and opened it, `<approver>` is the
+  same account: it merges with no approval.
 - `<use-account>`: this text. It runs one command as `<account>` and does not
   change `<default>`. Use it also when `<account>` is `<default>`: a different
   session can change the active account.
@@ -63,6 +68,7 @@ T="$(gh auth token --user <account>)" && GH_TOKEN="$T"
 
    Keep the `&&`. With an empty `GH_TOKEN`, `gh` uses `<default>` and gives no
    error.
+- `<use-approver>`: the same text with `<approver>`.
 
 ## Step 1: Find the account
 
@@ -74,6 +80,8 @@ T="$(gh auth token --user <account>)" && GH_TOKEN="$T"
    Use the first line that applies:
    - the account in the command;
    - the account in the account line of `TASKS.md` for `<branch>`;
+   - the account that opened the pull request, when it is in the list and is not
+     `<default>`;
    - `<default>`, when there is an open pull request and `<default>` did not open
      it;
    - the only other account in the list;
@@ -99,9 +107,9 @@ only for a second account.
 When the list has no second account, or its token or scope is not good, say that
 `gh` cannot use an account that is signed in only in the browser. When
 `~/.config/gh-merge-as/` exists, also say that an older version kept a token
-there, and that `/merge-as logout` deletes it. Give the user this command. They run it one time for each computer, in their own
-terminal, with the second account active in the browser. GitHub shows a one-time
-code for this step only:
+there, and that `/merge-as logout` deletes it. Give the user this command. They
+run it one time for each computer, in their own terminal, with the second account
+active in the browser. GitHub shows a one-time code for this step only:
 
 ```
 gh auth login --hostname github.com --git-protocol https --web --scopes workflow && gh auth switch --hostname github.com --user <default>
@@ -112,8 +120,7 @@ second account.
 
 ## Step 2: Change the author
 
-When `<account>` is `<default>`, go to Step 3: another person opened the pull
-request, and its commits keep their authors.
+When `<account>` is `<default>`, go to Step 3: the commits keep their authors.
 
 Change only the commits of the developer who runs this skill. When a commit has
 another person as its author, keep it and name it in the report.
@@ -178,9 +185,9 @@ it.
 ## Use the account
 
 Obey this section for all later work on `<branch>` in this thread, until the
-pull request is merged. It also applies when the user starts a different skill
-that commits, pushes, or uses `gh`: do the steps of that skill, and add the
-account to its commands.
+pull request is merged. Then obey "The next pull request". This section also
+applies when the user starts a different skill that commits, pushes, or uses `gh`:
+do the steps of that skill, and add the account to its commands.
 
 1. Read the account line in `TASKS.md` when the values are not in the context.
 2. Run `<use-account> gh api user --jq .login`. When it does not print
@@ -188,13 +195,15 @@ account to its commands.
    `<default>` in its place.
 3. Put `<use-account>` before each `gh` command that writes to GitHub. Push with
    the command form of Step 2, item 7, without the lease option. A push to
-   `origin` can use `<default>`. For the same reason, do not approve or merge
-   with a different tool than `gh`.
+   `origin` can use `<default>`. For the same reason, do not open, approve or
+   merge a pull request with a different tool than `gh`.
 4. Put `GIT_AUTHOR_NAME=<account> GIT_AUTHOR_EMAIL=<email>` before each
    `git commit` and `git merge`.
-5. Open a new pull request with `<default>`: `gh pr create --head <branch>`, with
-   no `<use-account>`. GitHub refuses an approval from the account that opened
-   the pull request, and it cannot change that account later.
+5. When the user asks for a new pull request, push the branch and open it with
+   `<account>`: `<use-account> gh pr create --head <branch>`. GitHub cannot change
+   the opener later. Thus read it: `gh pr view <pr> --json author --jq .author.login`
+   must print `<account>`. If not, tell the user. When `<account>` is `<default>`,
+   also tell the user that this pull request gets no approval from this skill.
 6. Do not turn on auto-merge, also when a different skill says so, such as
    `/ship`. GitHub would merge before the approval. Wait for the checks, then
    obey "Approve and merge".
@@ -271,51 +280,74 @@ immediately after it.
    that GitHub calculates it: read it again. `BLOCKED` is permitted only when
    `reviewDecision` is `REVIEW_REQUIRED` and an approval is the only missing item.
    Stop for each other value.
+   Find `<approver>` from `author`. `<use-approver> gh api user --jq .login` must
+   print it. If not, stop.
 2. Each check must be success or skipped on the head SHA: `gh pr checks <pr>`.
    `NorbiAI review` must be success, and no `blocker` finding or review
    conversation can be open. If not, do not approve and do not merge.
 3. Read the changed files. A change to a database migration, `AGENTS.md`, secret
    redaction, or the renderer-to-main trust boundary is a protected area: a
    person must approve this head SHA. If no person did, do not merge. If a person
-   did, go to item 5: `<account>` does not approve a protected area.
+   did, go to item 5: `<approver>` does not approve a protected area.
 4. Approve with no text, and write down the review `id`:
 
 ```
-<use-account> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
+<use-approver> gh api -X POST repos/openbot-hub/openbot/pulls/<pr>/reviews \
   -f commit_id=<head-sha> -f event=APPROVE --jq '{id, state, user: .user.login}'
 ```
 
-   Skip this item when `<account>` already approved this head SHA, or when
-   `<account>` opened the pull request. An approval of an older commit is not
+   Skip the approval when `<approver>` already approved this head SHA, or when
+   `<approver>` opened the pull request. An approval of an older commit is not
    sufficient.
-   The approval is a mark that the account accepts the pull request. It is not a
+   The approval is a mark that `<approver>` accepts the pull request. It is not a
    code review: do not call it one in the report.
 5. Merge immediately, with the same account:
 
 ```
-<use-account> gh pr merge <pr> --squash --match-head-commit <head-sha>
+<use-approver> gh pr merge <pr> --squash --match-head-commit <head-sha>
 ```
 
    Do not use `--admin`. For a 5xx or `Merge already in progress`, GitHub can
    still do the merge: obey "Direct merge" in `.agents/skills/ship/SKILL.md`, with
-   `<use-account>` and with no auto-merge.
+   `<use-approver>` and with no auto-merge.
    When the merge does not occur, remove the approval of item 4, so that no
    approval stays on a pull request that did not merge:
 
 ```
-<use-account> gh api -X PUT repos/openbot-hub/openbot/pulls/<pr>/reviews/<id>/dismissals \
+<use-approver> gh api -X PUT repos/openbot-hub/openbot/pulls/<pr>/reviews/<id>/dismissals \
   -f event=DISMISS -f message='The merge did not complete.' --jq .state
 ```
 
    When the head changed, start again at item 1. For each other reason, stop and
-   report it. Only some accounts can merge to `main`: when `<account>` cannot, a
-   maintainer must merge.
+   report it. Only some accounts can merge to `main`: when `<approver>` cannot,
+   a maintainer must merge.
 6. Read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
    Report the approval (done, or skipped with the reason), the account that
    merged, and the author.
-7. Delete the account line in `TASKS.md`. Do not sign out: the user does that with
+7. Obey "The next pull request". Do not sign out: the user does that with
    `/merge-as logout`.
+
+## The next pull request
+
+Obey this section after the merge, in the same thread.
+
+1. When the user asked for one more pull request together with the merge, or before
+   it, keep `<account>` with no question and no new `/merge-as`:
+   - Create the new branch from the current `origin/main`.
+   - Replace the account line in `TASKS.md` with one for the new branch.
+   - Obey "Use the account" for the new branch. Its commits have `<account>` as
+     their author from the start, so do not do Step 2. When the new branch already
+     has commits of the developer, ask before you change their author: the
+     approval of the rewrite was for the first branch only.
+2. When the user did not ask for one, delete the account line in `TASKS.md`. The
+   account is then not in use in this thread, but it stays signed in to `gh`. Tell
+   the user.
+3. When the user asks for a new pull request later in this thread, ask one time,
+   before the first commit: `<account>` or `<default>`. With `<account>`, do item 1.
+   With `<default>`, this skill does not apply.
+4. Do not merge the new pull request with the earlier request. The user asks for
+   each merge.
 
 ## Sign out
 
@@ -349,11 +381,11 @@ Then state:
 
 - the commits of other people that did not change;
 - the account that opened the pull request. GitHub cannot change it, and it is the
-  author on `main` after a squash merge. `<account>` is a co-author when it is the
-  author of a commit. When `<account>` opened the pull request, there is no
-  approval;
-- that the account approves immediately before the merge, when the user asks for
-  the merge in this thread. A merge by hand on GitHub gets no approval;
+  author on `main` after a squash merge. A different author of a commit is a
+  co-author. When there is no pull request, `<account>` opens it;
+- `<approver>`, and that it approves immediately before the merge, when the user
+  asks for the merge in this thread. A merge by hand on GitHub gets no approval;
 - that the account also creates the issues that the user asks for in this thread;
-- that the account stays in use for this branch in this thread. In a new thread,
+- that the account stays in use for this branch in this thread, and for the next
+  pull request when the user asks for it together with the merge. In a new thread,
   the user runs `/merge-as` again.
