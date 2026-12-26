@@ -1284,6 +1284,12 @@ before it adds one round trip. The host and the viewer do the steps at the same 
 - The host waits 1 s, not 2 s, for a direct route before it uses a relay, and 0.2 s to 0.3 s for a
   better direct route. A relay address needs one more round trip than a direct one, so a direct route
   still comes first.
+- The viewer's own 15 s connection limit no longer covers Sunshine's start, because the connection is
+  ready first. So the gateway has a limit of 15 s for each of two steps: from the start to Moonlight's
+  `ConnectionComplete`, and from there to the viewer's answer to the video offer. The time in the start
+  queue and the load time of the viewer files do not count. After the limit, the gateway sends the
+  viewer a `fatalDescription` message, so the app shows the error, and ends the stream. The control
+  socket stays open, so the session stays until the user disconnects or tries again.
 - A streamer whose viewer never starts a stream stops with its session. A started stream with no
   connection stops after 60 s.
 

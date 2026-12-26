@@ -20,6 +20,7 @@ declare global {
   interface Window {
     openbotNoPictureE2eReport?: (data: unknown) => void;
     openbotE2eFailPeer?: () => void;
+    openbotE2ePeer?: RTCPeerConnection;
     openbotE2ePeerConfig?: RTCConfiguration;
     openbotE2eReceived?: string[];
   }
@@ -153,7 +154,12 @@ function createRuntime(platform: "win32" | "linux", stateDirectory: string) {
   });
 }
 
-async function startHost(platform: "win32" | "linux", sessionCount: number, stream = STREAM_WITHOUT_FRAMES) {
+async function startHost(
+  platform: "win32" | "linux",
+  sessionCount: number,
+  stream = STREAM_WITHOUT_FRAMES,
+  startsStream = false,
+) {
   const moonlight = createServer((request, response) => {
     if ((request.url ?? "").startsWith("/stream.html")) {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -175,6 +181,8 @@ async function startHost(platform: "win32" | "linux", sessionCount: number, stre
     socket.send(JSON.stringify({ Setup: { ice_servers: [] } }));
     socket.on("message", (data) => {
       moonlightMessages.push(data.toString());
+      if (startsStream && data.toString().includes("StartStream"))
+        socket.send(JSON.stringify({ ConnectionComplete: {} }));
       moonlightEvents.emit("message");
     });
   });
@@ -291,7 +299,7 @@ async function watchUntilError(
     );
     await page.goto(viewerUrl);
     await page.waitForURL(/\/moonlight\/stream\.html/);
-    await page.waitForLoadState("load");
+    await page.waitForFunction(() => window.openbotE2ePeer !== undefined);
     await page.clock.fastForward(elapsedMs);
     const [report, response] = await Promise.all([errorReport.promise, hostHandledError]);
     assert.equal(response.status(), 204);
@@ -345,19 +353,66 @@ async function checkRefusedViewer(viewerUrl: string) {
   return { unauthorized, endedPage, endedStream };
 }
 
-const START_PAGE: StreamFiles = {
+const answeringPage = (answers: number): StreamFiles => ({
   page: `<!doctype html><html><head>${VIEWER_SCRIPT}</head><body></body></html>`,
   script: `const socket = window.openbotViewerStart.socket;
 const received = window.openbotViewerStart.takeEvents().filter((event) => event.type === "message").map((event) => event.data);
 socket.addEventListener("message", (event) => received.push(event.data));
 window.openbotE2eReceived = received;
 const send = () => {
-  for (const message of [{ Init: { host_id: 1 } }, { SetTransport: "WebRTC" }, { StartStream: { settings: { fps: 1 } } }, { WebRtc: "answer" }])
+  for (const message of [{ Init: { host_id: 1 } }, { SetTransport: "WebRTC" }, { StartStream: { settings: { fps: 1 } } }, ...Array(${answers}).fill({ WebRtc: { Description: { ty: "answer", sdp: "" } } })])
     socket.send(JSON.stringify(message));
 };
 if (socket.readyState === WebSocket.OPEN) send();
-else socket.addEventListener("open", send);`,
-};
+else socket.addEventListener("open", send);
+socket.addEventListener("close", () => received.push("closed"));`,
+});
+const START_PAGE = answeringPage(1);
+const START_FAILED = JSON.stringify({
+  DebugLog: { message: sourceText("error.remote.sunshineStartFailed"), ty: "fatalDescription" },
+});
+
+async function openStartPage(answers: number, startsStream: boolean) {
+  const host = await startHost("linux", 1, answeringPage(answers), startsStream);
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    RTCRtpReceiver.getCapabilities = () => ({
+      codecs: [{ mimeType: "video/H264", clockRate: 90_000, sdpFmtpLine: "profile-level-id=42e01f" }],
+      headerExtensions: [],
+    });
+  });
+  await page.goto(host.viewerUrls[0] ?? "");
+  await page.waitForFunction(() => window.openbotE2eReceived !== undefined);
+  return {
+    received: () => page.evaluate(() => window.openbotE2eReceived ?? []),
+    untilReceived: (message: string) =>
+      page.waitForFunction((expected) => window.openbotE2eReceived?.includes(expected), message, { timeout: 30_000 }),
+    close: async () => {
+      await page.close();
+      await host.close();
+      await rm(host.stateDirectory, { force: true, recursive: true });
+    },
+  };
+}
+
+async function checkStartLimit() {
+  const healthy = await openStartPage(2, true);
+  const opened = [healthy];
+  try {
+    const hostHangs = await openStartPage(1, false);
+    opened.push(hostHangs);
+    const viewerHangs = await openStartPage(1, true);
+    opened.push(viewerHangs);
+    await Promise.all([hostHangs.untilReceived(START_FAILED), viewerHangs.untilReceived(START_FAILED)]);
+    const [healthyMessages, hostMessages, viewerMessages] = await Promise.all(opened.map((run) => run.received()));
+    assert.ok(!healthyMessages?.includes(START_FAILED), "A start with video gets no error after the limit.");
+    for (const messages of [healthyMessages, hostMessages, viewerMessages])
+      assert.ok(!messages?.includes("closed"), "The control socket stays open, so the session can still end or retry.");
+    return { healthyMessages, hostMessages, viewerMessages };
+  } finally {
+    await Promise.all(opened.map((run) => run.close()));
+  }
+}
 
 async function checkStreamStart() {
   const host = await startHost("linux", 1, START_PAGE);
@@ -662,11 +717,19 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
+  const [relayRoutes, streamStart, phoneWithoutWebRtc, startLimit] = await Promise.all([
+    checkRelayRoutes(),
+    checkStreamStart(),
+    checkPhoneWithoutWebRtc(),
+    checkStartLimit(),
+  ]);
+
   const report = {
     refusedViewer,
-    relayRoutes: await checkRelayRoutes(),
-    streamStart: await checkStreamStart(),
-    phoneWithoutWebRtc: await checkPhoneWithoutWebRtc(),
+    relayRoutes,
+    streamStart,
+    phoneWithoutWebRtc,
+    startLimit,
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },

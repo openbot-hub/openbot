@@ -24,6 +24,7 @@ export function remoteDesktopStreamWatchScript(
   const tooSlowLowered = sourceText("error.remote.streamTooSlowLowerQuality");
   const tooSlow = sourceText("error.remote.streamTooSlow");
   const noPictureText = sourceText("error.remote.noPictureSwitchEncoder");
+  const startFailed = sourceText("error.remote.sunshineStartFailed");
   return `{
 const QUALITY_KEY = ${JSON.stringify(`openbot-remote-quality:${serverId}`)};
 const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight(?:\\/|$)/.exec(location.pathname)?.[1];
@@ -71,7 +72,7 @@ window.fetch = (input, init) => {
       moonlightFailed = true;
       awaitsPicture = false;
       const relayFailed = tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message);
-      const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
+      const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || (tcpRelayOnly && update.message === ${JSON.stringify(startFailed)}) || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
       if (noPicture) {
         for (const peer of peers) peer.close();
         followUp = () => report("error", ${JSON.stringify(noPictureText)}, true);

@@ -895,6 +895,11 @@ export class RemoteScreenGateway {
         );
         this.#audit(session, "error", "moonlight_stream_rejected");
       },
+      onStartFailed: (step) => {
+        this.#options.onDiagnostic?.("moonlight", `OpenBot: remote session ${id} had no video in time (${step}).\n`);
+        this.#audit(session, "error", "stream_start_timeout");
+        this.#finishStreamStart(id);
+      },
       onClose: (client) => {
         if (session.stream !== stream) return;
         session.stream = null;
