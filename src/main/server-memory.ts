@@ -2,6 +2,7 @@ import { constants, readFileSync } from "node:fs";
 import { access, readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { getPriority, setPriority } from "node:os";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { isSecretName } from "@openbot/logging";
 import { Deferred, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryKind, HostMemoryLevel, HostProcessLimit } from "../backend/host-memory";
@@ -567,11 +568,34 @@ const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
   return programs;
 });
 
+const CREDENTIAL_OPTION = /^(?:k|p|pass|pwd|psk|key|auth|.*[-_](?:user|auth|pass|pwd|key))$/iu;
+const ACCOUNT_OPTION = /^(?:u|user)$/iu;
+
+function holdsCredential(option: string, value: string): boolean {
+  const name = option.replace(/^-+/u, "");
+  return isSecretName(name) || CREDENTIAL_OPTION.test(name) || (ACCOUNT_OPTION.test(name) && value.includes(":"));
+}
+
+export function maskedCommandLine(line: string): string {
+  const parts = line.split("\0");
+  return parts
+    .map((part, index) => {
+      const option = /^(-[^=]+)=(.+)$/su.exec(part);
+      if (option?.[1] && option[2] && holdsCredential(option[1], option[2])) return `${option[1]}=[redacted]`;
+      const previous = parts[index - 1];
+      return part && previous?.startsWith("-") && !previous.includes("=") && holdsCredential(previous, part)
+        ? "[redacted]"
+        : part;
+    })
+    .join(" ")
+    .trim();
+}
+
 const readLeftProgram = Effect.fn("ServerMemory.readLeftProgram")(function* ({ pid, name }: ProcessEntry) {
   const folder = yield* optionalMemoryIO(() => readlink(`/proc/${pid}/cwd`));
   if (folder === null) return null;
   const line = yield* optionalMemoryIO(() => readFile(`/proc/${pid}/cmdline`, "utf8"));
-  const command = line?.replaceAll("\0", " ").trim() || name;
+  const command = line === null ? name : maskedCommandLine(line) || name;
   return { command, folder, ports: yield* readListeningPorts(pid) } satisfies LeftProgram;
 });
 
