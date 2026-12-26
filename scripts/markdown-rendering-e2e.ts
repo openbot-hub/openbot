@@ -525,6 +525,63 @@ async function checkDiagramPermission(page: Page) {
     }
   }
   report.checks.push("A different diagram needs a new click when remote content is off.");
+
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("https://diagram.invalid/hidden")) requests.push(request.url());
+  });
+  const hidden = (tag: string, name: string) => `${tag} poster=h#116;tps:#47;#47;diagram.invalid/hidden-${name}`;
+  const diagrams = {
+    flowchart: ["flowchart LR", `  A["$$x$$"] --> B["${hidden("<video", "tag")}>"]`],
+    directive: ["flowchart LR", `  A["$$x$$"] --> B["${hidden("<%%{init: {}}%%video", "directive")}>"]`],
+    sequence: ["sequenceDiagram", `  A->>B: $$x$$ ${hidden("<video", "sequence")}>`],
+    generic: ["classDiagram", `  class Foo${hidden("~video", "generic")}~["$$x$$"]`],
+    splitGeneric: ["classDiagram", `  class Foo${hidden("~%%{init: {}}%%video", "split")}~["$$x$$"]`],
+    lineBreak: ["sequenceDiagram", "  A->>B: $$x$$ <video poster=h#13;ttps:#47;#13;#47;diagram.invalid/hidden-line>"],
+    brokenFormula: ["sequenceDiagram", `  A->>B: $$a<br>${hidden("<video", "broken")}>$$`, "  A->>B: $$a^$$"],
+  };
+  for (const [name, lines] of Object.entries(diagrams)) {
+    const bytes = new TextEncoder().encode([`# Hidden ${name}`, "", "```mermaid", ...lines, "```"].join("\n"));
+    await updateStoryArgs(page, story, {
+      preview: { name: "Hidden.md", mimeType: "text/markdown", size: bytes.length, previewKind: "markdown", bytes },
+      remoteContent: false,
+    });
+    await page.getByRole("heading", { name: `Hidden ${name}`, exact: true }).waitFor();
+    await load.waitFor();
+  }
+  assert.deepEqual(requests, []);
+  report.checks.push("A diagram with a hidden remote address needs a click when remote content is off.");
+}
+
+async function checkDiagramMath(page: Page) {
+  const diagrams = {
+    math: ['  A["one<br>two"] --> B["Mean<br>$$x_1$$"]', '  B --> C["Loss $$\\frac{a}{b}$$ per step $$p<0.05$$"]'],
+    price: ['  A["Cheap $$ to $$$ place"] --> B["Go"]'],
+    broken: ['  A["Input"] --> B["$$\\frac{a$$"]'],
+  };
+  for (const [name, lines] of Object.entries(diagrams)) {
+    await reply(page, `Next ${name}`);
+    await page.getByText(`Next ${name}`).waitFor();
+    await reply(page, ["```mermaid", "flowchart LR", ...lines, "```"].join("\n"));
+    const image = page.getByRole("img", { name: "Mermaid diagram" });
+    const load = page.getByRole("button", { name: "Load diagram" });
+    await image.or(load).waitFor();
+    if (await load.isVisible()) await load.click();
+    await image.waitFor();
+    const drawn = await image.evaluate(async (node) => {
+      if (!(node instanceof HTMLImageElement)) throw new Error("The diagram is not a picture.");
+      await node.decode();
+      const svg = new DOMParser().parseFromString(
+        decodeURIComponent(node.src.slice(node.src.indexOf(",") + 1)),
+        "image/svg+xml",
+      );
+      return { formulas: svg.getElementsByTagName("math").length, text: svg.documentElement.textContent ?? "" };
+    });
+    assert.equal(drawn.formulas, name === "math" ? 3 : 0, name);
+    assert.equal(drawn.text.replaceAll("\u200b", "").includes("$$"), name !== "math", name);
+    await page.screenshot({ path: resolve(OUT, `diagram-${name}.png`) });
+  }
+  report.checks.push("Formulas in a diagram are drawn. A price label and a broken formula stay as text.");
 }
 
 async function checkLongReply(page: Page) {
@@ -609,6 +666,7 @@ try {
   await checkCellLineBreaks(page);
   await checkLongStreams(page);
   await checkNestedMarkdown(page);
+  await checkDiagramMath(page);
   await checkLongReply(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });
