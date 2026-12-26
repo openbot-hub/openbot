@@ -538,6 +538,16 @@ export const messages = {
     "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Postingan saya yang mana yang mendapat interaksi terbanyak bulan lalu?",
+  "marketplace.plugin.didit.tagline": "Verifikasi identitas dan KYC",
+  "marketplace.plugin.didit.description":
+    "Didit memungkinkan agen membuat sesi verifikasi identitas (dokumen identitas, NFC, deteksi keaktifan pasif, dan pencocokan wajah) serta membaca keputusannya. Agen juga dapat memverifikasi bisnis (KYB), menyaring orang dan perusahaan untuk AML, memeriksa usia, memverifikasi nomor telepon dan email, memantau transaksi, serta mengelola akun dan alur kerja di konsol Didit. Setiap pengguna masuk ke akun Didit sendiri melalui browser, dan agen bekerja dengan peran konsol akun tersebut. Mode uji tersedia. Sesi berisi data pribadi, jadi tinjau apa yang dibuat dan dibaca agen.",
+  "marketplace.plugin.didit.app":
+    "Sesi verifikasi, keputusan, KYB, penyaringan AML, dan pengelolaan konsol melalui server MCP Didit dengan proses masuk di browser.",
+  "marketplace.plugin.didit.prompt.kycLink":
+    "Buat tautan verifikasi KYC untuk pelanggan baru dan laporkan keputusannya setelah selesai.",
+  "marketplace.plugin.didit.prompt.review": "Tampilkan sesi verifikasi hari ini yang memerlukan tinjauan manual.",
+  "marketplace.plugin.didit.prompt.screen":
+    "Saring sebuah perusahaan untuk risiko AML. Tanyakan nama dan negaranya kepada saya terlebih dahulu.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain",
   "marketplace.plugin.composio.description":
     "Composio menghubungkan agen Anda ke Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain melalui satu server MCP. Masuk dengan akun Composio Anda. Saat agen membutuhkan aplikasi, agen meminta Anda menghubungkannya.",

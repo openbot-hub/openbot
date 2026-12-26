@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "3e3f5468ddf0b30ecdc4007f145f520a6009be383db835b3f7ab757ada5c0aa3",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -331,6 +331,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "872298599d7dedfa1d31e1f83a293a6d992b54a444809546d84e98cea0668765",
+    },
+    {
+      slug: "didit",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "1fdceb735e8c26a88642f143b211702b6cd0aa1b123447ae2325480e793abca2",
     },
     {
       slug: "bulkpublish",
@@ -3706,6 +3712,44 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://trypost.it",
     privacyPolicyUrl: "https://trypost.it/en/privacy",
     termsUrl: "https://trypost.it/en/terms",
+    skills: [],
+  },
+  didit: {
+    slug: "didit",
+    name: "Didit",
+    tagline: "Identity verification and KYC",
+    description:
+      "Didit lets agents create identity verification sessions (ID document, NFC, passive liveness and face match) and read their decisions. Agents can also verify businesses (KYB), screen people and companies for AML, check age, verify phone numbers and emails, monitor transactions, and manage accounts and workflows in the Didit console. Each user signs in to their own Didit account through the browser, and the agent works with that account's console role. Test mode is available. Sessions hold personal data, so review what an agent creates and reads.",
+    category: "other",
+    creatorName: "Didit",
+    iconUrl: "https://didit.me/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-kyc-link",
+        text: "Create a KYC verification link for a new customer and report its decision when it is done.",
+      },
+      { id: "prompt-review", text: "List today's verification sessions that need manual review." },
+      { id: "prompt-screen", text: "Screen a company for AML risk. Ask me for its name and country first." },
+    ],
+    apps: [
+      {
+        id: "app-didit-mcp",
+        name: "Didit",
+        description:
+          "Verification sessions, decisions, KYB, AML screening and console management, over Didit's MCP server with browser sign-in.",
+        iconUrl: "https://didit.me/apple-touch-icon.png",
+        server: {
+          name: "didit",
+          transport: "http",
+          url: "https://mcp.didit.me/mcp",
+          auth: [{ id: "didit-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://didit.me",
+    privacyPolicyUrl: "https://didit.me/terms/privacy-policy/",
+    termsUrl: "https://didit.me/terms/business/",
     skills: [],
   },
   bulkpublish: {

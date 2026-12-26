@@ -385,6 +385,17 @@ const listings: readonly ListingText[] = [
     ],
   },
   {
+    slug: "didit",
+    tagline: "marketplace.plugin.didit.tagline",
+    description: "marketplace.plugin.didit.description",
+    app: "marketplace.plugin.didit.app",
+    prompts: [
+      "marketplace.plugin.didit.prompt.kycLink",
+      "marketplace.plugin.didit.prompt.review",
+      "marketplace.plugin.didit.prompt.screen",
+    ],
+  },
+  {
     slug: "composio",
     tagline: "marketplace.plugin.composio.tagline",
     description: "marketplace.plugin.composio.description",
