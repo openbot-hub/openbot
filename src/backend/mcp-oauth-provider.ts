@@ -1141,6 +1141,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
+  #renewed: { client: OAuthClientInformationFull; redirectUrl: string } | undefined;
 
   #needsCallbackPath = false;
 
@@ -1258,7 +1259,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       client_name: MCP_CLIENT_NAME,
       client_uri: "https://openbot.run",
       logo_uri: "https://openbot.run/icon-512x512.png",
-      redirect_uris: [this.#retryRedirectUrl ?? this.#firstRedirectUrl()],
+      redirect_uris: [this.#renewed?.redirectUrl ?? this.#retryRedirectUrl ?? this.#firstRedirectUrl()],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -1333,7 +1334,14 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       !client.scope ||
       !discovery?.resourceMetadata?.scopes_supported?.length ||
       !scopeWithOfflineAccess(client.scope, discovery.authorizationServerMetadata);
-    if (this.#clientLists(client, this.redirectUrl) && scopeAllowed) return client;
+    if (this.#clientLists(client, this.redirectUrl) && scopeAllowed) return this.#renew(client);
+    return this.#register();
+  }
+
+  #renew(client: OAuthClientInformationFull): OAuthClientInformationFull | undefined {
+    if (this.#renewed || client.client_id === MCP_CLIENT_METADATA_URL || this.#registrationUrl() === null)
+      return client;
+    this.#renewed = { client, redirectUrl: this.redirectUrl };
     return this.#register();
   }
 
@@ -1424,11 +1432,30 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   watchRegistration(fetch: FetchLike): FetchLike {
+    const send = this.#sendRegistration(fetch);
     return async (input, init) => {
-      const registrationUrl = this.#registrationUrl();
-      const registering =
-        init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
-      if (!registering) return this.#watchMetadata(input, await fetch(input, init));
+      const saved = this.#registrationPending && this.#registers(input, init) ? this.#renewed?.client : undefined;
+      if (!saved) return send(input, init);
+      try {
+        const response = await send(input, init);
+        if (await registersClient(response)) return response;
+        await response.body?.cancel();
+      } catch (error) {
+        if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+      }
+      this.#registrationPending = false;
+      return Response.json(saved, { status: 201 });
+    };
+  }
+
+  #registers(input: string | URL, init: RequestInit | undefined): init is RequestInit {
+    const registrationUrl = this.#registrationUrl();
+    return init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
+  }
+
+  #sendRegistration(fetch: FetchLike): FetchLike {
+    return async (input, init) => {
+      if (!this.#registers(input, init)) return this.#watchMetadata(input, await fetch(input, init));
       let request = this.#withOfflineAccessRegistration(init);
       let response = await fetch(input, request);
       const withoutRefreshGrant = await this.#withoutUnsupportedRefreshGrant(response, request);
@@ -1500,7 +1527,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   #documentReplacesRefusal(status: number): boolean {
-    return (status === 401 || status === 403) && this.#acceptsPublicClientDocument();
+    return !this.#renewed && (status === 401 || status === 403) && this.#acceptsPublicClientDocument();
   }
 
   #acceptsPublicClientDocument(): boolean {
@@ -1558,6 +1585,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   saveClientInformation(information: OAuthClientInformationFull): Promise<void> {
     return runCauseEffect(
       Effect.gen({ self: this }, function* () {
+        const registered = this.#registrationPending;
         this.#registrationPending = false;
         this.#registrationStatus = null;
         this.#redirectRefused = false;
@@ -1571,7 +1599,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         const client: OAuthClientInformationFull =
           information.client_id === MCP_CLIENT_METADATA_URL
             ? { ...information, redirect_uris: [this.#options.redirectUrl], token_endpoint_auth_method: "none" }
-            : information.client_id === stored?.client_id
+            : information.client_id === stored?.client_id && !registered
               ? information
               : withIssuedSecretMethod(
                   information,
@@ -2220,6 +2248,17 @@ async function replacesRedirectAddress(response: Response, sent: RequestInit): P
 async function refusesRedirectAddress(response: Response): Promise<boolean> {
   const error = await registrationErrorCode(response);
   return error === "invalid_redirect_uri" || error === "invalid_client_metadata" || error === "invalid_request";
+}
+
+async function registersClient(response: Response): Promise<boolean> {
+  if (!response.ok) return false;
+  const reply = OAuthClientInformationFullSchema.safeParse(
+    await response
+      .clone()
+      .json()
+      .catch(() => null),
+  );
+  return reply.success;
 }
 
 const registrationReplySchema = z.record(z.string(), z.unknown());

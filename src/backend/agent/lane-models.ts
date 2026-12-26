@@ -152,8 +152,8 @@ export class LaneModels {
     for (const agentId of agentIds) this.#hooks.changed(agentId);
   }
 
-  lastRanOwnModel(key: string): boolean {
-    return this.#lastRuns.get(key)?.own === true;
+  lastRanOwnModel(agent: AgentSummary, key: string): boolean {
+    return this.#lastRuns.get(lastRunKey(agent, key))?.own === true;
   }
 
   runsOwnModel(agent: AgentSummary, key: string): boolean {
@@ -178,16 +178,17 @@ export class LaneModels {
   }
 
   runStarted(agent: AgentSummary, key: string, run: AgentSummary): void {
-    this.#lastRuns.set(key, { model: copyRoutineModel(run), own: run !== agent });
+    this.#lastRuns.set(lastRunKey(agent, key), { model: copyRoutineModel(run), own: run !== agent });
   }
 
   lastRunAgent(agent: AgentSummary, key: string, threadId: string | null): AgentSummary {
-    const last = this.#lastRuns.get(key)?.model ?? (threadId ? this.#sessionModel(agent, key, threadId) : null);
+    const last =
+      this.#lastRuns.get(lastRunKey(agent, key))?.model ?? (threadId ? this.#sessionModel(agent, key, threadId) : null);
     return last ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort) : this.runAgent(agent, key);
   }
 
   turnFailsOver(agent: AgentSummary, key: string): boolean | null {
-    const last = this.#lastRuns.get(key);
+    const last = this.#lastRuns.get(lastRunKey(agent, key));
     return last?.own ? this.failsOver(agent, key, last.model) : null;
   }
 
@@ -232,6 +233,10 @@ export class LaneModels {
       ).get(key, agentId) !== undefined
     );
   }
+}
+
+function lastRunKey(agent: AgentSummary, key: string): string {
+  return `${agent.id}\u0000${key}`;
 }
 
 function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort: AgentReasoningEffort): AgentSummary {

@@ -26,6 +26,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
+const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
@@ -105,7 +106,7 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
+    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
@@ -201,6 +202,7 @@ interface UsageToolAccount {
   providerAccountId: string;
   label?: string;
   yours?: boolean;
+  sharesQuotaWith?: string;
   windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
 }
 
@@ -534,6 +536,49 @@ try {
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
+  );
+
+  const ownRow = () =>
+    agents
+      .getStatus()
+      .providers?.find((provider) => provider.id === "codex")
+      ?.accounts?.find((account) => account.id === "default");
+  await writeFile(sharedLoginFile, "");
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to share the login", () => ownRow()?.message);
+  const sharedUsage = await callTool("read usage of one login in two accounts", coordinator.id, "read_usage");
+  pass(
+    "read_usage says that the second account shares the quota of the first one, and shows no email",
+    sharedUsage.body?.accounts?.length === 2 &&
+      sharedUsage.body.accounts[0]?.sharesQuotaWith === undefined &&
+      sharedUsage.body.accounts[1]?.providerAccountId === second.id &&
+      sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
+      !sharedUsage.text.includes("@"),
+    sharedUsage.text,
+  );
+  const sharedMemberUsage = await callTool(
+    "read usage of one login for a member",
+    coordinator.id,
+    "read_usage",
+    {},
+    MEMBER,
+  );
+  pass(
+    "read_usage for a member does not name an account that the member does not see",
+    sharedMemberUsage.body?.accounts?.length === 1 && !sharedMemberUsage.text.includes("sharesQuotaWith"),
+    sharedMemberUsage.text,
+  );
+  await rm(sharedLoginFile);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to have its own login", () => ownRow()?.email === "codex@example.com");
+  const separateUsage = await callTool("read usage of two logins", coordinator.id, "read_usage");
+  pass(
+    "read_usage has no shared quota after the first account has a different login",
+    usage.text.includes(second.id) &&
+      !usage.text.includes("sharesQuotaWith") &&
+      separateUsage.body?.accounts?.length === 2 &&
+      !separateUsage.text.includes("sharesQuotaWith"),
+    separateUsage.text,
   );
 
   const turnedOffReason =

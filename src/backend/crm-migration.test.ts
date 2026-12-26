@@ -172,6 +172,7 @@ describe("CRM migration", () => {
       proactive_assistance: [],
       agent_routine_models: [],
       agent_thread_models: [],
+      thread_context_usage: [],
       proactive_assistance_accounts: [],
       sync_message_changes: [],
 
@@ -204,6 +205,7 @@ describe("CRM migration", () => {
       proactive_assistance: [],
       agent_routine_models: [],
       agent_thread_models: [],
+      thread_context_usage: [],
       proactive_assistance_accounts: [],
       sync_message_changes: [],
 

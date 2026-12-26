@@ -53,6 +53,8 @@ export const messages = {
   "error.skill.localNoRevisions": "本地技能没有已发布的修订。",
   "error.skill.localNotFound": "此本地技能不存在。请在本地技能列表中核对其 ID。",
   "error.skill.localRevisionNotFound": "此本地技能没有修订版本 {revision}。最新的修订版本是 {latest}。",
+  "error.skill.localRevisionDamaged":
+    "此技能的修订版本 {revision} 已损坏。请从技能文件夹重新保存。如果失败，请先复制其文件夹，卸载该技能，然后用副本重新创建。",
   "error.skill.localRevisionAhead":
     "此技能的修订版本 {revision} 还不存在。最新的修订版本是 {latest}。请将 expectedRevision 设为 {latest}。",
   "error.skill.localRevisionChanged":

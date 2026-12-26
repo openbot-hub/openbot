@@ -1450,10 +1450,11 @@ export class ThreadLifecycle {
           this.codexNetworkAccess(client),
         ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
-          Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
-            `shell_environment_policy.set.${name}`,
-            value,
-          ]),
+          Object.entries({
+            ...client.commandProxyVariables?.(own.read),
+            ...this.#codexCommandCertificates(),
+            ...environment,
+          }).map(([name, value]) => [`shell_environment_policy.set.${name}`, value]),
         ),
       },
     };

@@ -41,7 +41,8 @@ const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0",
 const MODEL = "opencode/big-pickle";
 const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
 let sessions = 0;
-function saveSteps(sessionId, sessionCost, steps) {
+let compactions = 0;
+function saveRequests(sessionId, sessionCost, steps, compacted) {
   const file = path.join(process.env.XDG_DATA_HOME, "opencode", "opencode.db");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const database = new DatabaseSync(file);
@@ -55,10 +56,14 @@ function saveSteps(sessionId, sessionCost, steps) {
   const save = (type, data) => database.prepare("INSERT INTO session_message (session_id, type, time_created, data) VALUES (?, ?, ?, ?)").run(sessionId, type, Date.now(), JSON.stringify(data));
   for (const [input, cached, written, output, thought] of steps)
     save("assistant", { finish: "tool-calls", tokens: { input, output, reasoning: thought, cache: { read: cached, write: written } } });
-  if (steps.length > 0) save("compaction", { status: "completed", tokens: { input: 9000, output: 600, reasoning: 0, cache: { read: 0, write: 0 } } });
-  save("assistant", { finish: "error" });
-  save("idle", { outcome: "failed" });
-  database.close();
+  if (compacted) save("compaction", { status: "completed", tokens: { input: 9000, output: 600, reasoning: 0, cache: { read: 0, write: 0 } } });
+  return { save, close: () => database.close() };
+}
+function saveFailedTurn(sessionId, sessionCost, steps) {
+  const saved = saveRequests(sessionId, sessionCost, steps, steps.length > 0);
+  saved.save("assistant", { finish: "error" });
+  saved.save("idle", { outcome: "failed" });
+  saved.close();
 }
 function handle(message) {
   const params = message.params ?? {};
@@ -71,9 +76,16 @@ function handle(message) {
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: setup(params.sessionId) });
   if (message.method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("");
+    if (text.trim() === "/compact") {
+      compactions += 1;
+      saveRequests(params.sessionId, 0.43 + compactions * 0.02, [], true).close();
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "session_info_update", _meta: { "opencode/compaction": { status: "completed", messageId: "msg-compaction", reason: "manual" } } } } });
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Compacted." } } } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
     const failed = /failed steps=([\\d,;]*) cost=([\\d.]+)/.exec(text);
     if (failed) {
-      saveSteps(params.sessionId, Number(failed[2]), failed[1].split(";").filter(Boolean).map((step) => step.split(",").map(Number)));
+      saveFailedTurn(params.sessionId, Number(failed[2]), failed[1].split(";").filter(Boolean).map((step) => step.split(",").map(Number)));
       return write({ id: message.id, error: { code: -32603, message: "Internal error: The model server failed.", data: { errorName: "provider.unknown" } } });
     }
     const match = /tokens=(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)/.exec(text);
@@ -81,6 +93,8 @@ function handle(message) {
     if (!match) return write({ id: message.id, result: { stopReason: "end_turn" } });
     const [input, cached, written, output, thought] = match.slice(1).map(Number);
     const cost = /cost=([\\d.]+)/.exec(text);
+    const savedStep = /savedStep=([\\d,]+)/.exec(text);
+    if (savedStep) saveRequests(params.sessionId, Number(cost[1]), [savedStep[1].split(",").map(Number)], true).close();
     if (cost)
       write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "usage_update", used: input + cached + written + output + thought, size: 200000, cost: { amount: Number(cost[1]), currency: "USD" } } } });
     return write({ id: message.id, result: { stopReason: "end_turn", usage: {
@@ -113,6 +127,7 @@ interface Turn {
   output: number;
   thought: number;
   sessionCost?: number;
+  savedStep?: Turn;
 }
 
 interface CaseReport {
@@ -226,9 +241,12 @@ function turnsOf(threadId: string): string[] {
     .map((row) => String(row.turn_id));
 }
 
+const counts = (turn: Turn) => [turn.input, turn.cached, turn.written, turn.output, turn.thought].join(",");
+
 const message = (turn: Turn) =>
-  `tokens=${turn.input},${turn.cached},${turn.written},${turn.output},${turn.thought}` +
-  (turn.sessionCost === undefined ? "" : ` cost=${turn.sessionCost}`);
+  `tokens=${counts(turn)}` +
+  (turn.sessionCost === undefined ? "" : ` cost=${turn.sessionCost}`) +
+  (turn.savedStep === undefined ? "" : ` savedStep=${counts(turn.savedStep)}`);
 
 async function check(
   name: string,
@@ -265,8 +283,10 @@ async function check(
   result.passed = true;
 }
 
+const COMPACTION: Turn = { input: 9_000, cached: 0, written: 0, output: 600, thought: 0 };
+
 const failedMessage = (steps: Turn[], sessionCost: number) =>
-  `failed steps=${steps.map((step) => [step.input, step.cached, step.written, step.output, step.thought].join(",")).join(";")} cost=${sessionCost}`;
+  `failed steps=${steps.map(counts).join(";")} cost=${sessionCost}`;
 
 const sum = (steps: Turn[]): Turn => ({
   input: steps.reduce((total, step) => total + step.input, 0),
@@ -293,6 +313,9 @@ const idle = (agentId: string) =>
   agents
     .listQueue(agentId)
     .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+
+const compactionStatus = (agentId: string) =>
+  agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId)?.compaction?.status;
 
 try {
   await runCauseEffect(agents.initialize());
@@ -352,13 +375,30 @@ try {
     { input: 3_000, cached: 2_000, written: 0, output: 10, thought: 0 },
   ];
   await sendText(agent.id, failedMessage(savedSteps, 0.34), "failed turn with saved steps", "failed");
-  await check("failed turn with saved steps", threadId, 6, sum(savedSteps), 0.03);
+  await check("failed turn with saved steps", threadId, 6, sum([...savedSteps, COMPACTION]), 0.03);
   await sendText(agent.id, failedMessage([], 0.34), "failed turn with no saved step", "failed");
   const emptyTurn = await waitFor("the failed turn with no saved step", () => turnsOf(threadId)[7]);
   assert.equal(records(emptyTurn).length, 0, "A failed turn does not count the steps of an earlier turn.");
   const ninth: Turn = { input: 400, cached: 8_000, written: 0, output: 90, thought: 0, sessionCost: 0.36 };
   await send(agent.id, ninth, "turn after the failed turns");
   await check("turn after the failed turns", threadId, 8, ninth, 0.02);
+
+  const step: Turn = { input: 30_000, cached: 1_000, written: 0, output: 200, thought: 30 };
+  await send(agent.id, { ...step, sessionCost: 0.4, savedStep: step }, "finished turn with a compaction");
+  await check("finished turn with a compaction", threadId, 9, sum([step, COMPACTION]), 0.04);
+  const reportedInFull = sum([step, COMPACTION]);
+  await send(
+    agent.id,
+    { ...reportedInFull, sessionCost: 0.43, savedStep: step },
+    "reply that already counts the compaction",
+  );
+  await check("reply that already counts the compaction", threadId, 10, reportedInFull, 0.03);
+  await waitFor("the agent to be idle", () => idle(agent.id));
+  await runCauseEffect(agents.compactAgentContext(agent.id));
+  await check("compaction that the user started", threadId, 11, COMPACTION, 0.02);
+  await waitFor("the compaction to end", () => compactionStatus(agent.id) === "completed");
+  await sendText(agent.id, "/compact", "typed /compact", "completed");
+  await check("typed /compact", threadId, 12, COMPACTION, 0.02);
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
@@ -371,7 +411,7 @@ try {
     (sum, { sent: turn }) => sum + turn.input + turn.cached + turn.written + turn.output + turn.thought,
     0,
   );
-  assert.equal(analytics.totals.turns, 9, "Analytics count every turn.");
+  assert.equal(analytics.totals.turns, 13, "Analytics count every turn.");
   assert.equal(analytics.totals.missingUsageTurns, 1, "Only the failed turn with no saved step has no usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
   report.passed = true;

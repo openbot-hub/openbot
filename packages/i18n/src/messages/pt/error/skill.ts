@@ -61,6 +61,8 @@ export const messages = {
   "error.skill.localNotFound": "Esta habilidade local não existe. Confira o ID dela na lista de habilidades locais.",
   "error.skill.localRevisionNotFound":
     "Esta habilidade local não tem a revisão {revision}. A revisão mais recente é {latest}.",
+  "error.skill.localRevisionDamaged":
+    "A revisão {revision} desta habilidade está danificada. Salve a habilidade de novo a partir da pasta dela. Se não funcionar, copie a pasta, desinstale a habilidade e crie-a novamente a partir da cópia.",
   "error.skill.localRevisionAhead":
     "A revisão {revision} desta habilidade ainda não existe. A revisão mais recente é {latest}. Defina expectedRevision como {latest}.",
   "error.skill.localRevisionChanged":

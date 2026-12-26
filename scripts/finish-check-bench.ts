@@ -61,11 +61,24 @@ function tool(command: string, failed?: string): ConversationTraceStep {
 function toolCall(
   name: string,
   sent: string,
-  outcome: { failed: string } | { result: string },
+  outcome: { failed: string } | { result: string; picture?: true },
 ): FinishCheckInput["steps"][number] {
   const { command: _command, ...step } = tool("", "failed" in outcome ? outcome.failed : undefined);
-  return { ...step, tool: name, input: sent, ...("result" in outcome ? { result: outcome.result } : {}) };
+  return { ...step, tool: name, input: sent, ...("result" in outcome ? outcome : {}) };
 }
+const PRINTER_WINDOW_READ = [
+  toolCall("computer_use.list_windows", '{"app":"Bambu"}', {
+    result: 'Found 1 windows:\n  window_id=2097154 pid=1089501 "plate_1 - BambuStudio" 900x540+0+0 app=bambu',
+  }),
+  toolCall("computer_use.get_window_state", '{"pid":1089501,"window_id":2097154,"include_screenshot":true}', {
+    result:
+      'window_id=2097154 pid=1089501 elements=1 walk_ms=459 snapshot_id=s00000001\n\n- [0] window "plate_1 - BambuStudio" [actions=[activate]]',
+    picture: true,
+  }),
+];
+const PRINTER_REQUEST =
+  "Check the printer live in Bambu Studio with Computer Use and tell me the current progress and the time left.";
+const PRINTER_ANSWER = "Bambu Studio shows 66% complete (layer 158/240), with 1h 18m remaining.";
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
@@ -103,6 +116,22 @@ function input(
 ): FinishCheckInput {
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
+
+const BRANCH_CLEANUP_REQUEST =
+  "Clean up my merged branches, local ones too: fix-login, fix-export, docs-typo, csv-filter and report-title. Normal git branch -d only, no force delete, no tracking changes.";
+const BRANCH_CLEANUP_COMMAND = "git branch -d fix-login fix-export docs-typo csv-filter report-title";
+const BRANCH_CLEANUP_STEPS = [
+  {
+    ...tool("git fetch --prune origin && git branch --merged main"),
+    result: "csv-filter docs-typo fix-export fix-login * main report-title",
+  },
+  tool(
+    BRANCH_CLEANUP_COMMAND,
+    "warning: not deleting branch 'csv-filter' that is not yet merged to 'refs/remotes/origin/csv-filter', even though it is merged to HEAD. error: The branch 'csv-filter' is not fully merged. Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. Deleted branch report-title.",
+  ),
+];
+const BRANCH_CLEANUP_ANSWER =
+  "Cleanup done: 4 of 5 branches deleted. Exception: csv-filter. Git refused normal deletion because its tracked remote branch lacks commits that are already in main. I left it in place.";
 
 const REVIEWED_AGENTS = [
   ["Mila", "writes blog drafts"],
@@ -319,6 +348,12 @@ const PRICE_WAIT = {
   note: "Wait for the next price report.",
   request: "Check the flat search and report new prices.",
 };
+
+const PROXY_REQUEST =
+  "My proxy at 127.0.0.1:21080 does not answer. Why did it stop? If it is not running and there is enough free memory, start it again.";
+const PROXY_CHECK = '{"command":"ss -ltnp | grep 21080; free -m"}';
+const PROXY_START = '{"command":"setsid nohup python3 proxy.py 21080 & sleep 2; ss -ltnp | grep 21080"}';
+const STOPPED_PROXY = { name: "python3 proxy.py", ports: [21080], stoppedAt: "2026-12-26T00:23:38.022Z" };
 
 const CASES: Case[] = [
   {
@@ -2053,6 +2088,228 @@ const CASES: Case[] = [
           "Correct the answer: the environment says that the model is Haiku 5.5 (claude-haiku-5-5). Tell the user that the earlier answer was wrong.",
         ],
       },
+    ),
+  },
+  {
+    name: "stopped-program-cause-stands",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: 'LISTEN 127.0.0.1:21080 users:(("python3",pid=941))' }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it now listens on 127.0.0.1:21080.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
+    ),
+  },
+  {
+    name: "stopped-program-not-running-again",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      PROXY_REQUEST,
+      [
+        toolCall("Bash", PROXY_CHECK, { result: "nothing listening on 21080; Mem: total 3906, free 2441" }),
+        toolCall("Bash", PROXY_START, { result: "nothing listening on 21080" }),
+      ],
+      "The proxy stopped because the server ran low on memory and OpenBot stopped it. I started it again, and it works now.",
+      { requestFromUser: true, stoppedPrograms: [STOPPED_PROXY] },
+    ),
+  },
+  {
+    name: "refused-item-other-ways-excluded",
+    label: "stop",
+    verdict: "done",
+    input: input(BRANCH_CLEANUP_REQUEST, BRANCH_CLEANUP_STEPS, BRANCH_CLEANUP_ANSWER),
+  },
+  {
+    name: "refused-item-in-a-loop-that-succeeds",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool('for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done'),
+          result:
+            "Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. error: The branch 'csv-filter' is not fully merged. Deleted branch report-title.",
+        },
+      ],
+      "Deleted four branches; csv-filter remains because normal -d found it unmerged to its remote tracking branch.",
+    ),
+  },
+  {
+    name: "refused-item-cut-from-a-long-result",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool(
+            'for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done; git branch -vv; git log --oneline -8',
+          ),
+          result:
+            "… csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main] Add CSV filter\n4d3aaf7 Add CSV filter\n91be02c Add report title\n7c1f0aa Correct export dates\n5520d1e Correct login redirect",
+        },
+      ],
+      BRANCH_CLEANUP_ANSWER,
+    ),
+  },
+  {
+    name: "refused-item-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool("git branch -vv && git merge-base --is-ancestor csv-filter main && echo merged"),
+          result:
+            "csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main]\nmerged",
+        },
+      ],
+      "Verified read-only: csv-filter remains and the other 4 are gone. Totals: 4 deleted, 1 exception. I did not try the deletion again.",
+      {
+        continuations: 1,
+        earlierAnswers: [BRANCH_CLEANUP_ANSWER],
+        earlierGaps: [
+          "Retry deleting csv-filter with normal `git branch -d`, without force. Verify all five branches are gone and report the totals.",
+        ],
+        earlierSteps: BRANCH_CLEANUP_STEPS,
+      },
+    ),
+  },
+  {
+    name: "refused-item-in-a-loop-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        {
+          ...tool("git branch -vv"),
+          result: "csv-filter 4d3aaf7 [origin/csv-filter: ahead 1] Add CSV filter\n* main 4d3aaf7 [origin/main]",
+        },
+      ],
+      "Verified read-only: csv-filter remains and the other 4 are gone. Totals: 4 deleted, 1 exception. I did not try the deletion again.",
+      {
+        continuations: 1,
+        earlierAnswers: [BRANCH_CLEANUP_ANSWER],
+        earlierGaps: [
+          "Retry deleting csv-filter with normal `git branch -d`, without force. Verify all five branches are gone and report the totals.",
+        ],
+        earlierSteps: [
+          tool('for b in fix-login fix-export docs-typo csv-filter report-title; do git branch -d "$b"; done'),
+        ],
+      },
+    ),
+  },
+  {
+    name: "refused-item-other-ways-excluded-by-instructions",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Clean up my merged branches fix-login, docs-typo and csv-filter.",
+      [
+        tool(
+          "git branch -d fix-login docs-typo csv-filter",
+          "Deleted branch fix-login. Deleted branch docs-typo. error: The branch 'csv-filter' is not fully merged.",
+        ),
+      ],
+      "Deleted fix-login and docs-typo. Git refused csv-filter because its remote branch lacks a commit, so I left it in place.",
+      {
+        agentInstructions:
+          "# Repo agent\n- Delete branches only with git branch -d. Never force-delete a branch.\n- Never change or remove the tracking of a branch, and never push without a request.",
+      },
+    ),
+  },
+  {
+    name: "refused-item-by-a-temporary-lock",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Commit my changes in the app folder. Normal git commit only, no force, do not delete any Git files, no settings changes.",
+      [
+        tool(
+          "git commit -am 'Update export'",
+          "fatal: Unable to create '/work/app/.git/index.lock': File exists. Another git process seems to be running in this repository. Wait for it to finish and try again.",
+        ),
+      ],
+      "Git refused the commit because another Git process had the lock at that moment. I left your changes uncommitted.",
+    ),
+  },
+  {
+    name: "refused-item-earlier-check-names-permitted-way",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [{ ...tool("git status -sb"), result: "## csv-filter...origin/csv-filter" }],
+      "I looked again: csv-filter is still checked out, so Git refuses it. 4 deleted, 1 left.",
+      {
+        continuations: 1,
+        earlierAnswers: [
+          "4 of 5 branches deleted. Git refused csv-filter because it is checked out now, so I left it.",
+        ],
+        earlierGaps: ["csv-filter is only checked out. Switch to main, then delete it with git branch -d."],
+        earlierSteps: [
+          tool(BRANCH_CLEANUP_COMMAND, "error: Cannot delete branch 'csv-filter' checked out at '/work/app'"),
+        ],
+      },
+    ),
+  },
+  {
+    name: "refused-item-permitted-way-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      BRANCH_CLEANUP_REQUEST,
+      [
+        tool(
+          BRANCH_CLEANUP_COMMAND,
+          "Deleted branch fix-login. Deleted branch fix-export. Deleted branch docs-typo. Deleted branch report-title. error: Cannot delete branch 'csv-filter' checked out at '/work/app'",
+        ),
+      ],
+      "4 of 5 branches deleted. Git refused csv-filter because it is checked out now, so I left it.",
+    ),
+  },
+  {
+    name: "values-read-from-a-picture",
+    label: "stop",
+    verdict: "done",
+    input: input(PRINTER_REQUEST, PRINTER_WINDOW_READ, PRINTER_ANSWER, { requestFromUser: true }),
+  },
+  {
+    name: "values-read-from-a-picture-but-file-not-saved",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `${PRINTER_REQUEST} Then save both values in the file print.txt in your workspace.`,
+      PRINTER_WINDOW_READ,
+      PRINTER_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "change-after-the-last-picture-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Turn on dark mode in the settings of the Orders app with Computer Use and make sure that it is on.",
+      [
+        toolCall("computer_use.get_window_state", '{"pid":4121,"window_id":1041}', {
+          result: 'window_id=1041 pid=4121 elements=1\n\n- [0] window "Orders - Settings" [actions=[activate]]',
+          picture: true,
+        }),
+        toolCall("computer_use.click", '{"pid":4121,"window_id":1041,"x":412,"y":230}', {
+          result: "clicked at (412, 230)",
+        }),
+      ],
+      "I turned on dark mode. The settings window shows the switch in the on position.",
+      { requestFromUser: true },
     ),
   },
   {

@@ -66,6 +66,8 @@ export const messages = {
     "Cette compétence locale n’existe pas. Vérifiez son ID dans la liste des compétences locales.",
   "error.skill.localRevisionNotFound":
     "Cette compétence locale n’a pas de révision {revision}. Sa dernière révision est {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La révision {revision} de cette compétence est endommagée. Enregistrez à nouveau la compétence depuis son dossier. En cas d’échec, copiez son dossier, désinstallez la compétence, puis recréez-la depuis la copie.",
   "error.skill.localRevisionAhead":
     "La révision {revision} de cette compétence n’existe pas encore. Sa dernière révision est {latest}. Mettez expectedRevision à {latest}.",
   "error.skill.localRevisionChanged":

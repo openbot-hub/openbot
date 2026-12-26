@@ -136,6 +136,12 @@ export class AgentMemories {
     return this.#memories.list(agentId).filter((memory) => ids.has(memory.id));
   }
 
+  essentialFirstFor(agentId: string): AgentMemory[] {
+    const essential = this.essentialFor(agentId);
+    const ids = new Set(essential.map((memory) => memory.id));
+    return [...essential, ...this.listFor(agentId).filter((memory) => !ids.has(memory.id))];
+  }
+
   selectionState(agentId: string): AgentMemorySelectionState {
     this.#conversation.requireKnownAgent(agentId);
     return this.#memories.selectionState(agentId);
@@ -306,7 +312,12 @@ export class AgentMemories {
             operation.type === "forget"
               ? { memoryId: operation.memoryId }
               : operation.type === "update"
-                ? { memoryId: operation.memoryId, text: operation.text, ...reviewSite(operation.site) }
+                ? {
+                    memoryId: operation.memoryId,
+                    text: operation.text,
+                    ...(operation.inclusion === "essential" ? { inclusion: operation.inclusion } : {}),
+                    ...reviewSite(operation.site),
+                  }
                 : { text: operation.text, inclusion: operation.inclusion, ...reviewSite(operation.site) },
         },
         agentId,

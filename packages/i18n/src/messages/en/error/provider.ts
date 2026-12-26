@@ -116,6 +116,8 @@ export const messages = defineMessages("error.provider", {
     "The runtime could not be installed because another program has its files open. Close it and try again.",
   "error.provider.runtimeInstallFailed":
     "The download is complete, but OpenBot could not install the files. Antivirus software or another program can block them. Try again.",
+  "error.provider.runtimeStartTimedOut":
+    "The download is complete, but the program did not start in time. The computer may be busy. Try again. If this happens again, restart the computer that runs OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "The download is complete, but OpenBot could not install the files on this computer. Try again. If the error continues, report the problem to OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot could not finish the setup. Try again.",

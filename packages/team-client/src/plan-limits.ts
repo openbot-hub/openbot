@@ -15,6 +15,7 @@ import {
   isAccountUsage,
   isAgentProvider,
   keepUsageCredits,
+  type ProviderAccountStatus,
   type UsageCredits,
   usageQuotaForModel,
   withUsageCredits,
@@ -23,6 +24,7 @@ import { decodeRecord } from "@openbot/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import { sourceTextValues } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { listProviderAccounts, providerAccountUsage } from "./team-admin-requests";
 import type { TeamApiRequest } from "./team-api-requests";
@@ -191,6 +193,23 @@ export function withSignInUsage(current: AccountUsage | null | undefined, signIn
       ...(current?.limits ?? []).filter((limit) => limit.accountId !== undefined),
     ],
   };
+}
+
+export function sharedLoginAccountId(
+  accounts: readonly Pick<ProviderAccountStatus, "id" | "label" | "email" | "state" | "message">[] | null | undefined,
+): string | null {
+  const own = accounts?.find((account) => account.id === DEFAULT_PROVIDER_ACCOUNT_ID);
+  const name = own?.message ? sourceTextValues(own.message, "status.provider.codexAccountShared")?.account : undefined;
+  if (!own?.email || name === undefined) return null;
+  const email = own.email.toLowerCase();
+  const shared = accounts?.find(
+    (account, index) =>
+      account !== own &&
+      account.state === "connected" &&
+      account.email?.toLowerCase() === email &&
+      (account.label === name || `#${index + 1}` === name),
+  );
+  return shared?.id ?? null;
 }
 
 export function usageLimitAccounts(usage: AccountUsage | null | undefined): HostProviderAccounts["providers"] {

@@ -51,6 +51,8 @@ export const messages = {
   "error.skill.localNoRevisions": "สกิลในเครื่องไม่มีฉบับแก้ไขที่เผยแพร่",
   "error.skill.localNotFound": "ไม่มีสกิลในเครื่องนี้ ตรวจสอบ ID ในรายการสกิลในเครื่อง",
   "error.skill.localRevisionNotFound": "สกิลในเครื่องนี้ไม่มีฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest}",
+  "error.skill.localRevisionDamaged":
+    "ฉบับแก้ไข {revision} ของสกิลนี้เสียหาย บันทึกสกิลอีกครั้งจากโฟลเดอร์ของสกิล หากไม่สำเร็จ ให้คัดลอกโฟลเดอร์ของสกิล ถอนการติดตั้งสกิล แล้วสร้างใหม่จากสำเนา",
   "error.skill.localRevisionAhead":
     "ยังไม่มีฉบับแก้ไข {revision} ของสกิลนี้ ฉบับแก้ไขล่าสุดคือ {latest} ให้ตั้ง expectedRevision เป็น {latest}",
   "error.skill.localRevisionChanged": "สกิลนี้เปลี่ยนไปหลังฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest} ให้อ่านก่อนแก้ไข",

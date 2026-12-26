@@ -165,6 +165,8 @@ export const messages = {
   "status.agent.browserActing": "웹 페이지를 사용하는 중…",
   "status.agent.browserPaying": "결제를 보내는 중…",
   "status.agent.browserReviewing": "웹 페이지를 확인하는 중…",
+  "status.agent.sharedComputerWaiting":
+    "{computer}을(를) 기다리는 중이에요. 그 컴퓨터에 요청이 표시되면 거기서 작업을 허용하세요.",
   "status.agent.memoriesSearching": "메모리를 검색하는 중…",
   "status.agent.chatsSearching": "이전 채팅을 검색하는 중…",
   "status.agent.memoriesSearched": {

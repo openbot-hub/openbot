@@ -478,6 +478,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start Computer Use, so agents cannot use other apps now. Start a new chat to try again. If it fails again, restart OpenBot and check the setup in Settings, Computer Use.",
   "error.backend.mcpAppReconnect":
     "{name} on ChatGPT asks you to sign in again. Reconnect {name} on ChatGPT, then ask the agent again.",
+  "error.backend.mcpAppNeedsAccess":
+    "The agent does not have the access that it needs to {name} on ChatGPT. Connect {name} on ChatGPT, then ask the agent again.",
   "error.backend.mcpAppAutoReview":
     "This ChatGPT app does not run when the agent has Ask first or Full access. The app needs the automatic approval review of Codex, which OpenBot does not support yet. You can try Workspace only for Access in the agent settings, then ask the agent again.",
   "error.backend.mcpServerSignInPage":

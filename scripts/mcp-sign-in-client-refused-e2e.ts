@@ -108,7 +108,26 @@ const REGISTRATION_FORBIDDEN = {
   error_description:
     "Dynamic client registration is not supported. Only pre-registered MCP trusted partners are allowed.",
 };
-type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap";
+const FAILED_REGISTRATIONS = [
+  "rateLimited",
+  "connectionLost",
+  "botProtection",
+  "webPage",
+  "noClient",
+  "otherSite",
+] as const;
+type FailedRegistration = (typeof FAILED_REGISTRATIONS)[number];
+type RegistrationForbidden = "dropbox" | "forbidden" | "namecheap" | FailedRegistration;
+
+function failRegistration(kind: FailedRegistration, response: ServerResponse): void {
+  if (kind === "connectionLost") response.socket?.destroy();
+  else if (kind === "rateLimited") json(response, 429, { error: "too_many_requests" });
+  else if (kind === "botProtection") json(response, 403, {}, { "cf-mitigated": "challenge" });
+  else if (kind === "otherSite") json(response, 307, {}, { location: "http://127.0.0.1:9/register" });
+  else if (kind === "noClient") json(response, 201, { status: "ok" });
+  else response.writeHead(200, { "content-type": "text/html" }).end("<html>Maintenance</html>");
+}
+
 type AccountRefusal = "forbidden" | "insufficientScope" | "anonymousStream";
 
 const DROPBOX_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback", "http://127.0.0.1"];
@@ -180,6 +199,8 @@ export async function fakeServer(
         state.registrationScopes.push(asked.scope ?? null);
         const id = `e2e-client-${state.registrations.length}`;
         state.redirects.push(`register ${asked.redirect_uris.join(" ")}`);
+        const failed = FAILED_REGISTRATIONS.find((kind) => kind === registrationForbidden);
+        if (failed) return failRegistration(failed, response);
         if (registrationForbidden) {
           const path = URL.parse(asked.redirect_uris[0] ?? "")?.pathname;
           if (registrationForbidden === "namecheap")
@@ -331,6 +352,7 @@ async function runCase(
     storedClient = null,
     storedClientRedirects = DROPBOX_REDIRECTS,
     storedClientLost = false,
+    storedClientForgotten = false,
     relayDeepLink,
     accountRefused = null,
     tokenForbidden = false,
@@ -348,6 +370,7 @@ async function runCase(
     storedClient?: string | null;
     storedClientRedirects?: string[];
     storedClientLost?: boolean;
+    storedClientForgotten?: boolean;
     relayDeepLink?: string | null;
     accountRefused?: AccountRefusal | null;
     tokenForbidden?: boolean;
@@ -413,7 +436,8 @@ async function runCase(
       server.redirects.push(`page ${new URL(page).searchParams.get("redirect_uri")}`);
       const state = new URL(page).searchParams.get("state");
       assert.ok(state, "the page has a state");
-      setTimeout(() => oauth.receiveAuthorizationCode(state, code), 50);
+      const forgotten = storedClientForgotten && new URL(page).searchParams.get("client_id") === storedClient;
+      setTimeout(() => (forgotten ? oauth.cancelSignIn(server.url) : oauth.receiveAuthorizationCode(state, code)), 50);
     },
     redirectUrl: "http://127.0.0.1:28417/mcp-auth",
     signInTimeoutMs: 10_000,
@@ -658,11 +682,9 @@ async function runTradingViewCases(): Promise<{ entry: Case; expected: string[];
   return [
     await signInCase("first-try-returns-through-the-site", here, signedIn(relay)),
     await signInCase("every-later-try-returns-through-the-site", { ...here, attempts: 3 }, [
-      `register ${relay}`,
-      `page ${relay}`,
-      `page ${relay}`,
-      `page ${relay}`,
-      `token ${relay}`,
+      ...signedIn(relay).slice(0, 2),
+      ...signedIn(relay).slice(0, 2),
+      ...signedIn(relay),
     ]),
     await signInCase(
       "joined-desktop-returns-through-the-site",
@@ -1248,7 +1270,7 @@ async function main(): Promise<void> {
     check(dropbox, dropbox.signedIn, "no token is stored after the sign-in");
     report.cases.push(dropbox);
 
-    const dropboxStored = await runCase("registration-with-no-port-used-again", ["none"], 1, {
+    const dropboxStored = await runCase("registration-with-no-port-is-renewed", ["none"], 1, {
       registrationForbidden: "dropbox",
       storedClient: "e2e-dropbox-client",
     });
@@ -1259,7 +1281,7 @@ async function main(): Promise<void> {
     );
     check(
       dropboxStored,
-      dropboxStored.redirects.join() === [`page ${callback}`, `token ${callback}`].join(),
+      dropboxStored.redirects.join() === [`register ${callback}`, `page ${callback}`, `token ${callback}`].join(),
       `the addresses were ${dropboxStored.redirects.join()}`,
     );
     check(dropboxStored, dropboxStored.signedIn, "no token is stored after the sign-in");
@@ -1287,11 +1309,38 @@ async function main(): Promise<void> {
     check(lost, lost.attempts[0]?.error === null, `the sign-in failed: ${lost.attempts[0]?.error}`);
     check(
       lost,
-      lost.redirects.join() === [`page ${signedInBefore}`, `token ${signedInBefore}`].join(),
+      lost.redirects.join() ===
+        [`register ${signedInBefore}`, `page ${signedInBefore}`, `token ${signedInBefore}`].join(),
       `the addresses were ${lost.redirects.join()}`,
     );
     check(lost, lost.signedIn, "no token is stored after the sign-in");
     report.cases.push(lost);
+
+    const savedClient = {
+      storedClient: "e2e-saved-client",
+      storedClientRedirects: [signedInBefore],
+      storedClientLost: true,
+    };
+    const savedSignIn = [`register ${signedInBefore}`, `page ${signedInBefore}`, `token ${signedInBefore}`];
+    const savedClientCases = [
+      await runCase("forgotten-client-signs-in-on-the-first-try", ["none"], 1, {
+        ...savedClient,
+        storedClientForgotten: true,
+      }),
+    ];
+    for (const registrationForbidden of FAILED_REGISTRATIONS)
+      savedClientCases.push(
+        await runCase(`failed-registration-uses-the-saved-client-${registrationForbidden}`, ["none"], 1, {
+          ...savedClient,
+          registrationForbidden,
+        }),
+      );
+    for (const entry of savedClientCases) {
+      check(entry, entry.attempts[0]?.error === null, `the sign-in failed: ${entry.attempts[0]?.error}`);
+      check(entry, entry.redirects.join() === savedSignIn.join(), `the addresses were ${entry.redirects.join()}`);
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
 
     const ownListener = "http://127.0.0.1:28417/mcp-auth";
     const openedElsewhere = await runCase("opened-elsewhere-keeps-mcp-auth", ["none"], 1, {
@@ -1324,10 +1373,10 @@ async function main(): Promise<void> {
         expected: newRelicSignIn,
       },
       {
-        entry: await newRelicCase("new-relic-opened-elsewhere-keeps-callback-client", {
+        entry: await newRelicCase("new-relic-opened-elsewhere-renews-callback-client", {
           storedClientRedirects: [newRelicCallback],
         }),
-        expected: newRelicSignIn.slice(1),
+        expected: newRelicSignIn,
       },
       {
         entry: await newRelicCase("new-relic-address-with-other-issuer-keeps-mcp-auth", {
@@ -1524,8 +1573,7 @@ async function main(): Promise<void> {
     const ownLocalhost = "http://localhost:28417/mcp-auth";
     const refusedHosted = `register ${MCP_SIGN_IN_RETURN_URLS.web}`;
     const laterTries = (address: string, count: number) => [
-      `register ${address}`,
-      ...Array.from({ length: count }, () => `page ${address}`),
+      ...Array.from({ length: count }, () => [`register ${address}`, `page ${address}`]).flat(),
       `token ${address}`,
     ];
     const localhostFirstCases = [];
@@ -1577,6 +1625,15 @@ async function main(): Promise<void> {
         expected: tries(MCP_SIGN_IN_RETURN_URLS.web),
       },
       {
+        entry: await newRelicCase("typeform-web-client-renews-lost-hosted-client", {
+          ...typeform,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+          storedClientRedirects: [MCP_SIGN_IN_RETURN_URLS.web],
+          storedClientLost: true,
+        }),
+        expected: tries(MCP_SIGN_IN_RETURN_URLS.web),
+      },
+      {
         entry: await newRelicCase("typeform-web-client-second-try-stays-on-localhost", {
           ...typeform,
           attempts: 2,
@@ -1620,13 +1677,13 @@ async function main(): Promise<void> {
         expected: tries(ownLocalhost),
       },
       {
-        entry: await newRelicCase("typeform-lost-sign-in-on-localhost-keeps-its-client", {
+        entry: await newRelicCase("typeform-lost-sign-in-on-localhost-keeps-its-address", {
           ...typeform,
           openedHere: true,
           storedClientRedirects: [newRelicLocalhost],
           storedClientLost: true,
         }),
-        expected: tries(newRelicLocalhost).slice(1),
+        expected: tries(newRelicLocalhost),
       },
       {
         entry: await newRelicCase("typeform-sign-in-that-needs-more-access-stays-until-the-new-one", {

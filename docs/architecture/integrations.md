@@ -1509,10 +1509,23 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   text with the names. `list_machines` answers on the host and sends nothing to a computer.
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
-  there. A turn of many people, a routine run or a message from another agent reaches no
+  there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the
+  person who sent the messages of that parent turn. When no person is known (a turn with no message, a
+  reminder or a chat app message), the text asks for a new message and does not blame sharing. When no
+  computer is available, the text says which computers of that member the server lost and how long ago, or
+  that it has seen none since it started. The hub keeps this in memory for the newest 200 computers. It
+  does not say that sharing is off, because a desktop sends the same message when sharing goes off and when
+  OpenBot closes. A turn of many people, a routine run or a message from another agent reaches no
   computer. A channel turn reaches no computer either, because all members read the channel: the
   tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
+- **Wait line.** The question opens only on the shared computer. When an action on a computer in "Ask each
+  time" mode has no answer after 3 s, the host sends a `turn-progress` event, so the activity line of the
+  chat says which computer to look at. The host sends it again when another tool of the turn ends while
+  the action still waits. The host cannot know if a question is open ("Always allow this agent" is kept on
+  the desktop), so the line says "if". There is no line for `computer_tools`, in "Full access" mode, or
+  for a turn that ended. In the "classic" response style, the newest comment of the agent shows in place
+  of the line. The timeout text names the computer and its screen.
 - **Approval.** In "Ask each time" mode, the desktop shows one question at a time (Deny / Allow /
   "Always allow this agent") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
   the full command, target or written text. The text wraps and the window grows to show it, up to 85% of the

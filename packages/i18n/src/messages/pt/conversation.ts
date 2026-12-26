@@ -91,6 +91,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Aguardando você: {count}",
   "conversation.threads.allUnread": "Todos os tópicos, novas respostas",
   "conversation.threads.notShownCount": { one: "{count} tópico", other: "{count} tópicos" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Tópicos abertos",
   "conversation.threads.current": "Tópico: {title}",
   "conversation.threads.actions": "Ações do tópico",

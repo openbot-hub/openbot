@@ -23,6 +23,7 @@ import {
 } from "./ChannelParts";
 import { type IntegrationPageSlots, Stepper, UNKNOWN_STATUS, WizardDialog, type WizardLink } from "./IntegrationLayout";
 import { type MessagingStatusProps, MessagingStatusRow } from "./MessagingStatusRow";
+import { channelReconnecting, createReconnectOffers } from "./messaging-reconnect";
 import { messagingStateUnknown } from "./SlackIntegrationPanel";
 
 export type TelegramChatPlace = ConnectTelegramChatInput["place"];
@@ -120,6 +121,10 @@ export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
   const [dialogOpen, setDialogOpen] = createSignal(addsAgent || linksChat);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "chat");
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
+  const reconnects = createReconnectOffers(
+    () => props.connections,
+    (workspaceId) => props.onReconnect(workspaceId),
+  );
   const disconnectAllSummary = () =>
     t(
       orchestrator() === null
@@ -133,6 +138,7 @@ export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
       });
     if (connection.state === "relay_unavailable" && props.hostName)
       return t("connector.telegram.helpRelayUnavailableHost", { host: props.hostName });
+    if (channelReconnecting([connection])) return t("connector.helpReconnecting", { app: t(TELEGRAM_TEXT.title) });
     const help = STATE_HELP[connection.state];
     if (help) return t(help);
     return isGroupChat(connection)
@@ -188,7 +194,8 @@ export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
                       note={note(connection())}
                       busy={props.busy}
                       canReconnect={connection().state !== "removed"}
-                      onReconnect={() => props.onReconnect(connection().workspaceId)}
+                      offersReconnect={reconnects.offers(connection())}
+                      onReconnect={() => reconnects.reconnect(connection())}
                       onSetEnabled={(enabled) => props.onSetEnabled(connection().workspaceId, enabled)}
                       onDisconnect={() => setDisconnecting(connection())}
                     />

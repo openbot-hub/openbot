@@ -3262,9 +3262,9 @@ export class HostedServerService {
     const late = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
-          `SELECT server_id, plan, operator_host, move_started_at, late_ms FROM (
-             SELECT server_id, plan, operator_host, move_started_at,
-               CASE WHEN move_started_at IS NOT NULL THEN ?1 - move_started_at - ?2
+          `SELECT server_id, plan, operator_host, observed_state, move_started_at, late_ms FROM (
+             SELECT server_id, plan, operator_host, observed_state, move_started_at,
+               CASE WHEN move_started_at IS NOT NULL THEN ?1 - MAX(move_started_at + ?2, COALESCE(move_due_at, 0))
                  ELSE ?1 - move_requested_at - ?3 END AS late_ms
              FROM hosted_servers
              WHERE desired_state = 'running' AND deletion_scheduled_at IS NULL
@@ -3283,20 +3283,26 @@ export class HostedServerService {
           server_id: string;
           plan: string;
           operator_host: string | null;
+          observed_state: string;
           move_started_at: number | null;
           late_ms: number;
         }>(),
     );
     for (const row of late.results) {
       const started = row.move_started_at !== null;
-      const minutes = Math.floor(
-        (row.late_ms + (started ? MOVE_RUN_ALERT_AFTER_MS : MOVE_WAIT_ALERT_AFTER_MS)) / 60_000,
-      );
+      const since = row.move_started_at ?? now - row.late_ms - MOVE_WAIT_ALERT_AFTER_MS;
+      const minutes = Math.floor((now - since) / 60_000);
       yield* this.#alertPool(
         [
           `🔴 **Move ${started ? "not finished" : "not started"}** · ${row.plan} server`,
           row.server_id.slice(0, 8),
           `${started ? "started" : "requested"} ${minutes} min ago`,
+          ...(started
+            ? [
+                `${Math.floor(row.late_ms / 60_000)} min after its limit`,
+                row.observed_state === "running" ? "the server still runs" : "the server is offline",
+              ]
+            : []),
           ...(row.operator_host ? [row.operator_host] : []),
           "examine the pool operator",
         ].join(" · "),

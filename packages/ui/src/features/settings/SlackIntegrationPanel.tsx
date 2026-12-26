@@ -59,6 +59,7 @@ import {
   type WizardLink,
 } from "./IntegrationLayout";
 import { type MessagingStatusProps, MessagingStatusRow } from "./MessagingStatusRow";
+import { channelReconnecting, createReconnectOffers } from "./messaging-reconnect";
 
 export type WorkspaceConnectResult = "connected" | "alreadyConnected" | "failed" | "notOpened";
 
@@ -312,9 +313,13 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
   const openNew = () => setTarget(newTarget());
   const reconnectOpensBrowser = (connection: MessagingConnection) =>
     connection.state === "not_linked" || (props.platform === "discord" && connection.state === "invalid_token");
+  const reconnects = createReconnectOffers(
+    () => props.connections,
+    (workspaceId) => props.onReconnect(workspaceId),
+  );
   const reconnect = (connection: MessagingConnection) => {
     if (reconnectOpensBrowser(connection)) setTarget(newTarget(true));
-    else props.onReconnect(connection.workspaceId);
+    else reconnects.reconnect(connection);
   };
   const startsConnecting = () => {
     const current = target();
@@ -360,6 +365,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
       return t(text().retryAt, {
         time: format.date(new Date(connection.retryAt), { hour: "numeric", minute: "2-digit" }),
       });
+    if (channelReconnecting([connection])) return t("connector.helpReconnecting", { app: t(text().title) });
     const help = STATE_HELP[props.platform ?? "slack"][connection.state];
     return help ? t(help) : t(text().workspaceDescription);
   };
@@ -405,6 +411,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
                       connection={connection()}
                       note={note(connection())}
                       busy={props.busy}
+                      offersReconnect={reconnects.offers(connection())}
                       onReconnect={() => reconnect(connection())}
                       onSetEnabled={(enabled) => props.onSetEnabled(connection().workspaceId, enabled)}
                       onDisconnect={() => setDisconnecting(connection())}
