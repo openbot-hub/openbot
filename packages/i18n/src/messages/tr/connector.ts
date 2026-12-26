@@ -514,6 +514,44 @@ export const messages = {
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "connector.whatsapp.keep": "Bağlı tut",
   "connector.whatsapp.close": "Kapat",
+  "connector.whatsappAgent.description":
+    "Kendi WhatsApp sohbetinizde bir OpenBot ajanıyla konuşun. Gruplara yazamaz. WhatsApp her ajana Ayarlar > Ajanlar bölümünde bir anahtar verir.",
+  "connector.whatsappAgent.descriptionHost":
+    "Kendi WhatsApp sohbetinizde bu sunucudaki bir ajanla konuşun. Gruplara yazamaz. WhatsApp her ajana Ayarlar > Ajanlar bölümünde bir anahtar verir.",
+  "connector.whatsappAgent.summary": { one: "WhatsApp'ta {count} ajan", other: "WhatsApp'ta {count} ajan" },
+  "connector.whatsappAgent.attentionTitle": {
+    one: "{count} WhatsApp ajanı ilgi bekliyor",
+    other: "{count} WhatsApp ajanı ilgi bekliyor",
+  },
+  "connector.whatsappAgent.connect": "WhatsApp bağla",
+  "connector.whatsappAgent.addKey": "Ajan ekle",
+  "connector.whatsappAgent.chatsTitle": "WhatsApp'taki ajanlar",
+  "connector.whatsappAgent.rowNote": "{agent}, WhatsApp sohbetinizde yanıt veriyor.",
+  "connector.whatsappAgent.rowNoAgent":
+    "Bu sohbete hiçbir OpenBot ajanı yanıt vermiyor. Anahtarı bir ajanla yeniden bağlayın.",
+  "connector.whatsappAgent.helpInvalidKey":
+    "WhatsApp bu anahtarı artık kabul etmiyor. WhatsApp'ta yeni anahtar oluşturup yeniden bağlayın.",
+  "connector.whatsappAgent.helpError": "OpenBot WhatsApp'a ulaşamıyor. Birazdan yeniden deneyecek.",
+  "connector.whatsappAgent.newKey": "Yeniden bağla",
+  "connector.whatsappAgent.dialogTitle": "WhatsApp ajanı bağlayın",
+  "connector.whatsappAgent.dialogDescription":
+    "Bu ajana WhatsApp'ta yalnızca siz yazabilirsiniz ve gruplara yazamaz. Mesajlar WhatsApp sunucularından geçer ve uçtan uca şifreli değildir.",
+  "connector.whatsappAgent.stepSettings": "Telefonunuzdaki WhatsApp'ta Ayarlar'ı, sonra Ajanlar'ı açın",
+  "connector.whatsappAgent.stepAdd": "Ajan ekle'ye dokunun, bir ad yazın ve API anahtarını kopyalayın",
+  "connector.whatsappAgent.stepPaste": "Anahtarı buraya yapıştırıp yanıt verecek ajanı seçin",
+  "connector.whatsappAgent.keyLabel": "API anahtarı",
+  "connector.whatsappAgent.keyInvalid": "WhatsApp'taki anahtarın tamamını boşluksuz yapıştırın.",
+  "connector.whatsappAgent.agentLabel": "Yanıt veren ajan",
+  "connector.whatsappAgent.connectButton": "Bağla",
+  "connector.whatsappAgent.disconnectTitle": "{name} bağlantısı kesilsin mi?",
+  "connector.whatsappAgent.disconnectDescription":
+    "OpenBot anahtarı siler ve bu WhatsApp sohbetini okumayı bırakır. Ajanı WhatsApp'tan da kaldırmak için Ayarlar > Ajanlar bölümünden silin.",
+  "connector.whatsappAgent.disconnectEffect": "Artık WhatsApp'ta {name} ajanına yazamazsınız.",
+  "connector.whatsappAgent.disconnectKept": "Ajan ve konuşmaları OpenBot'ta kalır.",
+  "connector.whatsappAgent.legacyLabel": "Numarayı cihaz olarak bağla",
+  "connector.whatsappAgent.legacyDescription":
+    "Gruplar için veya WhatsApp'ta Ajanlar seçeneği yoksa bunu kullanın. OpenBot bir WhatsApp numarasını bağlı cihaz olarak bağlar; izin verdiğiniz kişiler ve gruplar ona yazabilir.",
+  "connector.whatsappAgent.linkNumberInstead": "Bunun yerine numara bağla",
   "connector.whatsapp.sendersTitle": "{number} için kimler yazabilir",
   "connector.whatsapp.sendersDescription": "Bu kişiler ve gruplar ajanlarınıza iş verebilir.",
   "connector.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz. Bir kişi veya grup ekleyin.",
