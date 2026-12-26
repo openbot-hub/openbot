@@ -45,7 +45,7 @@ import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
-import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
+import { USER_ERROR_MESSAGE_LIMIT, userErrorMessage } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
@@ -505,6 +505,8 @@ interface ActiveTurn {
   assistantMessages: Map<string, string>;
   requestUsage: Map<string, { model: string; usage: unknown }>;
   modelAnswered: boolean;
+  promptBlockReason: string;
+  blockedPrompt: BlockedPrompt | null;
   toolCalls: Map<
     string,
     {
@@ -883,9 +885,12 @@ function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[], cause: B
   ].join("\n");
 }
 
+const PROMPT_HOOK_TIMEOUT_SECONDS = 10 * 60;
+
 function backgroundTaskLanguage(channel: boolean): HookCallbackMatcher {
   const additionalContext = backgroundTaskLanguageReminder(channel);
   return {
+    timeout: PROMPT_HOOK_TIMEOUT_SECONDS,
     hooks: [
       async (input) =>
         input.hook_event_name === "UserPromptSubmit" &&
@@ -3824,6 +3829,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       assistantMessages: new Map<string, string>(),
       requestUsage: new Map(),
       modelAnswered: false,
+      promptBlockReason: "",
+      blockedPrompt: null,
       toolCalls: new Map(),
       usageLimit: null,
       ranTools: false,
@@ -4229,6 +4236,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const requested = getString(restriction, "requested_model");
       const effective = getString(restriction, "effective_model");
       if (requested && effective) this.#followRestrictedModel(runtime, requested, effective);
+      const blockReason = getString(getRecord(message, "prompt_submit_outcome"), "reason");
+      if (runtime.activeTurn && blockReason) runtime.activeTurn.promptBlockReason = blockReason;
     }
     if (message.type === "system" && message.subtype === "status") {
       const status =
@@ -4680,6 +4689,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (turn?.prompt && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
       queryLogger.info("Claude ended a turn of its own before the message's turn.", { threadId: runtime.id });
+      return;
+    }
+    if (turn && completed && !turn.modelAnswered) turn.blockedPrompt = blockedPromptOf(result, turn.promptBlockReason);
+    if (turn?.blockedPrompt) {
+      queryLogger.warn("A Claude hook stopped a message before the model got it.", {
+        threadId: runtime.id,
+        message: turn.blockedPrompt.message,
+      });
+      yield* this.#completeTurn(runtime, "failed", turn.blockedPrompt.message);
       return;
     }
     if (turn && result?.local_command === "clear" && clearsOwnPrompt(turn, result)) turn.clearedConversation = true;
@@ -5297,6 +5315,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           turnId: turn.id,
           message,
           ...(endpointBilling && message === endpointBilling.full ? { shownMessage: endpointBilling.shown } : {}),
+          ...(turn.blockedPrompt ? { shownMessage: turn.blockedPrompt.shown } : {}),
           ...(blocked
             ? { causeCode: "provider_unavailable" }
             : signInFailed
@@ -5309,9 +5328,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                     ? { causeCode: turn.stalled === "connection" ? "network" : "stalled" }
                     : crashed
                       ? { causeCode: "provider_exited" }
-                      : turn.refusedPrompt
-                        ? { causeCode: "content_blocked" }
-                        : {}),
+                      : turn.blockedPrompt
+                        ? { causeCode: "unknown" }
+                        : turn.refusedPrompt
+                          ? { causeCode: "content_blocked" }
+                          : {}),
           ...(credentialRefusal ? { credentialRefusal } : {}),
           ...(credentialReplaced ? { credentialReplaced } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
@@ -6013,6 +6034,28 @@ function customEndpointBillingText(
         ? text(wholeWordsWithin(detail, detailLimit))
         : wholeWordsWithin(detail, USER_ERROR_MESSAGE_LIMIT),
   };
+}
+
+interface BlockedPrompt {
+  message: string;
+  shown: string;
+}
+
+const PROMPT_BLOCK_TEXT = /^(?:UserPromptSubmit operation blocked|Operation stopped) by hook\b/u;
+const PROMPT_HOOK_LATE = /^UserPromptSubmit operation blocked by hook:\s*UserPromptSubmit hook callback timed out\b/u;
+
+function blockedPromptOf(result: ClaudeStreamMessage, reason: string): BlockedPrompt | null {
+  const text = result.result ?? "";
+  if (result.num_turns !== 0 || !PROMPT_BLOCK_TEXT.test(text)) return null;
+  if (PROMPT_HOOK_LATE.test(text)) {
+    const message = sourceText("error.provider.claudeMessageLate");
+    return { message, shown: message };
+  }
+  const message = sourceText("error.provider.claudeMessageStopped");
+  const detail = wholeWordsWithin(reason.trim(), USER_ERROR_MESSAGE_LIMIT - message.length - 2);
+  const withReason = sourceText("error.provider.claudeMessageStoppedReason", { detail });
+  const shown = detail !== "" && userErrorMessage(withReason, "") === withReason ? withReason : message;
+  return { message, shown };
 }
 
 function wholeWordsWithin(text: string, limit: number): string {

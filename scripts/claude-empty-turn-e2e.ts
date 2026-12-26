@@ -41,6 +41,16 @@ const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
 const TOOL_REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected.";
 const PROMPT_BLOCK = "UserPromptSubmit operation blocked by hook:\n[/hooks/check.sh]: Request refused.";
+const HOOK_REASONS = {
+  "HOOK-LATE": "UserPromptSubmit hook callback timed out after 600000ms",
+  "HOOK-CRASH": "Error: ENOENT: no such file\n    at check (/hooks/check.js:3:9)",
+  "HOOK-STOP": "Blocked by [policy 3]: remove the key.",
+  "HOOK-LIMIT": "You've hit your usage limit. Not logged in.",
+  "HOOK-BLOCK": "Request refused.",
+};
+const MESSAGE_LATE = sourceText("error.provider.claudeMessageLate");
+const MESSAGE_STOPPED = sourceText("error.provider.claudeMessageStopped");
+const messageStopped = (detail: string) => sourceText("error.provider.claudeMessageStoppedReason", { detail });
 const COMPACTION_STOP =
   "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.";
 const PAYMENT_START =
@@ -159,9 +169,18 @@ const turn = (message) => {
       permission_denials: [] }));
     return;
   }
-  if (text.includes("HOOK-BLOCK")) {
+  const hook = Object.entries(${JSON.stringify(HOOK_REASONS)}).find(([name]) => text.includes(name));
+  if (hook) {
+    const [name, reason] = hook;
+    const start = "UserPromptSubmit operation blocked by hook:\\n";
+    const blocked = name === "HOOK-LATE" ? start + reason
+      : name === "HOOK-STOP" ? "Operation stopped by hook: " + reason
+      : start + "[/hooks/check.sh]: " + reason + "\\n\\n\\nOriginal prompt: " + text;
+    if (!text.includes("HOOK-OLD"))
+      write(frame({ type: "system", subtype: "informational", uuid: randomUUID(), content: blocked,
+        prompt_submit_outcome: { kind: "blocked_by_hook", prompt_kept: false, reason } }));
     write(frame({ type: "result", subtype: "success", is_error: false, uuid: randomUUID(),
-      result: ${JSON.stringify(PROMPT_BLOCK)} + "\\n\\n\\nOriginal prompt: " + text,
+      result: blocked,
       user_message_uuid: message.uuid, user_message_uuids: [message.uuid], duration_ms: 1, duration_api_ms: 0,
       num_turns: 0, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] }));
     return;
@@ -259,6 +278,7 @@ interface ClientEvents {
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
+  readonly turnContext = true;
   readonly #real: InstanceType<typeof ClaudeAgentClient>;
   readonly readHistory: ReadProviderHistory;
 
@@ -549,6 +569,26 @@ try {
   if (updateWithoutStatus.turns !== 1)
     report.failures.push(`a task update that names no change: ${updateWithoutStatus.turns} turns ran, not 1.`);
 
+  const rules = join(agent.workspacePath, "AGENTS.md");
+  for (const [text, error] of [
+    ["HOOK-LATE", MESSAGE_LATE],
+    ["HOOK-BLOCK", messageStopped(HOOK_REASONS["HOOK-BLOCK"])],
+    ["HOOK-LIMIT", messageStopped(HOOK_REASONS["HOOK-LIMIT"])],
+    ["HOOK-CRASH", MESSAGE_STOPPED],
+    ["HOOK-BLOCK HOOK-OLD", MESSAGE_STOPPED],
+    ["HOOK-STOP", messageStopped(HOOK_REASONS["HOOK-STOP"])],
+  ] as const) {
+    const id = randomUUID();
+    const rule = `RULE-${id}`;
+    const followUp = `Follow-up ${id}`;
+    writeFileSync(rules, `# Rules\n${rule}\n`);
+    const stopped = await runCase(text);
+    expect(`a message that a hook stopped, ${text}`, stopped, "failed", [error]);
+    expect(`a message after ${text}`, await runCase(followUp), "completed", [], "Done.");
+    const next = prompts().findLast((prompt) => prompt.includes(followUp));
+    if (!next?.includes(rule)) report.failures.push(`${text}: the next message does not have the new instructions.`);
+  }
+
   const runInChannel = async (text: string): Promise<ChannelCaseResult> => {
     const person = { id: "local", name: "Alex" };
     const channelId = randomUUID();
@@ -595,9 +635,8 @@ try {
   report.channelCases["HOOK-BLOCK"] = blocked;
   if (
     blocked.state !== "failed" ||
-    blocked.error !== PROMPT_BLOCK ||
-    blocked.replyStatus !== "failed" ||
-    !blocked.reply?.startsWith(`${PROMPT_BLOCK}\n\n\nOriginal prompt: `) ||
+    blocked.error !== messageStopped(HOOK_REASONS["HOOK-BLOCK"]) ||
+    blocked.reply !== null ||
     blocked.turns !== 1
   )
     report.failures.push(`a blocked prompt in a channel: ${JSON.stringify(blocked)}.`);
