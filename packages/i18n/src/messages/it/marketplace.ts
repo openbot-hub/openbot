@@ -547,6 +547,16 @@ export const messages = {
     "Scrivi la bozza di un post LinkedIn sulla nostra nuova release, ma non pianificarlo.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Quali dei miei post del mese scorso hanno ottenuto più coinvolgimento?",
+  "marketplace.plugin.postsyncer.tagline": "Programmazione dei social media",
+  "marketplace.plugin.postsyncer.description":
+    "PostSyncer permette agli agenti di elencare i tuoi workspace e gli account collegati, e di scrivere, programmare e pubblicare post su Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Threads, Pinterest, Bluesky, Google Business Profile, Mastodon, Telegram, Slack e Discord. Gli agenti possono anche caricare contenuti multimediali, rispondere ai commenti e alle recensioni Google e leggere le statistiche. Accedi al tuo account PostSyncer dal browser, oppure incolla una chiave API da Settings › API in PostSyncer. Gli agenti possono pubblicare un post subito, quindi controlla ogni post prima di approvarlo.",
+  "marketplace.plugin.postsyncer.app":
+    "Workspace, account, post, contenuti multimediali, commenti, recensioni e statistiche, tramite il server MCP di PostSyncer con accesso dal browser o una chiave API.",
+  "marketplace.plugin.postsyncer.prompt.accounts": "Quali account social sono collegati a PostSyncer?",
+  "marketplace.plugin.postsyncer.prompt.draft":
+    "Scrivi un post per Instagram e uno per LinkedIn sulla nostra nuova versione, e salvali entrambi come bozze.",
+  "marketplace.plugin.postsyncer.prompt.week":
+    "Elenca i post programmati in PostSyncer per la prossima settimana, giorno per giorno.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub e oltre 1.000 altre app",
   "marketplace.plugin.composio.description":
     "Composio connette i tuoi agenti a Gmail, Slack, GitHub e a più di 1.000 altre app tramite un unico server MCP. Accedi con il tuo account Composio. Quando un agente ha bisogno di un'app, ti chiede di connetterla.",

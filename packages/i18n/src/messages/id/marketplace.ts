@@ -538,6 +538,16 @@ export const messages = {
     "Buat draf postingan LinkedIn tentang rilis baru kita, tetapi jangan jadwalkan.",
   "marketplace.plugin.trypost.prompt.analytics":
     "Postingan saya yang mana yang mendapat interaksi terbanyak bulan lalu?",
+  "marketplace.plugin.postsyncer.tagline": "Penjadwalan media sosial",
+  "marketplace.plugin.postsyncer.description":
+    "PostSyncer memungkinkan agen menampilkan daftar ruang kerja dan akun yang terhubung, serta menyusun draf, menjadwalkan, dan menerbitkan postingan di Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Threads, Pinterest, Bluesky, Google Business Profile, Mastodon, Telegram, Slack, dan Discord. Agen juga dapat mengunggah media, membalas komentar dan ulasan Google, serta membaca analitik. Masuk ke akun PostSyncer melalui browser atau tempel kunci API dari Settings › API di PostSyncer. Agen dapat langsung menerbitkan postingan, jadi tinjau setiap postingan sebelum menyetujuinya.",
+  "marketplace.plugin.postsyncer.app":
+    "Ruang kerja, akun, postingan, media, komentar, ulasan, dan analitik melalui server MCP PostSyncer dengan proses masuk di browser atau kunci API.",
+  "marketplace.plugin.postsyncer.prompt.accounts": "Akun media sosial mana yang terhubung ke PostSyncer?",
+  "marketplace.plugin.postsyncer.prompt.draft":
+    "Tulis postingan Instagram dan postingan LinkedIn tentang rilis baru kita, lalu simpan keduanya sebagai draf.",
+  "marketplace.plugin.postsyncer.prompt.week":
+    "Tampilkan daftar postingan yang dijadwalkan di PostSyncer untuk minggu depan, per hari.",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain",
   "marketplace.plugin.composio.description":
     "Composio menghubungkan agen Anda ke Gmail, Slack, GitHub, dan lebih dari 1.000 aplikasi lain melalui satu server MCP. Masuk dengan akun Composio Anda. Saat agen membutuhkan aplikasi, agen meminta Anda menghubungkannya.",

@@ -385,6 +385,17 @@ const listings: readonly ListingText[] = [
     ],
   },
   {
+    slug: "postsyncer",
+    tagline: "marketplace.plugin.postsyncer.tagline",
+    description: "marketplace.plugin.postsyncer.description",
+    app: "marketplace.plugin.postsyncer.app",
+    prompts: [
+      "marketplace.plugin.postsyncer.prompt.accounts",
+      "marketplace.plugin.postsyncer.prompt.draft",
+      "marketplace.plugin.postsyncer.prompt.week",
+    ],
+  },
+  {
     slug: "composio",
     tagline: "marketplace.plugin.composio.tagline",
     description: "marketplace.plugin.composio.description",

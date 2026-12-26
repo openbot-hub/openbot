@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "bb1c7bac3d8b86c22041e2aeba38ccf8188c8e5602cf54d24d22157e25bd8102",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -73,6 +73,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "postiz", version: "1.0.0", featured: false },
     { slug: "trypost", version: "1.0.0", featured: false },
     { slug: "bulkpublish", version: "1.0.0", featured: false },
+    { slug: "postsyncer", version: "1.0.0", featured: false },
     { slug: "composio", version: "1.2.1", featured: false },
     { slug: "plugent", version: "1.0.0", featured: false },
     { slug: "clickup", version: "1.0.0", featured: false },
@@ -2396,6 +2397,62 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.bulkpublish.com",
     privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
     termsUrl: "https://www.bulkpublish.com/terms/",
+    skills: [],
+  },
+  postsyncer: {
+    slug: "postsyncer",
+    name: "PostSyncer",
+    tagline: "Social media scheduling",
+    description:
+      "PostSyncer lets agents list your workspaces and connected accounts, and draft, schedule and publish posts on Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Threads, Pinterest, Bluesky, Google Business Profile, Mastodon, Telegram, Slack and Discord. Agents can also upload media, reply to comments and Google reviews, and read analytics. Sign in to your PostSyncer account through the browser, or paste an API key from Settings › API in PostSyncer. Agents can publish a post immediately, so review each post before you approve it.",
+    category: "automation",
+    creatorName: "PostSyncer",
+    iconUrl: "https://postsyncer.com/web-app-manifest-512x512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-accounts", text: "Which social media accounts are connected to PostSyncer?" },
+      {
+        id: "prompt-draft",
+        text: "Write an Instagram post and a LinkedIn post about our new release, and save both as drafts.",
+      },
+      { id: "prompt-week", text: "List the posts scheduled in PostSyncer for next week, by day." },
+    ],
+    apps: [
+      {
+        id: "app-postsyncer-mcp",
+        name: "PostSyncer",
+        description:
+          "Workspaces, accounts, posts, media, comments, reviews and analytics, over PostSyncer's MCP server with browser sign-in or an API key.",
+        iconUrl: "https://postsyncer.com/web-app-manifest-512x512.png",
+        server: {
+          name: "postsyncer",
+          transport: "http",
+          url: "https://postsyncer.com/mcp",
+          auth: [
+            { id: "postsyncer-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "postsyncer-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "PostSyncer Settings › API › New key",
+                },
+              ],
+              docsUrl: "https://postsyncer.com/docs/essentials/authentication",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://postsyncer.com",
+    privacyPolicyUrl: "https://postsyncer.com/privacy-policy",
+    termsUrl: "https://postsyncer.com/terms-of-service",
     skills: [],
   },
   composio: {
