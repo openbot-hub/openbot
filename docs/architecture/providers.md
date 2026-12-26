@@ -887,23 +887,16 @@ reads their names from the transcript after a compaction and tells the agent to 
 leaves out the skills that Claude Code restores itself.
 
 Claude Code also keeps the hooks in the header of a skill only in that process, and a resume does not
-restore them. A guard that blocks commands would then stop with no message. When OpenBot resumes a
-session, `src/backend/claude-skill-hooks.ts` reads the folders of the opened skills from the transcript,
-and gives the hooks in each current `SKILL.md` back as a generated plugin in `claude-skill-hooks/` of the
-provider state folder. They are not in the settings file, because one invalid hook makes Claude Code drop
-that whole file, with the sign-in settings. Each skill has its own plugin, so an invalid header changes
-only that skill. `CLAUDE_PLUGIN_ROOT` keeps the value that it has for the hooks of an opened skill: the
-skill folder, or the plugin folder for the skill of a plugin, also when the plugin has no manifest. One
-layout gets the skill folder instead: a plugin from a marketplace folder on this computer that has its
-skills in its own `.claude/skills`. On Windows, a hook with `args` gets this
-path in its command and arguments, but its environment variable names the generated plugin.
-OpenBot does not restore `once` hooks, `SessionStart` and `Setup` hooks, the hooks of a `context: fork`
-skill, or the hooks of a command file in `.claude/commands`. The background compaction copy runs none of
-them. A "Workspace only" agent gets none, because it runs only managed hooks. A skill that is moved or
-deleted loses its hooks at the next resume, with a line in the log. When managed settings refuse the
-plugin flag, the chat shows the notice about blocked skills. When the agent opens the same skill again
-after a resume, its hooks run twice until the process closes: Claude Code cannot remove hooks from a
-session that runs.
+restore them. At a resume, `src/backend/claude-skill-hooks.ts` reads the opened skills from the transcript
+and gives the hooks of each current `SKILL.md` back as a generated plugin. They are not in the settings
+file, because one invalid hook makes Claude Code drop that whole file, with the sign-in settings. Plugin
+hooks run for each agent, but skill hooks only for the main agent. Each restored command therefore starts
+with a script that ends for a subagent, and also after the skill was opened again (a marker file), because
+Claude Code cannot remove hooks from a session that runs. The events that skill hooks never get, `once`
+hooks, `context: fork` skills and `.claude/commands` files are left out. `prompt`, `agent`, `http` and
+`mcp_tool` hooks have no script: they also run for subagents, and twice after the skill is opened again. A
+plugin from a local marketplace folder with its skills in its own `.claude/skills` gets the skill folder as
+`CLAUDE_PLUGIN_ROOT`, not the plugin folder.
 
 The design uses Hermes's on-demand discovery, stable instruction ordering, and bounded local
 history recall as references. OpenBot retains each native provider's session and compaction rules.

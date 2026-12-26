@@ -76,6 +76,17 @@ async function openedSkillHookAfterRestart(version: string): Promise<string[]> {
     { id: "toolu_skill", name: "Skill", input: { skill: "guard" } },
     { id: "toolu_first", name: "Bash", input: { command: "echo COMMAND-RAN", description: "Echo" } },
     { id: "toolu_second", name: "Bash", input: { command: "echo COMMAND-RAN", description: "Echo" } },
+    {
+      id: "toolu_agent",
+      name: "Agent",
+      input: {
+        description: "Echo",
+        prompt: "CALL toolu_helper",
+        subagent_type: "general-purpose",
+        run_in_background: false,
+      },
+    },
+    { id: "toolu_helper", name: "Bash", input: { command: "echo COMMAND-RAN", description: "Echo" } },
   ];
   const results = new Map<string, string>();
   const event = (type: string, data: DynamicRecord) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
@@ -167,7 +178,8 @@ async function openedSkillHookAfterRestart(version: string): Promise<string[]> {
     const second = open();
     await runCauseEffect(second.request("thread/resume", { ...params, threadId }, (value) => value));
     await turn(second, threadId, "toolu_second");
-    return ["toolu_first", "toolu_second"].map((id) => {
+    await turn(second, threadId, "toolu_agent");
+    return ["toolu_first", "toolu_second", "toolu_helper"].map((id) => {
       const result = results.get(id) ?? "";
       return result.includes("GUARD-IS-ON") ? "blocked" : result.includes("COMMAND-RAN") ? "ran" : result;
     });
@@ -499,7 +511,11 @@ try {
   if (cli.status === 0) {
     const version = cli.stdout.trim().split(" ")[0] ?? "";
     const commands = await openedSkillHookAfterRestart(version);
-    assert.deepEqual(commands, ["blocked", "blocked"], "The hook of an opened skill still blocks after a restart.");
+    assert.deepEqual(
+      commands,
+      ["blocked", "blocked", "ran"],
+      "The hook of an opened skill still blocks its agent after a restart, and does not block a subagent.",
+    );
     report.checks.skillHook = { version, commands };
   } else {
     report.checks.skillHook = "skipped: no claude on PATH";
