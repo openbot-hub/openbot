@@ -154,7 +154,7 @@ import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-dire
 import { CirclePause, CircleX, Clock, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
 import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
-import { parseFinishedChatMarkdown, preloadChatMarkdown } from "../model/chat-markdown-parser";
+import { parseMessageMarkdown, preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
 import {
@@ -168,7 +168,7 @@ import {
 import { messageTime } from "../model/message-time";
 import { isOutboxRowId } from "../model/outbox";
 import { placedPagesOf, summariesOnReplies } from "../model/placed-pages";
-import { isReplyInProgress, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
+import { isReplyInProgress, isSentMessage, isStreamingReply, savedChatWorks } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { ChatAgentNotice } from "./chat-agent-notice";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
@@ -292,7 +292,7 @@ function useNearbyMarkdown(
             row.body.length > PRELOAD_CHARACTERS
           )
             continue;
-          if (!preloadChatMarkdown(row.body, row.author === "agent")) continue;
+          if (!preloadChatMarkdown(row.body, !isSentMessage(row))) continue;
           idle = requestIdleCallback(next);
           return;
         }
@@ -836,9 +836,10 @@ const MessageRow = memo(function MessageRow({
   const finishedBody = message.kind !== "message" || !isStreamingReply(message);
   const looseTables = message.kind === "message";
   const agentReply = message.kind === "message" && message.author === "agent";
+  const sentMessage = message.kind === "message" && isSentMessage(message);
   const tableOutside = useMemo(
-    () => chatMarkdownHasTable(fileBody, finishedBody, looseTables, agentReply),
-    [fileBody, finishedBody, looseTables, agentReply],
+    () => chatMarkdownHasTable(fileBody, finishedBody, looseTables, agentReply, sentMessage),
+    [fileBody, finishedBody, looseTables, agentReply, sentMessage],
   );
   const pageIds = shared.placedPages.pagesByReply.get(message.id);
   const placedPageMessages = shared.placedPageMessages;
@@ -949,6 +950,7 @@ const MessageRow = memo(function MessageRow({
     animationEnabled: animate,
     align: message.kind === "message" && message.author === "user" ? ("end" as const) : ("start" as const),
     literalWordStars: message.kind === "message" && message.author === "user",
+    sentMessage,
     looseTables,
     agentReply,
     remoteContent: shared.remoteContent,
@@ -1743,7 +1745,7 @@ function messageSourceText(message: ChatBubbleMessage): string {
 function messageCopyText(message: ChatBubbleMessage): string {
   return markdownCopyText(
     messageSourceText(message),
-    (body) => parseFinishedChatMarkdown(body, true, message.author === "agent"),
+    (body) => parseMessageMarkdown(body, !isSentMessage(message)),
     decodeHtmlEntities,
   ).trim();
 }

@@ -1,5 +1,6 @@
 import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
+import { sentCodeFence } from "./chat-code-fence";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
 
@@ -32,6 +33,12 @@ function readTag(input: string): Tokens.Generic | undefined {
 const markdown = new Marked({
   breaks: true,
   gfm: true,
+  tokenizer: {
+    fences(source) {
+      const fence = sentCodeFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
+  },
   extensions: [
     mathExtension("block"),
     mathExtension("inline"),

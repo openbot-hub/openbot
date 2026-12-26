@@ -1,4 +1,4 @@
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { nestedMarkdownFence, sentCodeFence } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -100,6 +100,14 @@ const options: MarkedExtension = {
 const markdown = new Marked(options, mathOptions, markedCjkFriendly());
 const markdownWithoutMath = new Marked(options, markedCjkFriendly());
 const replyMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), replyTables);
+const sentMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), replyTables, {
+  tokenizer: {
+    fences(source) {
+      const fence = sentCodeFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
+  },
+});
 
 export function parseChatMarkdownDocument(body: string, math = true): TokensList {
   return (math ? markdown : markdownWithoutMath).lexer(body);
@@ -145,26 +153,44 @@ function shareUnchanged(previous: TokensList, tokens: TokensList): TokensList {
 const MAX_CACHED_BODIES = 600;
 const parsedBodies = new Map<string, TokensList>();
 
+function sentCacheKey(body: string) {
+  return `sent:${body}`;
+}
+
 function cacheKey(body: string, looseTables: boolean, agentReply: boolean, math = true) {
   return `${math ? (looseTables ? "reply" : "text") : "no-math"}${agentReply ? "+agent" : ""}:${body}`;
 }
 
 export function preloadChatMarkdown(body: string, agentReply: boolean): boolean {
-  if (parsedBodies.has(cacheKey(body, true, agentReply))) return false;
-  parseFinishedChatMarkdown(body, true, agentReply);
+  if (parsedBodies.has(agentReply ? cacheKey(body, true, true) : sentCacheKey(body))) return false;
+  parseMessageMarkdown(body, agentReply);
   return true;
 }
 
 export function parseFinishedChatMarkdown(body: string, looseTables = false, agentReply = false, math = true) {
-  const key = cacheKey(body, looseTables, agentReply, math);
+  const parser = math ? (looseTables ? replyMarkdown : markdown) : markdownWithoutMath;
+  return cachedTokens(
+    cacheKey(body, looseTables, agentReply, math),
+    () => (agentReply ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body),
+  );
+}
+
+export function parseSentChatMarkdown(body: string): TokensList {
+  return cachedTokens(sentCacheKey(body), () => sentMarkdown.lexer(body));
+}
+
+export function parseMessageMarkdown(body: string, agentReply: boolean): TokensList {
+  return agentReply ? parseFinishedChatMarkdown(body, true, true) : parseSentChatMarkdown(body);
+}
+
+function cachedTokens(key: string, parse: () => TokensList): TokensList {
   const cached = parsedBodies.get(key);
   if (cached) {
     parsedBodies.delete(key);
     parsedBodies.set(key, cached);
     return cached;
   }
-  const parser = math ? (looseTables ? replyMarkdown : markdown) : markdownWithoutMath;
-  const tokens = (agentReply ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
+  const tokens = parse();
   const oldest = parsedBodies.keys().next().value;
   if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
   parsedBodies.set(key, tokens);

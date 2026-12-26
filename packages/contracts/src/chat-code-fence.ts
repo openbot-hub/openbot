@@ -1,6 +1,7 @@
 const FENCE_LINE = /^( {0,3})(`{3,}|~{3,})(.*?)\r?$/u;
 const MARKDOWN_FENCE_START = /^ {0,3}`{3,}[ \t]*(?:markdown|md)(?:[ \t][^\n`]*)?(?:\n|$)/iu;
 const NESTING_LANGUAGES = new Set(["markdown", "md"]);
+const FENCE_LABEL = /^(?:\w[\w#+.-]*(?:\s+(?:[\w-]+=(?:"[^"]*"|'[^']*'|[^\s"']\S*)|[^\s=]+\.[A-Za-z]\w{0,11}))*)?$/u;
 
 interface FenceLine {
   indent: number;
@@ -8,7 +9,7 @@ interface FenceLine {
   info: string;
 }
 
-export interface NestedMarkdownFence {
+export interface RepairedCodeFence {
   raw: string;
   lang: string;
   text: string;
@@ -75,7 +76,7 @@ function withoutIndent(line: string, indent: number): string {
   return line.slice(Math.min(leading, indent));
 }
 
-export function nestedMarkdownFence(source: string): NestedMarkdownFence | null {
+export function nestedMarkdownFence(source: string): RepairedCodeFence | null {
   if (!MARKDOWN_FENCE_START.test(source)) return null;
   const lines = source.split("\n");
   const close = nestedMarkdownFenceClose(lines, 0);
@@ -90,6 +91,53 @@ export function nestedMarkdownFence(source: string): NestedMarkdownFence | null 
       .map((line) => withoutIndent(line, indent))
       .join("\n"),
   };
+}
+
+function textBeforeClosingBackticks(line: string, marker: string): string | null {
+  const trimmed = line.trimEnd();
+  if (!trimmed.endsWith(marker)) return null;
+  const text = trimmed.slice(0, -marker.length);
+  return !text.trim() || text.endsWith("`") || text.includes("```") ? null : text.trimEnd();
+}
+
+function everyFenceCloses(text: string): boolean {
+  let open: FenceLine | null = null;
+  for (const line of text.split("\n")) {
+    const fence = fenceLine(line);
+    if (!open) {
+      open = fence;
+      continue;
+    }
+    const closes = fence ? closesFence(fence, open) : textBeforeClosingBackticks(line, open.marker) !== null;
+    if (closes) open = null;
+    else if (fence?.info) return false;
+  }
+  return open === null;
+}
+
+export function sentCodeFence(source: string): RepairedCodeFence | null {
+  const firstBreak = source.indexOf("\n");
+  if (firstBreak === -1) return null;
+  const firstLine = source.slice(0, firstBreak);
+  const open = fenceLine(firstLine);
+  if (!open?.marker.startsWith("`")) return null;
+  const labelled = FENCE_LABEL.test(open.info);
+  const code = labelled ? [] : [firstLine.slice(open.indent + open.marker.length).trimEnd()];
+  for (let start = firstBreak + 1; start < source.length; ) {
+    const nextBreak = source.indexOf("\n", start);
+    const end = nextBreak === -1 ? source.length : nextBreak;
+    const line = source.slice(start, end);
+    const fence = fenceLine(line);
+    if (fence && closesFence(fence, open)) return null;
+    const lastText = textBeforeClosingBackticks(line, open.marker);
+    code.push(withoutIndent(lastText ?? line, open.indent));
+    if (lastText !== null) {
+      if (!everyFenceCloses(source.slice(end + 1))) return null;
+      return { raw: source.slice(0, end), lang: labelled ? open.info : "", text: code.join("\n") };
+    }
+    start = end + 1;
+  }
+  return null;
 }
 
 function holdsInnerFence(raw: string): boolean {
