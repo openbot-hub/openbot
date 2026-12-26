@@ -14,15 +14,8 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import {
-  installFakeAgent,
-  isProcessRunning,
-  readJsonl,
-  runTurn,
-  startThread,
-  stopClients,
-  xorCipher,
-} from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e");
 const SECRET = "sk-e2e-agent-secret";
@@ -174,7 +167,7 @@ try {
     ["initialize"],
   );
   const checkPid = checkEntries[0]?.pid ?? 0;
-  assert.equal(isProcessRunning(checkPid), false, "Check agent stops the process.");
+  assert.equal(isProcessAlive(checkPid), false, "Check agent stops the process.");
   const crash = await runCauseEffect(
     checkAcpAgent({
       executable,
@@ -202,7 +195,7 @@ try {
   const modelsEntries = await readJsonl<LogEntry>(modelsLog);
   const modelsRequests = modelsEntries.filter((entry) => entry.event === "request").map((entry) => entry.method ?? "");
   assert.deepEqual(modelsRequests, ["initialize", "session/new"]);
-  assert.equal(isProcessRunning(modelsEntries[0]?.pid ?? 0), false, "Check agent stops the process after the models.");
+  assert.equal(isProcessAlive(modelsEntries[0]?.pid ?? 0), false, "Check agent stops the process after the models.");
   const signIn = await runCauseEffect(
     checkAcpAgent({
       executable,
@@ -316,7 +309,7 @@ try {
   const pidsBefore = [...new Set([...alphaEntries, ...(await readJsonl<LogEntry>(betaLog))].map((entry) => entry.pid))];
   await runCauseEffect(client.stop());
   assert.ok(
-    pidsBefore.every((pid) => !isProcessRunning(pid)),
+    pidsBefore.every((pid) => !isProcessAlive(pid)),
     "Stopping the router stops every agent process.",
   );
   client = open();
@@ -509,12 +502,12 @@ try {
   slowClient.start();
   await runCauseEffect(slowClient.request("model/list", {}, decodeModelListResponse, 3_000));
   const opening = (await readJsonl<LogEntry>(slowLog)).find((entry) => entry.method === "session/new");
-  assert.ok(opening && isProcessRunning(opening.pid), "The slow agent still starts when the model read ends.");
+  assert.ok(opening && isProcessAlive(opening.pid), "The slow agent still starts when the model read ends.");
   const stopStartedAt = performance.now();
   await runCauseEffect(slowClient.stop());
   const stopMs = Math.round(performance.now() - stopStartedAt);
   assert.ok(stopMs < STOP_LIMIT_MS, `Stop does not wait for an agent that still starts (${stopMs} ms).`);
-  assert.equal(isProcessRunning(opening.pid), false, "Stop ends the process of an agent that still starts.");
+  assert.equal(isProcessAlive(opening.pid), false, "Stop ends the process of an agent that still starts.");
   const starts = (await readJsonl<LogEntry>(slowLog)).filter((entry) => entry.event === "start").length;
   assert.equal(starts, 1, "Stop starts no new agent process.");
   report.stopWhileStarting = { stopMs, starts, stopped: true };

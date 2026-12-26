@@ -8,11 +8,10 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
-import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser as browser, installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-idle-wake-"));
@@ -83,27 +82,6 @@ interface Report {
 }
 
 const report: Report = { passed: false, failures: [] };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 const member: TeamMemberSummary = {
   id: "member-ada",
@@ -116,14 +94,6 @@ const member: TeamMemberSummary = {
 };
 
 const fakeLines = () => readJsonl<FakeLine>(logPath);
-const running = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 const setFlag = (name: string, on: boolean) => {
   if (on) writeFileSync(join(control, name), "");
   else rmSync(join(control, name), { force: true });
@@ -214,7 +184,7 @@ async function idleStop(): Promise<void> {
   const pids = (await fakeLines()).filter((line) => line.event === "ready").map((line) => line.pid);
   const last = pids.at(-1);
   if (last === undefined) throw new Error("OpenCode never started.");
-  await waitForProvider("OpenCode to stop after the idle time", async () => !running(last));
+  await waitForProvider("OpenCode to stop after the idle time", async () => !isProcessAlive(last));
 }
 
 const agentNow = (agentId: string) => agents.listAgents().find((agent) => agent.id === agentId);
@@ -238,7 +208,7 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   );
   await waitForProvider("OpenCode to start again", async () => {
     const last = (await fakeLines()).at(-1);
-    return last?.event === "start" && running(last.pid);
+    return last?.event === "start" && isProcessAlive(last.pid);
   });
   const savedBeforeStart = saved;
   await runCauseEffect(agents.sendMessage({ agentId: id, text }));
@@ -262,7 +232,7 @@ async function endOpenCode(): Promise<void> {
   const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
   if (!last) throw new Error("OpenCode never started.");
   process.kill(last.pid);
-  await waitForProvider("OpenCode to end", () => !running(last.pid));
+  await waitForProvider("OpenCode to end", () => !isProcessAlive(last.pid));
 }
 
 try {

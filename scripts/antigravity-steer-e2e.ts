@@ -7,7 +7,8 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, isProcessRunning, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-steer-e2e");
@@ -192,7 +193,7 @@ async function sessionPid(log: string, text: string, index: number): Promise<num
   return pid;
 }
 
-const waitForExit = (pid: number) => waitFor(`the session process ${pid} to end`, () => !isProcessRunning(pid), 10_000);
+const waitForExit = (pid: number) => waitFor(`the session process ${pid} to end`, () => !isProcessAlive(pid), 10_000);
 
 async function commandWake(name: string, env: Readonly<Record<string, string>>): Promise<CommandWake> {
   const run = await open(name, env, "antigravity-command-wake");
@@ -494,9 +495,9 @@ try {
     laterPids.push(await sessionPid(held.log, "hello", index));
   }
   await Promise.all(laterPids.slice(0, 2).map((pid) => waitForExit(pid)));
-  const daemonRuns = isProcessRunning(await sessionPid(held.log, "daemon", 0));
+  const daemonRuns = isProcessAlive(await sessionPid(held.log, "daemon", 0));
   assert.ok(daemonRuns, "The idle limit closed the session whose daemon command runs.");
-  const closedSessions = laterPids.filter((pid) => !isProcessRunning(pid)).length;
+  const closedSessions = laterPids.filter((pid) => !isProcessAlive(pid)).length;
   report.heldWork = { status: daemon.status, releasable, closedSessions, daemonRuns };
 
   const notedPrompt = async (thread: string, text: string) => {

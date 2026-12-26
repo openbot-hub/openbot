@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, EMPTY_HOST_SHARED_INSTRUCTIONS } from "@openbot/contracts/ipc";
 import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser as browser, isProcessRunning } from "./provider-fakes/host";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-idle-thread-release-e2e");
@@ -495,7 +496,7 @@ function addRolloutTurn(threadId: string, startedAt: number): void {
   writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
 }
 
-const codexRuns = () => protocol().some((line) => line.start && isProcessRunning(line.pid));
+const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
 
 async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>> {
   const { agentId } = await createAgent(app, "Threads");
