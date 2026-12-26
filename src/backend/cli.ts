@@ -43,7 +43,7 @@ interface ResolvedCli {
   version: string;
   launchPath?: string;
   incomplete?: true;
-  windowsProxyExceptions?: readonly string[] | null;
+  windowsProxyExceptions?: readonly string[];
 }
 
 export interface CodexCliInfo extends ResolvedCli {
@@ -138,13 +138,9 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
             throw new CodexCliError(sourceText("error.provider.codexOutdated", { version }), "outdated");
           }
 
-          return {
-            executable: candidate.executable,
-            version,
-            source: candidate.source,
-            ...launch,
-            ...(yield* codexProxyExceptions()),
-          };
+          const cli: CodexCliInfo = { executable: candidate.executable, version, source: candidate.source, ...launch };
+          yield* refreshCodexProxyExceptions(cli);
+          return cli;
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
       );
       if (Result.isSuccess(attempt)) {
@@ -1345,19 +1341,15 @@ export const windowsRegistryPathFolders = Effect.fn("Cli.windowsRegistryPathFold
   return yield* Effect.promise(() => read.folders);
 });
 
-const codexProxyExceptions = Effect.fn("Cli.codexProxyExceptions")(function* () {
-  if (process.platform !== "win32") return {};
-  const output = yield* Effect.promise(() =>
-    sharedWindowsLookup(WINDOWS_PROXY_KEY, async () => {
-      const { stdout } = await execFileAsync(windowsSystemTool("reg.exe"), ["query", WINDOWS_PROXY_KEY], {
-        timeout: 5_000,
-        windowsHide: true,
-      });
-      return stdout;
-    }),
+export const refreshCodexProxyExceptions = Effect.fn("Cli.refreshCodexProxyExceptions")(function* (cli: ResolvedCli) {
+  if (process.platform !== "win32") return;
+  const read = yield* Effect.result(
+    Effect.tryPromise(() =>
+      execFileAsync(windowsSystemTool("reg.exe"), ["query", WINDOWS_PROXY_KEY], { timeout: 5_000, windowsHide: true }),
+    ),
   );
-  if (!output) logger.warn("Could not read the Windows proxy settings.");
-  return { windowsProxyExceptions: windowsProxyExceptions(output) };
+  if (Result.isSuccess(read)) cli.windowsProxyExceptions = windowsProxyExceptions(read.success.stdout);
+  else logger.warn("Could not read the Windows proxy settings.");
 });
 
 function windowsPathKey(folder: string): string {

@@ -292,7 +292,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
   readonly #launchProcess: ProcessLaunch | undefined;
-  readonly #windowsProxyExceptions: readonly string[] | null;
+  readonly #windowsProxyExceptions: readonly string[] | undefined;
 
   constructor(
     executable: string,
@@ -303,7 +303,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     modelAddressVariable?: string,
     launchProcess?: ProcessLaunch,
     cliVersion?: string,
-    windowsProxyExceptions: readonly string[] | null = null,
+    windowsProxyExceptions?: readonly string[],
   ) {
     super();
     this.#launchProcess = launchProcess;

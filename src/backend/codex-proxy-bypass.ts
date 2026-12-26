@@ -5,9 +5,9 @@ const LOCAL_ADDRESSES = ["127.0.0.1", "localhost", "::1"];
 const PROXY_VARIABLES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
 const IPV4_WILDCARD = /^(\d{1,3}(?:\.\d{1,3}){0,2})(?:\.\*)+$/u;
 
-export function windowsProxyExceptions(registryOutput: string): string[] | null {
+export function windowsProxyExceptions(registryOutput: string): string[] {
   const enabled = /^[ \t]*ProxyEnable[ \t]+REG_DWORD[ \t]+0x([\da-f]+)/imu.exec(registryOutput)?.[1];
-  if (!enabled || Number.parseInt(enabled, 16) === 0) return null;
+  if (!enabled || Number.parseInt(enabled, 16) === 0) return [];
   const list = /^[ \t]*ProxyOverride[ \t]+REG_(?:EXPAND_)?SZ[ \t]*(.*)$/imu.exec(registryOutput)?.[1] ?? "";
   return list.split(/[;,]/u).flatMap((entry) => {
     const exception = entry.trim();
@@ -18,7 +18,10 @@ export function windowsProxyExceptions(registryOutput: string): string[] | null 
   });
 }
 
-export function withLocalAddressesDirect(env: NodeJS.ProcessEnv, windowsExceptions: readonly string[] | null): void {
+export function withLocalAddressesDirect(
+  env: NodeJS.ProcessEnv,
+  windowsExceptions: readonly string[] | undefined,
+): void {
   if (!windowsExceptions && !hasProxyVariable(env)) return;
   const own = ownNoProxy(env);
   const exceptions = own ? own.split(",") : (windowsExceptions ?? []);
