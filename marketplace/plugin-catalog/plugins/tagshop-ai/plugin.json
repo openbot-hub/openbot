@@ -1,0 +1,33 @@
+{
+  "slug": "tagshop-ai",
+  "name": "Tagshop AI",
+  "tagline": "AI images, videos, voiceovers and avatar videos",
+  "description": "Tagshop AI lets agents generate and edit images, create text-to-video and image-to-video clips, voiceovers, voice clones and talking avatar videos, using 27+ image and video models and 360+ AI avatars. Agents can estimate the credit cost before a generation, check job status and browse past assets. Each user signs in to their own Tagshop account through the browser, and every generation uses that account's credits.",
+  "category": "design",
+  "creatorName": "Tagshop AI",
+  "iconUrl": "https://tagshop.ai/favicon.ico",
+  "version": "1.0.0",
+  "prompts": [
+    { "id": "prompt-options", "text": "What can I create with Tagshop AI?" },
+    { "id": "prompt-product-shot", "text": "Make a Tagshop AI product photo of a skincare bottle on a marble counter." },
+    { "id": "prompt-avatar-ad", "text": "Make a 15-second Tagshop AI avatar video ad for a running shoe." }
+  ],
+  "apps": [
+    {
+      "id": "app-tagshop-ai-mcp",
+      "name": "Tagshop AI",
+      "description": "Image, video, voiceover and avatar video generation, credits and assets, over Tagshop AI's MCP server with browser sign-in.",
+      "iconUrl": "https://tagshop.ai/favicon.ico",
+      "server": {
+        "name": "tagshop-ai",
+        "transport": "http",
+        "url": "https://tagshop.ai/mcp",
+        "auth": [{ "id": "tagshop-ai-oauth", "kind": "link", "label": "Sign in" }]
+      }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://tagshop.ai",
+  "privacyPolicyUrl": "https://tagshop.ai/privacy-policy",
+  "termsUrl": "https://tagshop.ai/terms-of-use"
+}
