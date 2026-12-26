@@ -4218,8 +4218,9 @@ export class AttentionRegistry {
       if (loginId) this.#scriptSkippedLogins.set(tabId, request.origin);
       const savedLoginSkipped = this.#scriptSkippedLogins.get(tabId) === request.origin;
       const cardAdvisesReload = savedLoginSkipped && (Boolean(loginId) || pending.secret?.newPassword !== true);
-      const nobodyAnswers = this.#routines.runsTurn(turnId) || this.#messagingRequestTurn(agentId, turnId);
-      const oneTimePageStep = nobodyAnswers ? STOP_ON_ONE_TIME_PAGE : loginId ? TYPE_ON_ONE_TIME_PAGE : "";
+      const opensNoCard =
+        this.#messagingRequestTurn(agentId, turnId) || (Boolean(loginId) && this.#routines.runsTurn(turnId));
+      const oneTimePageStep = opensNoCard ? STOP_ON_ONE_TIME_PAGE : loginId ? TYPE_ON_ONE_TIME_PAGE : "";
       return skip(
         "agent-scripted-origin",
         agentScriptNote(pending.secret?.agentScriptTabs ?? [], agentId, this.#agentName, oneTimePageStep),

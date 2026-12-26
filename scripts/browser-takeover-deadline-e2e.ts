@@ -2880,7 +2880,26 @@ try {
         }),
       );
       assert.equal(answerOf(await chatCall).status, "completed");
-      return { unknown, scripted, failed, covered, blocked, cards: cards() };
+      routineScripted = true;
+      const { call: typedCall } = await settled("routine-scripted-card");
+      const typedCard = vaultRegistry.runtimeAttention().pendingBrowserTakeovers[0];
+      assert(typedCard?.secret, "no password card for a routine sign-in without loginId");
+      await runCauseEffect(
+        vaultRegistry.respondToBrowserSecret({
+          requestId: typedCard.requestId,
+          agentId: AGENT,
+          decision: "submit",
+          secret: SECRET,
+        }),
+      );
+      const typed = answerOf(await typedCall);
+      assert.equal(typed.status, "completed");
+      assert.doesNotMatch(
+        typed.vaultSkipped ?? "",
+        /stop and report/u,
+        "a routine was told to stop after the user typed the password (#41037)",
+      );
+      return { unknown, scripted, failed, covered, blocked, typed, cards: cards() };
     },
   );
 
