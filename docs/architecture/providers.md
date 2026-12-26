@@ -62,7 +62,9 @@ After an accepted call of these quiet tools, a `PostToolUse` hook adds a short n
 #41921). Without it, the tool result is the last row of a turn that ends with no text. When OpenBot
 resumes such a session, the CLI then adds "No response requested." as an answer of the agent
 (anthropics/claude-code#109781), and the agent reads it as its own mistake. The note does not end the
-turn, so a later text still shows. A failed call gets no note.
+turn, so a later text still shows. A failed call gets no note. Claude Code saves the note as an
+`attachment` row, so the history reader takes the last message that has only attachment rows after it
+as the end of the conversation.
 
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
