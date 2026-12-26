@@ -32,6 +32,7 @@ import type { ChatTarget } from "../model/chat-target";
 
 const TITLE_PILL_MAX_WIDTH = 200;
 const EDGE_BELOW_STATUS_BAR = 82;
+const HEADER_AVATAR_SIZE = 32;
 
 interface ChatHeaderProps {
   target: ChatTarget;
@@ -123,7 +124,7 @@ export const ChatHeader = memo(function ChatHeader({
       <ChannelAvatar
         channel={channelPicture}
         agents={members}
-        size={32}
+        size={HEADER_AVATAR_SIZE}
         serverId={target.serverId}
         disconnected={disconnected}
       />
@@ -134,7 +135,7 @@ export const ChatHeader = memo(function ChatHeader({
         hue={target.avatarHue}
         color={target.avatarColor}
         seed={target.avatarSeed}
-        size={32}
+        size={HEADER_AVATAR_SIZE}
       />
     );
   const identity =
@@ -270,6 +271,7 @@ export const ChatHeader = memo(function ChatHeader({
     width - insets.left - insets.right - 2 * (16 + BAR_BUTTON_SIZE + 12),
   );
   const pillHeight = isIOS && !verticalBar ? NATIVE_BAR_HEIGHT : BAR_BUTTON_SIZE;
+  const pillStartPadding = (pillHeight - HEADER_AVATAR_SIZE) / 2;
   const titlePill = (
     <GlassView
       glassEffectStyle={liquidGlassAvailable ? "regular" : "none"}
@@ -300,15 +302,16 @@ export const ChatHeader = memo(function ChatHeader({
                 ? t("mobile.chat.threads.menuAttention", { name: target.name, count: threadMenu.attention })
                 : t("mobile.chat.threads.menu", { name: target.name })
             }
-            className="min-w-0 flex-row items-center gap-2 pr-4 pl-2.5"
-            style={{ height: pillHeight, maxWidth: titleMaxWidth }}
+            className="min-w-0 flex-row items-center gap-2 pr-4"
+            style={{ height: pillHeight, maxWidth: titleMaxWidth, paddingStart: pillStartPadding }}
           >
             {identity}
           </View>
         </MenuView>
       ) : (
         <Pressable
-          className="min-w-0 shrink flex-row items-center gap-2 self-stretch pr-4 pl-2.5"
+          className="min-w-0 shrink flex-row items-center gap-2 self-stretch pr-4"
+          style={{ paddingStart: pillStartPadding }}
           accessibilityRole="button"
           accessibilityLabel={t("mobile.chat.header.info", { name: target.name })}
           hitSlop={8}
