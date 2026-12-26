@@ -53,6 +53,11 @@ the schema that `openbot-database-schema-history.json` records, version by versi
 Databases that an older release made for a new install (from its separate `LATEST_SCHEMA_SQL`) are
 in `released-schemas/releases.json`, and the migration harness upgrades them.
 
+At each start, `database/missing-indexes.ts` compares the index names in `openbot.db` with the names that
+`openbot-database-schema-history.json` records, and creates the missing ones with the SQL that the migrations
+make. `quick_check` and `integrity_check` do not report a missing index, and a query with `INDEXED BY` fails
+without it (#39300). An index that cannot be created is logged and does not stop the start.
+
 ### The migration harness
 
 `released-schema-upgrade-migration.test.ts` upgrades the database of every shipped release to the

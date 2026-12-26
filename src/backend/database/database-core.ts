@@ -14,6 +14,7 @@ import {
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
+import { restoreMissingIndexes } from "./missing-indexes";
 import { observeCommits, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
@@ -80,6 +81,7 @@ export class DatabaseCore {
           return applyOpenBotMigrations(db, { closedCleanly: closedCleanly || !needsMigration });
         });
         if (checkAfterMigration) yield* hadSchema ? this.#assertIntact(db) : storedSync(() => assertQuickCheck(db));
+        yield* storedSync(() => restoreMissingIndexes(db));
         yield* storedIO(() => chmod(this.path, 0o600));
         yield* storedSync(() => this.#checkpointOffMainThread(db));
       }),

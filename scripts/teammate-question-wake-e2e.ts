@@ -967,6 +967,46 @@ try {
     check("A turn with work continues after the answer limit", limit?.resumed === true, limit?.status);
     check("A turn with work continues after a restart", restart?.resumed === true, restart?.status);
   });
+
+  await scenario("missing database index", async (check) => {
+    const [lead, worker] = [await create("Lead19"), await create("Worker19")];
+    const routine = agents.createRoutine({
+      agentId: worker.id,
+      name: "Daily check",
+      instruction: "Check the wall. STEP:i-routine",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    plan["i-routine"] = { hold: true, text: "The wall is blue." };
+    plan["i-send"] = ask(worker.id, "i-work");
+    savePlan();
+    await runCauseEffect(agents.testRoutine({ agentId: worker.id, routineId: routine.id }));
+    await waitFor("the routine turn", () => stepInput("i-routine"));
+    database.connection.exec("DROP INDEX thread_messages_turn");
+    release("i-routine");
+    await idle(worker.id);
+    await send(lead.id, "STEP:i-send");
+    const refused = await stepResult("i-send");
+    check("Without the index the send fails", refused.text.includes("no such index"), refused.text);
+    await idle(lead.id);
+    await runCauseEffect(agents.stop());
+    database.close();
+    agents = createService();
+    watch();
+    const started = await runCauseEffect(agents.initialize()).then(
+      () => "started",
+      (error) => String(error),
+    );
+    check("The agents start after a restart", started === "started", started);
+    const received = await waitFor("the saved message", () => stepInput("i-work"), WAIT_MS).catch(() => null);
+    check("The teammate gets the saved message after the restart", received !== null);
+    plan["i-again"] = ask(worker.id, "i-more");
+    savePlan();
+    await send(lead.id, "STEP:i-again");
+    const sent = await stepResult("i-again");
+    check("A new send works", sent.success, sent.text);
+  });
 } catch (error) {
   report.checks.push({
     scenario: "setup",

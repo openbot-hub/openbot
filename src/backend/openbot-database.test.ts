@@ -4222,6 +4222,60 @@ describe("OpenBotDatabase", () => {
     },
   );
 
+  it("creates the missing indexes again at a start and keeps the chat (#39300)", async () => {
+    const database = await createDatabase();
+    const { path, userDataPath } = database;
+    const agent = testAgent();
+    database.replaceAgents("seed-missing-indexes", [agent], "agents.updated");
+    const answer: ConversationMessage = {
+      id: "kept-answer",
+      author: "assistant",
+      text: "Keep this answer",
+      status: "completed",
+      createdAt: "2026-12-24T12:00:00.000Z",
+      turnId: "turn-1",
+    };
+    database.persistConversation(
+      { agentId: agent.id, threadId: agent.threadId, activeTurnId: "turn-1", revision: 0, messages: [answer] },
+      "conversation.saved",
+    );
+    const expected = namedIndexes(database.connection);
+    database.close();
+    const damaged = new DatabaseSync(path);
+    for (const { name } of expected) damaged.exec(`DROP INDEX ${name}`);
+    expect(damaged.prepare("PRAGMA integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
+    damaged.close();
+
+    const reopened = new OpenBotDatabase(userDataPath);
+    await runCauseEffect(reopened.initialize());
+    expect(namedIndexes(reopened.connection)).toEqual(expected);
+    expect(reopened.connection.prepare("PRAGMA integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
+    expect(reopened.readTurnAssistantMessages(agent.id, "turn-1")).toEqual([answer]);
+    reopened.close();
+  });
+
+  it("starts when one missing index cannot be created again, and creates the others (#39300)", async () => {
+    const database = await createDatabase();
+    const { path, userDataPath } = database;
+    const expected = namedIndexes(database.connection);
+    database.close();
+    const damaged = new DatabaseSync(path);
+    damaged.exec("DROP INDEX browser_proxies_computer; DROP INDEX thread_messages_turn");
+    const insert = damaged.prepare(
+      "INSERT INTO browser_proxies (proxy_id, kind, member_id, created_at, updated_at) VALUES (?, 'computer', 'same', '', '')",
+    );
+    for (const id of ["a", "b"]) insert.run(id.repeat(32));
+    damaged.close();
+
+    const reopened = new OpenBotDatabase(userDataPath);
+    await runCauseEffect(reopened.initialize());
+    expect(namedIndexes(reopened.connection)).toEqual(
+      expected.filter(({ name }) => name !== "browser_proxies_computer"),
+    );
+    expect(reopened.connection.prepare("SELECT COUNT(*) AS count FROM browser_proxies").get()).toEqual({ count: 2 });
+    reopened.close();
+  });
+
   it("checks the file at a start after a stop that did not close it", async () => {
     const database = await createDatabase();
     const { path, userDataPath } = database;
@@ -4259,6 +4313,12 @@ describe("OpenBotDatabase", () => {
     }
   });
 });
+
+function namedIndexes(connection: DatabaseSync) {
+  return connection
+    .prepare("SELECT name, tbl_name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
+    .all();
+}
 
 function damageProbeTable(database: OpenBotDatabase): void {
   database.connection.exec("CREATE TABLE damage_probe (value TEXT); INSERT INTO damage_probe VALUES (NULL)");
