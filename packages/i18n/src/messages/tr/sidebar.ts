@@ -36,7 +36,7 @@ export const messages = {
   "sidebar.order.title": "Sohbetleri sırala",
   "sidebar.order.manual": "Elle",
   "sidebar.order.recent": "Son etkinlik",
-  "sidebar.order.unreadGroup": "Okunmamışlar bir grupta",
+  "sidebar.order.unreadGroup": "Okunmamış grubu",
   "sidebar.order.unreadFirst": "Klasörlerde önce okunmamışlar",
   "sidebar.topbar.openSettings": "{name} ayarlarını aç",
   "sidebar.topbar.localServer": "Yerel",

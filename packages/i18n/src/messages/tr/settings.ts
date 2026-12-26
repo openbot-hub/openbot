@@ -164,7 +164,7 @@ export const messages = {
   "settings.sendShortcut.description": "Bu cihazda ve tarayıcıda mesaj gönderen tuşları seçin.",
   "settings.chatOrder.description":
     "Kenar çubuğunun sohbetleri bu cihazda nasıl sıralayacağını seçin. Elle ve Son etkinlik, Okunmamış grubunu kapatır.",
-  "settings.sendShortcut.enter": "Göndermek için Enter",
+  "settings.sendShortcut.enter": "Enter ile gönder",
   "settings.sendShortcut.modEnterMac": "Göndermek için ⌘Enter",
   "settings.sendShortcut.modEnterWin": "Göndermek için Ctrl+Enter",
   "settings.showAgentSteps.title": "Ajan adımlarını göster",
@@ -421,8 +421,8 @@ export const messages = {
   "settings.agentDock.show.description": "Ajanlarınızı ekran kenarında gösterir, hızlı bir sohbete hazır tutar.",
   "settings.agentDock.placement.title": "Konum",
   "settings.agentDock.placement.description":
-    "“Diğer uygulamaların üstünde” seçeneği, OpenBot arka plandayken yuvayı ekranda tutar.",
-  "settings.agentDock.placement.screen": "Diğer uygulamaların üstünde",
+    "“Her şeyin üstünde” seçeneği, OpenBot arka plandayken yuvayı ekranda tutar.",
+  "settings.agentDock.placement.screen": "Her şeyin üstünde",
   "settings.agentDock.placement.window": "OpenBot penceresinde",
   "settings.agentDock.xwayland.title": "Yeniden başlatma gerekli",
   "settings.agentDock.xwayland.description":
