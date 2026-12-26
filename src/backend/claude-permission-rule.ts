@@ -31,6 +31,8 @@ interface RefusedCommand {
 const logger = createOpenBotLogger("claude-permission-rule");
 const SHELL_TOOLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"]);
 const FILE_RULE = /^(?:Read|Edit|Write)\b/u;
+const COMMAND_SEPARATOR = /&&|\|\||[;|&\n]/u;
+const QUOTED_TEXT = /["'`\\#]|<</u;
 const MAX_EXPLAINED_COMMANDS = 3;
 const MAX_NAMED_RULES = 10;
 const MAX_QUOTE_LENGTH = 200;
@@ -96,11 +98,11 @@ function matchesPattern(command: string, pattern: string): boolean {
   return command.length - end.length >= position && command.endsWith(end);
 }
 
-function refusesCommand(rule: string, { tool, command }: RefusedCommand): boolean {
+function matchesShellRule(rule: string, tool: string, commands: readonly string[]): boolean {
   if (rule === tool) return true;
   if (!rule.startsWith(`${tool}(`) || !rule.endsWith(")")) return false;
   const pattern = rule.slice(tool.length + 1, -1);
-  return [command, ...command.split(/&&|\|\||[;|&\n]/u)].some((part) => matchesPattern(part.trim(), pattern));
+  return commands.some((command) => matchesPattern(command.trim(), pattern));
 }
 
 const quoted = (text: string) =>
@@ -120,17 +122,20 @@ function ruleLines(rules: readonly DenyRule[]): string[] {
   ];
 }
 
-function refusalLines(rules: readonly DenyRule[], refused: RefusedCommand): string[] {
-  const command = `Command ${quoted(refused.command)}:`;
-  const matching = rules.filter(({ rule }) => refusesCommand(rule, refused));
-  if (matching.length > 0) return [`${command} refused by`, ...ruleLines(matching)];
-  const possible = [
+function refusalLines(rules: readonly DenyRule[], { tool, command }: RefusedCommand): string[] {
+  const label = `Command ${quoted(command)}:`;
+  const parts = [command, ...command.split(COMMAND_SEPARATOR)];
+  const certainParts = QUOTED_TEXT.test(command) ? [command] : parts;
+  const matching = rules.filter(({ rule }) => matchesShellRule(rule, tool, certainParts));
+  if (matching.length > 0) return [`${label} refused by`, ...ruleLines(matching)];
+  const possible = new Set([
+    ...rules.filter(({ rule }) => matchesShellRule(rule, tool, parts)),
     ...rules.filter(({ rule }) => FILE_RULE.test(rule)),
-    ...rules.filter(({ rule }) => rule.startsWith(`${refused.tool}(`)),
-  ];
-  return possible.length > 0
-    ? [`${command} OpenBot is not sure which rule refused it. It is possibly one of these:`, ...ruleLines(possible)]
-    : [`${command} OpenBot could not find the rule.`];
+    ...rules.filter(({ rule }) => rule.startsWith(`${tool}(`)),
+  ]);
+  return possible.size > 0
+    ? [`${label} OpenBot is not sure which rule refused it. It is possibly one of these:`, ...ruleLines([...possible])]
+    : [`${label} OpenBot could not find the rule.`];
 }
 
 function refusedCommandNote(rules: readonly DenyRule[], refused: readonly RefusedCommand[]): string {
