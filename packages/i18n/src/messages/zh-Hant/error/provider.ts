@@ -278,6 +278,7 @@ export const messages = {
     "OpenCode Go 拒絕了該請求。請在 OpenCode Console 中檢查你的方案和 API 金鑰，或選擇其他模型。\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode 無法完成這一輪，因為它的本機服務失敗了。請重試。如果錯誤仍然出現，請在「設定」中重新連線 OpenCode。",
+  "error.provider.opencodeStorageLocked": "OpenCode 的資料庫已鎖定，無法儲存本輪對話。請稍等片刻，然後重新發送訊息。",
   "error.provider.opencodeStorageFailure":
     "OpenCode 無法將本輪對話儲存到自己的儲存中，因此本輪已停止。請重新發送訊息。如果經常發生，請減少同時工作的 OpenCode 智慧體數量，並確認磁碟有可用空間。",
   "error.provider.opencodeEventTooLarge":

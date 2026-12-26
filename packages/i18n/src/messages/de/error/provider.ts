@@ -330,6 +330,8 @@ export const messages = {
     "OpenCode Go hat die Anfrage abgelehnt. Prüfe Abo und API-Schlüssel in der OpenCode Console oder wähle ein anderes Modell.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode konnte diesen Durchlauf nicht abschließen, da sein lokaler Dienst fehlgeschlagen ist. Versuche es erneut. Falls der Fehler weiter auftritt, verbinde OpenCode in den Einstellungen erneut.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode konnte diesen Durchgang nicht speichern, weil die Datenbank gesperrt ist. Warte kurz und sende deine Nachricht erneut.",
   "error.provider.opencodeStorageFailure":
     "OpenCode konnte diesen Durchlauf nicht in seinem eigenen Speicher sichern, deshalb wurde er beendet. Sende deine Nachricht erneut. Wenn das oft passiert, lass weniger OpenCode-Agenten gleichzeitig arbeiten und prüfe, ob auf dem Datenträger freier Platz ist.",
   "error.provider.opencodeEventTooLarge":

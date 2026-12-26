@@ -314,6 +314,8 @@ export const messages = {
     "OpenCode Go отклонил запрос. Проверьте свой план и API-ключ в OpenCode Console или выберите другую модель.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode не смог завершить этот ход: сбой его локальной службы. Повторите попытку. Если ошибка повторяется, подключите OpenCode заново в настройках.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode не удалось сохранить этот ход, так как база данных заблокирована. Подождите немного и отправьте сообщение ещё раз.",
   "error.provider.opencodeStorageFailure":
     "OpenCode не смог сохранить этот ход в своём хранилище, поэтому ход остановлен. Отправьте сообщение ещё раз. Если это происходит часто, запускайте меньше агентов OpenCode одновременно и проверьте, что на диске есть свободное место.",
   "error.provider.opencodeEventTooLarge":

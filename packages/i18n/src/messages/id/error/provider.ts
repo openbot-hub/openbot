@@ -321,6 +321,8 @@ export const messages = {
     "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode tidak dapat menyimpan giliran ini karena basis datanya terkunci. Tunggu sebentar, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeStorageFailure":
     "OpenCode gagal menyimpan giliran ini di penyimpanannya sendiri sehingga giliran terhenti. Kirim ulang pesan Anda. Jika ini sering terjadi, kurangi jumlah agen OpenCode yang bekerja bersamaan dan pastikan ada ruang disk kosong.",
   "error.provider.opencodeEventTooLarge":

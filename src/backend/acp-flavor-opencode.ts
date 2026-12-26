@@ -204,11 +204,11 @@ export function isOpenCodeInternalFailure(error: unknown): boolean {
   return error instanceof RequestError && error.code === -32603 && error.message === OPENCODE_INTERNAL_FAILURE;
 }
 
-const OPENCODE_STORAGE_FAILURE = /\bFailed to execute statement\b|\bdatabase is locked\b/u;
+const OPENCODE_STORAGE_LOCK = /\bdatabase is locked\b|\beffect\/sql\/SqlError\/LockTimeout\b/u;
 const OPENCODE_CREDENTIALS_REJECTED =
   /invalid api key|api key not valid|unauthori[sz]ed|token refresh failed|authentication failed/i;
 
-function isOpenCodeStorageFailure(error: unknown, pattern = OPENCODE_STORAGE_FAILURE): boolean {
+function isOpenCodeStorageFailure(error: unknown, pattern: RegExp): boolean {
   if (!(error instanceof RequestError) || error.code !== -32603) return false;
   const data = isRecord(error.data) ? error.data : {};
   if (data.errorName !== undefined && data.errorName !== "unknown") return false;
@@ -739,9 +739,11 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
         detail: shownFailureDetail(detail.replace(/^RequestError:\s*Internal error:\s*/u, "")),
       });
     if (isOpenCodeEventTooLarge(error)) return sourceText("error.provider.opencodeEventTooLarge");
+    if (isOpenCodeStorageFailure(error, OPENCODE_STORAGE_LOCK))
+      return sourceText("error.provider.opencodeStorageLocked");
     if (isOpenCodeServiceFailure(error) || isOpenCodeInternalFailure(error) || isOpenCodeServerLost(error))
       return sourceText("error.provider.opencodeServiceFailure");
-    if (isOpenCodeStorageFailure(error)) {
+    if (isOpenCodeStorageFailure(error, /\bFailed to execute statement\b/u)) {
       logger.warn("OpenCode could not write its session storage.", { detail: redact(detail) });
       return sourceText("error.provider.opencodeStorageFailure");
     }
@@ -788,8 +790,8 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   stillStarting: isOpenCodeStarting,
   retryableSessionSetupFailure: (error, detail) => {
     if (OPENCODE_CREDENTIALS_REJECTED.test(detail)) return null;
-    if (isOpenCodeStorageFailure(error, /\bdatabase is locked\b/u))
-      return sourceText("error.provider.opencodeStorageFailure");
+    if (isOpenCodeStorageFailure(error, OPENCODE_STORAGE_LOCK))
+      return sourceText("error.provider.opencodeStorageLocked");
     if (!isOpenCodeInternalFailure(error)) return null;
     const cause = openCodeFailureCause(error, null);
     return cause === null || cause === "provider_unavailable"

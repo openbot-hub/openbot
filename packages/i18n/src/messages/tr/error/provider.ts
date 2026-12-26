@@ -318,6 +318,8 @@ export const messages = {
     "OpenCode Go isteği reddetti. OpenCode Console'da planınızı ve API anahtarınızı kontrol edin veya başka bir model seçin.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode, yerel hizmeti başarısız olduğu için bu turu tamamlayamadı. Tekrar deneyin. Hata sürerse Ayarlar'da OpenCode'u yeniden bağlayın.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode, veritabanı kilitli olduğu için bu turu kaydedemedi. Biraz bekleyip mesajınızı tekrar gönderin.",
   "error.provider.opencodeStorageFailure":
     "OpenCode bu turu kendi depolama alanına kaydedemediği için tur durdu. Mesajınızı yeniden gönderin. Bu sık oluyorsa aynı anda daha az OpenCode ajanı çalıştırın ve diskte boş alan olduğundan emin olun.",
   "error.provider.opencodeEventTooLarge":

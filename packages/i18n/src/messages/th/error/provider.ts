@@ -283,6 +283,7 @@ export const messages = {
     "OpenCode Go ปฏิเสธคำขอ ตรวจสอบแพ็กเกจและ API key ของคุณใน OpenCode Console หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode ทำรอบนี้ไม่เสร็จเพราะบริการภายในเครื่องล้มเหลว ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เชื่อมต่อ OpenCode อีกครั้งในการตั้งค่า",
+  "error.provider.opencodeStorageLocked": "OpenCode บันทึกรอบนี้ไม่ได้เพราะฐานข้อมูลถูกล็อก โปรดรอสักครู่แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeStorageFailure":
     "OpenCode บันทึกรอบนี้ลงในพื้นที่จัดเก็บของตัวเองไม่ได้ รอบนี้จึงหยุดลง ส่งข้อความอีกครั้ง หากเกิดขึ้นบ่อย ให้เอเจนต์ OpenCode ทำงานพร้อมกันน้อยลง และตรวจสอบว่าดิสก์มีพื้นที่ว่าง",
   "error.provider.opencodeEventTooLarge":

@@ -298,6 +298,8 @@ export const messages = {
     "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
+  "error.provider.opencodeStorageLocked":
+    "تعذر على OpenCode حفظ هذه الجولة لأن قاعدة البيانات مقفلة. انتظر قليلًا ثم أعد إرسال رسالتك.",
   "error.provider.opencodeStorageFailure":
     "تعذّر على OpenCode حفظ هذا الدور في التخزين الخاص به، لذا توقف الدور. أرسل رسالتك مرة أخرى. إذا تكرر ذلك كثيرًا، فاجعل عددًا أقل من وكلاء OpenCode يعملون في الوقت نفسه، وتأكد من وجود مساحة فارغة على القرص.",
   "error.provider.opencodeEventTooLarge":
