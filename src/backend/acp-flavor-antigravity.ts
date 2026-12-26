@@ -356,13 +356,15 @@ function* antigravityRecentLogs(argv: readonly string[], since: number, suffix =
   }
 }
 
-const GEMINI_TOKEN_REFRESH_FAILED =
-  /\btoken refresh failed(?: due to (?<unreachable>network error)\b|: [^\n]*(?<ended>\binvalid_grant\b))/gu;
+const GEMINI_TOKEN_REFRESH_FAILED = /\btoken refresh failed(?: due to network error\b|:)[^\r\n]*/gu;
 
 function antigravitySessionSignInRefusal(argv: readonly string[], pid: number, since: number) {
   for (const log of antigravityRecentLogs(argv, since, `-${pid}.log`)) {
-    const failure = [...log.matchAll(GEMINI_TOKEN_REFRESH_FAILED)].at(-1)?.groups;
-    if (failure) return failure.ended ? "ended" : "unreachable";
+    for (const failure of (log.match(GEMINI_TOKEN_REFRESH_FAILED) ?? []).reverse()) {
+      if (/\binvalid_grant\b/u.test(failure)) return "ended";
+      if (failure.startsWith("token refresh failed due to network error") || googleTokenRequestUnreachable(failure))
+        return "unreachable";
+    }
   }
   return null;
 }
