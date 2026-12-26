@@ -938,13 +938,61 @@ const TRANSLATED_CODE_FIELDS = [
   ["pt-comment", "Comentário", "Abra o aplicativo de autenticação.", false],
 ] as const;
 
+const SECOND_FACTOR_TEXT = "Your second factor is required to complete the login.";
+const SECOND_FACTOR_INPUT = '<input type="text" name="key" maxlength="6">';
+
+const SECOND_FACTOR_FIELDS = [
+  ["whmcs", `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</form>`, true],
+  ["text-outside-form", `<p>${SECOND_FACTOR_TEXT}</p><form>${SECOND_FACTOR_INPUT}</form>`, true],
+  [
+    "backup-link",
+    `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<a href="#">Login using a backup code</a></form>`,
+    true,
+  ],
+  ["two-factor", `<form><h2>Two-factor authentication</h2>${SECOND_FACTOR_INPUT}</form>`, true],
+  ["no-size", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="text" name="key"></form>`, false],
+  ["masked", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="password" name="key" maxlength="6"></form>`, false],
+  ["coupon-name", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="text" name="couponKey" maxlength="6"></form>`, false],
+  ["other-text", `<form><p>Enter your license key.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "second-input",
+    `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<input type="text" name="pet"></form>`,
+    false,
+  ],
+  ["email", `<form><p>${SECOND_FACTOR_TEXT} We emailed you a code.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["text-message", `<form><p>${SECOND_FACTOR_TEXT} Check your text message.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["sent", `<form><p>Two-step verification. Enter the code we sent you.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["phone", `<form><p>${SECOND_FACTOR_TEXT} Use the code from your phone.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["backup-text", `<form><p>Enter a backup code for your second factor.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+] as const;
+
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
+  await checkCodeFields(
+    browser,
+    "translated-codes",
+    TRANSLATED_CODE_FIELDS.map(([id, , , fillable]) => [id, fillable]),
+  );
+}
+
+async function runSecondFactorFieldScenario(browser: BrowserHost): Promise<void> {
+  await checkCodeFields(
+    browser,
+    "second-factor-codes",
+    SECOND_FACTOR_FIELDS.map(([id, , fillable]) => [id, fillable]),
+  );
+}
+
+async function checkCodeFields(
+  browser: BrowserHost,
+  page: "translated-codes" | "second-factor-codes",
+  expected: ReadonlyArray<readonly [id: string, fillable: boolean]>,
+): Promise<void> {
   const tab = await runCauseEffect(
-    browser.open("https://authentication.openbot.test/translated-codes", "secret-thread", "secret-agent"),
+    browser.open(`https://authentication.openbot.test/${page}`, "secret-thread", "secret-agent"),
   );
   const fields: Record<string, boolean> = {};
   try {
-    for (const [index, [id]] of TRANSLATED_CODE_FIELDS.entries()) {
+    for (const [index, [id]] of expected.entries()) {
       const handoff = await runCauseEffect(
         browser.prepareSecret({
           namespace: "openbot_browser",
@@ -952,7 +1000,7 @@ async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<voi
           threadId: "secret-thread",
           ownerAgentId: "secret-agent",
           turnId: "secret-turn",
-          callId: `translated-code-${id}`,
+          callId: `${page}-${id}`,
           arguments: {
             tabId: tab.id,
             method: "authenticator",
@@ -968,12 +1016,12 @@ async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<voi
     await runCauseEffect(browser.close(tab.id));
   }
   await mkdir(".openbot-build", { recursive: true });
-  const wrong = TRANSLATED_CODE_FIELDS.filter(([id, , , fillable]) => fields[id] !== fillable).map(([id]) => id);
+  const wrong = expected.filter(([id, fillable]) => fields[id] !== fillable).map(([id]) => id);
   await writeFile(
-    ".openbot-build/browser-secret-translated-codes.json",
+    `.openbot-build/browser-secret-${page}.json`,
     JSON.stringify({ status: wrong.length === 0 ? "passed" : "issues_found", wrong, fields }, null, 2),
   );
-  if (wrong.length > 0) throw new Error(`Translated code fields were classified wrongly: ${wrong.join(", ")}.`);
+  if (wrong.length > 0) throw new Error(`Fields of ${page} were classified wrongly: ${wrong.join(", ")}.`);
 }
 
 async function runNewPasswordFieldScenario(browser: BrowserHost): Promise<void> {
@@ -1273,6 +1321,13 @@ export async function runSecretHandoffScenario(
         ).join("")}</body>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
+    if (url.pathname === "/second-factor-codes")
+      return new Response(
+        `<!doctype html><meta charset="utf-8"><body>${SECOND_FACTOR_FIELDS.map(
+          ([, html], index) => `<section>${html.replace("<input", `<input id="field-${index}"`)}</section>`,
+        ).join("")}</body>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
     if (url.pathname === "/signup")
       return new Response(
         `<!doctype html><body>
@@ -1368,6 +1423,7 @@ export async function runSecretHandoffScenario(
   try {
     if (runs("captcha")) {
       await runTranslatedCodeFieldScenario(browser);
+      await runSecondFactorFieldScenario(browser);
       await runStayedCodeScenario(browser);
       await runCaptchaAfterPasswordScenario(browser);
     }
