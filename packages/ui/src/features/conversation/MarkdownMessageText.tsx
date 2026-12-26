@@ -1,6 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { nestedMarkdownFence, sentCodeFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import {
   blockChatMath,
@@ -179,6 +179,14 @@ const options: MarkedExtension = {
 const markdown = new Marked(options, mathOptions, markedCjkFriendly());
 const markdownWithoutMath = new Marked(options, markedCjkFriendly());
 const replyMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), replyTables);
+const sentMarkdown = new Marked(options, mathOptions, markedCjkFriendly(), {
+  tokenizer: {
+    fences(source) {
+      const fence = sentCodeFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
+  },
+});
 
 const VOID_HTML_ELEMENTS = new Set([
   "area",
@@ -239,6 +247,7 @@ const inlineLexerCache = new LexerCache<Token[]>();
 
 function parserName(parser: Marked) {
   if (parser === replyMarkdown) return "reply";
+  if (parser === sentMarkdown) return "sent";
   return parser === markdownWithoutMath ? "no-math" : "text";
 }
 
@@ -265,7 +274,7 @@ export function replyTokens(body: string): Token[] {
 }
 
 export function sentMessageTokens(body: string): Token[] {
-  return lexBlockTokens(body);
+  return lexBlockTokens(body, sentMarkdown);
 }
 
 export function markdownBlocks(body: string): DashboardPageBlocks {
@@ -275,8 +284,14 @@ export function markdownBlocks(body: string): DashboardPageBlocks {
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
   const fromAgentText = () => props.agentReply === true || props.agentText === true;
+  const sentByPerson = () => props.agentReply === false || props.agentText === false;
+  const messageParser = () => {
+    if (props.math === false) return markdownWithoutMath;
+    if (props.agentReply) return replyMarkdown;
+    return sentByPerson() ? sentMarkdown : markdown;
+  };
   const tokens = createMemo(() => {
-    const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
+    const parser = messageParser();
     const fromAgent = fromAgentText();
     if (props.streaming !== true) {
       streamed = undefined;

@@ -5,6 +5,10 @@ export function isStreamingReply(message: ChatMessage): boolean {
   return message.kind === "message" && message.author === "agent" && message.streaming;
 }
 
+export function isSentMessage(message: Extract<ChatMessage, { kind: "message" }>): boolean {
+  return message.author === "user" || message.speaker?.kind === "member";
+}
+
 function isShortenedReply(message: ChatMessage): boolean {
   return message.kind === "message" && message.shortened === true;
 }

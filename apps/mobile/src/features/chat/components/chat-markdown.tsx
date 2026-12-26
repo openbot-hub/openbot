@@ -70,6 +70,7 @@ import {
 import {
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
+  parseSentChatMarkdown,
   parseStreamingChatMarkdown,
 } from "../model/chat-markdown-parser";
 import { plainMentionParts } from "../model/chat-mentions";
@@ -1457,7 +1458,14 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
 const NO_AGENTS: readonly MobileAgent[] = [];
 
-function parseChatBody(body: string, finished: boolean, looseTables: boolean, agentReply: boolean): Token[] {
+function parseChatBody(
+  body: string,
+  finished: boolean,
+  looseTables: boolean,
+  agentReply: boolean,
+  sentMessage: boolean,
+): Token[] {
+  if (sentMessage) return parseSentChatMarkdown(body);
   const parse = finished ? parseFinishedChatMarkdown : parseStreamingChatMarkdown;
   return parse(body, looseTables, agentReply);
 }
@@ -1467,9 +1475,10 @@ export function chatMarkdownHasTable(
   finished: boolean,
   looseTables = false,
   agentReply = false,
+  sentMessage = false,
 ): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
-  return parseChatBody(body, finished, looseTables, agentReply).some(
+  return parseChatBody(body, finished, looseTables, agentReply, sentMessage).some(
     (token) => token.type === "table" || isClosedChart(token),
   );
 }
@@ -1529,6 +1538,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   chartWidth,
   align = "start",
   literalWordStars = false,
+  sentMessage = false,
   looseTables = false,
   agentReply = false,
   math = true,
@@ -1545,6 +1555,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   chartWidth?: number;
   align?: "start" | "end";
   literalWordStars?: boolean;
+  sentMessage?: boolean;
   looseTables?: boolean;
   agentReply?: boolean;
   math?: boolean;
@@ -1570,11 +1581,11 @@ export const ChatMarkdown = memo(function ChatMarkdown({
         ? parseInlineChatMarkdown(body, math)
         : splitChatPages(
             math
-              ? parseChatBody(body, finished, looseTables, agentReply)
+              ? parseChatBody(body, finished, looseTables, agentReply, sentMessage)
               : parseFinishedChatMarkdown(body, looseTables, agentReply, false),
             pageIds,
           )),
-    [blocks, body, finished, inlineOnly, looseTables, agentReply, math, pageIds],
+    [blocks, body, finished, inlineOnly, looseTables, agentReply, sentMessage, math, pageIds],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),

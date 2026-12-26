@@ -4,11 +4,13 @@ import { resolve } from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
 import {
   parseFinishedChatMarkdown,
+  parseMessageMarkdown,
   parseStreamingChatMarkdown,
+  walkChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
 import { decodeHtmlEntities } from "../apps/mobile/src/features/chat/model/html-entities";
 import { messageChipFileNames } from "../apps/mobile/src/features/chat/model/message-file-target";
-import { markdownCopyText } from "../packages/contracts/src/markdown-preview-text";
+import { markdownCopyText, markdownPreviewText } from "../packages/contracts/src/markdown-preview-text";
 import { dockStoryOptions } from "./browser-fixture";
 import { updateStoryArgs } from "./storybook-args";
 
@@ -293,8 +295,7 @@ function checkMessageCopy() {
     { body: "[a][b&#41;] &#41;\n\n[b&#41;]: https://x.test", desktop: "[a][b&#41;] )\n\n[b&#41;]: https://x.test" },
     { body: "Tom &#38; Jerry &lt;3", desktop: "Tom &amp; Jerry &lt;3", phone: "Tom & Jerry <3" },
   ];
-  const tokens = (author: "agent" | "user") => (text: string) =>
-    parseFinishedChatMarkdown(text, true, author === "agent");
+  const tokens = (author: "agent" | "user") => (text: string) => parseMessageMarkdown(text, author === "agent");
   for (const { body, desktop, phone = desktop, sent = desktop } of cases) {
     assert.equal(markdownCopyText(body, tokens("agent")), desktop);
     assert.equal(markdownCopyText(body, tokens("agent"), decodeHtmlEntities), phone);
@@ -457,6 +458,102 @@ async function checkNestedMarkdown(page: Page) {
   );
 }
 
+async function checkSentCodeBlocks(page: Page) {
+  const fence = "```";
+  const after = "Please check the note.";
+  const note = "This is the first sentence, with several words.\nThis is the last line.";
+  const messages = [
+    { body: `${fence}${note}${fence}`, codes: [note] },
+    { body: `Hi\n${fence}${note}${fence}\n\n${after}`, codes: [note], after },
+    { body: `${fence}${note}${fence}\n${after}`, codes: [note], after },
+    { body: `${fence}${note} ${fence}\n\n${after}`, codes: [note], after },
+    {
+      body: `${fence}First note here.\nEnd.${fence}\n\n${after}\n\n${fence}\nx = 1\n${fence}`,
+      codes: ["First note here.\nEnd.", "x = 1"],
+      after,
+    },
+    { body: `${fence}\n${note}${fence}\n\n${after}`, codes: [note], after },
+    {
+      body: `${fence}これは最初の文です。\n終わり。${fence}\n\n${after}`,
+      codes: ["これは最初の文です。\n終わり。"],
+      after,
+    },
+    {
+      body: `${fence}Open report.pdf and read it\nThen reply.${fence}`,
+      codes: ["Open report.pdf and read it\nThen reply."],
+    },
+    { body: `${fence}def run(x):\n    return x${fence}`, codes: ["def run(x):\n    return x"] },
+    { body: `> ${fence}First note here.\n> End.${fence}\n\n${after}`, codes: ["First note here.\nEnd."], after },
+    { body: `1. ${fence}First note here.\n   End.${fence}\n2. ${after}`, codes: ["First note here.\nEnd."] },
+    {
+      body: `${fence}ts loader.ts\nconst a = 1;${fence}\n\n${after}`,
+      codes: ["const a = 1;"],
+      after,
+      label: "loader.ts",
+    },
+    {
+      body: `${fence}ts loader.ts\nconst a = 1;\n${fence}\n\n${after}`,
+      codes: ["const a = 1;"],
+      after,
+      label: "loader.ts",
+    },
+    { body: `${fence}ts title="Not supported"\na();${fence}`, codes: ["a();"], label: 'title="Not supported"' },
+    {
+      body: `${fence}md\nUse ${fence}x${fence}\nor * ${fence}y${fence}\n${fence}`,
+      codes: [`Use ${fence}x${fence}\nor * ${fence}y${fence}`],
+    },
+    { body: `${fence}{\n  "a": 1\n}${fence}\n${after}`, codes: ['{\n  "a": 1\n}'], after },
+    { body: `${fence}def run(x):\n  a = {\n} ${fence}\n\n${after}`, codes: ["def run(x):\n  a = {\n}"], after },
+    {
+      body: `${fence}First note here.\nEnd.${fence}\n\n${fence}Next note here.\nEnd.${fence}\n\n${after}`,
+      codes: ["First note here.\nEnd.", "Next note here.\nEnd."],
+      after,
+    },
+    {
+      body: `${fence}\nWrap it in ${fence}\nDone.\n${fence}\n\n${after}\n\n${fence}js\nb();\n${fence}`,
+      codes: [`Wrap it in ${fence}\nDone.`, "b();"],
+      after,
+    },
+  ];
+  const codeTexts = (body: string, author: "agent" | "user") => {
+    const codes: string[] = [];
+    walkChatMarkdown([...parseMessageMarkdown(body, author === "agent")], (token) => {
+      if (token.type === "code") codes.push(token.text);
+    });
+    return codes;
+  };
+  const show = (author: "agent" | "you", body: string) =>
+    updateStoryArgs(page, REVIEW, {
+      message: { id: "markdown-review", author, time: "10:00", body, streaming: false, attachments: [] },
+    });
+  const blocks = page.getByRole("region", { name: /code block/iu });
+  for (const { body, codes, after: next, label } of messages) {
+    await show("you", "Next message");
+    await blocks.first().waitFor({ state: "detached" });
+    await show("you", body);
+    await blocks.nth(codes.length - 1).waitFor();
+    assert.equal(await blocks.count(), codes.length, body);
+    for (const [index, code] of codes.entries())
+      await checkCopy(blocks.nth(index).getByRole("button", { name: "Copy code" }), code);
+    if (next) await page.getByRole("paragraph").filter({ hasText: next }).waitFor();
+    if (label) await blocks.first().getByText(label, { exact: true }).waitFor();
+    assert.deepEqual(codeTexts(body, "user"), codes, body);
+    assert.ok(markdownPreviewText(body).includes(codes[0]?.replaceAll(/\s+/gu, " ") ?? ""), body);
+    if (body === messages[1]?.body) await page.screenshot({ path: resolve(OUT, "sent-code-block.png") });
+  }
+  report.checks.push(
+    "Text that touches the backticks of a sent code block stays in the block and in Copy. File labels stay labels.",
+  );
+
+  const sent = `${fence}${note}${fence}`;
+  await show("agent", "Next message");
+  await blocks.first().waitFor({ state: "detached" });
+  await show("agent", sent);
+  await checkCopy(blocks.getByRole("button", { name: "Copy code" }), `This is the last line.${fence}`);
+  assert.deepEqual(codeTexts(sent, "agent"), [`This is the last line.${fence}`]);
+  report.checks.push("An agent reply keeps the standard Markdown rule for code blocks.");
+}
+
 async function checkImageAfterTable(page: Page) {
   const story = "conversation-messagebody--named-image-file";
   await open(page, story);
@@ -609,6 +706,7 @@ try {
   await checkCellLineBreaks(page);
   await checkLongStreams(page);
   await checkNestedMarkdown(page);
+  await checkSentCodeBlocks(page);
   await checkLongReply(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });
