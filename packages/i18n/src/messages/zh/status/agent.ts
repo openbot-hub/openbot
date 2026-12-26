@@ -217,6 +217,7 @@ export const messages = {
   "status.agent.vaultAdded": "已存入保险库：{name}",
   "status.agent.vaultUpdated": "保险库中已更改：{name}",
   "status.agent.vaultDeleted": "已从保险库中移除：{name}",
+  "status.agent.vaultPasswordNotSaved": "密码未存入保险库：{name}",
   "status.agent.vaultSave": "保存到保险库",
   "status.agent.apiKeyScope.label": "保存给",
   "status.agent.apiKeyScope.vault": "所有助手（保险库）",

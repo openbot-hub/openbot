@@ -1292,6 +1292,10 @@ released route keeps its fields. A host with `vault-member-save-v1` takes the sa
 an older host takes it only from an owner or admin. The card shows the save box checked on every
 password request, and for a member of an older host, or an older host without the route, it shows
 the box off with the reason.
+The host saves the password as soon as the entry ends, also when it could not confirm the entry and the
+page goes to the user. After an unconfirmed entry it does not replace a different password of a login
+with the same site and user name, and it saves nothing when the field did not keep the password. The
+chat then shows that the password was not saved, and the agent gets the reason.
 
 `openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.

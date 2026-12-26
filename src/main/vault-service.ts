@@ -662,7 +662,9 @@ export class VaultService {
     if (!login.password.trim() || login.password.length > VAULT_PASSWORD_LIMIT)
       return yield* vaultError("error.vault.passwordRequired");
     const username = login.username.trim();
-    const outcome: { saved: (VaultAgentResult & { created: boolean; changed: boolean }) | null } = { saved: null };
+    const outcome: { saved: (VaultAgentResult & { created: boolean; changed: boolean; keptOther?: true }) | null } = {
+      saved: null,
+    };
     yield* this.#change((record) => {
       const matches = (item: StoredLogin) =>
         item.username === username && loginMatchesOrigin(item.website, website, website);
@@ -671,13 +673,15 @@ export class VaultService {
         usable.find((item) => hasLoginHost(item.website, loginHost(website))) ??
         usable.find((item) => item.password === login.password);
       const hidden = !existing && record.logins.some((item) => !vaultItemAllows(item, agent.id) && matches(item));
-      if (existing?.password === login.password) {
+      const keptOther = login.keepOtherPassword && existing !== undefined && existing.password !== login.password;
+      if (existing && (keptOther || existing.password === login.password)) {
         outcome.saved = {
           id: existing.id,
           kind: "login",
           name: loginTitle(existing.website),
           created: false,
           changed: false,
+          ...(keptOther ? { keptOther } : {}),
         };
         return record;
       }

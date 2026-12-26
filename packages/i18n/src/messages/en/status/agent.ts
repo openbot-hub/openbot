@@ -335,6 +335,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",
+  "status.agent.vaultPasswordNotSaved": "Password not saved to Vault: {name}",
   "status.agent.vaultSave": "Save to Vault",
   "status.agent.apiKeyScope.label": "Save for",
   "status.agent.apiKeyScope.vault": "All agents (Vault)",
