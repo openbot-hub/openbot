@@ -38,6 +38,7 @@ async function windowsTarFromStdin(
     encoding: "utf8",
     maxBuffer: MAX_ARCHIVE_LIST_BYTES,
     signal,
+    windowsHide: true,
   });
   const input = run.child.stdin;
   if (!input) {
@@ -113,6 +114,7 @@ const readListingWithTar = Effect.fn("ProviderArchive.readListingWithTar")(funct
           encoding: "utf8",
           maxBuffer: MAX_ARCHIVE_LIST_BYTES,
           signal,
+          windowsHide: true,
         }),
   );
   return stdout;
@@ -269,6 +271,7 @@ export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(functi
             env: englishMessageEnvironment(process.env),
             maxBuffer: MAX_ARCHIVE_LIST_BYTES,
             signal,
+            windowsHide: true,
           }),
     ).pipe(
       Effect.asVoid,
