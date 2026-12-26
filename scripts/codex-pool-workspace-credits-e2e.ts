@@ -555,6 +555,11 @@ try {
     schedule: { kind: "daily", time: "03:00" },
   });
   agents.setRoutineModel({ agentId: owner, routineId, model: ownModel });
+  await readUsage(0, 97);
+  const { id: taskId } = await runCauseEffect(
+    agents.startTask({ agentId: owner, text: "Please check the build.", model: ownModel }),
+  );
+  await waitFor("the first thread turn", () => idle(owner));
   await readUsage(100, 97);
   writeFileSync(emptyAccountFile, "default");
   const answeredBySecond = (since: number) =>
@@ -576,12 +581,10 @@ try {
     routineTurns,
   );
   const beforeThread = turnLogs().length;
-  await runCauseEffect(
-    agents.startTask({ agentId: owner, text: `${MARK} Please check the build again.`, model: ownModel }),
-  );
-  await waitFor("the thread turn on the account near its limit", () => answeredBySecond(beforeThread));
+  await runCauseEffect(agents.sendMessage({ agentId: owner, taskId, text: `${MARK} Please check the build again.` }));
+  await waitFor("the next thread turn on the account near its limit", () => answeredBySecond(beforeThread));
   pass(
-    "A thread with its own model starts on the pooled account near its limit while its own account is spent",
+    "A thread with its own model continues on the pooled account near its limit while its own account is spent",
     turnLogs()
       .slice(beforeThread)
       .every((turn) => !turn.empty),
