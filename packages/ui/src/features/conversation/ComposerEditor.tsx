@@ -299,11 +299,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
       (server) => server.enabled && (!query || server.name.toLocaleLowerCase().includes(query)),
     );
   });
+  const matchingConnectedApps = createMemo(() => {
+    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const rank = (server: ComposerMcpServer) => appMatchRank(server.name, query) ?? 0;
+    return [...matchingMcpServers()].sort((left, right) => rank(left) - rank(right));
+  });
   const matchingApps = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
     if (!query || !props.onConnectApp) return [];
     const ranked = (props.apps ?? []).flatMap((app) => {
-      const rank = appMatchRank(app, query);
+      const rank = appMatchRank(app.name, query);
       return rank === null ? [] : [{ app, rank }];
     });
     ranked.sort((left, right) => left.rank - right.rank);
@@ -421,7 +426,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
       {
         id: "apps",
         title: "marketplace.tab.apps",
-        options: matchingApps().map((app) => ({ type: "app" as const, app })),
+        options: [
+          ...matchingConnectedApps().map((server) => ({ type: "connected-app" as const, server })),
+          ...matchingApps().map((app) => ({ type: "app" as const, app })),
+        ],
       },
     ];
     return sections.filter((section) => section.options.length > 0);
@@ -841,7 +849,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           ? document.createTextNode(EVERYONE_MENTION)
           : option.type === "skill"
             ? createSkillToken(option.skill, t)
-            : option.type === "mcp"
+            : option.type === "mcp" || option.type === "connected-app"
               ? createMcpToken(option.server, t)
               : option.type === "tab"
                 ? createTabToken(option.tab, t)
@@ -1426,6 +1434,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       ) : option.type === "mcp" ? (
                         <span class="mention-picker-skill-icon" aria-hidden="true">
                           <Blocks />
+                        </span>
+                      ) : option.type === "connected-app" ? (
+                        <span class="mention-picker-skill-icon mention-picker-app-icon" aria-hidden="true">
+                          <Show when={option.server.iconUrl} fallback={<Blocks />}>
+                            {(iconUrl) => <PluginIcon iconUrl={iconUrl()} fallback="skill" />}
+                          </Show>
                         </span>
                       ) : option.type === "tab" ? (
                         <span class="mention-picker-skill-icon" aria-hidden="true">

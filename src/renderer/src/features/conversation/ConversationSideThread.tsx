@@ -72,7 +72,7 @@ export function ConversationSideThread(props: {
     openThreadFile,
     installedSkills,
     installedSkillsLoadFailed,
-    mcpServers,
+    composerMcpServers,
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
@@ -364,7 +364,7 @@ export function ConversationSideThread(props: {
             placedPages={placedPages()}
             skills={forOwnThread(installedSkills)}
             skillsLoadFailed={forOwnThread(installedSkillsLoadFailed)}
-            mcpServers={mcpServers()}
+            mcpServers={composerMcpServers()}
             browserTabs={forOwnThread(taggableBrowserTabs)}
             threads={forOwnThread(taggableThreads)}
             onOpenTag={openTaggedReference}
