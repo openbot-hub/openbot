@@ -1526,11 +1526,16 @@ for (const [first, rest] of [
     ).sent,
   );
 const callAfterSmallTalk: string[] = [];
-for (const turnEnds of [true, false])
+for (const [smallTalk, turnEnds] of [
+  ["Hello.", true],
+  ["Hello.", false],
+  [mail, true],
+  [mail, false],
+] as const)
   callAfterSmallTalk.push(
     (
       await requestsOf(async (call) => {
-        say(call, "Hello.");
+        say(call, smallTalk);
         call.receive({ serverContent: { outputTranscription: { text: "Hi, what can I do?" } } });
         if (turnEnds) call.receive(turnComplete);
         call.receive(speechStarts);
@@ -1543,21 +1548,31 @@ for (const turnEnds of [true, false])
       })
     ).sent,
   );
-const speechAfterCall = await requestsOf(async (call) => {
-  await answeredBefore(call, "Yes.");
-  say(call, mail);
-  call.receive(speechStarts);
-  await handOver(call, "call-98", mail);
-  call.receive(speechEnds);
-  answers("call-98");
-  advance(5_000);
-  await handOver(call, "call-99", "Yes.");
-});
+const speechAfterCall: string[] = [];
+for (const [words, answer] of [
+  [mail, ""],
+  ["Look at my inbox.", "Ja."],
+] as const)
+  speechAfterCall.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, "Yes.");
+        say(call, words);
+        call.receive(speechStarts);
+        await handOver(call, "call-98", mail);
+        call.receive(speechEnds);
+        if (answer) call.receive(transcript(answer));
+        answers("call-98");
+        advance(5_000);
+        await handOver(call, "call-99", "Yes.");
+      })
+    ).sent,
+  );
 check(
   "a call that comes before the end of its speech is not sent again, and the next speech is",
   callBeforeSpeechEnds.every((sent) => sent === mail) &&
     callAfterSmallTalk.every((sent) => sent === mail) &&
-    speechAfterCall.sent === `Yes.|${mail}|Yes.`,
+    speechAfterCall.every((sent) => sent === `Yes.|${mail}|Yes.`),
   { callBeforeSpeechEnds, callAfterSmallTalk, speechAfterCall },
 );
 

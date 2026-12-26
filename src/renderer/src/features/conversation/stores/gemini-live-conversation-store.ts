@@ -559,8 +559,7 @@ export function createGeminiLiveConversation(
     }
     speech.requests.add(comparableWords(request));
     speech.calledAt = performance.now();
-    const isForEarlierWords = !speech.heardSinceStart && includesWords(speech.words, request);
-    if (hearing && isForEarlierWords) speech = newSpeech(true);
+    if (hearing && speech.words.trim() && !speech.heardSinceStart) speech = newSpeech(true);
   }
 
   function hold(callId: string, request: string): void {
@@ -727,7 +726,8 @@ export function createGeminiLiveConversation(
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
     if (/\S$/u.test(userLine)) userLine += " ";
-    if (speech.requests.size > 0) speech = newSpeech();
+    const voiceReplied = !userLine.trim() || assistantLine.trim() !== "";
+    if (speech.requests.size > 0 || voiceReplied) speech = newSpeech();
     speech.started = true;
     speech.heardSinceStart = false;
     speech.words += " ";
