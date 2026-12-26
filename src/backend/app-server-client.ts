@@ -2071,6 +2071,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       threadId,
       silentForMinutes: Math.floor(silentFor / 60_000),
       openItems: clock.openItems.size,
+      retryCause: clock.retryCause,
     });
     const child = this.#process;
     Effect.runFork(this.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));

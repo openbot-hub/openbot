@@ -12939,6 +12939,7 @@ const MODEL_SWITCH_CAUSES = [
   ["error.provider.opencodeContextFull", "status.agent.modelSwitchCauseContextFull"],
   ["error.agent.turnStalled", "status.agent.modelSwitchCauseStalled"],
   ["error.provider.acpServerLost", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.serviceUnreachableTryAgain", "status.agent.modelSwitchCauseConnectionLost"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
 function modelSwitchCause(failure: string): string | null {

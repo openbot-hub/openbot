@@ -202,7 +202,7 @@ interface RetriedTurnReport {
   backup: boolean;
   runningUntilMinute: number;
   status: string | undefined;
-  notice: "connection" | "stalled" | null;
+  notice: "connection" | "stalled" | "switched" | null;
   model: string | null | undefined;
 }
 
@@ -304,6 +304,7 @@ const STALLED = sourceText("error.agent.turnStalled", { provider: "ChatGPT" });
 
 const CONNECTION_LOST = sourceText("error.provider.serviceUnreachableTryAgain", { provider: "ChatGPT" });
 
+const SWITCHED = sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "ChatGPT" });
 const STAYS = { status: "failed", model: "gpt-5.5" };
 const RETRIED_TURNS: RetriedTurnReport[] = [
   { steps: "connection", backup: false, runningUntilMinute: 24, notice: "connection", ...STAYS },
@@ -318,7 +319,7 @@ const RETRIED_TURNS: RetriedTurnReport[] = [
     backup: true,
     runningUntilMinute: 24,
     status: "completed",
-    notice: null,
+    notice: "switched",
     model: "gpt-5.4",
   },
 ];
@@ -374,7 +375,7 @@ async function checkRetriedTurn(steps: string, backup: boolean): Promise<Retried
     backup,
     runningUntilMinute,
     status: status(),
-    notice: shown(CONNECTION_LOST) ? "connection" : shown(STALLED) ? "stalled" : null,
+    notice: shown(CONNECTION_LOST) ? "connection" : shown(STALLED) ? "stalled" : shown(SWITCHED) ? "switched" : null,
     model: agents.listAgents().find(({ id }) => id === agentId)?.model,
   };
 }
