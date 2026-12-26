@@ -8,7 +8,7 @@ import { Deferred, Effect, Option, Semaphore } from "effect";
 
 const logger = createOpenBotLogger("agent-folders");
 
-const FOLDER_THREADS = 2;
+const FOLDER_THREADS = 3;
 const FOLDER_ANSWER_LIMIT_MS = 10_000;
 const MAC_DRIVE = /^\/(?:Volumes|Users\/[^/]+\/Library\/CloudStorage)\/[^/]+/u;
 
@@ -65,13 +65,8 @@ export function onStalledFolder(path: string): boolean {
   return stalled.some((read) => read.drive === drive || folderInside(read.path, path));
 }
 
-function sharedFolderRead<Answer>(
-  readFolder: (path: string) => Promise<Answer>,
-  noAnswer: Answer,
-  { keepsLastAnswer }: { keepsLastAnswer: boolean },
-) {
+function sharedFolderRead<Answer>(readFolder: (path: string) => Promise<Answer>, noAnswer: Answer) {
   const pending = new Map<string, { read: OpenRead; answer: Deferred.Deferred<Answer> }>();
-  const lastAnswers = new Map<string, Answer>();
 
   const start = Effect.fn("AddedFolder.startRead")(function* (path: string) {
     const read: OpenRead = { path, drive: driveOf(path), startedAt: null, reported: false };
@@ -81,7 +76,6 @@ function sharedFolderRead<Answer>(
     yield* Effect.gen(function* () {
       read.startedAt = performance.now();
       const answer = yield* Effect.promise(() => readFolder(path));
-      if (keepsLastAnswer) lastAnswers.set(path, answer);
       openReads.delete(read);
       pending.delete(path);
       yield* Deferred.succeed(started.answer, answer);
@@ -92,7 +86,7 @@ function sharedFolderRead<Answer>(
   return Effect.fn("AddedFolder.read")(function* (path: string) {
     const { read, answer } = pending.get(path) ?? (yield* start(path));
     while (!onStalledFolder(path)) {
-      if (read.startedAt === null && stalledReads().length >= FOLDER_THREADS) return lastAnswers.get(path) ?? noAnswer;
+      if (read.startedAt === null && stalledReads().length >= FOLDER_THREADS) return noAnswer;
       const answered = yield* Deferred.await(answer).pipe(Effect.timeoutOption("250 millis"));
       if (Option.isSome(answered)) return answered.value;
       if (!isStalled(read) || read.reported) continue;
@@ -114,14 +108,16 @@ export const addedFolderAccess = sharedFolderRead(
       )),
   }),
   { directory: false, writable: false },
-  { keepsLastAnswer: true },
 );
 
-export const addedFolderRealPath = sharedFolderRead<string | null>((path) => realpath(path).catch(() => null), null, {
-  keepsLastAnswer: false,
-});
+type FolderRealPath = { read: true; path: string | null } | { read: false };
+
+export const addedFolderRealPath = sharedFolderRead<FolderRealPath>(
+  async (path) => ({ read: true, path: await realpath(path).catch(() => null) }),
+  { read: false },
+);
 
 export const addedFolderRealPaths = Effect.fn("AddedFolder.realPaths")(function* (paths: readonly string[]) {
   const found = yield* Effect.forEach(paths, addedFolderRealPath, { concurrency: "unbounded" });
-  return found.filter((path) => path !== null);
+  return found.flatMap((real) => (real.read && real.path !== null ? [real.path] : []));
 });

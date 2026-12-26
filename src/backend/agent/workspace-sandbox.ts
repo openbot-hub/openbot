@@ -176,11 +176,14 @@ export const linkSafeRealPaths = Effect.fn("linkSafeRealPaths")(function* (
 const realWriteAreas = (paths: readonly string[], writeAreas: readonly string[]) =>
   Effect.forEach([...new Set([...writeAreas, ...paths])], realWriteArea, { concurrency: "unbounded" });
 
+const UNREAD_AREA = null;
+type WriteAreas = readonly (string | typeof UNREAD_AREA)[];
+
 const realWriteArea = Effect.fn("realWriteArea")(function* (path: string) {
   if (!addedWriteAreas.has(path)) return yield* realOrResolved(path);
   const real = yield* addedFolderRealPath(path);
-  if (real !== null) return real;
-  return onStalledFolder(path) ? resolve(path) : yield* realOrResolved(path);
+  if (real.read) return real.path ?? resolve(path);
+  return onStalledFolder(path) ? resolve(path) : UNREAD_AREA;
 });
 
 export class WorkspaceLinkRefused extends Schema.TaggedError<WorkspaceLinkRefused>()("WorkspaceLinkRefused", {
@@ -192,7 +195,7 @@ const linkFreePaths = Effect.fn("linkFreePaths")(function* (paths: readonly stri
   return yield* Effect.forEach(paths, (path) => linkFreePath(path, areas), { concurrency: "unbounded" });
 });
 
-const linkFreePath = Effect.fn("linkFreePath")(function* (path: string, areas: readonly string[]) {
+const linkFreePath = Effect.fn("linkFreePath")(function* (path: string, areas: WriteAreas) {
   const real = yield* fixedRealPath(path, areas);
   if (real !== null) return real;
   if (onStalledFolder(path) || (yield* realOrResolved(path)) === resolve(path)) return path;
@@ -220,7 +223,7 @@ export const providerWorkspace = Effect.fn("providerWorkspace")(function* (
 
 const MAX_LINKS = 40;
 
-const fixedRealPath = Effect.fn("fixedRealPath")(function* (path: string, areas: readonly string[]) {
+const fixedRealPath = Effect.fn("fixedRealPath")(function* (path: string, areas: WriteAreas) {
   if (!isAbsolute(path) || onStalledFolder(path)) return null;
   let real = parse(path).root;
   const pending = pathNames(path.slice(real.length));
@@ -261,9 +264,9 @@ const pathEntry = Effect.fn("pathEntry")(function* (path: string) {
   return target === null ? ({ kind: "unknown" } satisfies PathEntry) : ({ kind: "link", target } satisfies PathEntry);
 });
 
-const insideWriteArea = Effect.fn("insideWriteArea")(function* (path: string, areas: readonly string[]) {
+const insideWriteArea = Effect.fn("insideWriteArea")(function* (path: string, areas: WriteAreas) {
   const real = yield* realOrResolved(path);
-  return areas.some((area) => isPathInside(area, path) || isPathInside(area, real));
+  return areas.some((area) => area === UNREAD_AREA || isPathInside(area, path) || isPathInside(area, real));
 });
 
 const realOrResolved = (path: string) =>
