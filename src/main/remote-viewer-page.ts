@@ -4,6 +4,7 @@ const H264_PROFILE = "profile-level-id=42e01f";
 const MODULE_SCRIPT = /<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*><\/script>\s*/gu;
 const STYLESHEET = /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>\s*/gu;
 const VIEWER_ENTRY = "stream.js";
+const PHONE_NETWORK_FILE = "openbot-phone-network";
 
 export const VIEWER_PAGE_POLICY =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:";
@@ -50,7 +51,12 @@ const streamSettings = () => {
     return null;
   }
 };
+const reportMissingWebRtc = () => {
+  if (!("__openbotRemote" in window) || window.RTCPeerConnection) return;
+  void fetch(${JSON.stringify(PHONE_NETWORK_FILE)}, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: Date.now(), peer: 0, seq: 1, state: "unavailable" }) }).catch(() => {});
+};
 const authorize = async () => {
+  reportMissingWebRtc();
   const grant = window.openbotViewerGrant;
   delete window.openbotViewerGrant;
   const stream = streamSettings();

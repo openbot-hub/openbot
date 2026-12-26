@@ -1280,6 +1280,7 @@ before it adds one round trip. The host and the viewer do the steps at the same 
 - OpenBot's Moonlight patch sends the first WebRTC offer with only the data channels, so the route and
   the encryption are ready while Sunshine starts. A second offer adds the video. The streamer asks
   Sunshine for a full frame when the connection is ready, so the viewer does not have to ask for it.
+  The connection is ready before the video, so the stream watch counts its limits from the `track` event.
 - The host waits 1 s, not 2 s, for a direct route before it uses a relay, and 0.2 s to 0.3 s for a
   better direct route. A relay address needs one more round trip than a direct one, so a direct route
   still comes first.

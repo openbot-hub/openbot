@@ -50,8 +50,12 @@ interface StreamFiles {
 const VIEWER_SCRIPT = '<script type="module" src="stream.js"></script>';
 const streamPage = (stats: string, afterLoad = ""): StreamFiles => ({
   page: `<!doctype html><html><head><meta charset="utf-8"><script>
-window.RTCPeerConnection = class {
+window.RTCPeerConnection = class extends EventTarget {
   connectionState = "connected";
+  constructor() {
+    super();
+    queueMicrotask(() => this.dispatchEvent(new Event("track")));
+  }
   async getStats() { return new Map(${stats}); }
   close() { this.connectionState = "closed"; }
 };
@@ -74,11 +78,19 @@ const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage("[]", `reportMoonlightError(${
 
 const TCP_RELAYS = ["turn:relay.test:3478?transport=tcp", "turns:relay.test:443?transport=tcp"];
 const UDP_RELAYS = ["turn:relay.test:3478?transport=udp"];
-const relayPage = (relays: string[], udpVideo: string, tcpVideo: string, tcpError = ""): StreamFiles => ({
+const relayPage = (
+  relays: string[],
+  udpVideo: string,
+  tcpVideo: string,
+  tcpError = "",
+  addsVideo = true,
+): StreamFiles => ({
   page: `<!doctype html><html><head><script>
-window.RTCPeerConnection = class {
+window.RTCPeerConnection = class extends EventTarget {
   connectionState = "connected";
   constructor(config) {
+    super();
+    if (${addsVideo}) queueMicrotask(() => this.dispatchEvent(new Event("track")));
     window.openbotE2ePeerConfig = config;
     if (${JSON.stringify(tcpError)} && config.iceTransportPolicy === "relay") this.connectionState = "new";
   }
@@ -405,6 +417,27 @@ async function checkStreamStart() {
   }
 }
 
+async function checkPhoneWithoutWebRtc() {
+  const host = await startHost("linux", 1, START_PAGE);
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      Object.assign(window, { __openbotRemote: {}, RTCPeerConnection: undefined });
+    });
+    const [report] = await Promise.all([
+      page.waitForRequest((request) => request.url().endsWith("/moonlight/openbot-phone-network")),
+      page.goto(host.viewerUrls[0] ?? ""),
+    ]);
+    const { state, peer } = z.object({ state: z.string(), peer: z.number() }).parse(report.postDataJSON());
+    assert.deepEqual({ state, peer }, { state: "unavailable", peer: 0 });
+    return { state };
+  } finally {
+    await page.close();
+    await host.close();
+    await rm(host.stateDirectory, { force: true, recursive: true });
+  }
+}
+
 interface RelayRun {
   loads: number;
   config: RTCConfiguration | undefined;
@@ -475,6 +508,7 @@ async function checkRelayRoutes() {
     notPaired,
     windowsRelayFails,
     windowsLossy,
+    slowStart,
   ] = await Promise.all([
     watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
     watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
@@ -515,7 +549,13 @@ async function checkRelayRoutes() {
       [{ forwardMs: 13_000, reportCount: 5 }],
       "win32",
     ),
+    watchRelay(relayPage(ALL_RELAYS, "null", PICTURE, "", false), [
+      { forwardMs: 13_000, reportCount: 2 },
+      { forwardMs: 30_000, reportCount: 2 },
+    ]),
   ]);
+  assert.equal(slowStart.loads, 1, "A connection that has no video yet keeps its route while the stream starts.");
+  assert.ok(!states(slowStart).includes("error"));
   for (const run of [switched, noVideo]) {
     assert.equal(run.loads, 2, "The viewer connects again one time.");
     assert.equal(run.config?.iceTransportPolicy, "relay");
@@ -626,6 +666,7 @@ try {
     refusedViewer,
     relayRoutes: await checkRelayRoutes(),
     streamStart: await checkStreamStart(),
+    phoneWithoutWebRtc: await checkPhoneWithoutWebRtc(),
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },
