@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -25,7 +26,6 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { providerLabel } = await import("../src/backend/agent/thread-items");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -390,7 +390,7 @@ try {
   assert.equal(shattered.prompts.length, 2, "The request continued one time only.");
   assert.equal(
     shattered.error,
-    sourceText("error.provider.mediaUnreadable", { provider: providerLabel("antigravity") }),
+    sourceText("error.provider.mediaUnreadable", { provider: agentProviderName("antigravity") }),
     "The message shows the unreadable-file text, which tells to select a different model.",
   );
   const shatteredContinued = sessionText(shattered.prompts[1]?.sessionId);
@@ -546,7 +546,7 @@ try {
   assert.equal(duplicateTool.status, "failed", "A duplicate tool result after a tool step fails the message.");
   assert.equal(
     duplicateTool.error,
-    sourceText("error.provider.duplicateToolResult", { provider: providerLabel("antigravity") }),
+    sourceText("error.provider.duplicateToolResult", { provider: agentProviderName("antigravity") }),
     "The message shows the duplicate-tool-result text.",
   );
   const afterDuplicate = await send(agent.id, "Are you with me again?");
@@ -596,7 +596,7 @@ try {
   assert.notEqual(heavy.prompts[0]?.sessionId, heavy.prompts[1]?.sessionId, "It ran again on a new session.");
   assert.equal(
     heavy.error,
-    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
+    sourceText("error.provider.requestTooLarge", { provider: agentProviderName("antigravity") }),
     "The request shows the too-large-chat text.",
   );
 
@@ -630,7 +630,7 @@ try {
   assert.notEqual(marble.prompts[0]?.sessionId, marble.prompts[1]?.sessionId, "It continued on a new session.");
   assert.equal(
     marble.error,
-    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
+    sourceText("error.provider.requestTooLarge", { provider: agentProviderName("antigravity") }),
     "The request shows the too-large-chat text.",
   );
   report.passed = true;

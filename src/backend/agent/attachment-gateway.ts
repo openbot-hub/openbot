@@ -162,14 +162,6 @@ export class AttachmentGateway {
     return yield* exit;
   }, Effect.uninterruptible).bind(this);
 
-  openSources(
-    agentId: string,
-    paths: string[],
-    scope: AttachmentSourceScope,
-  ): Effect.Effect<GeneratedAttachmentSource[], AttachmentOperationError> {
-    return this.#openSources(agentId, paths, scope);
-  }
-
   readonly attachAnswerFiles = Effect.fn("AttachmentGateway.attachAnswerFiles")(function* (
     this: AttachmentGateway,
     agentId: string,
@@ -283,7 +275,7 @@ export class AttachmentGateway {
     if (existing) return yield* this.#attachedResult(senderAgentId, messageId, existing.attachments ?? [], [], folder);
 
     return yield* Effect.acquireUseRelease(
-      this.#openSources(senderAgentId, paths, WORKSPACE_OR_SHARED, refusedFilesError),
+      this.openSources(senderAgentId, paths, WORKSPACE_OR_SHARED, refusedFilesError),
       (sources) =>
         Effect.gen({ self: this }, function* () {
           const staged = yield* this.#mailbox
@@ -371,18 +363,16 @@ export class AttachmentGateway {
             folder,
             [...attachments, ...alreadyShown].map((attachment) => attachment.id),
           );
-    return yield* attachmentCall(() =>
-      openBotToolResult({
-        status: "attached",
-        ...(messageId === null ? {} : { messageId }),
-        attachments: attachments.map((attachment) => ({ id: attachment.id, name: attachment.name })),
-        ...(alreadyShown.length > 0 ? { alreadyShown } : {}),
-        ...(placed === null ? {} : { folder: placed }),
-      }),
-    );
+    return openBotToolResult({
+      status: "attached",
+      ...(messageId === null ? {} : { messageId }),
+      attachments: attachments.map((attachment) => ({ id: attachment.id, name: attachment.name })),
+      ...(alreadyShown.length > 0 ? { alreadyShown } : {}),
+      ...(placed === null ? {} : { folder: placed }),
+    });
   });
 
-  readonly #openSources = Effect.fn("AttachmentGateway.openSources")(function* (
+  readonly openSources = Effect.fn("AttachmentGateway.openSources")(function* (
     this: AttachmentGateway,
     agentId: string,
     paths: string[],
@@ -405,8 +395,8 @@ export class AttachmentGateway {
       yield* attachmentCall(() => Promise.allSettled(sources.map((source) => source.handle.close())));
       return yield* attachmentFailure(new Error("Duplicate attachment paths are not allowed."));
     }
-    return yield* attachmentCall(() => sources);
-  });
+    return sources;
+  }).bind(this);
 
   readonly #openSourceEffect = Effect.fn("AttachmentGateway.openSource")(function* (
     this: AttachmentGateway,

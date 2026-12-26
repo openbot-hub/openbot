@@ -208,7 +208,6 @@ const RoutingDecision = Schema.Union([
   SelectedOpenWork,
   NoAnswer,
   Schema.Struct({ agentId: Schema.NonEmptyString }),
-  Schema.Struct({ question: Schema.String }),
 ]);
 const decodeRoutingDecision = Schema.decodeUnknownResult(RoutingDecision, { onExcessProperty: "error" });
 
@@ -1384,7 +1383,7 @@ export class ChannelService {
     if (command.type !== "stop") yield* this.#settleUnconfirmedStarts(channel.id, affected);
     yield* this.wake(channel.id);
     return result;
-  }).bind(this);
+  });
 
   #draftTasks(
     channelId: string,
@@ -1913,7 +1912,7 @@ export class ChannelService {
           )
             .filter(
               (item) =>
-                item.id !== task?.requestMessageId &&
+                item.id !== task.requestMessageId &&
                 (inScope === null || inScope(item)) &&
                 item.sequence > Math.max(summary.throughSequence, reset) &&
                 !isMemberThinking(item),
@@ -2129,11 +2128,9 @@ export class ChannelService {
             for (const { ownerAgentId } of continued)
               if (ownerAgentId)
                 channelResult(yield* Effect.result(channelSync(() => this.requireMember(channel, ownerAgentId))));
-            const source = task
-              ? channelResult(
-                  yield* Effect.result(channelSync(() => this.store.message(channelId, task.requestMessageId))),
-                )
-              : null;
+            const source = channelResult(
+              yield* Effect.result(channelSync(() => this.store.message(channelId, task.requestMessageId))),
+            );
             const channelTasks = channelResult(yield* Effect.result(channelSync(() => this.store.tasks(channelId))));
             const affected = [...continued, ...otherParts].flatMap((item) => descendants(channelTasks, item.id));
             const freshBudget = requestPerson(source) !== null;
@@ -2235,11 +2232,9 @@ export class ChannelService {
                 ? [lead.id]
                 : "idle" in decision
                   ? named
-                  : "question" in decision
-                    ? [lead.id]
-                    : "agentId" in decision
-                      ? [agentOf(decision.agentId)]
-                      : decision.agentIds.map(agentOf),
+                  : "agentId" in decision
+                    ? [agentOf(decision.agentId)]
+                    : decision.agentIds.map(agentOf),
             ),
           ];
           const chosen = picked.filter((agentId) => eligible.includes(agentId));
@@ -2472,7 +2467,7 @@ export class ChannelService {
         yield* this.#releaseHeldAgents([assignment.agentId]);
       }
     }
-  }).bind(this);
+  });
 
   readonly #requestAttachmentPaths = Effect.fn("ChannelService.requestAttachmentPaths")(function* (
     this: ChannelService,
@@ -3077,7 +3072,7 @@ export class ChannelService {
       this.publish(channelId);
     }
     yield* this.wake();
-  }).bind(this);
+  });
 
   readonly settleAgentDeliveries = Effect.fn("ChannelService.settleAgentDeliveries")(function* (
     this: ChannelService,
@@ -3216,7 +3211,7 @@ export class ChannelService {
       }),
     );
     return { threadId: context.threadId, text: history.text };
-  }).bind(this);
+  });
 
   #deliveredContext(
     channelId: string,
@@ -3744,8 +3739,7 @@ export class ChannelService {
               ? (deliveryError ?? "The agent could not complete this task.")
               : state === "interrupted"
                 ? sourceText("error.backend.channelTaskStopped")
-                : // The owner of a routine's request reported that the run failed (`routine_report_failure`).
-                  (deliveryError ?? task.error),
+                : (deliveryError ?? task.error),
         });
         if (nextState === "completed" && task.rootTaskId === task.id)
           updated.push(
@@ -4687,7 +4681,7 @@ export class ChannelService {
           : "The assigned member will return a result in this chat. End your turn while waiting for required results."
       } ${CHANNEL_LANGUAGE_RULE}`,
     };
-  }).bind(this);
+  });
 
   readonly #releaseQuestions = Effect.fn("ChannelService.releaseQuestions")(function* (
     this: ChannelService,
@@ -4951,14 +4945,8 @@ export class ChannelService {
           (yield* channelSync(() => this.store.context(channelId, assignment.agentId))).threadId,
         );
         if (terminal) {
-          yield* Effect.gen({ self: this }, function* () {
-            yield* Effect.raceFirst(interruption, terminal);
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                this.resolveAssignmentTerminal(assignment.id);
-              }),
-            ),
+          yield* Effect.raceFirst(interruption, terminal).pipe(
+            Effect.ensuring(Effect.sync(() => this.resolveAssignmentTerminal(assignment.id))),
           );
         } else {
           yield* interruption;
@@ -4975,7 +4963,7 @@ export class ChannelService {
         }
       }
     }
-  }).bind(this);
+  });
 
   private requireMember(channel: Channel, agentId: string): void {
     if (
@@ -5134,7 +5122,7 @@ export class ChannelService {
       const task = cancelled.get(taskId);
       if (!task || !activeAssignment(assignment) || deliveryId === null) continue;
       if (requestMessageId !== null && requestMessageId !== task.requestMessageId) continue;
-      if (deliveryId && this.mailbox.getDelivery(deliveryId)?.delivery.status !== "cancelled") {
+      if (this.mailbox.getDelivery(deliveryId)?.delivery.status !== "cancelled") {
         this.mailbox.cancelNow(agentId, deliveryId);
       }
       interrupted.push({ ...assignment, state: "interrupted" });
@@ -5210,7 +5198,7 @@ export class ChannelService {
       ...this.#commandFibers.values(),
     ]);
     yield* Scope.close(this.#scope, Exit.void);
-  }, Effect.uninterruptible).bind(this);
+  }, Effect.uninterruptible);
 }
 
 function routingRequest(text: string): string {

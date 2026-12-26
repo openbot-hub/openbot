@@ -1517,7 +1517,7 @@ each agent call with `error.crm.off`, and the payment source sync does not run. 
 tools stay in the tool list, so the prompt does not change with the switch. The instance transfer
 does not move the switch.
 
-- `src/backend/crm/` owns the tables of migration 63 (`crm-schema.ts`). The same SQL makes the
+- `src/backend/crm/` owns the tables of migration 63. The same SQL makes the
   tables of a new database. The three built-in statuses (`lead`, `customer`, `former`) have no label,
   so the client shows the catalog name; they cannot be renamed or deleted. A customer `number` and a
   payment `number` (the invoice number) are not given again after a delete, because an agent can
