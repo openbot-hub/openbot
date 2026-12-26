@@ -102,7 +102,7 @@ async function windowsShell(): Promise<"bash" | "powershell"> {
 }
 
 const shellText = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-const powerShellText = (text: string) => `'${text.replaceAll("'", "''")}'`;
+const powerShellText = (text: string) => `'${text.replace(/['\u2018-\u201B]/gu, "$&$&")}'`;
 const encodedPowerShell = (script: string) => Buffer.from(script, "utf16le").toString("base64");
 const windowsArgument = (text: string) => `"${text.replace(/(\\*)"/gu, '$1$1\\"').replace(/(\\+)$/u, "$1$1")}"`;
 
