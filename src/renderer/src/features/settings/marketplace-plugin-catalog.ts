@@ -2315,6 +2315,65 @@ const POSTIZ: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/postiz",
 };
 
+const POSTQUED: MarketplacePluginDetail = {
+  id: "plugin-postqued",
+  slug: "postqued",
+  name: "Postqued",
+  tagline: "Social media scheduling",
+  description:
+    "Postqued lets agents list your connected social accounts, upload media, and draft, schedule and publish posts on X, LinkedIn, Instagram, Facebook, Threads, TikTok, YouTube, Pinterest, Bluesky and Mastodon. Agents can also send posts for approval, and read comments and post analytics. Sign in to your Postqued account through the browser, or paste an API key from Settings › API keys in Postqued. All paid Postqued plans include MCP access. Agents can publish a post immediately, so review each post before you approve it.",
+  category: "automation",
+  creatorName: "Postqued",
+  iconUrl: "https://avatars.githubusercontent.com/u/317376129?s=256&v=4",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-accounts", text: "Which social media accounts are connected to Postqued?" },
+    { id: "prompt-week", text: "Which posts are scheduled for next week?" },
+    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+  ],
+  apps: [
+    {
+      id: "app-postqued-mcp",
+      name: "Postqued",
+      description:
+        "Accounts, drafts, scheduled posts, media, approvals and analytics, over Postqued's MCP server with browser sign-in or an API key.",
+      iconUrl: "https://avatars.githubusercontent.com/u/317376129?s=256&v=4",
+      server: {
+        name: "postqued",
+        transport: "http",
+        url: "https://mcp.postqued.com/mcp",
+        auth: [
+          { id: "postqued-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "postqued-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                hint: "Postqued Settings › API keys",
+              },
+            ],
+            docsUrl: "https://postqued.com/mcp",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://postqued.com",
+  privacyPolicyUrl: "https://postqued.com/privacy",
+  termsUrl: "https://postqued.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/postqued",
+};
+
 const TRYPOST: MarketplacePluginDetail = {
   id: "plugin-trypost",
   slug: "trypost",
@@ -11366,6 +11425,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   RESEND,
   OMNISEND,
   POSTIZ,
+  POSTQUED,
   TRYPOST,
   BULKPUBLISH,
   COMPOSIO,
