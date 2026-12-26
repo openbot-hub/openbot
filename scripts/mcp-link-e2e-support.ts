@@ -11,6 +11,7 @@ export const refusingMcpHost = {
     isDeletingAgent: refused,
     startTask: refused,
     sendMessage: refused,
+    providerUnavailable: refused,
     stopTask: refused,
     closeTask: refused,
     reopenTask: refused,

@@ -192,6 +192,10 @@ body. The stdio helper retries a dropped connection for up to 20 seconds for cal
 a request ID. The host saves request fingerprints and task receipts across restarts. If it
 returns `outcome_unknown`, check the history before starting new work. A completed change
 can return `alreadyApplied` on retry.
+If the agent's provider cannot start, for example because it is signed out, a new task or message returns
+`provider_unavailable` and the reason, with secrets masked. Nothing is saved. Repair the provider on the
+computer that runs the agent, then retry with the same request ID. `operation_failed` means that OpenBot
+has no reason to show; the log on that computer has the details.
 A different grant cannot recover your receipts. Do not retry control actions after new work
 starts. They act on the whole task, including messages a person added in OpenBot.
 
