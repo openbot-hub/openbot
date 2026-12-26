@@ -644,6 +644,38 @@ try {
     };
   });
 
+  await step("provider switches: a launch ends when its slow provider fails and the others are off", async () => {
+    await rm(endGrokStart);
+    const launchData = join(root, "launch-data");
+    const launchDatabase = new OpenBotDatabase(launchData);
+    const launchStore = new AgentStore(launchData, home, launchDatabase);
+    const launched = new AgentService({
+      store: launchStore,
+      mailbox: new MailboxStore(launchData, launchStore.sharedRoot, launchStore.database),
+      browser: agentBrowser,
+      sidebarLayout: new SidebarLayoutStore(join(launchData, "sidebar-layout.json")),
+      preferredProvider: "grok",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok" && provider !== "openrouter"),
+    });
+    const grokState = () => launched.getStatus().providers?.find((row) => row.id === "grok")?.state;
+    try {
+      const launch = runCauseEffect(launched.initialize());
+      await waitFor("Grok to start at launch", () => grokState() === "checking");
+      await runCauseEffect(launched.setProviderOn("openrouter", false));
+      const during = launched.getStatus().phase;
+      writeFileSync(endGrokStart, "");
+      await launch;
+      await waitFor("Grok to fail", () => grokState() === "error");
+      await waitFor("the launch to end", () => launched.getStatus().phase === "blocked");
+      assert.equal(during, "starting", "Turning off another provider does not end the launch.");
+      return { during, after: launched.getStatus().phase };
+    } finally {
+      writeFileSync(endGrokStart, "");
+      await runCauseEffect(launched.stop());
+      launchDatabase.close();
+    }
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
