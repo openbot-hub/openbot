@@ -139,6 +139,16 @@ export function sameReadState(left: ConversationReadState | undefined, right: Co
   );
 }
 
+export function readReachesBoundary(
+  read: ConversationReadState,
+  boundary: ConversationReadState,
+  messages: readonly { id: string }[],
+): boolean {
+  if (read.throughMessageId === boundary.throughMessageId) return true;
+  const boundaryIndex = messages.findIndex((message) => message.id === boundary.throughMessageId);
+  return boundaryIndex >= 0 && messages.slice(boundaryIndex).some((message) => message.id === read.throughMessageId);
+}
+
 export function markedReadState(throughMessageId: string | null): ConversationReadState {
   return { unreadCount: 0, firstUnreadMessageId: null, throughMessageId };
 }

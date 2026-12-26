@@ -61,6 +61,7 @@ import {
   markedReadState,
   markedUnreadState,
   preserveKnownAgentUnread,
+  readReachesBoundary,
   readStateForMessages,
   retainedAutoReadState,
   sameReadState,
@@ -601,15 +602,27 @@ const Conversation = createSimpleContext({
     function applyConversationReads(reads: Record<string, ConversationReadState>): void {
       setConversations((current) => {
         for (const [agentId, conversation] of Object.entries(current)) {
-          const read = reads[agentId];
-          if (read === undefined) delete conversation.read;
-          else conversation.read = read;
+          if (reads[agentId] === undefined) delete conversation.read;
         }
         for (const [agentId, read] of Object.entries(reads)) {
           current[agentId] ??= { messages: [] };
-          current[agentId].read = read;
+          const conversation = current[agentId];
+          if (!openChatStaysRead(agentId, conversation, read)) conversation.read = read;
         }
       });
+    }
+
+    function openChatStaysRead(
+      agentId: string,
+      conversation: ConversationState,
+      incoming: ConversationReadState,
+    ): boolean {
+      const shown = conversation.read;
+      if (shown?.unreadCount !== 0 || incoming.unreadCount === 0 || !isAgentChatReadable(agentId)) return false;
+      return (
+        conversationReadOperations.has(agentConversationKey(activeServerId(), agentId)) ||
+        readReachesBoundary(incoming, shown, conversation.messages)
+      );
     }
 
     function applyConversationReadState(agentId: string, state: ConversationReadState): void {
