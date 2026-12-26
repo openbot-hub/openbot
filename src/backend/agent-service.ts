@@ -3630,10 +3630,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
         requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
-        showTurnWait: (agentId, threadId, turnId, detail) => {
-          if (this.#turn.turnStartedAt(turnId) === null) return;
-          this.#emit({ type: "turn-progress", agentId, threadId, turnId, detail, running: true });
-        },
+        showWaitLine: (agentId, threadId, turnId, callId, text) =>
+          this.#turn.showWaitLine(agentId, threadId, turnId, callId, text),
+        endWaitLine: (turnId, callId) => this.#turn.endWaitLine(turnId, callId),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
         routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>

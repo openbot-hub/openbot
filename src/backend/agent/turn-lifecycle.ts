@@ -770,6 +770,7 @@ interface RunningTurn {
   narrationOpenTools: ReadonlySet<string>;
   narrationLaterTools: Set<string>;
   openTools: Map<string, OpenTool>;
+  waitLines: Map<string, string>;
   modelResponses: number;
   lastToolResponse: number;
   lastProgress: TurnProgressEvent | null;
@@ -1182,6 +1183,15 @@ export class TurnLifecycle {
       session: start?.session ?? null,
       firstOutputMs: running.firstOutputAt === null ? null : running.firstOutputAt - running.startedAt,
     });
+  }
+
+  showWaitLine(agentId: string, threadId: string, turnId: string, callId: string, text: string): void {
+    this.#runningTurns.get(turnId)?.waitLines.set(callId, text);
+    this.#repeatWaitLine(agentId, threadId, turnId);
+  }
+
+  endWaitLine(turnId: string, callId: string): void {
+    this.#runningTurns.get(turnId)?.waitLines.delete(callId);
   }
 
   turnStartedAt(turnId: string): number | null {
@@ -3545,6 +3555,7 @@ export class TurnLifecycle {
           narrationOpenTools: new Set(),
           narrationLaterTools: new Set(),
           openTools: new Map(),
+          waitLines: new Map(),
           modelResponses: 0,
           lastToolResponse: 0,
           lastProgress: null,
@@ -7317,7 +7328,8 @@ export class TurnLifecycle {
     if (isToolItem(item) && isNoUpdateToolCall(item)) this.#noteAnswerBeforeNoUpdate(agentId, threadId, turnId);
     this.#observeTraceStep(turnId, item, { completed, toolProgress, failure });
     if (toolClosed && !toolProgress && running && running.openTools.size > 0) {
-      if (!waitsForCommand) this.#repeatTurnProgress(running);
+      const waits = this.#repeatWaitLine(agentId, this.#conversation.publicThreadId(agentId, threadId), turnId);
+      if (!waitsForCommand && !waits) this.#repeatTurnProgress(running);
       return;
     }
     const progress = toolProgress ?? (toolClosed ? sourceText("status.agent.toolResultReviewing") : null);
@@ -7339,6 +7351,7 @@ export class TurnLifecycle {
         callId,
       );
       if (openRetry && !openRetry.wait) this.#emitTurnProgress(agentId, publicThreadId, turnId, openRetry.detail);
+      else if (toolClosed) this.#repeatWaitLine(agentId, publicThreadId, turnId);
       return;
     }
     if (completed && item.type !== "agentMessage" && isString(item.id)) {
@@ -7910,6 +7923,13 @@ export class TurnLifecycle {
     };
     this.noteTurnProgress(event);
     this.#hooks.emit(event);
+  }
+
+  #repeatWaitLine(agentId: string, threadId: string, turnId: string): boolean {
+    const text = [...(this.#runningTurns.get(turnId)?.waitLines.values() ?? [])].at(-1);
+    if (!text) return false;
+    this.#emitTurnProgress(agentId, threadId, turnId, text, null, null, null, true);
+    return true;
   }
 
   noteTurnProgress(event: TurnProgressEvent): void {
