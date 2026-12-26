@@ -41,6 +41,7 @@ const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0",
 const MODEL = "opencode/big-pickle";
 const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
 let sessions = 0;
+let compactions = 0;
 function saveRequests(sessionId, sessionCost, steps, compacted) {
   const file = path.join(process.env.XDG_DATA_HOME, "opencode", "opencode.db");
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -76,8 +77,10 @@ function handle(message) {
   if (message.method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("");
     if (text.trim() === "/compact") {
-      saveRequests(params.sessionId, 0.45, [], true).close();
+      compactions += 1;
+      saveRequests(params.sessionId, 0.43 + compactions * 0.02, [], true).close();
       write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "session_info_update", _meta: { "opencode/compaction": { status: "completed", messageId: "msg-compaction", reason: "manual" } } } } });
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Compacted." } } } });
       return write({ id: message.id, result: { stopReason: "end_turn" } });
     }
     const failed = /failed steps=([\\d,;]*) cost=([\\d.]+)/.exec(text);
@@ -311,6 +314,9 @@ const idle = (agentId: string) =>
     .listQueue(agentId)
     .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
 
+const compactionStatus = (agentId: string) =>
+  agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId)?.compaction?.status;
+
 try {
   await runCauseEffect(agents.initialize());
   const first: Turn = { input: 12_000, cached: 0, written: 0, output: 800, thought: 0, sessionCost: 0.05 };
@@ -390,6 +396,9 @@ try {
   await waitFor("the agent to be idle", () => idle(agent.id));
   await runCauseEffect(agents.compactAgentContext(agent.id));
   await check("compaction that the user started", threadId, 11, COMPACTION, 0.02);
+  await waitFor("the compaction to end", () => compactionStatus(agent.id) === "completed");
+  await sendText(agent.id, "/compact", "typed /compact", "completed");
+  await check("typed /compact", threadId, 12, COMPACTION, 0.02);
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
@@ -402,7 +411,7 @@ try {
     (sum, { sent: turn }) => sum + turn.input + turn.cached + turn.written + turn.output + turn.thought,
     0,
   );
-  assert.equal(analytics.totals.turns, 12, "Analytics count every turn.");
+  assert.equal(analytics.totals.turns, 13, "Analytics count every turn.");
   assert.equal(analytics.totals.missingUsageTurns, 1, "Only the failed turn with no saved step has no usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
   report.passed = true;

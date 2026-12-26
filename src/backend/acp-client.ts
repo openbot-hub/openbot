@@ -4691,7 +4691,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #reportPromptUsage(thread: AcpThread, turn: AcpTurn, response: PromptResponse): void {
     const usage = this.#flavor.promptUsage ? this.#flavor.promptUsage(response) : response.usage;
     if (!usage) {
-      if (turn.compactionRequested) this.#reportStoredTurnUsage(thread, turn);
+      const compacted = turn.compactionRequested || turn.contextCompacted;
+      if (compacted && thread.promptsOutlivingTurn === 0) this.#reportStoredTurnUsage(thread, turn);
       return;
     }
     const stored = this.#storedTurnUsage(thread, turn);
