@@ -1041,9 +1041,17 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         excerpts.push(renderHandoffMessage(message, agentNames));
     }
     const progress = redactSecrets(excerpts.join("\n\n"));
+    const gap = context.planContinuation?.queued ? undefined : interrupted.recheck?.gap;
     const sections = [
       HANDOFF_START,
       "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.",
+      ...(gap === undefined
+        ? []
+        : [
+            "Your answer to this request is already in the chat. A check after it found that the request is not finished yet:",
+            redactText(gap),
+            SHOWN_ANSWER_LINE,
+          ]),
       "Continue the unfinished task below. Use the conversation and the work record to find the first unfinished step. Keep completed work. Before you retry an interrupted action, check whether it succeeded. If all steps are complete, report the result.",
     ];
     if (progress) sections.push("--- interrupted task progress ---", progress.slice(-8000));

@@ -44,6 +44,9 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const NOTE_MARKER = "OpenBot note, not a message from the user";
 const CHECK_MARKER = "OpenBot finish check";
+const GAP_MARKER = "A check after it found that the request is not finished yet:";
+const BACKUP_MODEL = "gpt-6-terra";
+const spentFile = `${fakeLog}.spent`;
 const CUT_OFF = "Incomplete response returned, reason: max_messages";
 const STREAM_DROPPED = "stream disconnected before completion: Connection reset by peer (os error 54)";
 
@@ -60,7 +63,7 @@ const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { MailboxStore, QUEUE_EDIT_HOLD_MS } = await import("../src/backend/mailbox-store");
 const { AgentRoutineStore } = await import("../src/backend/agent-routine-store");
 const { routineRunAnswer } = await import("../src/backend/agent/routine-run-answer");
 const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
@@ -92,6 +95,7 @@ interface FakeTurn {
   compacts?: boolean;
   exits?: boolean;
   refusesStart?: boolean;
+  hitsLimit?: string;
   attaches?: string[];
   delayMs?: number;
   holdUntil?: string;
@@ -156,6 +160,20 @@ if (process.argv.includes("--version")) {
 const LOG = ${JSON.stringify(fakeLog)};
 const NOTE = ${JSON.stringify(NOTE_MARKER)};
 const CHECK = ${JSON.stringify(CHECK_MARKER)};
+const GAP = ${JSON.stringify(GAP_MARKER)};
+const SPENT = ${JSON.stringify(spentFile)};
+const spent = (turn) => fs.existsSync(SPENT) && turn.model !== ${JSON.stringify(BACKUP_MODEL)};
+const refuseAtLimit = (turn) => {
+  const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+  write({ method: "error", params: { threadId: turn.threadId, turnId: turn.turnId, error, willRetry: false } });
+  write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "failed", error } } });
+};
+const resetsAt = Math.floor(Date.now() / 1000) + 7200;
+const rateLimits = () => ({
+  rateLimits: { limitId: "codex", primary: fs.existsSync(SPENT) ? { usedPercent: 100, windowDurationMins: 300, resetsAt } : null, secondary: null },
+  rateLimitsByLimitId: null,
+  rateLimitResetCredits: { availableCount: 9, credits: null },
+});
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let threads = 0;
@@ -171,6 +189,7 @@ const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const finish = (turn) => {
   timers.delete(turn.turnId);
+  if (spent(turn)) return refuseAtLimit(turn);
   if (turn.script.streams && turn.script.streams.length > 0) {
     const delta = turn.script.streams.shift();
     write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: "message-" + turn.turnId, delta } });
@@ -207,6 +226,11 @@ const finish = (turn) => {
     const step = { type: "dynamicToolCall", id: "call-item-" + turn.turnId + "-" + index, namespace: "openbot", tool: call.tool, arguments: call.arguments, status: "completed", success: true, contentItems: [{ type: "inputText", text: "Sent." }] };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
+  if (turn.script.hitsLimit && !fs.existsSync(LOG + "." + turn.script.hitsLimit)) {
+    fs.writeFileSync(LOG + "." + turn.script.hitsLimit, "");
+    fs.writeFileSync(SPENT, "");
+    return refuseAtLimit(turn);
+  }
   const item = { type: "agentMessage", id: "message-" + turn.turnId, text: turn.script.answer || "Done.", phase: "final_answer" };
   if (turn.script.exits) {
     write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
@@ -290,8 +314,12 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
+    case "account/rateLimits/read": return write({ id: message.id, result: rateLimits() });
+    case "account/rateLimitResetCredit/consume": {
+      fs.rmSync(SPENT, { force: true });
+      return write({ id: message.id, result: { outcome: "reset" } });
+    }
+    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }, { model: ${JSON.stringify(BACKUP_MODEL)}, displayName: "GPT-6 Terra" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -326,13 +354,13 @@ const answer = (message) => {
         return delayMs ? timers.set(turnId, setTimeout(() => finish(checked), delayMs)) : finish(checked);
       }
       const note = text.includes(NOTE);
-      if (!note) {
+      if (!note && !text.includes(GAP)) {
         const named = /<<PLAN([\\s\\S]*?)PLAN>>/.exec(text.split("--- current message ---").at(-1).split("--- collaborator message ---").at(-1));
         scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
       }
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [] };
-      log({ method: "turn", threadId: params.threadId, turnId, note, text });
-      const turn = { threadId: params.threadId, turnId, script, calls: namedCalls(script.calls || [], text), approvals: [...(script.approvals || [])] };
+      log({ method: "turn", threadId: params.threadId, turnId, note, text, model: params.model });
+      const turn = { model: params.model, threadId: params.threadId, turnId, script, calls: namedCalls(script.calls || [], text), approvals: [...(script.approvals || [])] };
       turn.shownCalls = [...turn.calls];
       if (script.takesSteer) steerable.add(turnId);
       return callNext(turn);
@@ -432,6 +460,7 @@ interface LoggedTurn {
   turnId: string;
   note: boolean;
   text: string;
+  model?: string;
 }
 
 function loggedTurns(): LoggedTurn[] {
@@ -4598,6 +4627,335 @@ try {
     assert.ok(turns[1]?.text.includes("Use the date order."), "The waiting message runs next.");
     assert.equal(continuationLines(agent.id).length, 0);
     return { turns: turns.length };
+  });
+
+  const missingRecord = "Compare the owner with the company register.";
+  const answeredThenLimited = (key: string, ...after: FakeTurn[]) =>
+    `Who owns this address? ${verdicts({ verdict: "continue", missing: `${missingRecord} (${key})` })} ${plan(
+      { steps: [], commands: ["find owner"], answer: "The owner is Example Ltd." },
+      { steps: [], commands: ["open register"], hitsLimit: key },
+      ...after,
+    )}`;
+  const limitOf = (agentId: string) =>
+    current.service.getRuntimeSnapshot().usageLimits?.find((limit) => limit.agentId === agentId);
+  const endLimit = async () => {
+    assert.equal(await runCauseEffect(current.service.resetProviderUsage("codex", "default")), "reset");
+  };
+  const waitsWithGap = (deliveryId: string) =>
+    waitFor("the recheck to wait at the limit", () => {
+      const context = current.mailbox.getDelivery(deliveryId);
+      return context?.resumeAfterUsageLimit?.recheck !== undefined && context.delivery.status === "queued";
+    });
+  const shownStatus = (agentId: string, deliveryId: string) => ({
+    queue: current.service.listQueue(agentId).deliveries.find((delivery) => delivery.id === deliveryId)?.status,
+    message: chatMessages(agentId).find((message) => message.id === deliveryId)?.delivery?.status,
+  });
+  const requestsOf = (mark: number) =>
+    turnsSince(mark).map((turn) =>
+      turn.note ? "note" : turn.text.includes(GAP_MARKER) ? "recheck" : /Phone\?/u.test(turn.text) ? "new" : "first",
+    );
+
+  await check("a new message replaces a recheck that a usage limit stopped", async () => {
+    const agent = await createAgent("Replaced");
+    const mark = loggedTurns().length;
+    const id = await send(agent.id, answeredThenLimited("replaced"));
+    await waitsWithGap(id);
+    await waitFor("the limit to show", () => limitOf(agent.id));
+    assert.deepEqual(
+      shownStatus(agent.id, id),
+      { queue: "queued", message: "queued" },
+      "The user can cancel the work.",
+    );
+    const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`);
+    await waitFor("the recheck to end at once", () => shownStatus(agent.id, id).queue === "completed");
+    assert.equal(shownStatus(agent.id, id).message, "completed");
+    await waitFor("the new message to try", () => requestsOf(mark).includes("new"));
+    await waitFor("the new message to wait", () => shownStatus(agent.id, next).queue === "queued");
+    await endLimit();
+    assert.equal(await settled(next), "completed");
+    assert.deepEqual(requestsOf(mark), ["first", "note", "new", "new"], "The answered request does not run again.");
+    const ended = current.mailbox.getDelivery(id)?.delivery;
+    assert.equal(ended?.status, "completed");
+    assert.equal(ended?.turnId, turnsSince(mark)[0]?.turnId, "The request keeps the turn that gave the answer.");
+    const answers = chatMessages(agent.id).filter((message) => message.text === "The owner is Example Ltd.");
+    assert.equal(answers.length, 1, "The answer stays in the chat once.");
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a recheck that a usage limit stopped twice goes on with its missing work", async () => {
+    const agent = await createAgent("Resumed");
+    const mark = loggedTurns().length;
+    const again: FakeTurn = { steps: [], commands: ["read register"], hitsLimit: "resumed-again" };
+    const last: FakeTurn = { steps: [], commands: ["compare owner"], answer: "The register agrees." };
+    const id = await send(agent.id, answeredThenLimited("resumed", again, last));
+    await waitsWithGap(id);
+    await endLimit();
+    await waitFor("the second stop", () => requestsOf(mark).length === 3 && limitOf(agent.id));
+    await waitsWithGap(id);
+    await endLimit();
+    await waitFor("the last answer", () =>
+      chatMessages(agent.id).some((message) => message.text === "The register agrees."),
+    );
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.deepEqual(requestsOf(mark), ["first", "note", "recheck", "recheck"]);
+    for (const turn of turns.slice(2)) assert.ok(turn.text.includes(`${missingRecord} (resumed)`));
+    assert.ok(turns[2]?.text.includes("open register (completed)"), "The recheck gets the finished work.");
+    assert.ok(turns[3]?.text.includes("read register (completed)"), "The second recheck gets the later work.");
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a message that arrives after a stopped recheck started again runs after it", async () => {
+    const agent = await createAgent("Racing");
+    const mark = loggedTurns().length;
+    const release = join(root, "racing-recheck");
+    const id = await send(
+      agent.id,
+      answeredThenLimited("racing", { steps: [], holdUntil: release, answer: "The register agrees." }),
+    );
+    await waitsWithGap(id);
+    await endLimit();
+    await waitFor("the recheck to start again", () => requestsOf(mark).includes("recheck"));
+    const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`);
+    writeFileSync(release, "");
+    assert.equal(await settled(next), "completed");
+    assert.equal(await settled(id), "completed");
+    assert.deepEqual(requestsOf(mark), ["first", "note", "recheck", "new"]);
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a teammate's message does not end a recheck that a usage limit stopped", async () => {
+    const agent = await createAgent("Kept");
+    const teammate = await createAgent("Sender");
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      answeredThenLimited("kept", { steps: [], commands: ["compare owner"], answer: "The register agrees." }),
+    );
+    await waitsWithGap(id);
+    const sent = await runCauseEffect(
+      current.mailbox.enqueue({
+        sender: { kind: "agent", agentId: teammate.id },
+        recipientAgentIds: [agent.id],
+        text: `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`,
+        expectsReply: false,
+      }),
+    );
+    const reply = sent.deliveries[0]?.id;
+    assert.ok(reply);
+    await endLimit();
+    assert.equal(await settled(reply), "completed");
+    assert.equal(await settled(id), "completed");
+    assert.deepEqual(requestsOf(mark), ["first", "note", "recheck", "new"]);
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a message that joined a recheck still runs after a usage limit", async () => {
+    const agent = await createAgent("Joined");
+    const mark = loggedTurns().length;
+    const release = join(root, "joined-recheck");
+    const request = `Who owns this address? ${verdicts({ verdict: "continue", missing: `${missingRecord} (joined)` })} ${plan(
+      { steps: [], commands: ["find owner"], answer: "The owner is Example Ltd." },
+      { steps: [], commands: ["open register"], hitsLimit: "joined", holdUntil: release, takesSteer: true },
+    )}`;
+    const id = await send(agent.id, request);
+    const turnId = await waitFor("the recheck", () => turnsSince(mark).find((turn) => turn.note)?.turnId);
+    const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`);
+    await waitFor("the message to join", () => {
+      const delivery = current.mailbox.getDelivery(next)?.delivery;
+      return delivery?.status === "running" && delivery.turnId === turnId;
+    });
+    writeFileSync(release, "");
+    await waitFor("the limit", () => limitOf(agent.id));
+    await endLimit();
+    assert.equal(await settled(next), "completed");
+    assert.equal(await settled(id), "completed");
+    assert.equal(requestsOf(mark).filter((turn) => turn === "recheck").length, 0, "The answered request ends.");
+    assert.equal(requestsOf(mark).at(-1), "new", "The message that joined gets its own turn.");
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("the user can cancel or edit a recheck that a usage limit stopped", async () => {
+    const agent = await createAgent("Edited");
+    const cancelled = await send(agent.id, answeredThenLimited("cancelled"));
+    await waitsWithGap(cancelled);
+    await runCauseEffect(current.service.cancelQueuedMessage(agent.id, cancelled));
+    await endLimit();
+    assert.equal(current.mailbox.getDelivery(cancelled)?.delivery.status, "cancelled");
+    const edited = await send(agent.id, answeredThenLimited("edited"));
+    await waitsWithGap(edited);
+    const mark = loggedTurns().length;
+    const change = { agentId: agent.id, deliveryId: edited, editId: "edit-recheck" };
+    await runCauseEffect(current.service.editQueuedMessage(agent.id, { ...change, action: "begin" }));
+    await runCauseEffect(
+      current.service.editQueuedMessage(agent.id, {
+        ...change,
+        action: "save",
+        text: `Phone? ${plan({ steps: [], commands: ["find phone"], hitsLimit: "edited-again", answer: "It is 555-0100." })}`,
+        keepAttachmentIds: [],
+        attachmentDraftIds: [],
+      }),
+    );
+    await endLimit();
+    await waitFor("the edited question to stop", () => requestsOf(mark).length > 0 && limitOf(agent.id));
+    await waitFor("the edited question to wait", () => shownStatus(agent.id, edited).queue === "queued");
+    assert.equal(current.mailbox.getDelivery(edited)?.resumeAfterUsageLimit?.recheck, undefined);
+    await endLimit();
+    assert.equal(await settled(edited), "completed");
+    assert.ok(!requestsOf(mark).includes("recheck"), "An edited question is a new request.");
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a new message ends a stopped recheck in a thread with its own model during the limit", async () => {
+    const agent = await createAgent("Ownmodel");
+    await runCauseEffect(current.service.updateAgent({ agentId: agent.id, model: BACKUP_MODEL }));
+    const task = await runCauseEffect(
+      current.service.startTask({ agentId: agent.id, text: `Hello. ${plan({ steps: [], answer: "Hello." })}` }),
+    );
+    await waitFor("the thread to answer", () => !current.mailbox.taskBusy(agent.id, task.id));
+    current.service.setTaskModel({
+      agentId: agent.id,
+      taskId: task.id,
+      model: { provider: "codex", model: "gpt-6-luna" },
+    });
+    const mark = loggedTurns().length;
+    const id = await send(agent.id, answeredThenLimited("own-model"), task.id);
+    await waitsWithGap(id);
+    const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`, task.id);
+    await waitFor(
+      "the recheck to end during the limit",
+      () => current.mailbox.getDelivery(id)?.delivery.status === "completed",
+    );
+    assert.equal(current.mailbox.getDelivery(next)?.delivery.status, "queued", "The limit still holds the thread.");
+    await endLimit();
+    assert.equal(await settled(next), "completed");
+    assert.ok(!requestsOf(mark).includes("recheck"));
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a new message ends a stopped recheck whose edit the user left", async () => {
+    const agent = await createAgent("Leftedit");
+    const mark = loggedTurns().length;
+    const id = await send(agent.id, answeredThenLimited("left-edit"));
+    await waitsWithGap(id);
+    await runCauseEffect(
+      current.service.editQueuedMessage(agent.id, { action: "begin", deliveryId: id, editId: "left-edit" }),
+    );
+    const now = Date.now;
+    Date.now = () => now() + QUEUE_EDIT_HOLD_MS + 1_000;
+    try {
+      const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`);
+      await waitFor("the recheck to end", () => shownStatus(agent.id, id).queue === "completed");
+      assert.equal(current.service.listQueue(agent.id).deliveries.find((item) => item.id === id)?.editing, false);
+      await endLimit();
+      assert.equal(await settled(next), "completed");
+    } finally {
+      Date.now = now;
+    }
+    assert.ok(!requestsOf(mark).includes("recheck"));
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a stopped recheck that the user moves to a new thread is a new request there", async () => {
+    const agent = await createAgent("Moved");
+    const id = await send(agent.id, answeredThenLimited("moved"));
+    await waitsWithGap(id);
+    const mark = loggedTurns().length;
+    const task = await runCauseEffect(current.service.runQueuedMessageAsTask({ agentId: agent.id, deliveryId: id }));
+    await endLimit();
+    await waitFor("the thread to answer", () => !current.mailbox.taskBusy(agent.id, task.id));
+    assert.ok(!requestsOf(mark).includes("recheck"), "The thread does not get a note about an answer in another chat.");
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a plan step that a usage limit stops after a recheck does not keep the old missing work", async () => {
+    const agent = await createAgent("Planned");
+    const id = await send(
+      agent.id,
+      answeredThenLimited(
+        "planned",
+        {
+          steps: [
+            ["Compare", "completed"],
+            ["Write", "pending"],
+          ],
+          commands: ["compare owner"],
+          answer: "The register agrees.",
+        },
+        { steps: [], hitsLimit: "planned-step" },
+      ),
+    );
+    await waitsWithGap(id);
+    await endLimit();
+    const held = await waitFor("the plan step to stop", () => {
+      const context = current.mailbox.getDelivery(id);
+      const resume = context?.delivery.status === "queued" && limitOf(agent.id) && context.resumeAfterUsageLimit;
+      return resume && !resume.recheck ? resume : null;
+    });
+    assert.ok(held.workSteps.includes("open register"), "The steps of the stopped turn stay with the request.");
+    await endLimit();
+    assert.equal(await settled(id), "completed");
+    return { held: held.workSteps.length > 0 };
+  });
+
+  await check("a request with no answer runs before a new message after a usage limit", async () => {
+    const agent = await createAgent("Unanswered");
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      `Who owns this address? ${plan({ steps: [], commands: ["find owner"], hitsLimit: "unanswered", answer: "Example Ltd." })}`,
+    );
+    await waitFor("the request to wait", () => shownStatus(agent.id, id).queue === "queued" && limitOf(agent.id));
+    const next = await send(agent.id, `Phone? ${plan({ steps: [], answer: "It is 555-0100." })}`);
+    await endLimit();
+    assert.equal(await settled(id), "completed");
+    assert.equal(await settled(next), "completed");
+    const answers = chatMessages(agent.id).map((message) => message.text);
+    assert.ok(answers.includes("Example Ltd."), "The first request gets its answer.");
+    assert.ok(!turnsSince(mark).some((turn) => turn.text.includes(GAP_MARKER)));
+    return { turns: requestsOf(mark) };
+  });
+
+  await check("a recheck that a usage limit stopped goes on with a backup model", async () => {
+    const agent = await createAgent("Backed");
+    await runCauseEffect(
+      current.service.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: BACKUP_MODEL }] },
+      }),
+    );
+    const mark = loggedTurns().length;
+    const id = await send(
+      agent.id,
+      answeredThenLimited("backed", { steps: [], commands: ["compare owner"], answer: "The register agrees." }),
+    );
+    const turn = await waitFor("the recheck on the backup", () =>
+      turnsSince(mark).find((entry) => entry.text.includes(GAP_MARKER)),
+    );
+    assert.equal(turn.model, BACKUP_MODEL);
+    assert.ok(turn.text.includes(`${missingRecord} (backed)`));
+    assert.ok(turn.text.includes("open register (completed)"));
+    assert.equal(await settled(id), "completed");
+    await endLimit();
+    return { model: turn.model };
+  });
+
+  await check("a recheck that a usage limit stopped goes on after a restart", async () => {
+    const agent = await createAgent("Rebooted");
+    const mark = loggedTurns().length;
+    const id = await send(agent.id, answeredThenLimited("rebooted"));
+    await waitsWithGap(id);
+    await runCauseEffect(current.service.stop());
+    current.database.close();
+    await rm(spentFile, { force: true });
+    current = openService();
+    await runCauseEffect(current.service.initialize());
+    const turn = await waitFor("the recheck after the restart", () =>
+      turnsSince(mark).find((entry) => entry.text.includes(GAP_MARKER)),
+    );
+    assert.ok(turn.text.includes(`${missingRecord} (rebooted)`));
+    assert.equal(await settled(id), "completed");
+    return { turns: requestsOf(mark) };
   });
 
   await check("a side thread continues in its own thread only", async () => {

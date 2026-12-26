@@ -10797,6 +10797,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = yield* lifecycleStep("create task", () =>
       this.#tasks.create(input.agentId, context.delivery.text, "user"),
     );
+    this.#drain.forgetStoppedRecheck(input.agentId, input.deliveryId);
     yield* this.#mailbox.moveToTask(input.agentId, input.deliveryId, task.taskId).pipe(
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "move queued message", cause: failure.cause }),

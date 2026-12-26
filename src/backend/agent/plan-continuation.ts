@@ -911,6 +911,12 @@ export class PlanContinuation {
       : nextStepContinuationPrompt(chain.shown, briefed, answerShown);
   }
 
+  answeredRequestGap(agentId: string, taskId: string | null, deliveryId: string): string | null | undefined {
+    const chain = this.#chains.get(laneKey(agentId, taskId));
+    if (!chain?.deliveryIds.has(deliveryId)) return undefined;
+    return chain.kind === "finishCheck" && !chain.routineRun && !chain.answerHidden ? chain.gap : null;
+  }
+
   hideAnswer(agentId: string, taskId: string | null): void {
     const chain = this.#chains.get(laneKey(agentId, taskId));
     if (chain) chain.answerHidden = true;

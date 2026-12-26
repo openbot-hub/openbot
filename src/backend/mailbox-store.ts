@@ -201,12 +201,18 @@ interface StoredFinishedEdit {
   saveHash?: string;
 }
 
+export interface StoppedRecheck {
+  gap: string;
+  answerTurnId: string;
+}
+
 export interface UsageLimitContinuation {
   turnId: string;
   workSteps: string;
   previousTurnIds: string[];
   recapSent?: true;
   outcome?: RoutineRunOutcome;
+  recheck?: StoppedRecheck;
 }
 
 interface PlanContinuationMarker {
@@ -221,7 +227,7 @@ interface RetriedTurn {
 }
 
 interface UsageLimitState {
-  resumeAfterUsageLimit?: UsageLimitContinuation;
+  resumeAfterUsageLimit?: UsageLimitContinuation | undefined;
 }
 
 function trackUsageLimitTurn(state: UsageLimitContinuation | undefined, turnId: string): UsageLimitState {
@@ -279,6 +285,20 @@ export interface TaskWork {
 
 function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" && delivery.planContinuation?.queued === true;
+}
+
+function waitsForStoppedRecheck(delivery: StoredDelivery): boolean {
+  return (
+    delivery.status === "queued" &&
+    !delivery.planContinuation?.queued &&
+    delivery.resumeAfterUsageLimit?.recheck !== undefined
+  );
+}
+
+function withoutRecheck(state: UsageLimitContinuation | undefined): UsageLimitContinuation | undefined {
+  if (!state?.recheck) return state;
+  const { recheck: _recheck, ...resume } = state;
+  return resume;
 }
 
 function waitsForFirstTurn(delivery: StoredDelivery): boolean {
@@ -1782,6 +1802,30 @@ export class MailboxStore {
       .map((delivery) => delivery.id);
   }
 
+  #waitsForReplaceableRecheck(delivery: StoredDelivery): boolean {
+    return waitsForStoppedRecheck(delivery) && this.#mayStart(delivery);
+  }
+
+  newMessageReplacesRecheck(agentId: string, taskId: string | null): boolean {
+    const queued = this.#queuedFor(agentId);
+    if (!queued.some(waitsForStoppedRecheck)) return false;
+    const messages = this.#messagesById();
+    const lane = queued.filter((delivery) => this.#laneOf(delivery, messages) === taskId);
+    return (
+      lane.some((delivery) => this.#waitsForReplaceableRecheck(delivery)) &&
+      lane.some((delivery) => {
+        const message = this.#requireMessage(delivery.messageId, messages);
+        return (
+          !waitsForStoppedRecheck(delivery) &&
+          !waitsForPlanContinuation(delivery) &&
+          !this.#isHeldByEdit(delivery) &&
+          message.sender.kind === "user" &&
+          !isHiddenTrigger(message)
+        );
+      })
+    );
+  }
+
   taskBusy(agentId: string, taskId: string): boolean {
     const messages = this.#messagesById();
     return this.#openDeliveriesOf(agentId).some(
@@ -2373,12 +2417,16 @@ export class MailboxStore {
       )
         throw new Error(sourceText("error.backend.threadMoveRefused"));
       const previous = this.#state.messages;
+      const previousResume = delivery.resumeAfterUsageLimit;
       this.#state.messages = previous.map((candidate) => (candidate === message ? { ...message, taskId } : candidate));
+      delivery.resumeAfterUsageLimit = withoutRecheck(previousResume);
       this.#changes.messageIds.add(message.id);
+      if (previousResume?.recheck) this.#changes.deliveryIds.add(delivery.id);
       try {
         this.#persist("mailbox.task-assigned", `mailbox:task-assigned:${deliveryId}`);
       } catch (error) {
         this.#state.messages = previous;
+        delivery.resumeAfterUsageLimit = previousResume;
         throw error;
       }
     } catch (cause) {
@@ -4516,6 +4564,7 @@ export class MailboxStore {
 
       const previous = structuredClone(message);
       const previousOutcomes = delivery.finishedEditOutcomes ? { ...delivery.finishedEditOutcomes } : undefined;
+      const previousResume = delivery.resumeAfterUsageLimit;
       const oldAttachmentPaths = message.attachments
         .filter((attachment) => !keepIds.has(attachment.id))
         .map((attachment) => attachment.path);
@@ -4556,6 +4605,7 @@ export class MailboxStore {
               message.attachments = replacementAttachments;
               this.#keptMessageFiles = undefined;
               if (message.sender.kind === "user") setSenderMember(message, sender);
+              delivery.resumeAfterUsageLimit = withoutRecheck(previousResume);
               if (editId) {
                 delete delivery.editId;
                 recordFinishedQueueEdit(delivery, editId, {
@@ -4585,6 +4635,7 @@ export class MailboxStore {
           const error = updated.failure.cause;
           message.text = previous.text;
           message.attachments = previous.attachments;
+          delivery.resumeAfterUsageLimit = previousResume;
           this.#keptMessageFiles = undefined;
           setSenderMember(message, previous.senderMember);
           if (editId) {
@@ -4617,6 +4668,7 @@ export class MailboxStore {
     return Effect.gen({ self: this }, function* () {
       const delivery = this.#agentDelivery(input.agentId, input.deliveryId);
       if (delivery?.status !== "queued" || delivery.editId || this.#queueUpdates.has(delivery.id)) return false;
+      if (waitsForStoppedRecheck(delivery)) return false;
       const message = this.#messageById(delivery.messageId);
       const origin = message?.messaging;
       const text = message ? input.joinText(message.text) : "";
@@ -5008,6 +5060,7 @@ export class MailboxStore {
     this: MailboxStore,
     agentId: string,
     taskId?: string | null,
+    stoppedRecheck = false,
   ): Effect.fn.Return<string[], StoredStateFailure> {
     try {
       const messages = this.#messagesById();
@@ -5016,15 +5069,16 @@ export class MailboxStore {
       for (const delivery of this.#state.deliveries) {
         if (
           delivery.recipientAgentId !== agentId ||
-          !waitsForPlanContinuation(delivery) ||
+          !(stoppedRecheck ? this.#waitsForReplaceableRecheck(delivery) : waitsForPlanContinuation(delivery)) ||
           (taskId !== undefined && this.#laneOf(delivery, messages) !== taskId)
         )
           continue;
+        if (delivery.editId) this.#finishCancellation(delivery, null);
         snapshots.push([delivery, structuredClone(delivery)]);
         const turnIds = delivery.planContinuation?.turnIds ?? [];
         Object.assign(delivery, {
           status: "completed",
-          turnId: turnIds.at(-1) ?? null,
+          turnId: (stoppedRecheck && delivery.resumeAfterUsageLimit?.recheck?.answerTurnId) || (turnIds.at(-1) ?? null),
           error: null,
           planContinuation: { turnIds },
         });
@@ -6327,8 +6381,13 @@ function validUsageLimitState(value: unknown): boolean {
     previousTurnIds.every(isString) &&
     isString(turnId) &&
     isString(workSteps) &&
+    (value.recheck === undefined || isStoppedRecheck(value.recheck)) &&
     (value.outcome === undefined || isRoutineRunOutcome(value.outcome))
   );
+}
+
+function isStoppedRecheck(value: unknown): value is StoppedRecheck {
+  return isRecord(value) && isString(value.gap) && isString(value.answerTurnId);
 }
 
 function isRetriedTurn(value: unknown): value is RetriedTurn {

@@ -66,6 +66,7 @@ import {
   MESSAGING_LANE,
   type ReminderReference,
   type ReportBriefs,
+  type StoppedRecheck,
   type UsageLimitContinuation,
 } from "../mailbox-store";
 import type { McpCallOrigin } from "../mcp-approval-relay";
@@ -6959,6 +6960,25 @@ export class TurnLifecycle {
     }
   }, Effect.uninterruptible);
 
+  #stoppedRecheck(
+    agentId: string,
+    taskId: string | null,
+    turnId: string,
+    { messages }: ConversationSnapshot,
+    { delivery, planContinuation, resumeAfterUsageLimit: earlier }: DeliveryContext,
+  ): StoppedRecheck | undefined {
+    if (delivery.sender.kind !== "user") return undefined;
+    const found = this.#planContinuation.answeredRequestGap(agentId, taskId, delivery.id);
+    if (found === undefined) return earlier?.recheck;
+    if (found === null) return undefined;
+    const gap = this.#hooks.redactMcp(found);
+    if (earlier?.recheck?.gap === gap) return earlier.recheck;
+    const answerTurnId = planContinuation?.turnIds.findLast(
+      (id) => id !== turnId && latestTurnAnswer(messages, id) !== undefined,
+    );
+    return answerTurnId === undefined ? undefined : { gap, answerTurnId };
+  }
+
   readonly #requeueTurn = Effect.fn("TurnLifecycle.requeueTurn")(function* (
     this: TurnLifecycle,
     agentId: string,
@@ -6972,25 +6992,35 @@ export class TurnLifecycle {
     startsTogether = true,
   ) {
     const taskThread = this.#conversation.publicThreadId(agentId, threadId);
-    const stoppedTask =
-      this.#taskForThread(agentId, threadId) !== null && this.#conversation.channelForThread(taskThread) === null
-        ? taskThread
-        : null;
+    const taskId = this.#taskForThread(agentId, threadId);
+    const stoppedTask = taskId !== null && this.#conversation.channelForThread(taskThread) === null ? taskThread : null;
     if (!resumeAfterUsageLimit)
       for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
         const message = snapshot.messages[index];
         if (isEmptyAttemptText(message, turnId) || (message && failureReports?.has(message.id)))
           snapshot.messages.splice(index, 1);
       }
-    for (const { delivery, resumeAfterUsageLimit: earlier } of deliveries) {
+    for (const context of deliveries) {
+      const { delivery, resumeAfterUsageLimit: earlier } = context;
       const finishedWork = finished?.get(delivery.id);
-      const resume = finishedWork ?? resumeAfterUsageLimit;
+      const recheck = finishedWork ? undefined : this.#stoppedRecheck(agentId, taskId, turnId, snapshot, context);
+      const resume =
+        finishedWork ??
+        resumeAfterUsageLimit ??
+        (recheck === undefined && earlier?.recheck === undefined
+          ? undefined
+          : { turnId, previousTurnIds: [turnId], workSteps: "" });
       let continuation: UsageLimitContinuation | undefined;
       if (resume) {
         const ids = new Set(earlier?.previousTurnIds);
         for (const id of resume.previousTurnIds) ids.add(id);
         const outcome = strongerOutcome([earlier?.outcome, this.#turnOutcomes.get(turnId)]);
-        continuation = { ...resume, previousTurnIds: [...ids], ...(outcome ? { outcome } : {}) };
+        continuation = {
+          ...resume,
+          previousTurnIds: [...ids],
+          ...(outcome ? { outcome } : {}),
+          ...(recheck === undefined ? {} : { recheck }),
+        };
         if (!finishedWork)
           continuation.workSteps = [earlier?.workSteps, resume.workSteps].filter(Boolean).join("\n\n").slice(-6000);
       }

@@ -940,6 +940,8 @@ export class DrainScheduler {
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       (this.#heldByMachine(lane) && "machine");
+    if (hold && hold !== "drain-running" && this.#mailbox.newMessageReplacesRecheck(lane.agentId, lane.taskId))
+      Effect.runFork(this.endPlanContinuation(lane.agentId, lane.taskId, true));
     const onlyWaitsForSignIn =
       hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
     if (
@@ -1081,6 +1083,11 @@ export class DrainScheduler {
     if (this.#hooks.isStopping()) return;
     const { agentId, taskId } = lane;
     const key = laneKey(lane);
+    if (
+      !this.#drainingLanes.has(key) &&
+      (yield* drainStep(() => this.#mailbox.newMessageReplacesRecheck(agentId, taskId)))
+    )
+      yield* this.endPlanContinuation(agentId, taskId, true);
     const hold =
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
@@ -1182,10 +1189,15 @@ export class DrainScheduler {
     );
   }, Effect.uninterruptible);
 
+  forgetStoppedRecheck(agentId: string, deliveryId: string): void {
+    if (!this.#mailbox.getDelivery(deliveryId)?.resumeAfterUsageLimit?.recheck) return;
+    this.#planContinuation.cancel(agentId, this.#mailbox.laneIdForDelivery(deliveryId));
+  }
+
   readonly endPlanContinuation = Effect.fn("DrainScheduler.endPlanContinuation")(
-    function* (this: DrainScheduler, agentId: string, taskId: string | null) {
+    function* (this: DrainScheduler, agentId: string, taskId: string | null, stoppedRecheck = false) {
       this.#planContinuation.cancel(agentId, taskId);
-      const settled = yield* this.#mailbox.settlePlanContinuations(agentId, taskId);
+      const settled = yield* this.#mailbox.settlePlanContinuations(agentId, taskId, stoppedRecheck);
       if (settled.length === 0) return;
       for (const deliveryId of settled) {
         const deliveryTaskId = this.#mailbox.taskIdForDelivery(deliveryId);

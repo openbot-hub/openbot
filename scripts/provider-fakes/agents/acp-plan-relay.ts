@@ -237,6 +237,18 @@ serveFakeAcpAgent({
       });
       return;
     }
+    if (sessionId && text.includes("Automatic continuation") && existsSync(`${process.env.FAKE_RELEASE}.limit`)) {
+      peer.update(sessionId, {
+        sessionUpdate: "tool_call",
+        toolCallId: "open-report",
+        title: "Open report",
+        kind: "read",
+        status: "completed",
+      });
+      const message = "You've hit your usage limit. Try again later.";
+      peer.fail(request, { code: -32603, message, data: { message } });
+      return;
+    }
     const dot = sessionId ? endWithDot(peer, sessionId, text) : null;
     if (dot !== null) {
       peer.say(sessionId, dot);

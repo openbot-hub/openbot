@@ -2209,6 +2209,17 @@ the main chat (#40604). This rule is only for the finish check: `AgentWaits.#req
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
 continues.
 
+When a usage limit or a provider error stops a turn that the finish check started, and the user already has an
+answer, the request goes back in the queue with the check's note (`UsageLimitContinuation.recheck`). The note is
+saved, so the work goes on after the limit, on a backup model or after a restart, and the agent gets the missing
+part and the work steps. The request shows as queued while it waits, so the user can cancel it or send it to
+another model from the usage limit card. A new message of a person in the same chat ends it at once
+(`newMessageReplacesRecheck`), and the request keeps the turn that gave the answer. A routine run or a teammate's
+reply does not end it, because a limit can last for hours. A message that joined the stopped turn has no answer
+yet, so it runs. An edited question, and one that the user moves to a new thread, is a new request and drops
+the note. A request with no answer keeps its place in the queue. Only an answer that shows in the chat counts
+(`latestTurnAnswer`), not a hidden reply of only punctuation (#39223).
+
 A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
 with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
 starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or

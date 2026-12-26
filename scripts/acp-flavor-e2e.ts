@@ -826,6 +826,39 @@ async function runRelayPlanContinuation(
         errors: errors.slice(errorsBefore),
       };
     };
+    const readHiddenReplyAtLimit = async (): Promise<ShortReplyChat> => {
+      const limitFile = `${release}.limit`;
+      const writer = await createAgent("Hidden reply at a limit");
+      const threadId = store.list().find((item) => item.id === writer.id)?.threadId ?? "";
+      const statusOf = (text: string) =>
+        agents.listQueue(writer.id).deliveries.find((delivery) => delivery.text === text)?.status ?? "";
+      const tell = (text: string) => runCauseEffect(agents.sendMessage({ agentId: writer.id, text }));
+      await tell("DOT WORK");
+      await waitForProvider("the work before the limit", () => statusOf("DOT WORK") === "completed" && idle(writer.id));
+      await writeFile(limitFile, "");
+      await tell("DOT NEXT");
+      await waitForProvider("the limit", () =>
+        (agents.getRuntimeSnapshot().usageLimits ?? []).some((limit) => limit.agentId === writer.id),
+      );
+      await waitForProvider("the request to wait", () => statusOf("DOT NEXT") === "queued");
+      await rm(limitFile);
+      const errorsBefore = errors.length;
+      await tell("DOT WORK again");
+      await waitForProvider("the request with no shown answer to end", () => SETTLED.includes(statusOf("DOT NEXT")));
+      const newMessage = agents.listQueue(writer.id).deliveries.find((delivery) => delivery.text === "DOT WORK again");
+      if (newMessage?.status === "queued") await runCauseEffect(agents.cancelQueuedMessage(writer.id, newMessage.id));
+      await waitForProvider("the chat to end", () => idle(writer.id));
+      const saved = database.readConversationPage(writer.id, threadId, { type: "latest" }, 200).messages;
+      const notices = saved.flatMap(({ itemType, text }) =>
+        itemType === "no-answer-notice" || itemType === "turn-failure-notice" ? [`${itemType}: ${text}`] : [],
+      );
+      return {
+        requests: ["DOT NEXT", "DOT WORK again"],
+        status: statusOf("DOT NEXT"),
+        shown: notices,
+        errors: errors.slice(errorsBefore),
+      };
+    };
     if (provider === "opencode") {
       const work = { text: "DOT WORK", ends: "The report is ready." };
       const sent = "The report was sent.";
@@ -840,6 +873,7 @@ async function runRelayPlanContinuation(
         shortReplies.push(await readShortReplies(requests));
       shortReplies.push(await readShortReplies([work, { text: "DOT DONE", ends: noAnswer }], true));
       shortReplies.push(await readRepeatedResult());
+      shortReplies.push(await readHiddenReplyAtLimit());
       return { ...NOTHING_CONTINUED, shortReplies };
     }
     const nextSteps: NextStepNotes[] = [];
@@ -1508,8 +1542,14 @@ try {
         shown: [],
         errors: [],
       },
+      {
+        requests: ["DOT NEXT", "DOT WORK again"],
+        status: "failed",
+        shown: [`turn-failure-notice: ${noAnswer}`],
+        errors: [noAnswer],
+      },
     ],
-    "OpenCode: a reply of only punctuation continues through the finish check, or shows the no-answer notice, which a thread does not report to the main chat. It ends quietly for a second result of a handled request.",
+    "OpenCode: a reply of only punctuation continues through the finish check, or shows the no-answer notice, which a thread does not report to the main chat. It ends quietly for a second result of a handled request. A usage limit does not count the hidden reply as an answer.",
   );
 
   const lateReads = new Map(report.cursorPlanContinuation.nextSteps.map((found) => [found.kind, found]));
