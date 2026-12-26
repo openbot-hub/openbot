@@ -8,7 +8,7 @@ import { agentSkillFolders } from "@openbot/contracts/agent-providers";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { displayMessageReferences } from "../src/backend/agent/delivery-content";
-import { developerInstructions } from "../src/backend/agent/developer-instructions";
+import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { listHomeSkills, MAX_SESSION_HOME_SKILLS } from "../src/backend/home-skills";
@@ -324,7 +324,6 @@ try {
     const client = new ClaudeAgentClient(
       { executable, version: "2.1.310", source: "system" },
       undefined,
-      undefined,
       30_000,
       () => [],
       undefined,
@@ -332,7 +331,6 @@ try {
       undefined,
       state,
       (): Readonly<Record<string, string>> => (account ? { CLAUDE_CONFIG_DIR: account } : {}),
-      undefined,
       undefined,
       () => userSetup,
       undefined,
@@ -539,14 +537,14 @@ try {
     avatarUrl: null,
   };
   const instructions = (homeSkillsOption?: typeof listed) =>
-    developerInstructions(
+    developerInstructionParts(
       agent,
       join(root, "shared"),
       [],
       join(root, "automation"),
       DEFAULT_AGENT_DEFAULTS,
       homeSkillsOption ? { homeSkills: homeSkillsOption } : {},
-    );
+    ).instructions;
   const withSkills = instructions(listed);
   assert.ok(withSkills.includes(`read its ${join(homeSkills, "<name>", "SKILL.md")} first`));
   assert.ok(withSkills.includes("\n- zeta-skill: Answers with zeta."));

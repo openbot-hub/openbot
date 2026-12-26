@@ -1362,10 +1362,6 @@ async function freeFlow() {
     !noFree.result.success && noFree.holds.length === 1 && noFree.submitted === undefined,
     { text: noFree.text, holds: noFree.holds },
   );
-
-  catalogModels = MODELS;
-  activeWorkflows = workflows;
-  walletBalance = 100;
 }
 
 let passed = false;

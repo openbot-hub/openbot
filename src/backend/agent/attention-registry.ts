@@ -38,6 +38,7 @@ import { normalizeTwoStepKey, twoStepKeySecret } from "@openbot/contracts/two-st
 import {
   type ConversationUiBlock,
   normalizeConversationUiBlock,
+  UI_API_KEY_SCOPE_FIELD_ID,
   UI_BLOCK_LIMITS,
   UI_BLOCK_TEXT_ACTION_ID,
   UI_BLOCK_VERSION,
@@ -112,7 +113,7 @@ import {
   type VaultTypedLogin,
   vaultClosedText,
 } from "../vault-items";
-import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION, shouldAutoApprove } from "./approval-automation";
+import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { FileChangeTargets, legacyFileChangeTarget } from "./file-change-targets";
 import type { HostedSiteOperationFailed } from "./hosted-site-coordinator";
@@ -128,7 +129,6 @@ import { isPlanApprovalRequest } from "./plan-approval";
 import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
-  API_KEY_SCOPE_FIELD_ID,
   answersOutsideChoices,
   apiKeyLateAnswerText,
   apiKeyPromptResult,
@@ -185,7 +185,6 @@ import {
   UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
   uiBlockPromptResult,
   unknownLoginNote,
-  unknownLoginWaitNote,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
   VAULT_WEBSITE_INVALID,
@@ -900,6 +899,7 @@ interface PendingBrowserTakeover {
   submitting?: boolean;
   vaultLoginId?: string;
   vaultSkipped?: string;
+  loginUnknown?: true;
   vaultWaitNote?: string;
   savedLoginFits?: true;
   personCompleted?: true;
@@ -1673,7 +1673,7 @@ export class AttentionRegistry {
       if (!typed) return null;
       if (value === "") throw new Error(sourceText("error.backend.apiKeyAnswerUnreadable"));
       if (!this.#apiKeys) throw new Error(sourceText("error.backend.apiKeySaveFailed"));
-      const toVault = apiKey.vault === true && values?.[API_KEY_SCOPE_FIELD_ID] !== API_KEY_SCOPE_AGENT;
+      const toVault = apiKey.vault === true && values?.[UI_API_KEY_SCOPE_FIELD_ID] !== API_KEY_SCOPE_AGENT;
       if (toVault && !this.#vaultItems) throw new Error(sourceText("error.vault.unavailable"));
       pending.saving = true;
       return {
@@ -2110,7 +2110,7 @@ export class AttentionRegistry {
   }
 
   #answersForAgent(agentId: string): boolean {
-    return !this.#workspaceSandboxed(agentId) && shouldAutoApprove(this.#approvalAutomation, { agentId });
+    return !this.#workspaceSandboxed(agentId) && this.#approvalAutomation.autoApproves(agentId);
   }
 
   answerGrantedRequests(): void {
@@ -2729,6 +2729,13 @@ export class AttentionRegistry {
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
+          } else if (pending.loginUnknown) {
+            pending.resolve(
+              browserTakeoverError(
+                `${pending.vaultSkipped} When no listed login fits, call submit_secret without loginId so that the user types the password or code in a card.`,
+              ),
+            );
+            this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else if (pending.request.vaultSkip === "agent-script" && getString(args, "loginId")) {
             pending.resolve(
               browserTakeoverError(
@@ -2842,9 +2849,6 @@ export class AttentionRegistry {
       attentionStep(() => parseBrowserToolCall("list_vault_items", params.arguments)),
     );
     if (Result.isFailure(parsed)) return vaultArgumentsError(parsed.failure);
-    const call = parsed.success;
-    if (call.tool !== "list_vault_items")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid Vault list request.") });
     const agentId = params.ownerAgentId;
     if (this.#vaultItems && !this.#vaultItems.ready())
       return browserTakeoverError(`${vaultClosedText(this.#vaultItems.status())} Or use request_takeover.`);
@@ -2971,8 +2975,6 @@ export class AttentionRegistry {
     params: DynamicToolCallParams,
   ) {
     const call = yield* attentionStep(() => parseBrowserToolCall("request_link_payment", params.arguments));
-    if (call.tool !== "request_link_payment")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid Link payment request.") });
     const wallet = this.#linkWallet;
     if (!wallet?.connected()) return browserTakeoverError(LINK_UNAVAILABLE);
     const answer = yield* Effect.result(wallet.requestPayment(call.args));
@@ -2995,8 +2997,6 @@ export class AttentionRegistry {
     params: DynamicToolCallParams,
   ) {
     const call = yield* attentionStep(() => parseBrowserToolCall("request_near_payment", params.arguments));
-    if (call.tool !== "request_near_payment")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid NEAR payment request.") });
     const wallet = this.#nearWallet;
     const agentId = params.ownerAgentId;
     if (!wallet?.ready() || !agentId) return browserTakeoverError(NEAR_UNAVAILABLE);
@@ -3083,7 +3083,7 @@ export class AttentionRegistry {
   ): Effect.fn.Return<BrowserCardVault | DynamicToolResult | null> {
     if (params.tool !== "fill_card") return null;
     const call = yield* Effect.result(attentionStep(() => parseBrowserToolCall("fill_card", params.arguments)));
-    if (Result.isFailure(call) || call.success.tool !== "fill_card") return null;
+    if (Result.isFailure(call)) return null;
     const cardId = call.success.args.cardId;
     if (!cardId.startsWith(LINK_CARD_ID_PREFIX)) return null;
     const wallet = this.#linkWallet;
@@ -3157,8 +3157,6 @@ export class AttentionRegistry {
     const parsed = yield* Effect.result(attentionStep(() => parseBrowserToolCall("save_vault_item", params.arguments)));
     if (Result.isFailure(parsed)) return vaultArgumentsError(parsed.failure);
     const call = parsed.success;
-    if (call.tool !== "save_vault_item")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid Vault save request.") });
     if (call.args.password !== undefined) {
       if (this.#messagingThread(params.threadId)) return browserTakeoverError(VAULT_PASSWORD_EXTERNAL_REFUSED);
       if (!requestedByPerson()) return browserTakeoverError(VAULT_PASSWORD_PERSON_ONLY);
@@ -3208,8 +3206,6 @@ export class AttentionRegistry {
     );
     if (Result.isFailure(parsed)) return vaultArgumentsError(parsed.failure);
     const call = parsed.success;
-    if (call.tool !== "request_vault_item")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid Vault request.") });
     if (!this.#vaultItems?.ready()) return browserTakeoverError(vaultClosedText(this.#vaultItems?.status()));
     if (this.#messagingThread(params.threadId))
       return browserTakeoverError(
@@ -3230,8 +3226,6 @@ export class AttentionRegistry {
     );
     if (Result.isFailure(parsed)) return vaultArgumentsError(parsed.failure);
     const call = parsed.success;
-    if (call.tool !== "delete_vault_item")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid Vault delete request.") });
     const vault = this.#vaultItems;
     const agentId = params.ownerAgentId;
     if (!vault || !agentId) return browserTakeoverError(VAULT_UNAVAILABLE);
@@ -3260,7 +3254,7 @@ export class AttentionRegistry {
     const call = yield* Effect.result(
       attentionStep(() => parseBrowserToolCall("submit_secret", pending.params.arguments)),
     );
-    const args = Result.isSuccess(call) && call.success.tool === "submit_secret" ? call.success.args : undefined;
+    const args = Result.isSuccess(call) ? call.success.args : undefined;
     const loginId = args?.loginId;
     const chosen =
       loginId && this.#passwordVault
@@ -3295,8 +3289,6 @@ export class AttentionRegistry {
     const parsed = yield* Effect.result(attentionStep(() => parseBrowserToolCall("list_logins", params.arguments)));
     if (Result.isFailure(parsed)) return vaultArgumentsError(parsed.failure);
     const call = parsed.success;
-    if (call.tool !== "list_logins")
-      return yield* new AttentionOperationFailed({ cause: new Error("Invalid login list request.") });
     const { tabId } = call.args;
     const tab = this.#browser.listTabs().find((candidate) => candidate.id === tabId);
     if (!tab || tab.ownerAgentId !== params.ownerAgentId || !this.#browser.toolCanUseTab(params, tabId, "use"))
@@ -3344,8 +3336,7 @@ export class AttentionRegistry {
             next: `${closedVault ?? "No password vault is connected."} ${CONNECT_PASSWORD_MANAGER} Else use submit_secret without loginId.`,
           }
         : logins.length === 0
-          ? // A login matches only pages of its own site, and a sign-in can be on another site (#10502).
-            {
+          ? {
               connected: true,
               logins,
               checked,
@@ -3401,7 +3392,7 @@ export class AttentionRegistry {
     const agentId = this.#conversation.agentForThread(thread);
     if (!agentId) return null;
     const publicThreadId = this.#conversation.publicThreadId(agentId, thread);
-    return publicThreadId ? { agentId, turnId, publicThreadId } : null;
+    return { agentId, turnId, publicThreadId };
   }
 
   #publishPrompt(pending: PendingPrompt): void {
@@ -4237,7 +4228,7 @@ export class AttentionRegistry {
     const parsed = yield* Effect.result(
       attentionStep(() => parseBrowserToolCall("submit_secret", pending.params.arguments)),
     );
-    const args = Result.isSuccess(parsed) && parsed.success.tool === "submit_secret" ? parsed.success.args : undefined;
+    const args = Result.isSuccess(parsed) ? parsed.success.args : undefined;
     const loginId = args?.loginId;
     const namedCard = (card: BrowserVaultSkipReason) => (loginId ? { loginId, card } : {});
     const { tabId } = pending.request;
@@ -4320,21 +4311,17 @@ export class AttentionRegistry {
         login.several ? { card: "login-choice" } : {},
       );
     if (login.unknown) {
-      const card: { card?: BrowserVaultSkipReason } = login.otherLogins ? { card: "login-choice" } : {};
       const website = this.#vaultLoginWebsite(login.loginId, agentId);
       if (website !== undefined) {
         const otherSite = { website, fieldSite: request.origin };
         pending.vaultWaitNote = otherSiteLoginWaitNote(login.loginId, otherSite);
         return skip("other-site-login", otherSiteLoginNote(login.loginId, otherSite), {
           loginId: login.loginId,
-          ...card,
+          ...(login.otherLogins ? { card: "login-choice" } : {}),
         });
       }
-      pending.vaultWaitNote = unknownLoginWaitNote(login.loginId, request.origin);
-      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), {
-        loginId: login.loginId,
-        ...card,
-      });
+      pending.loginUnknown = true;
+      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), { loginId: login.loginId });
     }
     if (!login.secret) {
       waitNote(login.listUnread ? "unreadable" : kind === "password" ? "no-password" : "no-authenticator-key");

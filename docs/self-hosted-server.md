@@ -419,6 +419,10 @@ also waits until no connected client uses it. `sudo openbot update` stages, stop
 and starts the service again. When a step fails or a signal stops it, the command completes an
 interrupted copy, starts the service, and exits with an error.
 
+Only the server with `XDG_RUNTIME_DIR=/run/openbot`, which `openbot.service` sets, uses this update
+path. Another OpenBot on the same computer, such as a second server of another user, does not: an
+AppImage updates itself, and another build says that it cannot replace itself (#41444).
+
 ## Control socket
 
 The `openbot` command talks to main over HTTP on a Unix socket, with form bodies and `key=value`

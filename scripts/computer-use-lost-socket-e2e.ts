@@ -240,7 +240,6 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "wi
     drawsCursor: false,
     actionTap: new CuaDriverActionTap(
       () => Date.now() + skew,
-      undefined,
       null,
       false,
       platform,

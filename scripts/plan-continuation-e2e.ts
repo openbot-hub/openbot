@@ -390,7 +390,9 @@ const report: {
   error?: string;
 } = {
   checks: [],
-  notChecked: ["a message sent in the short gap before a continuation starts (check 7 covers the same rule)"],
+  notChecked: [
+    'a message sent in the short gap before a continuation starts (the check "a message that waits in the queue stops the continuation and runs next" covers the same rule)',
+  ],
   passed: false,
 };
 
@@ -3771,7 +3773,7 @@ try {
     return { turns: 1 };
   });
 
-  const openJobWait = async (agentId: string, extraCalls: FakeTurn["calls"] = []) => {
+  const openJobWait = (agentId: string, extraCalls: NonNullable<FakeTurn["calls"]> = []) => {
     const routine = current.service.createRoutine(
       {
         agentId,
@@ -3786,10 +3788,7 @@ try {
     return plan({
       steps: [],
       commands: ["start job"],
-      calls: [
-        ...(extraCalls ?? []),
-        { tool: "await_event", arguments: { note: "Wait for the job.", routineId: routine.id } },
-      ],
+      calls: [...extraCalls, { tool: "await_event", arguments: { note: "Wait for the job.", routineId: routine.id } }],
       answer: "The job runs. I wait for it.",
     });
   };
@@ -3807,7 +3806,7 @@ try {
     const reply = plan({ steps: [], answer: `Job status: running. ${plan(...checksJobAgain(4))}` });
     const id = await send(
       lead.id,
-      `Run the job. ${await openJobWait(lead.id, [
+      `Run the job. ${openJobWait(lead.id, [
         { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
       ])}`,
     );
@@ -3835,7 +3834,7 @@ try {
 
   await check("a status question in a chat with an open wait gets no next-step continuation", async () => {
     const agent = await createAgent("Poller");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const mark = loggedTurns().length;
     const checks = loggedChecks().length;
@@ -3897,6 +3896,7 @@ try {
     assert.equal(current.service.listWaits(agentId).waits.length, 1, "The task keeps its wait open.");
     const turns = turnsSince(mark);
     const first = turns.findIndex((turn) => turn.text.includes(text) && !turn.text.includes("await_event"));
+    assert.ok(first >= 0, "The main chat's turn is found.");
     return turns
       .slice(first)
       .filter((turn) => turn.threadId === turns[first]?.threadId)
@@ -4028,7 +4028,7 @@ try {
 
   await check("open plan steps of another request in a chat with an open wait still continue", async () => {
     const agent = await createAgent("Drafter");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const mark = loggedTurns().length;
     const id = await send(
@@ -4062,7 +4062,7 @@ try {
 
   await check("a side thread continues on a next step while the agent's own chat has an open wait", async () => {
     const agent = await createAgent("Sider");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const mark = loggedTurns().length;
     const task = await runCauseEffect(
@@ -4095,7 +4095,7 @@ try {
       const fast = await createAgent("Swift");
       const slow = await createAgent("Tardy");
       const release = join(root, "slow-teammate-reply");
-      const waitTurn = (await openJobWait(lead.id)).replace(
+      const waitTurn = openJobWait(lead.id).replace(
         "The job runs. I wait for it.",
         "Swift answered. I wait for the job.",
       );
@@ -4157,7 +4157,7 @@ try {
 
   await check("an unrelated next step in a chat with an open wait gets a finish check", async () => {
     const agent = await createAgent("Fixer");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const chat = await send(agent.id, `Thanks. ${plan({ steps: [], answer: "You're welcome." })}`);
     assert.equal(await settled(chat), "completed");
@@ -4210,7 +4210,7 @@ try {
     await send(lead.id, "The build uses the cache.");
     const id = await send(
       lead.id,
-      `Ship the build. ${await openJobWait(lead.id, [
+      `Ship the build. ${openJobWait(lead.id, [
         { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
       ])}`,
     );
@@ -4247,7 +4247,7 @@ try {
     const reply = plan({ steps: [], answer: `Job status: running. ${plan(silentStep)}` });
     const id = await send(
       lead.id,
-      `Run the job. ${await openJobWait(lead.id, [
+      `Run the job. ${openJobWait(lead.id, [
         { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
       ])}`,
     );
@@ -4322,7 +4322,7 @@ try {
   ] satisfies { name: string; agent: string; verdict: Verdict; turns: FakeTurn[]; notes: boolean[] }[])
     await check(item.name, async () => {
       const agent = await createAgent(item.agent);
-      const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+      const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
       assert.equal(await settled(first), "completed");
       const mark = loggedTurns().length;
       const checks = loggedChecks().length;
@@ -4344,7 +4344,7 @@ try {
     "an open plan step with no progress stops on repeated continue verdicts in a chat with an open wait",
     async () => {
       const agent = await createAgent("Idler");
-      const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+      const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
       assert.equal(await settled(first), "completed");
       const mark = loggedTurns().length;
       const goOn = { verdict: "continue", missing: "Idler must write item 3." } as const;
@@ -4380,7 +4380,7 @@ try {
 
   await check("a new message ends the finish check of an open plan step in a chat with an open wait", async () => {
     const agent = await createAgent("Switcher");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const mark = loggedTurns().length;
     const checks = loggedChecks().length;
@@ -4458,7 +4458,7 @@ try {
       });
       const id = await send(
         lead.id,
-        `Run the job. ${await openJobWait(lead.id, [
+        `Run the job. ${openJobWait(lead.id, [
           { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
         ])}`,
       );
@@ -4513,7 +4513,7 @@ try {
       const reply = plan({ steps: [], answer: `Helper result: 42. ${plan(...item.turns)}` });
       const id = await send(
         lead.id,
-        `Run the job. ${await openJobWait(lead.id, [
+        `Run the job. ${openJobWait(lead.id, [
           { tool: "send_message", arguments: { recipientAgentIds: [helper.id], text: reply } },
         ])}`,
       );
@@ -5741,14 +5741,23 @@ try {
     async () => {
       const agent = await createAgent("Prompt");
       const slowMs = 3_000;
-      const shownDone = (deliveryId: string) =>
-        current.service.listQueue(agent.id).deliveries.find((delivery) => delivery.id === deliveryId)?.status ===
-          "completed" &&
-        !current.service.getRuntimeSnapshot().activeTurns.some((turn) => turn.agentId === agent.id) &&
-        current.events.some(
-          (event) =>
-            event.type === "runtime-snapshot" && !event.snapshot.activeTurns.some((turn) => turn.agentId === agent.id),
+      const shownDone = (deliveryId: string) => {
+        const turnId = current.mailbox.getDelivery(deliveryId)?.delivery.turnId;
+        const started = current.events.findIndex((event) => event.type === "turn-started" && event.turnId === turnId);
+        return (
+          started >= 0 &&
+          current.service.listQueue(agent.id).deliveries.find((delivery) => delivery.id === deliveryId)?.status ===
+            "completed" &&
+          !current.service.getRuntimeSnapshot().activeTurns.some((turn) => turn.agentId === agent.id) &&
+          current.events
+            .slice(started)
+            .some(
+              (event) =>
+                event.type === "runtime-snapshot" &&
+                !event.snapshot.activeTurns.some((turn) => turn.agentId === agent.id),
+            )
         );
+      };
 
       let mark = loggedTurns().length;
       let checks = loggedChecks().length;
@@ -8043,7 +8052,7 @@ try {
     current = openService(join(root, "no-finish-check-user-data"), null, false);
     await runCauseEffect(current.service.initialize());
     const agent = await createAgent("Unchecked");
-    const first = await send(agent.id, `Run the job. ${await openJobWait(agent.id)}`);
+    const first = await send(agent.id, `Run the job. ${openJobWait(agent.id)}`);
     assert.equal(await settled(first), "completed");
     const mark = loggedTurns().length;
     const id = await send(

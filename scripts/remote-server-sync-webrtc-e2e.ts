@@ -20,6 +20,7 @@ import {
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CAPABILITIES_REQUIRED_CODE } from "@openbot/contracts/team-protocol/capability-session-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_BROWSER_CAPABILITY, CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
@@ -40,7 +41,7 @@ import {
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
 import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type Ws from "ws";
 import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -334,7 +335,19 @@ class ClientLoopbackBridge extends TeamWebRtcBridge {
   override readonly send = (hostId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) =>
     this.link.fromClient(hostId, channel, data, deflate);
 
-  override readonly readLink = () => Effect.sync(() => this.link.linkReading());
+  #reading = false;
+
+  override readonly readLink = () =>
+    Effect.suspend(() => {
+      const overlaps = this.#reading;
+      this.#reading = true;
+      return Effect.sleep(20).pipe(
+        Effect.map(() => {
+          this.#reading = false;
+          return overlaps ? null : this.link.linkReading();
+        }),
+      );
+    });
 }
 
 function stripInlineAuthComplete(data: string | ArrayBuffer): string | ArrayBuffer {
@@ -437,7 +450,11 @@ class LoopbackLink {
     if (message) this.counts.syncEvents[message.type] = (this.counts.syncEvents[message.type] ?? 0) + 1;
     if (frame?.type === "event-reset") this.counts.eventResets += 1;
     if (channel === "files") this.counts.filesFrames += 1;
-    const deliver = Effect.sync(() => queueMicrotask(() => this.client.emit("data", this.hostId, channel, data)));
+    const deliver = Effect.sync(() =>
+      queueMicrotask(() => {
+        if (peerId === this.peerId) this.client.emit("data", this.hostId, channel, data);
+      }),
+    );
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
     const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
@@ -1164,9 +1181,11 @@ try {
     return { messages: page.messages.length, logChanges: changes.length, rows };
   });
 
-  const wakeWithBusyHost = async (linkReading: () => TeamWebRtcLinkReading | null, holdMs: number | null) => {
-    const transport = clientTransport;
-    assert.ok(transport);
+  const checkBusyHost = async (
+    linkReading: () => TeamWebRtcLinkReading | null,
+    holdMs: number | null,
+    startCheck: () => Promise<unknown> = () => runCauseEffect(client.wake()),
+  ) => {
     const answers = Promise.withResolvers<void>();
     const dialsBefore = loopback.counts.dials;
     loopback.answerGate = answers.promise;
@@ -1180,7 +1199,7 @@ try {
       transport.once("disconnected", () => resolve(Math.round(performance.now() - startedAt)));
     });
     try {
-      await runCauseEffect(client.wake());
+      await startCheck();
       const droppedAfterMs = await (holdMs === null
         ? dropped
         : Promise.race([dropped, new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs))]));
@@ -1195,7 +1214,7 @@ try {
 
   await step("A wake keeps a link that still receives packets while the host does not answer", async () => {
     let received = 100;
-    const outcome = await wakeWithBusyHost(() => {
+    const outcome = await checkBusyHost(() => {
       received += 40;
       return { pairId: "pair", received };
     }, 7_500);
@@ -1204,8 +1223,8 @@ try {
   });
 
   await step("A wake replaces a link after 3 s when no packet arrives, or when the link cannot be read", async () => {
-    const silent = await wakeWithBusyHost(() => ({ pairId: "pair", received: 100 }), null);
-    const unreadable = await wakeWithBusyHost(() => null, null);
+    const silent = await checkBusyHost(() => ({ pairId: "pair", received: 100 }), null);
+    const unreadable = await checkBusyHost(() => null, null);
     for (const outcome of [silent, unreadable]) {
       assert.equal(outcome.dials, 1);
       assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 5_500);
@@ -1215,7 +1234,7 @@ try {
 
   await step("A link that goes silent during the longer wait is replaced in the next round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
     return outcome;
@@ -1223,17 +1242,56 @@ try {
 
   await step("A link that moves to a new candidate pair after a wake stays for one more round", async () => {
     let reads = 0;
-    const outcome = await wakeWithBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
+    const outcome = await checkBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
     assert.equal(outcome.dials, 1);
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
+  });
+
+  await step("A request timeout replaces a silent link and ends the requests that still wait", async () => {
+    const readTasks = () =>
+      runCauseEffect(
+        transport.request(serverId, AGENT_TASKS_ROUTES.list, { method: "POST", body: { agentId } }).pipe(Effect.result),
+      );
+    let waiting: ReturnType<typeof readTasks> | undefined;
+    const outcome = await checkBusyHost(
+      () => ({ pairId: "pair", received: 100 }),
+      null,
+      async () => {
+        waiting = readTasks();
+        const read = () =>
+          runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        const reads = await Promise.all([read(), read()]);
+        assert.ok(reads.every(Result.isFailure), "A read got an answer on a link that gives none.");
+      },
+    );
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 6_000);
+    assert.ok(waiting && Result.isFailure(await waiting), "The waiting task list did not end with its link.");
+    assert.ok(Result.isSuccess(await readTasks()), "The new link gave no task list.");
+    return outcome;
+  });
+
+  await step("A request timeout and a wake at the same time keep a link that still receives packets", async () => {
+    let received = 100;
+    const outcome = await checkBusyHost(
+      () => {
+        received += 40;
+        return { pairId: "pair", received };
+      },
+      7_500,
+      async () => {
+        await runCauseEffect(transport.request(serverId, CHANNEL_ROUTES.list, { timeoutMs: 500 }).pipe(Effect.result));
+        await runCauseEffect(client.wake());
+      },
+    );
+    assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
     return outcome;
   });
 
   await step(
     "A session that ended during the sleep connects again, however long the new connection takes",
     async () => {
-      const transport = clientTransport;
-      assert.ok(transport);
       const realNow = Date.now;
       const dialsBefore = loopback.counts.dials;
       let failures = 0;
@@ -1356,11 +1414,10 @@ try {
   await step(
     "A small attachment comes back in the rpc answer, and a large one still uses the files channel",
     async () => {
-      assert.ok(agents, "The host agent service is not running.");
       const small = randomBytes(64 * 1024);
       const large = randomBytes(INLINE_FILE_BODY_MAX_BYTES + 1);
       const [smallDraft, largeDraft] = await runCauseEffect(
-        agents.prepareImportedAttachments(
+        hostService.prepareImportedAttachments(
           [],
           [
             { name: "small.bin", mimeType: "application/octet-stream", bytes: small },

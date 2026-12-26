@@ -27,13 +27,11 @@ import { currentText, type TextValue } from "../../text";
 
 type UsageText = Pick<TextValue, "t" | "format">;
 
-export type AccountUsageTone = PlanLimitTone;
-
 export interface AccountUsageWindowRow {
   label: string;
   group?: { name: string; window: string };
   remainingPercent: number;
-  tone: AccountUsageTone;
+  tone: PlanLimitTone;
   durationMins: number | null;
   resetsAt: number | null;
   resetsAtLabel: string | null;
@@ -51,7 +49,7 @@ export interface AccountUsageProviderRow {
   accountName?: string | undefined;
   pool?: "active" | "member" | "excluded" | undefined;
   remainingPercent: number | null;
-  tone: AccountUsageTone;
+  tone: PlanLimitTone;
   windows: AccountUsageWindowRow[];
   ringWindows: AccountUsageWindowRow[];
   money: AccountUsageMoneyRow[];

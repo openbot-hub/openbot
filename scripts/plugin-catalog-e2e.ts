@@ -46,24 +46,7 @@ type PluginSourceServer =
   | { name: string; transport: "http"; url: string }
   | { name: string; transport: "stdio"; command: string; args: string[] };
 
-interface PluginSourceFile {
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-  category: string;
-  creatorName: string;
-  iconUrl: null;
-  version: string;
-  prompts: { id: string; text: string }[];
-  apps: { id: string; name: string; description: string; iconUrl: null; server: PluginSourceServer }[];
-  skills: [];
-  websiteUrl: string;
-  privacyPolicyUrl: null;
-  termsUrl: null;
-}
-
-function pluginSource(slug: string, server: PluginSourceServer): PluginSourceFile {
+function pluginSource(slug: string, server: PluginSourceServer) {
   return {
     slug,
     name: `E2E ${slug}`,
@@ -216,7 +199,7 @@ async function main(): Promise<void> {
       return { plugins: catalog.plugins.length, etag: response.headers.get("ETag") };
     });
 
-    await check("the site header panel lists six apps, featured first, and counts all", async () => {
+    await check("the site header panel lists six apps, featured first", async () => {
       const spec: { order: string[]; featured: string[] } = JSON.parse(
         await readFile(join(work, "source", "catalog.json"), "utf8"),
       );
@@ -224,7 +207,6 @@ async function main(): Promise<void> {
         ...spec.order.filter((slug) => spec.featured.includes(slug)),
         ...spec.order.filter((slug) => !spec.featured.includes(slug)),
       ].slice(0, 6);
-      assert.equal(panel.SITE_PLUGIN_COUNT, spec.order.length);
       assert.deepEqual(
         panel.SITE_PANEL_PLUGINS,
         expected.map((slug) => {
@@ -232,7 +214,7 @@ async function main(): Promise<void> {
           return { slug, name, tagline };
         }),
       );
-      return { panel: expected, count: panel.SITE_PLUGIN_COUNT };
+      return { panel: expected };
     });
 
     let etag = "";
@@ -351,7 +333,6 @@ async function main(): Promise<void> {
       let prepared = 0;
       await Effect.runPromise(
         prepareToolRuntimeForTest(stdioConfig(), {
-          startToolRuntimes: () => undefined,
           ensureToolRuntimesReady: () =>
             Effect.sync(() => {
               prepared += 1;

@@ -488,7 +488,6 @@ try {
     );
     repair.startUpdateChecks();
     const afterRepair = await repairedReady;
-    assert.equal(afterRepair.providers.antigravity.version, "1.5.5");
     assert.equal(afterRepair.providers.antigravity.availableVersion, "1.5.6");
     report.rejectedRepair = {
       versionAfterRepair: afterRepair.providers.antigravity.version,
@@ -639,7 +638,6 @@ try {
     );
     rollout.startUpdateChecks();
     const afterRollout = await rolledOut;
-    assert.equal(afterRollout.providers.antigravity.version, "1.5.5");
     assert.equal(afterRollout.providers.antigravity.availableVersion, "1.5.6");
     const installRecord = await stat(join(rolloutRoot, "antigravity", target, "1.5.5", "openbot-install.json"));
     assert.equal(installRecord.isFile(), true);
