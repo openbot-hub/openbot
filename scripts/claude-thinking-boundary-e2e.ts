@@ -40,6 +40,7 @@ const SECOND_NOTE = "The log shows a missing import. I will add it now.";
 const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
+const UPDATE_LABEL = "Claude writes:";
 const PRIVATE_THINKING = "Check the import.";
 const ACCESS_COMPARISON = "An app needs one approval and a token must be renewed, so I recommend the app.";
 const ACCESS_CHOICE = "Choose how I get access.";
@@ -173,8 +174,8 @@ const CHART = ${JSON.stringify(CHART)};
 const FIRST_NOTE = ${JSON.stringify(FIRST_NOTE)};
 const SECOND_NOTE = ${JSON.stringify(SECOND_NOTE)};
 const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
-const UPDATE = ${JSON.stringify(UPDATE)};
-const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
+const UPDATE = ${JSON.stringify(`${UPDATE_LABEL} ${UPDATE}`)};
+const SECOND_UPDATE = ${JSON.stringify(`${UPDATE_LABEL} ${SECOND_UPDATE}`)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
 const REPORT = ${JSON.stringify(REPORT)};
 const JOINED_REPORT = ${JSON.stringify(JOINED_REPORT)};
@@ -1049,11 +1050,22 @@ try {
     [REPORT],
   );
 
-  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
+  const storedByOlderVersion = `${UPDATE_LABEL} ${UPDATE}`;
+  const relabeled = database.connection
+    .prepare(
+      `UPDATE projection_thread_messages SET message_json = json_set(message_json, '$.text', ?)
+       WHERE thread_id = ? AND json_extract(message_json, '$.text') = ?`,
+    )
+    .run(storedByOlderVersion, threadId, UPDATE);
+  if (Number(relabeled.changes) !== 1)
+    report.failures.push(`${relabeled.changes} messages got the text that an older version stored, not 1.`);
+  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, storedByOlderVersion, SECOND_UPDATE]);
   const shownOnce = () =>
     database
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
-      .messages.filter((message) => [...textsShownOnce].some((text) => message.text.includes(text)))
+      .messages.filter((message) =>
+        [BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE].some((text) => message.text.includes(text)),
+      )
       .map((message) => message.text);
   const historyImport = () => {
     const session = database.listProviderSessions(threadId)[0];

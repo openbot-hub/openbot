@@ -330,7 +330,7 @@ function reconcileClaudeHistoryMessages(
   for (const message of stored) {
     if (!message.turnId) continue;
     const narrationId = message.id.startsWith(`${message.turnId}:narration:`);
-    if (narrationId) storedNarrationTexts.add(`${message.turnId}\n${message.text.trim()}`);
+    if (narrationId) storedNarrationTexts.add(`${message.turnId}\n${claudeUpdateText(message.text)}`);
     const quietNarration = narrationId && message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE;
     if (isClaudeNarration(message) || quietNarration) storedNarrationTurns.add(message.turnId);
   }
@@ -344,7 +344,7 @@ function reconcileClaudeHistoryMessages(
   const omitted = new Set<string>();
   for (const message of imported) {
     if (isClaudeReasoning(message) && message.turnId) {
-      if (storedNarrationTexts.has(`${message.turnId}\n${message.text.trim()}`)) {
+      if (storedNarrationTexts.has(`${message.turnId}\n${claudeUpdateText(message.text)}`)) {
         omitted.add(message.id);
         continue;
       }
@@ -486,6 +486,12 @@ function isClaudeAnswer(message: ConversationMessage): boolean {
 
 export function isClaudeReasoning(message: ConversationMessage): boolean {
   return message.author === "assistant" && message.itemType === "commentary" && message.id.endsWith(":reasoning");
+}
+
+const CLAUDE_UPDATE_LABEL = /^Claude writes:\s+/u;
+
+export function claudeUpdateText(summary: string): string {
+  return summary.trim().replace(CLAUDE_UPDATE_LABEL, "");
 }
 
 export const LOST_BACKGROUND_WORK_TAG = "openbot_lost_background_work";
