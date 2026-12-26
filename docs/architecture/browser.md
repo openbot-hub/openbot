@@ -1295,7 +1295,9 @@ the box off with the reason.
 The host saves the password as soon as the entry ends, also when it could not confirm the entry and the
 page goes to the user. After an unconfirmed entry it does not replace a different password of a login
 with the same site and user name, and it saves nothing when the field did not keep the password. The
-chat then shows that the password was not saved, and the agent gets the reason.
+chat then shows that the password was not saved, and the agent gets the reason. The Vault service
+remembers in memory which password it saved after an unconfirmed entry. The next typed password can
+replace that one, until OpenBot fills it.
 
 `openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.
