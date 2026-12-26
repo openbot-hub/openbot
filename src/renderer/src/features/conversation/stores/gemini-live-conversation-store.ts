@@ -726,7 +726,7 @@ export function createGeminiLiveConversation(
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
     if (/\S$/u.test(userLine)) userLine += " ";
-    if (speech.requests.size > 0) speech = newSpeech();
+    if (speech.requests.size > 0 || !userLine.trim()) speech = newSpeech();
     speech.started = true;
     speech.heardSinceStart = false;
     speech.words += " ";

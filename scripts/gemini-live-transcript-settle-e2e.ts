@@ -1525,6 +1525,17 @@ for (const [first, rest] of [
       })
     ).sent,
   );
+const callAfterSmallTalk = await requestsOf(async (call) => {
+  say(call, "Hello.");
+  voiceSays(call, "Hi, what can I do?");
+  call.receive(speechStarts);
+  call.receive(toolCall("call-100", mail));
+  call.receive(speechEnds);
+  await wordsAfter(call, mail);
+  answers("call-100");
+  advance(5_000);
+  await handOver(call, "call-101", mail);
+});
 const speechAfterCall = await requestsOf(async (call) => {
   await answeredBefore(call, "Yes.");
   say(call, mail);
@@ -1537,8 +1548,10 @@ const speechAfterCall = await requestsOf(async (call) => {
 });
 check(
   "a call that comes before the end of its speech is not sent again, and the next speech is",
-  callBeforeSpeechEnds.every((sent) => sent === mail) && speechAfterCall.sent === `Yes.|${mail}|Yes.`,
-  { callBeforeSpeechEnds, speechAfterCall },
+  callBeforeSpeechEnds.every((sent) => sent === mail) &&
+    callAfterSmallTalk.sent === mail &&
+    speechAfterCall.sent === `Yes.|${mail}|Yes.`,
+  { callBeforeSpeechEnds, callAfterSmallTalk, speechAfterCall },
 );
 
 const repeatOnNewConnection = await requestsOf(async (call) => {
