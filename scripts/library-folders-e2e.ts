@@ -1238,6 +1238,35 @@ try {
   const replaced = await openStored(savedAfterMove);
   pass("A file behind the link with other contents of the same size does not open", replaced === null);
 
+  await rm(bare.sharedRoot, { recursive: true });
+  const outside = await attachPath("attach an outside file with no Shared folder", join(root, "private.txt"));
+  pass(
+    "With no Shared folder a file outside the permitted folders is still refused",
+    !outside.success && outside.text.includes("the file is outside these folders"),
+    outside.text,
+  );
+  const [withoutShared] = await bare.call(
+    "attach with no Shared folder",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, join(linkedTarget, "clip.txt")] },
+    { direct: true },
+  );
+  const savedWithoutShared = withoutShared?.success
+    ? attachedSchema.parse(JSON.parse(withoutShared.text)).attachments
+    : [];
+  const openedWithoutShared = await Promise.all(
+    savedWithoutShared.map(async ({ id }) => {
+      const opened = await openStored(id);
+      return opened && (await readFile(opened.path, "utf8"));
+    }),
+  );
+  pass(
+    "With no Shared folder files from the workspace and an added folder attach and open",
+    openedWithoutShared.join("") === "solo\nclip\n" && existsSync(generatedFolder),
+    withoutShared?.text,
+  );
+
   const [unavailableList] = await bare.call("list on a host with no folders", solo.id, "list_library_folders", {});
   pass(
     "With no store list_library_folders is a failed result",

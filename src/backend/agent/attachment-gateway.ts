@@ -25,6 +25,7 @@ import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
   isWithin,
   isWrittenWithin,
+  realRoots,
   rebaseLegacyWorkspacePath,
   sharedPathFromInput,
   workspacePathFromInput,
@@ -415,9 +416,8 @@ export class AttachmentGateway {
   ): Effect.fn.Return<GeneratedAttachmentSource, AttachmentOperationError> {
     const agent = yield* attachmentSync(() => this.#conversation.requireKnownAgent(agentId));
     const value = inputPath.trim();
-    const [workspaceRoot, sharedRoot] = yield* attachmentCall(() =>
-      Promise.all([realpath(agent.workspacePath), realpath(this.#sharedRoot)]),
-    );
+    const workspaceRoot = yield* attachmentCall(() => realpath(agent.workspacePath));
+    const availableSharedRoots = yield* realRoots([this.#sharedRoot]);
     const folderRoots = yield* addedFolderRealPaths(effectiveAgentFolders(agent));
     const normalized = value.replaceAll("\\", "/");
     const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
@@ -443,10 +443,10 @@ export class AttachmentGateway {
         const resolved = attachmentResult(yield* Effect.result(attachmentCall(() => realpath(candidate))));
         if (
           !scope.allowAnyReadablePath &&
-          ![workspaceRoot, sharedRoot, ...folderRoots].some((root) => isWithin(root, resolved))
+          ![workspaceRoot, ...availableSharedRoots, ...folderRoots].some((root) => isWithin(root, resolved))
         ) {
           const behindLinkedFolder = isWrittenWithin(
-            [agent.workspacePath, workspaceRoot, this.#sharedRoot, sharedRoot],
+            [agent.workspacePath, workspaceRoot, this.#sharedRoot, ...availableSharedRoots],
             candidate,
           );
           if (!behindLinkedFolder || workspaceAccessEnforced(agent)) {
