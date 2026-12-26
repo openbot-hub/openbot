@@ -593,10 +593,9 @@ export type FeedbackWithdrawResult =
 
 export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
 
-export interface ProviderWait {
-  reason: "sign-in" | "provider-restart";
-  provider: AgentProvider;
-}
+export type ProviderWait =
+  | { reason: "sign-in" | "provider-restart"; provider: AgentProvider }
+  | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null };
 
 export type AgentMessageSteer =
   | OwnTurnReason
@@ -3516,6 +3515,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const providerWait = working ? null : this.#firstProviderWait(agent.id, queued);
+        const limitResetsAt = providerWait && limitResetTime(providerWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3543,6 +3543,7 @@ export class OpenBotToolRouter {
                   : "ready",
           queuedMessages,
           ...(providerWait ? { queuedBecause: providerWait.reason } : {}),
+          ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(waitingForAgents.length > 0 ? { waitingForAgents } : {}),
@@ -6379,9 +6380,17 @@ const OWN_TURN_NOTES = {
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
   steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
 
-function providerWaitNote({ reason, provider }: ProviderWait): string {
-  const name = agentProviderName(provider);
-  return reason === "sign-in"
+function limitResetTime(wait: ProviderWait): string | null {
+  return wait.reason === "usage-limit" && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
+}
+
+function providerWaitNote(wait: ProviderWait): string {
+  const name = agentProviderName(wait.provider);
+  if (wait.reason === "usage-limit") {
+    const resetsAt = limitResetTime(wait);
+    return `The recipient's model on ${name} is at its usage limit, so the message waits. It starts by itself when the limit resets${resetsAt ? ` at ${resetsAt}` : ""} or when the recipient moves to another account or model, so do not send it again. Tell the user about the wait: they can choose another model in the chat where the message waits.`;
+  }
+  return wait.reason === "sign-in"
     ? `The recipient's provider, ${name}, needs a sign-in, so the message waits. It starts by itself after the sign-in or on a ready backup model, so do not send it again. Tell the user to sign in to ${name} in OpenBot.`
     : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
 }
