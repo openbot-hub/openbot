@@ -810,6 +810,76 @@ try {
       "The owner's new server is limited.",
     );
     assert.equal(names(ownerAgent.id).includes("github"), true, "The owner's server did not reach the owner's agent.");
+    for (const [name, url] of [
+      ["gmail", "https://gmailmcp.googleapis.com/mcp/v1"],
+      ["google-calendar", "https://calendarmcp.googleapis.com/mcp/v1"],
+    ] as const) {
+      const config = { ...httpServer(name, url), enabled: true };
+      const original = await save(ownerAgain, config);
+      assert.equal(
+        (await setAccess(ownerAgain, original.id, { ...OPEN, agents: [ownerAgent.id], everyone: "none" })).status,
+        200,
+      );
+      const request = { token: memberAgain, body: { config } };
+      refused(await call("POST", MCP_ROUTES.save, request), NOT_YOURS, "save without a separate sign-in");
+      const start = await call("POST", SIGN_IN_RELAY_RETURN_ROUTES.mcpStart, {
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+        token: memberAgain,
+        body: { config, client: "app" },
+      });
+      assert.equal(start.status, 200, "A member must be able to start a private Google sign-in.");
+      const account = calls.at(-1)?.split(" ")[1];
+      assert.ok(account?.startsWith(`${url}#account-`));
+      const response = await call("POST", MCP_ROUTES.save, request);
+      assert.equal(response.status, 200);
+      const list = servers(response.body);
+      assert.ok(!list.some((row) => row.id === original.id));
+      const mine = list.find((row) => row.url === account);
+      assert.ok(mine?.enabled);
+      assert.notEqual(mine.name, name);
+      refused(await call("POST", MCP_ROUTES.save, request), NOT_YOURS, "reuse the private sign-in");
+      refused(
+        await call("POST", MCP_SIGN_IN_ROUTES.signOut, { token: memberAgain, body: { mcpServerId: original.id } }),
+        NOT_YOURS,
+        "sign out the owner",
+      );
+      refused(
+        await call("POST", SIGN_IN_RELAY_ROUTES.mcpStart, { token: memberAgain, body: { config: original } }),
+        NOT_YOURS,
+        "sign in to a hidden row",
+      );
+      assert.deepEqual((await readAccess(ownerAgain)).servers?.[mine.id], {
+        agents: [memberAgent.id],
+        everyone: "none",
+        roles: {},
+      });
+      assert.equal(names(memberAgent.id).includes(mine.name), true);
+      assert.equal(names(ownerAgent.id).includes(mine.name), false);
+      assert.equal(names(ownerAgent.id).includes(name), true);
+      assert.equal((await call("POST", MCP_ROUTES.test, { token: memberAgain, body: { config: mine } })).status, 200);
+      refused(await call("POST", MCP_ROUTES.test, request), NOT_YOURS, "test hidden Google account");
+      refused(
+        await call("POST", MCP_SIGN_IN_ROUTES.status, { token: memberAgain, body: { url } }),
+        NOT_YOURS,
+        "hidden Google sign-in",
+      );
+      refused(
+        await call("POST", MCP_ROUTES.save, { token: memberAgain, body: { config: { ...mine, url } } }),
+        NOT_YOURS,
+        "move to a hidden Google sign-in",
+      );
+      signedIn = [original, mine].map((row) => ({ mcpServerId: row.id, signedIn: true }));
+      assert.deepEqual((await call("POST", MCP_SIGN_IN_ROUTES.list, { token: memberAgain, body: {} })).body, [
+        signedIn[1],
+      ]);
+      signedIn = [];
+      for (const [token, row] of [
+        [memberAgain, mine],
+        [ownerAgain, original],
+      ] as const)
+        assert.equal((await call("POST", MCP_ROUTES.remove, { token, body: { mcpServerId: row.id } })).status, 200);
+    }
     return {
       memberServer: (await readAccess(ownerAgain)).servers?.[added.id],
       ownerAgent: names(ownerAgent.id),

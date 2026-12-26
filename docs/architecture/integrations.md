@@ -109,6 +109,13 @@ The host checks each request in [`mcp-member-access.ts`](../../src/main/team-api
 
 Run `bun run test:mcp-member-access` to check these rules on a real host.
 
+When a member connects Gmail or Google Calendar from the Marketplace and another account at
+the same address is hidden, the host assigns a separate account fragment before the sign-in relay
+opens. The phone sends the original catalog entry again to save it. The host pairs the two requests
+by member and app for up to 15 minutes. Only the member’s own saved account can be tested and
+read alongside a hidden one. The new account starts with no access for Everyone and is limited to
+agents the member manages at save time. Owners and admins keep management access.
+
 ### Who gets each MCP server
 
 A host with `mcp-access-v1` keeps one entry for each MCP server in
@@ -120,7 +127,7 @@ A host with `mcp-access-v1` keeps one entry for each MCP server in
 | New member server | When a member adds a server through the Team API, the host first saves it off, then writes an entry with `agents` set to the agents where that member has `manage` at that time (`McpAccessStore.limitNewServer`), then turns it on when the member asked for that. So the server never starts in an agent that the member cannot manage, and a later agent does not get it. An owner or admin can widen the list. A server that an owner or admin adds keeps `agents: null`. |
 | Earlier member server | One time, at the first start on this version, the host limits each server that a member added before the rule above (`TeamApiServer.limitEarlierMemberMcpServers`, `McpAccessStore.limitMemberServers`). It reads the person who added the server from `openbot-mcp-server-owners-v1.json`. When that person is still a member (not an owner or admin) and the entry is missing or has `agents: null`, it sets `agents` to the agents where that member has `manage` now and keeps the other fields of the entry. It skips a server of a removed member, an entry that has a list, and all servers while the roles file is closed. It never deletes a server, an owner record or an entry, and never widens an entry. It runs after the agent roster loads and before the providers start. It then writes `memberServersLimited: true` to `openbot-mcp-access-v1.json`, so a later admin choice of `agents: null` stays. When it fails, the host logs a warning, starts as usual and tries again at the next start. |
 | Members | `everyone` and each role have a level: `none` hides the server and refuses it, `use` gives the rights on a server of another person, `manage` gives the rights of the person who added it. A member gets the highest level. An owner, an admin and the person who added the server always manage. |
-| `none` | The host leaves the server out of the list and out of the sign-in states, and it refuses a change, a test, a sign-in and a sign-in status for the server. The host also refuses the member each saved row (new or moved), test, sign-in status and sign-in state on that address, with any account fragment, the member's own rows included. |
+| `none` | The host leaves the server out of the list and out of the sign-in states, and it refuses a change, a test, a sign-in and a sign-in status for the server. The host also refuses the member each saved row (new or moved), test, sign-in status and sign-in state on that address, including other account fragments, except for a distinct Google account owned by that member as described above. |
 | Routes | `POST /v1/mcp-access` reads and `POST /v1/mcp-access/set` replaces one entry ([`route-mcp-access.ts`](../../src/main/team-api/route-mcp-access.ts)). Only an owner or admin reads the entries and sets them; a member reads `mine` and cannot change the agents of a server, also of a server that the member added. |
 | Revision | The snapshot has a `revision`, and a replace names the one that the client read. Each replace adds 1. When another admin saved first, the host answers 409 `error.team.mcpAccessStale` and changes nothing; the client reads again. |
 | Sessions | A replace that changes the agents of a server gives each agent a new provider session. A replace of the levels only does not. |

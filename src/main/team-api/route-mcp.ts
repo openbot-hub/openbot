@@ -17,6 +17,7 @@ import type { TeamApiMcpNewServerScope, TeamApiMcpServerOwners, TeamApiMcpServer
 import { HttpError } from "./http-error";
 import {
   mcpTestConfig,
+  memberGoogleDraft,
   requireMcpAccess,
   requireOwnMcpServer,
   requireVisibleMcpAddress,
@@ -65,19 +66,20 @@ export async function routeMcpServers(
     if (before.has(input.config.id)) requireOwnMcpServer(access, input.config.id);
     else if (access && isAgentMemoryAppServerId(input.config.id))
       throw new HttpError(403, sourceText("error.team.adminRequired"));
-    if (input.config.transport === "http") requireVisibleMcpAddress(access, rows, input.config.url);
+    const draft = newServerScope && memberGoogleDraft(access, rows, input.config, "save");
+    if (!draft && input.config.transport === "http") requireVisibleMcpAddress(access, rows, input.config.url);
     requireMcpListFits(capabilities, before.size + (before.has(input.config.id) ? 0 : 1));
     const scope = access && !before.has(input.config.id) ? newServerScope : undefined;
-    const config = restoreMaskedMcpSecrets(input.config, rows);
+    const config = draft ?? restoreMaskedMcpSecrets(input.config, rows);
     if (newServerScope && !before.has(config.id) && isAgentMemoryAppServerId(config.id))
       await runCauseEffect(newServerScope.limit(config.id, []));
     toolRuntimes?.startToolRuntimes();
     const saved = await runCauseEffect(
       mcpServers.saveMcpServer({ config: scope ? { ...config, enabled: false } : config }),
     );
-    const name = input.config.name.trim();
+    const name = config.name.trim();
     const added = saved.find((server) => !before.has(server.id) && server.name === name);
-    if (added && scope) await runCauseEffect(scope.limit(added.id, scope.managedAgentIds(member.id)));
+    if (added && scope) await runCauseEffect(scope.limit(added.id, scope.managedAgentIds(member.id), Boolean(draft)));
     if (added && owners) await runCauseEffect(owners.add(added.id, member.id));
     if (!added || !scope || !input.config.enabled) return json(200, visibleMcpServers(access, saved));
     const enabled = await runCauseEffect(mcpServers.setMcpServerEnabled({ mcpServerId: added.id, enabled: true }));
