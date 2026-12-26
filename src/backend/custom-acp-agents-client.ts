@@ -199,6 +199,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
   }
 
+  backgroundWorkThreads(): string[] {
+    return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
+      child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],
+    );
+  }
+
   readonly readHistory = Effect.fn("CustomAcp.readHistory")(function* (
     this: CustomAcpAgentsClient,
     request: ProviderHistoryRequest,
