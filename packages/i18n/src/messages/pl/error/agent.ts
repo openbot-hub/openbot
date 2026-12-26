@@ -223,6 +223,18 @@ export const messages = {
     "Żaden model zapasowy nie może przejąć pracy: w Windows i Linux modele zapasowe tego agenta nie działają z ustawieniem Tylko obszar roboczy. Zmień Dostęp na Pełny dostęp w ustawieniach agenta, dodaj model zapasowy od Claude lub ChatGPT albo poczekaj na odnowienie limitu.",
   "error.agent.backupModelsProviderPaused":
     "Żaden model zapasowy nie może teraz przejąć pracy: dostawca modelu zapasowego kilka razy z rzędu się nie uruchomił. OpenBot próbuje uruchomić go ponownie. Gdy się uruchomi, wyślij wiadomość jeszcze raz. Jeśli się nie uruchomi, odśwież dostawców lub poczekaj na reset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: każdy osiągnął swój limit albo niedawno zawiódł. Dodaj w ustawieniach agenta model innego dostawcy.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: model zapasowy nie działa tutaj z ustawieniem Tylko obszar roboczy. Dodaj w ustawieniach agenta model zapasowy od Claude lub ChatGPT.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: dostawca modelu zapasowego kilka razy z rzędu się nie uruchomił. OpenBot próbuje uruchomić go ponownie.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: dostawca modelu zapasowego jeszcze się uruchamiał. Spróbuj ponownie za chwilę.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: musisz się zalogować u dostawcy modelu zapasowego. Zaloguj się, a potem spróbuj ponownie.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nŻaden model zapasowy nie przejął pracy: żaden nie jest teraz dostępny. Sprawdź Modele zapasowe w ustawieniach agenta.",
   "error.agent.taskLimitLocalOnly": "Limit zadań można ustawić tylko na komputerze, na którym działa agent.",
   "error.agent.localScriptsOff": "Ten agent nie zezwala na lokalne skrypty.",
   "error.agent.localScriptsRateLimited":

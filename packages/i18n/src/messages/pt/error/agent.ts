@@ -226,6 +226,18 @@ export const messages = {
     "Nenhum modelo reserva pode assumir: no Windows e no Linux, os modelos reserva deste agente não funcionam com Espaço de trabalho. Mude Permissões para Acesso completo nas configurações do agente, adicione um modelo reserva do Claude ou do ChatGPT, ou espere o limite ser renovado.",
   "error.agent.backupModelsProviderPaused":
     "Nenhum modelo reserva pode assumir agora: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente. Quando ele iniciar, envie sua mensagem de novo. Se não iniciar, atualize os provedores ou aguarde a redefinição.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNenhum modelo reserva assumiu: cada um está no limite ou falhou há pouco. Adicione um de outro provedor nas configurações do agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNenhum modelo reserva assumiu: um modelo reserva não funciona aqui com Espaço de trabalho. Adicione um modelo reserva do Claude ou do ChatGPT nas configurações do agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva ainda estava iniciando. Tente novamente em instantes.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNenhum modelo reserva assumiu: você precisa entrar no provedor de um modelo reserva. Entre e tente novamente.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
   "error.agent.localScriptsRateLimited":

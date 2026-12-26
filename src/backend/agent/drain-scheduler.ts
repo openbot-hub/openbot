@@ -107,7 +107,7 @@ import {
   isRequestTimeout,
 } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
-import { BLOCKED_BACKUPS_TEXT, type BlockedBackups, type DeliveryStart, turnStoppedNotice } from "./turn-lifecycle";
+import { type BlockedBackups, type DeliveryStart, turnStoppedNotice, usageLimitBackupsText } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
 import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
@@ -2190,7 +2190,7 @@ export class DrainScheduler {
             yield* this.#channels
               .deliveryFailed(
                 delivery.id,
-                !startReason && blockedBackups ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups]) : plainReason,
+                !startReason && blockedBackups ? usageLimitBackupsText(blockedBackups, plainReason) : plainReason,
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(delivery.id, "failed", startReason);

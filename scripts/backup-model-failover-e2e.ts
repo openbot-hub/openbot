@@ -1623,6 +1623,41 @@ try {
     return { ran: ran.map((turn) => turn.model) };
   });
 
+  await check("a provider error says why no backup model took over", async () => {
+    const missed = await withBackup("NoBackupReady");
+    await runCauseEffect(service.updateAgent({ agentId: missed.id, backupModels: automaticBackups }));
+    const reason = sourceText("error.agent.backupNoteAtLimit", { detail: "" });
+    try {
+      failing([PRIMARY, BACKUP]);
+      const since = events.length;
+      const chat = await send(missed.id, "work with no ready backup");
+      assert.equal(chat.status, "failed", "The message fails when each model fails.");
+      assert.ok(chat.error?.endsWith(reason), `The message says why no backup took over: ${chat.error}`);
+      assert.notEqual(chat.error, reason, "The message keeps the provider's error.");
+      const alert = errorsFor(missed.id, since).at(-1);
+      assert.equal(alert?.type === "error" && alert.message, chat.error, "The chat alert shows the same text.");
+      const { id: routineId } = service.createRoutine({
+        agentId: missed.id,
+        name: "Morning check",
+        instruction: "Check the orders.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      await runCauseEffect(service.testRoutine({ agentId: missed.id, routineId }));
+      const run = await waitFor("the routine run to end", () => {
+        const [latest] = service.listRoutineRuns({ agentId: missed.id, routineId });
+        return latest?.status === "failed" || latest?.status === "succeeded" ? latest : null;
+      });
+      assert.equal(run.status, "failed", "The routine run fails when each model fails.");
+      assert.ok(run.error?.endsWith(reason), `The run says why no backup took over: ${run.error}`);
+      return { chat: chat.error, routine: run.error };
+    } finally {
+      failing([]);
+      await restart();
+    }
+  });
+
   await check("a local file permission error keeps the agent on its model", async () => {
     const local = await withBackup("Locked");
     const since = events.length;

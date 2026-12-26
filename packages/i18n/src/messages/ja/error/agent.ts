@@ -239,6 +239,18 @@ export const messages = {
     "今は引き継げる予備モデルがありません。Windows と Linux では、このエージェントの予備モデルは「ワークスペースのみ」では動作しません。今すぐ続けるには、エージェント設定で権限を「フルアクセス」に変更するか、Claude または ChatGPT の予備モデルを追加するか、上限のリセットを待ってください。",
   "error.agent.backupModelsProviderPaused":
     "今は引き継げる予備モデルがありません。予備モデルのプロバイダーの起動に続けて何度も失敗しました。OpenBot がもう一度起動を試みます。起動したら、メッセージをもう一度送信してください。起動しない場合は、プロバイダーを更新するか、リセットを待ってください。",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。どのモデルも上限に達しているか、少し前に失敗しています。エージェント設定で別のプロバイダーのモデルを追加してください。",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。ここではバックアップモデルが「ワークスペースのみ」で動作しません。エージェント設定で Claude または ChatGPT のバックアップモデルを追加してください。",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。バックアップモデルのプロバイダーの起動に続けて何度も失敗しました。OpenBot がもう一度起動を試みます。",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。バックアップモデルのプロバイダーがまだ起動中でした。少し待ってからもう一度お試しください。",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。バックアップモデルのプロバイダーにサインインが必要です。サインインしてから、もう一度お試しください。",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nバックアップモデルに切り替えられませんでした。今使えるモデルがありません。エージェント設定の「バックアップモデル」を確認してください。",
   "error.agent.taskLimitLocalOnly": "タスクの上限は、エージェントを実行しているコンピューターでのみ設定できます。",
   "error.agent.localScriptsOff": "このエージェントはローカルスクリプトを許可していません。",
   "error.agent.localScriptsRateLimited":

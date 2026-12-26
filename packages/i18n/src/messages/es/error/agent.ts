@@ -233,6 +233,18 @@ export const messages = {
     "Ningún modelo de respaldo puede tomar el relevo: en Windows y Linux, los respaldos de este agente no funcionan con Solo espacio de trabajo. Cambia Acceso a Acceso completo en los ajustes del agente, añade un respaldo de Claude o ChatGPT, o espera al reinicio.",
   "error.agent.backupModelsProviderPaused":
     "Ningún modelo de respaldo puede tomar el relevo ahora: el proveedor de un modelo de respaldo no se inició varias veces seguidas. OpenBot intenta iniciarlo de nuevo. Cuando se inicie, envía tu mensaje otra vez. Si no se inicia, actualiza los proveedores o espera al reinicio.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: cada uno está en su límite o falló hace poco. Añade uno de otro proveedor en los ajustes del agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: un modelo de respaldo no funciona aquí con Solo espacio de trabajo. Añade uno de Claude o ChatGPT en los ajustes del agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo no se inició varias veces seguidas. OpenBot intenta iniciarlo de nuevo.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo aún se estaba iniciando. Inténtalo de nuevo en un momento.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo necesita que inicies sesión. Inicia sesión en él e inténtalo de nuevo.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNingún modelo de respaldo tomó el relevo: ninguno está disponible ahora. Revisa Modelos de respaldo en los ajustes del agente.",
   "error.agent.taskLimitLocalOnly": "El límite de tareas solo se puede configurar en el equipo que ejecuta el agente.",
   "error.agent.localScriptsOff": "Este agente no permite scripts locales.",
   "error.agent.localScriptsRateLimited":
