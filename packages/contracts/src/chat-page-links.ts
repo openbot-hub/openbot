@@ -43,10 +43,14 @@ export function withChatPageLinks(text: string, movedMessageId: (messageId: stri
   );
 }
 
+export function chatPageMessageId(href: string): string | null {
+  const id = PAGE_HREF.exec(href)?.[1];
+  return id === undefined ? null : `${PAGE_MESSAGE_ID_PREFIX}${id}`;
+}
+
 function linkedPage(token: Token): string | null {
   if (token.type !== "link" || !("href" in token) || typeof token.href !== "string") return null;
-  const id = PAGE_HREF.exec(token.href)?.[1];
-  return id === undefined ? null : `${PAGE_MESSAGE_ID_PREFIX}${id}`;
+  return chatPageMessageId(token.href);
 }
 
 function childTokens(token: Token): Token[] {

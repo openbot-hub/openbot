@@ -45,6 +45,7 @@ export interface RichMessageTextProps {
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
+  onOpenPage?: ((messageId: string, title: string) => void) | undefined;
   showCitationFooter?: boolean;
   streamingTailAfter?: number | undefined;
   linkFavicons?: boolean | undefined;

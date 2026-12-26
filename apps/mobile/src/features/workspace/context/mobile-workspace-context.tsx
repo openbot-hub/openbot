@@ -1716,6 +1716,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     },
     [loadConversation],
   );
+  const readConversationMessage = useCallback(
+    async (agentId: string, messageId: string, serverId: string) => {
+      const page = await request(
+        "GET",
+        `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=1&around=${encodeURIComponent(messageId)}`,
+        decodeConversationPage,
+        undefined,
+        serverId,
+      );
+      return page.messages.find((message) => message.id === messageId) ?? null;
+    },
+    [request],
+  );
   const loadConversationAround = useCallback(
     async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean) => {
       const generation = loadGeneration.current;
@@ -3301,6 +3314,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       loadConversation: (agentId, serverId, openingChat) =>
         loadConversation(agentId, serverId, false, false, openingChat),
       loadConversationAround,
+      readConversationMessage,
       loadLatestMessages,
       loadOlderMessages,
       uploadAttachment: async (agentId, input, targetServerId, onProgress) => {
@@ -3545,6 +3559,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     forgetServer,
     loadConversation,
     loadConversationAround,
+    readConversationMessage,
     loadLatestMessages,
     loadOlderMessages,
     markAgentRead,

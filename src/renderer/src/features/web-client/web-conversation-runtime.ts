@@ -8,6 +8,7 @@ import {
   type AttachmentSummary,
   decodeAgentEmailSendSettings,
   decodeSaveSkillSuggestionResult,
+  type ReadAgentTaskAroundInput,
   type RetryTurnInput,
   type SaveSkillSuggestionInput,
   STORAGE_CAPABILITY,
@@ -95,6 +96,7 @@ import {
 } from "@openbot/team-client/team-admin-requests";
 import {
   listInstalledSkills,
+  readAgentThreadAround,
   retryAgentTurn,
   type TeamApiRequest,
   teamAgentRoutinesApi,
@@ -485,6 +487,18 @@ export function createWebConversationRuntime(
         if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
         return remote.editQueue(input);
       },
+      readConversationPage: ({ agentId, anchor, limit }) =>
+        anchor?.type === "around" && remote.conversationAround
+          ? remote.conversationAround(agentId, anchor.messageId, limit)
+          : remote.conversation(agentId),
+      ...(adminRequest
+        ? {
+            readTaskAround: (input: ReadAgentTaskAroundInput) =>
+              Effect.runPromise(
+                readAgentThreadAround(adminRequest(), input).pipe(Effect.mapError((error) => error.cause)),
+              ),
+          }
+        : {}),
       listInstalledSkills: async (agentId) =>
         adminRequest
           ? Effect.runPromise(

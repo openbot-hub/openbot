@@ -95,6 +95,7 @@ import type {
   SidePanelPane,
   SideThread,
 } from "./conversation-types";
+import { type ChatPageThread, findChatPage } from "./find-chat-page";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -2626,6 +2627,14 @@ export function createConversationViewScope(props: ConversationProps) {
     else moveThreadToPanel(id);
   }
 
+  async function openChatPage(messageId: string, title: string, thread?: ChatPageThread) {
+    const chat = currentChatConversationKey();
+    const page = await findChatPage(props, messageId, thread);
+    if (currentChatConversationKey() !== chat) return;
+    if (page) openFileFromThread(thread?.id, () => void previewAttachment(page));
+    else actionToast.error(currentText().t("chat.visual.loadFailed", { title }));
+  }
+
   const [quotedMessageId, setQuotedMessageId] = createSignal<string | null>(null);
 
   function openQuote(messageId: string, text: string) {
@@ -3985,6 +3994,7 @@ export function createConversationViewScope(props: ConversationProps) {
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
+    openChatPage,
     setActiveRightPanel,
     setBrowserAddress,
     setChatSearchQuery,

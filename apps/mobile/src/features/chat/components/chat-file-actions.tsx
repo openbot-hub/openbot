@@ -120,26 +120,13 @@ export function useMessageFileOpener(serverId: string) {
   const [image, setImage] = useState<LocalFile | null>(null);
   const opening = useRef(false);
 
-  const open = useCallback(
-    async (
-      target: MessageFileTarget,
-      written: MessageFileTarget | null,
-      attachment?: AttachmentSummary,
-      missingFileAttachment?: AttachmentSummary,
-    ) => {
+  const show = useCallback(
+    async (load: () => Promise<LocalFile>) => {
       if (opening.current) return;
       opening.current = true;
       void haptics.selection();
       try {
-        const file = attachment
-          ? await localAttachment(serverId, attachment, downloadAttachment)
-          : await localMessageFile(serverId, target, written, downloadMessageFile).catch(async (error: unknown) => {
-              if (!refusedFor(error, MISSING_FILE_REFUSALS)) throw error;
-              if (missingFileAttachment) return localAttachment(serverId, missingFileAttachment, downloadAttachment);
-              const found = await foundMessageFile(serverId, [target, written], findWorkspacePath);
-              if (!found) throw error;
-              return localMessageFile(serverId, found, null, downloadMessageFile);
-            });
+        const file = await load();
         const kind = attachmentPreviewKind(file);
         if (file.mimeType.startsWith("image/")) setImage(file);
         else if (kind) await openFilePreview(kind, file, remoteContent);
@@ -154,7 +141,38 @@ export function useMessageFileOpener(serverId: string) {
         opening.current = false;
       }
     },
-    [downloadMessageFile, downloadAttachment, findWorkspacePath, serverId, sourceText, t, remoteContent],
+    [sourceText, t, remoteContent],
+  );
+
+  const open = useCallback(
+    (
+      target: MessageFileTarget,
+      written: MessageFileTarget | null,
+      attachment?: AttachmentSummary,
+      missingFileAttachment?: AttachmentSummary,
+    ) =>
+      show(() =>
+        attachment
+          ? localAttachment(serverId, attachment, downloadAttachment)
+          : localMessageFile(serverId, target, written, downloadMessageFile).catch(async (error: unknown) => {
+              if (!refusedFor(error, MISSING_FILE_REFUSALS)) throw error;
+              if (missingFileAttachment) return localAttachment(serverId, missingFileAttachment, downloadAttachment);
+              const found = await foundMessageFile(serverId, [target, written], findWorkspacePath);
+              if (!found) throw error;
+              return localMessageFile(serverId, found, null, downloadMessageFile);
+            }),
+      ),
+    [show, downloadMessageFile, downloadAttachment, findWorkspacePath, serverId],
+  );
+
+  const openPage = useCallback(
+    (find: () => Promise<AttachmentSummary | null>) =>
+      show(async () => {
+        const page = await find();
+        if (!page) throw new Error(t("mobile.chat.attachment.unavailable"));
+        return localAttachment(serverId, page, downloadAttachment);
+      }),
+    [show, downloadAttachment, serverId, t],
   );
 
   const sheet = (
@@ -182,5 +200,5 @@ export function useMessageFileOpener(serverId: string) {
     />
   );
 
-  return { open, sheet };
+  return { open, openPage, sheet };
 }
