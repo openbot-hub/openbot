@@ -309,6 +309,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "Голосовой ввод сообщения",
   "mobile.chat.composer.voiceSettings": "Настройки голоса",
   "mobile.chat.composer.stopDictation": "Завершить диктовку",
+  "mobile.chat.composer.transcribing": "Речь преобразуется в текст…",
+  "mobile.chat.composer.discardDictation": "Отменить диктовку",
   "mobile.chat.composer.mention": "Упомянуть {name}",
   "mobile.chat.composer.everyone": "Все",
   "mobile.chat.composer.skills": "Навыки",

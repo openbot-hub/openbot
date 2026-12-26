@@ -267,6 +267,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "Diktekan pesan",
   "mobile.chat.composer.voiceSettings": "Pengaturan suara",
   "mobile.chat.composer.stopDictation": "Hentikan dikte",
+  "mobile.chat.composer.transcribing": "Mengubah ucapan menjadi teks…",
+  "mobile.chat.composer.discardDictation": "Buang dikte",
   "mobile.chat.composer.mention": "Sebut {name}",
   "mobile.chat.composer.everyone": "Semua orang",
   "mobile.chat.composer.skills": "Keahlian",

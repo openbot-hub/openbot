@@ -18,6 +18,7 @@ export interface ComposerDictation {
   start: () => boolean;
   finish: () => Promise<boolean>;
   finishDraft: () => Promise<string | null>;
+  discard: () => void;
 }
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -54,6 +55,7 @@ export function useComposerDictation({
   const {
     start: listen,
     finish: stop,
+    cancel,
     phase,
     available,
     level,
@@ -107,8 +109,19 @@ export function useComposerDictation({
     return pending?.draft ?? readDraftRef.current();
   }, [endSession]);
 
+  const discard = useCallback(() => {
+    const draft = readDraftRef.current();
+    const dictated = recording.current?.draft ?? "";
+    cancel();
+    if (draft === dictated) return;
+    const kept = recording.current?.draft ?? "";
+    if (!draft.startsWith(dictated)) return onDraft(draft);
+    const added = draft.slice(dictated.length);
+    onDraft(kept ? `${kept}${added}` : added.trimStart());
+  }, [cancel, onDraft]);
+
   useEffect(() => {
-    if (active && phase === "idle") closeRecording();
+    if (active && (phase === "idle" || phase === "stopping")) closeRecording();
   }, [active, phase, closeRecording]);
 
   const keepAwakeTag = useId();
@@ -131,8 +144,8 @@ export function useComposerDictation({
 
   const busy = active || phase === "stopping";
   return useMemo<ComposerDictation>(
-    () => ({ active, available, busy, phase, presence, level, start, finish, finishDraft }),
-    [active, available, busy, phase, presence, level, start, finish, finishDraft],
+    () => ({ active, available, busy, phase, presence, level, start, finish, finishDraft, discard }),
+    [active, available, busy, phase, presence, level, start, finish, finishDraft, discard],
   );
 }
 

@@ -239,6 +239,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "Mesajı dikte et",
   "mobile.chat.composer.voiceSettings": "Ses ayarları",
   "mobile.chat.composer.stopDictation": "Dikteyi bitir",
+  "mobile.chat.composer.transcribing": "Konuşma metne dönüştürülüyor…",
+  "mobile.chat.composer.discardDictation": "Dikteyi sil",
   "mobile.chat.composer.mention": "{name} etiketle",
   "mobile.chat.composer.everyone": "Herkes",
   "mobile.chat.composer.skills": "Beceriler",

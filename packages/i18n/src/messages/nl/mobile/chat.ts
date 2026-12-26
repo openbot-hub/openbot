@@ -233,6 +233,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "Dicteer bericht",
   "mobile.chat.composer.voiceSettings": "Steminstellingen",
   "mobile.chat.composer.stopDictation": "Stop dicteren",
+  "mobile.chat.composer.transcribing": "Spraak wordt tekst…",
+  "mobile.chat.composer.discardDictation": "Dictaat weggooien",
   "mobile.chat.composer.mention": "Noem {name}",
   "mobile.chat.composer.everyone": "Iedereen",
   "mobile.chat.composer.skills": "Vaardigheden",

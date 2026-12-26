@@ -241,6 +241,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "メッセージを音声入力",
   "mobile.chat.composer.voiceSettings": "音声設定",
   "mobile.chat.composer.stopDictation": "音声入力を停止",
+  "mobile.chat.composer.transcribing": "音声を文字に変換中…",
+  "mobile.chat.composer.discardDictation": "音声入力を破棄",
   "mobile.chat.composer.mention": "{name} をメンション",
   "mobile.chat.composer.everyone": "全員",
   "mobile.chat.composer.skills": "スキル",

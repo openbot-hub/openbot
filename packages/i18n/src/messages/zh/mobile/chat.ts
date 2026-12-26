@@ -234,6 +234,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "听写消息",
   "mobile.chat.composer.voiceSettings": "语音设置",
   "mobile.chat.composer.stopDictation": "结束听写",
+  "mobile.chat.composer.transcribing": "正在将语音转为文字…",
+  "mobile.chat.composer.discardDictation": "放弃听写",
   "mobile.chat.composer.mention": "@{name}",
   "mobile.chat.composer.everyone": "所有人",
   "mobile.chat.composer.skills": "技能",

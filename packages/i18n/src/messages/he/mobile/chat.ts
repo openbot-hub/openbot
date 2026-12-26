@@ -244,6 +244,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "הכתבת הודעה",
   "mobile.chat.composer.voiceSettings": "הגדרות קול",
   "mobile.chat.composer.stopDictation": "עצירת ההכתבה",
+  "mobile.chat.composer.transcribing": "הדיבור הופך לטקסט…",
+  "mobile.chat.composer.discardDictation": "ביטול ההכתבה",
   "mobile.chat.composer.mention": "אזכור {name}",
   "mobile.chat.composer.everyone": "כולם",
   "mobile.chat.composer.skills": "מיומנויות",

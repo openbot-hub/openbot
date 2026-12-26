@@ -232,6 +232,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "พูดเพื่อพิมพ์ข้อความ",
   "mobile.chat.composer.voiceSettings": "การตั้งค่าเสียง",
   "mobile.chat.composer.stopDictation": "หยุดพูดเพื่อพิมพ์",
+  "mobile.chat.composer.transcribing": "กำลังแปลงเสียงเป็นข้อความ…",
+  "mobile.chat.composer.discardDictation": "ทิ้งการพูดเพื่อพิมพ์",
   "mobile.chat.composer.mention": "กล่าวถึง {name}",
   "mobile.chat.composer.everyone": "ทุกคน",
   "mobile.chat.composer.skills": "สกิล",

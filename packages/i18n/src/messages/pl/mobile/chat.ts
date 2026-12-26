@@ -314,6 +314,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "Dyktuj wiadomość",
   "mobile.chat.composer.voiceSettings": "Ustawienia głosu",
   "mobile.chat.composer.stopDictation": "Zatrzymaj dyktowanie",
+  "mobile.chat.composer.transcribing": "Zamiana mowy na tekst…",
+  "mobile.chat.composer.discardDictation": "Odrzuć dyktowanie",
   "mobile.chat.composer.mention": "Oznacz: {name}",
   "mobile.chat.composer.everyone": "Wszyscy",
   "mobile.chat.composer.skills": "Umiejętności",

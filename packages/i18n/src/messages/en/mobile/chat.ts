@@ -266,6 +266,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.composer.dictate": "Dictate message",
   "mobile.chat.composer.voiceSettings": "Voice settings",
   "mobile.chat.composer.stopDictation": "Stop dictation",
+  "mobile.chat.composer.transcribing": "Turning speech into text…",
+  "mobile.chat.composer.discardDictation": "Discard dictation",
   "mobile.chat.composer.mention": "Mention {name}",
   "mobile.chat.composer.everyone": "Everyone",
   "mobile.chat.composer.skills": "Skills",

@@ -332,6 +332,8 @@ export const messages = {
   "mobile.chat.composer.dictate": "إملاء رسالة",
   "mobile.chat.composer.voiceSettings": "إعدادات الصوت",
   "mobile.chat.composer.stopDictation": "إيقاف الإملاء",
+  "mobile.chat.composer.transcribing": "جارٍ تحويل الكلام إلى نص…",
+  "mobile.chat.composer.discardDictation": "تجاهل الإملاء",
   "mobile.chat.composer.mention": "الإشارة إلى {name}",
   "mobile.chat.composer.everyone": "الجميع",
   "mobile.chat.composer.skills": "المهارات",
