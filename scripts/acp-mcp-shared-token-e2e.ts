@@ -13,7 +13,7 @@ import {
   type LocalMcpSession,
   type LocalMcpTrace,
 } from "../src/backend/local-mcp-bridge";
-import { isRecord, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
+import { getRecord, getString, isRecord, PROVIDER_STOPPED_WAITING } from "../src/backend/protocol";
 import { writeProviderReport } from "./provider-fakes/host";
 
 const calls: string[] = [];
@@ -241,6 +241,39 @@ async function checkWaitingJsonCall(mcpHeaders: Record<string, string>) {
   assert.match(await (await otherResponse).text(), /^\{/, "Other clients get their JSON reply with no line breaks.");
   other.close();
   await runCauseEffect(eagerBridge.close());
+}
+
+async function checkLateList(mcpHeaders: Record<string, string>) {
+  const session = await runCauseEffect(
+    bridge.createSession(
+      "thread-late-list",
+      [namespace],
+      () => null,
+      () => Effect.succeed({ contentItems: [], success: true }),
+      undefined,
+      true,
+      true,
+    ),
+  );
+  const listPage = async (cursor?: string): Promise<string | null> => {
+    const response = await fetch(session.servers[0]?.url ?? "", {
+      method: "POST",
+      headers: { ...mcpHeaders, Authorization: authorization(session) },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list", params: cursor ? { cursor } : {} }),
+    });
+    return getString(getRecord(JSON.parse(await response.text()), "result"), "nextCursor");
+  };
+  const sentAt = Date.now();
+  assert.equal(session.unlistedSince(sentAt), true, "A server that nobody listed is missing.");
+  assert.equal(session.unlistedSince(sentAt), true, "It is still missing at the second check.");
+  session.renew();
+  assert.equal(session.unlistedSince(sentAt), true, "A new token does not count as a list.");
+  const cursor = await listPage();
+  assert.ok(cursor, "The list asks for one more page.");
+  assert.equal(session.unlistedSince(sentAt), true, "A list that did not arrive yet does not count.");
+  await listPage(cursor);
+  assert.equal(session.unlistedSince(sentAt), false, "A list after the first check counts.");
+  session.close();
 }
 
 async function unnamed(session: LocalMcpSession, caller?: string): Promise<boolean> {
@@ -486,6 +519,7 @@ try {
   quietSession.close();
 
   await checkWaitingJsonCall(mcpHeaders);
+  await checkLateList(mcpHeaders);
 
   let disconnectReason: unknown;
   let callStarted = false;

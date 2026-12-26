@@ -288,7 +288,7 @@ export class LocalMcpBridge {
       unlistedSince: (sentAt) => {
         let dropped = false;
         for (const route of routes) {
-          if (route.sentBy !== member || route.dropped) continue;
+          if (route.sentBy !== member) continue;
           const times = route.confirmsLists ? route.receivedTimes : route.listedTimes;
           route.dropped = !times.some((at) => at >= sentAt);
           dropped ||= route.dropped;

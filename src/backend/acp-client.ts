@@ -595,7 +595,7 @@ interface AcpThread {
   mcpListedFrom: number;
   mcpSentAt: number;
   mcpDropped: boolean;
-  toolsMissingWarning: boolean;
+  toolsMissingSince: number | null;
   mcpStartup: Deferred.Deferred<void> | null;
   relays: Effect.Effect<void>;
   relayed: RelayedMcpServers;
@@ -3247,18 +3247,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               if (Result.isFailure(retried) || mcpDropped)
                 this.emit("diagnostic", `${this.#label} still did not load OpenBot's tools.`);
             }
-            let toolsMissingWarning = false;
+            let toolsMissingSince: number | null = null;
             if (this.#flavor.mcpListedBeforeOpenReply && !openedWithoutMcp && mcp.unlistedSince(sentAt)) {
               const reopenMethod = this.#supportsSessionResume ? "resume" : "load";
               this.#reopeningSessions.add(id);
               const reopened = yield* reopenWithNewTokens(reopenMethod).pipe(
                 Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(id))),
               );
-              toolsMissingWarning = Result.isFailure(reopened) || mcp.unlistedSince(listsEachOpen ? mcpSentAt : sentAt);
+              const listedFrom = listsEachOpen ? mcpSentAt : sentAt;
+              if (Result.isFailure(reopened) || mcp.unlistedSince(listedFrom)) toolsMissingSince = listedFrom;
               logger.warn("An ACP agent opened a session without OpenBot's tools, so OpenBot opened it again.", {
                 provider: this.provider,
                 method: reopenMethod,
-                loaded: !toolsMissingWarning,
+                loaded: toolsMissingSince === null,
                 bridge: mcp.trace(sentAt),
               });
             }
@@ -3287,7 +3288,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               mcpListedFrom: sentAt,
               mcpSentAt,
               mcpDropped,
-              toolsMissingWarning,
+              toolsMissingSince,
               mcpStartup: this.#flavor.mcpStartupWait && mcpServers.length > 0 ? Deferred.makeUnsafe<void>() : null,
               relays: closeRelays ?? Effect.void,
               relayed: relayedServers,
@@ -4151,18 +4152,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(unprompted || wake ? { unprompted: true } : {}),
       },
     });
-    if (thread.toolsMissingWarning) {
-      thread.toolsMissingWarning = false;
-      this.emit("notification", {
-        method: "warning",
-        params: {
-          threadId: thread.id,
-          turnId: turn.id,
-          message: sourceText("error.provider.acpToolsMissingInChat", { provider: this.#label }),
-        },
-      });
-    }
     return turn;
+  }
+
+  #warnIfToolsStillMissing(thread: AcpThread, turn: AcpTurn): void {
+    const since = thread.toolsMissingSince;
+    if (since === null) return;
+    thread.toolsMissingSince = null;
+    if (!thread.mcp.unlistedSince(since)) return;
+    this.emit("notification", {
+      method: "warning",
+      params: {
+        threadId: thread.id,
+        turnId: turn.id,
+        message: sourceText("error.provider.acpToolsMissingInChat", { provider: this.#label }),
+      },
+    });
   }
 
   #listedModelId(id: string): string {
@@ -5928,7 +5933,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (!SESSION_STATE_UPDATES.has(update.sessionUpdate) && !heldFailure) this.#releaseHeldToolFailures(thread, turn);
     if (STEER_READ_UPDATES.has(update.sessionUpdate))
       for (const [messageId, accepted] of turn.unreadSteers) if (accepted) turn.unreadSteers.delete(messageId);
-    if (!SESSION_STATE_UPDATES.has(update.sessionUpdate)) markAnswered(turn);
+    if (!SESSION_STATE_UPDATES.has(update.sessionUpdate)) {
+      markAnswered(turn);
+      this.#warnIfToolsStillMissing(thread, turn);
+    }
     const text =
       update.sessionUpdate === "agent_message_chunk" && update.content.type === "text" ? update.content.text : null;
     const attempt = text === null ? null : (this.#flavor.sdkHarness?.retryNotice?.(text) ?? null);
@@ -7571,6 +7579,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#forgetUnshownTools(turn);
     if (this.#flavor.leadingTaggedThoughts) this.#releaseLeadingThought(thread, turn);
     this.#settleAnswerMarker(thread, turn);
+    if (status === "completed") this.#warnIfToolsStillMissing(thread, turn);
     turn.completing = true;
     endAnswerWait(turn);
     if (status === "completed" && turn.receivedOutput && !thread.throwaway && thread.currentModelId !== null)
