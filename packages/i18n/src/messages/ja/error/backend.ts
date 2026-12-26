@@ -670,6 +670,8 @@ export const messages = {
     "この種類のポップアップには対応していません。ページ上の通常のリンクまたはサインインボタンを使用してください。",
   "error.backend.popupUnsupportedAddress":
     "このポップアップは対応していないアドレスを使用しています。ページ上の HTTP または HTTPS のサインイン方法を使用してください。",
+  "error.backend.popupSavedAsDownload":
+    "このポップアップはファイルです。OpenBot がブラウザーのダウンロードに保存します。",
   "error.backend.popupTabLimit":
     "ブラウザーのタブ数が上限に達しました。タブを閉じてから、ページからもう一度お試しください。",
   "error.backend.popupLoadFailed": "ポップアップを読み込めませんでした。元のページからもう一度サインインしてください。",

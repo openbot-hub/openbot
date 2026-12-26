@@ -673,6 +673,7 @@ export const messages = {
     "Dit type pop-up wordt niet ondersteund. Gebruik een gewone link of inlogknop op de pagina.",
   "error.backend.popupUnsupportedAddress":
     "Deze pop-up gebruikt een adres dat niet wordt ondersteund. Gebruik een inlogoptie via HTTP of HTTPS op de pagina.",
+  "error.backend.popupSavedAsDownload": "Deze pop-up is een bestand. OpenBot bewaart het bij je browserdownloads.",
   "error.backend.popupTabLimit":
     "Het maximumaantal browsertabbladen is bereikt. Sluit een tabblad en probeer het opnieuw vanaf de pagina.",
   "error.backend.popupLoadFailed":

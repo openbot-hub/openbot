@@ -630,6 +630,7 @@ export const messages = {
     "이 팝업 유형은 지원하지 않아요. 페이지의 일반 링크나 로그인 버튼을 사용하세요.",
   "error.backend.popupUnsupportedAddress":
     "이 팝업은 지원하지 않는 주소를 사용해요. 페이지에서 HTTP 또는 HTTPS 로그인 옵션을 사용하세요.",
+  "error.backend.popupSavedAsDownload": "이 팝업은 파일이에요. OpenBot이 브라우저 다운로드에 저장해요.",
   "error.backend.popupTabLimit": "브라우저 탭 한도에 도달했어요. 탭을 닫은 후 페이지에서 다시 시도하세요.",
   "error.backend.popupLoadFailed": "팝업을 불러올 수 없어요. 원래 페이지에서 로그인을 다시 시도하세요.",
   "error.backend.browserTabNotFound": "브라우저 탭을 찾을 수 없어요.",

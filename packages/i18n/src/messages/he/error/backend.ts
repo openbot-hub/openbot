@@ -607,6 +607,7 @@ export const messages = {
   "error.backend.popupUnsupportedType": "סוג החלון הקופץ הזה אינו נתמך. יש להשתמש בקישור רגיל או בכפתור התחברות בדף.",
   "error.backend.popupUnsupportedAddress":
     "החלון הקופץ הזה משתמש בכתובת שאינה נתמכת. יש להשתמש באפשרות התחברות ב-HTTP או HTTPS בדף.",
+  "error.backend.popupSavedAsDownload": "החלון הקופץ הזה הוא קובץ. OpenBot שומר אותו בהורדות מהדפדפן.",
   "error.backend.popupTabLimit": "הגעת למגבלת הלשוניות בדפדפן. יש לסגור לשונית ולנסות שוב מהדף.",
   "error.backend.popupLoadFailed": "החלון הקופץ לא נטען. יש לנסות להתחבר שוב מהדף המקורי.",
   "error.backend.browserTabNotFound": "לשונית הדפדפן לא נמצאה.",

@@ -666,6 +666,8 @@ export const messages = {
     "Este tipo de ventana emergente no se admite. Usa un enlace normal o un botón de inicio de sesión en la página.",
   "error.backend.popupUnsupportedAddress":
     "Esta ventana emergente usa una dirección no admitida. Usa una opción de inicio de sesión HTTP o HTTPS en la página.",
+  "error.backend.popupSavedAsDownload":
+    "Esta ventana emergente es un archivo. OpenBot lo guarda en las descargas del navegador.",
   "error.backend.popupTabLimit":
     "Se alcanzó el límite de pestañas del navegador. Cierra una pestaña y vuelve a intentarlo desde la página.",
   "error.backend.popupLoadFailed":

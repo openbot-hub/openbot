@@ -238,6 +238,10 @@ agent tool results expose `openerTabId` while that relationship is live. Indepen
 tabs survive parent closure; dependent popups close with the parent. Closing a popup returns to its
 opener. Saved popup URLs omit OAuth callback credentials. Popup state is not restored as a live
 JavaScript relationship after an app restart.
+A page can open a file that it made, such as a PDF, in a popup at a `blob:` address. Tabs do not open
+`blob:` addresses. When the page origin is `http` or `https`, the host refuses the popup and saves the
+file with `downloadURL`, so the limits of `will-download` apply. The tab says that the file is a
+download. All other popup addresses, such as `data:`, stay refused.
 The host has one selected tab. A tab that a person opens becomes the selected tab. A tab that an
 agent opens, and a popup of a tab that nobody watches, become the selected tab only while no person
 watches a page: no shown native view and no running live view. Otherwise they stay in the

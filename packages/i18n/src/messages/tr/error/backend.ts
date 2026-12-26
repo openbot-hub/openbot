@@ -638,6 +638,7 @@ export const messages = {
     "Bu açılır pencere türü desteklenmiyor. Sayfadaki sıradan bir bağlantıyı ya da giriş düğmesini kullanın.",
   "error.backend.popupUnsupportedAddress":
     "Bu açılır pencere desteklenmeyen bir adres kullanıyor. Sayfadaki HTTP veya HTTPS oturum açma seçeneğini kullanın.",
+  "error.backend.popupSavedAsDownload": "Bu açılır pencere bir dosya. OpenBot onu tarayıcı indirmelerine kaydeder.",
   "error.backend.popupTabLimit":
     "Tarayıcı sekme sınırına ulaşıldı. Bir sekmeyi kapatın, sonra sayfadan tekrar deneyin.",
   "error.backend.popupLoadFailed": "Açılır pencere yüklenemedi. Oturum açmayı özgün sayfadan tekrar deneyin.",

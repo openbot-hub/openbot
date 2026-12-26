@@ -615,6 +615,7 @@ export const messages = {
     "نوع النافذة المنبثقة هذا غير مدعوم. استخدم رابطًا عاديًا أو زر تسجيل دخول في الصفحة.",
   "error.backend.popupUnsupportedAddress":
     "تستخدم هذه النافذة المنبثقة عنوانًا غير مدعوم. استخدم خيار تسجيل دخول عبر HTTP أو HTTPS في الصفحة.",
+  "error.backend.popupSavedAsDownload": "هذه النافذة المنبثقة ملف. يحفظه OpenBot في تنزيلات المتصفح.",
   "error.backend.popupTabLimit": "تم بلوغ حد علامات تبويب المتصفح. أغلق علامة تبويب، ثم أعد المحاولة من الصفحة.",
   "error.backend.popupLoadFailed": "تعذّر تحميل النافذة المنبثقة. أعد محاولة تسجيل الدخول من الصفحة الأصلية.",
   "error.backend.browserTabNotFound": "لم يتم العثور على علامة تبويب المتصفح.",

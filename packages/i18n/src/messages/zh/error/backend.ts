@@ -569,6 +569,7 @@ export const messages = {
   "error.backend.popupSecureInput": "安全输入期间会阻止弹出窗口。请完成或取消安全输入，然后在页面上重试。",
   "error.backend.popupUnsupportedType": "不支持此类弹出窗口。请使用页面上的普通链接或登录按钮。",
   "error.backend.popupUnsupportedAddress": "该弹出窗口使用了不支持的地址。请使用页面上的 HTTP 或 HTTPS 登录选项。",
+  "error.backend.popupSavedAsDownload": "该弹出窗口是一个文件。OpenBot 会将其保存到浏览器下载的文件中。",
   "error.backend.popupTabLimit": "已达到浏览器标签页上限。请关闭一个标签页，然后在页面上重试。",
   "error.backend.popupLoadFailed": "无法加载该弹出窗口。请在原页面上重新登录。",
   "error.backend.browserTabNotFound": "找不到该浏览器标签页。",

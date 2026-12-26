@@ -668,6 +668,7 @@ export const messages = {
     "Questo tipo di popup non è supportato. Usa un normale link o il pulsante di accesso nella pagina.",
   "error.backend.popupUnsupportedAddress":
     "Questo popup usa un indirizzo non supportato. Usa un’opzione di accesso HTTP o HTTPS nella pagina.",
+  "error.backend.popupSavedAsDownload": "Questo popup è un file. OpenBot lo salva tra i file scaricati dal browser.",
   "error.backend.popupTabLimit":
     "Il limite di schede del browser è stato raggiunto. Chiudi una scheda, poi riprova dalla pagina.",
   "error.backend.popupLoadFailed": "Impossibile caricare il popup. Riprova l’accesso dalla pagina originale.",

@@ -131,6 +131,7 @@ import {
   diagnosticUrl,
   isAllowedBrowserPermission,
   isAllowedMainUrl,
+  isWebPageBlobUrl,
   logUrlHost,
   normalizeBrowserUrl,
   preferredBrowserLanguageCodes,
@@ -5505,11 +5506,14 @@ export class BrowserHost {
     contents.setWindowOpenHandler(({ url, referrer, postBody, disposition }) => {
       if (this.#destroying || this.#tabs.get(tab.id) !== tab) return { action: "deny" };
       const unsupported = !["foreground-tab", "background-tab", "new-window"].includes(disposition);
-      const failure =
-        tab.secret || keptSecretIn(tab, url)
-          ? sourceText("error.backend.popupSecureInput")
-          : unsupported
-            ? sourceText("error.backend.popupUnsupportedType")
+      const secureInput = tab.secret !== undefined || keptSecretIn(tab, url);
+      const savesPageFile = !secureInput && !unsupported && isWebPageBlobUrl(url);
+      const failure = secureInput
+        ? sourceText("error.backend.popupSecureInput")
+        : unsupported
+          ? sourceText("error.backend.popupUnsupportedType")
+          : savesPageFile
+            ? sourceText("error.backend.popupSavedAsDownload")
             : !isAllowedMainUrl(url)
               ? sourceText("error.backend.popupUnsupportedAddress")
               : !this.#hasTabCapacity(tab.ownerThreadId, tab.ownerAgentId)
@@ -5518,6 +5522,7 @@ export class BrowserHost {
                   ? sourceText("error.backend.browserLowMemory")
                   : undefined;
       if (failure) {
+        if (savesPageFile) contents.downloadURL(url);
         tab.popupFailure = { id: randomUUID(), message: failure };
         this.#emitChanged();
         return { action: "deny" };

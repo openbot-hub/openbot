@@ -691,6 +691,8 @@ export const messages = {
     "Dieser Pop-up-Typ wird nicht unterstützt. Verwende einen normalen Link oder eine Anmeldeschaltfläche auf der Seite.",
   "error.backend.popupUnsupportedAddress":
     "Dieses Pop-up verwendet eine nicht unterstützte Adresse. Verwende eine HTTP- oder HTTPS-Anmeldeoption auf der Seite.",
+  "error.backend.popupSavedAsDownload":
+    "Dieses Pop-up ist eine Datei. OpenBot speichert sie in deinen Browser-Downloads.",
   "error.backend.popupTabLimit":
     "Die Grenze für Browser-Tabs wurde erreicht. Schließe einen Tab und versuche es dann erneut auf der Seite.",
   "error.backend.popupLoadFailed":

@@ -675,6 +675,8 @@ export const messages = {
     "Ce type de fenêtre contextuelle n’est pas pris en charge. Utilisez un lien normal ou un bouton de connexion de la page.",
   "error.backend.popupUnsupportedAddress":
     "Cette fenêtre contextuelle utilise une adresse non prise en charge. Utilisez une option de connexion HTTP ou HTTPS de la page.",
+  "error.backend.popupSavedAsDownload":
+    "Cette fenêtre contextuelle est un fichier. OpenBot l’enregistre dans les téléchargements du navigateur.",
   "error.backend.popupTabLimit":
     "La limite d’onglets du navigateur est atteinte. Fermez un onglet, puis réessayez depuis la page.",
   "error.backend.popupLoadFailed":

@@ -672,6 +672,7 @@ export const messages = {
     "Este tipo de pop-up não é compatível. Use um link comum ou o botão de login da página.",
   "error.backend.popupUnsupportedAddress":
     "Este pop-up usa um endereço não compatível. Use uma opção de login HTTP ou HTTPS na página.",
+  "error.backend.popupSavedAsDownload": "Este pop-up é um arquivo. O OpenBot o salva nos downloads do navegador.",
   "error.backend.popupTabLimit": "O limite de abas do navegador foi atingido. Feche uma aba e tente de novo na página.",
   "error.backend.popupLoadFailed": "Não foi possível carregar o pop-up. Tente entrar de novo na página original.",
   "error.backend.browserTabNotFound": "Não encontramos a aba do navegador.",

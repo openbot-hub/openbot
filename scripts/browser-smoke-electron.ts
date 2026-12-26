@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { BrowserBounds } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import {
   app,
@@ -155,9 +156,16 @@ const server = createServer((request, response) => {
       <button onclick="window.open('http://localhost:' + location.port + '/popup-login', 'cross-auth')">Cross-origin sign-in</button>
       <iframe title="Embedded sign-in" src="http://localhost:${request.headers.host?.split(":").at(-1)}/popup-launcher"></iframe>
       <a href="/popup-login" target="_blank">Independent tab</a>
+      <button onclick="openReport()">Open report</button>
+      <button onclick="window.open('data:application/pdf,report')">Open data report</button>
       <form action="/popup-post" method="POST" target="_blank"><input name="state" value="local-state"><button>Post sign-in</button></form>
       <p id="result">Signed out</p><script>
       document.cookie='popup_session=shared; Path=/';
+      function openReport() {
+        const address = URL.createObjectURL(new Blob(['popup report'], { type: 'application/pdf' }));
+        window.open(address);
+        URL.revokeObjectURL(address);
+      }
       addEventListener('resize', () => {
         const expected = window.callbackViewport;
         if (expected) {
@@ -5926,6 +5934,32 @@ async function runPopupScenario(browser: BrowserHost, origin: string): Promise<v
     });
     if (blocked.success || !toolError(blocked).includes("covered"))
       throw new Error("A real covering layer did not block the iframe click.");
+    const report = nextDownloadDone(contents, "the file that a page opens in a popup");
+    const tabsBeforeReport = browser.listTabs().length;
+    const reportClick = await callBrowserTool(browser, "click", {
+      tabId: parent.id,
+      target: { kind: "role", role: "button", name: "Open report", exact: true },
+    });
+    if (!reportClick.success) throw new Error(`Popup file click failed: ${toolError(reportClick)}`);
+    const savedReport = await report;
+    if (savedReport.state !== "completed" || !savedReport.path.endsWith(".pdf"))
+      throw new Error(`The popup file ended ${savedReport.state} at ${savedReport.path}.`);
+    if ((await readFile(savedReport.path, "utf8")) !== "popup report")
+      throw new Error("The popup file has the wrong content.");
+    const popupMessage = () => browser.listTabs().find((tab) => tab.id === parent.id)?.popupFailure?.message;
+    if (popupMessage() !== sourceText("error.backend.popupSavedAsDownload"))
+      throw new Error(`The popup file showed the wrong message: ${popupMessage()}.`);
+    const afterReport = await callBrowserTool(browser, "list_tabs", {});
+    const reportNotes = JSON.stringify([reportClick.contentItems, afterReport.contentItems]);
+    if (!reportNotes.includes(`Download complete: saved at ${savedReport.path}`))
+      throw new Error("The agent did not get the path of the popup file.");
+    await click(parent.id, "button", "Open data report");
+    await waitFor(
+      async () => popupMessage() === sourceText("error.backend.popupUnsupportedAddress"),
+      "the refusal of a data: popup",
+    );
+    if (browser.listTabs().length !== tabsBeforeReport) throw new Error("A popup file opened a tab.");
+    process.stdout.write("BrowserHost: popup file download passed.\n");
     await click(parent.id, "link", "Independent tab");
     const independent = await waitForValue(() =>
       browser.listTabs().find((tab) => tab.id !== parent.id && tab.url === `${origin}/popup-login`),

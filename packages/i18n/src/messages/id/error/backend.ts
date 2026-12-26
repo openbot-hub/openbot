@@ -678,6 +678,7 @@ export const messages = {
     "Jenis pop-up ini tidak didukung. Gunakan tautan biasa atau tombol masuk di halaman.",
   "error.backend.popupUnsupportedAddress":
     "Pop-up ini menggunakan alamat yang tidak didukung. Gunakan opsi masuk HTTP atau HTTPS di halaman.",
+  "error.backend.popupSavedAsDownload": "Pop-up ini adalah file. OpenBot menyimpannya di unduhan browser.",
   "error.backend.popupTabLimit": "Jumlah tab browser mencapai batas. Tutup satu tab, lalu coba lagi dari halaman.",
   "error.backend.popupLoadFailed": "Pop-up gagal dimuat. Coba masuk lagi dari halaman awal.",
   "error.backend.browserTabNotFound": "Tab browser tidak ditemukan.",

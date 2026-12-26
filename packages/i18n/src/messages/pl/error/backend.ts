@@ -651,6 +651,8 @@ export const messages = {
     "Ten typ wyskakującego okna nie jest obsługiwany. Użyj zwykłego linku lub przycisku logowania na stronie.",
   "error.backend.popupUnsupportedAddress":
     "To wyskakujące okno używa nieobsługiwanego adresu. Użyj opcji logowania HTTP lub HTTPS na stronie.",
+  "error.backend.popupSavedAsDownload":
+    "To wyskakujące okno to plik. OpenBot zapisuje go w plikach pobranych w przeglądarce.",
   "error.backend.popupTabLimit": "Osiągnięto limit kart przeglądarki. Zamknij kartę, a potem ponów próbę na stronie.",
   "error.backend.popupLoadFailed": "Nie udało się wczytać wyskakującego okna. Ponów logowanie na pierwotnej stronie.",
   "error.backend.browserTabNotFound": "Nie znaleziono karty przeglądarki.",

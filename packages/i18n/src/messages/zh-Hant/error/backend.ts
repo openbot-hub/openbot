@@ -571,6 +571,7 @@ export const messages = {
   "error.backend.popupSecureInput": "安全輸入期間會阻止彈出視窗。請完成或取消安全輸入，然後在頁面上重試。",
   "error.backend.popupUnsupportedType": "不支援此類彈出視窗。請使用頁面上的普通連結或登入按鈕。",
   "error.backend.popupUnsupportedAddress": "該彈出視窗使用了不支援的地址。請使用頁面上的 HTTP 或 HTTPS 登入選項。",
+  "error.backend.popupSavedAsDownload": "該彈出視窗是一個檔案。OpenBot 會將其儲存到瀏覽器下載的檔案中。",
   "error.backend.popupTabLimit": "已達到瀏覽器分頁上限。請關閉一個分頁，然後在頁面上重試。",
   "error.backend.popupLoadFailed": "無法載入該彈出視窗。請在原頁面上重新登入。",
   "error.backend.browserTabNotFound": "找不到該瀏覽器分頁。",

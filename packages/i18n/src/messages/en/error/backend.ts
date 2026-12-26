@@ -668,6 +668,7 @@ export const messages = defineMessages("error.backend", {
     "This popup type is not supported. Use a normal link or sign-in button on the page.",
   "error.backend.popupUnsupportedAddress":
     "This popup uses an unsupported address. Use an HTTP or HTTPS sign-in option on the page.",
+  "error.backend.popupSavedAsDownload": "This popup is a file. OpenBot saves it in your browser downloads.",
   "error.backend.popupTabLimit": "The browser tab limit was reached. Close a tab, then retry from the page.",
   "error.backend.popupLoadFailed": "The popup could not load. Retry sign-in from the original page.",
   "error.backend.browserTabNotFound": "Browser tab not found.",
