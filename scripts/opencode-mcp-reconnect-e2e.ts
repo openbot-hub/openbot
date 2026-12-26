@@ -24,7 +24,7 @@ import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-mcp-reconnect");
 const SLOW_CONNECT_MS = 35_000;
 const SECRET_IN_ADDRESS = "e2e-secret-41595";
-const FAILED_APPS_LIMIT_MS = 30_000;
+const FAILED_APPS_LIMIT_MS = 60_000;
 const run = promisify(execFile);
 
 interface SideBySideOpen {
@@ -84,12 +84,17 @@ class RemoteAppServer {
   #waiting: Array<() => void> = [];
   #expected = 1;
   #together = 0;
+  #refusal: number | null = null;
 
   async start(): Promise<string> {
     await new Promise<void>((listening) => this.#server.listen(0, "127.0.0.1", listening));
     const address = this.#server.address();
     if (!address || typeof address === "string") throw new Error("The fake app server has no port.");
     return `http://127.0.0.1:${address.port}/mcp?team=mail`;
+  }
+
+  refuseWith(status: number | null): void {
+    this.#refusal = status;
   }
 
   answerWhenConnected(expected: number): void {
@@ -120,6 +125,7 @@ class RemoteAppServer {
     const text = Buffer.concat(chunks).toString("utf8");
     const message = text ? JSON.parse(text) : null;
     const method = getString(message, "method");
+    if (this.#refusal !== null) return void response.writeHead(this.#refusal).end();
     if (request.method !== "POST") return void response.writeHead(405).end();
     if (!isRecord(message) || message.id === undefined) return void response.writeHead(202).end();
     if (method === "server/discover") return void response.writeHead(400).end();
@@ -142,21 +148,6 @@ class RemoteAppServer {
       if (this.#together >= this.#expected) for (const release of this.#waiting) release();
     });
   }
-}
-
-async function startRefusingServer(status: number): Promise<{ url: string; close: () => void }> {
-  const server = createServer((request, response) => {
-    request.resume();
-    response.writeHead(status).end();
-  });
-  const port = await listenOnLoopback(server);
-  return {
-    url: `http://127.0.0.1:${port}/mcp?token=${SECRET_IN_ADDRESS}`,
-    close: () => {
-      server.close();
-      server.closeAllConnections();
-    },
-  };
 }
 
 function mailApp(id: string, url: string): McpServerConfig {
@@ -187,7 +178,7 @@ const openThread = (client: AgentClient, cwd: string, openbotAgentId?: string) =
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-mcp-reconnect-"));
 const clients: AgentClient[] = [];
 const mailServer = new RemoteAppServer();
-const refusingServers: Array<{ close: () => void }> = [];
+const refusingServers: RemoteAppServer[] = [];
 const reported = new EventEmitter();
 const appsOfAgent = new Map<string, McpServerConfig[]>();
 let cliPath: string | null = null;
@@ -273,14 +264,18 @@ try {
   }
 
   mailServer.answerWhenConnected(1);
-  const unavailable = await startRefusingServer(503);
-  const locked = await startRefusingServer(401);
-  refusingServers.push(unavailable, locked);
+  const repairedServer = new RemoteAppServer();
+  const lockedServer = new RemoteAppServer();
+  refusingServers.push(repairedServer, lockedServer);
+  repairedServer.refuseWith(503);
+  lockedServer.refuseWith(401);
+  const repairedUrl = await repairedServer.start();
+  const lockedUrl = await lockedServer.start();
   const failedFolder = join(root, "failed-apps");
   await mkdir(failedFolder, { recursive: true });
   appsOfAgent.set("failed-apps", [
-    mailApp("Mail_Down", unavailable.url),
-    mailApp("Mail_Locked", locked.url),
+    mailApp("Mail_Down", `${repairedUrl}&token=${SECRET_IN_ADDRESS}`),
+    mailApp("Mail_Locked", `${lockedUrl}&token=${SECRET_IN_ADDRESS}`),
     mailApp("Mail_Closed", `http://127.0.0.1:${await freePort()}/mcp`),
     mailApp("Mail_Works", mailUrl),
   ]);
@@ -303,6 +298,19 @@ try {
       .sort(),
     names,
     "A second chat in the same folder must report the same apps.",
+  );
+  repairedServer.refuseWith(null);
+  repairedServer.answerWhenConnected(1);
+  await openThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 2 * firstRound + 2) await once(reported, "drops", { signal: deadline });
+  assert.equal(repairedServer.seen("repaired").connectedTogether, 1, "A new chat must connect a repaired app again.");
+  assert.deepEqual(
+    report.failedApps
+      .slice(2 * firstRound)
+      .map(({ name }) => name)
+      .sort(),
+    ["Mail_Closed", "Mail_Locked"],
+    "A new chat must not report a repaired app.",
   );
   assert.ok(!JSON.stringify(report.failedApps).includes(SECRET_IN_ADDRESS), "A report must not hold an address.");
   report.passed = true;

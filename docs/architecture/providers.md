@@ -1322,6 +1322,13 @@ server" for each failed server that it gave to the chat. While the relay still w
 start of a stdio server, the relay sends the notice, because the program can still start. OpenCode 1 gets no plugin and shows no
 notice.
 
+OpenCode tries a failed server again only while messages come, six times at most, and a new chat in the
+folder does not connect it. So when a chat opens and the plugin's file says that a server of the folder
+failed, the ACP client changes the `X-OpenBot-Reconnect` header of that server, and OpenCode connects it
+again. It does not do this after a refused sign-in. After a timeout it first asks the server itself, for
+2 s at most, and leaves a silent server and a local program to OpenCode's own tries, so the chat does not
+wait 30 s for them.
+
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
 `experimental.location_idle_timeout` (60 minutes by default). OpenBot keeps one OpenCode process for

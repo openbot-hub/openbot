@@ -387,6 +387,8 @@ const ACP_MCP_STATES_SETTLE_MS = 1_000;
 
 const ACP_MCP_STATES_READS = 10;
 
+const ACP_FAILED_MCP_CHECK_MS = 2_000;
+
 interface AcpSessionMcpStates {
   readonly states: (cwd: string) => Effect.Effect<ReadonlyMap<string, string | null>>;
   readonly remove: Effect.Effect<void>;
@@ -574,6 +576,10 @@ interface UsedStdioRelay {
   key: string | null;
   entry: SharedStdioRelay;
   generation: StdioRelayGeneration;
+}
+
+function directoryMcpServerKey(cwd: string, name: string): string {
+  return JSON.stringify([cwd, name]);
 }
 
 function takeUnusedGenerations(entry: SharedStdioRelay): StdioRelayGeneration[] {
@@ -961,6 +967,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #bridge = new LocalMcpBridge();
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   readonly #directoryMcpServers = new Map<string, { names: Set<string>; agents: Set<string | null> }>();
+  readonly #directoryMcpReconnects = new Map<string, number>();
   readonly #silentMcpServers = new Set<string>();
   readonly #mcpServersInTest = new Set<string>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
@@ -3082,7 +3089,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
-            given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
+            yield* this.#renewFailedMcpServers(cwd, usable, ownMcpServerNames);
+            given = this.#withMcpReconnects(cwd, given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
             let mcpServers = refusedBefore ? [] : [...given, ...mcp.servers];
@@ -5613,20 +5621,50 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     };
   }
 
+  readonly #renewFailedMcpServers = Effect.fn("AcpAgentClient.renewFailedMcpServers")(function* (
+    this: AcpAgentClient,
+    cwd: string,
+    usable: readonly UsableMcpServer[],
+    own: readonly string[],
+  ) {
+    const source = this.options.sessionMcpStates;
+    if (!source) return;
+    const failed = [...(yield* source.states(cwd))].flatMap(([name, reason]) =>
+      reason === null ? [] : [{ name, kind: mcpProviderFailureKind(reason) }],
+    );
+    const renewed = yield* Effect.filter(
+      failed,
+      ({ name, kind }) => {
+        if (kind !== "timeout") return Effect.succeed(kind !== "sign_in");
+        const server = usable
+          .filter(isHttpMcpServer)
+          .find(({ config }) => acpMcpServerName(config, own, this.#flavor.mcpServerName) === name);
+        if (!server) return Effect.succeed(false);
+        return isSilentMcpServer(server, ACP_FAILED_MCP_CHECK_MS).pipe(Effect.map((silent) => !silent));
+      },
+      { concurrency: "unbounded" },
+    );
+    for (const { name } of renewed) {
+      const key = directoryMcpServerKey(cwd, name);
+      this.#directoryMcpReconnects.set(key, (this.#directoryMcpReconnects.get(key) ?? 0) + 1);
+    }
+  });
+
   #withMcpReconnects(
+    cwd: string,
     servers: readonly AcpMcpServer[],
     usable: readonly UsableMcpServer[],
     own: readonly string[],
   ): AcpMcpServer[] {
-    const reconnect = this.#flavor.mcpServersPerDirectory ? this.options.mcpReconnect : undefined;
-    if (!reconnect) return [...servers];
+    if (!this.#flavor.mcpServersPerDirectory) return [...servers];
     const counts = new Map<string, number>();
     for (const { config, error } of usable) {
       const name = acpMcpServerName(config, own, this.#flavor.mcpServerName);
-      if (error === undefined && !counts.has(name)) counts.set(name, reconnect(config.id));
+      if (error === undefined && !counts.has(name)) counts.set(name, this.options.mcpReconnect?.(config.id) ?? 0);
     }
     return servers.map((server) => {
-      const count = counts.get(server.name) ?? 0;
+      const renewed = this.#directoryMcpReconnects.get(directoryMcpServerKey(cwd, server.name)) ?? 0;
+      const count = (counts.get(server.name) ?? 0) + renewed;
       if (!("type" in server) || count === 0) return server;
       return { ...server, headers: [...server.headers, { name: MCP_RECONNECT_HEADER, value: String(count) }] };
     });
