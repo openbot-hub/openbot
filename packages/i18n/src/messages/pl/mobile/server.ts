@@ -1845,6 +1845,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Żaden dostawca nie podał jeszcze swoich limitów.",
   "mobile.server.planLimits.notReported": "Brak odczytu użycia",
   "mobile.server.planLimits.readFailed": "Nie można odczytać użycia",
+  "mobile.server.planLimits.sameAccount": "To samo konto co {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Tydzień",

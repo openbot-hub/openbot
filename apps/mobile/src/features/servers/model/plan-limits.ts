@@ -2,6 +2,7 @@ import {
   type AccountUsageMoneyKind,
   type AgentProviderId,
   agentProviderName,
+  type ProviderAccountStatus,
   showsAccountUsage,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
@@ -13,6 +14,7 @@ import {
   type PlanLimitWindow,
   planLimitRows,
   planLimitWindowKind,
+  sharedLoginAccountId,
 } from "@openbot/team-client/plan-limits";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -83,14 +85,35 @@ export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"
   if (list.length < 2) return provider;
   const index = row.accountId === null ? 0 : list.findIndex((account) => account.id === row.accountId);
   const account = list[index];
-  if (!account) return provider;
-  const name =
+  return account ? `${provider} · ${planLimitAccountName(account, index, list, t)}` : provider;
+}
+
+export function planLimitSameAccountText(
+  row: PlanLimitRow,
+  accounts: PlanLimits["accounts"],
+  t: Translate,
+): string | null {
+  const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
+  const own = list[0];
+  if (!own || row.accountId === null || sharedLoginAccountId(list) !== row.accountId) return null;
+  return t("mobile.server.planLimits.sameAccount", { name: planLimitAccountName(own, 0, list, t) });
+}
+
+function planLimitAccountName(
+  account: ProviderAccountStatus,
+  index: number,
+  list: readonly ProviderAccountStatus[],
+  t: Translate,
+): string {
+  const email = account.email?.toLowerCase();
+  const sharesEmail = list.some((other) => other !== account && email && other.email?.toLowerCase() === email);
+  return (
     account.label ||
-    account.email ||
+    (sharesEmail ? null : account.email) ||
     (account.usesApiKey || account.id === CLAUDE_API_KEY_ACCOUNT_ID
       ? t("mobile.agent.runtime.accountApiKey")
-      : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
-  return `${provider} · ${name}`;
+      : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }))
+  );
 }
 
 function sortRemainingPercent(row: PlanLimitRow): number {
