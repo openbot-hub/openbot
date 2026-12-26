@@ -579,6 +579,7 @@
     "storybook-solidjs-vite@10.7.1": "patches/storybook-solidjs-vite@10.7.1.patch",
     "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
     "@expo/ui@58.1.1": "patches/@expo%2Fui@58.1.1.patch",
+    "react-native@0.88.2": "patches/react-native@0.88.2.patch",
     "expo-document-picker@58.0.5": "patches/expo-document-picker@58.0.5.patch",
     "cuelume@0.2.8": "patches/cuelume@0.2.8.patch",
     "expo@58.1.2": "patches/expo@58.1.2.patch",
