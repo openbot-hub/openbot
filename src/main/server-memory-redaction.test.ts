@@ -27,6 +27,8 @@ describe("the command of a stopped program", () => {
     ["--apikey", SECRET],
     ["--login", `joe:${SECRET}`],
     [`--login=joe:${SECRET}`],
+    ["-c", `joe:${SECRET}`],
+    ["-a", `joe:${SECRET}`],
     ["-L", `joe:${SECRET}@proxy.example:1080`],
     [`-L=socks5://joe:${SECRET}@:1080`],
     ["--upstream", `http://joe:${SECRET}@proxy.example:3128`],
@@ -42,6 +44,7 @@ describe("the command of a stopped program", () => {
     expect(shown("python3", "-u", "proxy.py", "--port", "1080")).toBe("python3 -u proxy.py --port 1080");
     expect(shown("python3", "-m", "http.server", "8000")).toBe("python3 -m http.server 8000");
     expect(shown("uvicorn", "main:app", "--bind", "0.0.0.0:8000")).toBe("uvicorn main:app --bind 0.0.0.0:8000");
+    expect(shown("bash", "-c", "npm run dev:web")).toBe("bash -c npm run dev:web");
     expect(shown("uvicorn", "--reload", "main:app")).toBe("uvicorn --reload main:app");
     expect(shown("ssh", "-N", "-L", "localhost:1080:db:5432", "joe@host")).toBe(
       "ssh -N -L localhost:1080:db:5432 joe@host",

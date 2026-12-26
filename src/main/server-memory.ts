@@ -570,12 +570,19 @@ const readLeftPrograms = Effect.fn("ServerMemory.readLeftPrograms")(function* (
 
 const CREDENTIAL_OPTION = /^(?:k|p)$|(?:auth|pass|pwd|psk|key|creds?|phrase)$/iu;
 const ACCOUNT_OPTION = /^u$|(?:user|login|account)$/iu;
+const SHORT_LOGIN_OPTION = /^[ac]$/iu;
+const NAME_AND_SECRET = /^[^\s:/]+:\S+$/u;
 const COMMAND_LINE_LIMIT = 4096;
 const SECRET_BEFORE_HOST = /([^\s:/@=]+:)[^\s/@]+@/gu;
 
 function holdsCredential(option: string, value: string): boolean {
   const name = option.replace(/^-+/u, "");
-  return isSecretName(name) || CREDENTIAL_OPTION.test(name) || (ACCOUNT_OPTION.test(name) && value.includes(":"));
+  return (
+    isSecretName(name) ||
+    CREDENTIAL_OPTION.test(name) ||
+    (ACCOUNT_OPTION.test(name) && value.includes(":")) ||
+    (SHORT_LOGIN_OPTION.test(name) && NAME_AND_SECRET.test(value))
+  );
 }
 
 export function maskedCommandLine(line: string): string {
