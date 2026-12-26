@@ -40,8 +40,17 @@
   gap: 0;
 }
 
+.conversation-heading-group:has(> .conversation-title[data-tab] + .agent-threads-icon-button) {
+  gap: var(--openbot-space-1);
+}
+
 .conversation-heading-group:has(.conversation-title[data-tab]) .agent-threads-header {
   margin-inline-start: 1px;
+}
+
+.conversation-heading-group:has(.conversation-title[data-tab])
+  .agent-threads-header:has(> .agent-threads-icon-button:first-child) {
+  margin-inline-start: var(--openbot-space-1);
 }
 
 .conversation-heading-group:has(.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"]))
