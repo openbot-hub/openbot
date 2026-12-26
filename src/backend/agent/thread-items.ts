@@ -479,7 +479,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
     refusesUnreadableFile(provider, refusedFailure) ||
     isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
-    (runsOnPiClient(provider) &&
+    ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
   );
 }

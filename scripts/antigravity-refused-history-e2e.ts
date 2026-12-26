@@ -82,10 +82,12 @@ function handle(message) {
     if (prompt.includes("BUDGET") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("HEAVY")) poisoned.set(params.sessionId, BUDGET);
     if (prompt.includes("GRANITE")) poisoned.set(params.sessionId, INVALID);
+    if (prompt.includes("MARBLE")) poisoned.set(params.sessionId, BUDGET);
+    const firstRunOf = (word) => prompt.includes(word) && !logged().includes(word);
     const refused = poisoned.has(params.sessionId);
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
-    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || (prompt.includes("GRANITE") && !logged().includes("GRANITE"))));
+    const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
     log({ sessionId: params.sessionId, refused, tool, text: prompt });
     if (tool) {
@@ -218,6 +220,26 @@ async function send(agentId: string, text: string): Promise<Step> {
   return step;
 }
 
+function assertContinuedAfterTool(step: Step, refusal: string): void {
+  assert.equal(
+    step.status,
+    "completed",
+    `${refusal} after a tool step continues in a new session: ${step.error ?? ""}`,
+  );
+  assert.deepEqual(
+    step.prompts.map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: false, tool: false },
+    ],
+    "The tool step ran one time, then the request continued.",
+  );
+  assert.notEqual(step.prompts[0]?.sessionId, step.prompts[1]?.sessionId, "It continued on a new session.");
+  const continued = sessionText(step.prompts[1]?.sessionId);
+  assert.ok(continued.includes("Continue the unfinished task below."), "The new session gets the continuation note.");
+  assert.ok(continued.includes("tool Read a file (completed)"), "The new session gets the completed tool step.");
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
@@ -306,12 +328,7 @@ try {
   assert.ok(fresh && fresh !== chattyNext, "The message ran again on a new session.");
 
   const oversizedTool = await send(agent.id, "OVERSIZE with a TOOL step.");
-  assert.equal(oversizedTool.status, "failed", "A too large chat after a tool step fails the message.");
-  assert.equal(
-    oversizedTool.error,
-    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
-    "The message shows the too-large-chat text.",
-  );
+  assertContinuedAfterTool(oversizedTool, "A too large chat");
 
   const handedOff = await send(agent.id, "Are you back?");
   assert.equal(handedOff.status, "completed", `The message after the too large chat answers: ${handedOff.error ?? ""}`);
@@ -330,12 +347,7 @@ try {
   assert.notEqual(budget.prompts[0]?.sessionId, budget.prompts[1]?.sessionId, "It ran on a new session.");
 
   const budgetTool = await send(agent.id, "Inline BUDGET over the limit with a TOOL step.");
-  assert.equal(budgetTool.status, "failed", "A chat over the inline media budget after a tool step fails the message.");
-  assert.equal(
-    budgetTool.error,
-    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
-    "The message shows the too-large-chat text.",
-  );
+  assertContinuedAfterTool(budgetTool, "A chat over the inline media budget");
   const afterBudget = await send(agent.id, "Are you with me again?");
   assert.equal(afterBudget.status, "completed", `The next message answers: ${afterBudget.error ?? ""}`);
   assert.notEqual(
@@ -603,6 +615,23 @@ try {
     granite.error,
     sourceText("error.provider.antigravitySessionRejected"),
     "The request shows the refused-request text.",
+  );
+
+  const marble = await send(agent.id, "MARBLE images that stay over the budget after a tool step.");
+  assert.equal(marble.status, "failed", "A second too-large refusal after a tool step fails the request.");
+  assert.deepEqual(
+    marble.prompts.map(({ refused, tool }) => ({ refused, tool })),
+    [
+      { refused: true, tool: true },
+      { refused: true, tool: false },
+    ],
+    "The request continued one time only, and its tool step ran one time.",
+  );
+  assert.notEqual(marble.prompts[0]?.sessionId, marble.prompts[1]?.sessionId, "It continued on a new session.");
+  assert.equal(
+    marble.error,
+    sourceText("error.provider.requestTooLarge", { provider: providerLabel("antigravity") }),
+    "The request shows the too-large-chat text.",
   );
   report.passed = true;
 } catch (error) {
