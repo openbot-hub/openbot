@@ -1694,7 +1694,7 @@ export class ProviderRuntime implements ProviderPort {
     return yield* Effect.acquireUseRelease(
       this.#authenticateClient(provider, cli, { interruptibleStart: true }),
       ({ client, account }) =>
-        this.#refreshUsage(client, model, false).pipe(
+        this.#refreshUsage(client, model, false, true).pipe(
           Effect.tap(() => this.#adoptOwnAccount(provider, account, () => !this.#clients.has(provider))),
         ),
       ({ client }) =>
@@ -6422,6 +6422,7 @@ export class ProviderRuntime implements ProviderPort {
     client: AgentClient,
     model?: string,
     emit = true,
+    released = false,
   ) {
     if (client.provider === "codex" && !(yield* this.#readCodexRoute(client))) {
       if (this.#clients.get(client.provider) === client) {
@@ -6439,7 +6440,7 @@ export class ProviderRuntime implements ProviderPort {
       )
       .pipe(
         toProviderOperationFailed,
-        Effect.catch((failure) => this.#checkRefusedSignIn(client, failure)),
+        Effect.catch((failure) => this.#checkRefusedSignIn(client, failure, released)),
       );
     if (rateLimits.signedInEmail) yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
     if (rateLimits.rateLimitResetCredits !== undefined) {
@@ -6464,9 +6465,10 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     client: AgentClient,
     failure: ProviderOperationFailed,
+    released: boolean,
   ): Effect.fn.Return<never, ProviderOperationFailed> {
     const { provider } = client;
-    const own = this.#clients.get(provider) === client;
+    const own = released || this.#clients.get(provider) === client;
     const signedIn = own ? !this.#ownSignedOut.has(provider) : this.#clientAccount(client) !== null;
     if (provider !== "codex" || !signedIn || classifyUserError(failure.cause) !== "auth") return yield* failure;
     const renewed = yield* Effect.result(
@@ -6478,11 +6480,11 @@ export class ProviderRuntime implements ProviderPort {
       ),
     );
     if (Result.isFailure(renewed) || renewed.success.account) return yield* failure;
-    if (own && this.#clients.get(provider) === client) yield* this.#leaveEndedSignIn(provider);
+    if (this.#clients.get(provider) === client) yield* this.#leaveEndedSignIn(provider);
     return yield* new ProviderOperationFailed({
       cause: new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
     });
-  });
+  }, Effect.uninterruptible);
 
   readonly #leaveEndedSignIn = Effect.fn("ProviderRuntime.leaveEndedSignIn")(function* (
     this: ProviderRuntime,
@@ -6492,7 +6494,13 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#restartsWhenIdle.has(provider)) return;
     const client = this.#clients.get(provider);
     const replaced = this.#endedSignInClients.get(provider);
-    if (client && replaced && replaced !== client) return;
+    if (client && replaced && replaced !== client) {
+      if (this.#runsWithoutOwnSignIn(provider) || this.#hooks.isProviderBusy(provider) || this.#signInOpen(provider))
+        return;
+      this.#forgetUsage(provider);
+      yield* this.#endSignedOutClient(provider, this.#disposals).pipe(Effect.ignore, Effect.forkIn(this.#scope));
+      return;
+    }
     if (client) this.#endedSignInClients.set(provider, client);
     logger.warn("The sign-in of a provider ended.", { provider });
     this.#forgetUsage(provider);

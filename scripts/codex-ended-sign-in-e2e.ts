@@ -19,6 +19,7 @@ const CASES = [
   "renewed",
   "check-fails",
   "still-listed",
+  "idle-still-listed",
   "restart-fails",
 ] as const;
 type Case = (typeof CASES)[number];
@@ -92,6 +93,7 @@ async function runCase(name: Case): Promise<CaseDetails> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const idleRelease = { afterMs: 200, unassignedAfterMs: 200, checkMs: 50 };
   const agents = new AgentService({
     store,
     mailbox,
@@ -99,7 +101,7 @@ async function runCase(name: Case): Promise<CaseDetails> {
     providerAccounts: accounts,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-    ...(name === "idle" ? { providerIdleRelease: { afterMs: 200, unassignedAfterMs: 200, checkMs: 50 } } : {}),
+    ...(name.startsWith("idle") ? { providerIdleRelease: idleRelease } : {}),
   });
 
   const provider = () => agents.getStatus().providers?.find((row) => row.id === "codex");
@@ -209,19 +211,19 @@ async function runCase(name: Case): Promise<CaseDetails> {
       return { shown, first: account("default"), added: account(added.id)?.state };
     }
 
-    if (name === "idle") {
+    if (name === "idle" || name === "idle-still-listed") {
       const agent = await create("Idle");
       await waitFor("the first turn", () => unfinished(agent.id).length === 0);
       const settled = () => calls().filter((call) => call.started).length;
       skewMs += 60 * 60_000;
       await new Promise((done) => setTimeout(done, 500));
       const before = settled();
-      end("refused");
+      end(name === "idle" ? "refused" : "still-listed");
       await poll(5);
       await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
       assert.ok(settled() > before, "The stopped Codex was started for the read.");
-      assert.deepEqual(await poll(5), []);
-      return { state: provider()?.state };
+      for (let step = 0; step < 3; step += 1) assert.deepEqual(await poll(61), []);
+      return { state: provider()?.state, starts: settled() - before };
     }
 
     if (name === "restart-fails") {
@@ -243,14 +245,10 @@ async function runCase(name: Case): Promise<CaseDetails> {
     if (name === "still-listed") {
       end("still-listed");
       await poll(5);
-      await waitFor("the restart", () => calls().filter((call) => call.started).length === 2);
-      for (let step = 0; step < 4; step += 1) {
-        await poll(61);
-        await new Promise((done) => setTimeout(done, 300));
-      }
+      await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
+      for (let step = 0; step < 3; step += 1) assert.deepEqual(await poll(61), []);
       const starts = calls().filter((call) => call.started).length;
       assert.equal(starts, 2, "A Codex that still lists the account is restarted only one time.");
-      assert.ok(!(await poll(61)).some((row) => row.used !== null), "The old numbers do not return.");
       return { starts, state: provider()?.state };
     }
 
