@@ -291,7 +291,7 @@ import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
 import { AgentRemoval, AgentRemovalFailed, type ProviderHistoryChoice } from "./agent/agent-removal";
-import { AgentSettingsRefused } from "./agent/agent-settings-refused";
+import { AgentSettingsRefused, workspaceOnlyModelSwitchRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
 import { AttachmentGateway } from "./agent/attachment-gateway";
@@ -6383,12 +6383,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           confinedProvider !== undefined &&
           workspaceOnlyUnavailable(confinedProvider)
         ) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw workspaceOnlyModelSwitchRefused(confinedProvider);
         }
         const queuedProvider =
           input.provider === undefined && input.model === undefined ? previous?.pendingRuntime?.provider : undefined;
         if (input.access === "workspace" && queuedProvider !== undefined && workspaceOnlyUnavailable(queuedProvider)) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw workspaceOnlyModelSwitchRefused(queuedProvider);
         }
         if (requestedProvider && previous && requestedProvider !== previous.provider) {
           if (!input.model || !input.provider) {

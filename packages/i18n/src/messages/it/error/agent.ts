@@ -263,6 +263,8 @@ export const messages = {
     "Nell’ultima ora gli script locali hanno eseguito le routine di questo agente {limit} volte. Riprova più tardi.",
   "error.agent.workspaceOnlyMacOnly":
     "Solo workspace è disponibile per questo provider solo su macOS. Scegli Accesso completo nelle impostazioni dell’agente.",
+  "error.agent.workspaceOnlyMacOnlyAskFirst":
+    "Solo workspace è disponibile per questo provider solo su macOS. Scegli Chiedi prima o Accesso completo nelle impostazioni dell'agente.",
   "error.agent.lowMemory":
     "Questo server ha poca memoria. Il tuo messaggio attende in coda e parte quando c’è memoria libera. Un piano più grande dà più memoria al server.",
   "error.agent.lowMemoryServer":

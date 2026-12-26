@@ -215,6 +215,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "载荷超过了 {limit} 个字符。",
   "error.agent.automationRateLimited": "过去一小时内，本地脚本已运行该助手的自动化任务 {limit} 次。请稍后再试。",
   "error.agent.workspaceOnlyMacOnly": "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择“完全访问”。",
+  "error.agent.workspaceOnlyMacOnlyAskFirst":
+    "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择先询问或完全访问。",
   "error.agent.lowMemory": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。更大的套餐会给服务器更多内存。",
   "error.agent.lowMemoryServer": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。",
   "error.agent.lowMemoryComputer":
