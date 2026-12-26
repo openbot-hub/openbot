@@ -117,6 +117,8 @@ const PICK_PAGE_SIZE = 500;
 const UNPAID_RETENTION_MS = 24 * 60 * 60_000;
 const SETUP_RETRY_AFTER_MS = 10 * 60_000;
 const CREATE_LOST_AFTER_MS = 10 * 60_000;
+const START_LOST_AFTER_MS = 30 * 60_000;
+const FAILED_START_READ_AFTER_MS = 10 * 60_000;
 const POOL_HOST_PATTERN = /^(?:leaseweb|contabo):\d{1,20}$/u;
 const MOVE_STATES: ReadonlySet<HostedServerState> = new Set([
   "stopping",
@@ -2395,6 +2397,41 @@ export class HostedServerService {
         }),
       );
       yield* step(
+        "lost starts",
+        Effect.gen({ self: this }, function* () {
+          const lostStarts = yield* hostedCall(() =>
+            dependencies.hosts
+              .prepare(
+                `SELECT ${ROW_COLUMNS} FROM hosted_servers
+             WHERE desired_state = 'running' AND operator_host IS NULL AND provider_sandbox_id IS NOT NULL
+               AND observed_error IS NULL AND move_started_at IS NULL AND NOT ${ARCHIVED_SQL} AND start_requested_at <= ?
+               AND (observed_state IN ('creating', 'starting')
+                 OR (observed_state = 'waking' AND (lease_until IS NULL OR lease_until <= ?))) LIMIT ?`,
+              )
+              .bind(now - START_LOST_AFTER_MS, now - START_LOST_AFTER_MS + LEASE_TTL_SECONDS * 1000, TICK_BATCH_SIZE)
+              .all<HostedServerRow>(),
+          );
+          yield* run(lostStarts.results, (row) => this.#failLostStart(row, now));
+        }),
+      );
+      yield* step(
+        "failed starts",
+        Effect.gen({ self: this }, function* () {
+          const failedStarts = yield* hostedCall(() =>
+            dependencies.hosts
+              .prepare(
+                `SELECT ${ROW_COLUMNS} FROM hosted_servers
+             WHERE desired_state = 'running' AND provider_sandbox_id IS NOT NULL
+               AND observed_state = 'error' AND observed_error = 'start_failed' AND updated_at <= ?
+             ORDER BY updated_at LIMIT ?`,
+              )
+              .bind(now - FAILED_START_READ_AFTER_MS, TICK_BATCH_SIZE)
+              .all<HostedServerRow>(),
+          );
+          yield* run(failedStarts.results, (row) => this.#refresh(row));
+        }),
+      );
+      yield* step(
         "resizing",
         Effect.gen({ self: this }, function* () {
           const resizing = yield* hostedCall(() =>
@@ -3321,6 +3358,37 @@ export class HostedServerService {
     dependencies.schedule(this.#poolAlert(text, mentionRoleId));
   });
 
+  readonly #failLostStart = Effect.fn("HostedServerService.failLostStart")(function* (
+    this: HostedServerService,
+    row: HostedServerRow,
+    now: number,
+  ): Effect.fn.Return<void, HostedFailure, HostedServerDependencies> {
+    const dependencies = yield* HostedServerDependencies;
+    const failed = yield* hostedCall(() =>
+      dependencies.hosts
+        .prepare(
+          `UPDATE hosted_servers SET observed_state = 'error', observed_error = 'start_failed', updated_at = ?
+           WHERE server_id = ? AND desired_state = 'running' AND operator_host IS NULL AND observed_state = ?
+             AND observed_error IS NULL AND start_requested_at = ? AND lease_until IS ?`,
+        )
+        .bind(now, row.server_id, row.observed_state, row.start_requested_at, row.lease_until)
+        .run(),
+    );
+    if (!d1Wrote(failed)) return;
+    console.warn("Hosted server did not start in time.", { serverId: row.server_id, state: row.observed_state });
+    this.#track(row, {
+      name: "hosted_server_action",
+      action: "setup_failed",
+      plan: row.plan,
+      error: "start_failed",
+      machine: "boat",
+    });
+    const waited = row.start_requested_at === null ? "" : ` for ${elapsedText(now - row.start_requested_at)}`;
+    yield* this.#alertPool(
+      `🛑 **Start lost** · ${row.plan} server · ${row.server_id.slice(0, 8)} · ${row.observed_state}${waited} · check the machine`,
+    );
+  });
+
   readonly #leavePoolMachine = Effect.fn("HostedServerService.leavePoolMachine")(function* (
     this: HostedServerService,
     row: HostedServerRow,
@@ -3962,11 +4030,13 @@ export class HostedServerService {
           dependencies.hosts
             .prepare(
               `UPDATE hosted_servers SET lease_until = NULL,
+               start_requested_at = CASE WHEN observed_state = 'waking' AND observed_error = 'provider_limit'
+                 THEN ? ELSE start_requested_at END,
                observed_error = CASE WHEN observed_state = 'waking' AND observed_error = 'provider_limit'
                  THEN NULL ELSE observed_error END
              WHERE server_id = ?`,
             )
-            .bind(row.server_id)
+            .bind(dependencies.now(), row.server_id)
             .run(),
         );
         return;
@@ -4030,6 +4100,8 @@ export class HostedServerService {
     const dependencies = yield* HostedServerDependencies;
     if (row.desired_state === "deleted") return false;
     if (row.provider_event_at !== null && eventAt < row.provider_event_at) return false;
+    const lostStart = row.observed_state === "error" && row.observed_error === "start_failed";
+    const sleeps = lostStart && state === "archived" && row.last_wake_reason !== "schedule";
     let observed = row.observed_state;
     let error = row.observed_error;
     const failingStop = stopFailing && isUsable(state);
@@ -4037,9 +4109,10 @@ export class HostedServerService {
       observed = failingStop ? "stopping" : "running";
       error = row.desired_state === "stopped" ? "plan_ended" : null;
     } else if (state === "archiving") {
-      observed = "stopping";
+      if (!lostStart) observed = "stopping";
     } else if (state === "archived") {
       observed = "stopped";
+      if (sleeps) error = null;
     } else if (state === "error" || state === "cancelled") {
       observed = "error";
       error = row.desired_state === "stopped" ? "plan_ended" : "provider_error";
@@ -4049,11 +4122,13 @@ export class HostedServerService {
     const updated = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
-          `UPDATE hosted_servers SET observed_state = ?, observed_error = ?, provider_event_at = ?, updated_at = ?
+          `UPDATE hosted_servers SET observed_state = ?, observed_error = ?, provider_event_at = ?, updated_at = ?,
+           desired_state = CASE WHEN ? = 1 AND desired_state = 'running' THEN 'idle' ELSE desired_state END
          WHERE server_id = ? AND desired_state != 'deleted' AND (provider_event_at IS NULL OR provider_event_at <= ?)
-           AND operator_host IS NULL`,
+           AND operator_host IS NULL
+           AND (? = 0 OR (observed_state = 'error' AND observed_error = 'start_failed'))`,
         )
-        .bind(observed, error, eventAt, dependencies.now(), row.server_id, eventAt)
+        .bind(observed, error, eventAt, dependencies.now(), sleeps ? 1 : 0, row.server_id, eventAt, lostStart ? 1 : 0)
         .run(),
     );
     if (!d1Wrote(updated)) return false;

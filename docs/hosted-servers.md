@@ -237,7 +237,8 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
      `POST /v2/hosting/servers/:id/wake` on the next key press or click, or when the user selects
      the server. Without this check, an open client would wake the server each time it stops.
    - Any other server that the client cannot reach (a lease end, a crash, `error`) gets a wake at
-     once. This resumes a `stopped` sandbox or one in `error`.
+     once. This resumes a `stopped` sandbox or one in `error`. A client that waited for a start and
+     reads `start_failed` sends no wake by itself: it shows the failure, and Retry sends the wake.
    - A network error gives no wake. A Worker with no status route (404 with another error code) gets
      the old wake path.
 
@@ -246,8 +247,8 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    wake, it connects again every 5 seconds, and reads the status every 30 seconds to show the step:
    the machine starts (`waking`, `starting`, `stopping`, or `stopped` with no error, which also gets a
    wake), OpenBot starts (`running`), or the provider refused the start (`waking` with
-   `provider_limit`). The client waits with no limit while the
-   machine starts. When the machine is `running` and its host does not connect in 15 minutes, the
+   `provider_limit`). The client waits 40 minutes while the machine starts, and 4 hours in total, also
+   for a restore or a move. When the machine is `running` and its host does not connect in 15 minutes, the
    client shows that the server did not start in time, as it does after 10 status reads in a row
    that fail. Restart is not available while the machine starts. It is available when the machine
    runs and OpenBot does not answer. The web client does the same for its one server, and checks a
@@ -264,6 +265,14 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    would become `stopped`. A `409` on a retry (boat already resumes the sandbox) clears the error, so
    the cron reads boat again when the webhook does not come. Any other resume failure sets `error` as
    before.
+
+   **Lost start.** When a boat machine does not start in 30 minutes, the cron sets `error` with
+   `observed_error = 'start_failed'` and sends one operator alert, so clients show the failure with
+   Retry. Moves, restores and rate-limited starts are not included. A machine that becomes usable
+   later sets the row to `running`; the cron reads the machine again every 10 minutes, for a lost
+   webhook. A machine that boat archives sets the row to `idle` and
+   `stopped`, so the keep-alive start still protects its disk; after a cron start, it starts the
+   server again one time instead.
 
    A paid server whose setup failed has no sandbox. A wake (Retry in the add server dialog) sets
    it up again at once, and the cron does this 10 minutes after each failure. Each attempt sends
