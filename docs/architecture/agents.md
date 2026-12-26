@@ -2125,6 +2125,13 @@ gets a rule for this: the search is done when the agent names its sources and th
 nothing new. When the check still asks only for more sources, it sets `onlyMoreSources`, and OpenBot
 ends the request with no notice. Other requests do not get this text, because it made the check
 continue finished work that had no search (#35829).
+When a tool step of the request failed, or its result or an earlier answer names an error (`toolRefusedItem`), the
+check gets a rule for a refused item: the item is done when the request or the saved instructions exclude the
+other ways to do it and the answer names the refusal. The earlier answers count because a saved step keeps no
+result of a command that succeeded. Without the rule, the check told an agent to delete a Git branch again that Git refused, and some
+agents then went around the limits of the user (#40900). The rule is a separate line, not a part of the "done"
+verdict: there, it made the check wait for the user after an offer to do the requested work. A second line below the
+notes of the earlier checks says that a note to try such an item again is wrong.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"

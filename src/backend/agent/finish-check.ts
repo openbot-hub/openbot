@@ -266,7 +266,7 @@ function resultPart(result: string): string {
   return text.startsWith("…") ? clipEnd(text, RESULT_CHARACTERS) : clip(text, RESULT_CHARACTERS);
 }
 
-function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): string[] {
+function earlierTurnLines(answers: readonly string[], gaps: readonly string[], toolRefused: boolean): string[] {
   if (answers.length === 0 && gaps.length === 0) return [];
   return [
     "",
@@ -290,6 +290,11 @@ function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): 
           "<earlier-checks>",
           ...gaps.map((gap) => `- ${clip(oneLine(gap), MISSING_CHARACTERS)}`),
           "</earlier-checks>",
+          ...(toolRefused
+            ? [
+                "When one of these lines asks to try again an item that a tool refused, and the request itself or the saved instructions exclude every other way to do that item, the line is wrong: the same command gives the same refusal. Do not repeat it.",
+              ]
+            : []),
         ]
       : []),
   ];
@@ -474,13 +479,22 @@ function stoppedProgramLines(programs: readonly StoppedProgram[]): string[] {
   ];
 }
 
+const REPORTED_REFUSAL = /\b(?:error|fatal|failed|refused|rejected|denied|cannot)\b/i;
+
+const reportsRefusal = (step: FinishCheckStep) => step.failed || REPORTED_REFUSAL.test(step.result ?? "");
+
+const toolRefusedItem = (input: FinishCheckInput) =>
+  [...input.steps, ...(input.earlierSteps ?? [])].some(reportsRefusal) ||
+  (input.earlierAnswers ?? []).some((answer) => REPORTED_REFUSAL.test(answer));
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
+  const toolRefused = toolRefusedItem(input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
   const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
-  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? []);
+  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], toolRefused);
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
@@ -668,6 +682,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
+        ]
+      : []),
+    ...(toolRefused
+      ? [
+          'An item that a tool refused is a special case. When the request itself or the saved instructions exclude every other way to do that item, such as force or a changed setting, and the answer names the item and the refusal, the item is done: the same command gives the same refusal, so never ask to try it again, also when an earlier check asked for it. When a way that neither of them excludes can remove the cause of the refusal, such as closing a file or leaving a branch that is in use, choose "continue" and name that way.',
         ]
       : []),
     'A number that the request sets as a target, such as a load time, is a special case. When the agent already improved and measured that number, and the answer says that the rest comes from a limit that the agent cannot change, such as a closed library or the limit of an outside service, choose "done" and do not suggest other ways. A missed target with no such limit, or with a way to improve it that the answer names and that the agent can do now without the user, is "continue". A step that failed is not such a limit.',
