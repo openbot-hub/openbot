@@ -19,6 +19,7 @@ import {
   type AgentDockThreadChoice,
   type AgentDockUsageLimit,
   type AgentTask,
+  type ChannelMessage,
   type ChannelPage,
   type ChannelSummary,
   type ChannelTask,
@@ -415,14 +416,16 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     const channelId = shownChannelId();
     const page = channelId ? channelPage(channelId) : null;
     if (!page) return [];
-    return withStoppedTasks(
-      withStepAnswers(
-        channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
-        new Set(channelWorkingTurns(page, new Set())),
-        (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+    return latestDockRows(
+      withStoppedTasks(
+        withStepAnswers(
+          channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
+          new Set(channelWorkingTurns(page, new Set())),
+          (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
+        ),
+        page,
+        (task) => stoppedTaskReason(task, { t, sourceText }),
       ),
-      stoppedChannelTasks(page),
-      (task) => stoppedTaskReason(task, { t, sourceText }),
     );
   });
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
@@ -1333,31 +1336,32 @@ function latestDockRows(
 
 function withStoppedTasks(
   rows: readonly AgentMessage[],
-  tasks: readonly ChannelTask[],
+  page: ChannelPage,
   reasonOf: (task: ChannelTask) => string | null,
 ): AgentMessage[] {
-  const withoutReasons = latestDockRows(rows);
-  const coordinatorTexts = new Set(
-    withoutReasons.filter((row) => row.senderAgentId === "coordinator").map((row) => row.body),
+  const rowIds = new Set(rows.map((row) => row.id));
+  const reasons = new Map<string, AgentMessage[]>();
+  for (const task of stoppedChannelTasks(page)) {
+    const reason = reasonOf(task);
+    const newest = page.messages.findLast((entry) => rowIds.has(entry.id) && belongsToTask(entry, task));
+    if (!reason || !newest || coordinatorReported(page, task)) continue;
+    reasons.set(newest.id, [...(reasons.get(newest.id) ?? []), stoppedTaskRow(task, reason)]);
+  }
+  return rows.flatMap((row) => [row, ...(reasons.get(row.id) ?? [])]);
+}
+
+function belongsToTask(entry: ChannelMessage, task: ChannelTask): boolean {
+  if (entry.id === task.requestMessageId) return true;
+  return entry.taskId !== null && (entry.taskId === task.id || entry.taskId === task.parentTaskId);
+}
+
+function coordinatorReported(page: ChannelPage, task: ChannelTask): boolean {
+  return page.messages.some(
+    (entry) =>
+      entry.author.kind === "coordinator" &&
+      entry.taskId === task.id &&
+      entry.message.text.trim() === task.error?.trim(),
   );
-  const reasons = tasks.flatMap((task) => {
-    const body = reasonOf(task);
-    return body && !coordinatorTexts.has(body)
-      ? [{ requestId: task.requestMessageId, row: stoppedTaskRow(task, body) }]
-      : [];
-  });
-  if (reasons.length === 0) return withoutReasons;
-  const shown = latestDockRows(
-    rows.flatMap((row) => [
-      row,
-      ...reasons.filter((reason) => reason.requestId === row.id).map((reason) => reason.row),
-    ]),
-  );
-  const kept = new Set(shown);
-  const withoutRequest = new Map(
-    reasons.filter(({ row }) => !kept.has(row)).map(({ row }) => [`${row.senderAgentId}\n${row.body}`, row]),
-  );
-  return [...shown, ...[...withoutRequest.values()].slice(-AGENT_DOCK_LIMITS.notes)];
 }
 
 function stoppedTaskRow(task: ChannelTask, body: string): AgentMessage {
