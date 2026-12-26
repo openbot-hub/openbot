@@ -1457,6 +1457,11 @@ function RemoteDesktop() {
     onSelectDisplay: selectRemoteDesktopDisplay,
   };
 
+  function closeFailedViewer() {
+    hideRemoteDesktopWorkspace();
+    if (remoteDesktopWorkspaceSession()) void disconnectRemoteDesktopWorkspace(false).catch(() => undefined);
+  }
+
   function viewer(id: string) {
     const initial = untrack(remoteDesktopWorkspaceServer);
     if (!initial || initial.id !== id) return null;
@@ -1465,7 +1470,7 @@ function RemoteDesktop() {
       return current?.id === id ? current : (last ?? initial);
     });
     return (
-      <LateWindow open={remoteDesktopWorkspaceVisible()} onClose={hideRemoteDesktopWorkspace}>
+      <LateWindow open={remoteDesktopWorkspaceVisible()} onClose={closeFailedViewer}>
         <RemoteDesktopWorkspace
           {...actions}
           server={server()}
