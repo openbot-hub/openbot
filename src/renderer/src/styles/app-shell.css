@@ -2242,8 +2242,13 @@ textarea {
   overflow-clip-margin: 8px;
 }
 
-.sidebar-agent-item + .sidebar-agent-item {
-  margin-top: 4px;
+.sidebar-agent-item + .sidebar-agent-item,
+.sidebar:not(.sidebar-compact)
+  .sidebar-chat-group:has(> header)
+  > .sidebar-section-collapse
+  > .sidebar-section-body
+  > .sidebar-agent-item:first-child {
+  margin-top: var(--openbot-space-1);
 }
 
 .sidebar-agent-item-dragging {
