@@ -14,6 +14,8 @@ export const CLOSE_WAIT_TOOL = "close_wait";
 export const LIST_WAITS_TOOL = "list_waits";
 
 const NEAR_LIMIT_MARGIN = 3;
+const ANSWER_DUE_NOTE =
+  "You closed a wait after you asked to end this turn without a message. Its request needs an answer: write the full result for the user now.";
 
 const waitOwnerSchema = z
   .string()
@@ -40,6 +42,7 @@ export interface AgentWaitsHooks {
   hasRoutine(agentId: string): boolean;
   requireKnownAgent(agentId: string): void;
   isSideThread(agentId: string, taskId: string): boolean;
+  wokenWaitClosed(agentId: string, turnId: string, wakeDeliveryId: string): "answer-due" | null;
 }
 
 export interface AgentWaitsOptions {
@@ -262,10 +265,17 @@ export class AgentWaits {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
+    const wakeDeliveryId = this.#store.get(agentId, parsed.data.waitId)?.wakeDeliveryId ?? null;
     if (!this.#store.delete(agentId, parsed.data.waitId))
       return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
     this.#changed(agentId);
-    return openBotToolResult({ closed: parsed.data.waitId });
+    const answerDue =
+      wakeDeliveryId !== null &&
+      this.#hooks.wokenWaitClosed(caller.agentId, params.turnId, wakeDeliveryId) === "answer-due";
+    return openBotToolResult({
+      closed: parsed.data.waitId,
+      ...(answerDue ? { status: "shown", note: ANSWER_DUE_NOTE } : {}),
+    });
   }
 
   #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {

@@ -1564,6 +1564,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#conversation.requireKnownAgent(agentId);
         },
         isSideThread: (agentId, taskId) => this.#tasks.isSideThread(agentId, taskId),
+        wokenWaitClosed: (agentId, turnId, wakeDeliveryId) =>
+          this.#turn.wokenWaitClosed(agentId, turnId, wakeDeliveryId),
       },
     });
     this.#routines = new RoutineScheduler({
@@ -2390,6 +2392,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return run === null ? !this.#routines.workflowStepFeedsWork(deliveryId) : quietRoutineRun(run);
         },
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
+        continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
         noUpdateCallTextEndsRun: (deliveryId) => this.#routines.noUpdateCallTextEndsRun(deliveryId),
         retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
         openRoutineRun: (deliveryId) => {
@@ -3279,6 +3282,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 deliveryIds.includes(wait.requestMessageId) ||
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
+        continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
         continuesClosedWait: (deliveryId) =>
           this.#routines.continuesWait(deliveryId) && this.#routines.wokenWaits(deliveryId).length === 0,
         routineReportDue: (report) => this.#expectRoutineReport(report),

@@ -3,6 +3,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   type AgentProviderId,
   type ConversationMessage,
+  isAgentAnswer,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
@@ -97,6 +98,7 @@ export interface ProviderHistoryImportInput {
   findMessageDelivery(messageId: string): DeliveryContext | null;
   redactModelText(text: string): string;
   quietRoutineDelivery(deliveryId: string): boolean;
+  continuesWait?(deliveryId: string): boolean;
   noUpdateCallTextEndsRun?(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
@@ -302,7 +304,13 @@ function importCompletedTurn(
   fragment: ProviderHistoryFragment,
 ): Effect.Effect<number, ProviderClientOperationError> {
   return Effect.gen(function* () {
-    const answers = yield* routineTurnAnswers(input, fragment.turnId);
+    const liveTurnId =
+      fragment.liveTurnId ??
+      (input.provider === "claude"
+        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
+        : null) ??
+      fragment.turnId;
+    const answers = yield* routineTurnAnswers(input, fragment.turnId, liveTurnId);
     const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
     const routineKeep =
       routine === "none" ? null : keptRoutineMessage(routine, input.provider, answers.callTextEndsRun);
@@ -314,12 +322,6 @@ function importCompletedTurn(
       ? (message: ConversationMessage) =>
           (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutPlaceholder)
       : routineKeep;
-    const liveTurnId =
-      fragment.liveTurnId ??
-      (input.provider === "claude"
-        ? storedPromptTurnId(input.database, input.publicThreadId, fragment.turnId)
-        : null) ??
-      fragment.turnId;
     const toLiveTurn = (message: ConversationMessage): ConversationMessage =>
       liveTurnId !== fragment.turnId && message.turnId === fragment.turnId
         ? { ...message, turnId: liveTurnId }
@@ -486,6 +488,7 @@ interface TurnAnswers {
 function routineTurnAnswers(
   input: ProviderHistoryImportInput,
   turnId: string,
+  liveTurnId: string,
 ): Effect.Effect<TurnAnswers, ProviderClientOperationError> {
   const followsUpOwnAnswer = (delivery: DeliveryContext["delivery"]) => input.followsUpOwnAnswer?.(delivery) === true;
   return Effect.gen(function* () {
@@ -501,6 +504,7 @@ function routineTurnAnswers(
     let imageGenerated = false;
     let needsNoUpdate = false;
     let reportsTask = false;
+    let continuesWait = false;
     let eligibleOnly = true;
     let teammateUpdates = true;
     let prompts = 0;
@@ -529,6 +533,7 @@ function routineTurnAnswers(
             input.skippableTaskReport?.(delivery.id) === true;
           if (continuesQuietRun || skippableTaskReport) needsNoUpdate = true;
           if (skippableTaskReport) reportsTask = true;
+          if (delivery !== undefined && input.continuesWait?.(delivery.id) === true) continuesWait = true;
           const eligible =
             delivery !== undefined &&
             ((input.quietTeammateThread === true &&
@@ -563,6 +568,7 @@ function routineTurnAnswers(
     }
     if (!eligibleOnly || !foundDelivery || (needsNoUpdate && !noUpdateCalled)) return turnAnswers("none");
     const { reported, filler, signaled } = answers.summary(routineOnly, routineOnly && callTextEndsRun);
+    if (continuesWait && showedAnswer(input, liveTurnId)) return turnAnswers("answered");
     if (failureReported || (reportsTask && (reported || filler))) return turnAnswers("answered");
     if (noUpdateCalled && !failureQuestioned)
       return turnAnswers(imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet");
@@ -593,6 +599,19 @@ function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: Prov
 function withoutAnswer(hidden: (text: string) => boolean) {
   return (message: ConversationMessage): ConversationMessage[] =>
     message.author === "assistant" && isTextAnswer(message) && hidden(message.text) ? [] : [message];
+}
+
+function showedAnswer(input: ProviderHistoryImportInput, turnId: string): boolean {
+  return input.database.connection
+    .prepare(
+      `SELECT message_json FROM projection_thread_messages
+       WHERE thread_id = ? AND turn_id = ? AND author = 'assistant'`,
+    )
+    .all(input.publicThreadId, turnId)
+    .some((row) => {
+      const message = decodeStoredMessageRow(row);
+      return message !== null && isAgentAnswer(message);
+    });
 }
 
 function storedTurnReport(input: ProviderHistoryImportInput, turnId: string): boolean {

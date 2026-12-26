@@ -143,6 +143,7 @@ const waits = new AgentWaits({
       conversation.requireKnownAgent(agentId);
     },
     isSideThread: (agentId, taskId) => tasks.isSideThread(agentId, taskId),
+    wokenWaitClosed: () => null,
   },
 });
 const timer = new RoutineTimer(

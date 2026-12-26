@@ -793,7 +793,7 @@ export interface OpenBotToolRouterHooks {
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | null;
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
   reportRoutineFailure(
     agentId: string,
     turnId: string,
@@ -3727,7 +3727,7 @@ export class OpenBotToolRouter {
         : this.#hooks.requestNoUpdate(senderAgentId, executionThreadId, params.turnId, channelRun?.part === "owner");
       if (outcome === null)
         return openBotToolFailure(
-          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, a result that comes after you answered in this chat, or a channel result that has nothing new for the user), for a report of your own completed task that has nothing new for the user, or when your background work wakes you again after your report. Give your answer as usual.",
+          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, a result that comes after you answered in this chat, or a channel result that has nothing new for the user), for a report of your own completed task that has nothing new for the user, for an event that wakes a wait you keep open, or when your background work wakes you again after your report. Give your answer as usual.",
         );
       if (outcome === "unanswered")
         return openBotToolFailure(
@@ -3756,7 +3756,13 @@ export class OpenBotToolRouter {
                   ? QUIET_MARKER_NOTE
                   : QUIET_NOTE,
             }
-          : { status: "shown", note: "Someone waits for this answer. Report the result as usual." },
+          : {
+              status: "shown",
+              note:
+                outcome === "wait-closed"
+                  ? "You closed a wait in this turn, so its request needs an answer. Write the full result for the user as your final answer."
+                  : "Someone waits for this answer. Report the result as usual.",
+            },
       );
     }
 

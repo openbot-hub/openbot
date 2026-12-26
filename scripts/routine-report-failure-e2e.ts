@@ -70,6 +70,7 @@ interface FakeCall {
     | "send_message"
     | "update_routine"
     | "await_event"
+    | "close_wait"
     | "interrupt_agent"
     | "dashboard_page"
     | "list_routine_flows"
@@ -84,6 +85,7 @@ interface FakeCall {
     expectsReply?: boolean;
     replyToMessageId?: string;
     note?: string;
+    waitId?: string;
     action?: string;
     pageId?: string;
     title?: string;
@@ -96,6 +98,9 @@ const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`
 const reportFailure = (reason: string): FakeCall => ({ tool: "routine_report_failure", arguments: { reason } });
 const failRun = (reason: string): FakeCall[] => [reportFailure(reason), reportFailure(reason)];
 const noUpdate: FakeCall = { tool: "routine_no_update", arguments: {} };
+const WOKEN_WAIT_ID = "WOKEN-WAIT-ID";
+const closeWokenWait: FakeCall = { tool: "close_wait", arguments: { waitId: WOKEN_WAIT_ID } };
+const wakeCalls = (...items: FakeCall[]) => `<<WAKE${JSON.stringify(items)}WAKE>>`;
 const inspectRoutines = (...next: FakeCall[]) => calls({ tool: "list_routines", arguments: {} }, ...next);
 const pauseRoutine = (routineId: string): FakeCall => ({
   tool: "update_routine",
@@ -218,7 +223,9 @@ const answer = (message) => {
       const start = text.lastIndexOf("--- routine task ---");
       const task = start >= 0 ? text.slice(start) : text;
       const answered = text.includes("This replies to message:") ? /<<REPLY([\\s\\S]*?)REPLY>>/.exec(task) : null;
-      const named = answered || /<<CALLS([\\s\\S]*?)CALLS>>/.exec(task);
+      const wokenWaitId = /^Wait ID: (\\S+)$/m.exec(text)?.[1];
+      const woken = text.includes("continues a wait that you opened") ? /<<WAKE([\\s\\S]*?)WAKE>>/.exec(task.replaceAll(${JSON.stringify(WOKEN_WAIT_ID)}, wokenWaitId)) : null;
+      const named = woken || answered || /<<CALLS([\\s\\S]*?)CALLS>>/.exec(task);
       const next = /<<NEXT([\\s\\S]*?)NEXT>>/.exec(task);
       const request = !named && task.includes("TEAMMATE-REQUEST") ? /Message from OpenBot teammate .*? \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)/.exec(task) : null;
       const requestReply = request && { tool: "send_message", arguments: { recipientAgentIds: [request[1]], replyToMessageId: request[2], text: task.includes("PLACEHOLDER-RESULT") ? "Status: done\\nResult: The cache is warm. PLACEHOLDER-REPLY <<ANSWERNo response requested.ANSWER>>" : "Status: done\\nResult: The build passed.\\nEvidence: none", expectsReply: false } };
@@ -514,6 +521,73 @@ try {
   const responder = await createAgent("Responder");
   const finisher = await createAgent("Finisher");
   const since = new Date().toISOString();
+
+  const wakeCases = [
+    { name: "Open", woken: [noUpdate], quiet: true, waitsLeft: 1 },
+    { name: "Closed first", woken: [closeWokenWait, noUpdate], quiet: false, waitsLeft: 0 },
+    { name: "Closed last", woken: [noUpdate, closeWokenWait], quiet: false, waitsLeft: 0 },
+    { name: "Failed", woken: [...failRun(REASON), noUpdate], quiet: false, waitsLeft: 1 },
+  ];
+  const wokenTurns = await Promise.all(
+    wakeCases.flatMap((wakeCase) =>
+      ["main chat", "side thread"].map(async (place) => {
+        const label = `${wakeCase.name}, ${place}`;
+        const waiter = await createAgent(`Waiter-${label.replaceAll(/\W+/g, "-")}`);
+        const routine = agents.routineRecords.save({ kind: "agent", id: waiter.id }, undefined, {
+          name: "Deploy events",
+          instruction: "Handle the deploy event.",
+          active: true,
+          timezone: "UTC",
+          runIn: "thread",
+          trigger: { kind: "webhook", eventType: null, filters: [], secretCiphertext: "unused" },
+        });
+        const answer = `The deploy result for ${label}.`;
+        const text = `Wait for the deploy. KEEP-HISTORY ${finalAnswer(answer)} ${wakeCalls(...wakeCase.woken)} ${calls({
+          tool: "await_event",
+          arguments: { routineId: routine.id, note: "The deploy." },
+        })}`;
+        if (place === "main chat") await runCauseEffect(agents.sendMessage({ agentId: waiter.id, text }));
+        else await runCauseEffect(agents.startTask({ agentId: waiter.id, text }));
+        const idle = () => agents.listQueue(waiter.id).deliveries.every((delivery) => ended(delivery.status));
+        await waitFor(`the wait of ${label}`, () => agents.listWaits(waiter.id).waits.length === 1 && idle());
+        const now = new Date().toISOString();
+        await runCauseEffect(
+          agents.routineRecords.receiveWebhook({ kind: "agent", id: waiter.id }, routine.id, {
+            deliveryId: randomUUID(),
+            eventType: "deploy",
+            data: {},
+            occurredAt: now,
+            receivedAt: now,
+          }),
+        );
+        const { turnId } = await waitFor(`the woken turn of ${label}`, () =>
+          fakeEntries().find(
+            (entry) =>
+              entry.method === "turn/start" &&
+              entry.text?.includes("continues a wait that you opened") === true &&
+              entry.text.includes(answer),
+          ),
+        );
+        await waitFor(
+          `the end of ${label}`,
+          () => idle() && turnAnswer(waiter.id, turnId) === (wakeCase.quiet ? null : answer),
+        );
+        return { ...wakeCase, label, answer, agentId: waiter.id, turnId };
+      }),
+    ),
+  );
+  for (const { label, quiet, waitsLeft, agentId, turnId } of wokenTurns) {
+    const noUpdateResult = toolResults(turnId, "routine_no_update")[0]?.result?.contentItems[0]?.text ?? "";
+    const closeResult = toolResults(turnId, "close_wait")[0]?.result?.contentItems[0]?.text ?? "";
+    pass(
+      `The no-update tool and the chat agree when an event wakes a wait (${label}) (#40856)`,
+      agents.listWaits(agentId).waits.length === waitsLeft &&
+        (label.startsWith("Closed last")
+          ? noUpdateResult.includes('"quiet"') && closeResult.includes('"shown"')
+          : noUpdateResult.includes(quiet ? '"quiet"' : '"shown"') && !closeResult.includes('"shown"')),
+      { noUpdateResult, closeResult, waits: agents.listWaits(agentId).waits.length },
+    );
+  }
 
   const healthName = "Health check";
   const health = createRoutine(checker.id, healthName, `Check the server. ${inspectRoutines(...failRun(REASON))}`);
@@ -3009,7 +3083,10 @@ try {
   await runCauseEffect(agents.initialize());
   await waitFor(
     "the history import after a restart",
-    () => keptRuns.every(({ turnId }) => storedType(`imported-${turnId}`) !== undefined),
+    () =>
+      [...keptRuns, ...wokenTurns.filter(({ label }) => label.endsWith("side thread"))].every(
+        ({ turnId }) => storedType(`imported-${turnId}`) !== undefined,
+      ),
     60_000,
   );
   const keptTypes = keptRuns.map(({ name, turnId }) => ({ name, type: storedType(`message-${turnId}`) }));
@@ -3020,6 +3097,11 @@ try {
       keptTypes[2]?.type === ROUTINE_QUIET_ANSWER_ITEM_TYPE &&
       keptTypes[3]?.type !== "final_answer",
     keptTypes,
+  );
+  pass(
+    "The turn of a woken wait stays as it was after a restart (#40856)",
+    wokenTurns.every(({ agentId, turnId, quiet, answer }) => turnAnswer(agentId, turnId) === (quiet ? null : answer)),
+    wokenTurns.map(({ label, agentId, turnId }) => ({ label, answer: turnAnswer(agentId, turnId) })),
   );
   report.passed = true;
 } catch (error) {
