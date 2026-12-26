@@ -1019,9 +1019,9 @@ The unit (`openbot.service`):
   `systemd-oomd`. Without the D-Bus reload, a `systemd-oomd` that is installed while D-Bus runs has
   no bus name (`org.freedesktop.oom1`), and `oomctl` waits 25 s and fails. It does not restart
   `systemd-oomd` in other cases: a restart clears the pressure history that the 30 s rule needs.
-  The Ubuntu package also sets `ManagedOOMSwap=auto` on `-.slice` (no action) and a 50% pressure
-  rule on `user@.service`; on a hosted server, the user managers hold only the `systemd` of SSH
-  logins.
+  The Ubuntu package also sets `ManagedOOMSwap=auto` on `-.slice` (no action, replaced by the rule
+  for the processes outside OpenBot below) and a 50% pressure rule on `user@.service`; on a hosted
+  server, the user managers hold only the `systemd` of SSH logins.
 
   Why: `MemoryMax` does not count swap, and zram keeps its compressed pages in memory outside the
   unit. On 2026-11-30 a 24 GB server (12 GB zram) had main at 7.4 GB and one renderer at 4.6 GB.
@@ -1034,8 +1034,28 @@ The unit (`openbot.service`):
   `scripts/hosting/memory-guard-e2e.ts root@<test machine> --fresh` installs the guard on a test
   machine without OpenBot, checks that a second run changes nothing, and runs a memory leak in a
   unit with the memory lines of `openbot.service`. `systemd-oomd` stops it, the unit starts again,
-  the kernel's OOM killer does not act and SSH answers. It writes
+  the kernel's OOM killer does not act and SSH answers. It also runs a leak in a cron job and in
+  another service, and checks that the unit does not stop. It writes
   `.openbot-build/memory-guard-e2e/report.json`.
+- Processes outside OpenBot: `install_memory_guard` also writes two drop-ins named
+  `50-openbot.conf` on a hosted server, and runs `systemctl daemon-reload` when one changed. The
+  limits then apply without a restart of cron.
+
+  | Drop-in | Setting | Effect |
+  | --- | --- | --- |
+  | `cron.service.d` | `MemoryMax=50%`, `MemorySwapMax=25%`, `OOMPolicy=continue` | At the limit, the kernel stops the largest process of the cron jobs. Cron and the other jobs continue. |
+  | `-.slice.d` | `ManagedOOMSwap=kill` | When the used memory and the used swap are above 80%, `systemd-oomd` stops the cgroup with the most swap on the machine, not only in `openbot.service`. |
+
+  Cron needs its own limit because all jobs, and the programs that they leave running, are in one
+  cgroup: `systemd-oomd` would stop all of them. `MemorySwapMax` in percent is a part of the
+  memory, not of the swap (measured with systemd 259; its manual says the swap). The zram swap is
+  half of the memory, so 25% is half of that swap. To change a limit for one server, use
+  `systemctl edit cron.service`: its `override.conf` comes after `50-openbot.conf`.
+
+  Why: on 2026-12-25 a cron job on a 16 GB server filled the memory and the 8 GB swap. Only
+  `openbot.service` had a `ManagedOOMSwap` rule, so `systemd-oomd` stopped `main`, which had 362 MB
+  in the swap. That freed almost nothing. The kernel stopped an `ffmpeg` of 14.7 GB in
+  `cron.service` 20 minutes later.
 - Temporary files stay on the disk. Ubuntu 26.04 mounts `/tmp` as tmpfs (`tmp.mount`, up to half of
   the memory). Files that agents leave there go to the zram swap and stay until a boot or for 10
   days. They then keep the used memory and the used swap above the `systemd-oomd` limits: it stops
@@ -1258,9 +1278,10 @@ child at 500 in a unit at -500 that takes 32 MB each 250 ms) compared unit limit
 | 75% | 10% | 392 MiB | the unit's |
 
 In each case the killer took the child at 500, and the unit, its other process and sshd stayed.
-`MemorySwapMax` takes a percentage of all swap. The processes outside the unit use about 665 MB
-(17% of the memory), so above about 75% the machine is full before the unit is. The unit's own killer
-is not necessary, because the kernel's also picks the process with the highest value.
+`MemorySwapMax` takes a percentage of the memory, which was about equal to the swap here. The
+processes outside the unit use about 665 MB (17% of the memory), so above about 75% the machine is
+full before the unit is. The unit's own killer is not necessary, because the kernel's also picks the
+process with the highest value.
 
 A boat trial account refuses a sandbox with no auto-stop, or a TTL longer than 2 hours
 (`trial_auto_stop_required`), and the Worker shows it as `provider_billing`. The Worker sends a
