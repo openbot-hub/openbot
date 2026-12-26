@@ -277,7 +277,7 @@ export function channelReadMeta(
   return { ...channelReadPage(channels, channelId, undefined, viewer), messages: [] };
 }
 
-export function channelReadPage(
+function channelReadPage(
   channels: Pick<ChannelService, "store" | "taskWaits" | "startingTaskIds">,
   channelId: string,
   beforeSequence: number | undefined,
