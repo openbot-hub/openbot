@@ -200,6 +200,7 @@ interface AuthenticatedPeer {
   multiplex: boolean;
   teamRelay: boolean;
   peerClients: boolean;
+  appVersion: string | null;
   slackTeams: Map<string, number>;
   telegramChats: Map<string, number>;
   discordGuilds: Map<string, number>;
@@ -855,6 +856,15 @@ export class SignalService {
 
   connectedHosts(hostIds: readonly string[]): string[] {
     return hostIds.filter((hostId) => this.#currentHost(hostId) !== null);
+  }
+
+  hostVersions(hostIds: readonly string[]): Record<string, string> {
+    return Object.fromEntries(
+      hostIds.flatMap((hostId) => {
+        const appVersion = this.#currentHost(hostId)?.appVersion;
+        return appVersion ? [[hostId, appVersion]] : [];
+      }),
+    );
   }
 
   settledHosts(signalId: string, settledBefore: number): SignalHostSocket[] {
@@ -2468,6 +2478,7 @@ export class SignalService {
           multiplex: message.peer === "host" && message.multiplex === true,
           teamRelay: message.peer !== "ingress" && message.teamRelay === true,
           peerClients: message.peer === "host" && message.peerClients === true,
+          appVersion: message.peer === "host" ? (message.appVersion ?? null) : null,
           slackTeams: new Map(),
           telegramChats: new Map(),
           discordGuilds: new Map(),

@@ -21,6 +21,7 @@ const RESTARTS_AT_ONCE = 10;
 const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
+const VERSIONS_SHOWN = 6;
 const DAILY_HOUR = 9;
 const DAILY_ZONE = "Europe/Warsaw";
 
@@ -85,13 +86,17 @@ type Fault = Omit<Problem, "label">;
 
 const SILENT_MACHINE: Fault = { reason: "the machine does not answer", group: "server" };
 
-const connectedHostsSchema = z.object({ connected: z.array(z.string()), single: z.boolean() });
+const connectedHostsSchema = z.object({
+  connected: z.array(z.string()),
+  versions: z.record(z.string(), z.string()).default({}),
+  single: z.boolean(),
+});
 
 interface SignalHome {
   ready: boolean;
   listed: boolean;
   complete: boolean;
-  connected: string[];
+  connected: Map<string, string | null>;
 }
 
 const SERVER_GROUPS = ["Hosted servers", "Custom and internal servers"] as const;
@@ -108,6 +113,7 @@ interface Check {
   problems: Map<string, Problem>;
   members: Map<string, Member>;
   neverUp: string[];
+  versions: (string | null)[];
 }
 
 interface Message {
@@ -189,7 +195,7 @@ async function signalReady(host: string): Promise<boolean> {
 }
 
 async function connectedHosts(host: string, token: string, hostIds: readonly string[]) {
-  const connected: string[] = [];
+  const connected: SignalHome["connected"] = new Map();
   let single = true;
   for (let offset = 0; offset < hostIds.length; offset += HOSTS_PER_REQUEST) {
     const response = await fetch(`https://${host}/internal/connected-hosts`, {
@@ -200,7 +206,7 @@ async function connectedHosts(host: string, token: string, hostIds: readonly str
     });
     if (!response.ok) throw new Error(`Signal answered ${response.status}.`);
     const answer = connectedHostsSchema.parse(await response.json());
-    connected.push(...answer.connected);
+    for (const hostId of answer.connected) connected.set(hostId, answer.versions[hostId] ?? null);
     single &&= answer.single;
   }
   return { connected, single };
@@ -214,7 +220,12 @@ async function readSignalHome(host: string, token: string, hostIds: readonly str
       return null;
     }),
   ]);
-  return { ready, listed: answer !== null, complete: answer?.single ?? false, connected: answer?.connected ?? [] };
+  return {
+    ready,
+    listed: answer !== null,
+    complete: answer?.single ?? false,
+    connected: answer?.connected ?? new Map(),
+  };
 }
 
 function machineAnswers(address: string): Promise<boolean> {
@@ -280,7 +291,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
   const running = state.rows.filter((row) => row.desired_state === "running");
   const homes = signalHomes();
   const lists = providerLists(environment);
-  const connected = new Set<string>();
+  const connected: SignalHome["connected"] = new Map();
   let signalIsComplete = true;
   let signalAnswers = false;
   const [listsAreNew] = await Promise.all([
@@ -297,7 +308,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
         token,
         running.map((row) => row.server_id),
       );
-      for (const hostId of home.connected) connected.add(hostId);
+      for (const [hostId, version] of home.connected) connected.set(hostId, version ?? connected.get(hostId) ?? null);
       signalIsComplete &&= home.complete;
       signalAnswers ||= home.ready;
       const label = `Signal · ${host}`;
@@ -374,7 +385,7 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
     record(key, fault && { label, reason: fault.reason, group: "unused" });
   }
   state.seen = [...seen].filter((key) => known.has(key));
-  return { known, checked, problems, members, neverUp };
+  return { known, checked, problems, members, neverUp, versions: [...connected.values()] };
 }
 
 const confirmed = ({ group, runs, alerted }: Failure) => alerted || runs >= FAILURES_BEFORE_ALERT[group];
@@ -448,6 +459,19 @@ function groupLine(group: Member["group"], check: Check, open: ReadonlySet<strin
   return [parts.join(" · ")];
 }
 
+function versionLine({ versions }: Check): string[] {
+  const counts = new Map<string, number>();
+  for (const version of versions) if (version !== null) counts.set(version, (counts.get(version) ?? 0) + 1);
+  if (counts.size === 0) return [];
+  const newestFirst = [...counts].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }));
+  const parts = newestFirst.slice(0, VERSIONS_SHOWN).map(([version, count]) => `${count} on ${version}`);
+  const older = newestFirst.slice(VERSIONS_SHOWN).reduce((sum, [, count]) => sum + count, 0);
+  if (older > 0) parts.push(`${older} on older versions`);
+  const unknown = versions.filter((version) => version === null).length;
+  if (unknown > 0) parts.push(`${unknown} not known`);
+  return [`OpenBot versions: ${parts.join(" · ")}`];
+}
+
 function changeLine(state: State, check: Check): string[] {
   if (!state.daily) return [];
   const before = new Set(state.daily.servers);
@@ -460,7 +484,11 @@ function changeLine(state: State, check: Check): string[] {
 function dailyText(state: State, check: Check, now: number): string {
   const open = Object.entries(state.failures).filter(([key, failure]) => check.known.has(key) && confirmed(failure));
   const openKeys = new Set(open.map(([key]) => key));
-  const lines = [...GROUPS.flatMap((group) => groupLine(group, check, openKeys)), ...changeLine(state, check)];
+  const lines = [
+    ...GROUPS.flatMap((group) => groupLine(group, check, openKeys)),
+    ...versionLine(check),
+    ...changeLine(state, check),
+  ];
   const title =
     open.length === 0 ? "🟢 **Daily server status** · all OK" : `🔴 **Daily server status** · ${open.length} open`;
   const sections = [`${title}\n${listed(lines, lines.length)}`];

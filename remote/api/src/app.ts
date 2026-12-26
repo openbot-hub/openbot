@@ -502,7 +502,11 @@ export function createRemoteApiApp(
       const hostIds = connectedHostsRequest(body);
       if (!hostIds) return emptyResponse(400);
       return Response.json(
-        { connected: signal.connectedHosts(hostIds), single: !handoff.linked() },
+        {
+          connected: signal.connectedHosts(hostIds),
+          versions: signal.hostVersions(hostIds),
+          single: !handoff.linked(),
+        },
         { headers: { "Cache-Control": "no-store" } },
       );
     })

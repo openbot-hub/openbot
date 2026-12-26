@@ -1583,6 +1583,10 @@ server, and a Contabo machine that is not paid.
   large database can take more than 10 minutes, so the alert comes after 10 runs. When more than 10 servers are not
   connected in the same run, it is not a normal restart, and the alert comes after 2 runs. A restart that
   ends sooner is not in the daily status.
+- **OpenBot versions**: a hosted server gives its version when it connects to Signal, and the Signal home
+  gives it to the watch. The status shows the 6 newest versions and the sum of the others. A server with a
+  release that does not send its version, or on a Signal home without this field, is "not known". The line
+  is not in the status while no version is known.
 - **Not checked**: a server that is not connected while it moves or starts, or while a Signal home does
   not give its full list (a handoff, or a home that is down). It sends no alert.
 
@@ -1590,7 +1594,7 @@ server, and a Contabo machine that is not paid.
 | --- | --- |
 | 🔴 Down | The check failed in 2 runs in a row, or in 10 runs (about 20 minutes) for a restart (above) and for a machine without a server, because a reinstall can take 15 minutes. It comes one time and tags the backend team. |
 | 🟠 Not read | A machine list, the server list or the connected servers of a Signal home did not come for 15 runs in a row (about 30 minutes). It comes one time and tags the backend team. |
-| 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
+| 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the number of connected hosted servers on each OpenBot version, the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
 | 🔴 Server watch | The watch itself failed 3 times in a row. It tags the backend team and comes again after 720 more failed runs (about one day). |
 
 A server or a watch that works again sends no message. The next daily status shows the server under the

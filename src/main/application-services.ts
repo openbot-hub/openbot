@@ -1972,6 +1972,7 @@ export async function createApplicationServices({
     developmentUrl: developmentUrl ?? null,
     iceTransportPolicy: developmentUrl && process.env.OPENBOT_DEV_ICE_TRANSPORT_POLICY === "relay" ? "relay" : "all",
     prepareWindow: () => ensureDefaultSessionConfigured(),
+    hostedAppVersion: hostedServer ? app.getVersion() : undefined,
   });
   teamWebRtcBridge.on("accountProfileChanged", refreshAccountProfile);
   teardown.push(TEARDOWN_ORDER.teamWebRtcBridge, "the team WebRTC bridge", () =>

@@ -23,6 +23,7 @@ interface World {
   leaseweb: { id: string; reference: string; ip: string }[];
   contabo: { instanceId: number; displayName: string; status: string; ip: string }[];
   rows: Record<string, string | number | null>[];
+  versions: Record<string, string>;
   disconnected: string[];
   silent: string[];
   homesDown: string[];
@@ -64,7 +65,9 @@ globalThis.fetch = async (input, init = {}) => {
       return new Response(null, { status: 404 });
     }
     const connected = JSON.parse(init.body).hostIds.filter((id) => connectedTo(url.host, id));
-    return Response.json({ connected, single: !world.homesInHandoff.includes(url.host) });
+    const known = connected.filter((id) => world.versions[id]).map((id) => [id, world.versions[id]]);
+    const versions = known.length > 0 ? { versions: Object.fromEntries(known) } : {};
+    return Response.json({ connected, ...versions, single: !world.homesInHandoff.includes(url.host) });
   }
   if (url.host === "api.leaseweb.com") {
     const account = new Headers(init.headers).get("x-lsw-auth")?.replace("leaseweb-secret-", "");
@@ -143,6 +146,7 @@ function newWorld(): World {
       row(60, "contabo:301"),
       row(61, null),
     ],
+    versions: {},
     disconnected: [],
     silent: [...IGNORED],
     homesDown: [],
@@ -289,6 +293,10 @@ async function main() {
     const removed = ["leaseweb:101", "leaseweb:110"];
     world.rows = world.rows.filter((item) => !removed.includes(String(item.operator_host)));
     world.leaseweb = world.leaseweb.filter(({ id }) => !removed.includes(`leaseweb:${id}`));
+    const setVersions = (versions: readonly string[]) => {
+      world.versions = Object.fromEntries(versions.map((version, index) => [serverId(index + 20), version]));
+    };
+    setVersions(["0.96.6", "0.96.10", "0.96.6", "0.96.10", "0.96.10", "0.95.0"]);
     const nextDay = await run(24 * 60);
     expect("the next status has each group, the open issues, the fixed issues and the new list", nextDay, [
       [
@@ -297,6 +305,7 @@ async function main() {
         "- Custom and internal servers: 1 of 1 up",
         "- Free pool machines: 0 of 1 up · 1 down",
         "- Signal homes: 8 of 8 up",
+        "- OpenBot versions: 3 on 0.96.10 · 2 on 0.96.6 · 1 on 0.95.0 · 53 not known",
         "- Server list: +2 −2 since the last status",
         "",
         "**Open issues** · 3",
@@ -458,7 +467,15 @@ async function main() {
     world.failing = [];
     heal();
     await run();
+    setVersions(["0.96.8", "0.96.7", "0.96.6", "0.96.5", "0.96.4", "0.96.3", "0.96.2", "0.96.2", "0.96.1"]);
     const fixed = await run(24 * 60);
+    check(
+      "a status with many versions gives the 6 newest and the sum of the others",
+      fixed.texts[0]?.includes(
+        "- OpenBot versions: 1 on 0.96.8 · 1 on 0.96.7 · 1 on 0.96.6 · 1 on 0.96.5 · 1 on 0.96.4 · 1 on 0.96.3 · 3 on older versions · ",
+      ) === true,
+      fixed,
+    );
     check(
       "a status with many fixed issues stays short",
       fixed.texts.length === 1 &&
