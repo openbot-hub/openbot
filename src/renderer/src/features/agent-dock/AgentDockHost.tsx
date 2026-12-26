@@ -21,6 +21,7 @@ import {
   type AgentTask,
   type ChannelPage,
   type ChannelSummary,
+  type ChannelTask,
   isAttachmentSummary,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
@@ -40,6 +41,7 @@ import {
   agentDockSeatKey,
 } from "@openbot/ui/features/agent-dock/AgentDock";
 import { isDockAnswer, isDockMessage } from "@openbot/ui/features/agent-dock/AgentDockChat";
+import { stoppedTaskReason } from "@openbot/ui/features/channels/ChannelStoppedTasks";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
@@ -73,6 +75,7 @@ import {
   channelWorkingTurns,
   laterSentChannelMessageId,
   sentChannelMessageId,
+  stoppedChannelTasks,
 } from "../channels/channel-conversation-rows";
 import { withThreadRequests } from "../channels/channel-threads";
 import { useChannels } from "../channels/channels-context";
@@ -412,12 +415,14 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     const channelId = shownChannelId();
     const page = channelId ? channelPage(channelId) : null;
     if (!page) return [];
-    return latestDockRows(
+    return withStoppedTasks(
       withStepAnswers(
         channelConversationRows(page.messages.filter(channelMessageHasContent), page.tasks, sourceText).map(asOwn),
         new Set(channelWorkingTurns(page, new Set())),
         (row) => agentList().find((agent) => agent.id === row.senderAgentId)?.provider,
       ),
+      stoppedChannelTasks(page),
+      (task) => stoppedTaskReason(task, { t, sourceText }),
     );
   });
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
@@ -1324,6 +1329,46 @@ function latestDockRows(
     .slice(-AGENT_DOCK_LIMITS.notes);
   const kept = new Set([...messages, ...notes]);
   return shown.filter((row) => kept.has(row));
+}
+
+function withStoppedTasks(
+  rows: readonly AgentMessage[],
+  tasks: readonly ChannelTask[],
+  reasonOf: (task: ChannelTask) => string | null,
+): AgentMessage[] {
+  const withoutReasons = latestDockRows(rows);
+  const coordinatorTexts = new Set(
+    withoutReasons.filter((row) => row.senderAgentId === "coordinator").map((row) => row.body),
+  );
+  const reasons = tasks.flatMap((task) => {
+    const body = reasonOf(task);
+    return body && !coordinatorTexts.has(body)
+      ? [{ requestId: task.requestMessageId, row: stoppedTaskRow(task, body) }]
+      : [];
+  });
+  if (reasons.length === 0) return withoutReasons;
+  const shown = latestDockRows(
+    rows.flatMap((row) => [
+      row,
+      ...reasons.filter((reason) => reason.requestId === row.id).map((reason) => reason.row),
+    ]),
+  );
+  const kept = new Set(shown);
+  const withoutRequest = new Map(
+    reasons.filter(({ row }) => !kept.has(row)).map(({ row }) => [`${row.senderAgentId}\n${row.body}`, row]),
+  );
+  return [...shown, ...[...withoutRequest.values()].slice(-AGENT_DOCK_LIMITS.notes)];
+}
+
+function stoppedTaskRow(task: ChannelTask, body: string): AgentMessage {
+  return {
+    id: `${task.id}:stopped`,
+    author: "agent",
+    senderAgentId: task.ownerAgentId ?? undefined,
+    kind: "error",
+    body,
+    time: "",
+  };
 }
 
 function keepNoteIdentity(
