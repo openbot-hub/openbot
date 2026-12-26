@@ -69,7 +69,7 @@ interface Props {
   active: boolean;
   handover: boolean;
   background: boolean;
-  fullLoad?: boolean;
+  fullLoad: boolean;
   directory: RemoteTeamDirectoryClient;
   sync: MobileServerSync;
   register(hostId: string, handle: ServerConnectionHandle | null): void;
@@ -80,9 +80,9 @@ interface Props {
     failure: RemoteConnectionFailure | null,
     resuming: boolean,
   ): void;
-  onMembershipChanged?(): Promise<void>;
+  onMembershipChanged(): Promise<void>;
   onTeamEvent(hostId: string, event: RemoteTeamEvent): void;
-  onUnavailable?(hostId: string): void;
+  onUnavailable(hostId: string): void;
   wasRemoved(hostId: string): boolean;
 }
 
@@ -92,7 +92,7 @@ export const ServerConnection = memo(function ServerConnection({
   active,
   handover,
   background,
-  fullLoad = false,
+  fullLoad,
   directory,
   sync,
   register,
@@ -148,7 +148,6 @@ export const ServerConnection = memo(function ServerConnection({
     resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
     if (last) onStatusRef.current(hostId, last.status, last.failure, true);
   }, [hostId, endResume]);
-  const attach = useCallback((value: RemoteTeamTransportRef | null) => setClient(value), []);
   const [nativeClient, setNativeClient] = useState<RemoteTeamTransportRef | null>(null);
   const current = nativeClient ?? client;
   const onMembershipChangedRef = useRef(onMembershipChanged);
@@ -183,12 +182,12 @@ export const ServerConnection = memo(function ServerConnection({
         "connection",
         `${hostId} ${update.state}${update.code ? ` (${update.code})` : ""}${update.message ? `: ${update.message}` : ""}${update.reference ? ` [${update.reference}]` : ""}${update.hostOffline ? ", host not on Signal" : ""}${update.resync ? ", resync" : ""}`,
       );
-      if (update.hostOffline && activeRef.current) onUnavailableRef.current?.(hostId);
+      if (update.hostOffline && activeRef.current) onUnavailableRef.current(hostId);
       if (update.state === "online" && update.lostAfterMs !== undefined) lostAfterMs.current = update.lostAfterMs;
       if (update.state === "offline") {
         if (activeRef.current && !backgroundRef.current) analytics.lost(update.reference);
         if (update.code === "session_revoked") {
-          if (activeRef.current) void onMembershipChangedRef.current?.().catch(() => undefined);
+          if (activeRef.current) void onMembershipChangedRef.current().catch(() => undefined);
           else membershipRefreshPending.current = true;
         }
         const error = referencedError(update.message ?? sourceText("error.remote.desktopOffline"), update.reference);
@@ -238,7 +237,7 @@ export const ServerConnection = memo(function ServerConnection({
         switchToWebView("stalled in ICE gathering");
     },
     onPhase: handlePhase,
-    onMembershipChanged: async () => onMembershipChangedRef.current?.(),
+    onMembershipChanged: async () => onMembershipChangedRef.current(),
     onAccountProfileChanged: () => refreshProfileRef.current(),
     onNetworkRestored: handleNetworkRestored,
     onNewPage: handleNewPage,
@@ -348,7 +347,7 @@ export const ServerConnection = memo(function ServerConnection({
             const reference = errorReference(error);
             if (initiatingContext.isCurrent()) {
               finish?.("failed", initiatingContext.stage, reference);
-              onUnavailableRef.current?.(hostId);
+              onUnavailableRef.current(hostId);
             }
             supportLog.add(
               "warn",
@@ -439,7 +438,7 @@ export const ServerConnection = memo(function ServerConnection({
     if (returned && (phase === "waiting" || phase === "cooldown")) controller.current?.resume();
     if (active && membershipRefreshPending.current) {
       membershipRefreshPending.current = false;
-      void onMembershipChanged?.().catch(() => undefined);
+      void onMembershipChanged().catch(() => undefined);
     }
   }, [active, hostId, onMembershipChanged, analytics, endResume]);
 
@@ -453,7 +452,7 @@ export const ServerConnection = memo(function ServerConnection({
   if (nativeForeground) return null;
   return (
     <RemoteTeamTransport
-      ref={attach}
+      ref={setClient}
       hostId={hostId}
       active={active && !nativeClient}
       directory={directory}

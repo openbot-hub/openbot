@@ -177,8 +177,7 @@ function ConnectorSuggestion({
           ? "unavailable"
           : row.status === "connected"
             ? "connected"
-            : // `attention` needs a new sign-in, `paused` needs Resume, and `unknown` failed to read: the
-              "available";
+            : "available";
   return (
     <SuggestionCard
       messageId={messageId}

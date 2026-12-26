@@ -1195,8 +1195,6 @@ try {
     holdMs: number | null,
     startCheck: () => Promise<unknown> = () => runCauseEffect(client.wake()),
   ) => {
-    const transport = clientTransport;
-    assert.ok(transport);
     const answers = Promise.withResolvers<void>();
     const dialsBefore = loopback.counts.dials;
     loopback.answerGate = answers.promise;
@@ -1303,8 +1301,6 @@ try {
   await step(
     "A session that ended during the sleep connects again, however long the new connection takes",
     async () => {
-      const transport = clientTransport;
-      assert.ok(transport);
       const realNow = Date.now;
       const dialsBefore = loopback.counts.dials;
       let failures = 0;
@@ -1427,11 +1423,10 @@ try {
   await step(
     "A small attachment comes back in the rpc answer, and a large one still uses the files channel",
     async () => {
-      assert.ok(agents, "The host agent service is not running.");
       const small = randomBytes(64 * 1024);
       const large = randomBytes(INLINE_FILE_BODY_MAX_BYTES + 1);
       const [smallDraft, largeDraft] = await runCauseEffect(
-        agents.prepareImportedAttachments(
+        hostService.prepareImportedAttachments(
           [],
           [
             { name: "small.bin", mimeType: "application/octet-stream", bytes: small },

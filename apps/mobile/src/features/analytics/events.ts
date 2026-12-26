@@ -11,7 +11,7 @@ const outcome = {
   cause_code: isCauseCode,
   result,
   duration_ms: duration,
-  failure_code: ["operation_failed", "connection_failed", "permission_denied", "pairing_failed", "load_failed"],
+  failure_code: ["operation_failed", "connection_failed", "permission_denied", "load_failed"],
 };
 const seconds = (value: unknown) => isNumber(value) && Number.isFinite(value) && value >= 0 && value <= 86_400;
 const candidate = "(?:host|srflx|prflx|relay|unknown)/(?:udp|tcp|tls|unknown)";
@@ -59,7 +59,7 @@ export const MOBILE_EVENTS = {
     vpn: ["off", "on", "proxy", "unknown"],
     transport: ["native", "web_view"],
   },
-  conversation_opened: { ...outcome, ...agent },
+  conversation_opened: outcome,
   message_send: {
     ...outcome,
     ...agent,

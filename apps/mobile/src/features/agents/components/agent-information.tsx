@@ -275,7 +275,6 @@ export function AgentInformation({
           <UsageRangePicker range={range} onChange={(selected) => setRange({ ...selected, agentId: agent.id })} />
           <InformationSection
             kind="usage"
-            list
             available={available}
             pending={usage.isPending}
             failed={usage.isError}
@@ -303,7 +302,7 @@ export function AgentInformation({
         </SettingsNote>
       ) : null}
       {section === "memories" ? (
-        <InformationSection kind="memories" list available={available} {...memoryLoad}>
+        <InformationSection kind="memories" available={available} {...memoryLoad}>
           {memories.data?.map((memory) => (
             <SettingsRow
               key={memory.id}
@@ -361,7 +360,7 @@ export function AgentInformation({
         </SettingsSection>
       ) : null}
       {section === "archived-memories" ? (
-        <InformationSection kind="archived-memories" list available={available} {...archivedLoad}>
+        <InformationSection kind="archived-memories" available={available} {...archivedLoad}>
           {archivedMemories.data?.map((memory) => (
             <SettingsRow
               key={memory.id}
@@ -388,7 +387,7 @@ export function AgentInformation({
         </InformationSection>
       ) : null}
       {section === "routines" ? (
-        <InformationSection kind="routines" list available={available} {...routineLoad}>
+        <InformationSection kind="routines" available={available} {...routineLoad}>
           <AgentRoutines
             agent={agent}
             routines={allRoutines}
@@ -401,7 +400,6 @@ export function AgentInformation({
           {available && manageSkills ? <CreateSkillAction agent={agent} /> : null}
           <InformationSection
             kind="skills"
-            list
             available={available}
             pending={skills.isPending}
             failed={skills.isError}
@@ -427,7 +425,6 @@ export function AgentInformation({
       {section === "files" ? (
         <InformationSection
           kind="files"
-          list
           available={available}
           pending={storage.isPending}
           failed={storage.isError}
@@ -553,7 +550,6 @@ function RecordSection({
 
 function InformationSection({
   kind,
-  list = false,
   available,
   pending,
   failed,
@@ -561,10 +557,10 @@ function InformationSection({
   retrying,
   retry,
   children,
-}: PropsWithChildren<LoadState & { kind: ListKind; list?: boolean; available: boolean }>) {
+}: PropsWithChildren<LoadState & { kind: ListKind; available: boolean }>) {
   const { t } = useText();
   const text = LIST_SECTION_TEXT[kind];
-  if (list && available && !pending && !failed)
+  if (available && !pending && !failed)
     return kind === "memories" || kind === "archived-memories" ? (
       <SettingsSection>{children}</SettingsSection>
     ) : (
@@ -575,15 +571,7 @@ function InformationSection({
   return (
     <SettingsSection title={t(text.title)}>
       <SettingsRow>
-        <View className="gap-2">
-          {!available ? (
-            <Typography.Paragraph>{t(text.reconnect)}</Typography.Paragraph>
-          ) : pending ? (
-            <Typography.Paragraph>{t(text.loading)}</Typography.Paragraph>
-          ) : (
-            children
-          )}
-        </View>
+        <Typography.Paragraph>{t(available ? text.loading : text.reconnect)}</Typography.Paragraph>
       </SettingsRow>
     </SettingsSection>
   );

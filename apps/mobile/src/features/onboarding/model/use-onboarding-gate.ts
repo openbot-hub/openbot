@@ -46,7 +46,7 @@ export function useOnboardingGate(): { active: boolean; finish: () => void; setU
 
   const finish = useCallback(() => {
     if (userId !== null) {
-      void finishOnboarding(userId).catch(() => undefined);
+      finishOnboarding(userId);
       setWaitsForComputer(userId, false);
     }
     setResumed(false);

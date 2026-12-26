@@ -18,7 +18,6 @@ import {
   fitLiveActivityProps,
   LIVE_ACTIVITY_LIST_URL,
   LIVE_ACTIVITY_MOODS,
-  type LiveActivityAction,
   type LiveActivityMood,
   liveActivityBloubFile,
   liveActivityBloubName,
@@ -949,8 +948,12 @@ export function resetLiveActivity(): void {
   liveActivityRegistrationFile.save(emptyLiveActivityRegistrations());
   native.setSealKeys(null, unreadableProps(currentText().t));
   native.removeAvatars(new Set());
+  const ignore = () => undefined;
   void new LiveActivitySync(native.starter, {
+    pushToken: ignore,
     change: (action) => mobileAnalytics.track("live_activity_action", { action }),
+    shown: ignore,
+    dismissed: ignore,
   }).show(null);
   native.removeSavedState?.();
   saveLiveActivityDismissals(emptyLiveActivityDismissals());
@@ -988,20 +991,17 @@ function unreadableProps(t: MobileTranslate): AgentLiveActivityProps {
   };
 }
 
-const ACTION_FAILURES: Record<LiveActivityAction["type"], readonly [MobileTextKey, MobileTextKey]> = {
-  "open-agent": ["mobile.liveActivity.error.openChat", "mobile.liveActivity.error.openChatFallback"],
+const ACTION_FAILURES: Record<LiveActivityRequest["action"]["type"], readonly [MobileTextKey, MobileTextKey]> = {
   "open-failure": ["mobile.liveActivity.error.clearFailure", "mobile.liveActivity.error.clearFailureFallback"],
   "answer-prompt": ["mobile.liveActivity.error.answer", "mobile.liveActivity.error.answerFallback"],
   "respond-approval": ["mobile.liveActivity.error.decision", "mobile.liveActivity.error.decisionFallback"],
 };
 
 function performAction(
-  action: LiveActivityAction,
+  action: LiveActivityRequest["action"],
   post: (serverId: string, path: string, body: TeamProtocolV2Json) => Promise<void>,
 ): Promise<void> {
   switch (action.type) {
-    case "open-agent":
-      return Promise.resolve();
     case "open-failure":
       return post(action.serverId, TEAM_API_ROUTES.agent.failuresAcknowledge(action.agentId), {
         turnId: action.turnId,

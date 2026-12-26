@@ -1816,7 +1816,7 @@ behind it (#28866). Instead:
   the poll again, so the chat shows the turn of a later job. Before 2.6.7, OpenCode does not follow
   the earlier jobs after a resume, so the poll stays until the watch ends.
 - In the 30 seconds after a turn that does not complete, OpenBot hides new entries and refuses the
-  approvals of their tool calls (`stoppedToolCalls`). The window ends when the next prompt completes.
+  approvals of their tool calls (`stoppedEntries`). The window ends when the next prompt completes.
 
 An earlier version, or a job that the version does not send, still uses the poll and the load.
 
@@ -2913,7 +2913,7 @@ Hermes hides all MCP tools behind its own `tool_search`, `tool_describe` and `to
 0.23.1, the default `tools.tool_search.enabled: auto` is the same as `on`, and a session cannot turn it
 off. Behind OpenBot's own search, the model had to find OpenBot's `tool_call` with the Hermes search,
 and the Hermes `tool_call` refused `openbot.channel_result` (#9312). So the Hermes flavors, also that of
-a custom `hermes` agent, set `catalogAsMcpTools`: `AcpClient` gives the bridge `withCatalogTools`,
+a custom `hermes` agent, set `catalogAsMcpTools`: `AcpAgentClient` gives the bridge `withCatalogTools`,
 which adds each catalog tool to its namespace and removes OpenBot's `tool_search` and `tool_describe`.
 OpenBot's `tool_call` stays for the instructions that name it. Hermes names a tool
 `mcp__editor_openbot_<tag>__<tool>`, and the developer instructions give that form. A tool's guidance
