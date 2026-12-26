@@ -8089,7 +8089,7 @@ try {
           text: plan({
             steps: [],
             answer: `Built. ${plan({ steps: [], answer: `Part ${index + 1} is ready.` })}`,
-            holdUntil: releases[index],
+            holdUntil: releases[index] ?? "",
             ...(handover === "failure" ? { cutOff: "The model is broken." } : {}),
           }),
         },

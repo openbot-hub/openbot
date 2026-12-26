@@ -301,11 +301,7 @@ type AgentRequest = StoredMessage & { sender: { kind: "agent"; agentId: string }
 
 type HandedOnCheck = (delivery: Pick<StoredDelivery, "recipientAgentId" | "messageId">) => boolean;
 
-export interface HandedOnResult {
-  requestId: string;
-  requesterId: string;
-  heldTurnIds: string[];
-}
+type HandedOnResult = { requestId: string; requesterId: string; heldTurnIds: string[] };
 
 interface ConversationIndexEntry {
   message: StoredMessage;
@@ -541,6 +537,7 @@ export class MailboxStore {
   readonly #deliveryGate = new MailboxDeliveryGate();
   readonly #stagedGeneratedAttachments = new Map<string, StoredGeneratedAttachment>();
   #state: StoredState = structuredClone(EMPTY_STATE);
+  #replyWaitsForRetry: (deliveryId: string) => boolean = () => false;
   #taskRunsInProvider: (agentId: string, taskId: string) => boolean = () => false;
   #thread: (taskId: string) => MailboxThread | null = () => null;
   #keptConversationIndex: ConversationIndex | undefined;
@@ -1909,6 +1906,7 @@ export class MailboxStore {
     for (const { messageId, recipientAgentId, turnId } of [
       ...this.#openDeliveries(),
       ...this.#heldRequestDeliveries(),
+      ...this.#state.deliveries.filter((delivery) => isUnreadReply(delivery) && this.#replyWaitsForRetry(delivery.id)),
     ]) {
       const message = this.#messageById(messageId);
       if (!message || message.channelId) continue;
@@ -1959,8 +1957,9 @@ export class MailboxStore {
       const behind = isRequest || chain.size === 0 ? null : this.#turnBehind(agentId, delivery.messageId, undefined);
       if (delivery.turnId === null || (!isRequest && (behind === null || !chain.has(behind)))) continue;
       for (const turnId of this.attemptTurnIds(agentId, delivery.turnId)) chain.add(turnId);
-      if (!isRequest && delivery.status === "completed" && !this.wroteTo(agentId, delivery.turnId, requesterId))
-        held.add(delivery.turnId);
+      if (isRequest || delivery.status !== "completed") continue;
+      if (this.wroteTo(agentId, delivery.turnId, requesterId)) held.clear();
+      else held.add(delivery.turnId);
     }
     return [...held];
   }
@@ -2121,6 +2120,10 @@ export class MailboxStore {
       );
       return this.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds);
     });
+  }
+
+  useReplyRetries(probe: (deliveryId: string) => boolean): void {
+    this.#replyWaitsForRetry = probe;
   }
 
   useTaskRunsInProvider(probe: (agentId: string, taskId: string) => boolean): void {
@@ -3954,9 +3957,10 @@ export class MailboxStore {
     evidence: FailedTurnEvidence | null = null,
     stoppedByUser = false,
     blocked = false,
+    handedOnRequestId?: string,
   ): Effect.fn.Return<string[], StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
-    const request = delivery && this.#messageById(delivery.messageId);
+    const request = delivery && this.#messageById(handedOnRequestId ?? delivery.messageId);
     const steered = delivery?.status === "interrupted" && this.steeredIntoOtherWork(deliveryId);
     const outcome =
       delivery?.status === "failed" ||
@@ -3966,90 +3970,90 @@ export class MailboxStore {
         : null;
     if (!delivery || !outcome || request?.sender.kind !== "agent" || request.channelId) return [];
     const teammateId = delivery.recipientAgentId;
+    const { turnId } = delivery;
+    const noteKey = (requestId: string) =>
+      `${FAILED_REQUEST_KEY_PREFIX}${(turnId ?? deliveryId).replaceAll(":", "-")}-${requestId}`;
+    if (isAnswer(request)) {
+      const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
+        ({ requestId, requesterId: askingId }) =>
+          this.#state.idempotency[noteKey(requestId)] === undefined &&
+          (turnId === null || !this.wroteTo(teammateId, turnId, askingId)),
+      );
+      const answered: string[] = [];
+      for (const { requestId } of handedOn)
+        answered.push(
+          ...(yield* this.answerFailedRequest(
+            deliveryId,
+            taskOpen,
+            agentExists,
+            recovered,
+            temporary,
+            evidence,
+            stoppedByUser,
+            blocked,
+            requestId,
+          )),
+        );
+      return answered;
+    }
     const requesterId = request.sender.agentId;
     const originAgentId = this.chainOriginAgentId(request.id);
     const failedHandoff = outcome === "failed" && isPlainHandoff(request);
-    const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
-    const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
-    const text =
-      failedHandoff && !workEvidence
-        ? failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
-        : [
-            "Status: blocked",
-            workEvidence
-              ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
-              : outcome === "failed"
-                ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
-                : stoppedByUser
-                  ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
-                  : steered
-                    ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
-                    : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
-            `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
-            workEvidence
-              ? `Unblock: ${workEvidence.unblock}`
-              : outcome === "failed" && blocked
-                ? BLOCKED_REQUEST_UNBLOCK
-                : outcome === "failed" && temporary
-                  ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
-                  : outcome === "failed"
-                    ? "Unblock: The user must fix the cause, then ask for the request again."
-                    : stoppedByUser
-                      ? "Unblock: Do not send the request again unless the user asks for it."
-                      : steered
-                        ? "Unblock: Send the request again if you still need the result."
-                        : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
-          ].join("\n");
-    const key = `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`;
-    if (isAnswer(request)) {
-      const { turnId } = delivery;
-      const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
-        (result) =>
-          agentExists(result.requesterId) && (turnId === null || !this.wroteTo(teammateId, turnId, result.requesterId)),
-      );
-      for (const { requestId } of handedOn)
-        yield* this.#answerRequestOf(teammateId, requestId, text, `${key}-${requestId}`, taskOpen);
-      return handedOn.map((result) => result.requesterId);
-    }
     if (
       requesterId === teammateId ||
       !agentExists(requesterId) ||
       !originAgentId ||
       originAgentId === teammateId ||
       (request.expectsReply === false && !failedHandoff) ||
-      this.hasResultFrom(teammateId, request.id)
+      (handedOnRequestId === undefined && this.hasResultFrom(teammateId, request.id))
     )
       return [];
-    yield* this.#answerRequestOf(teammateId, request.id, text, key, taskOpen);
-    return [requesterId];
-  }, Effect.uninterruptible).bind(this);
-
-  readonly #answerRequestOf = Effect.fn("MailboxStore.answerRequestOf")(function* (
-    this: MailboxStore,
-    teammateId: string,
-    requestId: string,
-    text: string,
-    idempotencyKey: string,
-    taskOpen: (taskId: string) => boolean,
-  ): Effect.fn.Return<void, StoredStateFailure> {
-    const request = this.#messageById(requestId);
-    if (request?.sender.kind !== "agent") return;
-    const requesterId = request.sender.agentId;
-    const answerTaskId = this.answerTaskId(teammateId, requestId, [requesterId]);
+    const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
-    const senderTaskId = this.teammateThreadOfRequest(teammateId, requestId);
+    const reason = (delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT);
+    const senderTaskId = this.teammateThreadOfRequest(teammateId, request.id);
+    const workEvidence = outcome === "failed" && evidence && evidence.lines.length > 0 ? evidence : null;
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       ...(request.requesterIds ? { requesterIds: request.requesterIds } : {}),
       recipientAgentIds: [requesterId],
-      text,
-      replyToMessageId: requestId,
+      text:
+        failedHandoff && !workEvidence
+          ? failedHandoffNote(reason, temporary, hasStartedTurn(delivery), blocked)
+          : [
+              "Status: blocked",
+              workEvidence
+                ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
+                : outcome === "failed"
+                  ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
+                  : stoppedByUser
+                    ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
+                    : steered
+                      ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
+                      : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
+              `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
+              workEvidence
+                ? `Unblock: ${workEvidence.unblock}`
+                : outcome === "failed" && blocked
+                  ? BLOCKED_REQUEST_UNBLOCK
+                  : outcome === "failed" && temporary
+                    ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
+                    : outcome === "failed"
+                      ? "Unblock: The user must fix the cause, then ask for the request again."
+                      : stoppedByUser
+                        ? "Unblock: Do not send the request again unless the user asks for it."
+                        : steered
+                          ? "Unblock: Send the request again if you still need the result."
+                          : "Unblock: Check what the teammate already did, then send the request again if you still need the result.",
+            ].join("\n"),
+      replyToMessageId: request.id,
       ...(taskId ? { taskId } : {}),
       ...(senderTaskId ? { senderTaskId } : {}),
       expectsReply: false,
-      idempotencyKey,
+      idempotencyKey: handedOnRequestId ? noteKey(handedOnRequestId) : `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`,
     });
-  }).bind(this);
+    return [requesterId];
+  }, Effect.uninterruptible).bind(this);
 
   hasAgentMessageFromTurnTo(
     agentId: string,

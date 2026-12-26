@@ -324,6 +324,7 @@ export class DrainScheduler {
   constructor(options: DrainSchedulerOptions) {
     this.#store = options.store;
     this.#mailbox = options.mailbox;
+    this.#mailbox.useReplyRetries((deliveryId) => this.#replyRetry.retryAt(deliveryId) !== null);
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#providers = options.providers;
@@ -2316,6 +2317,7 @@ export class DrainScheduler {
       const threadId = taskId === null ? agent?.threadId : this.#tasks.threadId(taskId);
       if (!reply || !agent || !threadId || !this.#inCurrentChat(reply, threadId)) {
         this.#replyRetry.forget(deliveryId);
+        yield* this.#answerFailedRequest(deliveryId, agentId);
         return;
       }
       const available = this.#providers
@@ -2325,7 +2327,8 @@ export class DrainScheduler {
       const chatBusy =
         this.#mailbox.laneActive(agentId, lane) || this.#mailbox.laneQueuedIds(agentId, lane, true).length > 0;
       if (chatBusy || !available) {
-        this.#replyRetry.schedule(deliveryId, agentId, provider, chatBusy || !this.#providers.isReady());
+        if (!this.#replyRetry.schedule(deliveryId, agentId, provider, chatBusy || !this.#providers.isReady()))
+          yield* this.#answerFailedRequest(deliveryId, agentId);
         return;
       }
       yield* this.#mailbox.requeueUnreadReply(deliveryId);
@@ -2341,15 +2344,20 @@ export class DrainScheduler {
     if (replies.length === 0) return Effect.void;
     const ids = replies.map((reply) => reply.delivery.id);
     if (!unread) for (const id of ids) this.#replyRetry.forget(id);
-    return this.#mailbox
-      .setRepliesUnread(ids, unread)
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() =>
-            logger.warn("Could not save which replies the agent did not read.", { error: failure.cause }),
-          ),
+    return this.#mailbox.setRepliesUnread(ids, unread).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not save which replies the agent did not read.", { error: failure.cause }),
         ),
-      );
+      ),
+      Effect.andThen(
+        Effect.forEach(
+          unread ? [] : replies,
+          ({ delivery }) => this.#answerFailedRequest(delivery.id, delivery.recipientAgentId),
+          { discard: true },
+        ),
+      ),
+    );
   }
 
   #inCurrentChat({ delivery }: DeliveryContext, threadId: string): boolean {
