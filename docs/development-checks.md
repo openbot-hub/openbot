@@ -100,6 +100,14 @@ debug check fatal, and the window stops when a style read finds a size container
 45.8.2, so update as soon as a fixed release exists. Before the update, load the test page of that
 issue in the new version: the page must show "did not crash".
 
+At each Electron update, also check for the Chromium commit
+[`fa7ae2505fff`](https://github.com/chromium/chromium/commit/fa7ae2505fff) (2026-12-22), in the
+Chromium version or in the patch list of that Electron release. Without it, a page in the agent browser
+can stop when it is replaced while `Emulation.setFocusEmulationEnabled` is on (#38445): the crash is in
+`FrameSelection::FocusedOrActiveStateChanged`, called from `InspectorEmulationAgent::disable`. OpenBot
+has no workaround, so the crash stays possible until an update contains the commit. Do not delay an
+update that does not have it.
+
 The Signal Dockerfile installs from a pruned checkout with one manifest copy per workspace.
 CI does not build that image. When you change workspace dependencies, make sure that the copied
 manifests cover the workspace dependency graph.
