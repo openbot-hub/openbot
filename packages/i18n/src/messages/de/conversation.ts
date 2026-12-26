@@ -142,7 +142,8 @@ export const messages = {
   "conversation.threads.error.delete": "Der Thread konnte nicht gelöscht werden.",
   "conversation.threads.state.queued": "Wartet",
   "conversation.threads.state.failed": "Fehlgeschlagen",
-  "conversation.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
+  "conversation.threads.hold.agentRestarting":
+    "Wartet. Der Agent startet von selbst neu, sobald die laufenden Aufgaben beendet sind.",
   "conversation.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",
   "conversation.threads.hold.serverBusy":
     "Warten. Dieser Computer führt so viele Durchläufe aus, wie sein Speicher zulässt.",

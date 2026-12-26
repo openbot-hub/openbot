@@ -143,7 +143,8 @@ export const messages = {
   "conversation.threads.error.delete": "Impossibile eliminare il thread.",
   "conversation.threads.state.queued": "In attesa",
   "conversation.threads.state.failed": "Non riuscita",
-  "conversation.threads.hold.agentRestarting": "In attesa del riavvio dell'agente.",
+  "conversation.threads.hold.agentRestarting":
+    "In attesa. L'agente si riavvia da solo quando le attività in corso sono finite.",
   "conversation.threads.hold.usageLimit": "In attesa del ripristino del limite di utilizzo del provider.",
   "conversation.threads.hold.serverBusy":
     "In attesa. Questo computer esegue tanti turni quanti ne consente la sua memoria.",

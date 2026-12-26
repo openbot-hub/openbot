@@ -320,7 +320,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "ไม่สำเร็จ",
   "mobile.server.threads.state.interrupted": "หยุดแล้ว",
   "mobile.server.threads.hold.threadLimit": { other: "กำลังรอเธรดว่าง ขณะนี้มี {count} เธรดทำงานอยู่" },
-  "mobile.server.threads.hold.agentRestarting": "กำลังรอให้เอเจนต์รีสตาร์ต",
+  "mobile.server.threads.hold.agentRestarting": "กำลังรอ เอเจนต์จะรีสตาร์ตเองเมื่องานที่กำลังทำเสร็จสิ้น",
   "mobile.server.threads.hold.usageLimit": "กำลังรอให้ขีดจำกัดการใช้งานของผู้ให้บริการรีเซ็ต",
   "mobile.server.threads.hold.serverBusy": "กำลังรอ โฮสต์รันเทิร์นได้เท่าที่หน่วยความจำรองรับ",
   "mobile.server.threads.hold.agentBusy": "กำลังรอให้งานอื่นของเอเจนต์นี้เสร็จ",

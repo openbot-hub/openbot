@@ -141,7 +141,8 @@ export const messages = {
   "conversation.threads.error.delete": "スレッドを削除できませんでした。",
   "conversation.threads.state.queued": "待機中",
   "conversation.threads.state.failed": "失敗",
-  "conversation.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
+  "conversation.threads.hold.agentRestarting":
+    "待機中です。実行中のタスクが終わると、エージェントは自動で再起動します。",
   "conversation.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",
   "conversation.threads.hold.serverBusy": "待機中です。このコンピューターはメモリが許す数のターンを実行します。",
   "conversation.threads.hold.agentBusy": "このエージェントの他の作業が終わるのを待っています。",

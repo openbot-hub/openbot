@@ -423,7 +423,7 @@ export const messages = {
     many: "في انتظار سلسلة متاحة. تعمل {count} سلسلة الآن.",
     other: "في انتظار سلسلة متاحة. تعمل {count} سلسلة الآن.",
   },
-  "mobile.server.threads.hold.agentRestarting": "في انتظار إعادة تشغيل الوكيل.",
+  "mobile.server.threads.hold.agentRestarting": "في الانتظار. يُعاد تشغيل الوكيل تلقائيًا بعد انتهاء المهام الجارية.",
   "mobile.server.threads.hold.usageLimit": "في انتظار إعادة تعيين حد استخدام المزوّد.",
   "mobile.server.threads.hold.serverBusy": "في الانتظار. يشغّل المضيف أكبر عدد من الأدوار تسمح به ذاكرته.",
   "mobile.server.threads.hold.agentBusy": "في انتظار انتهاء عمل آخر لهذا الوكيل.",

@@ -141,7 +141,8 @@ export const messages = {
   "conversation.threads.error.delete": "스레드를 삭제할 수 없어요.",
   "conversation.threads.state.queued": "대기 중",
   "conversation.threads.state.failed": "실패",
-  "conversation.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
+  "conversation.threads.hold.agentRestarting":
+    "대기 중이에요. 실행 중인 작업이 끝나면 에이전트가 자동으로 다시 시작돼요.",
   "conversation.threads.hold.usageLimit": "제공자의 사용 한도가 초기화되기를 기다리는 중이에요.",
   "conversation.threads.hold.serverBusy": "대기 중이에요. 이 컴퓨터는 메모리가 허용하는 만큼의 턴을 실행해요.",
   "conversation.threads.hold.agentBusy": "이 에이전트의 다른 작업이 끝나기를 기다리는 중이에요.",

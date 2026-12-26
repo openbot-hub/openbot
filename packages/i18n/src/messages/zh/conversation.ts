@@ -138,7 +138,7 @@ export const messages = {
   "conversation.threads.error.delete": "无法删除话题。",
   "conversation.threads.state.queued": "等待中",
   "conversation.threads.state.failed": "失败",
-  "conversation.threads.hold.agentRestarting": "正在等待助手重启。",
+  "conversation.threads.hold.agentRestarting": "等待中。运行中的任务结束后，助手会自动重启。",
   "conversation.threads.hold.usageLimit": "正在等待服务商额度重置。",
   "conversation.threads.hold.serverBusy": "等待中。这台电脑能同时运行的轮次取决于内存。",
   "conversation.threads.hold.agentBusy": "正在等待该助手的其他工作结束。",

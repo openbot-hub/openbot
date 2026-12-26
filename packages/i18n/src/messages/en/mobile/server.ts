@@ -439,7 +439,7 @@ export const messages = defineMessages("mobile.server", {
     one: "Waiting for a free thread. {count} thread runs now.",
     other: "Waiting for a free thread. {count} threads run now.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Waiting for the agent to restart.",
+  "mobile.server.threads.hold.agentRestarting": "Waiting. The agent restarts by itself when the running tasks end.",
   "mobile.server.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",
   "mobile.server.threads.hold.serverBusy": "Waiting. The host runs as many turns as its memory allows.",
   "mobile.server.threads.hold.agentBusy": "Waiting for other work of this agent to finish.",

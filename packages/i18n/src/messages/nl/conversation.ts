@@ -145,7 +145,8 @@ export const messages = {
   "conversation.threads.error.delete": "Kan de thread niet verwijderen.",
   "conversation.threads.state.queued": "Wachten",
   "conversation.threads.state.failed": "Mislukt",
-  "conversation.threads.hold.agentRestarting": "Wachten tot de agent herstart.",
+  "conversation.threads.hold.agentRestarting":
+    "Wachten. De agent herstart vanzelf wanneer de lopende taken klaar zijn.",
   "conversation.threads.hold.usageLimit": "Wachten tot de gebruikslimiet van de aanbieder wordt gereset.",
   "conversation.threads.hold.serverBusy": "Wachten. Deze computer voert zoveel beurten uit als het geheugen toelaat.",
   "conversation.threads.hold.agentBusy": "Wachten tot ander werk van deze agent klaar is.",

@@ -140,7 +140,7 @@ export const messages = {
   "conversation.threads.error.delete": "Gagal menghapus utas.",
   "conversation.threads.state.queued": "Menunggu",
   "conversation.threads.state.failed": "Gagal",
-  "conversation.threads.hold.agentRestarting": "Menunggu agen dimulai ulang.",
+  "conversation.threads.hold.agentRestarting": "Menunggu. Agen dimulai ulang sendiri saat tugas yang berjalan selesai.",
   "conversation.threads.hold.usageLimit": "Menunggu batas penggunaan penyedia direset.",
   "conversation.threads.hold.serverBusy":
     "Menunggu. Komputer ini menjalankan giliran sebanyak yang diizinkan oleh kapasitas memori.",

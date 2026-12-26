@@ -335,7 +335,8 @@ export const messages = {
     one: "空きスレッドを待っています。実行中のスレッド: {count} 件",
     other: "空きスレッドを待っています。実行中のスレッド: {count} 件",
   },
-  "mobile.server.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
+  "mobile.server.threads.hold.agentRestarting":
+    "待機中です。実行中のタスクが終わると、エージェントは自動で再起動します。",
   "mobile.server.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",
   "mobile.server.threads.hold.serverBusy": "待機中です。ホストはメモリが許す数のターンを実行します。",
   "mobile.server.threads.hold.agentBusy": "このエージェントの他の作業が終わるのを待っています。",

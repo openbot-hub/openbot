@@ -2191,12 +2191,12 @@ export function publicHold(reason: string | null): AgentTaskHold | null {
       return null;
     case "task-limit":
       return "task-limit";
-    case "agent-client-changing":
     case "provider-cli-replaced":
     case "endpoint-reload":
       return "agent-restarting";
     case "usage-limit":
       return "usage-limit";
+    case "agent-client-changing":
     case "provider-failover":
       return "agent-busy";
     case "machine":

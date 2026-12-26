@@ -154,7 +154,7 @@ export const messages = {
   "conversation.threads.error.delete": "Не удалось удалить ветку.",
   "conversation.threads.state.queued": "Ожидает",
   "conversation.threads.state.failed": "Не удалась",
-  "conversation.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
+  "conversation.threads.hold.agentRestarting": "Ожидание. Агент перезапустится сам после завершения текущих задач.",
   "conversation.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
   "conversation.threads.hold.serverBusy":
     "Ожидание. Этот компьютер выполняет столько ходов, сколько позволяет его память.",

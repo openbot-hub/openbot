@@ -333,7 +333,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "失敗",
   "mobile.server.threads.state.interrupted": "已停止",
   "mobile.server.threads.hold.threadLimit": { other: "正在等待空閒討論串。目前有 {count} 個討論串在執行。" },
-  "mobile.server.threads.hold.agentRestarting": "正在等待助手重新啟動。",
+  "mobile.server.threads.hold.agentRestarting": "等待中。執行中的任務結束後，助手會自動重新啟動。",
   "mobile.server.threads.hold.usageLimit": "正在等待供應商額度重置。",
   "mobile.server.threads.hold.serverBusy": "等待中。這台主機能同時執行的輪次取決於記憶體。",
   "mobile.server.threads.hold.agentBusy": "正在等待該助手的其他工作結束。",

@@ -160,7 +160,7 @@ export const messages = {
   "conversation.threads.error.delete": "تعذّر حذف السلسلة.",
   "conversation.threads.state.queued": "قيد الانتظار",
   "conversation.threads.state.failed": "فشلت",
-  "conversation.threads.hold.agentRestarting": "بانتظار إعادة تشغيل الوكيل.",
+  "conversation.threads.hold.agentRestarting": "في الانتظار. يُعاد تشغيل الوكيل تلقائيًا بعد انتهاء المهام الجارية.",
   "conversation.threads.hold.usageLimit": "بانتظار إعادة تعيين حد الاستخدام لدى المزوّد.",
   "conversation.threads.hold.serverBusy": "قيد الانتظار. يشغّل هذا الحاسوب أكبر عدد من الأدوار تسمح به ذاكرته.",
   "conversation.threads.hold.agentBusy": "بانتظار انتهاء أعمال أخرى لهذا الوكيل.",

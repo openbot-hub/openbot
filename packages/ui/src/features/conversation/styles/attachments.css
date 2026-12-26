@@ -253,6 +253,10 @@
   padding-block-start: 0;
 }
 
+.virtual-chat-row > .agent-queue-hold {
+  white-space: normal;
+}
+
 .message-attachments-group:has(.attachment-media-player),
 .message-attachments:has(.attachment-media-player) {
   width: min(100%, 360px);
