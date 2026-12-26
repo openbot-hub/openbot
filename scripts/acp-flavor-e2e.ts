@@ -48,7 +48,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-flavor-e2e");
 
 const COMMANDS = ["omp", "other-agent"] as const;
 type Command = (typeof COMMANDS)[number];
-const LOAD_COMMANDS = [...COMMANDS, "droid"] as const;
+const LOAD_COMMANDS = [...COMMANDS, "droid", "fx"] as const;
 type LoadCommand = (typeof LOAD_COMMANDS)[number];
 type Outcome = "replaced" | "kept" | "restored";
 type Expected = readonly [Outcome, number];
@@ -62,6 +62,8 @@ const LOAD_ERRORS = [
   ["not-found", BOTH_REPLACED],
   ["session-not-found", BOTH_REPLACED],
   ["session-not-found-other", BOTH_KEPT],
+  ["not-found-without-id", BOTH_KEPT],
+  ["invalid-params", BOTH_KEPT],
   ["internal", BOTH_KEPT],
   ["model-refused", REFUSED_TWICE],
   ["model-refused-once", { omp: ["kept", 1], "other-agent": ["restored", 2] }],
@@ -103,6 +105,7 @@ function expectedFor(
   loadError: LoadError,
   expected: Readonly<Record<Command, Expected>>,
 ): Expected {
+  if (command === "fx") return loadError === "not-found-without-id" ? ["replaced", 1] : expected["other-agent"];
   if (command !== "droid") return expected[command];
   return loadError === "droid-unknown" ? ["replaced", 1] : expected["other-agent"];
 }
@@ -592,6 +595,13 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
   shortReplies: [],
 };
 
+interface FxThreadCase {
+  thread: "first" | "second";
+  status: string | null;
+  reply: string;
+  error: string | null;
+}
+
 interface Report {
   passed: boolean;
   cases: CaseResult[];
@@ -607,6 +617,7 @@ interface Report {
     reply: string;
     error: string | null;
   }[];
+  fxThreads: { turns: FxThreadCase[]; promptProcesses: number; resumes: number; lostSessionMissing: boolean };
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
@@ -957,6 +968,7 @@ const report: Report = {
   hermesFailures: [],
   hermesRefusals: [],
   cursorConnection: [],
+  fxThreads: { turns: [], promptProcesses: 0, resumes: 0, lostSessionMissing: false },
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
@@ -1114,6 +1126,61 @@ try {
     assert.equal(result.missingSession, ended, `${id}: the next send ${ended ? "opens a new" : "keeps the"} session.`);
     if (ended) assert.equal(result.loadedAgain, false, `${id}: OpenBot does not load the ended session again.`);
   }
+
+  const fx = join(root, "fx", "bin", "fx");
+  const fxLog = join(root, "fx-threads.jsonl");
+  await installFakeAgent(fx, "single-session", { FAKE_LOG: fxLog });
+  const fxStore = new CustomAgentStore({ path: join(root, "fx-threads-agents.json"), cipher: xorCipher });
+  await runCauseEffect(fxStore.load());
+  await runCauseEffect(fxStore.save({ id: "fx", name: "fx", command: fx, args: ["acp"], env: [], usagePrompt: null }));
+  const fxClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => fxStore.configs() }, undefined);
+  clients.push(fxClient);
+  fxClient.start();
+  const fxThread = { model: "fx/default", cwd: workspace };
+  const fxThreads = {
+    first: await startThread(fxClient, fxThread),
+    second: await startThread(fxClient, fxThread),
+  };
+  const runFxTurn = async (thread: "first" | "second") => {
+    const result = await runTurn(fxClient, fxThreads[thread], { model: "fx/default", timeoutMs: 30_000 });
+    report.fxThreads.turns.push({ thread, ...result });
+    assert.equal(result.status, "completed", `fx: the ${thread} thread answers while the other thread is open.`);
+    assert.equal(result.reply, "Done.", `fx: the ${thread} thread gets its reply.`);
+  };
+  const fxPromptProcesses = async () =>
+    new Set(
+      (await readJsonl<{ pid: number; method: string }>(fxLog))
+        .filter((request) => request.method === "session/prompt")
+        .map((request) => request.pid),
+    ).size;
+  await Promise.all([runFxTurn("first"), runFxTurn("second")]);
+  report.fxThreads.promptProcesses = await fxPromptProcesses();
+  assert.equal(report.fxThreads.promptProcesses, 2, "fx: each thread has its own process.");
+  await runFxTurn("first");
+  await runFxTurn("second");
+  report.fxThreads.resumes = (await readJsonl<{ method: string }>(fxLog)).filter(
+    (request) => request.method === "session/resume",
+  ).length;
+  assert.ok(report.fxThreads.resumes > 0, "fx: a released thread resumes its session in a new process.");
+  await runCauseEffect(fxClient.stop());
+
+  await installFakeAgent(fx, "single-session", { FAKE_LOG: fxLog, FAKE_LOST_SESSIONS: "1" });
+  const restartedFx = driver.createClient(
+    cli,
+    20_000,
+    { ...context, customAgents: () => fxStore.configs() },
+    undefined,
+  );
+  clients.push(restartedFx);
+  restartedFx.start();
+  const lostSession = await runCauseEffect(
+    restartedFx.request("thread/resume", { threadId: fxThreads.first, ...fxThread }, (value) => value),
+  ).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  report.fxThreads.lostSessionMissing = isMissingProviderSessionError(lostSession, "acp");
+  assert.equal(report.fxThreads.lostSessionMissing, true, "fx: a lost session on session/resume is a missing session.");
 
   const hermes = join(root, "hermes", "bin", "hermes");
   await installFakeAgent(hermes, "hermes-empty-reply", { FAKE_LOG: join(root, "hermes.jsonl") });

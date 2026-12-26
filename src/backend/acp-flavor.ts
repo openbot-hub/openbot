@@ -1024,6 +1024,11 @@ function customSessionNotFound(error: RequestError, sessionId: string): boolean 
   return geminiCliSessionNotFound(error, sessionId) ?? ompSessionNotFound(error, sessionId);
 }
 
+function fxSessionNotFound(error: RequestError, sessionId: string): boolean | null {
+  if (error.code === -32602 && error.message === "Session not found") return true;
+  return customSessionNotFound(error, sessionId);
+}
+
 function droidSessionNotFound(error: RequestError, sessionId: string): boolean | null {
   if (error.code === -32602 && /\bUnknown session identifier\b/u.test(errorText(error))) return true;
   return customSessionNotFound(error, sessionId);
@@ -1158,6 +1163,12 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   listedModelRefused: antigravityModelRefused,
 };
 
+const FX_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  sessionNotFound: fxSessionNotFound,
+  sessionProcesses: true,
+};
+
 function startsKiroSubagent(update: SessionUpdate): boolean {
   const mark = isRecord(update._meta) ? update._meta.kiro : undefined;
   return isRecord(mark) && (mark.toolName === "subagent" || mark.kind === "agent-subtask");
@@ -1248,6 +1259,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     startsSubagent: startsKiroSubagent,
   },
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
+  fx: FX_ACP_FLAVOR,
 };
 
 export function customAgentFlavor(command: string): AcpFlavor {

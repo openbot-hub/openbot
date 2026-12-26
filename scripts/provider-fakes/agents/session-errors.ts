@@ -51,6 +51,8 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
   }),
   "unknown-id": (sessionId) => ({ code: -32602, message: `Session not found: ${sessionId}` }),
   "unknown-id-other": () => ({ code: -32602, message: "Session not found: another-session" }),
+  "not-found-without-id": () => ({ code: -32602, message: "Session not found" }),
+  "invalid-params": () => ({ code: -32602, message: "Invalid params" }),
   "droid-unknown": () => ({ code: -32602, message: "Invalid params", data: "Unknown session identifier" }),
   "droid-unknown-internal": () => internalError("Unknown session identifier"),
   "droid-other-params": () => ({ code: -32602, message: "Invalid params", data: "Unknown model identifier" }),
