@@ -244,7 +244,7 @@ function hostTablesStore(database: D1Target): D1Store {
 type D1Execute = (sql: string) => { results: unknown[] };
 type D1Stores = { hosts: D1Execute; main: D1Execute };
 
-function d1Stores(database: D1Target): D1Stores & { hostStore: D1Store } {
+export function d1Stores(database: D1Target): D1Stores & { hostStore: D1Store } {
   const hostStore = hostTablesStore(database);
   return {
     hostStore,
