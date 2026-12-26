@@ -394,13 +394,30 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/hints") {
     response.setHeader("content-type", "text/html; charset=utf-8");
-    response.setHeader("accept-ch", REQUESTED_HINTS.map(([header]) => header).join(", "));
+    response.setHeader("accept-ch", [...DEFAULT_HINTS, ...REQUESTED_HINTS].map(([header]) => header).join(", "));
     const requestHeaders = JSON.stringify(request.headers).replaceAll("<", "\\u003c");
     response.end(`<main></main><script>
-      navigator.userAgentData.getHighEntropyValues(${JSON.stringify(REQUESTED_HINTS.map(([, key]) => key))}).then((values) => {
+      navigator.userAgentData.getHighEntropyValues(${JSON.stringify([...DEFAULT_HINTS, ...REQUESTED_HINTS].map(([, key]) => key))}).then((values) => {
         document.querySelector("main").textContent = JSON.stringify({ requestHeaders: ${requestHeaders}, values });
       });
     </script>`);
+    return;
+  }
+  if (url.pathname.startsWith("/blocked-")) {
+    const visit = `${request.method} ${url.pathname}`;
+    blockedVisits.push(visit);
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    if (url.pathname === "/blocked-once" && request.headers.cookie?.includes("smoke_pass=1")) {
+      response.end("<main>after retry</main>");
+      return;
+    }
+    if (visit === "GET /blocked-form") {
+      response.end(`<form method="post"><button>Send</button></form><script>document.forms[0].submit()</script>`);
+      return;
+    }
+    response.setHeader("set-cookie", "smoke_pass=1; Path=/blocked-once");
+    response.statusCode = 403;
+    response.end("<main>blocked</main>");
     return;
   }
   if (url.pathname === "/abort") {
@@ -773,6 +790,7 @@ const SCENARIOS = [
   "popups",
   "agent-tab-background",
   "redirect-navigation",
+  "blocked-retry",
   "stalled-open",
   "cookie-banner",
   "takeover-stuck-page",
@@ -817,6 +835,7 @@ async function main(): Promise<void> {
   const canvaLive = process.argv.includes("--canva-live");
   const framerLive = process.argv.includes("--framer-live");
   const amazonLive = process.argv.includes("--amazon-live");
+  const ebayLive = process.argv.includes("--ebay-live");
   const configuredRoot = argumentValue("--smoke-root=");
   const persistencePhase = argumentValue("--persistence-phase=");
   const persistenceOrigin = argumentValue("--persistence-origin=");
@@ -885,6 +904,7 @@ async function main(): Promise<void> {
           if (canvaLive) await runCanvaLiveProbe(browser);
           if (framerLive) await runFramerLiveProbe(browser, { x: 0, y: 0, width: 800, height: 600 });
           if (amazonLive) await runAmazonLiveProbe(browser);
+          if (ebayLive) await runEbayLiveProbe(browser);
         } else if (scenario === "popups") {
           await runPopupScenario(browser, origin);
         } else if (scenario === "agent-tab-background") {
@@ -895,6 +915,8 @@ async function main(): Promise<void> {
           await runToolBoundaryScenario(browser, origin);
         } else if (scenario === "redirect-navigation") {
           await runRedirectNavigationScenario(browser, origin);
+        } else if (scenario === "blocked-retry") {
+          await runBlockedRetryScenario(browser, origin);
         } else if (scenario === "stalled-open") {
           await runStalledOpenScenario(browser, origin);
         } else if (scenario === "typing-focus") {
@@ -1033,6 +1055,7 @@ async function main(): Promise<void> {
 
     await runUnlessTask("controls", () => runDoubleClickScenario(browser, origin));
     await runUnlessTask("redirect-navigation", () => runRedirectNavigationScenario(browser, origin));
+    await runUnlessTask("blocked-retry", () => runBlockedRetryScenario(browser, origin));
     await runUnlessTask("select-postback", () => runSelectPostbackScenario(browser, origin));
     await runUnlessTask("file-input-pages", () => runFileInputPagesScenario(browser, origin, temporaryRoot));
     await runUnlessTask("hidden-code-field", () => runHiddenCodeFieldScenario(browser, origin));
@@ -3622,6 +3645,35 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   focusSentinel.destroy();
 }
 
+const blockedVisits: string[] = [];
+
+async function runBlockedRetryScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const settled: Record<string, string[]> = {};
+  for (const path of ["/blocked-once", "/blocked-always", "/blocked-form"]) {
+    blockedVisits.length = 0;
+    const tab = await runCauseEffect(browser.open(`${origin}${path}`, "smoke-thread"));
+    let count = -1;
+    while (count !== blockedVisits.length) {
+      count = blockedVisits.length;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    settled[path] = [...blockedVisits];
+    const { text } = await runCauseEffect(browser.snapshot(tab.id));
+    if (text.includes("after retry") !== (path === "/blocked-once"))
+      throw new Error(`Wrong page after a retry of ${path}: ${text}`);
+    await runCauseEffect(browser.close(tab.id));
+  }
+  await writeJsonReport(".openbot-build/browser-blocked-retry.json", settled);
+  const expected = {
+    "/blocked-once": ["GET /blocked-once", "GET /blocked-once"],
+    "/blocked-always": ["GET /blocked-always", "GET /blocked-always", "GET /blocked-always"],
+    "/blocked-form": ["GET /blocked-form", "POST /blocked-form"],
+  };
+  if (JSON.stringify(settled) !== JSON.stringify(expected))
+    throw new Error(`Blocked pages loaded a wrong number of times: ${JSON.stringify(settled)}`);
+  process.stdout.write("BrowserHost: blocked pages load again, and a form is sent once.\n");
+}
+
 async function runRedirectNavigationScenario(browser: BrowserHost, origin: string): Promise<void> {
   const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot"));
   const outcomes: { via: string; url: string; success: boolean; finalUrl?: string; error?: string }[] = [];
@@ -6064,13 +6116,20 @@ async function runIdentityScenario(browser: BrowserHost, origin: string): Promis
   process.stdout.write("BrowserHost: matching page, reload, navigation, and second-tab identity passed.\n");
 }
 
-const REQUESTED_HINTS = [
-  ["sec-ch-ua-full-version-list", "fullVersionList"],
+const DEFAULT_HINTS = [
   ["sec-ch-ua-full-version", "uaFullVersion"],
   ["sec-ch-ua-platform-version", "platformVersion"],
+  ["sec-ch-ua-model", "model"],
+] as const;
+
+const SENT_DEFAULT_HINTS = DEFAULT_HINTS.filter(
+  ([header]) => process.platform !== "win32" || header !== "sec-ch-ua-platform-version",
+);
+
+const REQUESTED_HINTS = [
+  ["sec-ch-ua-full-version-list", "fullVersionList"],
   ["sec-ch-ua-arch", "architecture"],
   ["sec-ch-ua-bitness", "bitness"],
-  ["sec-ch-ua-model", "model"],
   ["sec-ch-ua-wow64", "wow64"],
   ["sec-ch-ua-form-factors", "formFactors"],
 ] as const;
@@ -6084,6 +6143,34 @@ function hintHeaderValue(value: unknown): string {
       )
       .join(", ");
   return `"${String(value)}"`;
+}
+
+const CHROME_HINT_ORDER = [
+  "sec-ch-ua",
+  "sec-ch-ua-mobile",
+  "sec-ch-ua-full-version",
+  "sec-ch-ua-arch",
+  "sec-ch-ua-platform",
+  "sec-ch-ua-platform-version",
+  "sec-ch-ua-model",
+  "sec-ch-ua-bitness",
+  "sec-ch-ua-wow64",
+  "sec-ch-ua-full-version-list",
+  "sec-ch-ua-form-factors",
+];
+
+function checkDefaultHints(requestHeaders: DynamicRecord): void {
+  const missing = SENT_DEFAULT_HINTS.filter(([header]) => requestHeaders[header] === undefined);
+  if (missing.length > 0) throw new Error(`Default hints are missing: ${JSON.stringify(missing)}`);
+}
+
+function checkHintOrder(requestHeaders: DynamicRecord): void {
+  const names = Object.keys(requestHeaders);
+  const sent = names.filter((name) => name.startsWith("sec-ch-ua"));
+  const expected = CHROME_HINT_ORDER.filter((name) => sent.includes(name));
+  const last = names.indexOf(sent.at(-1) ?? "");
+  if (JSON.stringify(sent) !== JSON.stringify(expected) || last > names.indexOf("upgrade-insecure-requests"))
+    throw new Error(`Client hints are not in the order of Chrome: ${JSON.stringify(names)}`);
 }
 
 async function runRequestedHintsProbe(browser: BrowserHost, origin: string) {
@@ -6104,11 +6191,12 @@ async function runRequestedHintsProbe(browser: BrowserHost, origin: string) {
   const first = await read();
   const early = REQUESTED_HINTS.filter(([header]) => first.requestHeaders[header] !== undefined);
   if (early.length > 0) throw new Error(`Hints were sent before the site asked: ${JSON.stringify(early)}`);
+  checkDefaultHints(first.requestHeaders);
+  checkHintOrder(first.requestHeaders);
   await runCauseEffect(browser.reload(tab.id));
   const second = await read();
-  const hints = REQUESTED_HINTS.filter(
-    ([header]) => process.platform !== "win32" || header !== "sec-ch-ua-platform-version",
-  );
+  checkHintOrder(second.requestHeaders);
+  const hints = [...SENT_DEFAULT_HINTS, ...REQUESTED_HINTS];
   const expected = Object.fromEntries(hints.map(([header, key]) => [header, hintHeaderValue(second.values[key])]));
   const sent = Object.fromEntries(hints.map(([header]) => [header, second.requestHeaders[header]]));
   if (JSON.stringify(sent) !== JSON.stringify(expected))
@@ -6120,6 +6208,7 @@ async function runRequestedHintsProbe(browser: BrowserHost, origin: string) {
   const carried = REQUESTED_HINTS.filter(([header]) => away.requestHeaders[header] !== undefined);
   if (!String(away.requestHeaders.host).startsWith("localhost") || carried.length > 0)
     throw new Error(`A redirect carried hints to a different origin: ${JSON.stringify(carried)}`);
+  checkDefaultHints(away.requestHeaders);
   await runCauseEffect(browser.close(tab.id));
   process.stdout.write("BrowserHost: requested client hints match the page.\n");
   return sent;
@@ -6185,6 +6274,22 @@ async function runIdentityFrameProbe(browser: BrowserHost, origin: string): Prom
     process.stdout.write("BrowserHost: matching frame and worker identity passed.\n");
   } finally {
     await runCauseEffect(browser.close(frameTab.id));
+  }
+}
+
+async function runEbayLiveProbe(browser: BrowserHost): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, "https://www.ebay.co.uk/sch/i.html?_nkw=rtx+4090");
+  try {
+    await waitFor(
+      async () =>
+        (await contents.executeJavaScript("/rtx 4090/i.test(document.body.innerText)", true)) === true &&
+        !contents.getTitle().startsWith("Error Page"),
+      "the eBay results",
+      30_000,
+    );
+    process.stdout.write("BrowserHost: eBay results passed.\n");
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
   }
 }
 

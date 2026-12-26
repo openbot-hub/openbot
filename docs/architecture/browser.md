@@ -203,8 +203,10 @@ Electron provides native `navigator.userAgentData` but no client-hint request he
 loopback HTTP, the host supplies the brand list, desktop flag, and platform hints. The brand list must
 be the same as `navigator.userAgentData.brands`, with the GREASE brand and its order (Chromium
 chooses both from the major version). Cloudflare rejects a request whose brands differ from the page.
-It preserves hints supplied by Chromium. As Chrome does, it adds a high-entropy hint (full version,
-platform version, architecture, bitness, model, form factor) only after the response of a page load
+The hints go before the other headers, in the order of Chrome, because bot checks can read the order.
+It preserves hints supplied by Chromium. It sends the full version, model and platform version with
+each request. Chrome sends these three only after a site asks. It adds the other high-entropy hints
+(architecture, bitness, form factor, full version list) only after the response of a page load
 of that origin asks for it with `Accept-CH`, and only on requests from a page of that origin. Each
 value is the one that `getHighEntropyValues()` gives the page. The record is in memory, so the first
 load after a restart is as a first visit. Windows sends no platform version: the page reads a
@@ -231,15 +233,10 @@ reads as native code. Its `setPrototypeOf` trap throws `Cyclic __proto__ value` 
 does, because V8 stops that check at a Proxy and bot checks find a Proxy that way. CDP calls do not
 turn on the `Runtime` domain: while it is on, Chromium formats each console argument for DevTools,
 and DataDome and other bot checks see that from the page (`Error.prepareStackTrace` runs). On a
-Linux server with no GPU, WebGL runs on SwiftShader, which bot checks read as headless Chrome. There,
-the WebGL vendor and renderer names in each tab are those of a common Intel laptop GPU, or on ARM64
-those of a Raspberry Pi GPU, so that they agree with the architecture hint. The preload gives the
-page function the host CPU (`process.arch`) as its argument. The rendering, the limits and the
-extensions stay those of SwiftShader. The preload does not run in a
-worker, so WebGL on an `OffscreenCanvas` in a worker still names SwiftShader. A computer with a GPU
-keeps its real names. The check is `bun scripts/browser-fingerprint-e2e.ts`; on Linux it uses the server GPU
-switches, so CI checks the SwiftShader case. It also builds a copy of the preload with `process.arch`
-set to `arm64` and checks the ARM64 names. Its report is
+Linux server with no GPU, WebGL runs on SwiftShader. Each tab gives the real WebGL vendor and renderer
+names, because the name of a different GPU does not agree with the limits and the extensions of
+SwiftShader. The check is `bun scripts/browser-fingerprint-e2e.ts`; on Linux it uses the server GPU
+switches, so CI checks the SwiftShader case. Its report is
 `.openbot-build/browser-fingerprint-e2e/report.json`.
 Website popups are adopted into managed `WebContentsView` tabs through Electron's window creation
 hook. Native guests retain their opener, request body, and the browser session of the opener. Local tab and
@@ -307,6 +304,12 @@ stops the script of the current page. The site stores the refusal in the profile
 later tab on that site in the same profile shows no banner either. Banners in frames (for example
 Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` covers it and writes
 `.openbot-build/browser-cookie-banner.json`.
+
+When a page answers 403, the tab loads it again after 600 ms, at most two times for one address. A bot
+check can set a cookie on its block page and accept the next request. A different status sets the
+count to zero. Electron does not send a form again on this reload.
+`bun run test:browser --scenario=blocked-retry` checks it and writes
+`.openbot-build/browser-blocked-retry.json`.
 
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,

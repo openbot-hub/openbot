@@ -20,6 +20,7 @@ export const TASK_SCENARIOS = [
   "evaluation",
   "identity",
   "redirect-navigation",
+  "blocked-retry",
   "picker-fields",
   "focus",
   "background",

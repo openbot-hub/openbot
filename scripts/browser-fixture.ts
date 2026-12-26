@@ -78,9 +78,8 @@ export function browserLauncher(policy: ProcessPolicy) {
       const flags = externalQuickJs ? quickJs.map((id) => `--external=${id}`) : [];
       return bundle(`scripts/${name}-electron.ts`, join(directory, `${name}.mjs`), "esm", flags);
     },
-    preload(directory: string, arm = false) {
-      const output = join(directory, arm ? "browserPageArm64.cjs" : "browserPage.cjs");
-      return bundle("src/preload/browser-page.ts", output, "cjs", arm ? ['--define=process.arch="arm64"'] : []);
+    preload(directory: string) {
+      return bundle("src/preload/browser-page.ts", join(directory, "browserPage.cjs"), "cjs", []);
     },
     launch(entry: string, args: string[]) {
       const argv = [entry, ...args];
@@ -144,7 +143,6 @@ export async function runBrowserFixture(config: BrowserCheck) {
     await mkdir(output, { recursive: true });
     const flags = [`--fixture-root=${work}`];
     if (config.fingerprint || config.pagePreload) flags.push(`--page-preload=${await runner.preload(output)}`);
-    if (config.fingerprint) flags.push(`--arm-page-preload=${await runner.preload(output, true)}`);
     const entry = await runner.entry(name, config.quickJs ? output : work, config.quickJs);
     revision = await sourceRevision();
     const version = await capture(process.execPath, ["--version"], "Unable to read fixture source SHA.");

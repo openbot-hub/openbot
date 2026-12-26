@@ -484,6 +484,8 @@ const BROWSER_WEB_PREFERENCES = {
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
 const SECURE_SUBMIT_ALERT_LIMIT = 3;
+const BLOCKED_PAGE_RETRY_MS = 600;
+const BLOCKED_PAGE_RETRIES = 2;
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -5414,7 +5416,8 @@ export class BrowserHost {
       if (!isMainFrame || (code !== -3 && focusPersonRequestedPage())) return;
       if (contents.isFocused()) restoreFocusAfterCommit();
     });
-    contents.on("did-navigate", (_event, url) => {
+    contents.on("did-navigate", (_event, url, httpResponseCode) => {
+      this.#retryBlockedPage(tab, contents, url, httpResponseCode);
       if (this.#locations.navigated(tab.id, locationOrigin(url)) && this.#sharedLocations.delete(tab.id))
         void runCauseEffect(tab.engine.setLocation(null)).catch(() => {});
       tab.documents += 1;
@@ -6409,6 +6412,21 @@ export class BrowserHost {
         });
     });
     Effect.runFork(record.pipe(Effect.forkIn(tab.scope, { startImmediately: true })));
+  }
+
+  #retryBlockedPage(tab: BrowserHostTab, contents: WebContents, url: string, httpResponseCode: number): void {
+    if (httpResponseCode !== 403) {
+      tab.blockedRetries = undefined;
+      return;
+    }
+    const count = tab.blockedRetries?.url === url ? tab.blockedRetries.count : 0;
+    if (count >= BLOCKED_PAGE_RETRIES) return;
+    tab.blockedRetries = { url, count: count + 1 };
+    const timer = setTimeout(() => {
+      if (contents.isDestroyed() || tab.contents !== contents || contents.getURL() !== url) return;
+      contents.reload();
+    }, BLOCKED_PAGE_RETRY_MS);
+    timer.unref();
   }
 
   #noteSiteVisit(tab: BrowserHostTab, url: string): void {

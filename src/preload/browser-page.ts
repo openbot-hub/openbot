@@ -9,7 +9,7 @@ interface OpenFilePickerOptions {
 
 type PasskeyAnswer<Options> = (target: typeof globalThis, options: Options | undefined) => Promise<never> | null;
 
-function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
+function matchChromePageValues(promptRefusedMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
   const onMac = navigator.userAgent.includes("Macintosh");
@@ -367,40 +367,6 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     Object.defineProperty(target, "showOpenFilePicker", { ...descriptor, value: picker });
   };
 
-  const unmaskedVendorWebgl = 0x9245;
-  const unmaskedRendererWebgl = 0x9246;
-  const laptopGpu = {
-    [unmaskedVendorWebgl]: "Google Inc. (Intel)",
-    [unmaskedRendererWebgl]: "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)",
-  };
-  const armBoardGpu = {
-    [unmaskedVendorWebgl]: "Google Inc. (Broadcom)",
-    [unmaskedRendererWebgl]: "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)",
-  };
-  const hostGpu = hostArch === "arm64" ? armBoardGpu : laptopGpu;
-  const replaceSoftwareGpuName = (target: typeof globalThis): void => {
-    for (const context of [target.WebGLRenderingContext, target.WebGL2RenderingContext]) {
-      const prototype = context?.prototype;
-      const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, "getParameter");
-      if (!descriptor || typeof descriptor.value !== "function") continue;
-      const getParameter = nativeProxy(target, prototype.getParameter, (method, self: unknown, args: [number]) => {
-        let value: unknown;
-        try {
-          value = method.apply(self, args);
-        } catch (error) {
-          removeTrapFrame(error);
-          throw error;
-        }
-        const name = args[0];
-        if (typeof value !== "string" || (name !== unmaskedVendorWebgl && name !== unmaskedRendererWebgl)) return value;
-        const renderer = name === unmaskedRendererWebgl ? value : method.call(self, unmaskedRendererWebgl);
-        return typeof renderer === "string" && /SwiftShader/i.test(renderer) ? hostGpu[name] : value;
-      });
-      natives.set(getParameter, "getParameter");
-      Object.defineProperty(prototype, "getParameter", { ...descriptor, value: getParameter });
-    }
-  };
-
   const chromeValues = (target: typeof globalThis) => {
     const performance = target.performance;
     const navigation = (): PerformanceNavigationTiming | undefined => {
@@ -496,7 +462,6 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     refusePromptDialogs(target);
     reportUnansweredLocation(target);
     pickFilesWithFileInput(target);
-    if (onLinux) replaceSoftwareGpuName(target);
 
     const chrome = existing ?? {};
     for (const [key, value] of Object.entries(chromeValues(target))) {
@@ -544,4 +509,4 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   install(globalThis);
 }
 
-contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [process.arch, PAGE_PROMPT_REFUSED_MARKER] });
+contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [PAGE_PROMPT_REFUSED_MARKER] });

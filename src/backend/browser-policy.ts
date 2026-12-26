@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { sourceText } from "@openbot/i18n/source";
 import { app } from "electron";
-import { browserClientHints, browserHighEntropyClientHints, browserRequestUserAgent } from "./browser-identity";
+import { browserDefaultClientHints, browserHighEntropyClientHints, browserRequestUserAgent } from "./browser-identity";
 import { isPersistableBrowserUrl } from "./browser-state";
 
 export function normalizeBrowserUrl(input: string): string {
@@ -20,6 +20,20 @@ export function browserLoadOptions(): { extraHeaders: string } {
   return { extraHeaders: "Cache-Control: no-cache\nPragma: no-cache" };
 }
 
+const CHROME_HINT_ORDER = [
+  "sec-ch-ua",
+  "sec-ch-ua-mobile",
+  "sec-ch-ua-full-version",
+  "sec-ch-ua-arch",
+  "sec-ch-ua-platform",
+  "sec-ch-ua-platform-version",
+  "sec-ch-ua-model",
+  "sec-ch-ua-bitness",
+  "sec-ch-ua-wow64",
+  "sec-ch-ua-full-version-list",
+  "sec-ch-ua-form-factors",
+];
+
 export function browserRequestHeaders(
   url: string,
   requestHeaders: Record<string, string>,
@@ -35,24 +49,27 @@ export function browserRequestHeaders(
     target?.protocol === "https:" ||
     (target?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname))
   ) {
+    const system = {
+      chromeVersion: process.versions.chrome,
+      platform: process.platform,
+      arch: process.arch,
+      systemVersion: process.getSystemVersion(),
+    };
     const requested = requestedHints
-      ? Object.entries(
-          browserHighEntropyClientHints({
-            chromeVersion: process.versions.chrome,
-            platform: process.platform,
-            arch: process.arch,
-            systemVersion: process.getSystemVersion(),
-          }),
-        ).filter(([name]) => requestedHints.has(name.toLowerCase()))
+      ? Object.entries(browserHighEntropyClientHints(system)).filter(([name]) => requestedHints.has(name.toLowerCase()))
       : [];
-    for (const [name, value] of [
-      ...Object.entries(browserClientHints(process.versions.chrome, process.platform)),
-      ...requested,
-    ]) {
-      if (!Object.keys(headers).some((candidate) => candidate.toLowerCase() === name.toLowerCase())) {
-        headers[name] = value;
-      }
-    }
+    const hints = new Map(
+      [...Object.entries(browserDefaultClientHints(system)), ...requested].map(([name, value]) => [
+        name.toLowerCase(),
+        value,
+      ]),
+    );
+    const supplied = new Set(Object.keys(headers).map((name) => name.toLowerCase()));
+    const added = CHROME_HINT_ORDER.flatMap((name) => {
+      const value = hints.get(name);
+      return value === undefined || supplied.has(name) ? [] : [[name, value]];
+    });
+    return { ...Object.fromEntries(added), ...headers };
   }
   return headers;
 }

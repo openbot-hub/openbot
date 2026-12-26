@@ -25,7 +25,7 @@ function browserBrandHeader(chromeVersion: string, full: boolean): string {
   return majorVersion % 2 === 0 ? `${grease}, ${chromium}` : `${chromium}, ${grease}`;
 }
 
-export function browserClientHints(chromeVersion: string, platform: NodeJS.Platform): Record<string, string> {
+function browserClientHints(chromeVersion: string, platform: NodeJS.Platform): Record<string, string> {
   const platformName = platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : "Linux";
   return {
     "Sec-CH-UA": browserBrandHeader(chromeVersion, false),
@@ -41,6 +41,22 @@ export interface BrowserHintSystem {
   systemVersion: string;
 }
 
+export function browserDefaultClientHints(system: BrowserHintSystem): Record<string, string> {
+  return {
+    ...browserClientHints(system.chromeVersion, system.platform),
+    "Sec-CH-UA-Full-Version": `"${system.chromeVersion}"`,
+    "Sec-CH-UA-Model": '""',
+    ...platformVersionHint(system),
+  };
+}
+
+function platformVersionHint(system: BrowserHintSystem): Record<string, string> {
+  if (system.platform === "linux") return { "Sec-CH-UA-Platform-Version": '""' };
+  const numbers = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/u.exec(system.systemVersion);
+  if (!numbers || system.platform !== "darwin") return {};
+  return { "Sec-CH-UA-Platform-Version": `"${numbers[1]}.${numbers[2] ?? 0}.${numbers[3] ?? 0}"` };
+}
+
 export function browserHighEntropyClientHints(system: BrowserHintSystem): Record<string, string> {
   const hints: Record<string, string> = {
     "Sec-CH-UA-Full-Version-List": browserBrandHeader(system.chromeVersion, true),
@@ -48,16 +64,12 @@ export function browserHighEntropyClientHints(system: BrowserHintSystem): Record
     "Sec-CH-UA-Model": '""',
     "Sec-CH-UA-WoW64": "?0",
     "Sec-CH-UA-Form-Factors": '"Desktop"',
+    ...platformVersionHint(system),
   };
   const arch = system.arch === "arm64" ? "arm" : system.arch === "x64" ? "x86" : undefined;
   if (arch) {
     hints["Sec-CH-UA-Arch"] = `"${arch}"`;
     hints["Sec-CH-UA-Bitness"] = '"64"';
-  }
-  const numbers = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/u.exec(system.systemVersion);
-  if (system.platform === "linux") hints["Sec-CH-UA-Platform-Version"] = '""';
-  else if (numbers && system.platform === "darwin") {
-    hints["Sec-CH-UA-Platform-Version"] = `"${numbers[1]}.${numbers[2] ?? 0}.${numbers[3] ?? 0}"`;
   }
   return hints;
 }

@@ -67,6 +67,7 @@ export interface BrowserHostTab {
   processLimitHits?: number | null;
   endingSilentPage?: boolean;
   documents: number;
+  blockedRetries?: { url: string; count: number };
   challengeWait?: { document: number; waitedMs: number };
   challengeClick?: { document: number; waited: boolean };
   checkOrigin?: string;

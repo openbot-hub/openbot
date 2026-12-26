@@ -22,8 +22,6 @@ import {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 const pagePreload = argument("page-preload");
-const armPagePreload = argument("arm-page-preload");
-const ARM_SOFTWARE_GPU: [string, string] = ["Google Inc. (Broadcom)", "ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)"];
 
 const { cases, currentPhase, phase, recordCases } = fixtureProgress(runId);
 const timings: Record<string, number> = {};
@@ -62,7 +60,6 @@ const values: {
   webgl?: {
     real: Array<[string, string] | null>;
     tab: Array<[string, string] | null>;
-    arm64Tab?: Array<[string, string] | null>;
   };
 } = {};
 if (process.platform === "linux") {
@@ -289,37 +286,8 @@ async function main(): Promise<void> {
           "A Linux server has no WebGL.",
         );
       }
-      assert(
-        tab.every((names) => names === null || !/SwiftShader/i.test(names.join())),
-        `An agent tab names SwiftShader: ${JSON.stringify(tab)}`,
-      );
-      real.forEach((names, index) => {
-        if (names && !/SwiftShader/i.test(names.join())) {
-          assert.deepEqual(tab[index], names, "An agent tab changed the name of a real GPU.");
-        }
-      });
-      recordCases("software-webgl-names-a-gpu");
-
-      const arm64 = new BrowserWindow({
-        show: false,
-        webPreferences: { sandbox: true, contextIsolation: true, preload: armPagePreload },
-      });
-      try {
-        await arm64.loadURL(`${origin}/plain`);
-        values.webgl.arm64Tab = await page(arm64.webContents, readGpu, gpuSchema);
-      } finally {
-        arm64.destroy();
-      }
-      const { arm64Tab } = values.webgl;
-      real.forEach((names, index) => {
-        const software = process.platform === "linux" && names !== null && /SwiftShader/i.test(names.join());
-        assert.deepEqual(
-          arm64Tab[index],
-          software ? ARM_SOFTWARE_GPU : names,
-          "An ARM64 tab does not name an ARM GPU for SwiftShader, or changed a real GPU.",
-        );
-      });
-      recordCases("arm64-software-webgl-names-an-arm-gpu");
+      assert.deepEqual(tab, real, "An agent tab changed the name of the host GPU.");
+      recordCases("webgl-names-match-the-host");
     }
 
     {
