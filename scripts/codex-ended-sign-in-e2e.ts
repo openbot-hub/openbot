@@ -271,7 +271,13 @@ async function runCase(name: Case): Promise<CaseDetails> {
       assert.ok(after.reads > before.reads, "The usage is still read.");
       assert.equal(after.wakes, before.wakes, "A read does not wake the shared Codex again.");
       assert.ok(added && account(added.id)?.state === "connected", "The added account stays.");
-      return { before, after };
+      await runCauseEffect(agents.removeProviderAccount("codex", added.id));
+      await waitFor("the added account to go", () => !account(added.id));
+      await waitFor("the sign-in request", async () => {
+        await poll(61);
+        return provider()?.state === "sign-in-required";
+      });
+      return { before, after, state: provider()?.state };
     }
 
     if (name === "still-listed") {

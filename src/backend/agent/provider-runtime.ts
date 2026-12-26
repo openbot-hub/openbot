@@ -6493,7 +6493,8 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ): Effect.fn.Return<void> {
     if (provider !== "codex" || this.#ownSignedOut.has(provider) || this.#hooks.isStopping()) return;
-    if (this.#restartsWhenIdle.has(provider) || this.#endedSignInStaysListed.has(provider)) return;
+    if (this.#restartsWhenIdle.has(provider)) return;
+    if (this.#endedSignInStaysListed.has(provider) && this.#runsWithoutOwnSignIn(provider)) return;
     const client = this.#clients.get(provider);
     const replaced = this.#endedSignInClients.get(provider);
     if (client && replaced && replaced !== client) {
