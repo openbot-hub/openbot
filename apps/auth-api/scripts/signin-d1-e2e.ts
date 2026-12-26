@@ -141,14 +141,9 @@ export default {
     if (path === "${SQL_PATH}") {
       const body = await request.json();
       const database = body.database === "signin" ? env.SIGNIN_DB : env.DB;
-      try {
-        const results = await quietly(() =>
-          database.batch(body.statements.map((entry) => database.prepare(entry.sql).bind(...entry.params))),
-        );
-        return Response.json(results.map((result) => result.results ?? []));
-      } catch (error) {
-        return Response.json({ error: String(error && error.message) }, { status: 409 });
-      }
+      return await runSql(() =>
+        database.batch(body.statements.map((entry) => database.prepare(entry.sql).bind(...entry.params))),
+      );
     }
     if (path === "${SCHEDULED_PATH}") {
       return await runScheduled(url.searchParams.get("cron") ?? "", bindings, ctx);

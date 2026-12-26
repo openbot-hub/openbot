@@ -4,15 +4,18 @@ import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
 
 type MigrationFolder = "migrations" | "migrations-hosts" | "migrations-billing";
 
-export function migrate(database: DatabaseSync, folder: MigrationFolder): void {
+export function migrate(database: DatabaseSync, folder: MigrationFolder, last?: string): void {
   const directory = new URL(`../${folder}/`, import.meta.url);
-  for (const name of readdirSync(directory).sort()) database.exec(readFileSync(new URL(name, directory), "utf8"));
+  for (const name of readdirSync(directory).sort()) {
+    if (last && name > last) break;
+    database.exec(readFileSync(new URL(name, directory), "utf8"));
+  }
 }
 
-export function migrated(folder: MigrationFolder): DatabaseSync {
+export function migrated(folder: MigrationFolder, last?: string): DatabaseSync {
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys = ON");
-  migrate(database, folder);
+  migrate(database, folder, last);
   return database;
 }
 

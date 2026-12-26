@@ -4,7 +4,7 @@ import { Schema } from "effect";
 import type { HostTruthOutboxRow } from "../src/server/host-truth-object";
 import { copyHostTruthGroups, flushHostTruthOutbox, type OutboxFlush } from "../src/server/host-truth-outbox";
 import { createChecks, reportChecks } from "./e2e-checks";
-import { jsonRows, same } from "./host-d1-fixtures";
+import { failOn, jsonRows, same } from "./host-d1-fixtures";
 import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
 
@@ -18,12 +18,6 @@ const QUEUED = NOW - 1_000;
 const decodeEventIds = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ event_id: Schema.String })));
 
 const { checks, check } = createChecks();
-
-function failInserts(database: DatabaseSync, table: string): () => void {
-  const trigger = `fail_${table}`;
-  database.exec(`CREATE TRIGGER ${trigger} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'write failed'); END`);
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
 
 function failingQuery(database: D1Database, marker: string): D1Database {
   const failed = new WeakSet<D1PreparedStatement>();
@@ -234,7 +228,7 @@ async function authReadFails(reference: Awaited<ReturnType<typeof batchReference
 async function hostCopyFails(reference: Awaited<ReturnType<typeof batchReference>>) {
   const target = pair(true);
   const before = state(target);
-  const restore = failInserts(target.host, "remote_sessions");
+  const restore = failOn(target.host, "remote_sessions", "INSERT");
   const failed = await copyGroups(target);
   const after = state(target);
   restore();
@@ -255,7 +249,7 @@ async function hostCopyFails(reference: Awaited<ReturnType<typeof batchReference
 
 async function eventWriteFails(reference: Awaited<ReturnType<typeof batchReference>>) {
   const target = pair(true);
-  const restore = failInserts(target.main, "remote_auth_events");
+  const restore = failOn(target.main, "remote_auth_events", "INSERT");
   const failed = await copyGroups(target);
   const after = state(target);
   restore();

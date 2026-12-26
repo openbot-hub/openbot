@@ -4,7 +4,7 @@ import { Effect, Exit, Schema } from "effect";
 import { CompanySignInService } from "../src/server/company-sign-in";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { createChecks, reportChecks } from "./e2e-checks";
-import { jsonRows, same } from "./host-d1-fixtures";
+import { failOn, jsonRows, same } from "./host-d1-fixtures";
 import { migrated } from "./migrated-databases";
 import { sqliteD1 } from "./sqlite-d1";
 import { tokenHash } from "./test-keys";
@@ -39,14 +39,6 @@ const decodeCompanyUsers = Schema.decodeUnknownSync(
 );
 
 const { checks, check } = createChecks();
-
-function failWrites(database: DatabaseSync, table: string): () => void {
-  const trigger = `fail_${table}`;
-  database.exec(
-    `CREATE TRIGGER ${trigger} BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'host write failed'); END`,
-  );
-  return () => database.exec(`DROP TRIGGER ${trigger}`);
-}
 
 interface Pair {
   readonly main: DatabaseSync;
@@ -173,7 +165,7 @@ async function linkHostWriteFails() {
   const pair = await mobilePair(true);
   const first = await replaceLink(pair, "link-1", fingerprint);
   const before = mobileRows(pair);
-  const restore = failWrites(pair.host, "mobile_connect_links");
+  const restore = failOn(pair.host, "mobile_connect_links", "INSERT");
   const failed = await replaceLink(pair, "link-2", fingerprint);
   const after = mobileRows(pair);
   restore();
@@ -283,7 +275,7 @@ async function scimCreateRetry() {
   const batch = await scimCreate(batchPair);
   const batchRows = companyRows(batchPair);
   const pair = companyPair(true);
-  const restore = failWrites(pair.host, "company_sign_in_users");
+  const restore = failOn(pair.host, "company_sign_in_users", "INSERT");
   const failed = await scimCreate(pair);
   const afterFailure = companyRows(pair);
   restore();
