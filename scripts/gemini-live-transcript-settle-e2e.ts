@@ -1532,10 +1532,34 @@ for (const [pieces, secondRequest, secondWords] of [
       })
     ).sent,
   );
+const threeSpeeches: string[] = [];
+for (const bankCallsInThird of [true, false])
+  threeSpeeches.push(
+    (
+      await requestsOf(async (call) => {
+        await answeredBefore(call, mail);
+        speaks(call);
+        speaks(call);
+        call.receive(transcript(bank));
+        if (!bankCallsInThird) call.receive(toolCall("call-104", bank));
+        call.receive(speechStarts);
+        if (bankCallsInThird) call.receive(toolCall("call-104", bank));
+        call.receive(speechEnds);
+        call.receive(transcript(plants));
+        await handOver(call, "call-105", plants);
+        call.receive(transcript("And look at my inbox again."));
+        answers("call-104");
+        answers("call-105");
+        advance(5_000);
+        await handOver(call, "call-106", mail);
+      })
+    ).sent,
+  );
 check(
-  "two speeches close together send two requests, also when a late transcript of the first comes between",
-  twoSpeeches.join() === [mail, mail, bank, mail].map((second) => [mail, bank, second].join("|")).join(),
-  twoSpeeches,
+  "speeches close together send all their requests, also when a late transcript of the first comes between",
+  twoSpeeches.join() === [mail, mail, bank, mail].map((second) => [mail, bank, second].join("|")).join() &&
+    threeSpeeches.every((sent) => sent === [mail, bank, plants, mail].join("|")),
+  { twoSpeeches, threeSpeeches },
 );
 
 const callBeforeSpeechEnds: string[] = [];
