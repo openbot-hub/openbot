@@ -43,7 +43,7 @@ interface ResolvedCli {
   version: string;
   launchPath?: string;
   incomplete?: true;
-  proxyExceptions?: readonly string[];
+  windowsProxyExceptions?: readonly string[] | null;
 }
 
 export interface CodexCliInfo extends ResolvedCli {
@@ -1349,15 +1349,15 @@ const codexProxyExceptions = Effect.fn("Cli.codexProxyExceptions")(function* () 
   if (process.platform !== "win32") return {};
   const output = yield* Effect.promise(() =>
     sharedWindowsLookup(WINDOWS_PROXY_KEY, async () => {
-      const query = ["query", WINDOWS_PROXY_KEY, "/v", "ProxyOverride"];
-      const { stdout } = await execFileAsync(windowsSystemTool("reg.exe"), query, {
+      const { stdout } = await execFileAsync(windowsSystemTool("reg.exe"), ["query", WINDOWS_PROXY_KEY], {
         timeout: 5_000,
         windowsHide: true,
       });
       return stdout;
     }),
   );
-  return { proxyExceptions: windowsProxyExceptions(output) };
+  if (!output) logger.warn("Could not read the Windows proxy settings.");
+  return { windowsProxyExceptions: windowsProxyExceptions(output) };
 });
 
 function windowsPathKey(folder: string): string {

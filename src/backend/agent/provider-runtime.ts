@@ -686,7 +686,7 @@ export class ProviderRuntime implements ProviderPort {
               undefined,
               this.#credentials.launchProcess,
               cli.version,
-              cli.proxyExceptions,
+              cli.windowsProxyExceptions,
             );
         this.#bindClient(client);
         return client;
