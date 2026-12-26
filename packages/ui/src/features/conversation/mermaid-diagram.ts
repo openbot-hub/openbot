@@ -1,4 +1,4 @@
-import { CHAT_MERMAID_FONT_FAMILY, mermaidImageUrl } from "@openbot/contracts/chat-preview";
+import { CHAT_MERMAID_FONT_FAMILY, mermaidImageUrl, sizedMermaidSvg } from "@openbot/contracts/chat-preview";
 import type { DocumentColorScheme } from "../../document-color-scheme";
 
 type Mermaid = typeof import("mermaid")["default"];
@@ -32,19 +32,27 @@ function initializeMermaid(api: Mermaid, scheme: DocumentColorScheme): void {
 }
 
 export type MermaidDiagram =
-  | { status: "ready"; url: string }
+  | { status: "ready"; url: string; width: number | undefined; height: number | undefined }
   | { status: "unavailable" }
   | { status: "invalid"; message: string };
 
 const DIAGRAM_CACHE_LIMIT = 100;
-const diagramCache = new Map<string, Promise<MermaidDiagram>>();
+const diagramCache = new Map<string, { drawing: Promise<MermaidDiagram>; drawn?: MermaidDiagram }>();
 let diagramCount = 0;
 let drawing: Promise<unknown> = Promise.resolve();
 
+function diagramKey(source: string, scheme: DocumentColorScheme): string {
+  return `${scheme}\n${source}`;
+}
+
+export function drawnMermaidDiagram(source: string, scheme: DocumentColorScheme): MermaidDiagram | undefined {
+  return diagramCache.get(diagramKey(source, scheme))?.drawn;
+}
+
 export function mermaidDiagram(source: string, scheme: DocumentColorScheme): Promise<MermaidDiagram> {
-  const key = `${scheme}\n${source}`;
+  const key = diagramKey(source, scheme);
   const cached = diagramCache.get(key);
-  if (cached) return cached;
+  if (cached) return cached.drawing;
   diagramCount += 1;
   const id = `openbot-mermaid-${diagramCount}`;
   const diagram = drawing.then(() => drawDiagram(id, key, source, scheme));
@@ -53,7 +61,11 @@ export function mermaidDiagram(source: string, scheme: DocumentColorScheme): Pro
     const oldest = diagramCache.keys().next();
     if (!oldest.done) diagramCache.delete(oldest.value);
   }
-  diagramCache.set(key, diagram);
+  const entry: { drawing: Promise<MermaidDiagram>; drawn?: MermaidDiagram } = { drawing: diagram };
+  diagramCache.set(key, entry);
+  void diagram.then((result) => {
+    entry.drawn = result;
+  });
   return diagram;
 }
 
@@ -73,7 +85,13 @@ async function drawDiagram(
   try {
     initializeMermaid(api, scheme);
     const { svg } = await api.render(id, source);
-    return { status: "ready", url: mermaidImageUrl(svg) };
+    const size = /<svg width="(\d+)" height="(\d+)"/u.exec(sizedMermaidSvg(svg));
+    return {
+      status: "ready",
+      url: mermaidImageUrl(svg),
+      width: size ? Number(size[1]) : undefined,
+      height: size ? Number(size[2]) : undefined,
+    };
   } catch (error) {
     return { status: "invalid", message: mermaidErrorMessage(error) };
   }

@@ -8,7 +8,7 @@ import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
 import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
@@ -18,7 +18,8 @@ import { type CodePreviewKind, useChatChartView } from "./chat-chart-view";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
 import { DiagramCanvas } from "./DiagramCanvas";
 import { BACKDROP_IN, BACKDROP_OUT, IMAGE_FADE_IN, ZOOM_IN, ZOOM_OUT, ZOOM_OUT_DURATION } from "./lightbox-motion";
-import { type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
+import { drawnMermaidDiagram, type MermaidDiagram, mermaidDiagram } from "./mermaid-diagram";
+import { announcePreviewLayout, rememberedPreviewHeight, rememberPreviewHeight } from "./preview-height-memory";
 import { safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
@@ -48,9 +49,14 @@ export function CodePreview(props: {
     mermaidMayLoadRemoteContent(props.block.code);
   const [view, setView] = createSignal<PreviewView>("preview");
   const [expanded, setExpanded] = createSignal(false);
-  const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
+  const [diagram, setDiagram] = createSignal<DiagramState>(
+    untrack(() =>
+      props.kind === "mermaid" ? drawnMermaidDiagram(props.block.code, documentColorScheme()) : undefined,
+    ) ?? { status: "drawing" },
+  );
   const [diagramAttempt, setDiagramAttempt] = createSignal(0);
   let diagramRun = 0;
+  let animatesHeight = untrack(() => props.streaming === true);
   let card: HTMLElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
   let resize: HTMLDivElement | undefined;
@@ -66,16 +72,23 @@ export function CodePreview(props: {
     (drawn) => {
       const run = ++diagramRun;
       if (drawn === null) return;
+      const finished = drawnMermaidDiagram(drawn.source, drawn.scheme);
+      if (finished) {
+        setDiagram(finished);
+        return;
+      }
       setDiagram({ status: "drawing" });
       void mermaidDiagram(drawn.source, drawn.scheme).then((result) => {
-        if (run === diagramRun) setDiagram(result);
+        if (run !== diagramRun) return;
+        announcePreviewLayout(resize);
+        setDiagram(result);
       });
     },
   );
   onSettled(() => () => {
     diagramRun += 1;
   });
-  createSmoothHeightResize({ container: () => resize, content: () => views });
+  createSmoothHeightResize({ container: () => resize, content: () => views, skip: () => !animatesHeight });
 
   const diagramFailure = () => {
     const state = diagram();
@@ -139,12 +152,18 @@ export function CodePreview(props: {
           {t("chat.preview.drawing")}
         </p>
       </Match>
-      <Match when={diagramUrl(diagram())}>
-        {(url) =>
+      <Match when={readyDiagram(diagram())}>
+        {(drawn) =>
           fill ? (
-            <DiagramCanvas url={url()} title={title()} />
+            <DiagramCanvas url={drawn().url} title={title()} />
           ) : (
-            <img class="message-preview-diagram" src={url()} alt={title()} />
+            <img
+              class="message-preview-diagram"
+              src={drawn().url}
+              alt={title()}
+              width={drawn().width}
+              height={drawn().height}
+            />
           )
         }
       </Match>
@@ -219,7 +238,10 @@ export function CodePreview(props: {
       class="message-preview"
       data-preview-kind={props.kind}
       value={view()}
-      onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
+      onChange={(value: string) => {
+        animatesHeight = true;
+        setView(value === "code" ? "code" : "preview");
+      }}
     >
       <CodeBlock
         block={props.block}
@@ -270,8 +292,8 @@ export function CodePreview(props: {
   );
 }
 
-function diagramUrl(state: DiagramState): string | undefined {
-  return state.status === "ready" ? state.url : undefined;
+function readyDiagram(state: DiagramState) {
+  return state.status === "ready" ? state : undefined;
 }
 
 const CONTENT_FADE_IN: KeyframeAnimationOptions = { ...IMAGE_FADE_IN, delay: 90, fill: "backwards" };
@@ -407,20 +429,28 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   const [viewportSized, setViewportSized] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
   let pageBeforeFrameGrew: number | undefined;
+  let pageLoaded = false;
+  let sizedByViewport = false;
   let observedPage: HTMLElement | undefined;
   let resize: ResizeObserver | undefined;
+  const rememberedSize = () =>
+    frame && !props.fill ? rememberedPreviewHeight(props.html, frame.clientWidth) : undefined;
   const measure = () => {
     const root = frame?.contentDocument?.documentElement;
     const view = frame?.contentWindow;
-    if (!root || !view) return;
+    if (!pageLoaded || !root || !view) return;
     const scrollbar = Math.max(0, view.innerHeight - root.clientHeight);
     const page = root.getBoundingClientRect().height;
-    if (pageBeforeFrameGrew !== undefined && page > pageBeforeFrameGrew + 0.5) setViewportSized(true);
+    if (pageBeforeFrameGrew !== undefined && page > pageBeforeFrameGrew + 0.5) sizedByViewport = true;
+    setViewportSized(sizedByViewport);
     const next = Math.min(Math.ceil(page + scrollbar), CHAT_VISUAL_MAX_HEIGHT);
     const current = height();
     pageBeforeFrameGrew = next > (current ?? view.innerHeight) ? page : undefined;
     if (current !== undefined && next < current && current - next <= 1) return;
+    if (next !== current) announcePreviewLayout(frame);
     setHeight(next);
+    if (frame && !props.fill)
+      rememberPreviewHeight(props.html, { width: frame.clientWidth, height: next, viewportSized: sizedByViewport });
   };
   const applyChatText = () => {
     const root = frame?.contentDocument?.documentElement;
@@ -461,6 +491,11 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const pageResize = new ResizeObserver(measure);
     const textStyle = new MutationObserver(applyChatText);
     resize = pageResize;
+    const size = rememberedSize();
+    if (size) {
+      setViewportSized(size.viewportSized === true);
+      setHeight(size.height);
+    }
     if (frame) {
       pageResize.observe(frame);
       textStyle.observe(frame.ownerDocument.documentElement, { attributes: true });
@@ -484,8 +519,9 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
       style={props.fill || height() === undefined ? undefined : `--message-preview-height: ${height()}px`}
       data-viewport-sized={!props.fill && viewportSized() ? "" : undefined}
       onLoad={() => {
+        pageLoaded = true;
         pageBeforeFrameGrew = undefined;
-        setViewportSized(false);
+        sizedByViewport = rememberedSize()?.viewportSized === true;
         observePage();
         applyChatText();
         frame?.contentDocument?.addEventListener("click", openLink);

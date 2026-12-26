@@ -23,6 +23,7 @@ import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
 import { CloseIcon } from "./ConversationIcons";
 import { ImageLightbox, type ImageLightboxOpening } from "./ImageLightbox";
+import { announcePreviewLayout, rememberedPreviewHeight, rememberPreviewHeight } from "./preview-height-memory";
 import { safeBrowserUrl } from "./RichMessageText";
 import {
   isQuoteShortcut,
@@ -199,6 +200,17 @@ function VisualFrame(props: ChatVisualProps) {
     props.onQuote(selected.text);
   };
 
+  const pageKey = () => props.src ?? props.html;
+  const rememberHeight = (height: number) => {
+    const key = pageKey();
+    if (frame && key !== undefined && !filled()) rememberPreviewHeight(key, { width: frame.clientWidth, height });
+  };
+  const restoreHeight = () => {
+    const key = pageKey();
+    if (!frame || key === undefined || filled() || staticPage()) return;
+    setReported(rememberedPreviewHeight(key, frame.clientWidth)?.height);
+  };
+
   const onMessage = (event: MessageEvent) => {
     const page = frame?.contentWindow;
     if (!page || event.source !== page) return;
@@ -209,7 +221,9 @@ function VisualFrame(props: ChatVisualProps) {
     };
     switch (message.type) {
       case "size":
+        if (message.height !== reported()) announcePreviewLayout(frame);
         setReported(message.height);
+        rememberHeight(message.height);
         return;
       case "focused":
         if (document.activeElement === frame) props.onUse?.();
@@ -308,6 +322,7 @@ function VisualFrame(props: ChatVisualProps) {
 
   onSettled(() => {
     if (frame) setTheme(visualTheme(frame));
+    restoreHeight();
     props.fullscreenRef?.(enterFullscreen);
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onKeyDown);

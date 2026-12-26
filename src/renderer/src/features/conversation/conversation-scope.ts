@@ -41,6 +41,7 @@ import {
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
+import { PREVIEW_LAYOUT_EVENT } from "@openbot/ui/features/conversation/preview-height-memory";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
@@ -209,7 +210,7 @@ const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
 const MEDIA_SETTLE_MS = 150;
 const HOLD_BUTTON = ".ui-block-hold";
-const MEDIA_LAYOUT_EVENTS = ["load", "error", "loadedmetadata"] as const;
+const MEDIA_LAYOUT_EVENTS = ["load", "error", "loadedmetadata", PREVIEW_LAYOUT_EVENT] as const;
 const SENT_MESSAGE_PIN_MS = 400;
 const SENT_MESSAGE_CHECK_DELAYS_MS = [3_000, 10_000] as const;
 const NEW_ROWS_LIMIT = 8;
@@ -2081,9 +2082,20 @@ export function createConversationViewScope(props: ConversationProps) {
     return followAtOnce() || latestScrollTop(element) - element.scrollTop > element.clientHeight;
   }
   let mediaSettleUntil = 0;
+  let mediaLayoutFrame: number | undefined;
   function mediaLoaded(): void {
-    mediaSettleUntil = performance.now() + MEDIA_SETTLE_MS;
+    if (mediaLayoutFrame !== undefined) cancelAnimationFrame(mediaLayoutFrame);
+    mediaSettleUntil = Number.POSITIVE_INFINITY;
+    mediaLayoutFrame = requestAnimationFrame(() => {
+      mediaLayoutFrame = requestAnimationFrame(() => {
+        mediaLayoutFrame = undefined;
+        mediaSettleUntil = performance.now() + MEDIA_SETTLE_MS;
+      });
+    });
   }
+  onCleanup(() => {
+    if (mediaLayoutFrame !== undefined) cancelAnimationFrame(mediaLayoutFrame);
+  });
   function stopChatGlides(): void {
     if (chatGlideFrame !== undefined) cancelAnimationFrame(chatGlideFrame);
     chatGlideFrame = undefined;
