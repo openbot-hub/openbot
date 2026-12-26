@@ -1014,6 +1014,11 @@ const SECOND_FACTOR_FIELDS = [
     `<form><p>${SECOND_FACTOR_TEXT}</p><div><template shadowrootmode="open">${SECOND_FACTOR_INPUT}</template></div><div><template shadowrootmode="open"><input name="pet"></template></div></form>`,
     false,
   ],
+  [
+    "whatsapp",
+    `<form><p>Two-step verification. Enter the 6-digit code from WhatsApp.</p>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
 ] as const;
 
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
