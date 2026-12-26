@@ -5927,10 +5927,12 @@ export class OpenBotToolRouter {
       senderAgentId: string,
     ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
       const args = params.arguments;
-      const emoji = isRecord(args) ? agentReactionEmoji(args.emoji) : undefined;
+      const emoji = isRecord(args)
+        ? agentReactionEmoji(Object.hasOwn(args, "emoji") ? args.emoji : args.reaction)
+        : undefined;
       if (!emoji)
         return openBotToolFailure(
-          "emoji must be exactly one complete Unicode emoji, such as 👍, with no text or spaces. Retry with one bare emoji, or answer in text.",
+          'Set emoji to one complete Unicode emoji, for example {"emoji":"👍"}. Do not use a word or multiple emoji.',
         );
       if (this.#conversation.isExecutionThread(this.#conversation.publicThreadId(senderAgentId, params.threadId)))
         return openBotToolFailure(
