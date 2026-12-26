@@ -259,12 +259,26 @@ const HIGGSFIELD_PROJECT_RULE =
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
+function instructionsBlock(text: string): string[] {
+  return [
+    "<agent_instructions>",
+    redactPostText(text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
+    "</agent_instructions>",
+  ];
+}
+
+export function memoryReviewInstructions(
+  file: InstructionsFileText | null,
+  shared: HostSharedInstructions | undefined,
+): string[] {
+  const text = [file?.text, shared?.enabled ? shared.rules.trim() : ""].filter(Boolean).join("\n\n");
+  return text ? instructionsBlock(text) : [];
+}
+
 function instructionsFileLines(file: InstructionsFileText, lead: string): string[] {
   return [
     lead,
-    "<agent_instructions>",
-    redactPostText(file.text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
-    "</agent_instructions>",
+    ...instructionsBlock(file.text),
     ...(file.truncated ? [`This is the start of the file only; read the rest in ${file.fileName}.`] : []),
   ];
 }

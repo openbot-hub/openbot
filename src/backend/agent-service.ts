@@ -1394,6 +1394,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const reviewSkillsFull = options.reviewSkillsFull;
     const skillLearner = options.skillLearner;
     this.#memoryReview = new MemoryReview({
+      sharedInstructions: options.sharedInstructions,
       memories: this.#memories,
       profileClients: this.#profileClients,
       listAgents: () => this.listAgents(),

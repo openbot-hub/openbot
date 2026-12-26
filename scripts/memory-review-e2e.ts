@@ -52,6 +52,8 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { USER_BROWSING_RETENTION_MS, UserBrowsingLog } = await import("../src/backend/user-browsing-log");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const FILE_MEMORY_LIMIT = "Never save task state or pending decisions to memory.";
+const SHARED_MEMORY_LIMIT = "Never keep customer names in memory.";
 
 interface FakeQuestion {
   id: string;
@@ -401,6 +403,11 @@ function open() {
     reviewSkillsFull: () => Effect.succeed(skillsFull),
     localSkillTools: () => LOCAL_SKILL_TOOLS,
     skillLearning: () => skillLearningMode,
+    sharedInstructions: () => ({
+      enabled: true,
+      aboutUser: "",
+      rules: `${SHARED_MEMORY_LIMIT}\nThe shared key ${SECRET} is gone.`,
+    }),
     skillLearner: () => SKILL_LEARNER,
     userBrowsing,
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -526,6 +533,7 @@ try {
   await runCauseEffect(service.initialize());
 
   const first = await createAgent("Counter");
+  await writeFile(join(first.workspacePath, "AGENTS.md"), `${FILE_MEMORY_LIMIT}\nThe old key ${SECRET} is gone.\n`);
   await check("nineteen turns start no review, the twentieth does", async () => {
     const since = events.length;
     await send(first.id, `My deploy token is ${SECRET}, but do not keep it.`);
@@ -552,6 +560,15 @@ try {
     assert.ok(prompt.includes("My deploy token is"), "The prompt has the message with the secret.");
     assert.ok(!prompt.includes(SECRET), "The secret is redacted.");
     return { characters: prompt.length };
+  });
+
+  await check("the review prompt has the agent's instruction file and the shared rules, redacted", async () => {
+    const prompt = reviews()[0] ?? "";
+    const shown = /^<agent_instructions>\n([\s\S]*?)\n<\/agent_instructions>$/mu.exec(prompt)?.[1] ?? "";
+    assert.ok(shown.includes(FILE_MEMORY_LIMIT) && shown.includes("The old key"), "The review reads the file.");
+    assert.ok(shown.includes(SHARED_MEMORY_LIMIT) && shown.includes("The shared key"), "It reads the shared rules.");
+    assert.ok(!shown.includes(SECRET), "The secrets are redacted.");
+    return { characters: shown.length };
   });
 
   await check("a review shows the related searchable memories within its budget", async () => {

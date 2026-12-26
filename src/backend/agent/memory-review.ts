@@ -4,6 +4,7 @@ import {
   type AgentSummary,
   agentOpenBotMemoryActive,
   type ConversationMessage,
+  type HostSharedInstructions,
   isContextResetMarker,
   SKILL_SUGGESTION_NAME_CHARACTERS,
   type SkillLearningMode,
@@ -19,6 +20,7 @@ import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
 import type { AgentMemories } from "./agent-memories";
 import { backgroundModel, checkModel, withBackgroundEffort } from "./background-model";
+import { memoryReviewInstructions } from "./developer-instructions";
 import { memoryChangesMessage } from "./memory-changes-message";
 import { conversationKey, type MemoryReviewCursors } from "./memory-review-cursors";
 import {
@@ -45,6 +47,7 @@ import {
   writerCanRevise,
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionSaved } from "./skill-suggestion";
+import { promptInstructionsFile } from "./workspace-instructions";
 import { mixesInUnknownScript, scriptsOf, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("memory-review");
@@ -75,6 +78,7 @@ export interface MemoryReviewOptions {
   skillsFull?(agentId: string): Effect.Effect<boolean, unknown>;
   skillLearning?(): SkillLearningMode;
   skillLearner?: SkillLearner;
+  sharedInstructions?: (() => HostSharedInstructions) | undefined;
   redact(text: string): string;
   stopping(): boolean;
   idleMs?: number;
@@ -404,12 +408,14 @@ export class MemoryReview {
       const skillInput = yield* this.#skillInput(agentId, messages);
       if (!memoryEnabled && !skillInput) return yield* this.#saveCursor(conversation);
       const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
+      const instructionsFile = memoryEnabled ? yield* promptInstructionsFile(agent.workspacePath, []) : null;
       const prompt = memoryReviewPrompt(
         agent,
         { ...base, memories: memoryEnabled ? redacted : [] },
         excerpt.flatMap(withCardAnswers).map((message) => redactedMessage(message, options.redact)),
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
+        memoryEnabled ? memoryReviewInstructions(instructionsFile, options.sharedInstructions?.()) : [],
       );
       const client = yield* Effect.try(() => options.createProfileClient(agent));
       const answer = yield* options.profileClients.run(client, (cancelled) =>
