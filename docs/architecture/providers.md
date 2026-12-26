@@ -2550,7 +2550,23 @@ one MCP server of each name for the whole process, and its server fingerprint ho
 but not their values. In one shared process, each session's `openbot` call went out with the bearer
 token of the session that opened last, so OpenBot ran it in that session's chat (#9805). Vibe loads
 a session that another process created (`session/load`), so an idle session closes with its
-process and opens again in a new one. A process with one session uses about 150 MB on Linux.
+process and opens again in a new one. A process with one session of Vibe
+3.2.9 uses about 240 MB on Linux, and 485 MB with 12 MB of text.
+
+A Vibe subagent (`agents.spawn`) or background command (`process.start`) can run on after the turn, but Vibe
+reports its start step as `completed` at once and sends nothing when the work ends (#40970). `VIBE_OWN_WORK`
+(`src/backend/vibe-background-work.ts`) reads the ID of the work from that step. While work runs after a turn,
+`AcpAgentClient` keeps the session's process with `AcpThread.workHold`, for 4 hours at most, and checks the
+work each 5 seconds. For a subagent it reads `status` in
+`$VIBE_HOME/logs/session/unified/<child id>/listing-summary.json`, which is `idle` with no token count for
+about 1 second before the subagent starts. For a command, or when that file cannot be read, a new `updatedAt`
+in `session/list` means that one of them ended. Then OpenBot sends `SELF_WAKE_NOTE` as a turn, and Vibe puts
+the result of the work before it, so the agent can post the result. Work that ends during a turn goes to the
+model in that turn. After a Stop, the process stays until the work ends, with no wake: Vibe does not stop a
+subagent with the turn, and starts it again when a session that stopped during it loads.
+`VIBE_DISABLED_TOOLS` turns off `cron` and `create_goal`, because they start turns that an ACP client cannot
+see. Vibe joins this list with the `disabled_tools` of the user.
+`scripts/antigravity-background-command-e2e.ts` checks the wake with a fake Vibe.
 
 Vibe 3.1.0 lists the ACP auth method `browser-auth`. Sign in calls `authenticate` with it: the CLI
 opens Mistral's sign-in page in the browser of the host and polls Mistral until the sign-in ends. It
