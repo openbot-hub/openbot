@@ -611,12 +611,15 @@ takes or that stops.
 
 The release that an older script moves into place has these units, but that script installs only
 the units it knows. So `openbot.service` runs `openbot-hosted-update trigger` as root before OpenBot
-starts; it installs and starts the request units when they are missing. OpenBot offers the controls
-only when `/etc/systemd/system/openbot-update-request.path` is there at its start. Otherwise, and on
-hosts older than this release, the panel checks the release (`host-release-v1`) and shows the
-host-managed update path. A container has no request units. A container of `docker/instances` uses
-the same `HostedUpdateAdapter` with folders that the host mounts in `/var/lib/openbot-update`; see
-[Updates from the app](docker.md#updates-from-the-app).
+starts; it installs the request units when they are missing. It also restarts
+`openbot-update-request.path` at each start (#40788). systemd deletes `/run/openbot` when OpenBot
+stops and makes a new folder at the next start. While a process outside the service still holds the
+old folder, the watcher stays `active (waiting)` on it and does not see a new request. OpenBot
+offers the controls only when `/etc/systemd/system/openbot-update-request.path` is there at its
+start. Otherwise, and on hosts older than this release, the panel checks the release
+(`host-release-v1`) and shows the host-managed update path. A container has no request units. A
+container of `docker/instances` uses the same `HostedUpdateAdapter` with folders that the host
+mounts in `/var/lib/openbot-update`; see [Updates from the app](docker.md#updates-from-the-app).
 
 `trigger` also installs again each package of the installed release's `packages.txt` that is missing
 when apt has a candidate for it (#28344). Without this, a server whose root user removed `xvfb`
