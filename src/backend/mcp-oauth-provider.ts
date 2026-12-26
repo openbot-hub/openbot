@@ -54,7 +54,14 @@ import {
 
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
-import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
+import {
+  McpOperationError,
+  mcpCall,
+  mcpFailure,
+  mcpSync,
+  recordFailedRequest,
+  toMcpOperationError,
+} from "./mcp-effects";
 import { withHostSignInMetadata } from "./mcp-host-sign-in-metadata";
 import {
   isMicrosoftEntraIssuer,
@@ -2380,7 +2387,10 @@ const secureOAuthRequest = Effect.fn("McpOAuth.secureFetch")(function* (
           ...request,
           signal: request.signal ? AbortSignal.any([request.signal, requestSignal]) : requestSignal,
         }),
-      catch: mcpFailure,
+      catch: (cause) => {
+        recordFailedRequest(cause, url);
+        return mcpFailure(cause);
+      },
     });
     const response = yield* unlimited
       ? send

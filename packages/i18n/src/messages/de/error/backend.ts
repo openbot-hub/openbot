@@ -533,6 +533,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "Der MCP-Server braucht für diese Anfrage mehr Zugriff, als die Google-Anmeldung von OpenBot geben kann. Die Anmeldung bleibt für die anderen Werkzeuge bestehen, und eine neue Anmeldung kann diesen Zugriff nicht geben. Der Nutzer kann diese Aktion in der App selbst ausführen, zum Beispiel auf ihrer Webseite, oder in OpenBot eine eigene Anmelde-App für diesen Server speichern.",
   "error.backend.mcpServerUnreachable": "OpenBot konnte den Server nicht erreichen. Prüfe die URL und dein Netzwerk.",
+  "error.backend.mcpServerUnreachableAt":
+    "Der Computer, auf dem OpenBot läuft, konnte keine Verbindung zu {host} herstellen. Prüfe, dass eine Firewall, ein VPN, ein Proxy oder ein DNS-Filter auf diesem Computer diese Adresse nicht blockiert.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot vertraut dem Sicherheitszertifikat dieses Servers nicht. Sorge dafür, dass der Computer, auf dem OpenBot läuft, ihm vertraut. Wenn du es nach dem Start von OpenBot als vertrauenswürdig markiert hast, beende OpenBot auf diesem Computer und öffne es erneut.",
   "error.backend.mcpLocalServerOff":

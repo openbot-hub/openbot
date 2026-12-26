@@ -430,6 +430,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
+  "error.backend.mcpServerUnreachableAt":
+    "运行 OpenBot 的计算机无法连接到 {host}。请确认该计算机上的防火墙、VPN、代理或 DNS 过滤器没有阻止此地址。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任该服务器的安全证书。请确认运行 OpenBot 的电脑信任此证书。如果你是在 OpenBot 启动后才信任它的，请在那台电脑上退出 OpenBot，然后重新打开。",
   "error.backend.mcpLocalServerOff":

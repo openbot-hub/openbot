@@ -433,6 +433,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "該 MCP 伺服器處理這個請求需要的存取權限超出了 OpenBot Google 登入能提供的範圍。登入會為其他工具保留，重新登入也無法獲得該權限。使用者可以在該應用本身中完成這個操作，例如在其網頁上，或在 OpenBot 中為該伺服器儲存自己的登入應用。",
   "error.backend.mcpServerUnreachable": "OpenBot 無法連線該伺服器。請檢查 URL 和你的網路。",
+  "error.backend.mcpServerUnreachableAt":
+    "執行 OpenBot 的電腦無法連線到 {host}。請確認該電腦上的防火牆、VPN、代理或 DNS 過濾器沒有阻止此地址。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任該伺服器的安全證書。請確認執行 OpenBot 的電腦信任此證書。如果你是在 OpenBot 啟動後才信任它的，請在那台電腦上退出 OpenBot，然後重新開啟。",
   "error.backend.mcpLocalServerOff":

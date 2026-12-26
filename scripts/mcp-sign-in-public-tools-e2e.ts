@@ -52,9 +52,11 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.end(JSON.stringify(value));
 }
 
-type Metadata = "published" | "absent" | "refused" | "unreadable" | "busy" | "unanswered";
+type Metadata = "published" | "unreachable-token-host" | "absent" | "refused" | "unreadable" | "busy" | "unanswered";
 
 type Redirect = "same-address-with-cookie" | "same-address" | "other-address-with-cookie";
+
+const UNREACHABLE_TOKEN_HOST = "token.unreachable.invalid";
 
 const resourcePath = "/.well-known/oauth-protected-resource";
 
@@ -85,6 +87,7 @@ function serveResource(
       }
       break;
     case "published":
+    case "unreachable-token-host":
       if (path === `${resourcePath}/mcp`) {
         const resource = new URL("/mcp", base);
         json(response, 200, {
@@ -118,11 +121,16 @@ async function fakeServer(metadata: Metadata, redirects?: Redirect): Promise<Fak
       const path = new URL(request.url ?? "/", base).pathname;
       if (request.method === "GET" && path.startsWith(resourcePath))
         return serveResource(metadata, path, base, request, response);
-      if (request.method === "GET" && path === "/.well-known/oauth-authorization-server" && metadata === "published")
+      if (
+        request.method === "GET" &&
+        path === "/.well-known/oauth-authorization-server" &&
+        (metadata === "published" || metadata === "unreachable-token-host")
+      )
         return json(response, 200, {
           issuer: `${base}/`,
           authorization_endpoint: `${base}/authorize`,
-          token_endpoint: `${base}/token`,
+          token_endpoint:
+            metadata === "unreachable-token-host" ? `https://${UNREACHABLE_TOKEN_HOST}/token` : `${base}/token`,
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token"],
@@ -300,6 +308,15 @@ async function checkRedirects(): Promise<void> {
   }
 }
 
+async function checkUnreachableTokenHost(): Promise<void> {
+  const entry = await runCase("sign-in-unreachable-token-host", "unreachable-token-host");
+  const expected = sourceText("error.backend.mcpServerUnreachableAt", { host: UNREACHABLE_TOKEN_HOST });
+  check(entry, entry.result.error === expected, `the error does not name the token host: ${entry.result.error}`);
+  check(entry, entry.pagesOpened === 1, "the sign-in did not open one authorization page");
+  check(entry, !entry.signedIn, "a failed token request left a saved sign-in");
+  report.cases.push(entry);
+}
+
 async function main(): Promise<void> {
   await mkdir(out, { recursive: true });
   try {
@@ -314,6 +331,7 @@ async function main(): Promise<void> {
 
     await checkDiscovery();
     await checkRedirects();
+    await checkUnreachableTokenHost();
 
     const test = await runCase("test-public-tools", "published", "test");
     check(test, test.result.error === null, `the test failed: ${test.result.error}`);

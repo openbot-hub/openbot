@@ -499,6 +499,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie Google w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
   "error.backend.mcpServerUnreachable": "OpenBot nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
+  "error.backend.mcpServerUnreachableAt":
+    "Komputer, na którym działa OpenBot, nie mógł połączyć się z {host}. Sprawdź, czy zapora, VPN, proxy lub filtr DNS na tym komputerze nie blokuje tego adresu.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot nie ufa certyfikatowi bezpieczeństwa tego serwera. Upewnij się, że komputer, na którym działa OpenBot, mu ufa. Jeśli oznaczono go jako zaufany po uruchomieniu OpenBota, zamknij OpenBota na tym komputerze i otwórz go ponownie.",
   "error.backend.mcpLocalServerOff":

@@ -31,6 +31,7 @@ import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
+import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
 import {
   type AuthorizationServerLookup,
   isLoopback,
@@ -1090,7 +1091,7 @@ function challengeRecordingFetch(
   const resource = config.url;
   const request = signIn
     ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
-    : fetchAgainWhenNotConnected;
+    : failureRecordingFetch(fetchAgainWhenNotConnected);
   const run = withMicrosoftGraphMcpFetch(request, resource);
   const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
@@ -1181,6 +1182,17 @@ async function fetchAgainWhenNotConnected(input: string | URL, init?: RequestIni
     if (init?.signal?.aborted || !notConnected(error)) throw error;
     return await fetch(input, init);
   }
+}
+
+function failureRecordingFetch(fetchFn: FetchLike): FetchLike {
+  return async (input, init) => {
+    try {
+      return await fetchFn(input, init);
+    } catch (error) {
+      recordFailedRequest(error, input);
+      throw error;
+    }
+  };
 }
 
 const ORIGIN_METADATA = ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"];
@@ -1328,7 +1340,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
     return GITHUB_TOOL_SERVER_UNREACHABLE;
   const status = httpStatus(error);
   if (status !== null) return httpStatusMessage(status, host);
-  if (config.transport === "http" && isNetworkFailure(error)) return sourceText("error.backend.mcpServerUnreachable");
+  if (config.transport === "http" && isNetworkFailure(error)) return unreachableText(error);
   if (config.transport === "http" && error instanceof McpInitializeUnreadable)
     return hasMcpCredentialHeader(config)
       ? sourceText("error.backend.mcpServerKeyNotAccepted")
@@ -1390,6 +1402,15 @@ export function isNetworkFailure(error: unknown): boolean {
     if (code !== null && NETWORK_ERROR_CODES.has(code)) return true;
     return current instanceof TypeError && current.message === "fetch failed";
   });
+}
+
+function unreachableText(error: unknown): string {
+  const host = causeChain(error)
+    .map(failedRequestHost)
+    .find((name) => name !== null);
+  return host
+    ? sourceText("error.backend.mcpServerUnreachableAt", { host })
+    : sourceText("error.backend.mcpServerUnreachable");
 }
 
 export function networkFailureCode(error: unknown): string | null {
