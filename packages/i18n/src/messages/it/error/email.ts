@@ -16,6 +16,7 @@ export const messages = {
   "error.email.tls":
     "Il server di posta non ha fornito una connessione sicura valida. Controlla il nome del server e l'impostazione di sicurezza.",
   "error.email.timeout": "Il server di posta non ha risposto in tempo. Riprova.",
+  "error.email.accountTimeout": "Il server {protocol} non ha risposto in tempo. Riprova.",
   "error.email.server": "Il server di posta ha rifiutato la richiesta. Riprova più tardi.",
   "error.email.senderRefused":
     "Il server di posta non consente a questa casella di inviare da questo indirizzo. Scegli un altro indirizzo Da.",

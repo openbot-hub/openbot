@@ -348,7 +348,8 @@ export interface EmailAccountRef {
   accountId: string;
 }
 
-export type EmailAccountResult = { ok: true; account: EmailAccount } | { ok: false; error: EmailErrorCode };
+export type EmailAccountFailure = { ok: false; error: EmailErrorCode; timeoutServer?: "IMAP" | "SMTP" };
+export type EmailAccountResult = { ok: true; account: EmailAccount } | EmailAccountFailure;
 
 export type EmailChange =
   | { kind: "flags"; accountId: string; refs: EmailMessageRef[]; seen?: boolean; flagged?: boolean }
@@ -1178,7 +1179,13 @@ export function isEmailAccountRef(value: unknown): value is EmailAccountRef {
 
 export function isEmailAccountResult(value: unknown): value is EmailAccountResult {
   if (!isDynamicRecord(value)) return false;
-  return value.ok === true ? isEmailAccount(value.account) : value.ok === false && isErrorCode(value.error);
+  if (value.ok === true) return isEmailAccount(value.account);
+  return (
+    value.ok === false &&
+    isErrorCode(value.error) &&
+    (value.timeoutServer === undefined ||
+      (value.error === "timeout" && (value.timeoutServer === "IMAP" || value.timeoutServer === "SMTP")))
+  );
 }
 
 function isTagName(value: unknown): value is string {

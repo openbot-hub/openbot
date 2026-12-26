@@ -17,6 +17,7 @@ export const messages = {
   "error.email.tls":
     "De mailserver gaf geen geldige beveiligde verbinding. Controleer de servernaam en de beveiligingsinstelling.",
   "error.email.timeout": "De mailserver antwoordde niet op tijd. Probeer het opnieuw.",
+  "error.email.accountTimeout": "De {protocol}-server antwoordde niet op tijd. Probeer het opnieuw.",
   "error.email.server": "De mailserver weigerde het verzoek. Probeer het later opnieuw.",
   "error.email.senderRefused":
     "De mailserver laat deze mailbox niet verzenden vanaf dit adres. Kies een ander Van-adres.",
