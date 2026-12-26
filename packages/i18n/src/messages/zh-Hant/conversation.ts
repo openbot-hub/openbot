@@ -139,7 +139,7 @@ export const messages = {
   "conversation.threads.error.delete": "無法刪除討論串。",
   "conversation.threads.state.queued": "等待中",
   "conversation.threads.state.failed": "失敗",
-  "conversation.threads.hold.agentRestarting": "正在等待助手重新啟動。",
+  "conversation.threads.hold.agentRestarting": "等待中。執行中的任務結束後，助手會自動重新啟動。",
   "conversation.threads.hold.usageLimit": "正在等待供應商額度重置。",
   "conversation.threads.hold.serverBusy": "等待中。這台電腦能同時執行的輪次取決於記憶體。",
   "conversation.threads.hold.agentBusy": "正在等待該助手的其他工作結束。",

@@ -398,6 +398,23 @@ async function ownProcessSteps(accountId: string) {
     await waitFor(`the ${name} thread to end`, () => !works(taskId) && idle(owner));
   };
   const sharedProcess = () => claudeClients.find((client) => client.accountName === "default" && client.running);
+  const holdOf = (agentId: string, taskId: string) =>
+    agents.listTasks(agentId).tasks.find((task) => task.id === taskId)?.hold ?? null;
+
+  const onSecondAccount = await heldTask("account");
+  const onFirstAccount = await runCauseEffect(
+    agents.startTask({
+      agentId: owner,
+      text: "Thread on the first account.",
+      model: { provider: "claude", model: CLAUDE_MODEL, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID },
+    }),
+  );
+  const accountHold = await waitFor("the thread on the first account to wait", () => holdOf(owner, onFirstAccount.id));
+  step("a thread on another account waits for other work of the agent, not for a restart", owner, () => {
+    assert.ok(works(onSecondAccount), "The running thread stopped.");
+    assert.equal(accountHold, "agent-busy");
+  });
+  await release("account", onSecondAccount);
 
   const crashed = await heldTask("crash");
   signedInEmail = null;
@@ -465,13 +482,18 @@ async function ownProcessSteps(accountId: string) {
     assert.equal(onNewer.length, 2, "the shared process and the agent's own process run the new version");
   });
 
+  const neighbor = await create("Neighbor");
   const changed = await heldTask("settings");
   await runCauseEffect(agents.providerSpawnSettingsChanged("claude"));
   const waiting = send(owner, "Main chat with new variables.");
   const second = await runCauseEffect(agents.startTask({ agentId: owner, text: "Thread with new variables." }));
-  await waitFor("the new work to wait", () =>
-    agents.listTasks(owner).tasks.some((task) => task.id === second.id && task.hold === "agent-restarting"),
-  );
+  const ownHold = await waitFor("the new work to wait", () => holdOf(owner, second.id));
+  const neighborThread = await runCauseEffect(agents.startTask({ agentId: neighbor, text: "Neighbor thread." }));
+  const neighborHold = await waitFor("the other agent to wait", () => holdOf(neighbor, neighborThread.id));
+  step("only an agent that waits for the provider restart says so", owner, () => {
+    assert.equal(ownHold, "agent-busy");
+    assert.equal(neighborHold, "agent-restarting");
+  });
   await release("settings", changed);
   await waiting;
   step("a message waits for the running thread when the variables changed", owner, () => {

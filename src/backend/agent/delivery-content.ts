@@ -201,7 +201,7 @@ export interface ShownReport {
 
 export const TASK_HOLD_REASON = {
   "task-limit": "waits for a free thread",
-  "agent-restarting": "waits for the agent to restart",
+  "agent-restarting": "waits for the agent to restart, which happens by itself when the running tasks end",
   "usage-limit": "waits for the usage limit to end",
   "server-busy": "waits for a free place on the computer",
   "agent-busy": "waits for other work of this agent",

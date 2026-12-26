@@ -142,7 +142,8 @@ export const messages = {
   "conversation.threads.error.delete": "Não foi possível excluir o tópico.",
   "conversation.threads.state.queued": "Em espera",
   "conversation.threads.state.failed": "Falhou",
-  "conversation.threads.hold.agentRestarting": "Aguardando o agente reiniciar.",
+  "conversation.threads.hold.agentRestarting":
+    "Aguardando. O agente reinicia sozinho quando as tarefas em execução terminarem.",
   "conversation.threads.hold.usageLimit": "Aguardando a redefinição do limite de uso do provedor.",
   "conversation.threads.hold.serverBusy": "Em espera. Este computador executa tantos turnos quanto a memória permite.",
   "conversation.threads.hold.agentBusy": "Aguardando outro trabalho deste agente terminar.",

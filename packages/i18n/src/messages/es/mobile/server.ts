@@ -336,7 +336,8 @@ export const messages = {
     one: "Esperando un hilo libre. Se ejecuta {count} hilo.",
     other: "Esperando un hilo libre. Se ejecutan {count} hilos.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Esperando a que el agente se reinicie.",
+  "mobile.server.threads.hold.agentRestarting":
+    "En espera. El agente se reinicia solo cuando terminen las tareas en curso.",
   "mobile.server.threads.hold.usageLimit": "Esperando a que se restablezca el límite de uso del proveedor.",
   "mobile.server.threads.hold.serverBusy": "En espera. El host ejecuta tantos turnos como permite su memoria.",
   "mobile.server.threads.hold.agentBusy": "Esperando a que termine otro trabajo de este agente.",

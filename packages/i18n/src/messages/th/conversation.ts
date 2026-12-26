@@ -140,7 +140,7 @@ export const messages = {
   "conversation.threads.error.delete": "ลบเธรดไม่สำเร็จ",
   "conversation.threads.state.queued": "กำลังรอ",
   "conversation.threads.state.failed": "ล้มเหลว",
-  "conversation.threads.hold.agentRestarting": "กำลังรอให้เอเจนต์เริ่มใหม่",
+  "conversation.threads.hold.agentRestarting": "กำลังรอ เอเจนต์จะเริ่มใหม่เองเมื่องานที่กำลังทำเสร็จสิ้น",
   "conversation.threads.hold.usageLimit": "กำลังรอให้ขีดจำกัดการใช้งานของผู้ให้บริการรีเซ็ต",
   "conversation.threads.hold.serverBusy": "กำลังรอ คอมพิวเตอร์เครื่องนี้ทำงานหลายรอบพร้อมกันได้เท่าที่หน่วยความจำรองรับ",
   "conversation.threads.hold.agentBusy": "กำลังรองานอื่นของเอเจนต์นี้ให้เสร็จ",

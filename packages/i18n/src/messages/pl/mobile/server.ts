@@ -393,7 +393,8 @@ export const messages = {
     one: "Czekanie na wolny wątek. Działa {count} wątek.",
     other: "Czekanie na wolny wątek. Liczba działających wątków: {count}.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Czekanie na ponowne uruchomienie agenta.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Oczekiwanie. Agent sam uruchomi się ponownie po zakończeniu bieżących zadań.",
   "mobile.server.threads.hold.usageLimit": "Czekanie na zresetowanie limitu użycia dostawcy.",
   "mobile.server.threads.hold.serverBusy": "Czekanie. Host wykonuje tyle tur, na ile pozwala jego pamięć.",
   "mobile.server.threads.hold.agentBusy": "Czekanie na zakończenie innej pracy tego agenta.",
