@@ -1805,6 +1805,7 @@ export class DrainScheduler {
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
       yield* this.#saveRepliesUnread(unreadReplies, false);
+      yield* this.#answerLostReplies(unreadReplies);
       for (const item of batch) this.#replyRetry.forget(item.delivery.id);
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
       const reminded = batch[openThreadsItem]?.delivery.id;
@@ -2067,12 +2068,14 @@ export class DrainScheduler {
                 Effect.andThen(
                   Effect.suspend(() =>
                     this.#mailbox.getDelivery(delivery.id)?.delivery.turnId
-                      ? Effect.void
+                      ? this.#answerLostReplies(unreadReplies)
                       : this.#saveRepliesUnread(unreadReplies, true).pipe(
                           Effect.andThen(
-                            Effect.sync(() => {
-                              for (const reply of unreadReplies) this.#scheduleReplyRetry(reply.delivery);
-                            }),
+                            Effect.suspend(() =>
+                              this.#answerLostReplies(
+                                unreadReplies.filter(({ delivery: reply }) => !this.#scheduleReplyRetry(reply)),
+                              ),
+                            ),
                           ),
                         ),
                   ),
@@ -2344,19 +2347,22 @@ export class DrainScheduler {
     if (replies.length === 0) return Effect.void;
     const ids = replies.map((reply) => reply.delivery.id);
     if (!unread) for (const id of ids) this.#replyRetry.forget(id);
-    return this.#mailbox.setRepliesUnread(ids, unread).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() =>
-          logger.warn("Could not save which replies the agent did not read.", { error: failure.cause }),
+    return this.#mailbox
+      .setRepliesUnread(ids, unread)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not save which replies the agent did not read.", { error: failure.cause }),
+          ),
         ),
-      ),
-      Effect.andThen(
-        Effect.forEach(
-          unread ? [] : replies,
-          ({ delivery }) => this.#answerFailedRequest(delivery.id, delivery.recipientAgentId),
-          { discard: true },
-        ),
-      ),
+      );
+  }
+
+  #answerLostReplies(replies: readonly DeliveryContext[]): Effect.Effect<void> {
+    return Effect.forEach(
+      replies,
+      ({ delivery }) => this.#answerFailedRequest(delivery.id, delivery.recipientAgentId),
+      { discard: true },
     );
   }
 
