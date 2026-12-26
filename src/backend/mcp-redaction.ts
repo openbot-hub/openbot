@@ -1,10 +1,12 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
+  type DocumentText,
   isSecretName,
   type LogValue,
   longestSpacedSecretLength,
   longestSpacedValue,
+  redactDocumentText,
   redactPostText,
   redactText,
   registerSecretValue,
@@ -21,6 +23,10 @@ export function redactMcpSecrets(text: string, config: McpServerConfig): string 
 
 export function redactMcpValues(text: string, values: Iterable<string>, rules = redactText): string {
   return rules(maskValues(text, values));
+}
+
+export function redactMcpDocumentText(text: string, values: Iterable<string>): DocumentText {
+  return redactDocumentText(maskValues(text, values));
 }
 
 export function redactMcpRecord(record: unknown, values: Iterable<string>): LogValue {

@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   containsSecret,
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactDocumentText,
   redactPostText,
   redactSecrets,
   redactText,
@@ -678,6 +679,59 @@ describe("redactTextKeepingUnscanned", () => {
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
     }
+  });
+});
+
+describe("redactDocumentText", () => {
+  const save = (...values: string[]) => replaceSecretValueGroup("document-text", [{ values, allowShort: true }]);
+
+  afterEach(() => save());
+
+  it("hides a short saved value only as a full word, and logs still hide each word that contains it", () => {
+    save("q", "4829");
+    const page = "The quarterly request, question q, code 4829, invoice 48291";
+    expect(redactDocumentText(page)).toEqual({
+      text: "The quarterly request, question [redacted], code [redacted], invoice 48291",
+      hidesSavedValue: true,
+    });
+    const logged = "The [redacted] [redacted] [redacted] [redacted] code [redacted] invoice [redacted]";
+    expect(redactSecrets(page).replaceAll(",", "")).toBe(logged);
+    expect(redactText(page).replaceAll(",", "")).toBe(logged);
+    expect(JSON.stringify(toLogValue({ page }))).not.toContain("4829");
+  });
+
+  it("hides a longer saved value inside a word, also when it contains a short one", () => {
+    save("mint", "blue mint harbor", "Harbor77");
+    expect(redactDocumentText("xHarbor77y and blue mint harbor").text).toBe("[redacted] and [redacted]");
+  });
+
+  it("hides a whole short password after a label, also when it holds a space or a separator", () => {
+    save("x;Kp92!", "a b?c", "token");
+    expect(redactDocumentText("Password: x;Kp92! and Password: a b?c end")).toEqual({
+      text: "Password: [redacted] and Password: [redacted] end",
+      hidesSavedValue: true,
+    });
+    expect(redactDocumentText("token: Summer2026x").text).toBe("[redacted]: [redacted]");
+  });
+
+  it("keeps a key format hidden when a short saved value is a part of it", () => {
+    save("B0");
+    const link = `https://hooks.slack.com/services/T0/B0/${"X".repeat(24)}`;
+    expect(redactDocumentText(`Hook ${link} here`).text).not.toContain("XXXX");
+  });
+
+  it("uses the length of the value as saved, not of its encoded form", () => {
+    save("a b?c");
+    expect(redactDocumentText("xa%20b%3Fcx a%20b%3Fc").text).toBe("xa%20b%3Fcx [redacted]");
+    save("a b?c", "a%20b%3Fc");
+    expect(redactDocumentText("xa%20b%3Fcx").text).toBe("[redacted]");
+  });
+
+  it("keeps labeled passwords and key formats hidden, and does not call them saved values", () => {
+    expect(redactDocumentText("Password: Summer2026x and sk-ant-abcdefgh1234 and [redacted]")).toEqual({
+      text: "Password: [redacted] and [redacted] and [redacted]",
+      hidesSavedValue: false,
+    });
   });
 });
 

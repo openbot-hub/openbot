@@ -124,6 +124,7 @@ import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks"
 import { sourceText } from "@openbot/i18n/source";
 import {
   createOpenBotLogger,
+  type DocumentText,
   maskIdentifiers,
   redactSecretsKeepingUnscanned,
   redactText,
@@ -787,6 +788,7 @@ export interface OpenBotToolRouterHooks {
   endWaitLine(turnId: string, callId: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
+  redactDocumentText(text: string): DocumentText;
   redactModelText(text: string): string;
   workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
@@ -4586,7 +4588,7 @@ export class OpenBotToolRouter {
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
     if (Result.isFailure(file)) return openBotToolFailure(file.failure);
     const { firstPage = 1, offset = 0 } = parsed.data;
-    return yield* readPdfText(file.success, { firstPage, offset }, (text) => this.#hooks.redactMcpForAgent(text)).pipe(
+    return yield* readPdfText(file.success, { firstPage, offset }, (text) => this.#hooks.redactDocumentText(text)).pipe(
       Effect.map(
         ({ text, ...pages }): DynamicToolResult => ({
           success: true,

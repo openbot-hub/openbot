@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, type DocumentText, toLogValue } from "@openbot/logging";
 import { Duration, Effect, Schema } from "effect";
 import { z } from "zod";
 import { splitsSurrogatePair } from "../model-text-limit";
@@ -18,6 +18,9 @@ const LITTLE_TEXT_LENGTH = 50;
 const NEW_COPY_STEP =
   "Try your own PDF or image tools. If they cannot read it, ask the user for a new copy, such as the PDF printed to a new PDF file.";
 const UNREADABLE_PDF = `OpenBot could not read this PDF. It can be damaged, or use a format that OpenBot does not support. ${NEW_COPY_STEP}`;
+
+const HIDDEN_VALUE_NOTE =
+  "[redacted] replaces text on these pages that is a password or key saved in OpenBot. If ordinary words are missing, a very short saved password or key can be the cause. Tell the user to look for one in the Vault, the connected password managers and the mailboxes, and to change it to a longer one.";
 
 const logger = createOpenBotLogger("document-reader");
 
@@ -90,6 +93,7 @@ function readingNote(
   failedPages: readonly number[],
   pageCount: number,
   pagesWithLittleText: readonly number[],
+  hidesSavedValue: boolean,
   next: PdfPlace | null,
 ): string | null {
   const notes: string[] = [];
@@ -98,6 +102,7 @@ function readingNote(
     notes.push(
       `These pages have little or no text, so they can be pictures, such as scans: ${pagesWithLittleText.join(", ")}. read_document cannot read text in pictures. If you need these pages, look at them with your own PDF or image tools. If you cannot, tell the user.`,
     );
+  if (hidesSavedValue) notes.push(HIDDEN_VALUE_NOTE);
   if (next)
     notes.push(
       `Call read_document again with firstPage ${next.firstPage}${next.offset > 0 ? ` and offset ${next.offset}` : ""} for the next part.`,
@@ -105,12 +110,17 @@ function readingNote(
   return notes.join(" ") || null;
 }
 
-function pdfReading({ pageCount, texts, failures }: PdfPages, { firstPage, offset }: PdfPlace): PdfReading {
+interface MaskedPages extends Omit<PdfPages, "texts"> {
+  texts: readonly DocumentText[];
+}
+
+function pdfReading({ pageCount, texts, failures }: MaskedPages, { firstPage, offset }: PdfPlace): PdfReading {
   const blocks: string[] = [];
   const pagesWithLittleText: number[] = [];
   let bytes = 0;
+  let hidden = false;
   let next: PdfPlace | null = null;
-  for (const [index, text] of texts.entries()) {
+  for (const [index, { text, hidesSavedValue }] of texts.entries()) {
     const number = firstPage + index;
     const start = index === 0 ? offset : 0;
     const heading = `--- page ${number}${start > 0 ? ", continued" : ""} ---\n`;
@@ -124,6 +134,7 @@ function pdfReading({ pageCount, texts, failures }: PdfPages, { firstPage, offse
     const shown = fits ? content : startThatFits(content, room);
     const block = `${heading}${shown}`;
     blocks.push(block);
+    hidden ||= hidesSavedValue && shown.includes("[redacted]");
     bytes += Buffer.byteLength(block) + 2;
     if (text.length < LITTLE_TEXT_LENGTH && !failures.some(({ page }) => page === number))
       pagesWithLittleText.push(number);
@@ -141,7 +152,7 @@ function pdfReading({ pageCount, texts, failures }: PdfPages, { firstPage, offse
     lastPage,
     nextPage: next?.firstPage ?? null,
     nextOffset: next && next.offset > 0 ? next.offset : null,
-    note: readingNote(failedPages, pageCount, pagesWithLittleText, next),
+    note: readingNote(failedPages, pageCount, pagesWithLittleText, hidden, next),
     text: blocks.join("\n\n"),
   };
 }
@@ -149,7 +160,7 @@ function pdfReading({ pageCount, texts, failures }: PdfPages, { firstPage, offse
 export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (
   bytes: Uint8Array,
   place: PdfPlace,
-  redact: (text: string) => string,
+  redact: (text: string) => DocumentText,
 ) {
   const reply = yield* Effect.tryPromise({
     try: (signal) => runPdfTextWorker({ bytes, firstPage: place.firstPage, enoughBytes: TEXT_BYTES }, signal),
@@ -178,7 +189,7 @@ export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (
       ),
     });
   const texts = reply.pages.texts.map(redact);
-  const firstLength = texts[0]?.length ?? 0;
+  const firstLength = texts[0]?.text.length ?? 0;
   if (place.offset > 0 && place.offset >= firstLength)
     return yield* new DocumentReadFailed({
       reason: `Page ${place.firstPage} has only ${firstLength} characters. Send offset only with the nextPage of the same result.`,

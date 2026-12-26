@@ -334,6 +334,40 @@ try {
   );
   pass("A split page shows no part of a secret", !/Q7fK2mXv|PkWrSy|sk-ant-api03-Q/u.test(masked));
 
+  const { redactSecrets, replaceSecretValueGroup } = await import("@openbot/logging");
+  const savePasswords = (...values: string[]) =>
+    replaceSecretValueGroup("read-document-e2e", [{ values, allowShort: true }]);
+  const letter = join(files, "letter.pdf");
+  const letterText = "The tenant pays the rent before Friday, see plan e and invoice 48291";
+  await writeFile(letter, pdfFile([letterText]));
+  const readLetter = (name: string) => readFromChat(name, reader.id, null, { path: letter });
+  const SAVED_VALUE_NOTE = "a very short saved password or key can be the cause";
+  const unhidden = await readLetter("read a letter with no saved password");
+  pass(
+    "A PDF with no saved value in it comes back whole, with no note",
+    unhidden.output.includes(letterText) && unhidden.output.includes('"note":null'),
+    unhidden.output,
+  );
+  savePasswords("e", "4829");
+  const lettered = await readLetter("read a letter with very short saved passwords");
+  const strictText = redactSecrets(letterText);
+  savePasswords("Harbor-7731-xyz");
+  await writeFile(letter, pdfFile(["Code xHarbor-7731-xyz2 for the door"]));
+  const longSaved = await readLetter("read a letter with a long saved password");
+  savePasswords();
+  pass(
+    "A very short saved password hides only the full word that is equal to it, with a note",
+    lettered.output.includes(letterText.replace("plan e", "plan [redacted]")) &&
+      lettered.output.includes(SAVED_VALUE_NOTE),
+    lettered.output,
+  );
+  pass("Logs still hide each word that contains the short password", !/tenant|48291/u.test(strictText), strictText);
+  pass(
+    "A long saved password stays hidden inside a longer word",
+    longSaved.output.includes("Code [redacted] for the door") && longSaved.output.includes(SAVED_VALUE_NOTE),
+    longSaved.output,
+  );
+
   const wrongOffset = await readFromChat("send an old offset for a short page", reader.id, null, {
     path: long,
     firstPage: 2,

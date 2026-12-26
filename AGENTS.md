@@ -49,7 +49,11 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. The PDF text that `read_document` gives to an agent masks a saved value of fewer than 8
+  characters only as a whole token, not inside a word (`redactDocumentText`), and a note tells the agent
+  when a saved value hid text. Longer saved values, labeled secrets and known key formats stay masked
+  there everywhere, and logs, exports, diagnostics, analytics and the other send paths do not change.
+  Decided by the automation under the maintainer's delegation of 2026-12-21 (#41930).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
