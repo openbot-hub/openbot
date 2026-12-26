@@ -3,10 +3,8 @@ import {
   type AgentRuntimeSnapshot,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationPage,
-  type ConversationPageInfo,
   type ConversationReadState,
   type ConversationSnapshot,
-  keepsEarlierMessages,
   openExchangesOutside,
 } from "@openbot/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@openbot/contracts/team-protocol/thread-message-search-v1";
@@ -50,7 +48,17 @@ import {
   messagePromptRequestKey,
   promptRequestKey,
 } from "./conversation-keys";
-import { mergeConversationPage, mergeReplyOriginals, windowedSnapshotMessages } from "./conversation-merge";
+import {
+  type ConversationPageMerge,
+  type LoadedPageInfo,
+  mergeConversationPage,
+  mergeReplyOriginals,
+  olderPageCursor,
+  olderPageInfo,
+  rejoinedPageInfo,
+  trimmedPageInfo,
+  windowedSnapshotMessages,
+} from "./conversation-merge";
 import { conversationPort } from "./conversation-port";
 import {
   decideAgentAutoRead,
@@ -108,11 +116,11 @@ function trimToLatestPage(conversation: ConversationState): void {
   }
   conversation.messages = kept;
   conversation.references = references;
-  conversation.page = { hasOlder: true, olderCursor: null };
+  conversation.page = trimmedPageInfo(conversation.page, removedById.size);
 }
 
-function lacksOlderCursor(page: ConversationPageInfo | undefined): boolean {
-  return !page || (page.hasOlder && !page.olderCursor);
+function lacksOlderCursor(page: LoadedPageInfo | undefined): boolean {
+  return !page || (page.hasOlder && !olderPageCursor(page));
 }
 
 function pageReferences(page: ConversationPage): Record<string, AgentMessage> {
@@ -127,7 +135,7 @@ interface ConversationState {
   loading?: boolean;
   loadError?: string | null;
   revision?: number;
-  page?: ConversationPageInfo;
+  page?: LoadedPageInfo;
   windowMode?: "latest" | "around";
   references?: Record<string, AgentMessage>;
   missingReferences?: Record<string, true>;
@@ -367,7 +375,8 @@ const Conversation = createSimpleContext({
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
-            const pageApplied = applyConversationPage(page, "replace", "latest");
+            const reopens = agentId !== previous?.agentId || next.openRevision !== previous.openRevision;
+            const pageApplied = applyConversationPage(page, reopens ? "reopen" : "replace", "latest");
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
@@ -1032,17 +1041,18 @@ const Conversation = createSimpleContext({
         .slice(0, Math.max(start, 0))
         .map((message) => createStoredMessage({ ...message, animate: false }));
       updateConversation(page.agentId, (current) => {
+        const pageInfo = olderPageInfo(current.messages, current.page, { messages: mapped, pageInfo: page.pageInfo });
         current.messages = mergeConversationPage(current.messages, older, "older");
         const replies = mergeReplyOriginals(page, pageReferences(page), current);
         current.references = replies.references;
         current.missingReferences = replies.missingReferences;
-        current.page = page.pageInfo;
+        current.page = pageInfo;
       });
     }
 
     function applyConversationPage(
       page: ConversationPage,
-      merge: "replace" | "older" | "latest",
+      merge: ConversationPageMerge | "reopen",
       windowMode?: "latest" | "around",
     ): boolean {
       flushConversationDeltas();
@@ -1065,27 +1075,39 @@ const Conversation = createSimpleContext({
         const pageItemIds = new Set(page.messages.map((message) => message.id));
         const mappedIds = new Set(pageMessages.map((message) => message.id));
         const trimmed = lacksOlderCursor(conversation.page);
-        const tail = merge === "latest" && page.pageInfo.hasOlder && !trimmed;
-        const keepsWindow = tail && conversation.windowMode === "around";
-        const keepsOlder =
-          tail &&
-          (keepsWindow || keepsEarlierMessages(currentMessages, conversation.page, pageMessages[0], page.pageInfo));
-        const replace = merge === "replace" || (merge === "latest" && !keepsOlder);
+        const showsWindow = conversation.windowMode === "around";
+        const joins = merge === "latest" ? !trimmed : merge === "reopen" && !showsWindow;
+        const tail = joins && page.pageInfo.hasOlder;
+        const keepsWindow = tail && showsWindow;
+        const mappedPage = { messages: pageMessages, pageInfo: page.pageInfo };
+        const keptInfo = !tail
+          ? undefined
+          : keepsWindow
+            ? conversation.page
+            : rejoinedPageInfo(currentMessages, conversation.page, mappedPage);
+        const appliedMerge = merge === "older" ? "older" : keptInfo ? "latest" : "replace";
         const kept = currentMessages.filter((message) => mappedIds.has(message.id) || !pageItemIds.has(message.id));
         conversation.messages = keepsWindow
           ? windowedSnapshotMessages(currentMessages, pageMessages, { mode: "around", capped: true }).filter(
               (message) => mappedIds.has(message.id) || !pageItemIds.has(message.id),
             )
-          : mergeConversationPage(kept, pageMessages, replace ? "replace" : merge);
-        const replies = mergeReplyOriginals(page, pageReferences(page), replace ? undefined : conversation);
+          : mergeConversationPage(kept, pageMessages, appliedMerge);
+        const replies = mergeReplyOriginals(
+          page,
+          pageReferences(page),
+          appliedMerge === "replace" ? undefined : conversation,
+        );
         conversation.references = replies.references;
         conversation.missingReferences = replies.missingReferences;
-        if (!keepsOlder) conversation.page = page.pageInfo;
+        conversation.page =
+          merge === "older"
+            ? olderPageInfo(currentMessages, conversation.page, mappedPage)
+            : (keptInfo ?? page.pageInfo);
         if (windowMode && !keepsWindow) conversation.windowMode = windowMode;
         conversation.revision = page.revision;
         conversation.loaded = true;
       });
-      if (merge === "latest")
+      if (merge === "latest" || merge === "reopen")
         for (const messageId of openExchangesOutside(conversations[page.agentId]?.messages ?? [], page.messages))
           refreshOpenExchange(page.agentId, messageId);
       const pageActiveTurnId = completedTurnByAgent.get(page.agentId) === page.activeTurnId ? null : page.activeTurnId;
@@ -1143,8 +1165,8 @@ const Conversation = createSimpleContext({
       const agentId = activeAgent()?.id;
       if (!agentId || conversations[agentId]?.olderLoading) return;
       const pageInfo = conversations[agentId]?.page;
-      if (!pageInfo?.hasOlder || !pageInfo.olderCursor) return;
-      const cursor = pageInfo.olderCursor;
+      const cursor = olderPageCursor(pageInfo);
+      if (!pageInfo?.hasOlder || !cursor) return;
       const conversationAtStart = conversations[agentId];
       const requestVersion = conversationPageRequests.get(agentId);
       const requestIsCurrent = () =>
@@ -1162,7 +1184,7 @@ const Conversation = createSimpleContext({
           limit: 50,
         });
         if (!requestIsCurrent()) return;
-        if (conversations[agentId]?.page?.olderCursor !== cursor) return;
+        if (olderPageCursor(conversations[agentId]?.page) !== cursor) return;
         applyConversationPage(page, "older");
       } catch (error) {
         if (!requestIsCurrent()) return;
