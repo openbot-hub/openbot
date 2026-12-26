@@ -194,11 +194,12 @@ export interface TargetRecord {
   unchangedSince?: number;
 }
 
+const NESTED_FRAME_READ_MS = 1_000;
+
 export interface SnapshotTarget {
   sessionId?: string;
   targetId?: string;
   url?: string;
-  nested?: boolean;
 }
 
 export interface SemanticMatch {
@@ -251,6 +252,31 @@ const withinControlBudget = Effect.fn("Browser.withinControlBudget")(function* <
   return collected;
 });
 
+export const readNestedFrame = <A, E>(read: Effect.Effect<A, E>) =>
+  Effect.suspend(() => withinControlBudget(read, Date.now() + NESTED_FRAME_READ_MS)).pipe(
+    Effect.orElseSucceed(() => Option.none<A>()),
+  );
+
+type CollectedSnapshot = Effect.Success<ReturnType<typeof collectBoundedSnapshot>>;
+
+export function withNestedFrames(page: CollectedSnapshot, frames: readonly CollectedSnapshot[]): CollectedSnapshot {
+  const reads = [page, ...frames];
+  return {
+    ...page,
+    targets: new Map(reads.flatMap((read) => [...read.targets])),
+    elements: [
+      ...page.elements,
+      ...frames.flatMap((frame) => frame.elements).slice(0, Math.max(0, MAX_SNAPSHOT_ELEMENTS - page.pageElementCount)),
+    ],
+    text: reads
+      .map((read) => read.text)
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, MAX_SNAPSHOT_TEXT),
+    truncated: reads.some((read) => read.truncated),
+  };
+}
+
 const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   send: SendCommand,
   captures: SnapshotTarget[],
@@ -298,7 +324,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           if (summary.text) {
             textParts.push(`${label}${summary.text}`);
             textLength += label.length + summary.text.length;
-            if (!overlayPass && !capture.nested) hasPageContent = true;
+            if (!overlayPass) hasPageContent = true;
           }
           truncated ||= summary.truncated;
           hasVisualSurface ||= summary.hasVisualSurface;
@@ -327,8 +353,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && !capture.nested && collected.value.some((candidate) => !candidate.hiddenInput))
-        hasPageContent = true;
+      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
       for (const candidate of collected.value) {
         const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         if (targets.has(ref)) continue;

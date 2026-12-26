@@ -50,6 +50,12 @@ function nestedAdPage(path: string | undefined, port: number | undefined): strin
     return `<!doctype html>${button("Close")}${button("Shop")}<p></p><script>
       setInterval(() => { document.querySelector("p").textContent = String(performance.now()); }, 40);
     </script>`;
+  if (path === "/frozen-ad") return `${frame("slot", "frozen-ad-slot")}${button("Order")}`;
+  if (path === "/frozen-ad-slot") return frame("creative", "frozen-ad-creative");
+  if (path === "/frozen-ad-creative")
+    return `<!doctype html><script>
+      onmessage = () => { for (;;) {} };
+    </script>`;
   return undefined;
 }
 
@@ -276,6 +282,20 @@ async function main(): Promise<void> {
       assert.equal(await clicked(creative(), 1), true, "The nested button got no click.");
       recordCases("nested-button-acts");
       await runCauseEffect(host.close(adTab.id));
+
+      const frozenTab = await runCauseEffect(host.open(`${origin}/frozen-ad`, THREAD_ID, "fixture-agent"));
+      const frozenContents = webContents.getAllWebContents().find((item) => item.getURL() === frozenTab.url);
+      assert(frozenContents, "Missing frozen ad contents.");
+      const frozenAd = () =>
+        frozenContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/frozen-ad-creative"));
+      await waitUntil(async () => frozenAd() !== undefined);
+      frozenAd()
+        ?.executeJavaScript("postMessage(0)", true)
+        .catch(() => undefined);
+      const beside = await call("snapshot", { tabId: frozenTab.id, image: "never" });
+      assert.equal(beside.success, true, toolText(beside));
+      assert.match(toolText(beside), /Order/u);
+      recordCases("frozen-nested-ad-does-not-hold-a-snapshot");
     }
 
     {
