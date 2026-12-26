@@ -661,8 +661,8 @@ macOS can attribute access to the application that starts Sunshine; enable the a
 system prompt. Return to OpenBot to check again. If a restart is required, end remote sessions first.
 A check never restarts an active session.
 
-Select **Test on this Mac** for a local test. If native checks are unavailable, it tests video only and disables viewer input. After the checks pass, it can test mouse and keyboard too. Select **Test remote desktop** from another computer for a remote test.
-The test requires an otherwise unused remote desktop host. It opens a temporary host panel, keeps remote
+Select **Test on this Mac** for a local test. It tests the picture only and disables viewer input. To test the mouse and keyboard, select **Test remote desktop** from another computer.
+The remote test requires an otherwise unused remote desktop host. It opens a temporary host panel, keeps remote
 input inside that panel, and asks you to click a target and type a four-digit code. Confirm that the picture
 is visible, then select **Finish test**. Local input does not pass the mouse or keyboard test. The panel
 expires after two minutes. Older hosts or native runtimes require an update before these checks are available.

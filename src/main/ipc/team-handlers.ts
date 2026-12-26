@@ -248,7 +248,7 @@ export function teamIpcHandlers({
       ),
       test: payloadHandler(parseRemoteDesktopTest, (input) =>
         routeToServer(input.serverId, {
-          local: () => runCauseEffect(host.testLocalRemoteDesktop(input.sessionId, input.action)),
+          local: () => Promise.reject(new Error(sourceText("error.remote.localTestNotFound"))),
           remote: () => runCauseEffect(remoteServers.testRemoteDesktop(input)),
         }),
       ),

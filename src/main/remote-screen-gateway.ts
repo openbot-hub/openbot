@@ -482,16 +482,6 @@ export class RemoteScreenGateway {
     (operation) => this.#provide(operation),
   ).bind(this);
 
-  readonly testLocalSession = Effect.fn("RemoteScreenGateway.testLocalSession")(function* (
-    this: RemoteScreenGateway,
-    sessionId: string,
-    action: "start" | "status" | "stop",
-  ) {
-    if (!this.#localTestServers.has(sessionId))
-      return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.localTestNotFound")) });
-    return yield* this.test(sessionId, LOCAL_TEST_MEMBER_ID, action);
-  }).bind(this);
-
   readonly closeLocalTestSession = Effect.fn("RemoteScreenGateway.closeLocalTestSession")(
     function* (this: RemoteScreenGateway, sessionId: string): Effect.fn.Return<void, RemoteWorkflowError> {
       if (!this.#localTestServers.has(sessionId)) return;
