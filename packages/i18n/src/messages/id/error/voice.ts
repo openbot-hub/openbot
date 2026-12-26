@@ -52,7 +52,7 @@ export const messages = {
     "Server gagal memulai suara langsung. Jika server menjalankan OpenBot versi lama, minta pemiliknya memperbarui OpenBot di komputer itu, lalu coba lagi. Anda juga dapat menonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.signIn": "Masuk ke Codex dengan akun ChatGPT Anda untuk menggunakan suara langsung.",
   "error.voice.live.chooseAccount":
-    "Akun ChatGPT ini tidak dapat menggunakan suara langsung. Di Pengaturan → Suara, pilih akun dengan paket yang mencakup suara.",
+    "OpenAI menolak akun ChatGPT ini untuk suara langsung. Di Pengaturan → Suara, pilih akun lain dengan paket yang mencakup suara, atau masuk lagi ke akun ini di Pengaturan server → Penyedia.",
   "error.voice.live.unavailable": "OpenAI gagal memulai suara langsung. Masalah ada di pihak OpenAI. Coba lagi nanti.",
   "error.voice.live.refused":
     "OpenAI menolak memulai suara langsung. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
