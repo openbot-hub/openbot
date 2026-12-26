@@ -1341,13 +1341,19 @@ function withStoppedTasks(
 ): AgentMessage[] {
   const rowIds = new Set(rows.map((row) => row.id));
   const reasons = new Map<string, AgentMessage[]>();
-  for (const task of stoppedChannelTasks(page)) {
+  const stopped = stoppedChannelTasks({ ...page, tasks: page.tasks.filter((task) => holdsWork(task, page.tasks)) });
+  for (const task of stopped) {
     const reason = reasonOf(task);
     const newest = page.messages.findLast((entry) => rowIds.has(entry.id) && belongsToTask(entry, task));
     if (!reason || !newest || coordinatorReported(page, task)) continue;
     reasons.set(newest.id, [...(reasons.get(newest.id) ?? []), stoppedTaskRow(task, reason)]);
   }
   return rows.flatMap((row) => [row, ...(reasons.get(row.id) ?? [])]);
+}
+
+function holdsWork(task: ChannelTask, tasks: readonly ChannelTask[]): boolean {
+  const parent = tasks.find((item) => item.id === task.parentTaskId);
+  return !parent || (parent.state === "waiting" && parent.dependencies.includes(task.id));
 }
 
 function belongsToTask(entry: ChannelMessage, task: ChannelTask): boolean {
