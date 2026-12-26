@@ -264,7 +264,7 @@ function AccountList(props: {
               <span class="usage-rail-row-name">
                 <span class="usage-rail-name-line">
                   <span title={name()}>{name()}</span>
-                  <Show when={row().pool === "active"}>
+                  <Show when={row().inUse}>
                     <span class="usage-rail-note">{t("provider.account.inUse")}</span>
                   </Show>
                 </span>

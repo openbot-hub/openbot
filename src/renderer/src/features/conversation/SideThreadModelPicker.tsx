@@ -1,5 +1,5 @@
 import { foreignProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import { workspaceAccessEnforced } from "@openbot/contracts/ipc";
+import { DEFAULT_PROVIDER_ACCOUNT_ID, workspaceAccessEnforced } from "@openbot/contracts/ipc";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { useText } from "@openbot/ui/text";
@@ -48,6 +48,7 @@ export function SideThreadModelPicker(props: { agent: AgentProfile; threadModel:
         onManageProviders={view.onManageProviders}
         accountChoice
         providerAccountId={picker.shownAccountId()}
+        poolAccountId={picker.shownAccountId() ?? DEFAULT_PROVIDER_ACCOUNT_ID}
         workspaceOnly={workspaceAccessEnforced(props.agent)}
         accountUsage={view.accountUsage}
         onChange={picker.chooseModel}

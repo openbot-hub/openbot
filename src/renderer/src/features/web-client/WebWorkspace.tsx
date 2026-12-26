@@ -1544,6 +1544,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         ),
     }),
   );
+  const conversationAgents = createMemo(() => {
+    const host = providerAdmin.hostAccounts.host();
+    const agents = workspace.profiles();
+    return host ? agents.map((agent) => withHostProfileAccount(agent, host)) : agents;
+  });
   const conversationAgent = createMemo(() => {
     const selected = workspace.selected();
     const host = providerAdmin.hostAccounts.host();
@@ -5706,7 +5711,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   googleAppsUsageCalls={hostGoogleAppsUsageCalls}
                   onOpenDashboardPage={dashboardPageOpener()}
                   agent={conversationAgent()}
-                  agents={workspace.profiles()}
+                  agents={conversationAgents()}
                   mentionAgents={mentionAgents()}
                   availableRoutineIds={availableRoutineIds()}
                   routines={routineSnapshot()?.routines}
