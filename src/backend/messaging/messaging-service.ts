@@ -9,7 +9,6 @@ import type {
   AgentApproval,
   AgentEvent,
   AgentSummary,
-  ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
   ConnectWhatsAppAgentResult,
@@ -430,10 +429,6 @@ export class MessagingService {
     for (const live of this.#live.values()) live.transport?.reconnect();
   }
 
-  overview(platform: ConnectorMessagingPlatform): MessagingOverview {
-    return this.#overview(platform);
-  }
-
   get #translate() {
     return sourceTranslateFor(this.#locale());
   }
@@ -471,7 +466,7 @@ export class MessagingService {
   }
 
   whatsappOverview(): WhatsAppOverview {
-    return { ...this.#overview("whatsapp"), accounts: this.#whatsapp?.accounts() ?? [] };
+    return { ...this.overview("whatsapp"), accounts: this.#whatsapp?.accounts() ?? [] };
   }
 
   whatsappLinkState(): WhatsAppLinkState {
@@ -651,7 +646,7 @@ export class MessagingService {
   }
 
   whatsappAgentOverview(): MessagingOverview {
-    return this.#overview("whatsapp-agent");
+    return this.overview("whatsapp-agent");
   }
 
   readonly connectWhatsAppAgent = Effect.fn("MessagingService.connectWhatsAppAgent")(function* (
@@ -662,7 +657,7 @@ export class MessagingService {
     const agent = this.#agents.listAgents().find((candidate) => candidate.id === input.agentId);
     if (!agent) return yield* messagingFailure("error.messaging.whatsappAgentAgentMissing");
     const workspaceId = this.#whatsAppAgentTarget(input);
-    const active = this.#overview("whatsapp-agent").connections.filter(
+    const active = this.overview("whatsapp-agent").connections.filter(
       (connection) => connection.workspaceId !== workspaceId,
     );
     if (active.length >= WHATSAPP_AGENT_LIMIT) return yield* messagingFailure("error.messaging.whatsappAgentLimit");
@@ -847,7 +842,7 @@ export class MessagingService {
     return whatsapp;
   }).bind(this);
 
-  #overview(platform: MessagingPlatform): MessagingOverview {
+  overview(platform: MessagingPlatform): MessagingOverview {
     return {
       connections: this.#threads.store
         .connections()

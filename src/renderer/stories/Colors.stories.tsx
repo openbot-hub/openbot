@@ -24,10 +24,7 @@ const accentBlue = [
   ["Focus tint", "--openbot-focus-tint", "The ring's outer glow"],
 ] as const;
 
-const accentPink = [
-  ["Badge new", "--openbot-badge-new", "The word in a New pill"],
-  ["Badge new soft", "--openbot-badge-new-soft", "Its fill"],
-] as const;
+const accentPink = [["Badge new", "--openbot-badge-new", "The word in a New pill"]] as const;
 
 const meta = {
   title: "Foundations/Colors",

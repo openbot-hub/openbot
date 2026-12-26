@@ -873,11 +873,9 @@ export const SITE_PANEL_PLUGINS: readonly SitePanelPlugin[] = ${tsLiteral(panel)
 
 function renderSnapshot(spec: PluginCatalogSpec, plugins: PluginDetail[]): Array<{ path: string; content: string }> {
   const files: Array<{ path: string; content: string }> = [];
-  const details: Record<string, Omit<PluginDetail, "featured" | "updatedAt"> & { skills: never[] }> = {};
   for (const plugin of plugins) {
     const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
-    details[plugin.slug] = { ...detail, skills: [] };
-    files.push({ path: `${plugin.slug}/${plugin.version}.json`, content: jsonLiteral(details[plugin.slug]) });
+    files.push({ path: `${plugin.slug}/${plugin.version}.json`, content: jsonLiteral({ ...detail, skills: [] }) });
   }
   files.push({
     path: "catalog.json",

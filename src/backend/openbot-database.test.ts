@@ -1167,8 +1167,9 @@ describe("OpenBotDatabase", () => {
     };
 
     expect(() =>
-      database.persistConversationAndMailbox(
+      database.persistConversationChangesAndMailbox(
         snapshot,
+        [],
         "response.attachments-added",
         {},
         {
@@ -1186,6 +1187,15 @@ describe("OpenBotDatabase", () => {
               sha256: "hash",
             },
           ],
+        },
+        {
+          messageIds: new Set(),
+          deliveryIds: new Set(),
+          draftIds: new Set(),
+          generatedAttachmentIds: new Set(["generated-1"]),
+          reactionKeys: new Set(),
+          idempotencyUpserts: new Map(),
+          idempotencyDeletes: new Set(),
         },
         "attachment.generated-batch",
       ),

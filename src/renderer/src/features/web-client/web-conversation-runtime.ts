@@ -437,15 +437,12 @@ export function createWebConversationRuntime(
     ? webBrowserProfileCalls(adminRequest, onHostEvent, browserProxiesEnabled)
     : undefined;
   const listLevels = remote.listAgentNotificationLevels;
-  const agentMemories = adminRequest
-    ? webAgentMemoriesApi(adminRequest, onHostEvent, (capability) => hasCapability(capability))
-    : undefined;
+  const agentMemories = adminRequest ? webAgentMemoriesApi(adminRequest, onHostEvent, hasCapability) : undefined;
   const agentFolders = adminRequest ? webAgentFoldersApi(adminRequest) : undefined;
   const agentInstructions = adminRequest ? webAgentInstructionsApi(adminRequest) : undefined;
   const routineResults = adminRequest ? webRoutineResultsCalls(adminRequest) : undefined;
   const routineModels = adminRequest ? webRoutineModelsCalls(adminRequest) : undefined;
   const agentMemoryLimit = adminRequest ? webAgentMemoryLimit(adminRequest) : undefined;
-  const administers = (capability: string) => canAdminister(capability);
   let nearWallet: NearWalletDesktopApi | undefined;
   let vaultCalls: VaultCalls | undefined;
   return {
@@ -660,12 +657,12 @@ export function createWebConversationRuntime(
         });
     },
     get nearWallet() {
-      if (!adminRequest || !administers(NEAR_WALLET_CAPABILITY)) return undefined;
+      if (!adminRequest || !canAdminister(NEAR_WALLET_CAPABILITY)) return undefined;
       nearWallet ??= webNearWalletApi(adminRequest, onHostEvent);
       return nearWallet;
     },
     get vaultCalls() {
-      if (!adminRequest || !administers(VAULT_V5_CAPABILITY)) return undefined;
+      if (!adminRequest || !canAdminister(VAULT_V5_CAPABILITY)) return undefined;
       vaultCalls ??= webVaultCalls(adminRequest, { onHostEvent, onHostResync }, 5);
       return vaultCalls;
     },
@@ -684,19 +681,19 @@ export function createWebConversationRuntime(
     },
     agentMemories,
     get agentFolders() {
-      return administers(AGENT_FOLDERS_CAPABILITY) ? agentFolders : undefined;
+      return canAdminister(AGENT_FOLDERS_CAPABILITY) ? agentFolders : undefined;
     },
     get agentInstructions() {
-      return administers(AGENT_INSTRUCTIONS_CAPABILITY) ? agentInstructions : undefined;
+      return canAdminister(AGENT_INSTRUCTIONS_CAPABILITY) ? agentInstructions : undefined;
     },
     get routineResultCalls() {
-      return administers(ROUTINE_RESULTS_CAPABILITY) ? routineResults : undefined;
+      return canAdminister(ROUTINE_RESULTS_CAPABILITY) ? routineResults : undefined;
     },
     get routineModelCalls() {
       return hasCapability(ROUTINE_MODELS_CAPABILITY) ? routineModels : undefined;
     },
     get routineRunCommand() {
-      if (!adminRequest || !administers(ROUTINE_RUN_COMMAND_CAPABILITY)) return undefined;
+      if (!adminRequest || !canAdminister(ROUTINE_RUN_COMMAND_CAPABILITY)) return undefined;
       return async (input: TestRoutineInput) =>
         adminRequest()("POST", ROUTINE_RUN_COMMAND_ROUTES.command, decodeRoutineRunCommandResponse, {
           agentId: input.agentId,
@@ -704,7 +701,7 @@ export function createWebConversationRuntime(
         });
     },
     get agentMemoryLimit() {
-      return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
+      return canAdminister(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     get storageCalls() {
       return hasCapability(STORAGE_CAPABILITY) ? storageCalls() : undefined;

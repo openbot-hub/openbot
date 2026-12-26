@@ -35,7 +35,7 @@ import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, Loading, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
 import { desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
@@ -104,6 +104,7 @@ import { desktopVaultCalls, hostVaultCalls } from "./features/vault/vault-port";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useWrapped } from "./features/wrapped/wrapped-context";
 import { useGlobalSearchSources } from "./global-search-sources";
+import { LateWindow } from "./LateScreen";
 import { CreateLocalServerDialog, RemoteDesktopWorkspace, SettingsModal, WrappedDialog } from "./lazy-views";
 import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
@@ -181,7 +182,7 @@ function WrappedRecap() {
   return (
     <Show when={mounted() ? activeServer() : undefined}>
       {(server) => (
-        <Loading>
+        <LateWindow open={wrapped.open()} onClose={wrapped.close}>
           <WrappedDialog
             open={wrapped.open()}
             recap={wrapped.recap()}
@@ -196,7 +197,7 @@ function WrappedRecap() {
               windowPage.showAgents();
             }}
           />
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );
@@ -434,13 +435,13 @@ function CreateLocalServer() {
   const limitReached = () => servers().filter((server) => server.thisComputer).length >= LOCAL_SERVER_LIMIT;
   return (
     <Show when={createLocalServerOpen()}>
-      <Loading>
+      <LateWindow onClose={() => setCreateLocalServerOpen(false)}>
         <CreateLocalServerDialog
           limitReached={limitReached()}
           onClose={() => setCreateLocalServerOpen(false)}
           onCreate={createLocalServer}
         />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -1052,6 +1053,7 @@ function ServerSettings() {
       {(server) => (
         <ServerSettingsOverlay
           open={serverSettingsVisible()}
+          onClose={() => setServerSettingsOpen(false)}
           page={windowPage.settingsPlacement("server")}
           sectionQuery={windowPage.serverSettingsQuery()}
           openFirstSectionRequest={windowPage.openFirstServerSectionRequest()}
@@ -1307,7 +1309,7 @@ function AppSettings(props: AccountProps) {
   });
   return (
     <Show when={appSettingsMounted()}>
-      <Loading>
+      <LateWindow open={appSettingsVisible()} onClose={() => setAppSettingsOpen(false)}>
         <SettingsModal
           open={appSettingsVisible()}
           page={windowPage.settingsPlacement("personal")}
@@ -1390,7 +1392,7 @@ function AppSettings(props: AccountProps) {
           mobileInstallRequest={mobileInstallRequest()}
           onMobileInstallRequestHandled={clearMobileInstallRequest}
         />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -1461,6 +1463,11 @@ function RemoteDesktop() {
     onSelectDisplay: selectRemoteDesktopDisplay,
   };
 
+  function closeFailedViewer() {
+    hideRemoteDesktopWorkspace();
+    if (remoteDesktopWorkspaceSession()) void disconnectRemoteDesktopWorkspace(false).catch(() => undefined);
+  }
+
   function viewer(id: string) {
     const initial = untrack(remoteDesktopWorkspaceServer);
     if (!initial || initial.id !== id) return null;
@@ -1469,7 +1476,7 @@ function RemoteDesktop() {
       return current?.id === id ? current : (last ?? initial);
     });
     return (
-      <Loading>
+      <LateWindow open={remoteDesktopWorkspaceVisible()} onClose={closeFailedViewer}>
         <RemoteDesktopWorkspace
           {...actions}
           server={server()}
@@ -1481,7 +1488,7 @@ function RemoteDesktop() {
           connectionError={remoteDesktopConnectionError()}
           onViewerState={(state) => reportRemoteDesktopViewerFailed(state === "error")}
         />
-      </Loading>
+      </LateWindow>
     );
   }
 

@@ -600,24 +600,6 @@ export class OpenBotDatabase {
     });
   }
 
-  persistConversationAndMailbox(
-    snapshot: ConversationSnapshot,
-    eventType: string,
-    payload: unknown,
-    mailboxState: MailboxProjectionState,
-    mailboxEventType: string,
-  ): ConversationSnapshot {
-    return withTransaction(this.connection, () => {
-      this.replaceMailboxState(`mailbox:${mailboxEventType}:${randomUUID()}`, mailboxState, mailboxEventType);
-      return this.#conversationWrites.persistConversation(
-        snapshot,
-        eventType,
-        payload,
-        `conversation:${eventType}:${randomUUID()}`,
-      );
-    });
-  }
-
   persistConversationChangesAndMailbox(
     snapshot: ConversationSnapshot,
     changedMessages: readonly ConversationMessage[],

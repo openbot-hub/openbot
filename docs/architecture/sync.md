@@ -328,12 +328,12 @@ delete and the end of a stream, not for each streaming delta.
 A client rebuilds the HTTP page from a log, its meta collection and the log references, with the
 pure helpers in `packages/team-client/src/sync-pages.ts`:
 
-- `conversationPageFromSync(rows, meta, references, {olderCursor, newerCount})` gives the
+- `conversationPageFromSync(rows, meta, references, {olderCursor})` gives the
   `ConversationPage` of `GET /v1/agents/<id>/conversation-page` after the client HTTP adapter
   (`botId` becomes `agentId`). For the latest page, pass all rows of the handle and the handle
   `olderCursor()`. The page equals the HTTP page with `limit` equal to the number of rows, because
-  the window starts at a turn boundary. For an older page, pass the rows of that page and
-  `newerCount`, the number of rows after it.
+  the window starts at a turn boundary. For an older page, pass the rows of that page and a
+  meta with `messageCount` less the number of rows after it.
 - `channelPageFromSync(rows, meta, {olderCursor})` gives the latest `ChannelPage` of
   `POST /v1/channels/read`. It keeps the rows from `meta.olderCursor`.
 - Each helper returns `null` while the meta and the log do not agree (the two arrive in separate
@@ -440,9 +440,8 @@ load, so the first load reads the synced handles and does not send the same HTTP
 ### Desktop with a joined server
 
 - Each desktop spec has the same `name` as the shared spec. Its decoder sends the row through the
-  desktop HTTP pipeline: `decodeRemoteResponseBody` with the HTTP method and path, then
-  `addRemoteWireExtensions`, then the decoder of the IPC read. Thus the synced value is the same as
-  the HTTP value.
+  desktop HTTP pipeline: `decodeRemoteBody` with the HTTP method and path, then the decoder of the
+  IPC read. Thus the synced value is the same as the HTTP value.
 - A global collection opens when the server is online and the host has the capability that its
   route needs. A change of these capabilities opens the collections again.
 - `agents.v1`, `channels.v1`, `hidden-agents.v1`, `notification-levels.v1` and
