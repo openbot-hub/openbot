@@ -48,6 +48,7 @@ export interface StoredAttachment extends AttachmentSummary {
 export interface StoredGeneratedAttachment extends StoredAttachment {
   ownerAgentId?: string;
   ownerThreadId?: string | null;
+  sharedByBranches?: true;
 }
 
 export interface StoredDraft extends StoredAttachment {
@@ -139,6 +140,11 @@ export class AttachmentFiles {
 
   generatedRootForPath(path: string): string | null {
     return generatedRootForPath(this.#transfersRoot, path);
+  }
+
+  shareBetweenBranches(shared: StoredGeneratedAttachment, ownerThreadId: string): StoredGeneratedAttachment {
+    const id = randomUUID();
+    return { ...shared, id, previewUrl: attachmentPreviewUrl(id), ownerThreadId };
   }
 
   managedTransferFile(path: string): Effect.Effect<string | null, AttachmentOperationError> {

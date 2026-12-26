@@ -491,6 +491,7 @@
     "test:mp4-attachments": "bun scripts/mp4-attachment-e2e.ts",
     "test:svg-attachments": "bun scripts/svg-attachment-e2e.ts",
     "test:any-file-attachments": "bun scripts/any-file-attachment-e2e.ts",
+    "test:branch-shared-files": "bun scripts/branch-shared-files-e2e.ts",
     "test:channel-notifications": "bun scripts/channel-notifications-e2e.ts",
     "test:channel-threads": "bun scripts/channel-threads-e2e.ts",
     "test:opencode-expired-key": "bun scripts/opencode-expired-key-e2e.ts",

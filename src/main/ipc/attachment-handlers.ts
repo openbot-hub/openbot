@@ -115,7 +115,7 @@ export interface AttachmentIpcDependencies {
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
   >;
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "separateBranchFile">;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -461,7 +461,7 @@ export function attachmentIpcHandlers({
 }
 
 export type OpenAttachmentDependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate"> & {
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "separateBranchFile">;
   remoteServers: Pick<RemoteServerManager, "downloadAttachment">;
 };
 
@@ -486,11 +486,14 @@ export function openAttachmentForServer(
         await copyFile(attachment.path, filePath);
         return;
       }
+      await runCauseEffect(mailbox.separateBranchFile(input.attachmentId));
+      const own = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
+      if (!own) throw new Error(sourceText("error.attachment.unavailable"));
       if (input.action === "reveal") {
-        shell.showItemInFolder(attachment.path);
+        shell.showItemInFolder(own.path);
         return;
       }
-      await openOrRevealPath(attachment.path);
+      await openOrRevealPath(own.path);
     },
     remote: async (target) => {
       const chosenPath =
