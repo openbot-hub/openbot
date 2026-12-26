@@ -146,6 +146,7 @@ import {
   type ConfirmedActionOutput,
   closedQuestionTitle,
   codexAppReconnectText,
+  codexAppSignInKey,
   commandText,
   confirmedActionPromptResult,
   DENIAL_NOTE_ID_PREFIX,
@@ -1090,6 +1091,7 @@ export class AttentionRegistry {
   readonly #closedQuestions = new Map<string, string[]>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
+  readonly #continuedAppSignIns = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
   readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
@@ -1573,6 +1575,8 @@ export class AttentionRegistry {
                             ]),
                           ),
                         };
+      const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
+      if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
       if (!pending.detached) pending.client.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
@@ -3648,9 +3652,18 @@ export class AttentionRegistry {
     });
   }
 
+  #appSignIn(owner: Pick<PendingPrompt, "agentId" | "turnId" | "params">): string | null {
+    const key = codexAppSignInKey(owner.params);
+    return key && `${owner.turnId}\u0000${owner.agentId}\u0000${key}`;
+  }
+
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
     const owner = this.#requestOwner(request.params, client);
-    const questions = mcpElicitationQuestions(request.params);
+    const appSignIn = owner && this.#appSignIn(owner);
+    const questions = mcpElicitationQuestions(
+      request.params,
+      Boolean(appSignIn && this.#continuedAppSignIns.has(appSignIn)),
+    );
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });
       this.#emitError("mcp_safety_handoff", declinedMcpElicitationText(request.params), owner?.agentId);
@@ -3689,6 +3702,9 @@ export class AttentionRegistry {
   clearForTurn(threadId: string, turnId: string, completed: boolean): void {
     for (const allowance of this.#requestAllowances) {
       if (allowance.startsWith(`${turnId}\u0000`)) this.#requestAllowances.delete(allowance);
+    }
+    for (const signIn of this.#continuedAppSignIns) {
+      if (signIn.startsWith(`${turnId}\u0000`)) this.#continuedAppSignIns.delete(signIn);
     }
     for (const [tabId, check] of this.#loginChecks) {
       if (check.turnId === turnId) this.#loginChecks.delete(tabId);
