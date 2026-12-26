@@ -880,9 +880,12 @@ async function openTab(url: string, context: CommandContext): Promise<ClientBrow
   const created = await createTab(url, context.groupId);
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
-  await context.addToGroup(created.id);
+  const grouped = await context.addToGroup(created.id).then(
+    () => true,
+    () => false,
+  );
   const tab = await newTabLoaded(created.id);
-  return result(`Opened ${tab.url ?? url} in a new tab of the OpenBot group.`, tab);
+  return result(`Opened ${tab.url ?? url} in a new tab${grouped ? " of the OpenBot group" : ""}.`, tab);
 }
 
 async function navigate(
