@@ -81,7 +81,7 @@ import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
-import { type CodexModelRoute, readCodexModelRoute } from "./codex-model-source";
+import { type CodexModelRoute, codexThreadUsesCurrentProvider, readCodexModelRoute } from "./codex-model-source";
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -238,6 +238,19 @@ function codexModelRoute(client: AgentClient): Effect.Effect<CodexModelRoute> {
           message: failure instanceof Error ? failure.message : String(failure),
         });
         return { routesToOpenai: false, keepsHostedWebSearch: true };
+      }),
+    ),
+  );
+}
+
+function codexKeepsModelProvider(client: AgentClient, sessionId: string): Effect.Effect<boolean> {
+  return codexThreadUsesCurrentProvider(client, sessionId, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
+    Effect.catch((failure) =>
+      Effect.sync(() => {
+        logger.warn("Codex did not give the model provider of a session. OpenBot keeps the session.", {
+          error: failure.cause,
+        });
+        return true;
       }),
     ),
   );
@@ -745,7 +758,7 @@ export class ThreadLifecycle {
           });
           return replacement;
         });
-      if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId)))
+      if (!(yield* this.#hasCurrentSessionSetup(currentAgent, client, session.externalSessionId)))
         return yield* replaceSession("configuration-change");
       const turnContext = yield* this.#turnContextKey(currentAgent, client);
       if (yield* this.#canDropEffort(client, session.externalSessionId, currentAgent.model)) {
@@ -1679,13 +1692,17 @@ export class ThreadLifecycle {
       : {};
   }
 
-  readonly #hasCurrentSessionTools = Effect.fn("ThreadLifecycle.hasCurrentSessionTools")(function* (
+  readonly #hasCurrentSessionSetup = Effect.fn("ThreadLifecycle.hasCurrentSessionSetup")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
     client: AgentClient,
     sessionId: string,
   ) {
-    if (client.provider === "codex") return yield* this.hasCurrentToolsEffect(agent, client, sessionId);
+    if (client.provider === "codex")
+      return (
+        (yield* this.hasCurrentToolsEffect(agent, client, sessionId)) &&
+        (yield* codexKeepsModelProvider(client, sessionId))
+      );
     if (instructionsFixedAtStart(client)) return yield* this.#hasCurrentInstructions(agent, client, sessionId);
     if (!client.mcpToolsFixedAtStart?.(sessionId) || this.#conversation.loadedClientFor(sessionId) === client)
       return true;
@@ -2101,7 +2118,7 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const agent = this.#savedAgentOn(agentId, publicThreadId);
     if (!agent) return false;
-    if (!(yield* this.#hasCurrentSessionTools(agent, client, externalThreadId))) return false;
+    if (!(yield* this.#hasCurrentSessionSetup(agent, client, externalThreadId))) return false;
     const resumed = yield* Effect.result(
       Effect.acquireUseRelease(
         Effect.sync(() => this.holdRuntimeRefresh(agentId, this.#conversation.isSideThread(publicThreadId))),
