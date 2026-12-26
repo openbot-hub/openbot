@@ -297,7 +297,7 @@ export interface AgentThreadViewProps {
   focusRequest?: number | undefined;
   sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
-  onStop: () => void;
+  onStop: () => Promise<boolean>;
   onOpenLink: (url: string) => void;
   mailLinks?: boolean | undefined;
   onOpenFile?:
@@ -735,6 +735,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
   };
   const active = () => (props.task ? isAgentTaskActive(props.task) : false);
+  const stoppableTurnId = () => (props.task && active() ? (props.task.activeTurnId ?? props.task.id) : null);
   const branchPoints = createMemo(() => branchPointIds(props.messages, props.task?.activeTurnId));
   const branchBusy = () => props.task?.activeTurnId != null;
   const branchAction = (message: AgentMessage) => {
@@ -1139,6 +1140,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const sendButton = () => (
     <ComposerSendControl
       stop={active() && draftEmpty() && !recording()}
+      chatId={props.task?.id ?? null}
+      turnId={stoppableTurnId()}
       onStop={() => props.onStop()}
       label={sendLabel()}
       disabled={sending() || voiceBusy() || (!recording() && (draftEmpty() || Boolean(props.uploadFailed)))}

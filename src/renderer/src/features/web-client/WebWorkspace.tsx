@@ -5889,10 +5889,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onActivateBrowserTab={workspace.activateBrowserTab}
                   onCloseBrowserTab={(tabId) => workspace.runtime.closeBrowserTab(tabId)}
                   onOpenRemoteDesktop={unavailable}
-                  onStop={() => {
+                  onStop={async () => {
                     const page = workspace.conversation()?.page;
-                    if (page?.activeTurnId)
-                      void workspace.run(() => workspace.runtime.stop(page.agentId, page.activeTurnId ?? ""));
+                    const turnId = page?.activeTurnId;
+                    if (!page || !turnId) return false;
+                    try {
+                      await workspace.runtime.stop(page.agentId, turnId);
+                      return true;
+                    } catch (error) {
+                      actionToast.error(text.errorMessage(error, t("app.errorStatus.stop")));
+                      return false;
+                    }
                   }}
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
