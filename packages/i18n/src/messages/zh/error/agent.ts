@@ -196,6 +196,17 @@ export const messages = {
     "现在没有备用模型可以接手：在 Windows 和 Linux 上，此智能体的备用模型不支持“仅工作区”。要现在继续，请在智能体设置中将权限改为“完全访问”，添加来自 Claude 或 ChatGPT 的备用模型，或等待上限重置。",
   "error.agent.backupModelsProviderPaused":
     "现在没有备用模型可以接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。启动后，请重新发送你的消息。如果仍无法启动，请刷新服务商或等待重置。",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n没有备用模型接手：每个备用模型都已到上限，或刚刚失败。请在智能体设置中添加其他服务商的备用模型。",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n没有备用模型接手：一个备用模型在此处不支持“仅工作区”。请在智能体设置中添加来自 Claude 或 ChatGPT 的备用模型。",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n没有备用模型接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。",
+  "error.agent.backupNoteStarting": "{detail}\n\n没有备用模型接手：一个备用模型的服务商仍在启动。请稍后再试。",
+  "error.agent.backupNoteSignIn": "{detail}\n\n没有备用模型接手：需要登录一个备用模型的服务商。请先登录，然后再试。",
+  "error.agent.backupNoteShort": "{detail}\n\n没有备用模型处于就绪状态。",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n没有备用模型接手：目前没有可用的备用模型。请在智能体设置中查看“备用模型”。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
   "error.agent.localScriptsRateLimited":

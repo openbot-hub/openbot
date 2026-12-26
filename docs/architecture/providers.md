@@ -3258,6 +3258,21 @@ comes as a turn error uses `AgentService.#blockedBackups`: the error is
 `error.agent.backupModelsWorkspaceOnly` when a Workspace only skip is part of it, or
 `error.agent.backupModelsAtLimit` otherwise.
 
+Another provider error with no ready automatic backup keeps the provider's text and adds the reason in a
+second paragraph (`withBackupNote` in `turn-lifecycle.ts`, keys `error.agent.backupNote*`): each backup is
+at its limit or failed a short time ago, does not work with Workspace only, was still starting, did not
+start several times in a row, needs a sign-in, or is not available (#41510). The chat row, a thread, a
+routine run and a channel task show it. The chat alert shows it too, but the client cuts an alert at 300
+characters. The work fails at once, as before. `#blockedBackups` uses the model of the run, so a thread or
+a routine with its own model gets its own reason. The provider's text is never cut, because its end can be the
+advice and a cut text has no translation: when the reason does not fit in `USER_ERROR_MESSAGE_LIMIT`, the
+text gets the short `error.agent.backupNoteShort`.
+
+There is no reason when no other backup is saved, the agent asks before it switches, or a backup is ready.
+These texts also stay as they are: an `authentication` error, an external chat, a text that a client
+replaces (longer than `USER_ERROR_MESSAGE_LIMIT`, or technical output), and the texts in `OWN_ADVICE_KEYS`,
+which clients compare to show an action or other advice.
+
 ### Usage read pacing
 
 Each desktop window, web tab and phone polls the plan usage every five minutes, and each poll reaches
