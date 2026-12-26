@@ -234,6 +234,21 @@ restarts while a call waits for its answer, and then tries again every 2 s.
 The same script checks these rules with a stand-in driver. A restart does not help when the capture
 service of macOS itself is blocked.
 
+On Windows the driver sends one input action at a time. When the window in front does not respond, the
+driver can wait for it with no limit, and then all later input waits too (#41320, trycua/cua#8363). So
+`InputWatch` (`src/main/cua-driver-input-watch.ts`) limits each input call that the driver holds: 30 s,
+60 s for `invoke_menu`, 120 s for `run_steps`, the time limit of the script plus 15 s for `run_script`,
+and more for long `type_text`, always below the 150 s limit of the `mcp` proxy. Only the oldest
+unanswered call counts, because the others can wait behind it. The clock counts ticks, so computer sleep
+does not use up the limit. Calls to `browser_*` tools have no limit, because they can wait for the user.
+At the limit the tap answers the call: the result is unknown, look at the window first. OpenBot never
+sends the action again. Then the runtime gives all waiting calls the same answer and restarts the driver.
+A stuck action in a script shows in a different way: the script gets an answer, and the driver refuses
+later input with `its worker still holds the desktop`. This text also restarts the driver. Repeated
+restarts use the same growing gap as a lost socket file, counted separately.
+`scripts/computer-use-lost-socket-e2e.ts` checks these rules too. When the pinned driver has
+trycua/cua#8363, a hung front window no longer blocks it, but the limit still covers other stuck input.
+
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
 Codex, Claude, and ACP all read. Two properties keep it there: the name is not in

@@ -17,7 +17,9 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/computer-use-lost-socket");
 const REPAIR_DIAGNOSTIC = "one of its socket files is gone";
 const CAPTURE_DIAGNOSTIC = "macOS did not finish a screenshot";
+const INPUT_DIAGNOSTIC = "an input action did not finish, which blocks";
 const CHECK_MS = 40;
+const INPUT_TICK_MS = 10;
 const AGENT = "agent-1";
 const OTHER_AGENT = "agent-2";
 
@@ -28,7 +30,10 @@ const socketPath = process.argv[process.argv.indexOf("--socket") + 1];
 rmSync(socketPath, { force: true });
 const blocked = new Set();
 let heldAnswer = null;
+let desktopHeld = false;
+const HELD = "a previous call's input is still finishing: its call ended, but its worker still holds the desktop; retry once it has stopped";
 const windowState = (args) => {
+  if (args.shows_refusal) return { window_id: 7, tree_markdown: HELD };
   if (args.include_screenshot === false) return { window_id: 7 };
   if (args.other_error) return { window_id: 7, screenshot_error: { code: "px_capture_unavailable", window_id: 7, reason: args.other_error } };
   if (!blocked.has("window")) return { window_id: 7, screenshot_width: 800 };
@@ -69,6 +74,19 @@ const server = createServer((socket) => {
       if (request.method === "shutdown") process.exit(0);
       const result = request.method === "list" ? { tools: [] } : answerOf(request.name, request.args ?? {});
       const send = () => socket.write(JSON.stringify({ ok: true, result }) + "\\n");
+      if (request.args?.hangs) desktopHeld = true;
+      if (request.name === "run_script" && desktopHeld) {
+        socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "script timed out" }], isError: true } }) + "\\n");
+        continue;
+      }
+      if (request.name === "press_key" && desktopHeld) {
+        if (request.args.refused) socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: HELD }], isError: true } }) + "\\n");
+        continue;
+      }
+      if (request.args?.takes_ms) {
+        setTimeout(send, request.args.takes_ms);
+        continue;
+      }
       if (request.name === "slow_action") {
         heldAnswer = send;
         continue;
@@ -87,6 +105,11 @@ interface DriverCallArguments {
   target?: string;
   other_error?: string;
   include_screenshot?: boolean;
+  hangs?: boolean;
+  refused?: boolean;
+  shows_refusal?: boolean;
+  takes_ms?: number;
+  text?: string;
 }
 
 type PermissionAnswer = "answers" | "times out" | "refuses";
@@ -96,6 +119,7 @@ interface Rig {
   socketFolder: string;
   repairs: () => number;
   captureRestarts: () => number;
+  inputRestarts: () => number;
   waits: () => number;
   spawns: () => number;
   unavailableAnnouncements: () => number;
@@ -138,6 +162,8 @@ function callDriver(address: string, name: string, args: DriverCallArguments = {
     let received = "";
     socket.on("error", fail);
     socket.on("close", () => fail(new Error("The driver connection closed with no answer.")));
+    const limit = setTimeout(() => socket.destroy(new Error(`The call ${name} got no answer in 10 s.`)), 10_000);
+    limit.unref();
     socket.on("data", (chunk: Buffer) => {
       received += chunk.toString("utf8");
       if (!received.includes("\n")) return;
@@ -154,7 +180,7 @@ function socketOf(config: McpServerConfig | null): string {
   return address;
 }
 
-async function openRig(socketCheckMs: number, platform: "linux" | "darwin" = "linux"): Promise<Rig> {
+async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "win32" = "linux"): Promise<Rig> {
   const directory = await mkdtemp(join(tmpdir(), "obls-"));
   const fakeDriver = join(directory, "fake-cua-driver.cjs");
   writeFileSync(fakeDriver, FAKE_DRIVER);
@@ -174,7 +200,17 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" = "li
     hostBundleId: "run.openbot.computer-use-lost-socket-e2e",
     platform,
     drawsCursor: false,
-    actionTap: new CuaDriverActionTap(() => Date.now() + skew),
+    actionTap: new CuaDriverActionTap(
+      () => Date.now() + skew,
+      undefined,
+      null,
+      false,
+      platform,
+      undefined,
+      null,
+      false,
+      INPUT_TICK_MS,
+    ),
     spawnProcess: (_command, args, options) => {
       spawns += 1;
       return spawn(process.execPath, [fakeDriver, ...args], options);
@@ -183,7 +219,7 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" = "li
       if (permission === "times out") throw new Error("The operation was aborted due to timeout");
       if (permission === "refuses") throw new Error("connect ECONNREFUSED");
       await connects(socketOf(config));
-      if (platform === "linux") return [];
+      if (platform !== "darwin") return [];
       return [
         { id: "screen-recording", granted: true },
         { id: "accessibility", granted: true },
@@ -208,6 +244,7 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" = "li
     socketFolder,
     repairs: () => diagnostics.filter((line) => line.includes(REPAIR_DIAGNOSTIC)).length,
     captureRestarts: () => diagnostics.filter((line) => line.includes(CAPTURE_DIAGNOSTIC)).length,
+    inputRestarts: () => diagnostics.filter((line) => line.includes(INPUT_DIAGNOSTIC)).length,
     waits: () => clockReads,
     spawns: () => spawns,
     unavailableAnnouncements: () => unavailable,
@@ -470,6 +507,77 @@ async function captureChecks(): Promise<Record<string, boolean>> {
   }
 }
 
+async function inputChecks(): Promise<Record<string, boolean>> {
+  const rig = await openRig(3_600_000, "win32");
+  const linux = await openRig(3_600_000);
+  try {
+    const { runtime } = rig;
+    const address = socketOf(runtime.mcpServerForProviders(AGENT));
+    const otherAddress = socketOf(runtime.mcpServerForProviders(OTHER_AGENT));
+    const restarted = async (restarts: number) => {
+      await until(() => rig.inputRestarts() === restarts && rig.spawns() === restarts + 1, `input restart ${restarts}`);
+      const state = await Effect.runPromise(runtime.state());
+      assert(state.status === "ready", `The driver did not become ready again: ${state.status}`);
+    };
+    const gaveUp = (answer: string) => answer.includes('"ok":false') && answer.includes("The result is unknown");
+
+    const firstPid = await callPid(address);
+    const longText = callDriver(address, "type_text", { text: "x".repeat(600), takes_ms: 450 });
+    const behind = callDriver(otherAddress, "click", { takes_ms: 600 });
+    const read = callDriver(otherAddress, "get_window_state", { takes_ms: 700 });
+    for (const answer of await Promise.all([longText, behind, read]))
+      assert(answer.includes(`pid ${firstPid}`), "A slow action lost its answer.");
+    const shown = await callDriver(address, "get_window_state", { shows_refusal: true });
+    assert(shown.includes("still holds the desktop"), "The window text did not reach the agent.");
+    await delay(CHECK_MS * 5);
+    assert(rig.spawns() === 1, "A slow action or a window text restarted the driver.");
+
+    const stuck = callDriver(address, "press_key", { hangs: true });
+    const waiting = callDriver(otherAddress, "press_key");
+    const reading = callDriver(otherAddress, "get_window_state", { takes_ms: 60_000 });
+    for (const answer of await Promise.all([stuck, waiting, reading]))
+      assert(gaveUp(answer), `A call that the driver did not answer got: ${answer}`);
+    await restarted(1);
+    const secondPid = await callPid(address);
+    assert(secondPid !== firstPid, "The agent still reached the stuck driver.");
+    assert((await callDriver(otherAddress, "press_key")).includes(`pid ${secondPid}`), "Input did not work again.");
+    assert(socketOf(runtime.mcpServerForProviders(AGENT)) === address, "The agent address changed.");
+    assert(rig.unavailableAnnouncements() === 0, "The restart announced that Computer Use is unavailable.");
+    assert(rig.states.length === 0, `The restart published ${rig.states.join(", ")}.`);
+
+    assert(gaveUp(await callDriver(address, "press_key", { hangs: true })), "The second stuck call got no answer.");
+    await delay(CHECK_MS * 5);
+    assert(rig.spawns() === 2, "The driver restarted again before the gap ended.");
+    rig.skew(130_000);
+    const refused = await callDriver(address, "press_key", { refused: true });
+    assert(refused.includes("still holds the desktop"), "The refusal of the driver did not reach the agent.");
+    await restarted(2);
+
+    rig.skew(600_000);
+    await callDriver(address, "run_script", { hangs: true });
+    await callDriver(address, "press_key", { refused: true });
+    await restarted(3);
+    assert((await callDriver(address, "press_key")).includes("pid "), "Input did not work after a stuck script.");
+
+    const linuxAddress = socketOf(linux.runtime.mcpServerForProviders(AGENT));
+    const linuxStuck = callDriver(linuxAddress, "press_key", { hangs: true }).catch(() => "closed");
+    await callDriver(linuxAddress, "press_key", { refused: true });
+    const early = await Promise.race([linuxStuck, delay(500).then(() => "still waiting")]);
+    assert(early === "still waiting" && linux.spawns() === 1, "The Linux driver restarted for stuck input.");
+    return {
+      stuckInputRestartsDriver: true,
+      waitingCallsGetAnAnswerBeforeTheRestart: true,
+      slowInputAndTheCallBehindItKeepTheirAnswers: true,
+      windowTextDoesNotRestartDriver: true,
+      repeatedInputRestartsWaitForTheGap: true,
+      refusedInputAfterAStuckScriptRestartsDriver: true,
+      inputRestartIsWindowsOnly: true,
+    };
+  } finally {
+    await Promise.all([rig.close(), linux.close()]);
+  }
+}
+
 async function openAgentSession(): Promise<Record<string, boolean | string>> {
   const target = cuaDriverTarget();
   const file = CUA_DRIVER_TARGETS[target].files.find((candidate) => candidate.executable);
@@ -528,13 +636,14 @@ async function main(): Promise<void> {
     return;
   }
   mkdirSync(OUT, { recursive: true });
-  const [settings, background, capture, session] = await Promise.all([
+  const [settings, background, capture, input, session] = await Promise.all([
     settingsChecks(),
     backgroundChecks(),
     captureChecks(),
+    inputChecks(),
     openAgentSession(),
   ]);
-  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...capture, ...session } }, null, 2)}\n`;
+  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...capture, ...input, ...session } }, null, 2)}\n`;
   writeFileSync(join(OUT, "report.json"), report);
   process.stdout.write(report);
 }

@@ -33,6 +33,13 @@ import {
   launchAfterOpeningFolders,
   type OpenFinderFolders,
 } from "./cua-driver-finder-folders";
+import {
+  InputWatch,
+  inputLimitMs,
+  saysDesktopIsHeld,
+  stepsLimitMs,
+  UNFINISHED_INPUT_ANSWER,
+} from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 import { WindowControls } from "./cua-driver-window-controls";
@@ -59,6 +66,7 @@ const MAX_ELEMENT_SNAPSHOTS = 64;
 const ELEMENT_READ_SESSION_ID = "openbot-agent-cursor";
 const APP_READ_SESSION_ID = "openbot-app-launch";
 const APP_READ_TIMEOUT_MS = 5_000;
+const GIVE_UP_FLUSH_MS = 1_000;
 
 const defaultLogger = createOpenBotLogger("cua-driver-tap");
 
@@ -102,6 +110,7 @@ interface ObservedRequest {
   controls: boolean;
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
+  limitMs: number | null;
 }
 
 interface DriverSession {
@@ -231,6 +240,7 @@ const NOTHING: ObservedRequest = {
   controls: false,
   element: null,
   readScope: null,
+  limitMs: null,
 };
 const TOOL_LIST: ObservedRequest = { ...NOTHING, list: true };
 
@@ -326,6 +336,7 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     controls: CONTROL_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
     readScope,
+    limitMs: inputLimitMs(tool, args),
   };
 }
 
@@ -352,7 +363,7 @@ function readSteps(
   at: number,
   screenshotWidth: (windowId: number) => number | null,
   sessionId: string | null,
-): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "controls" | "element"> {
+): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "controls" | "element" | "limitMs"> {
   let context = windowOf(args);
   let action: ObservedAction | null = null;
   let pointer: ObservedPointer | "unplaced" | null = null;
@@ -360,9 +371,11 @@ function readSteps(
   let typesText = false;
   let input = false;
   let controls = false;
+  const tools: string[] = [];
   for (const raw of Array.isArray(args.steps) ? args.steps : []) {
     const step = readStep(raw);
     if (!step) continue;
+    tools.push(step.tool);
     const named = windowOf(step.args);
     if (named) context = named;
     const stepArgs = named || !context ? step.args : { ...context, ...step.args };
@@ -380,7 +393,7 @@ function readSteps(
     input ||= INPUT_TOOLS.has(step.tool);
     controls ||= CONTROL_TOOLS.has(step.tool);
   }
-  return { action, pointer, typesText, input, controls, element };
+  return { action, pointer, typesText, input, controls, element, limitMs: stepsLimitMs(tools) };
 }
 
 function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
@@ -622,7 +635,7 @@ export interface ActionTapAddresses {
   removeStaleAgentAddress?: boolean;
 }
 
-export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead";
+export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead" | "stuck";
 
 export interface CuaCaptureOutcome {
   target: "window" | "desktop";
@@ -633,6 +646,7 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  limited: boolean;
   atPoint: boolean;
   openAppsCanBeUnlisted: boolean;
   screenLocked: boolean;
@@ -642,6 +656,11 @@ interface PendingCall {
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
   sessionEnded?: (() => void) | undefined;
   launchAsAsked?: (() => boolean) | undefined;
+}
+
+interface TapConnection {
+  busy: () => boolean;
+  giveUp: () => Promise<void>;
 }
 
 interface CheckedLaunch {
@@ -739,6 +758,22 @@ class CallAnswerLines extends Transform {
     return calls;
   }
 
+  giveUp(answer: Buffer, unsent: number): void {
+    const waiting = this.#line === "hold" ? [this.#answering, ...this.#expected] : [...this.#expected];
+    if (this.#line !== "pass") {
+      for (const next of waiting) {
+        if (typeof next === "object" && next !== null && "revived" in next) continue;
+        this.push(typeof next === "object" && next !== null && "reply" in next ? next.reply : answer);
+      }
+      for (let line = 0; line < unsent; line += 1) this.push(answer);
+    }
+    this.#held = [];
+    this.#heldBytes = 0;
+    this.#answering = null;
+    this.#expected.length = 0;
+    this.end();
+  }
+
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
     let start = 0;
     while (start < chunk.length) {
@@ -806,7 +841,8 @@ class CallAnswerLines extends Transform {
           : null;
       this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
-      if (call?.input) this.#inputAnswered(inputOutcome(line));
+      if (call?.limited && isFailedAnswer(line) && saysDesktopIsHeld(line)) this.#inputAnswered("stuck");
+      else if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
       if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
@@ -976,7 +1012,7 @@ function callDriverSession(
 export class CuaDriverActionTap {
   #server: Server | null = null;
   #sockets = new Set<Socket>();
-  readonly #busyConnections = new Set<() => boolean>();
+  readonly #connections = new Set<TapConnection>();
   #lastAnswerAt: number | null = null;
   #action: ObservedAction | null = null;
   #actionAgent: AgentTap | null = null;
@@ -1023,6 +1059,7 @@ export class CuaDriverActionTap {
   readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
   readonly #openAppsCanBeUnlisted: boolean;
+  readonly #inputWatch: InputWatch | null;
 
   constructor(
     now: () => number = Date.now,
@@ -1033,6 +1070,7 @@ export class CuaDriverActionTap {
     screenLocked: () => boolean = () => false,
     openFinderFolders: OpenFinderFolders | null = null,
     openAppsCanBeUnlisted = false,
+    inputTickMs?: number,
   ) {
     this.#now = now;
     this.#openAppsCanBeUnlisted = openAppsCanBeUnlisted;
@@ -1042,6 +1080,7 @@ export class CuaDriverActionTap {
     this.#checksLaunches = platform === "win32";
     this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
+    this.#inputWatch = platform === "win32" ? new InputWatch(inputTickMs) : null;
     this.#screenLocked = screenLocked;
     this.#windowControls = platform === "linux" ? new WindowControls() : null;
   }
@@ -1059,7 +1098,13 @@ export class CuaDriverActionTap {
   }
 
   callInProgress(): boolean {
-    return [...this.#busyConnections].some((busy) => busy());
+    return [...this.#connections].some((connection) => connection.busy());
+  }
+
+  giveUpWaitingCalls(): Effect.Effect<void> {
+    return Effect.promise(async () => {
+      await Promise.all([...this.#connections].map((connection) => connection.giveUp()));
+    });
   }
 
   get lastAnswerAt(): number | null {
@@ -1402,7 +1447,6 @@ export class CuaDriverActionTap {
     );
     const queue: RequestPiece[] = [];
     const busy = () => queue.length > 0 || answers.unanswered().length > 0 || client.writableLength > 0;
-    this.#busyConnections.add(busy);
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
     let skipTypingLock = false;
@@ -1424,7 +1468,7 @@ export class CuaDriverActionTap {
         this.#logUnanswered(call.tool, this.#now() - call.at);
         call.settle?.();
       }
-      this.#busyConnections.delete(busy);
+      this.#connections.delete(connection);
       this.#sockets.delete(client);
       this.#sockets.delete(daemon);
       agent?.sockets.delete(client);
@@ -1434,6 +1478,27 @@ export class CuaDriverActionTap {
       client.destroy();
       daemon.destroy();
     };
+    const giveUp = () =>
+      new Promise<void>((done) => {
+        const flushed = () => {
+          clearTimeout(flushLimit);
+          end();
+          done();
+        };
+        const flushLimit = setTimeout(flushed, GIVE_UP_FLUSH_MS);
+        client.once("finish", flushed);
+        client.once("close", flushed);
+        daemon.unpipe(answers);
+        const unsent = queue.filter((piece) => piece.kind === "line").length;
+        queue.length = 0;
+        for (const call of answers.unanswered()) {
+          this.#logUnanswered(call.tool, this.#now() - call.at);
+          call.settle?.();
+        }
+        answers.giveUp(refusedAnswer(UNFINISHED_INPUT_ANSWER), unsent);
+      });
+    const connection: TapConnection = { busy, giveUp };
+    this.#connections.add(connection);
     client.on("error", end);
     daemon.on("error", end);
     client.on("close", end);
@@ -1464,7 +1529,20 @@ export class CuaDriverActionTap {
       }
       if (request.connection === "begins") begunConnectionId = request.sessionId;
       else if (request.connection === "ends" && request.sessionId) this.#unnamedConnections.delete(request.sessionId);
-      const settled = this.#keepConnectionSession(upstream, request, settle);
+      const stopWatch =
+        request.limitMs === null
+          ? undefined
+          : this.#inputWatch?.add(request.limitMs, () => {
+              void giveUp();
+              this.#onInputAnswered?.("stuck");
+            });
+      const keptSession = this.#keepConnectionSession(upstream, request, settle);
+      const settled = stopWatch
+        ? () => {
+            stopWatch();
+            keptSession?.();
+          }
+        : keptSession;
       if (agent) {
         const { session, sessionId, connection } = request;
         if (session && request.tool === END_SESSION_TOOL) forgetSession(agent, session);
@@ -1511,6 +1589,7 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
+              limited: request.limitMs !== null,
               atPoint: pointer !== null,
               openAppsCanBeUnlisted: this.#openAppsCanBeUnlisted,
               screenLocked,
