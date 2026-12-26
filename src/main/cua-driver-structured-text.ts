@@ -67,11 +67,20 @@ const UNCONFIRMED_TYPING_FACTS =
 const VISIBLE_WINDOW_STEPS =
   "If its is_on_screen is true, do not bring it to the front: call get_window_state without since. If it is false, call bring_to_front with the same pid and window_id, then get_window_state without since. The field of a visible window can be slow: if the text is not there, call get_window_state one more time, after the result of the first call. Type only what two new reads of the visible window, both made after this answer, show as missing. A read from before you typed does not count. Do not type again if the window is not in the list, if it does not become visible, or if you may not bring it to the front: tell the user that the text can be there already, and that the window must be visible to check it.";
 
+const NO_WINDOW_FOR_PID = /No windows found for pid \d+\. Provide window_id\./u;
+const UNLISTED_APP_LEAD =
+  "A running app that is missing from the full window list cannot be reached with another Computer Use tool, also not with a screenshot or bring_to_front. It stays missing until the user closes it fully and opens it again, and only the user can do that. An empty answer does not prove that the app is closed or has no window. On this desktop, an app that was open before Computer Use started can be missing from the list. Chrome does this, and other browsers and apps built on Chromium can do it too. It does not help to make the window visible, to open a new window, to change a setting in the app or to try again. First call list_windows once with no app and no pid, because the app can have another name there. If the app is not in that list but it runs, ask the user in plain words to save their work, close the app fully, and open it again while OpenBot stays open. In Chrome, that is the menu with the three dots, then Exit: it is not sufficient to close the window. Do not close, stop or restart the app yourself, and do not open a second copy. When the user says that it is open again, look for the window by app name, because the pid is new. If the app was opened again and is still missing, do not ask for another restart: tell the user that you cannot find its window and do not know why.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 
-export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string, atPoint = false): string | null {
+export function rewriteCallAnswer(
+  parsed: DynamicRecord,
+  tool?: string,
+  atPoint = false,
+  openAppsCanBeUnlisted = false,
+): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
   const changed =
@@ -81,7 +90,8 @@ export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string, atPoint 
     withUnsentClickLead(parsed.result, tool, atPoint) ??
     withUnconfirmedTyping(parsed.result) ??
     withClickSentLead(parsed.result) ??
-    withCoveredWindowLead(parsed.result);
+    withCoveredWindowLead(parsed.result) ??
+    (openAppsCanBeUnlisted ? withUnlistedAppLead(parsed.result, tool) : null);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
@@ -316,14 +326,32 @@ function withCoveredWindowLead(result: unknown): DynamicRecord | null {
   if (!isDynamicRecord(structured) || structured.code !== ACTIVATED_WINDOW_CODE) return null;
   const effect = structured.exact_window_effect;
   if (!isDynamicRecord(effect) || effect.unobstructed !== false) return null;
-  const [driverText] = textItems(result.content);
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, COVERED_WINDOW_LEAD);
+}
+
+function withUnlistedAppLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (tool !== LIST_WINDOWS_TOOL)
+    return withDriverText(result, (text) => (NO_WINDOW_FOR_PID.test(text) ? afterLead(UNLISTED_APP_LEAD, text) : null));
+  if (!isDynamicRecord(result) || result.isError === true || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || !Array.isArray(structured.windows) || structured.windows.length > 0) return null;
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNLISTED_APP_LEAD);
+}
+
+function withSuccessLead(
+  result: DynamicRecord & { structuredContent: DynamicRecord },
+  content: readonly unknown[],
+  lead: string,
+): DynamicRecord | null {
+  const [driverText] = textItems(content);
   if (driverText === undefined) return null;
-  const content = result.content.map((item) =>
-    isDynamicRecord(item) && item.text === driverText
-      ? { ...item, text: `${COVERED_WINDOW_LEAD}\nDriver message: ${driverText}` }
-      : item,
-  );
-  return { ...result, content, structuredContent: { message: COVERED_WINDOW_LEAD, ...structured } };
+  return {
+    ...result,
+    content: content.map((item) =>
+      isDynamicRecord(item) && item.text === driverText ? { ...item, text: afterLead(lead, driverText) } : item,
+    ),
+    structuredContent: { message: lead, ...result.structuredContent },
+  };
 }
 
 function withErrorReason(result: unknown): DynamicRecord | null {

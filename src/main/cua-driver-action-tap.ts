@@ -634,6 +634,7 @@ interface PendingCall {
   at: number;
   input: boolean;
   atPoint: boolean;
+  openAppsCanBeUnlisted: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -923,7 +924,7 @@ function withCopy(
   const answer = corrected ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint);
+  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint, call?.openAppsCanBeUnlisted);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -1021,6 +1022,7 @@ export class CuaDriverActionTap {
   readonly #checksLaunches: boolean;
   readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
+  readonly #openAppsCanBeUnlisted: boolean;
 
   constructor(
     now: () => number = Date.now,
@@ -1030,8 +1032,10 @@ export class CuaDriverActionTap {
     platform: NodeJS.Platform = process.platform,
     screenLocked: () => boolean = () => false,
     openFinderFolders: OpenFinderFolders | null = null,
+    openAppsCanBeUnlisted = false,
   ) {
     this.#now = now;
+    this.#openAppsCanBeUnlisted = openAppsCanBeUnlisted;
     this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
@@ -1508,6 +1512,7 @@ export class CuaDriverActionTap {
               at,
               input: request.input,
               atPoint: pointer !== null,
+              openAppsCanBeUnlisted: this.#openAppsCanBeUnlisted,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,

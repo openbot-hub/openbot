@@ -123,7 +123,7 @@ const otherLauncherStartsAppImage = Effect.fn("LinuxDesktopEntry.otherLauncherSt
   return matches.includes(true);
 });
 
-function runsGnomeShell(environment: NodeJS.ProcessEnv): boolean {
+export function runsGnomeShell(environment: NodeJS.ProcessEnv): boolean {
   return (environment.XDG_CURRENT_DESKTOP ?? "").split(":").some((desktop) => desktop.trim().toUpperCase() === "GNOME");
 }
 

@@ -639,6 +639,23 @@ driver's own fields do not change. The driver finds the covering window from win
 it can be small or on purpose, and the text does not call the activation a failure. Remove the text
 when the pinned driver raises a covered window before a foreground click.
 
+On GNOME Wayland without the driver's Shell helper, the driver lists only XWayland windows and the apps on
+the accessibility bus. The driver turns accessibility on for the session (`IsEnabled`) when it starts. Open
+GTK apps join the bus then. Chromium reads the setting only at some moments and does not watch it, so a
+Chrome that was open before stays off the bus until it is opened again (#41218). A new window, key presses
+and the native API option in `chrome://accessibility` do not change this. The driver then answers
+`Found 0 windows:` or `No windows found for pid` with no reason, also in 0.86.0, and `browser_prepare`
+cannot attach, because it needs a `window_id`. `withUnlistedAppLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before these answers, only on a GNOME Wayland
+desktop: the agent lists all windows once, then asks the user to close the app fully and open it again.
+The agent does not close the app itself, because the user can lose work. An empty list can also mean a
+wrong app name or a closed app, so the text does not say that the app is open. An empty `list_windows` answer
+stays a success and gets the text also as `message` in `structuredContent`.
+The text starts with facts, because Haiku agents did not trust a text that started with commands and did not
+ask the user.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the driver
+lists such apps or gives the reason itself.
+
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
 `list_windows` every 33 ms while the placements change, and every 100 ms after 1 s with no change. Each

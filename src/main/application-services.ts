@@ -410,7 +410,7 @@ import { LicenseDesktopService } from "./license-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { LINUX_DESKTOP_APP_ID } from "./linux-desktop-entry";
+import { LINUX_DESKTOP_APP_ID, runsGnomeShell } from "./linux-desktop-entry";
 import { type HyprlandWorkAreas, watchHyprlandWorkAreas } from "./linux-hyprland-overlay";
 import { takePortalScreenshot } from "./linux-screenshot-portal";
 import {
@@ -2756,6 +2756,7 @@ export async function createApplicationServices({
       process.platform,
       process.platform === "win32" ? screenLocked : undefined,
       process.platform === "darwin" ? openFoldersInFinder : null,
+      cuaDriverDrivesWayland(process.platform) && runsGnomeShell(process.env),
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,

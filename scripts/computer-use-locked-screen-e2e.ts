@@ -97,6 +97,8 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const OPEN_AGAIN = "open it again while OpenBot stays open";
+const NO_WINDOW = "No windows found for pid 7. Provide window_id.";
 const TOGGLE_BUTTON_CLICK = "click the toggle button once";
 const POSITION_CLICK = "call click once with the x,y of the control in that picture";
 
@@ -362,7 +364,15 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
   return results;
 }
 
+function windowSearch(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (tool !== "list_windows")
+    return { content: [text(NO_WINDOW)], isError: true, structuredContent: { code: "tool_invocation_failed" } };
+  const windows = args.app === "Orders" ? [APP_WINDOW] : [];
+  return { content: [text(`Found ${windows.length} windows:`)], structuredContent: { windows } };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
     return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
   if (args.linux_windows === true)
@@ -586,6 +596,30 @@ async function checkRefusedWaylandInput(client: LineClient): Promise<DynamicReco
     assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
     assert.equal(report.hint === RETRY_FOREGROUND, !advised, `${name}: hint`);
     assert.equal(Object.hasOwn(report, "next_call"), !advised, `${name}: next call`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkUnlistedApps(gnome: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, DynamicRecord, boolean]> = [
+    ["an empty window list on GNOME Wayland says to open the app again", gnome, "list_windows", { app: "none" }, true],
+    ["a window list with a window on GNOME Wayland stays the same", gnome, "list_windows", { app: "Orders" }, false],
+    ["a process with no window on GNOME Wayland says to open the app again", gnome, "press_key", { pid: 7 }, true],
+    ["an empty window list on another desktop stays the same", other, "list_windows", { app: "none" }, false],
+    ["a process with no window on another desktop stays the same", other, "press_key", { pid: 7 }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, { ...args, window_search: true }));
+    const [first = ""] = answer.texts;
+    const failed = tool !== "list_windows";
+    const driverText = failed ? NO_WINDOW : args.app === "none" ? "Found 0 windows:" : "Found 1 windows:";
+    assert.equal(answer.isError, failed, `${name}: result kind`);
+    assert.equal(first.includes(OPEN_AGAIN), advised, `${name}: advice`);
+    assert.ok(advised ? first.endsWith(`\nDriver message: ${driverText}`) : first === driverText, `${name}: text`);
+    assert.equal(String(answer.structured.message).includes(OPEN_AGAIN), advised, `${name}: structured message`);
+    if (!failed) assert.ok(Array.isArray(answer.structured.windows), `${name}: keeps the window list`);
     results.push({ name, text: first });
   }
   return results;
@@ -959,6 +993,7 @@ async function main(): Promise<void> {
   const unguarded = new CuaDriverActionTap();
   const windowsTap = new CuaDriverActionTap(Date.now, undefined, null, false, "win32");
   const linuxTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux");
+  const gnomeTap = new CuaDriverActionTap(Date.now, undefined, null, false, "linux", undefined, null, true);
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -982,9 +1017,12 @@ async function main(): Promise<void> {
       windowsTap.listen({ upstream: address("driver"), tap: address("windows-tap"), agentAddress: address }),
     );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
+    await Effect.runPromise(gnomeTap.listen({ upstream: address("driver"), tap: address("gnome-tap") }));
+    const gnomeClient = new LineClient(address("gnome-tap"));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
-    clients.push(windowsClient, linuxClient);
+    clients.push(gnomeClient, windowsClient, linuxClient);
+    results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
@@ -1059,6 +1097,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(unguarded.close());
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
+    await Effect.runPromise(gnomeTap.close());
     await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });
