@@ -18,7 +18,7 @@ interface SettingLinkEntry {
 const APP = "OpenBot Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
 
-const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
+const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }> = {
   "general.send-shortcut": {
     title: "Send shortcut",
     place: `${APP} > General`,
@@ -118,6 +118,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
       "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
+    steps:
+      "To add a calendar: 1. In Marketplace > Apps, connect Google Calendar or Outlook Calendar and sign in. Proactivity cannot use Apple Calendar or other calendars. 2. Open Proactivity > Sources. On a computer, select Edit next to the server; on the phone, select the server. 3. Under Check calendar meetings, select Add a calendar, then Save. Email and GitHub show on the same page after they are connected. Only the owner or an admin of the server can add these sources.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
@@ -397,11 +399,12 @@ export interface SettingLinkSummary {
   title: string;
   place: string;
   about: string;
+  steps?: string;
 }
 
 export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
-  const { title, place, about } = SETTING_LINKS[id];
-  return { id, title, place, about };
+  const { title, place, about, steps } = SETTING_LINKS[id];
+  return { id, title, place, about, ...(steps ? { steps } : {}) };
 }
 
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
