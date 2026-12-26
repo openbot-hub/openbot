@@ -313,7 +313,7 @@
       "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "patch": {
         "path": "vendor/remote-desktop/patches/sunshine-v2026.516.143833-openbot.patch",
-        "sha256": "4e1c374a3710f75160161b6134d8fa6c19a723ef444640d15c8fadb67c7672ba"
+        "sha256": "be5a60394184ac25db4a71fab62e6875d4becb678b27fdc4aac236cde53307b7"
       },
       "overrides": [],
       "submodules": {
@@ -380,31 +380,7 @@
       "win32-x64": ["sunshine.exe", "web-server.exe", "streamer.exe"],
       "linux-x64": ["sunshine", "web-server", "streamer"]
     },
-    "releaseArtifacts": {
-      "darwin-arm64": {
-        "asset": "remote-desktop-runtime-darwin-arm64.tar.gz",
-        "sha256": "27b616673979ebc1918ec3899feaf1c106adfe0e2b78fdf2577e05fc08e647d9"
-      },
-      "darwin-x64": {
-        "asset": "remote-desktop-runtime-darwin-x64.tar.gz",
-        "sha256": "e0f558edcb4bd03b6b3e65d1955c24b5215760f17c52958bc07d54eb24c976c5"
-      },
-      "win32-x64": {
-        "asset": "remote-desktop-runtime-win32-x64.tar.gz",
-        "sha256": "e42791f8abb97e4422f1af381a29c315b95fc4dd381068e2be6d73221a2bf790"
-      },
-      "linux-x64": {
-        "asset": "remote-desktop-runtime-linux-x64.tar.gz",
-        "sha256": "aa6cc49ff42d04d8eef5660ed04a625e43877547761f55db52456ae30f12a3ab"
-      }
-    },
-    "artifactRelease": {
-      "repository": "openbot-hub/openbot",
-      "tag": "remote-desktop-runtime-2a987ce6c66667e4730f6a897df58df9c615883653f1e4cd8cc83297bb557d15",
-      "inputDigest": "2a987ce6c66667e4730f6a897df58df9c615883653f1e4cd8cc83297bb557d15",
-      "manifestAsset": "remote-desktop-runtime-manifest.json",
-      "manifestSha256": "2e43de45ad198468e2d995cc888f30d76daccb7e4b29c421a447a0a9dbe3fece"
-    }
+    "releaseArtifacts": {}
   },
   "bun": {
     "registry": "https://registry.npmjs.org",

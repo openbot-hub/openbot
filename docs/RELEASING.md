@@ -318,6 +318,14 @@ The published runtime uses a new recipe/input digest; no existing release assets
 The Linux GUI capability advisory GHSA-fp6g-27w5-489j does not apply: the Linux runtime is built
 with the tray off, and OpenBot gives Sunshine no file capabilities.
 
+### Sunshine video port fix
+
+The OpenBot patch gives the video ping and the audio ping of a stream their own sender address in
+`recvThread` (`src/stream.cpp`). With one shared address, a busy host could send all video to the audio
+port, and the viewer stopped with `ConnectionTerminated with code -100`. Upstream has the same fix in
+`c10125088da1f61e72fe1c65faa996a297490d36`. Remove this part of the patch when the pinned Sunshine
+version contains that commit.
+
 ### Linux runtime (recipe 16)
 
 The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
