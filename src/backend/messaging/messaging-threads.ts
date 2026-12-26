@@ -502,9 +502,10 @@ export class MessagingThreads {
     return this.#outbound?.liveState(connectionId) ?? null;
   }
 
-  startProblem(connection: MessagingConnectionRecord): string | null {
+  startProblem(connection: MessagingConnectionRecord): { text: string; limited: boolean } | null {
     const reason = this.#outbound?.stopped(connection.connectionId);
-    return reason?.kind === "starting" ? startProblemText(connection.platform, reason) : null;
+    if (reason?.kind !== "starting") return null;
+    return { text: startProblemText(connection.platform, reason), limited: reason.retryAt !== null };
   }
 
   setMentionHandler(

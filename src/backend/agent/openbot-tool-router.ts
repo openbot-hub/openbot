@@ -4146,11 +4146,13 @@ export class OpenBotToolRouter {
         const problem = this.#messaging.startProblem(down);
         const now = failed
           ? `OpenBot cannot reach ${name} now, and the user must use Reconnect`
-          : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
+          : problem?.limited
+            ? `${name} is not connected now. OpenBot connects again by itself after the limit ends, and the user can see the state`
+            : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
         return openBotToolResult({
           status: "not_connected_now",
           app: args.app,
-          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. ${problem ? `${problem} Tell the user this cause too. ` : ""}Do not say that ${name} is connected. ${
+          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. ${problem ? `${problem.text} Tell the user this cause too. ` : ""}Do not say that ${name} is connected. ${
             inAgentTask
               ? `${taskHasNoCard} End your report: ${now} in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
               : `The card is in ${cardPlace}. End your answer: tell the user in plain words that ${now} in the card or in Marketplace > Apps > ${name}.${channelPath}`
