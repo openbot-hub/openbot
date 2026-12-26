@@ -10404,6 +10404,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
         return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
       }
+      case "machine":
+        return { reason: "server-busy", lowMemory: !this.#memoryHold.mayDrain(agentId) };
       default:
         return null;
     }

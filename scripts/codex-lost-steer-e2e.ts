@@ -11,6 +11,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { completeLines } from "./complete-lines";
 import { installFakeAgent } from "./provider-fakes/host";
@@ -199,7 +200,11 @@ process.stdin.on("data", (chunk) => {
       else if (!message.method && toolCalls.has(message.id)) {
         const call = toolCalls.get(message.id);
         toolCalls.delete(message.id);
-        finishTurn(call.threadId, call.turnId, "Asked.");
+        if (control().thenList && !call.listed) {
+          const id = "list-" + call.turnId;
+          toolCalls.set(id, { ...call, listed: true });
+          callTool(id, call.threadId, call.turnId, "openbot.list_agents", {});
+        } else finishTurn(call.threadId, call.turnId, "Asked.");
       }
     }
     newline = buffer.indexOf("\\n");
@@ -372,6 +377,7 @@ interface FakeControl {
   newChatFor?: string;
   release?: boolean;
   begin?: boolean;
+  thenList?: boolean;
   refuse?: string;
 }
 
@@ -387,6 +393,16 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 let busyMessageMode: BusyMessageMode = "steer";
+let memoryLevel: HostMemoryLevel = "ok";
+let turnLimit: number | null = null;
+const hostMemory: HostMemory = {
+  level: () => memoryLevel,
+  recentShortage: () => false,
+  turnLimit: () => turnLimit,
+  reserveTurn: () => () => {},
+  subscribe: () => () => {},
+  host: "server",
+};
 const agents = new AgentService({
   store,
   mailbox,
@@ -394,6 +410,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "mistral"),
   busyMessageMode: () => busyMessageMode,
+  hostMemory,
 });
 
 try {
@@ -738,6 +755,48 @@ try {
     );
   }
   await releaseAll();
+
+  const listedReason = (agentId: string) =>
+    toolResults()
+      .filter((text) => text.startsWith('{"agents"'))
+      .flatMap((text) => {
+        const listed = getRecord({ list: JSON.parse(text) }, "list")?.agents;
+        return Array.isArray(listed) ? listed.filter(isRecord) : [];
+      })
+      .findLast((agent) => getString(agent, "id") === agentId);
+  for (const { name, limit, level, reason, note } of [
+    { name: "free server", limit: 2, level: "ok", reason: null, note: null },
+    { name: "all threads in use", limit: 1, level: "ok", reason: "server-busy", note: /do not wait for the answer/ },
+    { name: "low memory", limit: null, level: "low", reason: "server-busy", note: /low on memory/ },
+  ] as const) {
+    const text = `Message on a server: ${name}.`;
+    const ask = { mode: "teammate", recipient: recipient.id, request: { text }, thenList: true } as const;
+    const before = sentDeliveries().length;
+    const statusOfMessage = () => agents.listQueue(recipient.id).deliveries.find((item) => item.text === text)?.status;
+    const askText = `ASK-TEAMMATE SLOW-START ${name}`;
+    await setControl(ask);
+    await runCauseEffect(agents.sendMessage({ agentId: asker.id, text: askText }));
+    await waitFor(`${name}: the asker's turn to start`, () =>
+      agents.listQueue(asker.id).deliveries.some((item) => item.text === askText && item.status === "starting"),
+    );
+    turnLimit = limit;
+    memoryLevel = level;
+    await setControl({ ...ask, begin: true });
+    const sent = await waitFor(`${name}: the send_message result`, () => sentDeliveries()[before]);
+    await idle(asker.id);
+    report.waits.push({ name, ...sent });
+    assert.equal(sent.outcome, "queued", `${name}: wrong outcome`);
+    assert.equal(sent.queuedBecause, reason, `${name}: wrong reason`);
+    if (note) assert.match(sent.note ?? "", note, `${name}: wrong note`);
+    else assert.equal(sent.note, null, `${name}: a note without a wait`);
+    assert.equal(getString(listedReason(recipient.id), "queuedBecause"), reason, `${name}: wrong list_agents reason`);
+    if (level === "low") assert.equal(statusOfMessage(), "queued", `${name}: the message did not wait`);
+    memoryLevel = "ok";
+    turnLimit = null;
+    agents.turnLimitsChanged();
+    await waitFor(`${name}: the message to run by itself`, () => statusOfMessage() === "completed");
+    await releaseAll();
+  }
 
   const startedInputs = () =>
     completeLines(readFileSync(logPath, "utf8"))

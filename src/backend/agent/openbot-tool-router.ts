@@ -597,7 +597,8 @@ export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-tu
 
 export type ProviderWait =
   | { reason: "sign-in" | "provider-restart"; provider: AgentProvider }
-  | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null };
+  | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null }
+  | { reason: "server-busy"; lowMemory: boolean };
 
 export type AgentMessageSteer =
   | OwnTurnReason
@@ -6424,7 +6425,14 @@ function limitResetTime(wait: ProviderWait): string | null {
   return wait.reason === "usage-limit" && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
 }
 
+const LOW_MEMORY_NOTE =
+  "OpenBot's computer is low on memory, so the message waits. It starts by itself when memory is free, so do not send it again. If it is urgent, tell the user about the wait.";
+
+const THREAD_LIMIT_NOTE =
+  'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+
 function providerWaitNote(wait: ProviderWait): string {
+  if (wait.reason === "server-busy") return wait.lowMemory ? LOW_MEMORY_NOTE : THREAD_LIMIT_NOTE;
   const name = providerLabel(wait.provider);
   if (wait.reason === "usage-limit") {
     const resetsAt = limitResetTime(wait);
