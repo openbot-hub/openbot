@@ -1488,7 +1488,7 @@
 }
 
 .agent-settings-runtime-rows .provider-model-trigger-field,
-.agent-settings-runtime-rows .agent-settings-runtime-row {
+:is(.agent-settings-runtime-rows, .settings-link-group) .agent-settings-runtime-row {
   width: 100%;
   height: auto;
   min-height: 40px;
@@ -1503,12 +1503,13 @@
 
 .agent-settings-runtime-rows .provider-model-trigger-field:hover:not(:disabled),
 .agent-settings-runtime-rows .provider-model-trigger-field[aria-expanded="true"],
-.agent-settings-runtime-rows .agent-settings-runtime-row[data-expanded] {
+:is(.agent-settings-runtime-rows, .settings-link-group) .agent-settings-runtime-row:hover:not(:disabled),
+:is(.agent-settings-runtime-rows, .settings-link-group) .agent-settings-runtime-row[data-expanded] {
   background: var(--openbot-hover);
 }
 
 .agent-settings-runtime-rows .provider-model-trigger-field:focus-visible,
-.agent-settings-runtime-rows .ui-select .agent-settings-runtime-row:focus-visible {
+:is(.agent-settings-runtime-rows, .settings-link-group) .ui-select .agent-settings-runtime-row:focus-visible {
   outline: 0;
   background: var(--openbot-hover);
   box-shadow: inset 0 0 0 1px var(--openbot-border-focus);
