@@ -225,13 +225,14 @@ const answer = (message) => {
       const answered = text.includes("This replies to message:") ? /<<REPLY([\\s\\S]*?)REPLY>>/.exec(task) : null;
       const wokenWaitId = /^Wait ID: (\\S+)$/m.exec(text)?.[1];
       const woken = text.includes("continues a wait that you opened") ? /<<WAKE([\\s\\S]*?)WAKE>>/.exec(task.replaceAll(${JSON.stringify(WOKEN_WAIT_ID)}, wokenWaitId)) : null;
+      const resumedWake = !woken && text.includes("continues a wait that you opened");
       const named = woken || answered || /<<CALLS([\\s\\S]*?)CALLS>>/.exec(task);
       const next = /<<NEXT([\\s\\S]*?)NEXT>>/.exec(task);
       const request = !named && task.includes("TEAMMATE-REQUEST") ? /Message from OpenBot teammate .*? \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)/.exec(task) : null;
       const requestReply = request && { tool: "send_message", arguments: { recipientAgentIds: [request[1]], replyToMessageId: request[2], text: task.includes("PLACEHOLDER-RESULT") ? "Status: done\\nResult: The cache is warm. PLACEHOLDER-REPLY <<ANSWERNo response requested.ANSWER>>" : "Status: done\\nResult: The build passed.\\nEvidence: none", expectsReply: false } };
       const textOnly = task.includes("TEAMMATE-REQUEST-TEXT") || task.includes("TEAMMATE-REQUEST-FILLER");
       const filler = task.includes("FILLER") ? "(empty)" : null;
-      const turnCalls = named ? JSON.parse(named[1].replace(/\\\\"/g, '"')) : task.includes("TEAMMATE-REQUEST-NOREPLY") ? [] : textOnly ? [requestReply] : requestReply ? [{ tool: "routine_no_update", arguments: {} }, requestReply, { tool: "routine_no_update", arguments: {} }] : task.includes("TEAMMATE-QUIET") ? [{ tool: "routine_no_update", arguments: {} }] : [];
+      const turnCalls = resumedWake ? [{ tool: "routine_no_update", arguments: {} }] : named ? JSON.parse(named[1].replace(/\\\\"/g, '"')) : task.includes("TEAMMATE-REQUEST-NOREPLY") ? [] : textOnly ? [requestReply] : requestReply ? [{ tool: "routine_no_update", arguments: {} }, requestReply, { tool: "routine_no_update", arguments: {} }] : task.includes("TEAMMATE-QUIET") ? [{ tool: "routine_no_update", arguments: {} }] : [];
       if (task.includes("NOTICE")) {
         const hex = (0xa000 + turns).toString(16);
         for (const [id, noteText] of [["msg_" + hex, ${JSON.stringify(NOTICE_TEXT)}], ["rs_" + hex, "Thinking about the check."]])
@@ -249,13 +250,13 @@ const answer = (message) => {
       }
       if (task.includes("WRITE-PLAN"))
         write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Check the feed", status: "completed" }] } });
-      const limitName = /LIMIT-ONCE-[A-Z]+/.exec(task)?.[0];
+      const limitName = (woken ? /LIMIT-WAKE-[A-Z]+/ : /LIMIT-ONCE-[A-Z]+/).exec(task)?.[0];
       const limit = limitName !== undefined && !limitsHit.has(limitName) && !(named && limitName === "LIMIT-ONCE-HANDOFF");
       if (limit) {
         limitsHit.add(limitName);
         if (limitName === "LIMIT-ONCE-HANDOFF") refusedThread = params.threadId;
         spent = true;
-        if (limitName !== "LIMIT-ONCE-REPORT") turnCalls.length = 0;
+        if (limitName !== "LIMIT-ONCE-REPORT" && !woken) turnCalls.length = 0;
       }
       if ((limit && limitName === "LIMIT-ONCE-IMAGE") || task.includes("DRAW-ITEM")) {
         const item = { type: "imageGeneration", id: "image-" + turnId, status: "completed", result: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" };
@@ -603,20 +604,18 @@ try {
               entry.text.includes(answer),
           ),
         );
-        await waitFor(
-          `the end of ${label}`,
-          () => idle() && turnAnswer(waiter.id, turnId) === (wakeCase.quiet ? null : answer),
-        );
+        await waitFor(`the end of ${label}`, () => mailbox.completedDeliveriesOfTurn(waiter.id, turnId).length > 0);
         return { ...wakeCase, label, answer, agentId: waiter.id, turnId };
       }),
     ),
   );
-  for (const { label, quiet, waitsLeft, agentId, turnId } of wokenTurns) {
+  for (const { label, quiet, waitsLeft, answer, agentId, turnId } of wokenTurns) {
     const noUpdateResult = toolResults(turnId, "routine_no_update")[0]?.result?.contentItems[0]?.text ?? "";
     const closeResult = toolResults(turnId, "close_wait")[0]?.result?.contentItems[0]?.text ?? "";
     pass(
       `The no-update tool and the chat agree when an event wakes a wait (${label}) (#40856)`,
       agents.listWaits(agentId).waits.length === waitsLeft &&
+        turnAnswer(agentId, turnId) === (quiet ? null : answer) &&
         (label.startsWith("Closed last")
           ? noUpdateResult.includes('"quiet"') && closeResult.includes('"shown"')
           : noUpdateResult.includes(quiet ? '"quiet"' : '"shown"') && !closeResult.includes('"shown"')),
@@ -3093,6 +3092,52 @@ try {
     stepTasks().every((task) => task.state === "closed"),
     stepTasks(),
   );
+  for (const place of ["MAIN", "SIDE"]) {
+    const limited = await createAgent(`Limited-${place.toLowerCase()}`);
+    const answer = `The deploy result after the limit in ${place}.`;
+    const events = createRoutine(limited.id, "Deploy events", `Handle the deploy event. ${finalAnswer(answer)}`);
+    const text = `Wait for the deploy. LIMIT-WAKE-${place} ${wakeCalls(closeWokenWait)} ${calls({
+      tool: "await_event",
+      arguments: { routineId: events.id, note: "The deploy." },
+    })}`;
+    if (place === "MAIN") await runCauseEffect(agents.sendMessage({ agentId: limited.id, text }));
+    else await runCauseEffect(agents.startTask({ agentId: limited.id, text }));
+    const queue = () => agents.listQueue(limited.id).deliveries;
+    await waitFor(
+      `the wait in ${place}`,
+      () => agents.listWaits(limited.id).waits.length === 1 && queue().every(({ status }) => ended(status)),
+    );
+    await runCauseEffect(agents.testRoutine({ agentId: limited.id, routineId: events.id }));
+    const wakes = () =>
+      fakeEntries().filter(
+        (entry) =>
+          entry.method === "turn/start" &&
+          entry.text?.includes("continues a wait that you opened") === true &&
+          entry.text.includes(answer),
+      );
+    await waitFor(`the limit in ${place}`, () => {
+      const [first] = wakes();
+      return (
+        first !== undefined &&
+        agents.listWaits(limited.id).waits.length === 0 &&
+        agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === limited.id)
+      );
+    });
+    await runCauseEffect(agents.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+    const resumed = await waitFor(`the resumed turn in ${place}`, () => wakes()[1], 40_000);
+    await waitFor(
+      `the end in ${place}`,
+      () => mailbox.completedDeliveriesOfTurn(limited.id, resumed.turnId).length > 0,
+    );
+    const noUpdateResult = toolResults(resumed.turnId, "routine_no_update")[0]?.result?.contentItems[0]?.text;
+    pass(
+      `A turn that closed its wait before a usage limit still gives its answer (${place}) (#40856)`,
+      resumed.text?.includes("still needs your answer") === true &&
+        noUpdateResult?.includes('"shown"') === true &&
+        turnAnswer(limited.id, resumed.turnId) === answer,
+      { noUpdateResult, answer: turnAnswer(limited.id, resumed.turnId) },
+    );
+  }
   const keeper = await createAgent("Keeper");
   await runCauseEffect(agents.updateAgent({ agentId: keeper.id, allowAutomation: true }));
   const keptRuns: { name: string; turnId: string }[] = [];

@@ -1113,7 +1113,8 @@ The turn of such a message can also end with `routine_no_update` while the woken
 the event belongs to other work (#40856). This applies in the main chat and in a side thread, and the prompt of the
 message says so. When the agent closes a woken wait in that turn, the request needs an answer: the tool answers
 `shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back
-(`TurnLifecycle.wokenWaitClosed`). A wait that closed before the turn, or that the user cancelled, still permits a
+(`TurnLifecycle.wokenWaitClosed`). The stored message keeps that the agent closed its wait (`waitClosed`), so a turn that
+continues it after a usage limit or on a backup model still asks for the answer. A wait that closed before the turn, or that the user cancelled, still permits a
 quiet end. After a restart, the history import keeps an answer that the chat showed. The routine's own run does not
 use this rule.
 

@@ -350,6 +350,7 @@ const SHOWN_TASK_REPORT_LINE =
 const SHOWN_TASK_REPORT_QUIET_LINE = `If no work is left, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
 const WAIT_QUIET_LINE = `When nothing in this event is for the user, such as an event for other work or only a step on the way, leave the wait open, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text. After you close a wait, do not call that tool: write the result.`;
 const CLOSED_WAIT_LINE = `The wait closed before this message. Do nothing more for it: call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text.`;
+const OWED_ANSWER_LINE = `You closed a wait of this message in an earlier turn that stopped before its end, so the request still needs your answer. Do not call the ${ROUTINE_NO_UPDATE_TOOL} tool: write the full result for the user.`;
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
@@ -927,7 +928,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       displayText,
       ROUTINE_TASK_END,
       ...(sources.endedRun ? endedRunLines(sources.endedRun) : []),
-      ...(waits ? [waits, WAIT_QUIET_LINE] : [CLOSED_WAIT_LINE]),
+      ...(waits ? [waits] : []),
+      context.waitClosed ? OWED_ANSWER_LINE : waits ? WAIT_QUIET_LINE : CLOSED_WAIT_LINE,
     ].join("\n");
   } else if (delivery.sender.kind === "routine") {
     const run = sources.routineRun;
