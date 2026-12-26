@@ -87,8 +87,10 @@ export function awaitingReplies(
   }
   for (const reply of replies) {
     if (shown.has(reply.id) || reply.sender.kind !== "agent") continue;
+    const requestRowId = `${reply.replyToMessageId}:${reply.sender.agentId}`;
+    const id = rows.some((row) => row.id === requestRowId) ? reply.id : requestRowId;
     rows.push({
-      id: reply.id,
+      id,
       agentId: reply.sender.agentId,
       state: "replied",
       preview: replyPreview(reply, agentName),
