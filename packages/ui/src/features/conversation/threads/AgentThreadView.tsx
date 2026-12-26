@@ -19,6 +19,8 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type {
   AgentMessage,
   AgentProfile,
+  AgentStep,
+  AgentStepsFacts,
   ChatActionMarkerModel,
   ComposerBrowserTab,
   ComposerMcpServer,
@@ -30,9 +32,7 @@ import {
   nextAgentActivityLabel,
 } from "@openbot/ui/features/conversation/AgentActivity";
 import {
-  type AgentStep,
   AgentStepsDisclosure,
-  type AgentStepsFacts,
   type AgentStepsTrace,
   createAgentStepsControl,
   MessageAgentSteps,
@@ -883,7 +883,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return {
       message,
       reactions: false,
-      onReact: () => undefined,
       onReply: replyAction(message),
       onCopy: () => onCopy(message),
       onBranch: branchAction(message),
@@ -905,17 +904,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (!onCopy) {
       return (
         <Show when={hasSteps()}>
-          <MessageActions
-            message={message}
-            authorName={author(message).name}
-            reactions={false}
-            pickerOpen={false}
-            expandedEmoji={false}
-            onTogglePicker={() => undefined}
-            onExpandEmoji={() => undefined}
-            onReact={() => undefined}
-            menu={items}
-          />
+          <MessageActions message={message} authorName={author(message).name} reactions={false} menu={items} />
         </Show>
       );
     }
@@ -927,12 +916,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             message={message}
             authorName={author(message).name}
             reactions={false}
-            pickerOpen={false}
-            expandedEmoji={false}
             copied={props.copiedMessageId === message.id}
-            onTogglePicker={() => undefined}
-            onExpandEmoji={() => undefined}
-            onReact={() => undefined}
             onReply={replyAction(message)}
             onCopy={() => onCopy(message)}
             onBranch={branchAction(message)}
@@ -945,11 +929,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           message={message}
           authorName={author(message).name}
           reactions={false}
-          pickerOpen={false}
-          expandedEmoji={false}
-          onTogglePicker={() => undefined}
-          onExpandEmoji={() => undefined}
-          onReact={() => undefined}
           onReply={replyAction(message)}
           menu={() => <MessageMenuItems {...menuItems(message, onCopy, steps())} />}
         />

@@ -1139,7 +1139,8 @@ const Conversation = createSimpleContext({
       })().catch(() => undefined);
     }
 
-    async function loadOlderAgentMessages(agentId = activeAgent()?.id): Promise<void> {
+    async function loadOlderAgentMessages(): Promise<void> {
+      const agentId = activeAgent()?.id;
       if (!agentId || conversations[agentId]?.olderLoading) return;
       const pageInfo = conversations[agentId]?.page;
       if (!pageInfo?.hasOlder || !pageInfo.olderCursor) return;
@@ -1232,8 +1233,8 @@ const Conversation = createSimpleContext({
     async function releaseOlderAgentMessages(
       stillAtLatest: () => boolean,
       oldestMessageInView: string | undefined,
-      agentId = activeAgent()?.id,
     ): Promise<void> {
+      const agentId = activeAgent()?.id;
       if (!agentId || !releasesOlderMessages(agentId)) return;
       const request = conversationPageRequests.get(agentId);
       const page = await conversationPort()
@@ -1512,12 +1513,8 @@ const Conversation = createSimpleContext({
       return messages.length > 0 ? messages : undefined;
     }
 
-    async function markAgentMessagesUnread(
-      agentId: string,
-      fromMessageId: string,
-      serverId = activeServerId(),
-    ): Promise<void> {
-      await markUnreadFromMessage(agentId, fromMessageId, serverId);
+    async function markAgentMessagesUnread(agentId: string, fromMessageId: string): Promise<void> {
+      await markUnreadFromMessage(agentId, fromMessageId, activeServerId());
     }
 
     async function markUnreadFromMessage(agentId: string, fromMessageId: string, serverId: string): Promise<boolean> {
@@ -1568,17 +1565,9 @@ const Conversation = createSimpleContext({
       };
     });
 
-    async function deleteAgentMessage(
-      agentId: string,
-      messageId: string,
-      taskId?: string,
-      serverId = activeServerId(),
-    ): Promise<void> {
-      await conversationPort().agent.deleteConversationMessage(
-        taskId === undefined ? { agentId, messageId } : { agentId, messageId, taskId },
-        serverId,
-      );
-      if (taskId !== undefined || !scopeIsCurrent() || !conversations[agentId]) return;
+    async function deleteAgentMessage(agentId: string, messageId: string): Promise<void> {
+      await conversationPort().agent.deleteConversationMessage({ agentId, messageId }, activeServerId());
+      if (!scopeIsCurrent() || !conversations[agentId]) return;
       flushConversationDeltas();
       rawAgentMessageBodies.delete(agentMessageKey(agentId, messageId));
       updateConversation(agentId, (conversation) => {
@@ -1629,9 +1618,9 @@ const Conversation = createSimpleContext({
       await Promise.all(agentList().map((agent) => markAgentChatRead(agent.id, serverId)));
     }
 
-    async function markAgentChatUnread(agentId: string, serverId = activeServerId()): Promise<void> {
-      const loaded = serverId === activeServerId() ? loadedLatestMessages(agentId) : undefined;
-      const loadedReply = loaded?.findLast(isIncomingAgentMessage);
+    async function markAgentChatUnread(agentId: string): Promise<void> {
+      const serverId = activeServerId();
+      const loadedReply = loadedLatestMessages(agentId)?.findLast(isIncomingAgentMessage);
       if (loadedReply) {
         await markUnreadFromMessage(agentId, loadedReply.id, serverId);
         return;

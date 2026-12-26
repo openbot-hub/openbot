@@ -669,7 +669,6 @@ function AddServerSession(
           <Show when={!pageOpen()}>
             <AddServerDialog
               plans={plans()}
-              recommendedPlan="standard"
               licenseOffer={state.licenseOffer ?? undefined}
               currency={state.currency ?? undefined}
               currencyLocked={state.currency !== null}

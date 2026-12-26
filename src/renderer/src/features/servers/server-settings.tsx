@@ -237,10 +237,6 @@ const ServerSettings = createSimpleContext({
       setServers(await serversPort().servers.list());
     }
 
-    async function recheckScreenRecording(): Promise<void> {
-      setHostStatus(await serversPort().host.recheckScreenRecording());
-    }
-
     async function rotateHostKey(): Promise<void> {
       const server = serverSettingsTarget();
       if (server?.kind === "local") {
@@ -305,7 +301,6 @@ const ServerSettings = createSimpleContext({
       const server = serverSettingsTarget();
       if (!server) throw new Error(currentText().t("server.settings.unavailable"));
       const analytics = desktopAnalytics.scope();
-      let operationSucceeded = false;
       try {
         const invite = await serverAdminPort(server).createInvite(input);
         analytics.track("team_action", {
@@ -315,21 +310,18 @@ const ServerSettings = createSimpleContext({
           role: input.role,
           email_bound: Boolean(input.email),
         });
-        operationSucceeded = true;
         if (runsOnThisComputer(server)) requestKeepAwakeOffer();
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {
-        if (!operationSucceeded) {
-          analytics.track("team_action", {
-            action: "invite_created",
-            result: "failed",
-            server_kind: server.kind,
-            role: input.role,
-            email_bound: Boolean(input.email),
-            failure_code: "invite_create_failed",
-          });
-        }
+        analytics.track("team_action", {
+          action: "invite_created",
+          result: "failed",
+          server_kind: server.kind,
+          role: input.role,
+          email_bound: Boolean(input.email),
+          failure_code: "invite_create_failed",
+        });
         throw error;
       }
     }
@@ -464,7 +456,6 @@ const ServerSettings = createSimpleContext({
       refreshServerSettings,
       saveServerIdentity,
       saveServerAppearance,
-      recheckScreenRecording,
       rotateHostKey,
       startNewServer,
       setServerPublished,
@@ -484,7 +475,6 @@ const ServerSettings = createSimpleContext({
       requestRestartServer: (serverId: string, trigger: HTMLElement | null) => setRestartRequest({ serverId, trigger }),
       cancelRestartServer: () => setRestartRequest(null),
       restartConfirmedServer,
-      serverSettingsTargetId,
     };
   },
 });

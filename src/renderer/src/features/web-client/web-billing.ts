@@ -37,7 +37,6 @@ const DETAILS_SAVE_TIMEOUT_MS = 30_000;
 
 export function createWebBillingCalls(
   accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
 ): BillingCalls & BillingDetailsCalls & Pick<BillingDesktopApi, "getPaymentDue"> {
   const request = browserRequest(accountFetch);
 
@@ -56,7 +55,7 @@ export function createWebBillingCalls(
   async function openStripe(path: string, body: string): Promise<void> {
     const url = await request(path, parseBillingSessionUrl, body);
     if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-    navigate(url);
+    window.location.assign(url);
   }
 
   return {
@@ -100,10 +99,7 @@ export function createWebBillingCalls(
   };
 }
 
-export function createWebLicenseCalls(
-  accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
-): LicenseDesktopApi {
+export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDesktopApi {
   const request = browserRequest(accountFetch);
 
   async function state(path: string, body?: string) {
@@ -123,7 +119,7 @@ export function createWebLicenseCalls(
       const body = JSON.stringify({ ...checkout, ...savedPromotionCode() });
       const url = await request("v1/me/license/checkout", parseLicenseCheckoutUrl, body);
       if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-      navigate(url);
+      window.location.assign(url);
     },
     setUsers: (users) => state("v1/me/license/users", JSON.stringify(users)),
     changePlan: (plan) => state("v1/me/license/plan", JSON.stringify(plan)),
@@ -131,10 +127,7 @@ export function createWebLicenseCalls(
   };
 }
 
-export function createWebCreditsCalls(
-  accountFetch: typeof fetch,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
-): CreditsCalls {
+export function createWebCreditsCalls(accountFetch: typeof fetch): CreditsCalls {
   const request = browserRequest(accountFetch);
 
   async function state(path: string, body?: string) {
@@ -153,7 +146,7 @@ export function createWebCreditsCalls(
     async openCheckout(checkout) {
       const url = await request("v1/me/credits/checkout", parseCreditCheckoutUrl, JSON.stringify(checkout));
       if (!url) throw new Error(sourceText("error.billing.notStripePage"));
-      navigate(url);
+      window.location.assign(url);
     },
     transfer: (transfer) => state("v1/me/credits/transfer", JSON.stringify(transfer)),
     async redeem(redeem) {

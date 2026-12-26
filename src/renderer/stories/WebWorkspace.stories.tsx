@@ -434,19 +434,19 @@ export const InvitedToSleepingServer: Story = {
 };
 
 export const NoHost: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: noHostRuntime },
+  args: { createRuntime: noHostRuntime },
 };
 
 export const HostsFailed: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: failedHostsRuntime },
+  args: { createRuntime: failedHostsRuntime },
 };
 
 export const OpenInAnotherTab: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabRuntime },
+  args: { createRuntime: otherTabRuntime },
 };
 
 export const Incompatible: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: incompatibleRuntime },
+  args: { createRuntime: incompatibleRuntime },
 };
 
 const NEW_SERVER_ID = "cloud-server";
@@ -841,5 +841,5 @@ export const SlowServerSwitch: Story = {
 };
 
 export const OpenInAnotherTabWithServers: Story = {
-  args: { accountEmail: "you@example.com", createRuntime: otherTabServersRuntime },
+  args: { createRuntime: otherTabServersRuntime },
 };

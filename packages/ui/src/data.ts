@@ -255,11 +255,6 @@ export interface MessageCitation {
   host?: string;
 }
 
-export interface MessageReactionSummary {
-  emojis: MessageReaction[];
-  overflowCount?: number;
-}
-
 export type MeetTranscriptModel = MeetTranscript<AgentMessage>;
 
 export interface AgentMessage {
@@ -293,7 +288,6 @@ export interface AgentMessage {
   exchange?: AgentExchangeSummary | undefined;
   reaction?: MessageReaction | null | undefined;
   reactions?: ConversationReaction[];
-  reactionSummary?: MessageReactionSummary;
   routine?:
     | {
         routineId: string;

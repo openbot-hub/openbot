@@ -130,14 +130,12 @@ export function QueuePanel(props: QueuePanelProps) {
         setHiddenEditingId(null);
         if (restoredId) {
           setEnteringIds((current) => new Set([...current, restoredId]));
-          scheduleAnimationCleanup(
-            () =>
-              setEnteringIds((current) => {
-                const remaining = new Set(current);
-                remaining.delete(restoredId);
-                return remaining;
-              }),
-            200,
+          scheduleAnimationCleanup(() =>
+            setEnteringIds((current) => {
+              const remaining = new Set(current);
+              remaining.delete(restoredId);
+              return remaining;
+            }),
           );
         }
         return;
@@ -209,14 +207,12 @@ export function QueuePanel(props: QueuePanelProps) {
 
       if (addedIds.length > 0) {
         setEnteringIds((current) => new Set([...current, ...addedIds]));
-        scheduleAnimationCleanup(
-          () =>
-            setEnteringIds((current) => {
-              const remaining = new Set(current);
-              for (const id of addedIds) remaining.delete(id);
-              return remaining;
-            }),
-          200,
+        scheduleAnimationCleanup(() =>
+          setEnteringIds((current) => {
+            const remaining = new Set(current);
+            for (const id of addedIds) remaining.delete(id);
+            return remaining;
+          }),
         );
       }
     },
@@ -236,11 +232,11 @@ export function QueuePanel(props: QueuePanelProps) {
     skip: () => Boolean(queueList?.querySelector(".agent-queue-item-removing")),
   });
 
-  function scheduleAnimationCleanup(callback: () => void, delay: number) {
+  function scheduleAnimationCleanup(callback: () => void) {
     const timer = setTimeout(() => {
       animationTimers.delete(timer);
       callback();
-    }, delay);
+    }, 200);
     animationTimers.add(timer);
   }
 

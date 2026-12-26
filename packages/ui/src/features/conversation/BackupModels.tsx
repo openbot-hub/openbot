@@ -462,7 +462,7 @@ export interface UsageLimitAskCardProps {
   workspaceOnlyNote?: boolean | undefined;
   onSend: (option: BackupModelOption, remember: boolean) => Promise<void>;
   onConnect?: ((trigger: HTMLElement) => void) | undefined;
-  onWait: () => void;
+  onWait: () => void | Promise<void>;
 }
 
 export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
@@ -500,6 +500,17 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       setSending(false);
     }
   }
+  async function wait(): Promise<void> {
+    setFailure(null);
+    try {
+      await props.onWait();
+    } catch (error) {
+      setFailure({
+        message: errorMessage(error, t("error.backend.windowTemporarilyUnavailable")),
+        reference: errorReference(error),
+      });
+    }
+  }
   return (
     <UiBlockCard
       class="usage-limit-ask-card"
@@ -516,7 +527,7 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       waitingLabel={t("chat.usageLimit.onHold")}
       actions={
         <>
-          <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => props.onWait()}>
+          <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => void wait()}>
             {t("chat.usageLimit.wait")}
           </Button>
           <Show when={props.onConnect}>

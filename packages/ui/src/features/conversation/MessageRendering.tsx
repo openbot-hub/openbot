@@ -922,11 +922,11 @@ export function MessageActions(props: {
   message: AgentMessage;
   authorName?: string | undefined;
   reactions?: boolean;
-  pickerOpen: boolean;
-  expandedEmoji: boolean;
-  onTogglePicker: () => void;
-  onExpandEmoji: () => void;
-  onReact: (emoji: MessageReaction | null) => void;
+  pickerOpen?: boolean;
+  expandedEmoji?: boolean;
+  onTogglePicker?: () => void;
+  onExpandEmoji?: () => void;
+  onReact?: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
   onCopy?: (() => void) | undefined;
   copied?: boolean | undefined;
@@ -976,8 +976,8 @@ export function MessageActions(props: {
       <Show when={props.reactions !== false}>
         <div class="message-action-popover-anchor">
           <DropdownMenu.Root
-            open={props.pickerOpen}
-            onOpenChange={props.onTogglePicker}
+            open={props.pickerOpen ?? false}
+            onOpenChange={() => props.onTogglePicker?.()}
             placement="bottom-start"
             gutter={6}
             modal={false}
@@ -999,7 +999,7 @@ export function MessageActions(props: {
                         <DropdownMenu.RadioItem
                           value={emoji}
                           aria-label={t("chat.actions.react", { emoji })}
-                          onSelect={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
+                          onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
                         >
                           {emoji}
                         </DropdownMenu.RadioItem>
@@ -1010,7 +1010,7 @@ export function MessageActions(props: {
                     class="reaction-more-button"
                     aria-label={t("chat.actions.moreEmoji")}
                     closeOnSelect={false}
-                    onSelect={props.onExpandEmoji}
+                    onSelect={() => props.onExpandEmoji?.()}
                   >
                     <PlusIcon />
                   </DropdownMenu.Item>
@@ -1023,7 +1023,7 @@ export function MessageActions(props: {
                           <DropdownMenu.RadioItem
                             value={emoji}
                             aria-label={t("chat.actions.react", { emoji })}
-                            onSelect={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
+                            onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
                           >
                             {emoji}
                           </DropdownMenu.RadioItem>
@@ -1152,7 +1152,7 @@ export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined 
 export interface MessageMenuItemsProps {
   message: AgentMessage;
   reactions?: boolean;
-  onReact: (emoji: MessageReaction | null) => void;
+  onReact?: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
   onCopy: () => void;
   readAloud?: { reading: boolean; onToggle: () => void } | undefined;
@@ -1168,7 +1168,7 @@ export interface MessageMenuItemsProps {
 
 export function MessageMenuItems(props: MessageMenuItemsProps) {
   const { t } = useText();
-  const react = (emoji: MessageReaction) => props.onReact(props.message.reaction === emoji ? null : emoji);
+  const react = (emoji: MessageReaction) => props.onReact?.(props.message.reaction === emoji ? null : emoji);
   const sendToChannel = () => (props.sendToChannel?.channels.length ? props.sendToChannel : undefined);
   return (
     <>

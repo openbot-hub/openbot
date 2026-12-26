@@ -31,12 +31,9 @@ import { type JSX, Portal } from "@solidjs/web";
 import { type Accessor, createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
-import { cx } from "../../utils";
 import { CustomServerDialog, type CustomServerOptions } from "./CustomServerDialog";
 import { formatMinorMoney, yearlyDiscountPercent } from "./money";
 import "./order-form.css";
-
-export type OrderFormOrder = PricingOrder;
 
 type LicenseChoice = LicenseTier | "none";
 type ServerChoice = BillingPlanId | "none";
@@ -58,11 +55,10 @@ export interface OrderFormProps {
   noServerTitle?: string | undefined;
   heading?: (() => JSX.Element) | undefined;
   controlsMount?: HTMLElement | undefined;
-  action: (order: Accessor<OrderFormOrder>) => JSX.Element;
+  action: (order: Accessor<PricingOrder>) => JSX.Element;
   contact?: (() => JSX.Element) | undefined;
-  onOrderChange?: ((order: OrderFormOrder) => void) | undefined;
   onIntervalChange?: ((interval: BillingInterval) => void) | undefined;
-  class?: string | undefined;
+  onOrderChange?: ((order: PricingOrder) => void) | undefined;
 }
 
 const BEST_FOR = {
@@ -510,7 +506,6 @@ export function OrderForm(props: OrderFormProps) {
     }
     setMembers(clamp(members(), minTeam(), planTeamMax));
   };
-  const pickLicense = (choice: LicenseChoice) => setLicense(choice);
   const hasServers = () => plans().length > 0;
   const heading = () => props.heading?.();
   const controls = () => (
@@ -550,7 +545,7 @@ export function OrderForm(props: OrderFormProps) {
     </div>
   );
 
-  const order = createMemo<OrderFormOrder>(() => {
+  const order = createMemo<PricingOrder>(() => {
     const choice = license();
     return {
       interval: interval(),
@@ -567,7 +562,7 @@ export function OrderForm(props: OrderFormProps) {
   });
 
   return (
-    <div class={cx("order-form", props.class)} data-servers={hasServers() ? "" : undefined}>
+    <div class="order-form" data-servers={hasServers() ? "" : undefined}>
       <Show
         when={props.controlsMount}
         fallback={
@@ -650,7 +645,7 @@ export function OrderForm(props: OrderFormProps) {
             aria-labelledby={licenseTitleId}
             value={license()}
             onChange={(value) => {
-              if (value === "none" || value === "starter" || value === "team") pickLicense(value);
+              if (value === "none" || value === "starter" || value === "team") setLicense(value);
             }}
           >
             <ChoiceRow

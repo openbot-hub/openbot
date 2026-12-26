@@ -386,16 +386,11 @@ export function createActivityStore(deps: ActivityStoreDeps) {
 
   return {
     renderedAgentActivity,
-    setRenderedAgentActivity,
     agentActivitySpaceReserved,
     setAgentActivitySpaceReserved,
-    streamingAgentMessage,
-    activeActivityId,
-    activeActivityDetail,
     activeStepActivity,
     thinkingAfterStep,
     agentActivity,
-    activityLabel,
     runningTurnRuntime,
     providerSilentMinutes,
     silentTurn,

@@ -692,7 +692,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
       const selection = readEditorSelection(editor);
       if (!selection) return;
       const range = rangeFromTextOffsets(editor, selection.focus, selection.focus);
-      if (!range) return;
       const text = editorText(editor);
       const trailingLine =
         selection.focus === text.length && text.endsWith("\n") && editor.lastChild instanceof HTMLBRElement
@@ -827,7 +826,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const context = mention();
     if (!editor || !context) return;
     const range = rangeFromTextOffsets(editor, context.start, context.end);
-    if (!range) return;
     range.deleteContents();
     if (option.type === "app") {
       setMention(null);
@@ -868,7 +866,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const value = editorText(editor);
     const offset = savedCaret !== null && savedCaret <= value.length ? savedCaret : value.length;
     const range = rangeFromTextOffsets(editor, offset, offset);
-    if (!range) return;
     moveRangeOutOfText(range);
     const trailingSpace = document.createTextNode(" ");
     range.insertNode(trailingSpace);
@@ -951,7 +948,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       moveActiveOption(-1, options.length);
       return true;
     }
-    if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+    if (event.key === "Enter" || event.key === "Tab") {
       event.preventDefault();
       const option = options[activeOption()];
       if (option) insertOption(option);
@@ -1117,7 +1114,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if (!value.endsWith("\n") || !selection || selection.anchor !== value.length || selection.focus !== value.length)
       return false;
     const range = rangeFromTextOffsets(editor, value.length - 1, value.length);
-    if (!range) return false;
     const nativeSelection = window.getSelection();
     nativeSelection?.removeAllRanges();
     nativeSelection?.addRange(range);
