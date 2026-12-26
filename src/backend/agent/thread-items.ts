@@ -666,13 +666,13 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
 }
 
 const MCP_CALL_NOT_ABOUT_CONNECTION =
-  /user (?:rejected|cancelled) MCP tool call|MCP tool call (?:requires approval|blocked by app configuration)|Mcp error: -32602\b/iu;
+  /user (?:rejected|cancelled) MCP tool call|MCP tool call (?:requires approval|blocked by app configuration)|MCP error:? -32602\b/iu;
 
 export function codexMcpCallResult(item: DynamicRecord): { server: string; failed: boolean } | null {
   const server = getString(item, "server");
   if (getString(item, "type") !== "mcpToolCall" || !server) return null;
   const failed = getString(item, "status") === "failed";
-  if (failed && MCP_CALL_NOT_ABOUT_CONNECTION.test(getString(getRecord(item, "error"), "message") ?? "")) return null;
+  if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
   return { server, failed };
 }
 

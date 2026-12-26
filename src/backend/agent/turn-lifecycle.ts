@@ -624,6 +624,7 @@ export interface TurnHooks {
   startedRoutineRun(deliveryId: string): boolean;
   emitToolUsage(usage: ToolUsageSignal): void;
   noteMcpCall(externalThreadId: string, server: string, failed: boolean): void;
+  forgetMcpCalls(externalThreadId: string): void;
   turnModel(agentId: string, turnId: string): string | null;
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
@@ -1002,7 +1003,10 @@ export class TurnLifecycle {
     this.#mailbox = options.mailbox;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
-    this.#conversation.onThreadReleased((threadId) => this.#forgetCodexSession(threadId));
+    this.#conversation.onThreadReleased((threadId) => {
+      this.#forgetCodexSession(threadId);
+      this.#hooks.forgetMcpCalls(threadId);
+    });
     this.#providers = options.providers;
     this.#memories = options.memories;
     this.#instructions = options.instructions;
