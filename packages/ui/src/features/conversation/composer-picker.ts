@@ -55,7 +55,8 @@ export function pickerOptionText(option: PickerOption, t: TextValue["t"]): strin
   if (option.type === "tab") return t("composer.picker.option.tab", { name: tabTitle(option.tab) });
   if (option.type === "thread") return t("composer.picker.option.thread", { name: option.thread.title });
   if (option.type === "app") return t("marketplace.app.connectNamed", { name: option.app.name });
-  if (option.type === "connected-app") return t("composer.picker.option.app", { name: option.server.name });
+  if (option.type === "connected-app")
+    return t("composer.picker.option.app", { name: connectedAppName(option.server) });
   return option.type === "mcp"
     ? t("composer.picker.option.mcp", { name: option.server.name })
     : t("composer.picker.option.file", { name: option.attachment.name });
@@ -68,8 +69,8 @@ export function pickerOptionName(option: PickerOption, t: TextValue["t"]): strin
   if (option.type === "tab") return tabTitle(option.tab);
   if (option.type === "thread") return option.thread.title;
   if (option.type === "app") return option.app.name;
-  if (option.type === "mcp" || option.type === "connected-app") return option.server.name;
-  return option.attachment.name;
+  if (option.type === "connected-app") return connectedAppName(option.server);
+  return option.type === "mcp" ? option.server.name : option.attachment.name;
 }
 
 export function pickerOptionDescription(
@@ -155,6 +156,10 @@ export function pickerOptionBadge(
 }
 
 const MCP_BADGE = "MCP";
+
+export function connectedAppName(server: ComposerMcpServer): string {
+  return server.appName ?? server.name;
+}
 
 export function appMatchRank(appName: string, query: string): number | null {
   const name = appName.toLocaleLowerCase();

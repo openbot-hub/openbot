@@ -62,6 +62,7 @@ import {
 import { shouldRestoreComposerFocus } from "./composer-focus";
 import {
   appMatchRank,
+  connectedAppName,
   measurePickerFrame,
   type PickerFrame,
   type PickerOption,
@@ -301,8 +302,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
   });
   const matchingConnectedApps = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
-    const rank = (server: ComposerMcpServer) => appMatchRank(server.name, query) ?? 0;
-    return [...matchingMcpServers()].sort((left, right) => rank(left) - rank(right));
+    const ranked = (props.mcpServers ?? []).flatMap((server) => {
+      const rank = server.enabled ? appMatchRank(connectedAppName(server), query) : null;
+      return rank === null ? [] : [{ server, rank }];
+    });
+    ranked.sort((left, right) => left.rank - right.rank);
+    return ranked.map(({ server }) => server);
   });
   const matchingApps = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";

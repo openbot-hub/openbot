@@ -31,11 +31,15 @@ export function pluginConnectState(
   return held.some(Boolean) ? "attention" : "available";
 }
 
-export function withAppIcons(mcpServers: readonly McpServerConfig[]): ComposerMcpServer[] {
+export function withMarketplaceApps(mcpServers: readonly McpServerConfig[]): ComposerMcpServer[] {
   const plugins = marketplacePlugins();
   return mcpServers.map((server) => {
-    const plugin = plugins.find((candidate) => candidate.apps.some((app) => isPluginAppConfig(server, app)));
-    return { ...server, iconUrl: plugin?.iconUrl };
+    for (const plugin of plugins) {
+      const app = plugin.apps.find((candidate) => isPluginAppConfig(server, candidate));
+      if (!app) continue;
+      return { ...server, appName: server.name === app.server.name ? app.name : undefined, iconUrl: plugin.iconUrl };
+    }
+    return server;
   });
 }
 

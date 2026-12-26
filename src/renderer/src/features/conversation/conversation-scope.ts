@@ -95,7 +95,7 @@ import type {
   SidePanelPane,
   SideThread,
 } from "./conversation-types";
-import { withAppIcons } from "./marketplace-app-state";
+import { withMarketplaceApps } from "./marketplace-app-state";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -503,7 +503,7 @@ export function createConversationViewScope(props: ConversationProps) {
         : undefined;
     },
   });
-  const composerMcpServers = createMemo(() => withAppIcons(mcpServers()));
+  const composerMcpServers = createMemo(() => withMarketplaceApps(mcpServers()));
   const composer = createComposerStore({
     props,
     drafts,

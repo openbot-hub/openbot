@@ -367,7 +367,7 @@ export type ComposerSkill = Pick<
 export type ComposerMcpServer = Pick<
   McpServerConfig,
   "id" | "name" | "enabled" | "transport" | "command" | "args" | "url"
-> & { iconUrl?: string | null | undefined };
+> & { appName?: string | undefined; iconUrl?: string | null | undefined };
 
 export interface ComposerApp {
   id: string;
