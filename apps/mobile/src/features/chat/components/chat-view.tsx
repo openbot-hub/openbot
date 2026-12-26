@@ -666,10 +666,11 @@ export function ChatView({
   const answersQuestion = Boolean(
     questionForm?.question && !questionForm.question.isSecret && questionForm.replyInChat,
   );
+  const opensAnswerKeyboard = answersQuestion && !questionForm?.replyRestored;
   const [answerFocusVersion, setAnswerFocusVersion] = useState(0);
   useEffect(() => {
-    if (answersQuestion) setAnswerFocusVersion((version) => version + 1);
-  }, [answersQuestion]);
+    if (opensAnswerKeyboard) setAnswerFocusVersion((version) => version + 1);
+  }, [opensAnswerKeyboard]);
   const composerRequest = useComposerRequest((state) => state.request);
   useEffect(() => {
     if (!isFocused || !composerRequest) return;

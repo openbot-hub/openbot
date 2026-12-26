@@ -487,6 +487,7 @@ function AgentTaskChat({
     [respondToTaskPrompt, serverId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     agentId,
     canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
