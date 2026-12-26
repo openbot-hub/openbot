@@ -12,6 +12,8 @@ import {
   type AgentNotificationLevelsSnapshot,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
+  type ConversationMessage,
+  type ConversationSnapshot,
   type CrmSettings,
   type SidebarPinsSnapshot,
 } from "@openbot/contracts/ipc";
@@ -71,6 +73,7 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
+import { ConversationReadStore } from "../src/backend/conversation-read-store";
 import { type CrmHandle, createCrm } from "../src/backend/crm/crm";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
@@ -1819,6 +1822,137 @@ try {
     counts[routines] = routineRows.upserts.size;
     await owner.close();
     return counts;
+  });
+
+  await step("Empty completed final answers do not keep unread counts at 1", async () => {
+    const reads = new ConversationReadStore(database);
+    const emptyAgent = await runCauseEffect(
+      agentStore.createAgent({
+        name: "Empty final",
+        description: "Empty final",
+        avatarHue: null,
+        avatarSeed: "empty-final",
+      }),
+    );
+    const emptyThread = agentStore.ensureThreadIdNow(emptyAgent.id);
+    const baseMessages: ConversationMessage[] = [
+      {
+        id: "ef-visible",
+        turnId: "ef-turn-1",
+        author: "assistant",
+        text: "Visible reply",
+        createdAt: "2026-12-25T01:00:00.000Z",
+        status: "completed",
+        itemType: "final_answer",
+      },
+      {
+        id: "ef-empty",
+        turnId: "ef-turn-2",
+        author: "assistant",
+        text: "",
+        createdAt: "2026-12-25T01:00:01.000Z",
+        status: "completed",
+        itemType: "final_answer",
+      },
+      {
+        id: "ef-whitespace",
+        turnId: "ef-turn-3",
+        author: "assistant",
+        text: " \n\t\u00a0 ",
+        createdAt: "2026-12-25T01:00:02.000Z",
+        status: "completed",
+        itemType: "final_answer",
+      },
+    ];
+    const baseSnapshot: ConversationSnapshot = {
+      agentId: emptyAgent.id,
+      threadId: emptyThread,
+      revision: 1,
+      activeTurnId: null,
+      messages: baseMessages,
+    };
+    database.persistConversation(baseSnapshot, "thread.updated");
+    assert.deepEqual(reads.readStateForThread("empty-reader", emptyThread), {
+      unreadCount: 1,
+      firstUnreadMessageId: "ef-visible",
+      throughMessageId: null,
+    });
+    assert.deepEqual(reads.markReadForThread("empty-reader", emptyThread, "ef-visible"), {
+      unreadCount: 0,
+      firstUnreadMessageId: null,
+      throughMessageId: "ef-visible",
+    });
+    assert.deepEqual(reads.readState("empty-reader", baseSnapshot), {
+      unreadCount: 0,
+      firstUnreadMessageId: null,
+      throughMessageId: "ef-visible",
+    });
+    const withAttachment: ConversationSnapshot = {
+      ...baseSnapshot,
+      revision: 2,
+      messages: [
+        ...baseMessages,
+        {
+          id: "ef-attachment",
+          turnId: "ef-turn-4",
+          author: "assistant",
+          text: "",
+          createdAt: "2026-12-25T01:00:03.000Z",
+          status: "completed",
+          itemType: "final_answer",
+          attachments: [
+            {
+              id: "ef-file",
+              name: "note.txt",
+              mimeType: "text/plain",
+              size: 4,
+              kind: "file",
+              previewKind: "text",
+              previewUrl: null,
+            },
+          ],
+        },
+      ],
+    };
+    database.persistConversation(withAttachment, "thread.updated");
+    assert.deepEqual(reads.readStateForThread("empty-reader", emptyThread), {
+      unreadCount: 1,
+      firstUnreadMessageId: "ef-attachment",
+      throughMessageId: "ef-visible",
+    });
+    assert.deepEqual(reads.readState("empty-reader", withAttachment), {
+      unreadCount: 1,
+      firstUnreadMessageId: "ef-attachment",
+      throughMessageId: "ef-visible",
+    });
+    const withStreaming: ConversationSnapshot = {
+      ...baseSnapshot,
+      revision: 3,
+      messages: [
+        ...baseMessages,
+        {
+          id: "ef-streaming",
+          turnId: "ef-turn-5",
+          author: "assistant",
+          text: "",
+          createdAt: "2026-12-25T01:00:04.000Z",
+          status: "streaming",
+          itemType: "final_answer",
+        },
+      ],
+    };
+    database.persistConversation(withStreaming, "thread.updated");
+    assert.deepEqual(reads.readStateForThread("empty-reader", emptyThread), {
+      unreadCount: 1,
+      firstUnreadMessageId: "ef-streaming",
+      throughMessageId: "ef-visible",
+    });
+    assert.deepEqual(reads.readState("empty-reader", withStreaming), {
+      unreadCount: 1,
+      firstUnreadMessageId: "ef-streaming",
+      throughMessageId: "ef-visible",
+    });
+    return { emptyCleared: true, attachmentUnread: 1, streamingUnread: 1 };
   });
 
   report.passed = true;
