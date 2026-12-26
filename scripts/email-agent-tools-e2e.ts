@@ -1550,6 +1550,9 @@ try {
     const words = "<p>\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u{1F468}\u200D\u{1F469}\u200D\u{1F467}</p>";
     const joined = await read("Html joined", { text: "Open", html: words.repeat(3) });
     assert.ok(joined.htmlText?.includes("\u06CC\u200C\u062E") && joined.htmlText.includes("\u{1F468}\u200D\u{1F469}"));
+    const encoded = words.replaceAll("\u200C", "&zwnj;").replaceAll("\u200D", "&zwj;");
+    const entities = await read("Html entities", { text: "Open", html: encoded.repeat(3) });
+    assert.equal(entities.htmlText, joined.htmlText);
 
     const plain = await read("Html letter", { text: letter, html: `<p>${letter}</p>` });
     assert.deepEqual([plain.text, plain.htmlText], [letter, undefined]);
