@@ -341,7 +341,7 @@ try {
     tasks.archiveIdleThreads([worker.id], now);
     for (const { routine } of [owedToDeleted, owedToKept]) tasks.archiveFinishedRoutine(worker.id, routine.taskId);
     for (const { workflow, started } of [owedToDeleted, owedToKept])
-      for (const task of [workflow, started]) lastActivity(task, now - DAY_MS);
+      for (const task of [workflow, started]) lastActivity(task, now - (task === owedToKept.workflow ? 2 : 1) * DAY_MS);
     while (openOrdinary(worker.id) < INPUT_LIMITS.agentTasks)
       threadsWaitingForUser.add(tasks.create(worker.id, "Waits for the user", "user").threadId);
     await Effect.runPromise(Effect.exit(tasks.workflowThread(worker.id, "workflow-new", "New workflow")));
