@@ -1199,7 +1199,7 @@ export function AgentDock(props: AgentDockProps) {
     if (!text) return;
     const key = ++pendingKey;
     const seat = refOfKey(id);
-    const after = props.chat(seat).messages.at(-1)?.id ?? null;
+    const after = props.chat(seat).messages.findLast((message) => message.kind !== "error")?.id ?? null;
     const referenced = attachmentReferenceIds(text);
     const attachments = [...(state.attachments[id] ?? [])];
     const attachmentDraftIds = attachments
