@@ -1198,7 +1198,10 @@ ICE keeps a UDP route while its small checks pass, also when the network drops m
 it (#36326). When a session has fewer than 30 frames 12 s after it connected, and no video came or
 more packets were lost than received, the script loads the viewer page again. The new peer gets only
 the TCP relay URLs (`transport=tcp`, also over TLS) with `iceTransportPolicy: "relay"`. Only the
-viewer changes its route: the host keeps its own ICE servers. This happens one time for each session:
+viewer changes its route: the host keeps its own ICE servers. The new page also asks for
+1 Mbit/s and 30 fps, on the desktop, the web client and the phone: with a long delay and some packet
+loss, TCP cannot carry 3 Mbit/s and the picture freezes (#41294). This quality stays only in that
+session. This happens one time for each session:
 a mark in `sessionStorage` tells the new page, and its waits before the first frame are 12 s shorter.
 Try again makes a new session, which starts with all routes. A connection with no TCP relay, such as
 a private network route, and a live connection test do not change the route: the host closes a test
@@ -1294,6 +1297,12 @@ before it adds one round trip. The host and the viewer do the steps at the same 
 - The viewer still sends `Init`, `SetTransport` and `StartStream`. The gateway drops each one that it
   sent itself. For a page that loads again (`4410`, or a TCP relay) and for settings other than H.264
   with a fixed size, the gateway did not send them, so the viewer's own messages start the stream.
+- When a new viewer page takes over a session, the gateway first ends the stream of the page before
+  (`endForNextViewer`), so two streams do not share the connection. Moonlight Web has no control message
+  for this, and without help it notices the closed page only after up to about 30 s. It stops a streamer when
+  it cannot deliver a message to the control socket. So the gateway sends `SetTransport`, which the
+  streamer answers with an offer, and closes the socket at once. A control socket that only drops does
+  not end the stream, so the picture continues.
 - OpenBot's Moonlight patch sends the first WebRTC offer with only the data channels, so the route and
   the encryption are ready while Sunshine starts. A second offer adds the video. The streamer asks
   Sunshine for a full frame when the connection is ready, so the viewer does not have to ask for it.

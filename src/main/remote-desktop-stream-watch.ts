@@ -9,6 +9,7 @@ const NO_VIDEO_MS = 40_000;
 const PICTURE_FRAMES = 30;
 const LOWER_QUALITY_MS = 24 * 60 * 60 * 1000;
 const LOWER_QUALITY = { bitrate: 3_000, fps: 30 };
+const TCP_RELAY_QUALITY = { bitrate: 1_000, fps: 30 };
 const NO_KEY_FRAME_ERROR = "ConnectionTerminated with code -101";
 const NOT_CONNECTED_ERRORS = ["Failed to establish the required WebRTC connection.", "Changing Peer State to failed"];
 
@@ -56,6 +57,12 @@ if (!phone) {
       delete settings.fps;
     }
     localStorage.setItem("mlSettings", JSON.stringify(settings));
+  } catch {}
+}
+if (tcpRelayOnly) {
+  try {
+    const settings = JSON.parse(localStorage.getItem("mlSettings") || "{}");
+    localStorage.setItem("mlSettings", JSON.stringify({ ...settings, ...${JSON.stringify(TCP_RELAY_QUALITY)} }));
   } catch {}
 }
 const nativeFetch = window.fetch.bind(window);

@@ -137,6 +137,7 @@ interface ManagedRemoteScreenSession {
   viewerCookieHash: Buffer | null;
   clientSocket: Ws.WebSocket | null;
   stream: RemoteScreenStream | null;
+  leftStream: RemoteScreenStream | null;
 }
 
 interface CancellableTimer {
@@ -650,6 +651,7 @@ export class RemoteScreenGateway {
       viewerCookieHash: null,
       clientSocket: null,
       stream: null,
+      leftStream: null,
     });
     this.#prepareStream(id);
     return structuredClone(snapshot);
@@ -856,8 +858,10 @@ export class RemoteScreenGateway {
     this.#webSockets.handleUpgrade(request, socket, head, (client) => {
       if (session.clientSocket) {
         session.clientSocket.close(4409, "viewer replaced");
-        session.stream?.close();
+        session.stream?.leave();
       }
+      session.leftStream?.endForNextViewer();
+      session.leftStream = null;
       const stream = session.stream ?? this.#openStream(session);
       if (!stream) {
         client.close(1011, "Moonlight stream failed");
@@ -905,6 +909,7 @@ export class RemoteScreenGateway {
         this.#finishStreamStart(id);
         if (!client) return;
         session.clientSocket = null;
+        session.leftStream = stream;
         if (this.#testSessionId === id) Effect.runFork(this.closeSession(id, "connection_failed"));
         else if (this.#sessions.get(id) === session) this.#closeWhenViewerStaysAway(session);
       },
@@ -946,6 +951,7 @@ export class RemoteScreenGateway {
       session.snapshot.phase = "disconnecting";
       session.clientSocket?.close(4403, reason);
       session.stream?.close();
+      session.leftStream?.close();
       this.#audit(session, "ended", reason);
       if (this.#sessions.size === 0 && !this.#setupCheck && this.#startingSessions === 0) yield* this.#stopRuntime();
     },

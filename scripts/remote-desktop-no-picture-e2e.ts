@@ -23,6 +23,7 @@ declare global {
     openbotE2ePeer?: RTCPeerConnection;
     openbotE2ePeerConfig?: RTCConfiguration;
     openbotE2eReceived?: string[];
+    openbotE2eSettings?: unknown;
   }
 }
 
@@ -103,6 +104,7 @@ window.RTCPeerConnection = class extends EventTarget {
 };
 </script>${VIEWER_SCRIPT}</head><body></body></html>`,
   script: `{
+  window.openbotE2eSettings = JSON.parse(localStorage.getItem("mlSettings") || "{}");
   new RTCPeerConnection({ iceServers: [{ urls: "stun:relay.test:3478" }, { urls: ${JSON.stringify(relays)}, username: "u", credential: "c" }], iceTransportPolicy: "all" });
   const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
   const failed = ${JSON.stringify(tcpError)} && window.openbotE2ePeerConfig.iceTransportPolicy === "relay";
@@ -175,12 +177,21 @@ async function startHost(
     response.end();
   });
   const moonlightMessages: string[] = [];
+  const socketEvents: string[] = [];
   const moonlightEvents = new EventEmitter();
+  let socketCount = 0;
   const moonlightSockets = new webSockets.WebSocketServer({ server: moonlight, path: "/api/host/stream" });
   moonlightSockets.on("connection", (socket) => {
+    socketCount += 1;
+    const socketNumber = socketCount;
+    socket.on("close", () => {
+      socketEvents.push(`${socketNumber} closed`);
+      moonlightEvents.emit("message");
+    });
     socket.send(JSON.stringify({ Setup: { ice_servers: [] } }));
     socket.on("message", (data) => {
       moonlightMessages.push(data.toString());
+      socketEvents.push(`${socketNumber} ${Object.keys(JSON.parse(data.toString()))[0]}`);
       if (data.toString().includes("StartStream")) for (const reply of startReplies) socket.send(JSON.stringify(reply));
       moonlightEvents.emit("message");
     });
@@ -254,7 +265,7 @@ async function startHost(
     errors: audits.filter(({ event }) => event === "error").map(({ reason }) => reason),
     refusals: diagnostics.flatMap((line) => /Moonlight rejected remote session \S+: (.*)\n$/u.exec(line)?.[1] ?? []),
   });
-  return { runtime, stateDirectory, viewerUrls, moonlightMessages, moonlightEvents, recorded, close };
+  return { runtime, stateDirectory, viewerUrls, moonlightMessages, socketEvents, moonlightEvents, recorded, close };
 }
 
 async function markerUntil(stateDirectory: string): Promise<number | null> {
@@ -513,6 +524,37 @@ async function checkStreamStart() {
   }
 }
 
+async function checkNextViewerEndsStream() {
+  const host = await startHost("linux", 1, START_PAGE);
+  const page = await browser.newPage();
+  const untilEvent = async (event: string) => {
+    const signal = AbortSignal.timeout(20_000);
+    while (!host.socketEvents.includes(event)) await once(host.moonlightEvents, "message", { signal });
+  };
+  try {
+    await page.goto(host.viewerUrls[0] ?? "");
+    await untilEvent("1 WebRtc");
+    await page.reload();
+    await untilEvent("2 StartStream");
+    const events = [...host.socketEvents];
+    const closed = events.indexOf("1 closed");
+    assert.ok(
+      closed >= 0 && closed < events.indexOf("2 StartStream"),
+      "The stream of the page before ends before the next stream starts.",
+    );
+    assert.equal(
+      events.slice(0, closed).findLast((event) => event.startsWith("1 ")),
+      "1 SetTransport",
+      "Moonlight gets a request that it answers on the closed socket, which ends its streamer.",
+    );
+    return events;
+  } finally {
+    await page.close();
+    await host.close();
+    await rm(host.stateDirectory, { force: true, recursive: true });
+  }
+}
+
 async function checkPhoneWithoutWebRtc() {
   const host = await startHost("linux", 1, START_PAGE);
   const page = await browser.newPage();
@@ -538,7 +580,15 @@ interface RelayRun {
   loads: number;
   config: RTCConfiguration | undefined;
   reports: ViewerReport[];
+  quality: StreamQuality;
+  nextSessionQuality: StreamQuality | null;
 }
+
+const streamQualitySchema = z.object({ bitrate: z.number().optional(), fps: z.number().optional() });
+type StreamQuality = z.infer<typeof streamQualitySchema>;
+const PHONE_QUALITY = { bitrate: 10_000, fps: 60 };
+const LOWERED_QUALITY = { bitrate: 3_000, fps: 30 };
+const TCP_RELAY_QUALITY = { bitrate: 1_000, fps: 30 };
 
 interface RelayStep {
   forwardMs: number;
@@ -549,8 +599,9 @@ async function watchRelay(
   stream: StreamFiles,
   steps: RelayStep[],
   platform: "win32" | "linux" = "linux",
+  preparePage?: (page: Page) => Promise<void>,
 ): Promise<RelayRun> {
-  const host = await startHost(platform, 1, stream);
+  const host = await startHost(platform, platform === "linux" ? 2 : 1, stream);
   const page = await browser.newPage();
   try {
     await page.clock.install();
@@ -566,6 +617,7 @@ async function watchRelay(
     await page.addInitScript(() => {
       addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
     });
+    await preparePage?.(page);
     const settled = async (count: number) => {
       const deadline = AbortSignal.timeout(20_000);
       while (reports.length < count) {
@@ -581,12 +633,39 @@ async function watchRelay(
       await settled(reportCount);
     }
     await page.waitForLoadState("load");
-    return { loads, reports, config: await page.evaluate(() => window.openbotE2ePeerConfig) };
+    const pageQuality = async () => {
+      await page.waitForFunction(() => window.openbotE2eSettings !== undefined);
+      return streamQualitySchema.parse(await page.evaluate(() => window.openbotE2eSettings));
+    };
+    const run = {
+      loads,
+      reports: [...reports],
+      config: await page.evaluate(() => window.openbotE2ePeerConfig),
+      quality: await pageQuality(),
+    };
+    const nextViewerUrl = host.viewerUrls[1];
+    if (!nextViewerUrl) return { ...run, nextSessionQuality: null };
+    await page.goto(nextViewerUrl);
+    await page.waitForURL(/\/moonlight\/stream\.html/);
+    return { ...run, nextSessionQuality: await pageQuality() };
   } finally {
     await page.close();
     await host.close();
     await rm(host.stateDirectory, { force: true, recursive: true });
   }
+}
+
+async function asPhone(page: Page): Promise<void> {
+  await page.addInitScript((quality) => {
+    Object.assign(window, { __openbotRemote: {} });
+    localStorage.setItem("mlSettings", JSON.stringify(quality));
+  }, PHONE_QUALITY);
+}
+
+async function withLoweredQuality(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem("openbot-remote-quality:no-picture-e2e-linux", String(Date.now() + 86_400_000));
+  });
 }
 
 const states = (run: RelayRun) => run.reports.map((report) => report.state);
@@ -605,6 +684,8 @@ async function checkRelayRoutes() {
     windowsRelayFails,
     windowsLossy,
     slowStart,
+    switchedPhone,
+    switchedLowered,
   ] = await Promise.all([
     watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
     watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
@@ -649,7 +730,25 @@ async function checkRelayRoutes() {
       { forwardMs: 13_000, reportCount: 2 },
       { forwardMs: 30_000, reportCount: 2 },
     ]),
+    watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }], "linux", asPhone),
+    watchRelay(
+      relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE),
+      [{ forwardMs: 13_000, reportCount: 6 }],
+      "linux",
+      withLoweredQuality,
+    ),
   ]);
+  for (const [run, usualQuality] of [
+    [switched, {}],
+    [noVideo, {}],
+    [switchedPhone, PHONE_QUALITY],
+    [switchedLowered, LOWERED_QUALITY],
+  ] as const) {
+    assert.equal(run.loads, 2);
+    assert.deepEqual(run.quality, TCP_RELAY_QUALITY, "The TCP relay carries a low quality.");
+    assert.deepEqual(run.nextSessionQuality, usualQuality, "The next session starts with its usual quality.");
+  }
+  assert.deepEqual(slowStart.quality, {}, "A connection that keeps its route keeps its quality.");
   assert.equal(slowStart.loads, 1, "A connection that has no video yet keeps its route while the stream starts.");
   assert.ok(!states(slowStart).includes("error"));
   for (const run of [switched, noVideo]) {
@@ -684,6 +783,8 @@ async function checkRelayRoutes() {
     windowsRelayFails,
     windowsLossy,
     switched,
+    switchedPhone,
+    switchedLowered,
     noVideo,
     tcpFails,
     slow,
@@ -758,9 +859,10 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
-  const [relayRoutes, streamStart, phoneWithoutWebRtc, startLimit, refusals] = await Promise.all([
+  const [relayRoutes, streamStart, nextViewer, phoneWithoutWebRtc, startLimit, refusals] = await Promise.all([
     checkRelayRoutes(),
     checkStreamStart(),
+    checkNextViewerEndsStream(),
     checkPhoneWithoutWebRtc(),
     checkStartLimit(),
     checkRefusals(),
@@ -770,6 +872,7 @@ try {
     refusedViewer,
     relayRoutes,
     streamStart,
+    nextViewer,
     phoneWithoutWebRtc,
     startLimit,
     refusals,

@@ -12,6 +12,7 @@ const MAX_PENDING_STREAM_FRAMES = 32;
 const MAX_EARLY_HOST_FRAMES = 512;
 const START_STEP_LIMIT_MS = 15_000;
 const OFFERS_UNTIL_VIDEO = 2;
+const REQUEST_FOR_NEW_OFFER = { SetTransport: "WebRTC" };
 export const VIDEO_FRAME_QUEUE_SIZE = 3;
 export const AUDIO_SAMPLE_QUEUE_SIZE = 20;
 
@@ -94,7 +95,7 @@ export class RemoteScreenStream {
       video_frame_queue_size: VIDEO_FRAME_QUEUE_SIZE,
       audio_sample_queue_size: AUDIO_SAMPLE_QUEUE_SIZE,
     });
-    this.#sendAsHost("SetTransport", "WebRTC");
+    this.#sendAsHost("SetTransport", REQUEST_FOR_NEW_OFFER.SetTransport);
   }
 
   start(settings: StreamSettings): void {
@@ -104,7 +105,7 @@ export class RemoteScreenStream {
   attach(client: Ws.WebSocket): void {
     this.#client = client;
     client.on("message", (data, binary) => this.#receiveFromClient({ data, binary }));
-    client.once("close", () => this.close());
+    client.once("close", () => this.leave());
     client.on("error", () => client.close(1011, "Moonlight stream failed"));
     for (const frame of this.#earlyHostFrames.splice(0)) client.send(frame.data, { binary: frame.binary });
     this.#earlyHostBytes = 0;
@@ -112,11 +113,21 @@ export class RemoteScreenStream {
   }
 
   close(): void {
+    this.leave();
+    this.#upstream.close();
+  }
+
+  endForNextViewer(): void {
+    if (this.#upstream.readyState === webSockets.WebSocket.OPEN)
+      this.#upstream.send(JSON.stringify(REQUEST_FOR_NEW_OFFER));
+    this.#upstream.terminate();
+  }
+
+  leave(): void {
     if (this.#closed) return;
     this.#closed = true;
     this.#clearStartStep();
     this.#client?.close();
-    this.#upstream.close();
     this.#options.onClose(this.#client);
   }
 
