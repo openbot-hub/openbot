@@ -121,6 +121,7 @@
     { "slug": "digitalocean", "version": "1.0.0", "featured": false },
     { "slug": "dropbox", "version": "1.0.0", "featured": false },
     { "slug": "eden", "version": "1.0.0", "featured": false },
+    { "slug": "entropicmem", "version": "3.1.0", "featured": false },
     { "slug": "era", "version": "1.0.0", "featured": false },
     { "slug": "etoro", "version": "1.0.0", "featured": false },
     { "slug": "evernote", "version": "1.0.0", "featured": false },
