@@ -142,6 +142,16 @@ async function vibeOwnWork(kind: "subagent" | "commands", works: readonly string
     held.push(holds());
   }
   assert.deepEqual(held, [...works.map(() => true), false], "The process stays until the last work ends.");
+  if (kind === "subagent") {
+    const before = completions(seen);
+    await startTurn(client, thread, false, "follow up");
+    await waitFor(() => completions(seen) === before + 1, "the turn with a follow-up to the subagent completes");
+    held.push(holds());
+    await writeFile(join(finishDir, "child-0a1b2c"), "");
+    await waitFor(() => completions(seen) === before + 2, "the end of the follow-up wakes the agent");
+    held.push(holds());
+    assert.deepEqual(held, [true, false, true, false], "A follow-up to a subagent holds the process again.");
+  }
   assert.equal(finalAnswers(seen).at(-1), "The work is done.");
   const disabledTools = (await events("started"))[0]?.text ?? "";
   assert.deepEqual(JSON.parse(disabledTools), ["cron", "create_goal"]);

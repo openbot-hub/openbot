@@ -2555,16 +2555,19 @@ process and opens again in a new one. A process with one session of Vibe
 
 A Vibe subagent (`agents.spawn`) or background command (`process.start`) can run on after the turn, but Vibe
 reports its start step as `completed` at once and sends nothing when the work ends (#40970). `VIBE_OWN_WORK`
-(`src/backend/vibe-background-work.ts`) reads the ID of the work from that step, and its state from the files of
-Vibe in `$VIBE_HOME/logs/session/unified`: `status` in `<subagent id>/listing-summary.json`, which is `idle`
-with no token count for about 1 second before the subagent starts, and `finalized` in
-`<session id>/processes/<command id>/output-state.json`. While work runs after a turn, `AcpAgentClient` keeps
-the session's process with `AcpThread.workHold`, for 4 hours at most, and checks the files each 5 seconds. When
-a file cannot be read, such as after a format change in a new Vibe, the process stays for 30 minutes only. When
-work ends, OpenBot sends `SELF_WAKE_NOTE` as a turn, and Vibe puts the result of the work before it, so the
-agent can post the result. Work that ends during a turn goes to the model in that turn. After a Stop, the
-process stays until the work ends, with no wake: Vibe does not stop a subagent with the turn, and starts it
-again when a session that stopped during it loads.
+(`src/backend/vibe-background-work.ts`) reads the ID of the work from that step, and its state from the
+files of Vibe in `$VIBE_HOME/logs/session/unified`: `status` in `<subagent id>/listing-summary.json`, and
+`finalized` in `<session id>/processes/<command id>/output-state.json`. For about 1 second before a subagent
+starts, its `status` is `idle`, so a subagent has ended only when OpenBot saw it run, its token count
+changed, or its `status` changed to a failure. A follow-up to a subagent (`agents.send_message`) names no
+ID, so OpenBot then checks each subagent whose `parentSessionId` is this session, and drops the ones that do
+not start in 30 seconds. OpenBot does not follow the background commands that a subagent starts. While work
+runs after a turn, `AcpAgentClient` keeps the session's process with `AcpThread.workHold`, for 4 hours at
+most, and checks the files each 5 seconds. When a file cannot be read, such as after a format change in a
+new Vibe, the process stays for 30 minutes only. When work ends, OpenBot sends `SELF_WAKE_NOTE` as a turn,
+and Vibe puts the result of the work before it, so the agent can post the result. Work that ends during a
+turn goes to the model in that turn. After a Stop, the process stays until the work ends, with no wake: Vibe
+does not stop a subagent with the turn, and starts it again when a session that stopped during it loads.
 `VIBE_DISABLED_TOOLS` turns off `cron` and `create_goal`, because they start turns that an ACP client cannot
 see. Vibe joins this list with the `disabled_tools` of the user.
 `scripts/antigravity-background-command-e2e.ts` checks the wake with a fake Vibe.
