@@ -13,6 +13,12 @@ export const messages = {
   "extension.signIn.tipFirewall": "Autorisez Chrome dans votre pare-feu.",
   "extension.signIn.connected": "Connecté à OpenBot",
   "extension.home.settings": "Réglages",
+  "extension.card.app": "App suggérée : {name}",
+  "extension.card.signIn": "Une app vous demande de vous connecter",
+  "extension.card.setting": "Un réglage suggéré",
+  "extension.card.skill": "Compétence suggérée : {name}",
+  "extension.card.channelHint": "Ouvrez openbot.run et sélectionnez-y ce canal pour voir la carte.",
+  "extension.card.open": "Ouvrir openbot.run",
   "extension.chat.queued": "En attente",
   "extension.chat.sendNowFailed":
     "Le message n’a pas pu être envoyé maintenant. L’agent le recevra quand il aura terminé.",

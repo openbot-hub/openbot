@@ -1,3 +1,4 @@
+import { chatLinkFromParts } from "@openbot/contracts/chat-links";
 import type { AttachmentSummary, ClientAgentSummary } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
@@ -11,6 +12,8 @@ import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownM
 import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { AgentCardRow } from "./AgentCardRow";
+import { agentCard, shownRows } from "./agent-cards";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
 import { conversationKey } from "./chat-drafts";
@@ -24,6 +27,7 @@ const ROWS_WHILE_SLIDING = 12;
 
 interface ChatScreenProps {
   workspace: Workspace;
+  hostId: string | null;
   onBack: () => void;
   onOpenSettings: (agentId: string) => void;
   onOpen: (agentId: string, taskId: string | null) => void;
@@ -48,7 +52,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
   let focusField: () => void = () => undefined;
   const state = () => props.workspace.state;
   const color = () => state().colors[props.agent.id];
-  const messages = createMemo(() => props.chat.messages.filter(isChatMessage));
+  const messages = createMemo(() => shownRows(props.chat.messages, (message) => message));
   const prompts = createMemo(() =>
     state().prompts.filter((prompt) => prompt.agentId === props.agent.id && prompt.threadId === props.chat.threadId),
   );
@@ -96,6 +100,8 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
     return null;
   });
   const mentionAgents = createMemo(() => composerAgents(state().agents, state()));
+  const webChat = () =>
+    props.hostId === null ? null : chatLinkFromParts(props.hostId, props.agent.id, props.chat.taskId);
   function openLink(url: string) {
     const safe = safeBrowserUrl(url);
     if (safe) window.open(safe, "_blank", "noopener");
@@ -267,7 +273,10 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                     </div>
                   )}
                 </Show>
-                <Show when={message().text.trim()}>
+                <Show when={agentCard(message())}>
+                  {(card) => <AgentCardRow card={card()} chat={webChat()} onOpenLink={openLink} />}
+                </Show>
+                <Show when={!agentCard(message()) && message().text.trim()}>
                   <Show
                     when={message().author !== "user"}
                     fallback={

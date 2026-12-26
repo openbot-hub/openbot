@@ -13,6 +13,12 @@ export const messages = {
   "extension.signIn.tipFirewall": "Consenti Chrome nel firewall.",
   "extension.signIn.connected": "Connesso a OpenBot",
   "extension.home.settings": "Impostazioni",
+  "extension.card.app": "App suggerita: {name}",
+  "extension.card.signIn": "Un’app ti chiede di accedere",
+  "extension.card.setting": "Un’impostazione suggerita",
+  "extension.card.skill": "Skill suggerita: {name}",
+  "extension.card.channelHint": "Apri openbot.run e seleziona lì questo canale per vedere la scheda.",
+  "extension.card.open": "Apri openbot.run",
   "extension.chat.queued": "In coda",
   "extension.chat.sendNowFailed":
     "Non è stato possibile inviare il messaggio ora. L'agente lo riceverà quando avrà finito.",

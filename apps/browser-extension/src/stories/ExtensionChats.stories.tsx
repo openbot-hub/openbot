@@ -26,6 +26,7 @@ function AgentChat(props: { options?: StoryServerOptions; agentId?: string }) {
       {(workspace) => (
         <ChatScreen
           workspace={workspace}
+          hostId="story-host"
           onBack={() => undefined}
           onOpen={() => undefined}
           onOpenSettings={() => undefined}

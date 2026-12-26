@@ -8,11 +8,13 @@ import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownM
 import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
+import { AgentCardRow } from "./AgentCardRow";
+import { agentCard, shownRows } from "./agent-cards";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
 import { type BottomStick, stickToBottom } from "./stick-to-bottom";
 import { UserMessageText } from "./UserMessageText";
-import { isChatMessage, type OpenChannel, type Workspace } from "./workspace";
+import type { OpenChannel, Workspace } from "./workspace";
 
 export function ChannelScreen(props: {
   workspace: Workspace;
@@ -49,7 +51,10 @@ function ChannelView(props: {
     return lead ? bubbleColors(lead, state().colors[lead.id]) : undefined;
   });
   const entries = createMemo(() =>
-    props.open.messages.filter((entry) => !entry.superseded && isChatMessage(entry.message)),
+    shownRows(
+      props.open.messages.filter((entry) => !entry.superseded),
+      (entry) => entry.message,
+    ),
   );
   const mine = (entry: ChannelMessage) => entry.author.kind === "member" && entry.author.id === state().memberId;
   const showsAuthor = (index: number) => {
@@ -163,7 +168,10 @@ function ChannelView(props: {
                       </div>
                     )}
                   </Show>
-                  <Show when={entry().message.text.trim()}>
+                  <Show when={agentCard(entry().message)}>
+                    {(card) => <AgentCardRow card={card()} chat={null} onOpenLink={openLink} />}
+                  </Show>
+                  <Show when={!agentCard(entry().message) && entry().message.text.trim()}>
                     <Show
                       when={!mine(entry())}
                       fallback={
