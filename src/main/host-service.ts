@@ -1583,7 +1583,13 @@ export class HostService extends EventEmitter<HostEvents> {
       if (hostId && this.#usesAccountDirectory() && this.#options.listRemoteMembers) {
         const list = this.#options.listRemoteMembers;
 
-        const members = yield* list(hostId);
+        const members = yield* list(hostId).pipe(
+          Effect.catchIf(
+            (error) => isMembershipRefusal(error.cause),
+            () => Effect.succeed(null),
+          ),
+        );
+        if (members === null) return this.#options.store.listMembers();
         if (!this.#isActiveHost(hostId)) return this.#options.store.listMembers();
         yield* this.#syncRemoteDirectory(hostId, members);
         if (!this.#isActiveHost(hostId)) return this.#options.store.listMembers();
@@ -1754,7 +1760,13 @@ export class HostService extends EventEmitter<HostEvents> {
       if (hostId && this.#remoteInviteApiUrl() && this.#options.listRemoteInvites) {
         const list = this.#options.listRemoteInvites;
 
-        const invites = yield* list(hostId);
+        const invites = yield* list(hostId).pipe(
+          Effect.catchIf(
+            (error) => isMembershipRefusal(error.cause),
+            () => Effect.succeed(null),
+          ),
+        );
+        if (invites === null) return this.#options.store.listInvites();
         if (!this.#isActiveHost(hostId)) return this.#options.store.listInvites();
         return invites
           .filter((invite) => invite.revokedAt === null)
@@ -2614,4 +2626,8 @@ function ticketUserId(ticket: string): string | null {
 
 export function isHostRemovedRefusal(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "host_removed";
+}
+
+function isMembershipRefusal(error: unknown): boolean {
+  return errorCode(error) === "remote_permission_denied";
 }
