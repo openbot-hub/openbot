@@ -135,9 +135,9 @@ export function createCodexLiveConversation(
       failEnded(event.error);
       return;
     }
-    if (event.type === "transcript" && event.role === "user" && event.final) {
-      heardUser = true;
-      endWhenAsked(event.text);
+    if (event.type === "transcript" && event.role === "user") {
+      if (event.text.trim()) heardUser = true;
+      if (event.final) endWhenAsked(event.text);
     }
   });
 
