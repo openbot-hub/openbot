@@ -405,7 +405,10 @@ export function createRemoteApiApp(
     const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token || !MCP_RELAY_TOKEN_PATTERN.test(token)) return mcpResponse(401);
     const waitStartedAt = performance.now();
-    if (!handoff.isOld()) await runtime.runPromise(signal.awaitMcpRoute(routeId), { signal: request.signal });
+    if (!handoff.isOld()) {
+      const wait = await runtime.runPromise(signal.awaitMcpRoute(routeId), { signal: request.signal });
+      if (wait === "too_many") return mcpResponse(429);
+    }
     const replyTimeout = MCP_RELAY_HOST_TIMEOUT_MS - (performance.now() - waitStartedAt);
     let address = clientAddress(request, remoteAddress);
     const body = await readBounded(request, MCP_RELAY_REQUEST_BYTES_LIMIT);

@@ -596,12 +596,12 @@ try {
     );
     const answers = await Promise.all(calls);
     const answered = answers.filter((answer) => answer.status === 200);
-    const refused = answers.filter((answer) => answer.status === 503);
+    const refused = answers.filter((answer) => answer.status === 429);
     expect(answered.length === 16 && refused.length === 1, JSON.stringify(answers));
     expect((refused[0]?.afterMs ?? Infinity) < 1_000, "The call over the limit waited.");
     expect(handledRequests - handledBefore === 16, `The server ran ${handledRequests - handledBefore} calls.`);
     const slowest = Math.max(...answered.map((answer) => answer.afterMs));
-    return `16 waiting calls got 200 within ${slowest} ms and ran once; call 17 got 503 at once`;
+    return `16 waiting calls got 200 within ${slowest} ms and ran once; call 17 got 429 at once`;
   });
 
   await check("A call that the server has already is not offered for a retry", async () => {

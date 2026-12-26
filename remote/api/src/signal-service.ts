@@ -1557,6 +1557,7 @@ export class SignalService {
   }
 
   #expectMcpRoutes(peer: AuthenticatedPeer, closeCode: number | undefined): void {
+    if (peer.webhookRoutes.size === 0) return;
     const now = Date.now();
     for (const [routeId, deadline] of this.#mcpRouteReturnDeadlines)
       if (deadline <= now) this.#mcpRouteReturnDeadlines.delete(routeId);
@@ -1575,16 +1576,16 @@ export class SignalService {
     for (const proceed of this.#mcpRouteWaiters.get(routeId) ?? []) proceed();
   }
 
-  awaitMcpRoute(routeId: string): Effect.Effect<void> {
+  awaitMcpRoute(routeId: string): Effect.Effect<"proceed" | "too_many"> {
     return Effect.suspend(() => {
       const remaining = (this.#mcpRouteReturnDeadlines.get(routeId) ?? 0) - Date.now();
+      if (remaining <= 0) return Effect.succeed("proceed");
       const waiters = this.#mcpRouteWaiters.get(routeId) ?? new Set<() => void>();
       if (
-        remaining <= 0 ||
         waiters.size >= MCP_RELAY_PENDING_PER_HOST ||
         this.#waitingMcpRequests >= INGRESS_DELIVERY_LIMITS.maximumPending
       )
-        return Effect.void;
+        return Effect.succeed("too_many");
       this.#mcpRouteWaiters.set(routeId, waiters);
       this.#waitingMcpRequests += 1;
       const returned = Deferred.makeUnsafe<void>();
@@ -1592,7 +1593,7 @@ export class SignalService {
       waiters.add(proceed);
       return Deferred.await(returned).pipe(
         Effect.timeoutOption(remaining),
-        Effect.asVoid,
+        Effect.as("proceed" as const),
         Effect.ensuring(
           Effect.sync(() => {
             this.#waitingMcpRequests -= 1;
