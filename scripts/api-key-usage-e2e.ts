@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { AccountUsageLimit } from "@openbot/contracts/ipc";
-import { withUsageEvent } from "@openbot/team-client/plan-limits";
+import { planLimitRows, withUsageEvent } from "@openbot/team-client/plan-limits";
 import { Effect } from "effect";
 import { normalizeAccountUsage } from "../src/backend/agent/account-usage";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../src/backend/api-key-usage";
@@ -78,6 +78,28 @@ try {
     { kind: "balance", amount: 12.5, currency: "USD" },
     { kind: "spentThisMonth", amount: 7.25, currency: "USD" },
   ]);
+
+  const zeroCap = await readLimit("openRouterZeroCap", readOpenRouterUsage, {
+    [OPENROUTER_KEY]: openRouterKey({ limit: 0, limit_remaining: 0, usage_monthly: 0 }),
+    [OPENROUTER_CREDITS]: ok({ data: { total_credits: 12, total_usage: 0 } }),
+  });
+  assert.ok(zeroCap);
+  const [row] = planLimitRows({ limits: [zeroCap] });
+  assert.deepEqual(row?.listedWindows, [], "a zero spending cap has no percentage");
+  assert.deepEqual(row?.money, [
+    { kind: "balance", amount: 12, currency: "USD" },
+    { kind: "spentThisMonth", amount: 0, currency: "USD" },
+  ]);
+
+  const zeroBudget = await readLimit("openRouterZeroBudget", readOpenRouterUsage, {
+    [OPENROUTER_KEY]: openRouterKey({
+      limit: 20,
+      limit_remaining: 15,
+      effective_budget: { limit_usd: 0, remaining_usd: 0, reset_interval: null, resets_at: null },
+    }),
+    [OPENROUTER_CREDITS]: refused,
+  });
+  assert.equal(zeroBudget?.primary, null, "a zero effective budget does not fall back to the key percentage");
 
   const unlimited = await readLimit("openRouterNoLimit", readOpenRouterUsage, {
     [OPENROUTER_KEY]: openRouterKey({}),
