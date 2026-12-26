@@ -1325,6 +1325,9 @@ try {
   writeFileSync(
     planFile,
     JSON.stringify({
+      "react-heart": { tool: "react_to_user_message", args: { reaction: "❤️" } },
+      "react-face": { tool: "react_to_user_message", args: { emoji: "😍", reaction: "👍" } },
+      "react-word": { tool: "react_to_user_message", args: { reaction: "love" } },
       "member-pages": { tool: "dashboard_page", args: { action: "list" } },
       "member-read": { tool: "dashboard_page", args: { action: "read", pageId: "private" } },
       "member-show": { tool: "dashboard_page", args: { action: "show", pageId: "private" } },
@@ -1375,6 +1378,22 @@ try {
       },
     }),
   );
+
+  for (const [step, expected] of [
+    ["react-heart", "❤️"],
+    ["react-face", "😍"],
+    ["react-word", null],
+  ] as const) {
+    const text = `STEP:${step}`;
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text }, PERSON));
+    const reply = await stepResult(step);
+    await idle(lead.id);
+    const { messages } = await runCauseEffect(agents.readConversation(lead.id));
+    const message = messages.find((item) => item.text === text);
+    assert.ok(message);
+    const saved = mailbox.reactionFor(lead.id, message.id, { kind: "agent", agentId: lead.id });
+    pass(step, reply.success === (expected !== null) && (saved ?? null) === expected, reply.text);
+  }
 
   for (const step of [
     "member-pages",
