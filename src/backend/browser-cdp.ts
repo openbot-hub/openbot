@@ -3025,9 +3025,13 @@ export class BrowserCdpEngine {
           if (ids.size === uploadIds.length) break;
           yield* scan(capture, uploadIds);
         }
-        for (const frame of this.#nestedTargets()) {
-          if (ids.size === uploadIds.length) break;
-          if (Option.isNone(yield* readNestedFrame(scan(frame, uploadIds)))) complete = false;
+        if (ids.size < uploadIds.length) {
+          const scans = yield* Effect.forEach(
+            this.#nestedFrames(),
+            (frame) => readNestedFrame(scan(frame, uploadIds)),
+            { concurrency: "unbounded" },
+          );
+          if (scans.some(Option.isNone)) complete = false;
         }
         if (!complete) return new Set(this.#uploadDocumentIds);
         for (const documentId of this.#uploadDocumentIds) {
@@ -4590,7 +4594,7 @@ export class BrowserCdpEngine {
           ),
         );
       });
-    const collectCandidates = Effect.fn(function* (captures: SnapshotTarget[]) {
+    const collectControls = Effect.fn(function* (captures: SnapshotTarget[]) {
       for (const capture of captures) {
         for (const candidate of yield* semanticAxMatches(
           send,
@@ -4610,20 +4614,28 @@ export class BrowserCdpEngine {
         if (target.kind === "text") yield* collectTextMatches(capture, target, false);
         if (candidates.length >= limit) break;
       }
-      if (!plainTextFallback || target.kind !== "text" || candidates.length > 0) return false;
+    });
+    const collectPlainText = Effect.fn(function* (captures: SnapshotTarget[]) {
+      if (target.kind !== "text") return;
       for (const capture of captures) {
         yield* collectTextMatches(capture, target, true);
         if (candidates.length >= limit) break;
       }
-      return true;
     });
-    let plainTextMatched = yield* collectCandidates(this.#pageTargets(Number.POSITIVE_INFINITY));
+    const inNestedFrames = (collect: typeof collectPlainText) =>
+      Effect.forEach(
+        this.#nestedTargets(),
+        (frame) => (candidates.length >= limit ? Effect.void : readNestedFrame(collect([frame]))),
+        { discard: true },
+      );
+    const needsPlainText = () => plainTextFallback && target.kind === "text" && candidates.length === 0;
+    yield* collectControls(this.#pageTargets(Number.POSITIVE_INFINITY));
+    let plainTextMatched = needsPlainText();
+    if (plainTextMatched) yield* collectPlainText(this.#pageTargets(Number.POSITIVE_INFINITY));
     if (candidates.length === 0) {
-      for (const frame of this.#nestedTargets()) {
-        const plainText = yield* readNestedFrame(collectCandidates([frame]));
-        plainTextMatched ||= Option.getOrElse(plainText, () => false);
-        if (candidates.length >= limit) break;
-      }
+      yield* inNestedFrames(collectControls);
+      plainTextMatched = needsPlainText();
+      if (plainTextMatched) yield* inNestedFrames(collectPlainText);
     }
     if (navigationGeneration !== this.#navigationGeneration) {
       return yield* browserFailure(
@@ -5185,10 +5197,12 @@ export class BrowserCdpEngine {
     return [{}, ...this.#pageFrames()].slice(0, limit);
   }
 
+  #nestedFrames() {
+    return this.#attachedFrames().filter((frame) => frame.parentSessionId);
+  }
+
   #nestedTargets(): SnapshotTarget[] {
-    return this.#attachedFrames()
-      .filter((frame) => frame.parentSessionId)
-      .slice(0, MAX_SNAPSHOT_FRAMES - this.#pageTargets().length);
+    return this.#nestedFrames().slice(0, MAX_SNAPSHOT_FRAMES - this.#pageTargets().length);
   }
 
   readonly #nestedFramesContainText = Effect.fn("BrowserCdp.nestedFramesContainText")(function* (

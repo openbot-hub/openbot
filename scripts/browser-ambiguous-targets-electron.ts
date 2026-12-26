@@ -50,6 +50,11 @@ function nestedAdPage(path: string | undefined, port: number | undefined): strin
     return `<!doctype html>${button("Close")}${button("Shop")}<p></p><script>
       setInterval(() => { document.querySelector("p").textContent = String(performance.now()); }, 40);
     </script>`;
+  if (path === "/nested-pair") return frame("slot", "nested-pair-slot");
+  if (path === "/nested-pair-slot")
+    return `${frame("first", "nested-pair-text")}${frame("second", "nested-pair-list")}`;
+  if (path === "/nested-pair-text") return `<!doctype html><p>Pay now</p>${button("Item").repeat(120)}`;
+  if (path === "/nested-pair-list") return `<!doctype html>${button("Pay now")}${button("Item").repeat(120)}`;
   if (path === "/frozen-ad") return `${frame("slot", "frozen-ad-slot")}${button("Order")}`;
   if (path === "/frozen-ad-slot") return frame("creative", "frozen-ad-creative");
   if (path === "/frozen-ad-creative")
@@ -282,6 +287,20 @@ async function main(): Promise<void> {
       assert.equal(await clicked(creative(), 1), true, "The nested button got no click.");
       recordCases("nested-button-acts");
       await runCauseEffect(host.close(adTab.id));
+
+      const pairTab = await runCauseEffect(host.open(`${origin}/nested-pair`, THREAD_ID, "fixture-agent"));
+      const pairContents = webContents.getAllWebContents().find((item) => item.getURL() === pairTab.url);
+      assert(pairContents, "Missing nested pair contents.");
+      const list = () => pairContents.mainFrame.framesInSubtree.find((item) => item.url.endsWith("/nested-pair-list"));
+      await waitUntil(async () => (await list()?.executeJavaScript("document.readyState", true)) === "complete");
+      const cut = await call("snapshot", { tabId: pairTab.id, image: "never" });
+      assert.match(toolText(cut), /"truncated":true/u);
+      recordCases("cut-nested-controls-are-reported");
+      const pay = await call("click", { tabId: pairTab.id, target: { kind: "text", text: "Pay now", exact: true } });
+      assert.equal(pay.success, true, toolText(pay));
+      assert.equal(await clicked(list(), 0), true, "The nested control lost to plain text in another frame.");
+      recordCases("nested-control-wins-over-nested-plain-text");
+      await runCauseEffect(host.close(pairTab.id));
 
       const frozenTab = await runCauseEffect(host.open(`${origin}/frozen-ad`, THREAD_ID, "fixture-agent"));
       const frozenContents = webContents.getAllWebContents().find((item) => item.getURL() === frozenTab.url);
