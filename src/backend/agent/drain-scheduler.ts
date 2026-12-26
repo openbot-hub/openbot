@@ -1395,9 +1395,13 @@ export class DrainScheduler {
         if (!taskThreadId)
           transientRoutineId = yield* this.#threads.startTransientRoutine(agent, client).pipe(toDeliveryStartFailed);
       }
+      const channelRoutineRun = this.#channels?.runsRoutine(delivery.id) === true;
+      const replacesHeldSession = ownSession || channelRoutineRun;
       let threadId =
         transientRoutineId ??
-        (yield* this.#threads.ensureThread(agent, client, execution?.threadId, ownSession).pipe(toDeliveryStartFailed));
+        (yield* this.#threads
+          .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
+          .pipe(toDeliveryStartFailed));
       if (!transientRoutineId && !this.#hooks.stopNote(threadId) && this.#compaction.preparedReady(threadId)) {
         const adopted = yield* Effect.result(this.#threads.adoptCompactedSession(agent.id, client, threadId, false));
         if (Result.isSuccess(adopted)) threadId = adopted.success ?? threadId;
@@ -1407,11 +1411,11 @@ export class DrainScheduler {
             error: String(adopted.failure.cause),
           });
           threadId = yield* this.#threads
-            .ensureThread(agent, client, execution?.threadId, ownSession)
+            .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
             .pipe(toDeliveryStartFailed);
         }
       }
-      const routineRun = delivery.sender.kind === "routine" || this.#channels?.runsRoutine(delivery.id) === true;
+      const routineRun = delivery.sender.kind === "routine" || channelRoutineRun;
       const refreshAppTools = (providerThreadId: string) =>
         routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
       yield* refreshAppTools(threadId);
@@ -1798,7 +1802,7 @@ export class DrainScheduler {
           this.#conversation.unloadThread(unavailableThreadId);
         }
         threadId = yield* this.#threads
-          .ensureThread(agent, client, execution?.threadId, ownSession)
+          .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
           .pipe(toDeliveryStartFailed);
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)

@@ -139,6 +139,7 @@ const answer = (message) => {
       log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
+      if (JSON.stringify(params.input).includes("HARBOR-42")) log({ channelText: true, threadId: params.threadId });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (control().subagent) {
@@ -205,6 +206,7 @@ interface ProtocolLine {
   answered?: string;
   sent?: string;
   earlierRuns?: boolean;
+  channelText?: boolean;
   served?: string;
   effort?: string | null;
   rules?: string | null;
@@ -286,6 +288,16 @@ interface Report {
     typedReplyRefused: boolean;
     typedReplyKeptSession: boolean;
     freeRoutineKeptSession: boolean;
+  };
+  heldChannelRoutine?: {
+    typedMessageRefused: boolean;
+    typedMessageKeptSession: boolean;
+    ranInNewSession: boolean;
+    gotChannelText: boolean;
+    nextRunKeptSession: boolean;
+    typedMessageAfterRunWorks: boolean;
+    oldChatArchivedWhenFree: boolean;
+    continuedChatKept: boolean;
   };
   statusReads?: { threadsWithUsage: number; stoppedDuringReads: boolean; next: ResumedTurn };
   errors?: { agentId: string; code: string; message: string }[];
@@ -789,6 +801,121 @@ async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
   };
 }
 
+async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelRoutine"]>> {
+  const { agentId } = await createAgent(app, "Channels");
+  const person = { id: "local", name: "Alex" };
+  const { channels } = app.agents;
+  const create = async (name: string) => {
+    const channelId = crypto.randomUUID();
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: { name, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+        },
+        person,
+      ),
+    );
+    const routine = app.agents.createChannelRoutine({
+      channelId,
+      name,
+      instruction: "Check and report.",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    return { channelId, routineId: routine.id };
+  };
+  type Channel = Awaited<ReturnType<typeof create>>;
+  const sessionOf = ({ channelId }: Channel) =>
+    app.database.activeProviderSession(channels.store.context(channelId, agentId).threadId, "codex")
+      ?.externalSessionId ?? "";
+  const run = async (channel: Channel) => {
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const status = () => app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status;
+    await waitFor("the channel routine run to end", () => ["succeeded", "failed"].includes(status() ?? ""));
+    const session = sessionOf(channel);
+    if (status() === "succeeded")
+      await waitFor("the release of the channel session", () => count("thread/unsubscribe", session, from) > 0);
+    return { status: status(), session, from };
+  };
+  const type = async ({ channelId }: Channel, text: string) => {
+    const known = new Map(channels.store.tasks(channelId).map((task) => [task.id, task.revision]));
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: crypto.randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: agentId,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    return waitFor("the typed channel message to end", () => {
+      const task = channels.store.tasks(channelId).find((entry) => known.get(entry.id) !== entry.revision);
+      return task && !["queued", "running"].includes(task.state) ? task : null;
+    });
+  };
+
+  const held = await create("harbor");
+  await type(held, "The harbor code is HARBOR-42.");
+  const first = await run(held);
+  control({ heldThread: first.session });
+  const errorsFrom = app.errors.length;
+  const refused = await type(held, "Continue.");
+  await waitFor("the refused channel message", () => app.errors.length > errorsFrom);
+  const refusals = app.errors.splice(errorsFrom);
+  const typedMessageKeptSession = sessionOf(held) === first.session;
+  const second = await run(held);
+  const third = await run(held);
+  const typedFrom = protocol().length;
+  const answered = await type(held, "Continue again.");
+  if (answered.state === "completed")
+    await waitFor(
+      "the release after the typed message",
+      () => count("thread/unsubscribe", sessionOf(held), typedFrom) > 0,
+    );
+  const savedWhileHeld = pendingArchives().includes(first.session);
+  control({});
+  const freeFrom = protocol().length;
+  await run(held);
+  await waitFor("the archive of the old channel chat", () => !pendingArchives().includes(first.session));
+  const oldChatArchivedWhenFree = savedWhileHeld && count("thread/archive", first.session, freeFrom) === 1;
+
+  const continued = await create("buoy");
+  const continuedRun = await run(continued);
+  addRolloutTurn(continuedRun.session, Math.floor(Date.now() / 1000));
+  control({ heldThread: continuedRun.session });
+  const replacing = await run(continued);
+  control({});
+  await run(continued);
+  await waitFor("the end of the saved channel archive", () => !pendingArchives().includes(continuedRun.session));
+
+  return {
+    typedMessageRefused:
+      refused.state !== "completed" &&
+      refusals.length === 1 &&
+      refusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedMessageKeptSession,
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotChannelText: protocol()
+      .slice(second.from)
+      .some((line) => line.channelText && line.threadId === second.session),
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    typedMessageAfterRunWorks: answered.state === "completed" && sessionOf(held) === second.session,
+    oldChatArchivedWhenFree,
+    continuedChatKept:
+      replacing.session !== continuedRun.session && count("thread/archive", continuedRun.session, replacing.from) === 0,
+  };
+}
+
 async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"]>> {
   control({ usage: true });
   const { agentId, thread } = await createAgent(app, "Status");
@@ -958,6 +1085,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
   report.heldRoutine = await runHeldRoutine();
+  report.heldChannelRoutine = await runHeldChannelRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
 
@@ -1016,6 +1144,7 @@ try {
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
     Object.values(report.heldRoutine).every(Boolean) &&
+    Object.values(report.heldChannelRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&

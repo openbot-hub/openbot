@@ -1165,6 +1165,11 @@ compaction turn. A message that a person types, in a routine thread or in anothe
 replace the session: it fails with the reason, so the chat does not split from the one in the other
 program.
 
+A run of a channel routine, with its handoffs to other members (`ChannelService.runsRoutine`), also
+starts a new session in this case (#41418). A member has one session for each channel, so a message
+that a person types in the channel fails until a routine run replaced the session. The new session
+gets the complete channel packet, not a delta.
+
 When a provider session is missing or must change, the new session gets recent messages
 and results from the routine thread. This also covers threads from before session reuse.
 The host limits these excerpts to 4,000 characters. The combined limit for routine history
