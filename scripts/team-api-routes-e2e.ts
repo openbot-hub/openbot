@@ -316,6 +316,7 @@ import {
   AGENT_WAITS_CAPABILITY,
   AGENT_WAITS_REQUEST_TEXT_LIMIT,
   AGENT_WAITS_ROUTES,
+  decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
@@ -1967,6 +1968,7 @@ const agentEventListeners = new Set<(event: AgentEvent, memberId?: string) => vo
 hostTurnLimits.onChange(() => {
   for (const listener of agentEventListeners) listener({ type: "host-turn-limits-changed" });
 });
+let waitWakePending: boolean | undefined;
 let accessLevels: AgentAccessState = { revision: 0, everyone: {}, roles: [] };
 let largePendingPrompts = false;
 let importFreeBytes: number | null = null;
@@ -2416,8 +2418,9 @@ const fakeAgents: TeamApiAgents = {
           requestText: "r".repeat(AGENT_WAITS_REQUEST_TEXT_LIMIT + 50),
           routineId: null,
           createdAt: "2026-11-05T07:00:00.000Z",
-          wokenAt: null,
-          wakeDeliveryId: null,
+          wokenAt: "2026-11-05T08:00:00.000Z",
+          wakeDeliveryId: "delivery-wake",
+          ...(waitWakePending === undefined ? {} : { wakePending: waitWakePending }),
         },
       ],
     };
@@ -27585,6 +27588,26 @@ try {
         field(waits[0], "id") === "wait-open" &&
         String(field(waits[0], "requestText")).length === AGENT_WAITS_REQUEST_TEXT_LIMIT,
       summary(listed),
+    );
+    const readWakes = async (pending: boolean | undefined) => {
+      waitWakePending = pending;
+      const { status, body } = await call("POST", AGENT_WAITS_ROUTES.list, {
+        token: bobToken,
+        ...v9,
+        json: { agentId: "agent-ada" },
+      });
+      const [wait] = decodeAgentWaitsResponse(body).waits;
+      return { status, sent: wait !== undefined && "wakePending" in wait, pending: wait?.wakePending };
+    };
+    const wakes = [await readWakes(true), await readWakes(false), await readWakes(undefined)];
+    check(
+      "a listed wait says whether its follow-up is still queued or running, and a client reads the list of an older host that does not say it",
+      isDeepStrictEqual(wakes, [
+        { status: 200, sent: true, pending: true },
+        { status: 200, sent: true, pending: false },
+        { status: 200, sent: false, pending: undefined },
+      ]),
+      wakes,
     );
     const cancelled = await call("POST", AGENT_WAITS_ROUTES.cancel, {
       token: bobToken,

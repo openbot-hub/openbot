@@ -106,6 +106,7 @@ async function startRuntime() {
       queueHold: () => null,
       channelRequests: () => [],
       threadRequestsChanged: () => {},
+      waitWakesChanged: () => {},
     },
   });
 

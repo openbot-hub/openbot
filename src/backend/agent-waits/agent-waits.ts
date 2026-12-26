@@ -65,6 +65,7 @@ export class AgentWaits {
   readonly #store: AgentWaitStore;
   readonly #mailbox: MailboxStore;
   readonly #hooks: AgentWaitsHooks;
+  readonly #sentPendingWakes = new Map<string, string>();
 
   constructor(options: AgentWaitsOptions) {
     this.#store = options.store;
@@ -73,7 +74,17 @@ export class AgentWaits {
   }
 
   list(agentId: string): AgentWaitsSnapshot {
-    return { agentId, waits: this.#store.list(agentId) };
+    return {
+      agentId,
+      waits: this.#store.list(agentId).map((wait) => ({ ...wait, wakePending: this.#wakePending(wait) })),
+    };
+  }
+
+  wakesChanged(agentId: string): void {
+    const { waits } = this.list(agentId);
+    const sent = this.#sentPendingWakes.get(agentId);
+    if (sent === undefined ? waits.some((wait) => wait.wakeDeliveryId !== null) : sent !== pendingWakesKey(waits))
+      this.#changed(agentId);
   }
 
   openInChat(agentId: string, isChat: (taskId: string | null) => boolean): AgentWait[] {
@@ -326,14 +337,25 @@ export class AgentWaits {
     return sender?.kind !== "routine" || sender.runId !== run.id;
   }
 
+  #wakePending(wait: AgentWait): boolean {
+    return wait.wakeDeliveryId !== null && this.#isPending(wait.wakeDeliveryId);
+  }
+
   #isPending(deliveryId: string): boolean {
     const status = this.#mailbox.getDelivery(deliveryId)?.delivery.status;
     return status === "queued" || status === "starting" || status === "running";
   }
 
   #changed(agentId: string): void {
-    this.#hooks.emit({ type: "waits-changed", snapshot: this.list(agentId) });
+    const snapshot = this.list(agentId);
+    if (snapshot.waits.length > 0) this.#sentPendingWakes.set(agentId, pendingWakesKey(snapshot.waits));
+    else this.#sentPendingWakes.delete(agentId);
+    this.#hooks.emit({ type: "waits-changed", snapshot });
   }
+}
+
+function pendingWakesKey(waits: readonly AgentWait[]): string {
+  return waits.flatMap((wait) => (wait.wakePending ? [wait.id] : [])).join(" ");
 }
 
 export function waitReminderKey(wait: AgentWait): string {

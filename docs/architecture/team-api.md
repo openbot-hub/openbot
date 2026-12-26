@@ -700,6 +700,9 @@ ends. The optional `agent-waits-events-v1` capability (protocol 10 only) adds th
 each time a wait of the agent opens, wakes, closes or is cancelled, also in a side thread or a channel,
 and only to a member with `chat` on the agent. The event has no wait data: the client reads the list
 again. A client of a host without the capability keeps only the turn reads.
+Each listed wait can have `wakePending` (optional): true while the message that continues the wait is
+queued or runs, also in a thread, which the queue of the main chat does not list. The host sends
+`waits-invalidated` when it changes. A client of a host that does not send it uses the main chat queue.
 
 The optional `pending-approval-v1` capability (protocol 9 only) adds `POST /v1/agent-approvals/read`
 (`agentId`, `requestId`). It returns `{ approval }`, the whole copy of one approval that the agent waits

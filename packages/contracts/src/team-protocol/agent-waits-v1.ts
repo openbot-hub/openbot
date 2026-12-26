@@ -1,6 +1,16 @@
 import type { AgentWaitsSnapshot } from "../ipc-agent-waits";
 import { isAgentWaitsSnapshot } from "../ipc-agent-waits";
-import { adminRoute, empty, fields, identifier, list, nullable, type OptionalRouteCodec, string } from "./admin-wire";
+import {
+  adminRoute,
+  boolean,
+  empty,
+  fields,
+  identifier,
+  list,
+  nullable,
+  type OptionalRouteCodec,
+  string,
+} from "./admin-wire";
 
 export const AGENT_WAITS_CAPABILITY = "agent-waits-v1";
 
@@ -11,17 +21,20 @@ export const AGENT_WAITS_ROUTES = {
 
 export const AGENT_WAITS_REQUEST_TEXT_LIMIT = 2_000;
 
-const wait = fields({
-  id: identifier,
-  agentId: identifier,
-  note: string(500),
-  requestMessageId: identifier,
-  requestText: string(AGENT_WAITS_REQUEST_TEXT_LIMIT),
-  routineId: nullable(identifier),
-  createdAt: string(160),
-  wokenAt: nullable(string(160)),
-  wakeDeliveryId: nullable(identifier),
-});
+const wait = fields(
+  {
+    id: identifier,
+    agentId: identifier,
+    note: string(500),
+    requestMessageId: identifier,
+    requestText: string(AGENT_WAITS_REQUEST_TEXT_LIMIT),
+    routineId: nullable(identifier),
+    createdAt: string(160),
+    wokenAt: nullable(string(160)),
+    wakeDeliveryId: nullable(identifier),
+  },
+  { wakePending: boolean },
+);
 
 const snapshot = fields({ agentId: identifier, waits: list(wait, 20) });
 

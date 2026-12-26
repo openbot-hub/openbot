@@ -164,7 +164,7 @@ const createScheduler = () =>
     hooks: {
       emit: (event) => events.push(event),
       emitError: () => {},
-      emitQueue: () => {},
+      emitQueue: (agentId) => waits.wakesChanged(agentId),
       scheduleDrain: (agentId) => drains.push(agentId),
       interrupt: () => Effect.void,
       awaitDrain: () => undefined,
@@ -345,6 +345,9 @@ try {
       "The side-thread turn sees its wait.",
     );
     assert.ok(drains.includes(agent.id), "The side-thread message is drained.");
+    const sideWakePending = () => waits.list(agent.id).waits.find((wait) => wait.id === opened.sideWait)?.wakePending;
+    assert.equal(sideWakePending(), true, "The follow-up in the side thread is queued.");
+    assert.ok(!mailbox.listQueue(agent.id).deliveries.some((delivery) => delivery.id === sideWait.wakeDeliveryId));
     const sidePrompt = promptText(agent.id, sideWait.wakeDeliveryId);
     assert.ok(sidePrompt.includes(opened.sideWait), "The side-thread turn names its wait.");
     assert.ok(
@@ -361,6 +364,15 @@ try {
       "A script event does not take a side thread while its wake is pending.",
     );
     await finish(agent.id, [run.deliveryId, chatWakeId, sideWait.wakeDeliveryId]);
+    assert.equal(sideWakePending(), false, "The follow-up in the side thread ended.");
+    const beforeWakes = events.length;
+    waits.wakesChanged(agent.id);
+    waits.wakesChanged(agent.id);
+    assert.equal(
+      events.slice(beforeWakes).filter((event) => event.type === "waits-changed").length,
+      1,
+      "The host sends the waits one time for one change of their follow-ups.",
+    );
     return { runDelivery: run.deliveryId, sideDelivery: sideWait.wakeDeliveryId };
   });
 

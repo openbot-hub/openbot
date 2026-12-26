@@ -1225,12 +1225,14 @@ function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undef
       )
       .map((delivery) => delivery.id),
   );
+  const resuming = (wait: AgentWait) =>
+    wait.wakePending || (wait.wakeDeliveryId !== null && pending.has(wait.wakeDeliveryId));
   return waits.map((wait) => ({
     id: wait.id,
     note: wait.note,
     request: wait.requestText,
     openedAt: wait.createdAt,
-    state: wait.wakeDeliveryId && pending.has(wait.wakeDeliveryId) ? "resuming" : wait.wokenAt ? "woken" : "waiting",
+    state: resuming(wait) ? "resuming" : wait.wokenAt ? "woken" : "waiting",
   }));
 }
 

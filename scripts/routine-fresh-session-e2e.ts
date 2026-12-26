@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
+  type AgentWait,
   type BrowserTab,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
@@ -374,6 +375,7 @@ const report: {
   runMarkersInChat?: string[];
   waitInRoutineThread?: unknown[];
   waitInStartedTask?: unknown;
+  waitWakeStates?: (boolean | undefined)[];
   digestInNextTurn?: { marker: boolean; answers: string[] };
   chatRoutine?: { threads: number; answersInChat: number; runStatus: string };
   checks: { name: string; passed: boolean }[];
@@ -535,10 +537,12 @@ function openHost(profile = userData) {
     if (event.type === "browser-takeover-requested") takeoverRequests += 1;
     if (event.type === "thread-turn-completed" && event.routine) routineNotices.push(event);
     if (event.type === "approval") reviewRequests.push(event);
+    if (event.type === "waits-changed") sentWaits.push(...event.snapshot.waits);
   });
   return { database, store, mailbox, agents };
 }
 const routineNotices: Extract<AgentEvent, { type: "thread-turn-completed" }>[] = [];
+const sentWaits: AgentWait[] = [];
 const reviewRequests: Extract<AgentEvent, { type: "approval" }>[] = [];
 let { database, store, mailbox, agents } = openHost();
 let connection: DatabaseSync | null = null;
@@ -1864,6 +1868,34 @@ try {
     taskWait.result?.success === true &&
       startedTask?.origin === "agent" &&
       agents.listWaits(agent.id).waits.some((wait) => wait.note === "Log check runs."),
+  );
+  const logWait = agents.listWaits(agent.id).waits.find((wait) => wait.note === "Log check runs.");
+  assert.ok(logWait && startedTask);
+  const wakeRoutine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Logs ready",
+    instruction: "Check the logs.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "17:00" },
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: wakeRoutine.id }));
+  const wakeStates = () =>
+    sentWaits
+      .filter((wait) => wait.id === logWait.id && wait.wakeDeliveryId !== null)
+      .map((wait) => wait.wakePending)
+      .filter((pending, index, all) => pending !== all[index - 1]);
+  await waitFor("the end of the follow-up in the started task", () => wakeStates().at(-1) === false);
+  const wokenWait = agents.listWaits(agent.id).waits.find((wait) => wait.id === logWait.id);
+  assert.ok(wokenWait?.wakeDeliveryId);
+  report.waitWakeStates = wakeStates();
+  pass(
+    "A wait in a side thread says when its follow-up is queued or runs, and when it ended",
+    mailbox.taskIdForDelivery(wokenWait.wakeDeliveryId) === startedTask.id &&
+      mailbox.getDelivery(wokenWait.wakeDeliveryId)?.delivery.status === "completed" &&
+      wokenWait.wakePending === false &&
+      wakeStates().join() === "true,false",
+    wakeStates().join(),
   );
 
   const channelId = randomUUID();

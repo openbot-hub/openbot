@@ -40,6 +40,7 @@ export interface MailboxSyncHooks {
   queueHold(agentId: string): QueueHold | null;
   channelRequests(agentId: string): QueueChannelRequest[];
   threadRequestsChanged(agentId: string): void;
+  waitWakesChanged(agentId: string): void;
 }
 
 export interface MailboxSyncOptions {
@@ -286,6 +287,7 @@ export class MailboxSync {
     ]);
     this.#hooks.emit({ type: "queue-changed", snapshot: queue });
     if (routinesChanged) this.#routines.stateChanged(agentId);
+    this.#hooks.waitWakesChanged(agentId);
     this.#emitThreadRequests();
     const affectedAgents = new Set([agentId, ...this.#mailbox.senderAgentIdsForRecipient(agentId)]);
     for (const affectedAgentId of affectedAgents) {

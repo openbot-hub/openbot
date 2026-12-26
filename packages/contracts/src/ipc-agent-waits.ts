@@ -12,6 +12,7 @@ export interface AgentWait {
   createdAt: string;
   wokenAt: string | null;
   wakeDeliveryId: string | null;
+  wakePending?: boolean;
 }
 
 export interface AgentWaitsSnapshot {
@@ -35,7 +36,8 @@ function isAgentWait(value: unknown): value is AgentWait {
     (value.routineId === null || isIdentifier(value.routineId)) &&
     isBoundedString(value.createdAt, 160) &&
     (value.wokenAt === null || isBoundedString(value.wokenAt, 160)) &&
-    (value.wakeDeliveryId === null || isIdentifier(value.wakeDeliveryId))
+    (value.wakeDeliveryId === null || isIdentifier(value.wakeDeliveryId)) &&
+    (value.wakePending === undefined || typeof value.wakePending === "boolean")
   );
 }
 

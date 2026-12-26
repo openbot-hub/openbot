@@ -56,6 +56,7 @@ async function openHost(root: string) {
       queueHold: () => null,
       channelRequests: () => [],
       threadRequestsChanged: () => {},
+      waitWakesChanged: () => {},
     },
   });
   await runCauseEffect(store.initialize());
