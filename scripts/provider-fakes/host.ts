@@ -174,7 +174,7 @@ export const xorCipher: CustomProviderCipher = {
   decrypt: (value) => Buffer.from(value.map((byte) => byte ^ 0x5a)).toString("utf8"),
 };
 
-export interface ThreadStartParams {
+interface ThreadStartParams {
   cwd: string;
   model?: string;
   effort?: string;
