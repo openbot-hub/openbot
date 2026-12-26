@@ -2066,7 +2066,9 @@ about to start the next message and no work has started, `AgentService` applies 
 sessions of the chat and of each task thread, so each one gets a handoff on the new provider. When the
 new provider only stopped for idleness (`ProviderRuntime.wakesAfterIdleStop`), a model that a user or an
 agent chose is saved at once and the CLI starts in the background; a failed start then shows at the next
-message. Any other change waits for the start, and is queued when the agent became busy during that wait
+message. When the program file of that CLI is gone (`ProviderRuntime.programIsGone`), the change waits for
+the start, which looks for another copy. With no other copy, the change is refused and the agent keeps its
+model (#41634). Any other change waits for the start, and is queued when the agent became busy during that wait
 (#40622, `scripts/opencode-idle-wake-send-e2e.ts`). A
 queued change that fails on an idle agent, such as for a provider that is now off, is removed. A
 joined server's client queues the same change on `agent-pending-runtime-v1` (see
