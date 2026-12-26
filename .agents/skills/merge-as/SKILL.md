@@ -79,7 +79,8 @@ T="$(gh auth token --user <account>)" && GH_TOKEN="$T"
 3. List the accounts: `gh auth status --hostname github.com`. Select `<account>`.
    Use the first line that applies:
    - the account in the command;
-   - the account in the account line of `TASKS.md` for `<branch>`;
+   - the account in the account line of `TASKS.md` for `<branch>`, when it is not
+     `<default>`;
    - the account that opened the pull request, when it is in the list and is not
      `<default>`;
    - `<default>`, when there is an open pull request and `<default>` did not open
@@ -213,7 +214,7 @@ do the steps of that skill, and add the account to its commands.
 
 Obey this section for each new issue in this thread, also when a different skill
 creates it, and also after the merge. After the merge, use the `<account>` of the
-merge report. When it is not in the context, ask the user.
+merge report, not its `<approver>`. When it is not in the context, ask the user.
 
 Create an issue only when the user asked for it. When you find a problem that is
 not part of the task, show the title and a short summary, and wait for the answer.
@@ -323,8 +324,9 @@ immediately after it.
    a maintainer must merge.
 6. Read the author on `main`:
    `gh api repos/openbot-hub/openbot/commits/<merge-sha> --jq .author.login`.
-   Report the approval (done, or skipped with the reason), the account that
-   merged, and the author.
+   Report the approval (done, or skipped with the reason), `<approver>`, which
+   merged, `<account>`, which did the work, and the author. Name the two accounts
+   separately, also when they are the same.
 7. Obey "The next pull request". Do not sign out: the user does that with
    `/merge-as logout`.
 
@@ -340,9 +342,10 @@ Obey this section after the merge, in the same thread.
      their author from the start, so do not do Step 2. When the new branch already
      has commits of the developer, ask before you change their author: the
      approval of the rewrite was for the first branch only.
-2. When the user did not ask for one, delete the account line in `TASKS.md`. The
-   account is then not in use in this thread, but it stays signed in to `gh`. Tell
-   the user.
+2. When the user did not ask for one, delete the account line in `TASKS.md`.
+   `<account>` then does no more commits, pushes or pull requests in this thread.
+   It still creates the issues that the user asks for, and it stays signed in to
+   `gh`. Tell the user.
 3. When the user asks for a new pull request later in this thread, ask one time,
    before the first commit: `<account>` or `<default>`. With `<account>`, do item 1.
    With `<default>`, this skill does not apply.
