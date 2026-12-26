@@ -5,6 +5,7 @@ import type {
   AgentSessionSettingValue,
   McpServerConfig,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
@@ -84,6 +85,7 @@ export interface AgentClient {
   readonly turnContext?: boolean;
   readonly userInputNote?: boolean;
   readonly modelAddressVariable?: string;
+  commandProxyVariables?(codexConfig: DynamicRecord | null): Readonly<Record<string, string>>;
   readonly running: boolean;
   readonly withoutModelsReason?: string | null;
   readonly readHistory?: ReadProviderHistory;

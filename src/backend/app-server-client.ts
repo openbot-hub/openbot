@@ -25,6 +25,7 @@ import {
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
 import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
+import { commandNoProxy, withLocalAddressesDirect } from "./codex-proxy-bypass";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -291,6 +292,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
   readonly #launchProcess: ProcessLaunch | undefined;
+  readonly #proxyExceptions: readonly string[];
 
   constructor(
     executable: string,
@@ -301,9 +303,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     modelAddressVariable?: string,
     launchProcess?: ProcessLaunch,
     cliVersion?: string,
+    proxyExceptions: readonly string[] = [],
   ) {
     super();
     this.#launchProcess = launchProcess;
+    this.#proxyExceptions = proxyExceptions;
     if (cliVersion) this.cliVersion = cliVersion;
     this.#turnContext = turnContext;
     this.#executable = executable;
@@ -321,6 +325,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return codexHomeDirectory(codexEnvironment(this.#extraEnv));
   }
 
+  commandProxyVariables(codexConfig: DynamicRecord | null): Readonly<Record<string, string>> {
+    return commandNoProxy(codexEnvironment(this.#extraEnv), codexConfig);
+  }
+
   start(): void {
     if (this.running) return;
 
@@ -335,7 +343,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       "--listen",
       "stdio://",
     ]);
-    const child = startCodexProcess(target, codexEnvironment(this.#extraEnv), this.#launchProcess);
+    const env = codexEnvironment(this.#extraEnv);
+    withLocalAddressesDirect(env, this.#proxyExceptions);
+    const child = startCodexProcess(target, env, this.#launchProcess);
     this.#process = child;
 
     child.stdin.on("error", (error) => this.#fail(error, child));

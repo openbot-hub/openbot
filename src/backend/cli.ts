@@ -10,6 +10,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Option, Result, type Scope } from "effect";
+import { windowsProxyExceptions } from "./codex-proxy-bypass";
 import { providerCheckTimeoutMs } from "./disk-restore";
 import type { SignInRegion } from "./kimi-region";
 import { limitProcessOutputDrain, type ProcessLaunch } from "./process-launch";
@@ -42,6 +43,7 @@ interface ResolvedCli {
   version: string;
   launchPath?: string;
   incomplete?: true;
+  proxyExceptions?: readonly string[];
 }
 
 export interface CodexCliInfo extends ResolvedCli {
@@ -136,7 +138,13 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
             throw new CodexCliError(sourceText("error.provider.codexOutdated", { version }), "outdated");
           }
 
-          return { executable: candidate.executable, version, source: candidate.source, ...launch };
+          return {
+            executable: candidate.executable,
+            version,
+            source: candidate.source,
+            ...launch,
+            ...(yield* codexProxyExceptions()),
+          };
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
       );
       if (Result.isSuccess(attempt)) {
@@ -1207,6 +1215,7 @@ const WINDOWS_PATH_KEYS = [
   "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
 ];
 
+const WINDOWS_PROXY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 const REGISTRY_PATH_REUSE_MS = 5 * 60_000;
 const WINDOWS_LOOKUP_REUSE_MS = 10 * 60_000;
 const WINDOWS_LOOKUP_MISS_REUSE_MS = 60_000;
@@ -1334,6 +1343,21 @@ export const windowsRegistryPathFolders = Effect.fn("Cli.windowsRegistryPathFold
   };
   registryPathRead = read;
   return yield* Effect.promise(() => read.folders);
+});
+
+const codexProxyExceptions = Effect.fn("Cli.codexProxyExceptions")(function* () {
+  if (process.platform !== "win32") return {};
+  const output = yield* Effect.promise(() =>
+    sharedWindowsLookup(WINDOWS_PROXY_KEY, async () => {
+      const query = ["query", WINDOWS_PROXY_KEY, "/v", "ProxyOverride"];
+      const { stdout } = await execFileAsync(windowsSystemTool("reg.exe"), query, {
+        timeout: 5_000,
+        windowsHide: true,
+      });
+      return stdout;
+    }),
+  );
+  return { proxyExceptions: windowsProxyExceptions(output) };
 });
 
 function windowsPathKey(folder: string): string {
