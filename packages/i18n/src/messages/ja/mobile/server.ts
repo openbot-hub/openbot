@@ -837,6 +837,8 @@ export const messages = {
     "「自動」は、サーバーを実行しているコンピューターのプロキシ設定を使用します。変更するとプロファイルの開いているタブは閉じます。",
   "mobile.server.browserProxies.shareHint":
     "あなたのコンピュータを使用するには、OpenBot デスクトップアプリで共有してください。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} の OpenBot は Vault のファイルを読み取れません。{host} でシステムのキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。それでも解決しない場合にだけ、{host} で Vault をリセットしてください。",
   "mobile.server.vault.importFailedTitle": "パスワードをインポートできませんでした",
   "mobile.server.vault.payWithoutAsking": "確認なしで支払う",
   "mobile.server.vault.cardLimitPayment": "1 回の支払いの上限 (USD)",

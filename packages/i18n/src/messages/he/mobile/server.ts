@@ -860,7 +860,8 @@ export const messages = {
   "mobile.server.vault.loading": "טוען את הכספת…",
   "mobile.server.vault.loadFailed": "לא ניתן לקרוא את הכספת של השרת הזה.",
   "mobile.server.vault.statusUnavailable": "ל-{host} אין אחסון לסודות, ולכן הכספת שלו לא יכולה לשמור פריטים.",
-  "mobile.server.vault.statusUnreadable": "קובץ הכספת ב-{host} אינו קריא. יש לאפס את הכספת ב-OpenBot ב-{host}.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot ב-{host} אינו יכול לקרוא את קובץ הכספת. ב-{host}, יש לבטל את הנעילה של מחזיק המפתחות של המערכת, ואז לצאת מ-OpenBot ולפתוח אותו שוב. יש לאפס שם את הכספת רק אם זה לא עוזר.",
   "mobile.server.vault.description":
     "סוכנים ב-{host} משתמשים בפריטים האלה כדי להתחבר, לשלם ולמלא טפסים. סיסמאות, מספרי כרטיס וקודי אבטחה נשארים ב-{host}. הטלפון הזה לא יכול להציג אותם.",
   "mobile.server.vault.logins": "התחברויות",

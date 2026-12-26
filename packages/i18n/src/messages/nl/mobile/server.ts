@@ -845,6 +845,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot op {host} kan het kluisbestand niet lezen. Ontgrendel op {host} de sleutelhanger van het systeem, stop OpenBot daarna en open het opnieuw. Reset de kluis daar alleen als dat niet helpt.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
   "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
   "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",

@@ -990,7 +990,7 @@ export const messages = {
   "mobile.server.vault.loadFailed": "تعذّرت قراءة خزنة هذا الخادم.",
   "mobile.server.vault.statusUnavailable": "لا يملك {host} تخزينًا للأسرار، لذا لا تستطيع خزنته حفظ العناصر.",
   "mobile.server.vault.statusUnreadable":
-    "ملف الخزنة على {host} غير قابل للقراءة. أعد تعيين الخزنة في OpenBot على {host}.",
+    "لا يمكن لـ OpenBot على {host} قراءة ملف الخزنة. على {host}، افتح قفل سلسلة مفاتيح النظام، ثم أنهِ OpenBot وافتحه من جديد. لا تُعد تعيين الخزنة هناك إلا إذا لم ينجح ذلك.",
   "mobile.server.vault.description":
     "يستخدم الوكلاء على {host} هذه العناصر لتسجيل الدخول والدفع وملء النماذج. تبقى كلمات المرور وأرقام البطاقات ورموز الأمان على {host}. لا يستطيع هذا الهاتف عرضها.",
   "mobile.server.vault.logins": "بيانات تسجيل الدخول",

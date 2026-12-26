@@ -949,6 +949,8 @@ export const messages = {
     "„Automatycznie” używa ustawień proxy komputera, na którym działa serwer. Zmiana zamyka otwarte karty profilu.",
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot na {host} nie może odczytać pliku Sejfu. Na {host} odblokuj systemowy pęk kluczy, a potem zakończ OpenBot i otwórz go ponownie. Zresetuj tam Sejf tylko wtedy, gdy to nie pomoże.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
   "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
   "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",

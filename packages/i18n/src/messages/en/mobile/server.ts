@@ -934,7 +934,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.loadFailed": "Could not read the Vault of this server.",
   "mobile.server.vault.statusUnavailable": "{host} has no secret storage, so its Vault cannot save items.",
   "mobile.server.vault.statusUnreadable":
-    "The Vault file on {host} is unreadable. Reset the Vault in OpenBot on {host}.",
+    "OpenBot on {host} cannot read the Vault file. On {host}, unlock the system keychain or keyring, then quit OpenBot and open it again. Reset the Vault there only if that does not help.",
   "mobile.server.vault.description":
     "Agents on {host} use these items to sign in, pay and fill in forms. Passwords, card numbers and security codes stay on {host}. This phone cannot show them.",
   "mobile.server.vault.logins": "Logins",

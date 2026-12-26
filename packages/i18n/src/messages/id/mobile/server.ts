@@ -954,7 +954,7 @@ export const messages = {
   "mobile.server.vault.statusUnavailable":
     "{host} tidak memiliki penyimpanan rahasia sehingga Brankas tidak dapat menyimpan item.",
   "mobile.server.vault.statusUnreadable":
-    "File Brankas di {host} tidak dapat dibaca. Reset Brankas di OpenBot di {host}.",
+    "OpenBot di {host} tidak dapat membaca file Brankas. Di {host}, buka kunci penyimpanan kunci sistem, lalu keluar dari OpenBot dan buka lagi. Reset Brankas di sana hanya jika cara itu tidak berhasil.",
   "mobile.server.vault.description":
     "Agen di {host} menggunakan item ini untuk masuk, membayar, dan mengisi formulir. Kata sandi, nomor kartu, dan kode keamanan tetap di {host}. Ponsel ini tidak dapat menampilkannya.",
   "mobile.server.vault.logins": "Data masuk",

@@ -782,7 +782,8 @@ export const messages = {
   "mobile.server.vault.loading": "กำลังโหลดห้องนิรภัย…",
   "mobile.server.vault.loadFailed": "ไม่สามารถอ่านห้องนิรภัยของเซิร์ฟเวอร์นี้ได้",
   "mobile.server.vault.statusUnavailable": "{host} ไม่มีที่เก็บข้อมูลลับ ห้องนิรภัยจึงบันทึกรายการไม่ได้",
-  "mobile.server.vault.statusUnreadable": "ไฟล์ห้องนิรภัยบน {host} อ่านไม่ได้ รีเซ็ตห้องนิรภัยใน OpenBot บน {host}",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot บน {host} อ่านไฟล์ห้องนิรภัยไม่ได้ บน {host} ให้ปลดล็อกพวงกุญแจของระบบ แล้วออกจาก OpenBot และเปิดใหม่ รีเซ็ตห้องนิรภัยที่นั่นเฉพาะเมื่อวิธีนี้ไม่ได้ผล",
   "mobile.server.vault.description":
     "เอเจนต์บน {host} ใช้รายการเหล่านี้เพื่อลงชื่อเข้าใช้ ชำระเงิน และกรอกแบบฟอร์ม รหัสผ่าน หมายเลขบัตร และรหัสความปลอดภัยจะอยู่บน {host} โทรศัพท์นี้แสดงข้อมูลเหล่านี้ไม่ได้",
   "mobile.server.vault.logins": "ข้อมูลเข้าสู่ระบบ",

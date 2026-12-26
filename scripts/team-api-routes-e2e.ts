@@ -22945,6 +22945,13 @@ try {
     writeFileSync(vaultFile, JSON.stringify({ version: 1, record: "bm90LWEtcmVjb3Jk" }));
     await Effect.runPromise(vault.load());
     const unreadable = await vaultCall(adaToken, VAULT_ROUTES.list);
+    const closedFile = readFileSync(vaultFile, "utf8");
+    const closedSave = await vaultCall(adaToken, VAULT_ROUTES.save, login);
+    check(
+      "a save to a Vault that the host cannot read says where the recovery steps are and keeps the file",
+      errorIs(closedSave, 400, sourceText("error.vault.closed")) && readFileSync(vaultFile, "utf8") === closedFile,
+      summary(closedSave),
+    );
     const reset = await vaultCall(adaToken, VAULT_ROUTES.reset);
     check(
       "an admin resets a Vault that the host cannot read to no items",

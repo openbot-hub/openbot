@@ -844,6 +844,8 @@ export const messages = {
     "“Otomatik”, sunucuyu çalıştıran bilgisayarın proxy ayarlarını kullanır. Bir değişiklik profilin açık sekmelerini kapatır.",
   "mobile.server.browserProxies.shareHint":
     "Bilgisayarınızı kullanmak için onu OpenBot masaüstü uygulamasında paylaşın.",
+  "mobile.server.vault.statusUnreadable":
+    "{host} üzerindeki OpenBot, Vault dosyasını okuyamıyor. {host} üzerinde sistem anahtarlığının kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Oradaki Vault'u yalnızca bu işe yaramazsa sıfırlayın.",
   "mobile.server.vault.importFailedTitle": "Parolalar içe aktarılamadı",
   "mobile.server.vault.payWithoutAsking": "Sormadan öde",
   "mobile.server.vault.cardLimitPayment": "Ödeme başına limit (USD)",

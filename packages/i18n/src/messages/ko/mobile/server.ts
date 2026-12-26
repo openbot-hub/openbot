@@ -810,6 +810,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "‘자동’은 서버를 실행하는 컴퓨터의 프록시 설정을 사용해요. 변경하면 프로필의 열린 탭이 닫혀요.",
   "mobile.server.browserProxies.shareHint": "내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 공유하세요.",
+  "mobile.server.vault.statusUnreadable":
+    "{host}의 OpenBot이 Vault 파일을 읽을 수 없어요. {host}에서 시스템 키링의 잠금을 해제한 다음 OpenBot을 종료하고 다시 여세요. 그래도 해결되지 않을 때만 그곳에서 Vault를 초기화하세요.",
   "mobile.server.vault.importFailedTitle": "비밀번호를 가져올 수 없어요",
   "mobile.server.vault.payWithoutAsking": "확인 없이 결제",
   "mobile.server.vault.cardLimitPayment": "결제당 한도(USD)",

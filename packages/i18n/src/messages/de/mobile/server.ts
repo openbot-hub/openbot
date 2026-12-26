@@ -873,6 +873,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "„Automatisch“ verwendet die Proxy-Einstellungen des Computers, auf dem der Server läuft. Eine Änderung schließt die offenen Tabs des Profils.",
   "mobile.server.browserProxies.shareHint": "Teile deinen Computer in der OpenBot-Desktop-App, um ihn zu verwenden.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot auf {host} kann die Vault-Datei nicht lesen. Entsperre auf {host} den Schlüsselbund des Systems, beende dann OpenBot und öffne es erneut. Setze den Vault dort nur zurück, wenn das nicht hilft.",
   "mobile.server.vault.importFailedTitle": "Die Passwörter konnten nicht importiert werden",
   "mobile.server.vault.payWithoutAsking": "Ohne Nachfrage zahlen",
   "mobile.server.vault.cardLimitPayment": "Limit pro Zahlung (USD)",

@@ -792,6 +792,8 @@ export const messages = {
   "mobile.server.browserProxies.change": "更改代理",
   "mobile.server.browserProxies.choiceHint": "“自动”使用运行服务器的电脑的代理设置。更改会关闭该配置文件打开的标签页。",
   "mobile.server.browserProxies.shareHint": "要使用你的电脑，请在 OpenBot 桌面应用中共享它。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} 上的 OpenBot 无法读取保险库文件。请在 {host} 上解锁系统密钥环，然后退出 OpenBot 并重新打开。只有在这样做无效时才在那里重置保险库。",
   "mobile.server.vault.importFailedTitle": "无法导入密码",
   "mobile.server.vault.payWithoutAsking": "无需询问即付款",
   "mobile.server.vault.cardLimitPayment": "单笔付款限额（美元）",

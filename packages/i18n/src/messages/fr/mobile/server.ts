@@ -855,6 +855,8 @@ export const messages = {
     "« Automatique » utilise les réglages de proxy de l’ordinateur qui exécute le serveur. Un changement ferme les onglets ouverts du profil.",
   "mobile.server.browserProxies.shareHint":
     "Pour utiliser votre ordinateur, partagez-le dans l’application de bureau OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot sur {host} ne peut pas lire le fichier du Vault. Sur {host}, déverrouillez le trousseau du système, puis quittez OpenBot et rouvrez-le. Réinitialisez-y le Vault seulement si cela ne suffit pas.",
   "mobile.server.vault.importFailedTitle": "Impossible d’importer les mots de passe",
   "mobile.server.vault.payWithoutAsking": "Payer sans demander",
   "mobile.server.vault.cardLimitPayment": "Limite par paiement (USD)",
