@@ -74,6 +74,14 @@ export const messages = {
   "error.workflow.mediaEmptyRequest":
     "Bir açıklama yazın ya da bir metin veya görsel gelmesi için önceki adımları çalıştırın.",
   "error.workflow.mediaInputNotImage": "Bu adım yalnızca görsel alır, video almaz. Videodan gelen bağlantıyı kaldırın.",
+  "error.workflow.mediaInputTooLarge":
+    "Bu adımdaki bir resim çok büyük. Her biri en fazla 7 MB, toplamı en fazla 14 MB olan resimler kullanın.",
+  "error.workflow.mediaInputType":
+    "Bu model yalnızca PNG, JPEG ve WebP resimleri kabul eder. Bu türlerden bir resim bağlayın.",
+  "error.workflow.creditMediaPictureRequired":
+    "Bu model bir resim istiyor. Bu adıma bir resim adımı bağlayıp yeniden çalıştırın.",
+  "error.workflow.creditMediaPromptRequired":
+    "Bu model bir açıklama istiyor. Bu adıma bir açıklama yazın veya bir metin adımı bağlayın.",
   "error.workflow.mediaInputNotClip":
     "Bu giriş yalnızca video ve ses dosyası alır. Dosyadan gelen bağlantıyı kaldırın.",
   "error.workflow.stepMissing": "Bu adım artık yok.",

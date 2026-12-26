@@ -90,6 +90,22 @@ export const messages = {
   "marketplace.agent.updateAvailable": "Güncelleme var",
   "marketplace.agent.update": "Yenile",
   "marketplace.agent.openChat": "Sohbete git",
+  "marketplace.agentUpdate.title": "{name} güncellensin mi?",
+  "marketplace.agentUpdate.body": {
+    one: "{count} beceride yerel değişiklik var. Değiştir'i seçmedikçe oldukları gibi kalır.",
+    other: "{count} beceride yerel değişiklik var. Değiştir'i seçmedikçe oldukları gibi kalır.",
+  },
+  "marketplace.agentUpdate.listLabel": "Yerel değişiklikli beceriler",
+  "marketplace.agentUpdate.keep": "Değişiklikleriniz kalır",
+  "marketplace.agentUpdate.lost": "Değişiklikleriniz kaybolur",
+  "marketplace.agentUpdate.choiceLabel": "{name} korunsun mu, değiştirilsin mi",
+  "marketplace.agentUpdate.keepOption": "Koru",
+  "marketplace.agentUpdate.replace": "Değiştir",
+  "marketplace.agentUpdate.others": {
+    one: "{count} beceri daha güncellenir.",
+    other: "{count} beceri daha güncellenir.",
+  },
+  "marketplace.agentUpdate.confirm": "Ajanı güncelle",
   "marketplace.app.connect": "Bağlantı kur",
 
   "marketplace.app.reconnect": "Yeniden bağlan",

@@ -35,4 +35,20 @@ export const messages = {
     "OpenBot teslimatı doğrulamadan bağlantı sona erdi. Başka bir kod göndermemek için teslimatı kontrol edin.",
   "error.auth.deliveryUnknown":
     "OpenBot oturum açma kodunun gönderilip gönderilmediğini doğrulayamadı. Yeniden göndermeden önce teslimatı kontrol edin.",
+  "error.auth.companySignInFailed": "Şirket girişi tamamlanmadı. Tekrar deneyin.",
+  "error.auth.companySignInCancelled": "Şirket girişi iptal edildi.",
+  "error.auth.companySignInTimeout": "Şirket girişi çok uzun sürdü. Giriş sayfasını yeniden açın.",
+  "error.auth.companySignInRefused": "Şirketinizdeki giriş iptal edildi veya reddedildi.",
+  "error.auth.companySignInDomainMismatch": "Şirket hesabının e-postası, kurulumda olmayan bir alan adında.",
+  "error.auth.companySignInAccountDisabled": "Şirketiniz bu hesabı kapattı. Yöneticinize danışın.",
+  "error.auth.companySignInOff": "Bu e-posta için şirket girişi kapalı.",
+  "error.auth.companySignInEmailMissing": "Şirket hesabınız doğrulanmış bir e-posta adresi vermedi.",
+  "error.auth.companySignInUnavailable": "Bu OpenBot, şirket girişi için tarayıcı açamıyor.",
+  "error.auth.companySignInProviderRejected": "Sağlayıcı, istemci kimliğini veya gizli anahtarı kabul etmedi.",
+  "error.auth.companySignInTokenInvalid": "Sağlayıcı, OpenBot'un doğrulayamadığı bir giriş bilgisi verdi.",
+  "error.auth.companySignInProviderUnreachable": "Şirket giriş sağlayıcısı yanıt vermedi.",
+  "error.auth.companySignInDomainTaken": "Bu alan adlarından biri zaten başka bir sunucu üzerinden giriş yapıyor.",
+  "error.auth.companySignInNoServer": "Şirket girişini kurmadan önce bu sunucuyu başlatın.",
+  "error.auth.browserExtensionNotListed":
+    "OpenBot bu uzantıyı tanımıyor. İptal'e tıklayın ve OpenBot'u Chrome Web Mağazası'ndan yükleyin. E-posta kodunu yalnızca bu uzantıyı OpenBot'un GitHub deposundan aldıysanız kullanın.",
 } as const satisfies PartialTranslation<typeof source>;

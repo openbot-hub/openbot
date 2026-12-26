@@ -37,7 +37,9 @@ export const messages = {
   "error.voice.speech.modelRequired": "Konuşma modelini Ayarlar → Ses bölümünden indirin.",
   "error.voice.speech.timedOut": "Yanıtı sesli okuma zaman aşımına uğradı.",
   "error.voice.speech.failed": "OpenBot yanıtı sesli okuyamadı.",
+  "error.voice.speech.providerFailed": "{provider} sesi göndermedi. Tekrar deneyin.",
   "error.voice.speech.providerRefused": "{provider} sesi oluşturmayı reddetti: {reason}",
+  "error.voice.speech.providerUnreachable": "{provider} ile bağlantı kurulamadı. Bağlantıyı kontrol edin.",
   "error.voice.recordingNotKept": "OpenBot ses kaydını saklayamadı.",
   "error.voice.live.timedOut":
     "Codex canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
@@ -69,9 +71,19 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google, OpenBot'un okuyamadığı bir yanıt gönderdi. Tekrar deneyin.",
   "error.voice.geminiLive.connectionLost":
     "Gemini canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
+  "error.voice.server.routeOff": "Ses sunucusu bunun için ayarlanmamış. Ayarlar → Ses bölümünü kontrol edin.",
+  "error.voice.server.keyRefused": "{host} API anahtarını reddetti.",
+  "error.voice.server.invalidAnswer": "{host} OpenAI uyumlu bir yanıt göndermedi.",
+  "error.voice.server.invalidAudio": "{host} OpenBot'un çalamadığı bir ses gönderdi. WAV gönderen bir sunucu kullanın.",
+  "error.voice.server.tooLarge": "{host} sunucusundan gelen yanıt çok büyük.",
   "error.voice.server.modelUnsupported":
     "{host}, {model} ile yazıya dökemiyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir dikte modeli seçin.",
   "error.voice.server.speechModelUnsupported":
     "{host}, {model} ile yanıtları sesli okuyamıyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir sesli yanıt modeli seçin.",
   "error.voice.server.noModels": "{host} dikte veya sesli yanıtlar için model sunmuyor. Adresi kontrol edin.",
+  "error.voice.host.preparing": "Sunucu konuşma tanıma modelini indiriyor. Birkaç dakika sonra tekrar deneyin.",
+  "error.voice.host.notSetUp":
+    "Bu sunucuda konuşma tanıma kurulu değil. Sahibinden Ayarlar → Ses bölümünden kurmasını isteyin.",
+  "error.voice.host.invalidRecording": "Kayıt geçerli değil. Yeniden kaydedin.",
+  "error.voice.host.tooLong": "Kayıt çok uzun. 2 dakika veya daha kısa konuşun.",
 } as const satisfies PartialTranslation<typeof source>;
