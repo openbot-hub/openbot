@@ -1321,6 +1321,23 @@ agent then works without that app until its next connection. `scripts/opencode-m
 drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
 later versions do not wait in line.
 
+OpenCode opens a chat also when an MCP server failed, and says nothing about it over ACP (#41595). Its
+server has a random password, so `opencode mcp list` from outside does not show the chat's servers.
+From OpenCode 2, the plugin `openbot-mcp-status` (`opencode-mcp-status.ts`) runs in that server. On each
+`mcp.status.changed` event it writes the name of each server of its folder and one known reason, such as
+`HTTP 503`, to a private temporary folder. It never writes the error text, which can hold an address or a
+key. After a chat opens, the ACP client reads the file and shows the notice "could not start the MCP
+server" for each failed server that it gave to the chat. While the relay still waits for the
+start of a stdio server, the relay sends the notice, because the program can still start. OpenCode 1 gets no plugin and shows no
+notice.
+
+OpenCode tries a failed server again only while messages come, six times at most, and a new chat in the
+folder does not connect it. So when a chat opens and the plugin's file says that a server of the folder
+failed, the ACP client asks that server itself for its tools, as Test connection does, for 3 s at most.
+Only when the server answers, the client changes its `X-OpenBot-Reconnect` header, and OpenCode connects
+it again. OpenCode lets each chat of a folder wait while one server connects, up to 30 s, so a server
+that still fails must not get a new header. A refused sign-in waits for the user.
+
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
 `experimental.location_idle_timeout` (60 minutes by default). OpenBot keeps one OpenCode process for

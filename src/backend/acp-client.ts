@@ -156,7 +156,7 @@ import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
-import { isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
+import { answersMcpClient, isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
 import {
   type AcpMcpServer,
   type AcpStdioRelay,
@@ -383,6 +383,17 @@ const ACP_WORK_HOLD_POLL_MS = 60_000;
 
 const ACP_SILENT_MCP_CHECK_MS = 20_000;
 
+const ACP_MCP_STATES_SETTLE_MS = 1_000;
+
+const ACP_MCP_STATES_READS = 10;
+
+const ACP_FAILED_MCP_CHECK_MS = 3_000;
+
+interface AcpSessionMcpStates {
+  readonly states: (cwd: string) => Effect.Effect<ReadonlyMap<string, string | null>>;
+  readonly remove: Effect.Effect<void>;
+}
+
 const idleStoppedSessions = new Set<string>();
 
 const stoppedUnsentPrompts = new Map<string, { blocks: ContentBlock[]; handoff: string | undefined }>();
@@ -565,6 +576,23 @@ interface UsedStdioRelay {
   key: string | null;
   entry: SharedStdioRelay;
   generation: StdioRelayGeneration;
+}
+
+function asStartedInChat(
+  server: ResolvedMcpServer,
+  cwd: string,
+  environment: Readonly<Record<string, string>>,
+): ResolvedMcpServer {
+  if (server.config.transport === "http") return server;
+  return {
+    ...server,
+    workingDirectory: resolve(cwd, server.workingDirectory),
+    runtimeEnvironment: { ...environment, ...server.runtimeEnvironment },
+  };
+}
+
+function directoryMcpServerKey(cwd: string, name: string): string {
+  return JSON.stringify([cwd, name]);
 }
 
 function takeUnusedGenerations(entry: SharedStdioRelay): StdioRelayGeneration[] {
@@ -878,6 +906,7 @@ export interface AcpProviderOptions {
   firstUpdateMs?: number;
   endpointCheckMs?: number;
   reportMcpDrops?: McpDropReporter | undefined;
+  sessionMcpStates?: AcpSessionMcpStates;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
   mcpReconnect?: McpReconnectSource | undefined;
@@ -951,6 +980,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #bridge = new LocalMcpBridge();
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   readonly #directoryMcpServers = new Map<string, { names: Set<string>; agents: Set<string | null> }>();
+  readonly #directoryMcpReconnects = new Map<string, number>();
   readonly #silentMcpServers = new Set<string>();
   readonly #mcpServersInTest = new Set<string>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
@@ -1394,6 +1424,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             for (const id of leftoverSessions) this.#deleteSessionByCommand(id);
           }),
         ),
+        Effect.ensuring(this.options.sessionMcpStates?.remove ?? Effect.void),
       );
     yield* Effect.forEach(
       leftovers,
@@ -3071,7 +3102,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
-            given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
+            yield* this.#renewFailedMcpServers(cwd, usable, ownMcpServerNames);
+            given = this.#withMcpReconnects(cwd, given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
             let mcpServers = refusedBefore ? [] : [...given, ...mcp.servers];
@@ -3345,6 +3377,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             for (const failure of early) this.#reportMcpServerFailure(thread, failure);
             this.#claimMcpStartup(thread);
             this.#checkAnnouncedMcpServers(id);
+            yield* this.#reportSessionMcpFailures(thread).pipe(Effect.forkIn(this.#scope));
             return { thread: { id } };
           } catch (error) {
             if (this.#flavor.authRequiredSignsOut && error instanceof RequestError && error.code === -32000) {
@@ -5503,6 +5536,42 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     ]);
   }
 
+  readonly #reportSessionMcpFailures = Effect.fn("AcpAgentClient.reportSessionMcpFailures")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+  ) {
+    const source = this.options.sessionMcpStates;
+    if (!source || thread.throwaway || thread.restore.mcpServers.length <= thread.mcp.servers.length) return;
+    const given = thread.restore.mcpServers.map((server) => server.name);
+    let states: ReadonlyMap<string, string | null> = new Map();
+    for (let read = 0; read < ACP_MCP_STATES_READS; read += 1) {
+      yield* Effect.sleep(ACP_MCP_STATES_SETTLE_MS);
+      states = yield* source.states(thread.cwd);
+      if (given.every((name) => states.has(name))) break;
+    }
+    for (const [name, reason] of states)
+      if (reason !== null)
+        yield* this.#reportSessionMcpFailure(thread, source, name, reason).pipe(Effect.forkIn(this.#scope));
+  });
+
+  readonly #reportSessionMcpFailure = Effect.fn("AcpAgentClient.reportSessionMcpFailure")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    source: AcpSessionMcpStates,
+    name: string,
+    firstReason: string,
+  ) {
+    const relay = thread.relayed.byName.get(name);
+    const isOpen = () => this.#threads.get(thread.id) === thread;
+    let reason: string | null | undefined = firstReason;
+    while (isOpen() && relay?.abandonedStart() === "waiting") {
+      yield* Effect.sleep(ACP_MCP_STATES_SETTLE_MS);
+      reason = (yield* source.states(thread.cwd)).get(name);
+    }
+    if (!isOpen() || !reason || relay?.abandonedStart() === "reported") return;
+    this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
+  });
+
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
     this.options.reportMcpDrops?.(this.provider, [
       { name: this.#savedMcpServerName(cwd, name), reason: "failed_to_start", detail },
@@ -5565,20 +5634,52 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     };
   }
 
+  readonly #renewFailedMcpServers = Effect.fn("AcpAgentClient.renewFailedMcpServers")(function* (
+    this: AcpAgentClient,
+    cwd: string,
+    usable: readonly UsableMcpServer[],
+    own: readonly string[],
+  ) {
+    const source = this.options.sessionMcpStates;
+    if (!source) return;
+    const states = yield* source.states(cwd);
+    const environment = this.#processEnvironment();
+    const failed = usable.flatMap((server) => {
+      const name = acpMcpServerName(server.config, own, this.#flavor.mcpServerName);
+      const reason = states.get(name) ?? null;
+      const waitsForUser = reason === null || mcpProviderFailureKind(reason) === "sign_in";
+      return waitsForUser || server.error !== undefined
+        ? []
+        : [{ name, server: asStartedInChat(server, cwd, environment) }];
+    });
+    const renewed = yield* Effect.filter(
+      failed,
+      ({ server }) => answersMcpClient(server, ACP_FAILED_MCP_CHECK_MS, this.#scope),
+      {
+        concurrency: "unbounded",
+      },
+    );
+    for (const { name } of renewed) {
+      const key = directoryMcpServerKey(cwd, name);
+      this.#directoryMcpReconnects.set(key, (this.#directoryMcpReconnects.get(key) ?? 0) + 1);
+    }
+  });
+
   #withMcpReconnects(
+    cwd: string,
     servers: readonly AcpMcpServer[],
     usable: readonly UsableMcpServer[],
     own: readonly string[],
   ): AcpMcpServer[] {
-    const reconnect = this.#flavor.mcpServersPerDirectory ? this.options.mcpReconnect : undefined;
-    if (!reconnect) return [...servers];
+    if (!this.#flavor.mcpServersPerDirectory) return [...servers];
     const counts = new Map<string, number>();
     for (const { config, error } of usable) {
       const name = acpMcpServerName(config, own, this.#flavor.mcpServerName);
-      if (error === undefined && !counts.has(name)) counts.set(name, reconnect(config.id));
+      if (error === undefined && !counts.has(name)) counts.set(name, this.options.mcpReconnect?.(config.id) ?? 0);
     }
     return servers.map((server) => {
-      const count = counts.get(server.name) ?? 0;
+      const renewed = this.#directoryMcpReconnects.get(directoryMcpServerKey(cwd, server.name)) ?? 0;
+      const count = (counts.get(server.name) ?? 0) + renewed;
       if (!("type" in server) || count === 0) return server;
       return { ...server, headers: [...server.headers, { name: MCP_RECONNECT_HEADER, value: String(count) }] };
     });

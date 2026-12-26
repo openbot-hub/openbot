@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import type { McpServerConfig } from "@openbot/contracts/ipc";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { listenOnLoopback } from "./electron-fixture";
@@ -21,6 +23,8 @@ import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-mcp-reconnect");
 const SLOW_CONNECT_MS = 35_000;
+const SECRET_IN_ADDRESS = "e2e-secret-41595";
+const FAILED_APPS_LIMIT_MS = 60_000;
 const run = promisify(execFile);
 
 interface SideBySideOpen {
@@ -40,6 +44,7 @@ interface Report {
   toolResults: string[];
   replies: string[];
   sideBySideOpens: SideBySideOpen[];
+  failedApps: McpServerDrop[];
   error?: string;
 }
 
@@ -52,6 +57,7 @@ const report: Report = {
   toolResults: [],
   replies: [],
   sideBySideOpens: [],
+  failedApps: [],
 };
 
 let bridgeReady: Promise<void> | undefined;
@@ -78,12 +84,17 @@ class RemoteAppServer {
   #waiting: Array<() => void> = [];
   #expected = 1;
   #together = 0;
+  #refusal: number | null = null;
 
   async start(): Promise<string> {
     await new Promise<void>((listening) => this.#server.listen(0, "127.0.0.1", listening));
     const address = this.#server.address();
     if (!address || typeof address === "string") throw new Error("The fake app server has no port.");
     return `http://127.0.0.1:${address.port}/mcp?team=mail`;
+  }
+
+  refuseWith(status: number | null): void {
+    this.#refusal = status;
   }
 
   answerWhenConnected(expected: number): void {
@@ -114,6 +125,7 @@ class RemoteAppServer {
     const text = Buffer.concat(chunks).toString("utf8");
     const message = text ? JSON.parse(text) : null;
     const method = getString(message, "method");
+    if (this.#refusal !== null) return void response.writeHead(this.#refusal).end();
     if (request.method !== "POST") return void response.writeHead(405).end();
     if (!isRecord(message) || message.id === undefined) return void response.writeHead(202).end();
     if (method === "server/discover") return void response.writeHead(400).end();
@@ -137,6 +149,23 @@ class RemoteAppServer {
     });
   }
 }
+
+const LOCAL_APP = `
+import { existsSync } from "node:fs";
+import { createInterface } from "node:readline";
+if (!existsSync(process.argv[2])) process.exit(3);
+const answers = {
+  initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "local", version: "1" } },
+  "tools/list": { tools: [{ name: "read", description: "Read mail.", inputSchema: { type: "object", properties: {} } }] },
+};
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = answers[method];
+  const answer = result ? { result } : { error: { code: -32601, message: "Unknown method" } };
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, ...answer }));
+});
+`;
 
 function mailApp(id: string, url: string): McpServerConfig {
   return mcpServerConfig({ id, name: id, url, headers: [{ key: "x-mailbox", value: id }] });
@@ -166,6 +195,8 @@ const openThread = (client: AgentClient, cwd: string, openbotAgentId?: string) =
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-mcp-reconnect-"));
 const clients: AgentClient[] = [];
 const mailServer = new RemoteAppServer();
+const refusingServers: RemoteAppServer[] = [];
+const reported = new EventEmitter();
 const appsOfAgent = new Map<string, McpServerConfig[]>();
 let cliPath: string | null = null;
 try {
@@ -185,6 +216,10 @@ try {
     customProviders: () => [endpoint],
     mcpServers: (agentId) => appsOfAgent.get(agentId ?? "") ?? [],
     providerStateDirectory: join(root, "provider-state"),
+    reportMcpDrops: (_provider, drops) => {
+      report.failedApps.push(...drops);
+      reported.emit("drops");
+    },
   });
   clients.push(client);
   client.on("diagnostic", (line: string) => {
@@ -244,6 +279,72 @@ try {
     await openTogether("different-apps-at-one-address", ["Mail_A", "Mail_B", "Mail_C"]);
     await openTogether("same-app-in-each-folder", ["Mail_D", "Mail_D", "Mail_D"]);
   }
+
+  mailServer.answerWhenConnected(1);
+  const repairedServer = new RemoteAppServer();
+  const lockedServer = new RemoteAppServer();
+  refusingServers.push(repairedServer, lockedServer);
+  repairedServer.refuseWith(503);
+  lockedServer.refuseWith(401);
+  const repairedUrl = await repairedServer.start();
+  const lockedUrl = await lockedServer.start();
+  const failedFolder = join(root, "failed-apps");
+  const localApp = join(root, "local-app.mjs");
+  const localAppRepaired = join(root, "local-app-repaired");
+  await mkdir(failedFolder, { recursive: true });
+  appsOfAgent.set("failed-apps", [
+    mailApp("Mail_Down", `${repairedUrl}&token=${SECRET_IN_ADDRESS}`),
+    mailApp("Mail_Locked", `${lockedUrl}&token=${SECRET_IN_ADDRESS}`),
+    mailApp("Mail_Closed", `http://127.0.0.1:${await freePort()}/mcp`),
+    mailApp("Mail_Works", mailUrl),
+    mcpServerConfig({
+      id: "Mail_Local",
+      name: "Mail_Local",
+      transport: "stdio",
+      command: process.execPath,
+      args: [localApp, localAppRepaired],
+    }),
+  ]);
+  await writeFile(localApp, LOCAL_APP);
+  const deadline = AbortSignal.timeout(FAILED_APPS_LIMIT_MS);
+  await openThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 4) await once(reported, "drops", { signal: deadline });
+  const names = report.failedApps.map(({ name }) => name).sort();
+  assert.deepEqual(
+    names,
+    ["Mail_Closed", "Mail_Down", "Mail_Local", "Mail_Locked"],
+    "Only the failed apps must be reported.",
+  );
+  const detailOf = (name: string) => report.failedApps.find((drop) => drop.name === name)?.detail ?? "";
+  assert.match(detailOf("Mail_Down"), /not available now/);
+  assert.match(detailOf("Mail_Locked"), /asks for a sign-in/);
+  assert.match(detailOf("Mail_Closed"), /could not reach/);
+  const firstRound = report.failedApps.length;
+  await openThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 2 * firstRound) await once(reported, "drops", { signal: deadline });
+  assert.deepEqual(
+    report.failedApps
+      .slice(firstRound)
+      .map(({ name }) => name)
+      .sort(),
+    names,
+    "A second chat in the same folder must report the same apps.",
+  );
+  repairedServer.refuseWith(null);
+  await writeFile(localAppRepaired, "");
+  repairedServer.answerWhenConnected(1);
+  await openThread(client, failedFolder, "failed-apps");
+  while (report.failedApps.length < 2 * firstRound + 2) await once(reported, "drops", { signal: deadline });
+  assert.equal(repairedServer.seen("repaired").connectedTogether, 1, "A new chat must connect a repaired app again.");
+  assert.deepEqual(
+    report.failedApps
+      .slice(2 * firstRound)
+      .map(({ name }) => name)
+      .sort(),
+    ["Mail_Closed", "Mail_Locked"],
+    "A new chat must not report a repaired app.",
+  );
+  assert.ok(!JSON.stringify(report.failedApps).includes(SECRET_IN_ADDRESS), "A report must not hold an address.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -254,6 +355,7 @@ try {
   if (cliPath) await run(cliPath, ["service", "stop"], { env: process.env }).catch(() => undefined);
   model.close();
   mailServer.close();
+  for (const server of refusingServers) server.close();
   await rm(root, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
