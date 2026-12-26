@@ -942,6 +942,8 @@
 .dashboard-switcher-menu {
   min-width: 240px;
   max-width: 360px;
+  max-height: min(calc(100dvh - 16px), var(--kb-popper-content-available-height, 100dvh));
+  overflow-y: auto;
 }
 
 .dashboard-switcher-item {
