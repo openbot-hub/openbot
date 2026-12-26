@@ -417,9 +417,8 @@ export const MEMORY_OFF_UPDATE = [
 
 export function memoryContext(
   memories: AgentMemory[],
-  options: Pick<DeveloperInstructionOptions, "memoryLimit" | "storedMemoryCount"> & { budgetBytes?: number } = {},
+  options: Pick<DeveloperInstructionOptions, "memoryLimit" | "storedMemoryCount"> = {},
 ): MemoryContext {
-  const budgetBytes = options.budgetBytes ?? AGENT_MEMORY_CONTEXT_BUDGET_BYTES;
   const promptMemories: MemoryContext["memories"] = [];
   for (const memory of memories) {
     const safe = {
@@ -428,7 +427,7 @@ export function memoryContext(
       origin: memory.origin,
       ...(memory.site ? { site: memory.site } : {}),
     };
-    if (essentialMemoryBytes([...promptMemories, safe]) <= budgetBytes) promptMemories.push(safe);
+    if (essentialMemoryBytes([...promptMemories, safe]) <= AGENT_MEMORY_CONTEXT_BUDGET_BYTES) promptMemories.push(safe);
   }
   return {
     memories: promptMemories,

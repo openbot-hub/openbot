@@ -515,20 +515,19 @@ sends the request only when the host advertises the capability.
 
 ### Side questions
 
-`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
-`{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile, its saved memories and the end of its chat, with no tools. The
-memories are the essential ones first, then the newest others, up to 48 KiB, with secrets masked, and
-only while the agent uses OpenBot memory. When the answer needs a tool, the prompt tells the agent to
-send the user to the main chat or the open side thread. While a turn runs in that
-chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
-no results), so the agent can say how far it is. The question and the
-answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
-questions and answers of the side question. An earlier answer has at most 32,000 characters. A
-failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
-member. The capability is advertised only to protocol 7
-clients. The desktop on a joined server and the web client show the side question only when the host
-advertises it.
+`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and
+answers `{ answer }`. Any member with the `chat` level on the agent can send it. The host answers
+with the agent's provider and model, from the agent's profile, its saved memories and the end of its
+chat, with no tools. The memories are the essential ones first, then the newest others, up to 48
+KiB, with secrets masked, and only while the agent uses OpenBot memory. When the answer needs a
+tool, or a memory that is not in the prompt, the prompt tells the agent to send the user to the main
+chat or the open side thread. While a turn runs in that chat, the prompt also has the progress notes
+and the tool steps of the turn (label, command and state, no results), so the agent can say how far
+it is. The question and the answer do not go into the chat, and the host keeps nothing, so `earlier`
+carries at most 20 earlier questions and answers of the side question. An earlier answer has at most
+32,000 characters. A failed generation, such as a busy provider or a usage limit, answers 409 with a
+sentence for the member. The capability is advertised only to protocol 7 clients. The desktop on a
+joined server and the web client show the side question only when the host advertises it.
 
 `side-question-threads-v1` (protocol 10) adds an optional `taskId` to the same request. The host then
 answers from the end of that side thread, not from the agent's chat, and answers 409 when the agent has

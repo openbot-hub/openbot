@@ -4992,7 +4992,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               instructionsFile,
               this.#sharedInstructions?.(),
               running,
-              agentOpenBotMemoryActive(agent) ? this.#memories.essentialFirstFor(agent.id) : [],
+              agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
+                ? this.#memories.essentialFirstFor(agent.id)
+                : [],
             ),
             cancelled,
           ),

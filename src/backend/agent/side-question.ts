@@ -6,6 +6,7 @@ import {
   type AgentMemory,
   type AgentSummary,
   type AskSideQuestionInput,
+  agentExternalMemory,
   CHANNEL_RESUME_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
@@ -14,13 +15,8 @@ import {
   type HostSharedInstructions,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
-import {
-  instructionsFileSection,
-  MEMORY_LABEL,
-  memoryContext,
-  sharedInstructionsSection,
-  tagSafe,
-} from "./developer-instructions";
+import { redactSecrets } from "@openbot/logging";
+import { instructionsFileSection, MEMORY_LABEL, sharedInstructionsSection, tagSafe } from "./developer-instructions";
 import { openBotSideQuestionPersonality } from "./openbot-personality";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 
@@ -150,15 +146,21 @@ function currentWorkSection(
   ];
 }
 
-function memoriesSection(memories: AgentMemory[]): string[] {
-  const sent = memoryContext(memories, { budgetBytes: MEMORY_BUDGET_BYTES }).memories;
-  if (sent.length === 0) return [];
-  return [
-    MEMORY_LABEL,
-    "<saved_memories>",
-    promptJson(sent.map(({ text, site }) => ({ text, ...(site ? { site } : {}) }))),
-    "</saved_memories>",
-  ];
+function memoriesWithinBudget(memories: readonly AgentMemory[]) {
+  const entries: { text: string; site?: string }[] = [];
+  let bytes = 0;
+  for (const { text, site } of memories) {
+    const entry = { text: redactSecrets(text), ...(site ? { site } : {}) };
+    bytes += Buffer.byteLength(JSON.stringify(entry));
+    if (bytes > MEMORY_BUDGET_BYTES) break;
+    entries.push(entry);
+  }
+  return entries;
+}
+
+function memoriesSection(entries: ReturnType<typeof memoriesWithinBudget>): string[] {
+  if (entries.length === 0) return [];
+  return [MEMORY_LABEL, "<saved_memories>", promptJson(entries), "</saved_memories>"];
 }
 
 export function sideQuestionPrompt(
@@ -168,11 +170,15 @@ export function sideQuestionPrompt(
   instructionsFile?: PromptInstructionsFile | null,
   sharedInstructions?: HostSharedInstructions,
   running: RunningTurnProgress | null = null,
-  memories: AgentMemory[] = [],
+  memories: readonly AgentMemory[] = [],
 ): string {
   const earlier = earlierTurns(input);
+  const savedMemories = memoriesWithinBudget(memories);
   return [
-    openBotSideQuestionPersonality(agent.name, agent.title, input.taskId !== undefined),
+    openBotSideQuestionPersonality(agent.name, agent.title, {
+      inThread: input.taskId !== undefined,
+      hasOtherMemories: agentExternalMemory(agent) !== null || savedMemories.length < memories.length,
+    }),
     "<agent_profile>",
     promptJson({
       name: agent.name,
@@ -182,7 +188,7 @@ export function sideQuestionPrompt(
     "</agent_profile>",
     ...instructionsFileSection(instructionsFile),
     ...sharedInstructionsSection(sharedInstructions, instructionsFile?.fileName ?? "AGENTS.md"),
-    ...memoriesSection(memories),
+    ...memoriesSection(savedMemories),
     "<chat>",
     promptJson(chatTranscript(agent, messages)),
     "</chat>",
