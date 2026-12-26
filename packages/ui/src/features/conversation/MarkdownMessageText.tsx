@@ -80,6 +80,7 @@ type MarkdownContentProps = Omit<
   fromAgent?: boolean | undefined;
   lineBreakTags?: boolean | undefined;
   fileDirectory: FileDirectoryContext | null;
+  preserveListNumbers?: boolean;
 };
 
 interface FileDirectoryContext {
@@ -326,6 +327,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       actionState: props.actionState,
       mailLinks: props.mailLinks,
       fileDirectory: fileDirectory(),
+      preserveListNumbers: !props.document && (props.agentReply ?? props.agentText) === false,
     }),
   );
 
@@ -644,9 +646,20 @@ function MarkdownList(props: {
   );
   const listTag = () => (props.token.ordered ? "ol" : "ul");
   const listStart = () => (props.token.start === "" ? undefined : props.token.start);
+  const itemNumbers = createMemo(() => {
+    if (!props.token.ordered || !props.content.preserveListNumbers) return undefined;
+    return items().map((item) => {
+      const number = /^ {0,3}(\d{1,9})[.)](?:[ \t\n]|$)/u.exec(item.raw)?.[1];
+      return number === undefined ? undefined : Number(number);
+    });
+  });
   const markerWidth = () => {
     const start = listStart();
-    return start === undefined ? undefined : `${String(start + items().length - 1).length}ch`;
+    if (start === undefined) return undefined;
+    const largest =
+      itemNumbers()?.reduce<number>((max, number, index) => Math.max(max, number ?? start + index), start) ??
+      start + items().length - 1;
+    return `${String(largest).length}ch`;
   };
   const direction = createMemo(() => tokensDirection(items()));
   const listHoldsTable = createMemo(() => holdsTableAttribute(items().flatMap((item) => item.tokens)));
@@ -675,6 +688,7 @@ function MarkdownList(props: {
           return (
             <li
               class={item().task ? "message-markdown-task" : undefined}
+              value={itemNumbers()?.[index]}
               dir={blockDirectionOverride(blocksProseText(children())) ?? "auto"}
               data-holds-table={hasTable()}
             >
