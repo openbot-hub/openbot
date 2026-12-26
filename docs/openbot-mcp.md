@@ -16,9 +16,11 @@ profile can also read local credentials.
 1. On desktop or web, open **Server Settings → MCP access → New connection** as the owner or an admin.
    Give each client a different name. All eligible agents start selected. Clear **Select all**
    to choose individual agents. If more than 100 agents qualify, select up to 100 manually.
-   Agents added later need separate access. Choose permissions. **More options** shows the
-   other permissions. Selected permissions stay visible when you collapse the list.
-2. Select the workflows, routines, channels, Library folders or dashboard cards to share.
+   Agents added later need separate access. Choose permissions. **Channels, routines and
+   more** shows the other permissions, and the OAuth redirect field when you set up your own HTTPS
+   origin. Selected permissions stay visible when you collapse the list.
+2. Select the workflows, routines, channels, Library folders or dashboard cards to share. Each list
+   shows after you select its permission, such as **Channels**.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
