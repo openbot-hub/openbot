@@ -1470,6 +1470,30 @@ check(
   { closedWhileWaiting, stoppedTooEarly, stops: stops.length - stopsBefore },
 );
 
+const lateWordsAtClose = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-92", mail));
+  advance(3_000);
+  call.receive(transcript(mail));
+  advance(200);
+  call.emit("close", { code: 1011, reason: "" });
+  await Bun.sleep(0);
+});
+const goodbyeAtEnd = await requestsOf(async (call) => {
+  await answeredBefore(call, mail);
+  speaks(call);
+  call.receive(toolCall("call-93", mail));
+  advance(300);
+  call.receive(transcript("Goodbye."));
+  advance(200);
+});
+check(
+  "words that came just before the end of the call decide if a waiting request is sent",
+  lateWordsAtClose.sent === `${mail}|${mail}` && lateWordsAtClose.kept === "" && goodbyeAtEnd.sent === mail,
+  { lateWordsAtClose, goodbyeAtEnd },
+);
+
 const repeatOnNewConnection = await requestsOf(async (call) => {
   call.receive({ sessionResumptionUpdate: { newHandle: "resume-3", resumable: true } });
   say(call, mail);

@@ -481,7 +481,7 @@ export function createGeminiLiveConversation(
 
   function onRepeat(callId: string, request: string): void {
     for (const doubtful of doubtfulAsks.values())
-      if (sameWords(doubtful.request, request)) settleDoubtful(doubtful, false);
+      if (sameWords(doubtful.request, request)) void settleDoubtful(doubtful, false);
     const canHaveLateWords = !reportsSpeech || (speech.started && speech.requests.size === 0);
     if (!canHaveLateWords) {
       skipAsk(callId);
@@ -514,7 +514,7 @@ export function createGeminiLiveConversation(
   function endDoubtful(): void {
     const since = performance.now() - TRANSCRIPT_WAIT_MS;
     for (const doubtful of doubtfulAsks.values()) {
-      const sent = settleDoubtful(doubtful, doubtful.calledAt > since);
+      const sent = settleDoubtful(doubtful, doubtful.words.trim() ? wasSaid(doubtful) : doubtful.calledAt > since);
       if (sent) endedDoubts.push(sent);
     }
   }
