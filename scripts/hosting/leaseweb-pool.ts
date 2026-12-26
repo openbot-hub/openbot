@@ -131,7 +131,7 @@ const MOVE_ALERT_REPEAT_MS = 6 * 60 * 60_000;
 const MOVE_ALERTS_FILE = "move-alerts.json";
 const moveAlertsSchema = z.record(z.string(), z.number());
 const RESTORE_WAIT_MS = 30 * 60_000;
-const LEASEWEB_ACCOUNTS = ["NL", "DE", "US", "AU", "SG", "JP"];
+export const LEASEWEB_ACCOUNTS = ["NL", "DE", "US", "AU", "SG", "JP"];
 const CUSTOM_NUMBER_PATTERN = /^custom-(\d{2,}) /u;
 const CUSTOMER_PATTERN = /^[a-z0-9]{1,32}$/u;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -244,7 +244,7 @@ function hostTablesStore(database: D1Target): D1Store {
 type D1Execute = (sql: string) => { results: unknown[] };
 type D1Stores = { hosts: D1Execute; main: D1Execute };
 
-function d1Stores(database: D1Target): D1Stores & { hostStore: D1Store } {
+export function d1Stores(database: D1Target): D1Stores & { hostStore: D1Store } {
   const hostStore = hostTablesStore(database);
   return {
     hostStore,

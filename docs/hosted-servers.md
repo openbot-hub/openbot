@@ -1543,11 +1543,63 @@ that it had.
 
 Each message except `Moved` tags the backend team role, as the message of a new custom server does.
 The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-alert.ts` and in
-`run-moves.sh`.
+`scripts/pool-operator/runner.sh`.
 
 The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
 run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
 `bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts` and the order of its steps.
+
+#### Server watch
+
+The server watch tells the operators on Discord when a server is down, and posts one status each day. It
+runs on the core server beside the [pool operator](#pool-operator), with the same user and settings.
+`openbot-fleet-watch.timer` starts `scripts/pool-operator/run-watch.sh` 2 minutes after the end of the
+last run. The job has its own checkout of `main` in `/var/lib/openbot-fleet-watch`, so a long move does
+not stop it.
+
+The watch never signs in to a server and uses no SSH key. It asks each Signal home which of the hosted
+servers are connected (`POST /internal/connected-hosts`, see
+[remote session deployment](remote-session-deployment.md)), with the token `REMOTE_FLEET_TOKEN`. For
+machines that this does not cover, it opens a TCP connection to port 22 and closes it.
+
+Each run reads the lists again, so a new or a removed server needs no change: the machines of each
+Leaseweb account in the settings and of Contabo, the hosted servers in D1, and the Signal homes in
+`REMOTE_SIGNAL_HOMES`. When a list does not answer, the run uses the last one.
+
+| What | Check |
+| --- | --- |
+| Hosted server that must run, also on boat | OpenBot has a connection to a Signal home |
+| Free pool machine, `custom-*` and `internal-*` machine | The machine answers on port 22 |
+| Signal home | `/health/ready` answers 200 |
+
+D1 has no link from a `custom-*` or `internal-*` machine to its OpenBot server, so the watch does not see
+that OpenBot stopped on such a machine. The check does not include `pool-test-*` machines, a stopped
+server, and a Contabo machine that is not paid.
+
+- **Never connected**: a server that the watch never saw up, for example one that is signed out of
+  OpenBot. The status counts it, but it sends no alert. `--dry-run` lists these servers.
+- **Not checked**: a server that is not connected while it moves or starts, or while a Signal home does
+  not give its full list (a handoff, or a home that is down). It sends no alert.
+
+| Message | Meaning |
+| --- | --- |
+| 🔴 Down | The check failed in 2 runs in a row, or in 10 runs (about 20 minutes) for a machine without a server, because a reinstall can take 15 minutes. It comes one time and tags the backend team. |
+| 🟠 Not read | A machine list, the server list or the connected servers of a Signal home did not come for 15 runs in a row (about 30 minutes). It comes one time and tags the backend team. |
+| 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
+| 🔴 Server watch | The watch itself failed 3 times in a row. It tags the backend team and comes again after 720 more failed runs (about one day). |
+
+A server or a watch that works again sends no message. The next daily status shows the server under the
+fixed issues.
+
+The messages go to `HOSTED_POOL_ALERT_WEBHOOK_URL`. They have the start of the server ID and the machine,
+and no email address. The watch cannot report that the core server itself is down: then no status comes
+after 09:00. It does not check the customer containers on the core server.
+
+All Signal homes must run a release with the route and have the same `REMOTE_FLEET_TOKEN` before the watch
+starts. `scripts/pool-operator/setup.sh` installs the units and the checkout. Then run
+`systemctl enable --now openbot-fleet-watch.timer`, and read `journalctl -u openbot-fleet-watch`. To see the
+status without a message, run `bun scripts/hosting/fleet-watch.ts --dry-run` with the production settings.
+`bun run test:fleet-watch` checks the messages, and `bun run test:pool-operator` checks the runner.
 
 #### Leaseweb references
 

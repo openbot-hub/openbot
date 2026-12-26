@@ -3,7 +3,6 @@ import { execFile } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -14,14 +13,15 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
-import type { CustomProviderConfig } from "../src/backend/opencode-config";
-import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
+import { getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { runTurn, stopClients } from "./provider-fakes/host";
+import { listenOnLoopback } from "./electron-fixture";
+import { freePort } from "./free-port";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { createExecuteModel, isolateOpenCodeHome, OPENCODE_MODEL, sparkEndpoint } from "./opencode-agent-harness";
+import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-mcp-reconnect");
-const ENDPOINT = "spark";
-const MODEL = "agent-model";
 const SLOW_CONNECT_MS = 35_000;
 const SECRET_IN_ADDRESS = "e2e-secret-41595";
 const FAILED_APPS_LIMIT_MS = 30_000;
@@ -72,79 +72,11 @@ Server.prototype.connect = async function (this: Server, ...args: Parameters<typ
   return connect.apply(this, args);
 };
 
-interface ChatRequest {
-  lastRole: string | null;
-  lastContent: string;
-  tools: string[];
-}
-
-async function readChatRequest(request: IncomingMessage): Promise<ChatRequest> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  const text = Buffer.concat(chunks).toString("utf8");
-  const body = text ? JSON.parse(text) : null;
-  const last = getArray(body, "messages").at(-1);
-  const content = isRecord(last) ? last.content : undefined;
-  return {
-    lastRole: getString(last, "role"),
-    lastContent: typeof content === "string" ? content : JSON.stringify(content ?? ""),
-    tools: getArray(body, "tools").flatMap((tool) => getString(getRecord(tool, "function"), "name") ?? []),
-  };
-}
-
-function sse(response: ServerResponse, delta: unknown, finish: string): void {
-  const chunk = (value: unknown, reason: string | null) =>
-    `data: ${JSON.stringify({ id: "e2e", object: "chat.completion.chunk", created: 0, model: MODEL, choices: [{ index: 0, delta: value, finish_reason: reason }] })}\n\n`;
-  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-  response.write(chunk(delta, null));
-  response.write(chunk({}, finish));
-  response.end("data: [DONE]\n\n");
-}
-
-let calls = 0;
-const model = createServer((request, response) => {
-  void (async () => {
-    const { lastRole, lastContent, tools } = await readChatRequest(request);
-    if (lastRole === "tool") {
-      report.toolResults.push(lastContent);
-      sse(response, { role: "assistant", content: `result ${lastContent}` }, "stop");
-      return;
-    }
-    if (!tools.includes("execute")) {
-      sse(response, { role: "assistant", content: "Title" }, "stop");
-      return;
-    }
-    calls += 1;
-    const code = "return await tools.openbot.whoami({})";
-    sse(
-      response,
-      {
-        role: "assistant",
-        tool_calls: [
-          {
-            index: 0,
-            id: `call_${calls}`,
-            type: "function",
-            function: { name: "execute", arguments: JSON.stringify({ code }) },
-          },
-        ],
-      },
-      "tool_calls",
-    );
-  })().catch((error: unknown) => {
-    response.writeHead(500);
-    response.end(String(error));
-  });
+const model = createExecuteModel({
+  code: () => "return await tools.openbot.whoami({})",
+  onToolResult: (result) => report.toolResults.push(result),
+  finalText: (result) => `result ${result}`,
 });
-
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
 
 class RemoteAppServer {
   readonly #server = createServer((request, response) => void this.#answer(request, response));
@@ -217,11 +149,9 @@ async function startRefusingServer(status: number): Promise<{ url: string; close
     request.resume();
     response.writeHead(status).end();
   });
-  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("The refusing server has no port.");
+  const port = await listenOnLoopback(server);
   return {
-    url: `http://127.0.0.1:${address.port}/mcp?token=${SECRET_IN_ADDRESS}`,
+    url: `http://127.0.0.1:${port}/mcp?token=${SECRET_IN_ADDRESS}`,
     close: () => {
       server.close();
       server.closeAllConnections();
@@ -230,51 +160,29 @@ async function startRefusingServer(status: number): Promise<{ url: string; close
 }
 
 function mailApp(id: string, url: string): McpServerConfig {
-  return {
-    id,
-    name: id,
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [{ key: "x-mailbox", value: id }],
-  };
+  return mcpServerConfig({ id, name: id, url, headers: [{ key: "x-mailbox", value: id }] });
 }
 
-async function startThread(client: AgentClient, cwd: string, agentId?: string): Promise<string> {
-  const response = await runCauseEffect(
-    client.request(
-      "thread/start",
+const openThread = (client: AgentClient, cwd: string, openbotAgentId?: string) =>
+  startThread(client, {
+    cwd,
+    ...(openbotAgentId ? { openbotAgentId } : {}),
+    model: OPENCODE_MODEL,
+    dynamicTools: [
       {
-        cwd,
-        ...(agentId ? { openbotAgentId: agentId } : {}),
-        model: `${ENDPOINT}/${MODEL}`,
-        dynamicTools: [
+        type: "namespace",
+        name: "openbot",
+        tools: [
           {
-            type: "namespace",
-            name: "openbot",
-            tools: [
-              {
-                type: "function",
-                name: "whoami",
-                description: "Return the thread id.",
-                inputSchema: { type: "object", properties: {} },
-              },
-            ],
+            type: "function",
+            name: "whoami",
+            description: "Return the thread id.",
+            inputSchema: { type: "object", properties: {} },
           },
         ],
       },
-      (value) => value,
-    ),
-  );
-  const id = getString(getRecord(response, "thread"), "id");
-  if (!id) throw new Error("thread/start answers no thread id.");
-  return id;
-}
+    ],
+  });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-mcp-reconnect-"));
 const clients: AgentClient[] = [];
@@ -284,29 +192,11 @@ const reported = new EventEmitter();
 const appsOfAgent = new Map<string, McpServerConfig[]>();
 let cliPath: string | null = null;
 try {
-  await new Promise<void>((listening) => model.listen(0, "127.0.0.1", listening));
-  const address = model.address();
-  if (!address || typeof address === "string") throw new Error("The fake endpoint has no port.");
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  const modelPort = await listenOnLoopback(model);
+  await isolateOpenCodeHome(root);
   const workspace = join(root, "workspace");
   await mkdir(workspace, { recursive: true });
-  const endpoint: CustomProviderConfig = {
-    id: ENDPOINT,
-    name: "Spark",
-    baseUrl: `http://127.0.0.1:${address.port}/v1`,
-    apiKey: null,
-    headers: [],
-    models: [{ id: MODEL, name: "Agent model" }],
-  };
+  const endpoint = sparkEndpoint(`http://127.0.0.1:${modelPort}/v1`);
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
@@ -335,7 +225,7 @@ try {
   });
   client.start();
 
-  const first = await startThread(client, workspace);
+  const first = await openThread(client, workspace);
   const firstTurn = await runTurn(client, first, { text: "Call whoami.", timeoutMs: 120_000 });
   report.replies.push(firstTurn.reply);
   assert.equal(firstTurn.error, null, `The first turn failed: ${firstTurn.error}`);
@@ -345,7 +235,7 @@ try {
     `The first chat must reach its tool: ${report.toolResults[0]}`,
   );
 
-  const second = await startThread(client, workspace);
+  const second = await openThread(client, workspace);
   const secondTurn = await runTurn(client, second, { text: "Call whoami.", timeoutMs: 120_000 });
   report.replies.push(secondTurn.reply);
   assert.equal(secondTurn.error, null, `The second turn failed: ${secondTurn.error}`);
@@ -369,7 +259,7 @@ try {
         const folder = join(root, agentId);
         await mkdir(folder, { recursive: true });
         appsOfAgent.set(agentId, [mailApp(app, mailUrl)]);
-        await startThread(client, folder, agentId);
+        await openThread(client, folder, agentId);
       }),
     );
     const seen = mailServer.seen(label);
@@ -395,7 +285,7 @@ try {
     mailApp("Mail_Works", mailUrl),
   ]);
   const deadline = AbortSignal.timeout(FAILED_APPS_LIMIT_MS);
-  await startThread(client, failedFolder, "failed-apps");
+  await openThread(client, failedFolder, "failed-apps");
   while (report.failedApps.length < 3) await once(reported, "drops", { signal: deadline });
   const names = report.failedApps.map(({ name }) => name).sort();
   assert.deepEqual(names, ["Mail_Closed", "Mail_Down", "Mail_Locked"], "Only the failed apps must be reported.");
@@ -404,7 +294,7 @@ try {
   assert.match(detailOf("Mail_Locked"), /asks for a sign-in/);
   assert.match(detailOf("Mail_Closed"), /could not reach/);
   const firstRound = report.failedApps.length;
-  await startThread(client, failedFolder, "failed-apps");
+  await openThread(client, failedFolder, "failed-apps");
   while (report.failedApps.length < 2 * firstRound) await once(reported, "drops", { signal: deadline });
   assert.deepEqual(
     report.failedApps

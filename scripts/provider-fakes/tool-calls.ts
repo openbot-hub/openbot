@@ -8,14 +8,14 @@ export interface ToolLog {
   error: unknown;
 }
 
-export interface ToolCallRecord {
+interface ToolCallRecord {
   name: string;
   turnId: string;
   success: boolean | null;
   text: string;
 }
 
-export interface ToolCallResult {
+interface ToolCallResult {
   success: boolean;
   text: string;
 }
