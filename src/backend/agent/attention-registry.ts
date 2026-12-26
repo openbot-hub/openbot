@@ -173,6 +173,7 @@ import {
   promptQuestionsProblem,
   promptResolution,
   questionPromptText,
+  reachedCodexApp,
   type SavedLoginSkip,
   savedLoginWaitNote,
   secureSubmitAlertNote,
@@ -2151,6 +2152,15 @@ export class AttentionRegistry {
     const targets = this.#fileChangeTargets.get(client) ?? new FileChangeTargets();
     this.#fileChangeTargets.set(client, targets);
     targets.note(notification);
+    const app =
+      notification.method === "item/completed" ? reachedCodexApp(getRecord(notification.params, "item")) : null;
+    if (app) this.#forgetAppSignIns(app);
+  }
+
+  #forgetAppSignIns(app: string): void {
+    for (const signIn of this.#continuedAppSignIns) {
+      if (signIn.includes(`\u0000${app}\u0000`)) this.#continuedAppSignIns.delete(signIn);
+    }
   }
 
   surfaceApproval(client: AgentClient, request: AppServerRequest, kind: AgentApprovalKind): void {

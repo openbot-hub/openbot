@@ -314,7 +314,16 @@ export function codexAppSignInKey(params: unknown): string | null {
   if (elicitationServerName(params) !== CODEX_APPS_MCP_SERVER_NAME || getString(params, "mode") !== "url") return null;
   const failure = codexAppAuthFailure(params);
   const connector = getString(failure, "connector_id")?.trim();
-  return connector ? `${connector}\u0000${getString(failure, "auth_reason") ?? ""}` : null;
+  if (!connector) return null;
+  return [connector, getString(failure, "link_id") ?? "", getString(failure, "auth_reason") ?? ""].join("\u0000");
+}
+
+export function reachedCodexApp(item: unknown): string | null {
+  if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") !== CODEX_APPS_MCP_SERVER_NAME)
+    return null;
+  const result = getRecord(item, "result");
+  if (!result || codexAppAuthFailure(result)?.is_auth_failure === true) return null;
+  return getString(getRecord(item, "appContext"), "connectorId");
 }
 
 const MARKDOWN_SYNTAX = /[\\`*_~\]<$@]|&(?=#?\w+;)|:(?=\/\/)|(?<=www)\.|^[-+#>=]|(?<=^\d+)[.)]/giu;

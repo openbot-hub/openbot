@@ -184,6 +184,7 @@ type Reconnect = {
   url?: string;
   reason?: string;
   connector?: string;
+  link?: string;
   turnId?: string;
 };
 
@@ -192,6 +193,7 @@ function reconnectParams({
   url = APP_PAGE,
   reason = "reauthentication_required",
   connector = "connector_flow",
+  link,
   turnId = `turn-${randomUUID()}`,
 }: Reconnect) {
   return {
@@ -206,6 +208,7 @@ function reconnectParams({
         connector_auth_failure: {
           is_auth_failure: true,
           connector_id: connector,
+          ...(link ? { link_id: link } : {}),
           ...(app === null ? {} : { connector_name: app }),
           install_url: url,
           auth_reason: reason,
@@ -381,7 +384,19 @@ async function open(home: string) {
   async function endTurn(turnId: string) {
     registry.clearForTurn(await threadFor("auto"), turnId, true);
   }
-  return { stop, call, reconnect, endTurn };
+  function finishAppCall(connectorId: string, refused: boolean) {
+    const failure = { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: connectorId } } };
+    const item = {
+      type: "mcpToolCall",
+      id: `call-${randomUUID()}`,
+      server: "codex_apps",
+      status: refused ? "failed" : "completed",
+      appContext: { connectorId },
+      result: { content: [], _meta: refused ? failure : null },
+    };
+    registry.noteProviderNotification(client, { method: "item/completed", params: { item } });
+  }
+  return { stop, call, reconnect, endTurn, finishAppCall };
 }
 
 function emptyOutcome(): Outcome {
@@ -605,6 +620,14 @@ try {
   await again("refused app: another reason is a new request", { reason: "oauth_upgrade_required" }, false);
   await again("refused app: another app", { app: "Jira (Beta)", connector: "connector_jira" }, false);
   await again("refused app: another turn", { turnId: "turn-next" }, false);
+  await again("refused app: another account of the app", { link: "link_b" }, false);
+  await again("refused app: the same account again", { link: "link_b" }, true);
+  rig.finishAppCall("connector_flow", true);
+  await again("refused app: a refused retry keeps the text", {}, true);
+  rig.finishAppCall("connector_jira", false);
+  await again("refused app: a call to another app keeps the text", {}, true);
+  rig.finishAppCall("connector_flow", false);
+  await again("refused app: a call that works starts again", {}, false);
   await rig.endTurn(turnId);
   await again("refused app: the end of the turn forgets it", {}, false);
   for (const reason of ["oauth_upgrade_required", "missing_link"])
