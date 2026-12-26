@@ -1389,6 +1389,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
                   fill
                   src={props.htmlSource ?? undefined}
                   html={props.htmlSource === undefined ? html() : undefined}
+                  pageKey={props.page.id}
                   title={props.page.title}
                   onOpenLink={props.onOpenLink}
                   onQuote={props.readOnly ? undefined : quoteVisual}

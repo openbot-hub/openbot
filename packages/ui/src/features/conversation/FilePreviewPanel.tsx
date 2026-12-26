@@ -452,6 +452,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             fill
             src={pageUrl() ?? undefined}
             html={pageHtml() ?? undefined}
+            pageKey={props.fileKey ?? file()?.name}
             title={title()}
             onOpenLink={props.onOpenLink}
             onOpenFile={props.onOpenPageFile}

@@ -140,6 +140,47 @@
   font-size: var(--openbot-text-sm);
 }
 
+.chat-visual-held-reply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2) var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.chat-visual-stage:not([data-fill]) > .chat-visual-held-reply {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-block-start: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.scroll-to-latest ~ * .chat-visual-stage:not([data-fill]) > .chat-visual-held-reply {
+  inset-block-end: 64px;
+}
+
+.chat-visual-held-reply-body {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+}
+
+.chat-visual-held-reply-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
 .chat-visual-stage {
   display: contents;
 }

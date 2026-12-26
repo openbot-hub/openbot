@@ -1153,6 +1153,15 @@
   flex: 1 1 auto;
 }
 
+.dashboard-doc-visual .chat-visual-held-reply {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  order: -1;
+  padding-inline: var(--openbot-space-3);
+  background: var(--openbot-bg-surface-raised);
+}
+
 .dashboard-doc-visual .chat-visual-frame-fill {
   padding: 0;
 }
