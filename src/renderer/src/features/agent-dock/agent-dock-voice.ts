@@ -47,6 +47,7 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
   let current: AgentDockVoiceTarget | undefined;
+  let showLeftReason: ((message: string) => void) | undefined;
   const target = () => current;
   let mounted = true;
   const recordingTarget = () => ({ agentId: target()?.seatKey ?? "", serverId: serverId() });
@@ -102,7 +103,8 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
     setVoiceStopNotice: (stop) => {
-      if (stop) showError(voiceStopText(stop));
+      if (stop?.reason === "left") showLeftReason?.(voiceStopText(stop));
+      else if (stop) showError(voiceStopText(stop));
     },
     hooks: {
       saveEdit: async () => false,
@@ -158,7 +160,10 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
     },
     onCancel: store.cancelVoiceRecording,
     onFinish: store.stopVoiceRecording,
-    onLeave: store.stopRecordingOfLeftChat,
+    onLeave(showReason) {
+      showLeftReason = showReason;
+      store.stopRecordingOfLeftChat();
+    },
     onSend() {
       if (phase() !== "recording") return;
       resources.voiceSubmitRequest = { ...recordingTarget(), draft: draft(), queuedEdit: undefined };
