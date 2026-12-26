@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { releaseProcessOutput } from "../backend/process-launch";
+import { type LaunchedProcessStop, launchedProcessStop } from "./launched-process-stop";
 import {
   isProcessLauncherRequest,
   type ProcessLauncherEvent,
@@ -9,6 +10,7 @@ import {
 type Send = (event: ProcessLauncherEvent) => void;
 
 const children = new Map<number, ChildProcess>();
+const stops = new Map<number, LaunchedProcessStop>();
 
 function errorCode(error: unknown): string | null {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
@@ -36,6 +38,8 @@ function start(request: Extract<ProcessLauncherRequest, { kind: "spawn" }>, send
     return;
   }
   children.set(id, child);
+  const stop = launchedProcessStop(child);
+  stops.set(id, stop);
   child.once("spawn", () => {
     if (child.pid !== undefined) send({ kind: "spawned", id, pid: child.pid });
   });
@@ -53,10 +57,11 @@ function start(request: Extract<ProcessLauncherRequest, { kind: "spawn" }>, send
       spawnFailed: child.pid === undefined,
     }),
   );
-  child.on("exit", (code, signal) => send({ kind: "exit", id, code, signal }));
+  child.on("exit", (code, signal) => send({ kind: "exit", id, ...stop.end(code, signal) }));
   child.on("close", (code, signal) => {
     children.delete(id);
-    send({ kind: "close", id, code, signal });
+    stops.delete(id);
+    send({ kind: "close", id, ...stop.end(code, signal) });
   });
 }
 
@@ -78,7 +83,7 @@ function accept(message: unknown, send: Send): void {
       return;
     }
     case "kill":
-      children.get(message.id)?.kill(message.signal);
+      stops.get(message.id)?.stop(message.signal);
       return;
   }
 }

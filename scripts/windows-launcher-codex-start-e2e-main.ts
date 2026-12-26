@@ -247,7 +247,7 @@ async function run() {
   const codexDirect = await runCodex(fakeCodex, undefined);
   const relayLauncher = await runRelay(fakeMcp, launcher.launch);
   const relayDirect = await runRelay(fakeMcp, undefined);
-  launcher.dispose();
+  await Effect.runPromise(launcher.dispose());
   const archives = await runRuntimeArchives(workDir);
   writeFileSync(
     reportPath,

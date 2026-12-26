@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -5,6 +6,7 @@ import { StringDecoder } from "node:string_decoder";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { perfCount } from "../backend/perf-probe-hooks";
+import { stopWindowsProcessTree } from "../backend/windows-process-tree";
 import { desktopCall, desktopFailure, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 
 const MAX_LOG_BYTES = 1024 * 1024;
@@ -129,4 +131,9 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
       if (!complete && child.exitCode === null) child.kill("SIGKILL");
     });
   });
+});
+
+export const stopRemoteProcessTree = Effect.fn("RemoteDesktop.stopProcessTree")(function* (child: ChildProcess) {
+  if (process.platform !== "win32") return yield* stopRemoteProcess(child);
+  yield* stopWindowsProcessTree(child).pipe(Effect.mapError(({ cause }) => desktopFailure(cause)));
 });

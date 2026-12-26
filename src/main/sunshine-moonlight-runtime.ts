@@ -23,7 +23,7 @@ import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
-import { forwardDiagnosticLines, stopRemoteProcess } from "./remote-diagnostics";
+import { forwardDiagnosticLines, stopRemoteProcessTree } from "./remote-diagnostics";
 import { windowsShortPath } from "./windows-short-path";
 
 export class SunshineApiError extends Schema.TaggedError<SunshineApiError>()("SunshineApiError", {
@@ -449,7 +449,7 @@ export class SunshineMoonlightRuntime {
     yield* this.#writeSunshineConfigEffect();
     const sunshine = this.#sunshine;
     this.#sunshine = null;
-    if (sunshine) yield* stopRemoteProcess(sunshine);
+    if (sunshine) yield* stopRemoteProcessTree(sunshine);
     yield* this.#startSunshineOnceEffect();
     if (this.#state) this.#state = { ...this.#state, selectedDisplayId: displayId };
   }).bind(this);
@@ -640,7 +640,10 @@ export class SunshineMoonlightRuntime {
     this.#moonlight = null;
     this.#sunshine = null;
     yield* Effect.all(
-      [moonlight ? stopRemoteProcess(moonlight) : Effect.void, sunshine ? stopRemoteProcess(sunshine) : Effect.void],
+      [
+        moonlight ? stopRemoteProcessTree(moonlight) : Effect.void,
+        sunshine ? stopRemoteProcessTree(sunshine) : Effect.void,
+      ],
       { concurrency: "unbounded" },
     );
   });
@@ -775,7 +778,7 @@ export class SunshineMoonlightRuntime {
       lastError = result.failure.cause;
       const sunshine = this.#sunshine;
       if (sunshine) {
-        yield* stopRemoteProcess(sunshine).pipe(Effect.catch(() => Effect.void));
+        yield* stopRemoteProcessTree(sunshine).pipe(Effect.catch(() => Effect.void));
         this.#sunshine = null;
       }
       if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;

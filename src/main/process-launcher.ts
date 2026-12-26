@@ -3,8 +3,10 @@ import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect } from "effect";
 import { utilityProcess } from "electron";
 import { type LaunchedProcess, type ProcessLaunchOptions, releaseProcessOutput } from "../backend/process-launch";
+import { launchedProcessStop } from "./launched-process-stop";
 import {
   PROCESS_LAUNCHER_START_DEADLINE_MS,
   type ProcessLauncherEvent,
@@ -14,6 +16,8 @@ import {
 const logger = createOpenBotLogger("process-launcher");
 
 const MAX_FAILED_HOST_STARTS = 3;
+
+const CHILD_STOP_DEADLINE_MS = 3_000;
 
 export interface ProcessLauncherHost {
   send(request: ProcessLauncherRequest): void;
@@ -61,6 +65,10 @@ class LauncherChild extends EventEmitter implements LaunchedProcess {
   #releaseRequested = false;
   #exited = false;
   #done = false;
+
+  get running(): boolean {
+    return !this.#exited && !this.#done;
+  }
 
   attach(target: ChildTarget): void {
     this.cancelPending = null;
@@ -151,6 +159,7 @@ function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions): voi
     queueMicrotask(() => child.failed(error instanceof Error ? error : new Error(String(error))));
     return;
   }
+  const stop = launchedProcessStop(spawned);
   spawned.once("spawn", () => {
     if (spawned.pid !== undefined) child.spawned(spawned.pid);
   });
@@ -163,16 +172,35 @@ function spawnDirectly(child: LauncherChild, options: ProcessLaunchOptions): voi
     if (spawned.pid === undefined) child.failed(error);
   });
   spawned.on("exit", (code, signal) => {
-    if (spawned.pid !== undefined) child.exited(code, signal);
+    const end = stop.end(code, signal);
+    if (spawned.pid !== undefined) child.exited(end.code, end.signal);
   });
   spawned.on("close", (code, signal) => {
-    if (spawned.pid !== undefined) child.closed(code, signal);
+    const end = stop.end(code, signal);
+    if (spawned.pid !== undefined) child.closed(end.code, end.signal);
   });
   child.attach({
     write: (chunk) => spawned.stdin?.write(chunk),
     end: () => spawned.stdin?.end(),
     releaseOutput: () => releaseProcessOutput(spawned),
-    kill: (signal) => spawned.kill(signal),
+    kill: (signal) => stop.stop(signal),
+  });
+}
+
+function stopLaunched(child: LauncherChild): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const ended = () => {
+      child.off("exit", ended);
+      child.off("error", ended);
+      resume(Effect.void);
+    };
+    child.once("exit", ended);
+    child.once("error", ended);
+    child.kill("SIGKILL");
+    return Effect.sync(() => {
+      child.off("exit", ended);
+      child.off("error", ended);
+    });
   });
 }
 
@@ -189,6 +217,7 @@ export class ProcessLauncher {
   #startDeadline: ReturnType<typeof setTimeout> | undefined;
   readonly #pending = new Set<PendingLaunch>();
   readonly #children = new Map<number, LauncherChild>();
+  readonly #direct = new Set<LauncherChild>();
   #nextId = 1;
   #failedStarts = 0;
   #disposed = false;
@@ -201,7 +230,7 @@ export class ProcessLauncher {
     const child = new LauncherChild();
     const host = this.#availableHost();
     if (!host) {
-      spawnDirectly(child, options);
+      this.#startDirectly(child, options);
       return child;
     }
     const launch = { id: this.#nextId++, child, options };
@@ -213,9 +242,31 @@ export class ProcessLauncher {
     return child;
   };
 
-  dispose(): void {
-    this.#disposed = true;
-    this.#stopHost();
+  dispose(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.#disposed = true;
+      yield* this.#stopRunning().pipe(Effect.timeoutOption(CHILD_STOP_DEADLINE_MS));
+      this.#stopHost();
+    });
+  }
+
+  #stopRunning(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      for (let running = this.#running(); running.length > 0; running = this.#running())
+        yield* Effect.all(running.map(stopLaunched), { concurrency: "unbounded", discard: true });
+    });
+  }
+
+  #running(): LauncherChild[] {
+    return [...this.#children.values(), ...this.#direct].filter((child) => child.running);
+  }
+
+  #startDirectly(child: LauncherChild, options: ProcessLaunchOptions): void {
+    const ended = () => this.#direct.delete(child);
+    this.#direct.add(child);
+    child.once("exit", ended);
+    child.once("error", ended);
+    spawnDirectly(child, options);
   }
 
   #availableHost(): ProcessLauncherHost | null {
@@ -316,7 +367,10 @@ export class ProcessLauncher {
     clearTimeout(this.#startDeadline);
     this.#host = null;
     this.#ready = false;
-    for (const launch of this.#pending) spawnDirectly(launch.child, launch.options);
+    for (const launch of this.#pending) {
+      if (this.#disposed) launch.child.kill("SIGKILL");
+      else this.#startDirectly(launch.child, launch.options);
+    }
     this.#pending.clear();
     const children = [...this.#children.values()];
     this.#children.clear();

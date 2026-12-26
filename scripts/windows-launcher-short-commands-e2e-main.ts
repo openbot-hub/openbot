@@ -171,8 +171,8 @@ async function run() {
   for (const source of SOURCES) taskkill[source] = await taskkillCase(launches[source] ?? null);
   const resolver = await resolverCase(launcher.launch);
 
-  launcher.dispose();
-  failingLauncher.dispose();
+  await Effect.runPromise(launcher.dispose());
+  await Effect.runPromise(failingLauncher.dispose());
 
   await writeFile(
     reportPath,

@@ -2402,7 +2402,9 @@ export async function createApplicationServices({
   const processLauncher = process.platform === "win32" ? new ProcessLauncher() : null;
   if (processLauncher) {
     setWindowsProcessTreeLauncher(processLauncher.launch);
-    teardown.push(TEARDOWN_ORDER.processLauncher, "the process launcher", () => processLauncher.dispose());
+    teardown.push(TEARDOWN_ORDER.processLauncher, "the process launcher", () =>
+      Effect.runPromise(processLauncher.dispose()),
+    );
   }
   const providerRuntimes = new ProviderRuntimeManager({
     isProviderOn: (provider) => !providerUse.off().includes(provider),

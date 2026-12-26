@@ -176,8 +176,8 @@ async function run() {
   const beforeSpawn = await stopBeforeSpawn(unspawnedLauncher.launch);
   const missing = await missingProgram(launcher.launch);
   const signedIn = await signIn(launcher.launch);
-  launcher.dispose();
-  unspawnedLauncher.dispose();
+  await Effect.runPromise(launcher.dispose());
+  await Effect.runPromise(unspawnedLauncher.dispose());
   writeFileSync(
     reportPath,
     JSON.stringify(
