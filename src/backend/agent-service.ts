@@ -8216,7 +8216,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     )
       throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
     const session = agent.threadId ? this.#store.database.activeProviderSession(agent.threadId, agent.provider) : null;
-    if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+    if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextNoSession"));
     return session.externalSessionId;
   }
 
@@ -8248,7 +8248,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (session && this.#compaction.heldThreads(agent.id).includes(session.externalSessionId))
     )
       throw new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext"));
-    if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
+    if (!session) throw new ContextCompactRefusedError(sourceText("error.agent.compactContextNoSession"));
     return { agentId: agent.id, threadId: task.threadId, externalSessionId: session.externalSessionId };
   }
 

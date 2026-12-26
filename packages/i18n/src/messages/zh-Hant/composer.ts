@@ -199,6 +199,7 @@ export const messages = {
   "composer.newChat.action": "新聊天",
   "composer.context.compact": "馬上壓縮",
   "composer.context.compactFailed": "無法壓縮上下文。請重試。",
+  "composer.context.compactWaitTurn": "助手正在工作。完成後即可壓縮上下文。",
   "composer.picker.option.tab": "{name} 瀏覽器分頁",
   "composer.picker.option.thread": "{name} 討論串",
   "composer.picker.section.agents": "助手",

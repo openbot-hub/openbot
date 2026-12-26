@@ -118,6 +118,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
+  "error.agent.compactContextNoSession": "Agen tidak memiliki konteks untuk dipadatkan dalam obrolan ini saat ini.",
   "error.agent.unknown": "Agen tidak dikenal: {id}",
   "error.agent.onlyUserWidensSettings":
     "Hanya pengguna yang dapat memberi agen Akses penuh atau mengaktifkan Kendali Komputer. Minta pengguna mengubahnya di pengaturan agen.",

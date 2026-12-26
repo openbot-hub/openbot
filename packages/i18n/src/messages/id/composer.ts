@@ -216,6 +216,7 @@ export const messages = {
   "composer.newChat.action": "Obrolan baru",
   "composer.context.compact": "Padatkan sekarang",
   "composer.context.compactFailed": "Gagal memadatkan konteks. Coba lagi.",
+  "composer.context.compactWaitTurn": "Agen sedang bekerja. Anda dapat memadatkan konteks setelah agen selesai.",
   "composer.picker.option.tab": "Tab browser {name}",
   "composer.picker.option.thread": "Utas {name}",
   "composer.picker.section.agents": "Agen",
