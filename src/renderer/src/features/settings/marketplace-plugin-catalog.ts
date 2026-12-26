@@ -9864,6 +9864,45 @@ const STATSIG: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/statsig",
 };
 
+const STRATA_SOLANA_TOOLS: MarketplacePluginDetail = {
+  id: "plugin-strata-solana-tools",
+  slug: "strata-solana-tools",
+  name: "Strata Solana Tools",
+  tagline: "Solana token safety checks before you trade",
+  description:
+    "Strata Solana Tools is a hosted MCP server for Solana token due diligence. It reads mint and freeze authority, Token-2022 extensions, top-10 holder share, DEX market data and wallet portfolios, and returns a 0-100 risk score. No sign-up: 500 free calls per IP per day, then 0.01 USDC per call via x402.",
+  category: "research",
+  creatorName: "Strata",
+  iconUrl: "https://strataagent.pythonanywhere.com/icon.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-token-safety",
+      text: "Check the safety of this Solana token before I buy: mint and freeze authority, top holders and risk score.",
+    },
+    { id: "prompt-holder-concentration", text: "How concentrated are the top 10 holders of this Solana mint?" },
+    { id: "prompt-wallet-portfolio", text: "Show this Solana wallet's token portfolio and its value." },
+  ],
+  apps: [
+    {
+      id: "app-strata-solana-mcp",
+      name: "Strata Solana Tools",
+      description:
+        "Solana token due diligence over the hosted Strata MCP server: authorities, Token-2022 extensions, holder concentration, risk score, DEX market data and wallet portfolios.",
+      iconUrl: "https://strataagent.pythonanywhere.com/icon.png",
+      server: { name: "strata", transport: "http", url: "https://strataagent.pythonanywhere.com/mcp" },
+    },
+  ],
+  websiteUrl: "https://strataagent.pythonanywhere.com",
+  privacyPolicyUrl: "https://strataagent.pythonanywhere.com/privacy",
+  termsUrl: "https://strataagent.pythonanywhere.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/strata-solana-tools",
+};
+
 const SUNSAMA: MarketplacePluginDetail = {
   id: "plugin-sunsama",
   slug: "sunsama",
@@ -11549,6 +11588,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SPEKO,
   SQUARE,
   STATSIG,
+  STRATA_SOLANA_TOOLS,
   SUNSAMA,
   SUPERHUMAN,
   SUPERME,

@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "3848f19bb0058805aab80f762c8d5970e504d95bf02a7aec428a7f9eab62537c",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1423,6 +1423,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "ca091f0776664146c2fd19f1aebd66af1908286306f26af177dd68ebd09e201d",
+    },
+    {
+      slug: "strata-solana-tools",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "b6b211fae62607bf6fdee1abb66ec23b16a6e2735cf8669be15b3d7a134817ff",
     },
     {
       slug: "sunsama",
@@ -10152,6 +10158,39 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://statsig.com",
     privacyPolicyUrl: "https://statsig.com/privacy",
     termsUrl: "https://statsig.com/terms",
+    skills: [],
+  },
+  "strata-solana-tools": {
+    slug: "strata-solana-tools",
+    name: "Strata Solana Tools",
+    tagline: "Solana token safety checks before you trade",
+    description:
+      "Strata Solana Tools is a hosted MCP server for Solana token due diligence. It reads mint and freeze authority, Token-2022 extensions, top-10 holder share, DEX market data and wallet portfolios, and returns a 0-100 risk score. No sign-up: 500 free calls per IP per day, then 0.01 USDC per call via x402.",
+    category: "research",
+    creatorName: "Strata",
+    iconUrl: "https://strataagent.pythonanywhere.com/icon.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-token-safety",
+        text: "Check the safety of this Solana token before I buy: mint and freeze authority, top holders and risk score.",
+      },
+      { id: "prompt-holder-concentration", text: "How concentrated are the top 10 holders of this Solana mint?" },
+      { id: "prompt-wallet-portfolio", text: "Show this Solana wallet's token portfolio and its value." },
+    ],
+    apps: [
+      {
+        id: "app-strata-solana-mcp",
+        name: "Strata Solana Tools",
+        description:
+          "Solana token due diligence over the hosted Strata MCP server: authorities, Token-2022 extensions, holder concentration, risk score, DEX market data and wallet portfolios.",
+        iconUrl: "https://strataagent.pythonanywhere.com/icon.png",
+        server: { name: "strata", transport: "http", url: "https://strataagent.pythonanywhere.com/mcp" },
+      },
+    ],
+    websiteUrl: "https://strataagent.pythonanywhere.com",
+    privacyPolicyUrl: "https://strataagent.pythonanywhere.com/privacy",
+    termsUrl: "https://strataagent.pythonanywhere.com/terms",
     skills: [],
   },
   sunsama: {
