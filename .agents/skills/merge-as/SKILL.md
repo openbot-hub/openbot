@@ -128,8 +128,12 @@ another person as its author, keep it and name it in the report.
 
 1. Confirm that `git status --short` prints nothing. Run `git fetch origin main`.
 2. Get `<remote-sha>`, the head on GitHub: `git ls-remote origin refs/heads/<branch>`.
-   When it prints a SHA, `git merge-base --is-ancestor <remote-sha> HEAD` must
-   succeed. If not, GitHub has commits that are not here: stop and ask.
+   When it prints a SHA, it must be `git rev-parse HEAD`. If not:
+   - When `git merge-base --is-ancestor <remote-sha> HEAD` fails, GitHub has commits
+     that are not here. Stop and ask.
+   - When it succeeds, HEAD has commits that are not on GitHub. Continue only when
+     the user asked to push them. If not, list them with
+     `git log --oneline <remote-sha>..HEAD`, and ask before you push them.
 3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
    Step 3. The developer can have more than one address in this list: write down
@@ -382,8 +386,9 @@ open a pull request or to merge.
    time.
 4. When the user asks for the merge and the thread did not push, do Steps 1 to 3 on
    the branch of the pull request before "Approve and merge". When Step 2 pushed,
-   the checks start again. Wait for them, and then merge with no new question: only
-   the author changed.
+   the checks start again. Wait for them. Merge with no new question only when
+   `<remote-sha>` was `<old-sha>`: then only the author changed. If not, ask for the
+   merge again.
 5. When the branch has a commit of another person, ask before Step 2: the push can
    change the SHA of that commit.
 6. When Step 1 finds no account, tell the user why one time, and continue with
