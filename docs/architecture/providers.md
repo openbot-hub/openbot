@@ -3240,6 +3240,13 @@ the try only when no other member is ready. A try that works ends the hold throu
 the agent goes on down the backup order. A spent balance, a refused sign-in, a model that the
 provider does not offer, a missing license and a usage reading of a full window get no try.
 
+The gate reads the usage when such a hold starts and every 15 minutes after a full reading, also when
+the provider stated a reset time (#41624). The newest reading decides (`UsageLimitGate.#fullWindows`):
+a full window stops the tries until its reset, and room permits them again. A failed, missing or kept
+reading changes nothing, so a provider with no usage reading keeps the try after 5 minutes. A full
+reading counts for one hour at most. Thus a provider that gives no newer reading, such as Gemini after
+its idle stop, gets one try each hour and not no try until the stated reset.
+
 A turn that wrote text or ran a tool continues on the backup after a usage limit, a
 `CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
 #22756). After another provider error, it fails with its error, as with no backup.
