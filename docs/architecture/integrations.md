@@ -656,8 +656,9 @@ For `credits`, the card also says how many calls a search counts and when new fr
 shows the number of free calls that the host sends (`freeCalls`); without it, as for a member, the
 text has no number, because an older host can give fewer free calls.
 When the balance or the usage store shows that the stop no longer applies, the card says thank you
-and Try again sends a message to the agent. The mobile app hides the system message; the agent's
-reply carries the refusal there.
+and Try again sends a message to the agent. When the usage that the card read after the stop has free
+or paid calls left, a `credits` card becomes the small marker instead. The mobile app hides the system
+message; the agent's reply carries the refusal there.
 
 Two OpenBot tools use the Gmail REST API (`gmail.googleapis.com`) with the token of the Gmail MCP
 sign-in, on the host, so they also work on a joined server: `send_gmail_draft`

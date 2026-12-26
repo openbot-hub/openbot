@@ -21,9 +21,12 @@ type GoogleAppsStopMarker = Extract<ChatActionMarkerModel, { kind: "google-apps-
 
 type Phase = "unknown" | "stopped" | "thanks" | "resolved";
 
-type StopState = "unknown" | "stopped" | "clear";
+type StopState = "unknown" | "stopped" | "clear" | "free";
+
+const stopsWithReadUsage = new Set<string>();
 
 function nextPhase(phase: Phase, state: StopState): Phase {
+  if (state === "free") return phase === "thanks" ? "thanks" : "resolved";
   if (phase === "unknown" && state !== "unknown") return state === "stopped" ? "stopped" : "resolved";
   if (phase === "stopped" && state === "clear") return "thanks";
   return phase;
@@ -46,10 +49,11 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
     return serverId ? googleAppsUsage(serverId) : undefined;
   };
   const balance = () => view.mediaApproval?.hold?.balance();
+  const [usageRead, setUsageRead] = createSignal(untrack(() => stopsWithReadUsage.has(props.messageId)));
   const stopState = (): StopState => {
     const current = usage();
     if (props.marker.stop === "credits") {
-      if (current && googleAppsCallsRemain(current)) return "clear";
+      if (usageRead() && current && googleAppsCallsRemain(current)) return "free";
       const credits = balance();
       if (typeof credits !== "number") return "unknown";
       return credits < GOOGLE_APPS_BLOCK_CREDITS ? "stopped" : "clear";
@@ -72,7 +76,15 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
   };
   createEffect(usageServerId, (serverId) => {
     const calls = untrack(() => view.googleAppsUsageCalls);
-    if (serverId && calls) loadGoogleAppsUsage(serverId, calls).catch(() => undefined);
+    const messageId = untrack(() => props.messageId);
+    if (!serverId || !calls) return;
+    loadGoogleAppsUsage(serverId, calls).then(
+      () => {
+        stopsWithReadUsage.add(messageId);
+        setUsageRead(true);
+      },
+      () => undefined,
+    );
   });
   const buy = () => {
     const hold = view.mediaApproval?.hold;
