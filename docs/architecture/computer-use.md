@@ -866,7 +866,8 @@ click with no `x,y`, or for a failed `click` step that names its element.
 When the target app opens a menu, the driver refuses all later input of the same request with `input
 interrupted: target opened a menu` (#41401, drivers 0.84.1 and 0.86.0, not 0.78.0). One `run_script` or
 `run_steps` is one request, so a new window read in the script does not help, and `invoke_menu` is not
-available there. The menu stays open, and a separate call can choose the item. `withMenuStoppedLead`
+available there. When the window was already in front, the menu stays open and a separate call can choose
+the item. When it was not, Windows can close the menu, and the text also covers that. `withMenuStoppedLead`
 (`src/main/cua-driver-structured-text.ts`) puts text before the driver message of these two tools: what
 happened, do not run the script again, read the same window, then choose the item in a separate call with
 the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is

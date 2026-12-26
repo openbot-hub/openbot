@@ -204,9 +204,11 @@ function stoppedAtMenu({ steps, calls }: DynamicRecord, tool: string | undefined
 
 function hasMenuStop(reports: unknown, field: "message" | "detail"): boolean {
   if (!Array.isArray(reports)) return false;
-  return reports.some(
-    (report) => isDynamicRecord(report) && report.ok === false && report[field] === MENU_STOPPED_REPORT,
-  );
+  return reports.some((report) => {
+    if (!isDynamicRecord(report) || report.ok !== false) return false;
+    const said = report[field];
+    return typeof said === "string" && said.endsWith(MENU_STOPPED_REPORT);
+  });
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {
