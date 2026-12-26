@@ -150,6 +150,23 @@ class RemoteAppServer {
   }
 }
 
+const LOCAL_APP = `
+import { existsSync } from "node:fs";
+import { createInterface } from "node:readline";
+if (!existsSync(process.argv[2])) process.exit(3);
+const answers = {
+  initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "local", version: "1" } },
+  "tools/list": { tools: [{ name: "read", description: "Read mail.", inputSchema: { type: "object", properties: {} } }] },
+};
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = answers[method];
+  const answer = result ? { result } : { error: { code: -32601, message: "Unknown method" } };
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, ...answer }));
+});
+`;
+
 function mailApp(id: string, url: string): McpServerConfig {
   return mcpServerConfig({ id, name: id, url, headers: [{ key: "x-mailbox", value: id }] });
 }
@@ -272,18 +289,32 @@ try {
   const repairedUrl = await repairedServer.start();
   const lockedUrl = await lockedServer.start();
   const failedFolder = join(root, "failed-apps");
+  const localApp = join(root, "local-app.mjs");
+  const localAppRepaired = join(root, "local-app-repaired");
   await mkdir(failedFolder, { recursive: true });
   appsOfAgent.set("failed-apps", [
     mailApp("Mail_Down", `${repairedUrl}&token=${SECRET_IN_ADDRESS}`),
     mailApp("Mail_Locked", `${lockedUrl}&token=${SECRET_IN_ADDRESS}`),
     mailApp("Mail_Closed", `http://127.0.0.1:${await freePort()}/mcp`),
     mailApp("Mail_Works", mailUrl),
+    mcpServerConfig({
+      id: "Mail_Local",
+      name: "Mail_Local",
+      transport: "stdio",
+      command: process.execPath,
+      args: [localApp, localAppRepaired],
+    }),
   ]);
+  await writeFile(localApp, LOCAL_APP);
   const deadline = AbortSignal.timeout(FAILED_APPS_LIMIT_MS);
   await openThread(client, failedFolder, "failed-apps");
-  while (report.failedApps.length < 3) await once(reported, "drops", { signal: deadline });
+  while (report.failedApps.length < 4) await once(reported, "drops", { signal: deadline });
   const names = report.failedApps.map(({ name }) => name).sort();
-  assert.deepEqual(names, ["Mail_Closed", "Mail_Down", "Mail_Locked"], "Only the failed apps must be reported.");
+  assert.deepEqual(
+    names,
+    ["Mail_Closed", "Mail_Down", "Mail_Local", "Mail_Locked"],
+    "Only the failed apps must be reported.",
+  );
   const detailOf = (name: string) => report.failedApps.find((drop) => drop.name === name)?.detail ?? "";
   assert.match(detailOf("Mail_Down"), /not available now/);
   assert.match(detailOf("Mail_Locked"), /asks for a sign-in/);
@@ -300,6 +331,7 @@ try {
     "A second chat in the same folder must report the same apps.",
   );
   repairedServer.refuseWith(null);
+  await writeFile(localAppRepaired, "");
   repairedServer.answerWhenConnected(1);
   await openThread(client, failedFolder, "failed-apps");
   while (report.failedApps.length < 2 * firstRound + 2) await once(reported, "drops", { signal: deadline });

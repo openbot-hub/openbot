@@ -1324,10 +1324,10 @@ notice.
 
 OpenCode tries a failed server again only while messages come, six times at most, and a new chat in the
 folder does not connect it. So when a chat opens and the plugin's file says that a server of the folder
-failed, the ACP client changes the `X-OpenBot-Reconnect` header of that server, and OpenCode connects it
-again. It does not do this after a refused sign-in. After a timeout it first asks the server itself, for
-2 s at most, and leaves a silent server and a local program to OpenCode's own tries, so the chat does not
-wait 30 s for them.
+failed, the ACP client asks that server itself for its tools, as Test connection does, for 3 s at most.
+Only when the server answers, the client changes its `X-OpenBot-Reconnect` header, and OpenCode connects
+it again. OpenCode lets each chat of a folder wait while one server connects, up to 30 s, so a server
+that still fails must not get a new header. A refused sign-in waits for the user.
 
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for

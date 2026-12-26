@@ -156,7 +156,7 @@ import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
-import { isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
+import { answersMcpClient, isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
 import {
   type AcpMcpServer,
   type AcpStdioRelay,
@@ -387,7 +387,7 @@ const ACP_MCP_STATES_SETTLE_MS = 1_000;
 
 const ACP_MCP_STATES_READS = 10;
 
-const ACP_FAILED_MCP_CHECK_MS = 2_000;
+const ACP_FAILED_MCP_CHECK_MS = 3_000;
 
 interface AcpSessionMcpStates {
   readonly states: (cwd: string) => Effect.Effect<ReadonlyMap<string, string | null>>;
@@ -576,6 +576,19 @@ interface UsedStdioRelay {
   key: string | null;
   entry: SharedStdioRelay;
   generation: StdioRelayGeneration;
+}
+
+function asStartedInChat(
+  server: ResolvedMcpServer,
+  cwd: string,
+  environment: Readonly<Record<string, string>>,
+): ResolvedMcpServer {
+  if (server.config.transport === "http") return server;
+  return {
+    ...server,
+    workingDirectory: resolve(cwd, server.workingDirectory),
+    runtimeEnvironment: { ...environment, ...server.runtimeEnvironment },
+  };
 }
 
 function directoryMcpServerKey(cwd: string, name: string): string {
@@ -5629,21 +5642,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ) {
     const source = this.options.sessionMcpStates;
     if (!source) return;
-    const failed = [...(yield* source.states(cwd))].flatMap(([name, reason]) =>
-      reason === null ? [] : [{ name, kind: mcpProviderFailureKind(reason) }],
-    );
-    const renewed = yield* Effect.filter(
-      failed,
-      ({ name, kind }) => {
-        if (kind !== "timeout") return Effect.succeed(kind !== "sign_in");
-        const server = usable
-          .filter(isHttpMcpServer)
-          .find(({ config }) => acpMcpServerName(config, own, this.#flavor.mcpServerName) === name);
-        if (!server) return Effect.succeed(false);
-        return isSilentMcpServer(server, ACP_FAILED_MCP_CHECK_MS).pipe(Effect.map((silent) => !silent));
-      },
-      { concurrency: "unbounded" },
-    );
+    const states = yield* source.states(cwd);
+    const environment = this.#processEnvironment();
+    const failed = usable.flatMap((server) => {
+      const name = acpMcpServerName(server.config, own, this.#flavor.mcpServerName);
+      const reason = states.get(name) ?? null;
+      const waitsForUser = reason === null || mcpProviderFailureKind(reason) === "sign_in";
+      return waitsForUser || server.error !== undefined
+        ? []
+        : [{ name, server: asStartedInChat(server, cwd, environment) }];
+    });
+    const renewed = yield* Effect.filter(failed, ({ server }) => answersMcpClient(server, ACP_FAILED_MCP_CHECK_MS), {
+      concurrency: "unbounded",
+    });
     for (const { name } of renewed) {
       const key = directoryMcpServerKey(cwd, name);
       this.#directoryMcpReconnects.set(key, (this.#directoryMcpReconnects.get(key) ?? 0) + 1);

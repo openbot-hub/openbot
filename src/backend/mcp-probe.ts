@@ -967,6 +967,13 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
 
+export const answersMcpClient = Effect.fn("McpProbe.answersClient")(function* (
+  server: ResolvedMcpServer,
+  timeoutMs: number,
+) {
+  return Result.isSuccess(yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {})));
+});
+
 export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* (
   server: ResolvedMcpServer,
   timeoutMs: number,
