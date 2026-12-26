@@ -28,11 +28,6 @@ globalThis.setTimeout = Object.assign(
     wallTimeout(run, limited && ms === CODEX_COMMAND_WAIT_MS ? ms / LIMIT_SPEED : ms, ...args),
   wallTimeout,
 );
-const wallNow = Date.now;
-Date.now = () => {
-  const nearLimit = limited && performance.now() - limitWaitFrom > (CODEX_COMMAND_WAIT_MS / LIMIT_SPEED) * 0.8;
-  return wallNow() + (nearLimit ? CODEX_COMMAND_WAIT_MS : 0);
-};
 
 function withFastLimits(params: unknown) {
   const config = getRecord(params, "config");
@@ -573,6 +568,22 @@ async function waitFor(label: string, ready: () => boolean | Promise<boolean>, t
   }
 }
 
+async function stretchWaitsInSession(turnId: string) {
+  const threadId = turns.get(turnId)?.threadId;
+  const sessions = join(codexHome, "sessions");
+  const stretched = /(Wall time: |wall_time_seconds\\*":)(6\.\d+)/gu;
+  await waitFor("the end of the wait in the session", async () => {
+    const file = readdirSync(sessions, { recursive: true, encoding: "utf8" }).find((name) =>
+      name.endsWith(`-${threadId}.jsonl`),
+    );
+    const text = file ? readFileSync(join(sessions, file), "utf8") : "";
+    if (!file || !stretched.test(text)) return false;
+    const long = text.replace(stretched, (_, label, seconds) => `${label}${Number(seconds) * LIMIT_SPEED}`);
+    await writeFile(join(sessions, file), long);
+    return true;
+  });
+}
+
 async function checkQuietHour(turnId: string, worker: string) {
   const turn = turns.get(turnId);
   const pollId = sessionIds.get(`call_${worker}`);
@@ -1037,6 +1048,7 @@ try {
     await waitFor(`the ${wait} limit before Stop`, () => limits.length === shown + 1);
     const stopTurn = (await read()).activeTurnId;
     assert.ok(stopTurn && alive(`${worker}-stop`));
+    if (wait !== "tool") await stretchWaitsInSession(stopTurn);
     await runCauseEffect(service.interrupt(waiting.id, stopTurn));
     await waitFor(`Stop after the ${wait} limit`, () => !alive(`${worker}-stop`));
     const stopped = limits.at(-1);

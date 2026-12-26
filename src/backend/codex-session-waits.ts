@@ -1,10 +1,11 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { isString } from "@openbot/contracts/runtime-values";
+import { isNumber, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Option, Result, Schema } from "effect";
+import { CODEX_COMMAND_WAIT_MS } from "./codex-command-waits";
 import { isPathInside } from "./path-containment";
-import { getRecord, getString } from "./protocol";
+import { getRecord, getString, isRecord } from "./protocol";
 
 const MAX_TURN_BYTES = 512 * 1024;
 const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -68,12 +69,26 @@ function cellTargets(input: string, { parse, simple }: AcornModules) {
   return { commands, sessions };
 }
 
+function sessionsAtWaitLimit(output: unknown): string[] {
+  const texts = Array.isArray(output) ? output.map((part) => getString(part, "text")) : [output];
+  return texts.flatMap((text) => {
+    if (!isString(text)) return [];
+    const parsed = Option.getOrNull(decodeLine(text));
+    const seconds = isRecord(parsed) ? parsed.wall_time_seconds : null;
+    const session = isRecord(parsed) ? parsed.session_id : null;
+    const directWait = /^Wall time: ([\d.]+) seconds\r?\nProcess running with session ID (\d+)$/mu.exec(text);
+    const waited = directWait ? Number(directWait[1]) : isNumber(seconds) && isNumber(session) ? seconds : 0;
+    return waited * 1000 >= CODEX_COMMAND_WAIT_MS ? [directWait?.[2] ?? String(session)] : [];
+  });
+}
+
 async function pendingCalls(lines: string[], turnId: string, reason: WaitReason) {
   const calls = new Map<string, string>();
   const open = new Set<string>();
   const waits = new Map<string, string>();
   const cells = new Map<string, string>();
   const terminals = new Map<string, string>();
+  const atLimit = new Set<string>();
   const entries = lines
     .filter((line) => /task_started|token_usage_record|custom_tool_call|function_call/u.test(line))
     .flatMap((line) => Option.toArray(decodeLine(line)));
@@ -101,6 +116,7 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
       const cell = getString(Option.getOrNull(decodeLine(item.arguments)), "cell_id");
       if (cell) waits.set(id, cell);
     } else if (kind === "custom_tool_call_output" || kind === "function_call_output") {
+      if (reason === "stop") for (const session of sessionsAtWaitLimit(item.output)) atLimit.add(session);
       const output = Array.isArray(item.output) ? getString(item.output[0], "text") : item.output;
       if (reason === "stop" && isString(output) && output.startsWith("aborted by user")) continue;
       terminals.delete(id);
@@ -113,7 +129,7 @@ async function pendingCalls(lines: string[], turnId: string, reason: WaitReason)
       if (waited && !cell) cells.delete(waited);
     }
   }
-  const selected = new Set(terminals.values());
+  const selected = new Set([...terminals.values(), ...atLimit]);
   const commands = new Set<string>();
   if (reason !== "steer") {
     const waiting = new Set(waits.values());

@@ -4,7 +4,6 @@ import { Deferred, Effect, Option } from "effect";
 import type { CommandWaitResult, CommandWaitTarget } from "./agent-client";
 
 const COMMAND_START_GRACE_MS = 3_000;
-const PARALLEL_WAIT_END_MS = 3_000;
 export const CODEX_COMMAND_WAIT_MS = 10 * 60_000;
 
 export function codexSupportsNativeWait(version: string | undefined): boolean {
@@ -23,8 +22,6 @@ interface CodexCommand {
 export class CodexCommandWaits {
   readonly #commands = new Map<string, CodexCommand>();
   readonly #supportsNativeWait: boolean;
-  #lastStepAt = Date.now();
-  #limitReachedAt = 0;
   #starting: { count: number; signal: Deferred.Deferred<"ready" | "message" | "check_output"> } | undefined;
 
   constructor(version: string | undefined) {
@@ -79,24 +76,11 @@ export class CodexCommandWaits {
   }
 
   yielded(steering: boolean): void {
-    this.stepped();
     if (this.#starting) Deferred.doneUnsafe(this.#starting.signal, Effect.succeed("check_output"));
     for (const command of this.#commands.values()) {
       if (command.result && !command.keepOutput && !command.wait) this.#commands.delete(command.sessionId);
       else if (command.nativeWait === "initial") command.nativeWait = steering ? "steered" : "yielded";
     }
-  }
-
-  nativeWaitEnded(sessionId: string): void {
-    const now = Date.now();
-    if (now - this.#lastStepAt >= CODEX_COMMAND_WAIT_MS * 0.9) this.#limitReachedAt = now;
-    this.stepped();
-    const command = this.#commands.get(sessionId);
-    if (command?.nativeWait && now - this.#limitReachedAt < PARALLEL_WAIT_END_MS) command.nativeWait = "steered";
-  }
-
-  stepped(): void {
-    this.#lastStepAt = Date.now();
   }
 
   stopTargets(): string[] {

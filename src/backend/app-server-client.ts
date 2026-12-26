@@ -1918,11 +1918,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         if (commands.size === 0) this.#turnCommands.delete(turnKey);
       }
     }
-    if (method === "item/started" || method === "item/completed") clock?.commands.stepped();
-    if (method === "item/commandExecution/terminalInteraction" && isString(params.processId)) {
-      if (params.stdin) clock?.commands.stepped();
-      else clock?.commands.nativeWaitEnded(params.processId);
-    }
     if (clock && isRecord(item) && item.type !== "userMessage" && OUTPUT_ITEM_TYPES.has(item.type)) {
       if (method === "item/started") clock.responding = true;
       if (method === "item/completed") clock.responding = false;
