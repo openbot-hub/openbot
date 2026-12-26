@@ -2672,6 +2672,11 @@ export class MailboxStore {
     );
   }
 
+  hasConversationActivity(agentId: string): boolean {
+    if (this.#conversationEntries(this.#conversationIndex().structure, agentId).length > 0) return true;
+    return this.#state.reactions.some((reaction) => reaction.agentId === agentId);
+  }
+
   reactionsFor(agentId: string): Map<string, ConversationReaction[]> {
     const result = new Map<string, ConversationReaction[]>();
     for (const reaction of this.#state.reactions) {

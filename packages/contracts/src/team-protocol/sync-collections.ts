@@ -23,6 +23,7 @@ export interface SyncCollectionSpec<Entity> {
   readonly scoped?: boolean;
   key(entity: Entity): string;
   decode(value: unknown): Entity;
+  decodeBatch?(values: readonly unknown[]): Entity[];
   compare?(left: Entity, right: Entity): number;
 }
 
@@ -30,6 +31,7 @@ export interface SyncLogSpec<Entity> {
   readonly name: string;
   key(entity: Entity): string;
   decode(value: unknown): Entity;
+  decodeBatch?(values: readonly unknown[]): Entity[];
 }
 
 export const CHANNELS_SYNC_COLLECTION: SyncCollectionSpec<ChannelSummary> = {
