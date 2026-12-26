@@ -1583,7 +1583,7 @@ try {
   for (const acknowledgement of [
     "Understood. I will do it now.",
     "Recebido. Vou corrigir o parser agora.",
-    "Entendido. Voy a corregir el parser ahora.",
+    "¡Entendido! Voy a corregir el parser ahora.",
   ])
     await check(
       `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
@@ -6812,6 +6812,9 @@ try {
       "Entendido, ahora mismo lo corrijo.",
       "Dejame revisar el archivo primero.",
       "Voy a empezar con tu archivo.",
+      "¡Me pongo con ello!",
+      "Voy a comprobar si las pruebas pasan.",
+      "Voy a revisar los correos de hoy.",
       "Claro, me pongo con ello enseguida.",
       "Estoy revisando los registros del servidor.",
       "Todavía no he corregido el archivo.",
@@ -6828,6 +6831,7 @@ try {
       "Mañana reviso tu correo y te aviso.",
       "Todavía no he enviado nada. El correo está en borradores, esperando tu visto bueno.",
       "De ahora en adelante voy a escribir en español.",
+      "Voy a enviarlo si quieres.",
       "¿Voy a corregir los dos archivos?",
       "Enregistré. Les tests passent.",
     ];

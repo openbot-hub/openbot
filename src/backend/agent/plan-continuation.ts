@@ -315,7 +315,9 @@ const ES_FACT =
 
 export function onlyAcknowledgesRequest(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
-  const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, "").replace(ES_REPORTS_BACK, ""));
+  const clauses = answerClauses(answer.replaceAll("¡", "")).map((clause) =>
+    clause.replace(REPORTS_BACK, "").replace(ES_REPORTS_BACK, ""),
+  );
   const accepts = (clause: string) =>
     ACCEPTS_REQUEST.test(clause) ||
     WORKS_ON_REQUEST.test(clause) ||
@@ -357,11 +359,11 @@ const ES_PROMISES_WORK = [
 const ES_ADMITS_WORK_NOT_DONE =
   /(?<!\p{L})(?:(?:todav[ií]a|a[uú]n)\s+no\s+(?:(?:me|te|se|le|les|lo|la|los|las)\s+){0,2}(?:(?:he|hemos)(?!\p{L})|\p{L}+é(?!\p{L})|(?:est[aá]n?|qued[oó])\s+\p{L}+(?:ad|id)[oa]s?(?!\p{L}))|no\s+(?:(?:me|te|le|les|lo|la|los|las)\s+){0,2}(?:he|hemos)\s+\p{L}+[^,;:]{0,60}\s(?:todav[ií]a|a[uú]n)(?!\p{L})|(?:me\s+|a[uú]n\s+|todav[ií]a\s+)+falta(?:n)?\s+\p{L}+r(?!\p{L}))/iu;
 const ES_LATER =
-  /(?<!\p{L})(?:(?<!(?:para|cada|la|de|por|esta)\s+)ma[nñ]ana|(?:m[aá]s\s+tarde|(?<!para\s+)esta\s+(?:tarde|noche))|(?:a\s+partir\s+de|desde|de)\s+(?:ahora|hoy|aqu[ií]\s+en)(?!\s+mismo))(?!\p{L})/iu;
+  /(?<!\p{L})(?:(?<!(?:para|cada|la|de|por|esta)\s+)ma[nñ]ana|(?:m[aá]s\s+tarde|(?<!(?:para|de)\s+)esta\s+(?:tarde|noche))|(?:a\s+partir\s+de|desde)\s+(?:ahora|hoy)(?!\s+mismo)|(?:ahora|hoy|aqu[ií])\s+en\s+adelante)(?!\p{L})/iu;
 const ES_CONDITION =
   /(?<!\p{L})(?:si(?!\s+claro)|cuando|en\s+cuanto|una\s+vez\s+que|apenas|hasta\s+que|siempre\s+que|cada\s+vez)\s+\p{L}/iu;
 const ES_WAITS_FOR_CONDITION =
-  /(?<!\p{L})(?:si|cuando|en\s+cuanto|una\s+vez\s+que|apenas|hasta\s+que|solo\s+si)\s+(?:t[uú]|usted|vos|me|nos|te\s+(?:parec|veng|va)|le\s+parec|(?:lo\s+|la\s+)?(?:\p{L}+(?:as|es)|autori[cz]\p{L}+|confirm\p{L}+|apruebe))(?!\p{L})/iu;
+  /(?<!\p{L})(?:si|cuando|en\s+cuanto|una\s+vez\s+que|apenas|hasta\s+que|solo\s+si)\s+(?:t[uú]|usted|vos|me|nos|te\s+(?:parec|veng|va)|le\s+parec|(?:lo\s+|la\s+)?(?:(?!(?:l[ae]s|(?:tod|amb|est|es|algun|vari|otr|much)as|tres)(?!\p{L}))\p{L}+(?:as|es)|autori[cz]\p{L}+|confirm\p{L}+|apruebe))(?!\p{L})/iu;
 const ES_ASKS_USER =
   /(?<!\p{L})(?:(?:quedo|estoy|sigo|a)\s+(?:a\s+)?(?:la\s+espera|esperando|pendiente)|(?:espero|esperando|necesito)\s+(?:tu|su|que\s+me)|(?:tu|su)\s+(?:confirmaci|aprobaci|autorizaci)[oó]n|(?:d[ií]|dec[ií]|d[ií]ga|av[ií]sa|av[ií]se|conf[ií]rma|conf[ií]rme|p[aá]sa|env[ií]a|m[aá]nda)(?:me|nos)|(?:t[uú]|usted)\s+(?:decide|dir[aá])s?|visto\s+bueno|luz\s+verde)(?!\p{L})/iu;
 const ES_TALKS_ABOUT_WORK =
@@ -481,7 +483,7 @@ export function leavesWorkUndone(answer: string | undefined): boolean {
   if (text.length === 0 || text.length > UNDONE_WORK_ANSWER_MAX) return false;
   const plain = text
     .replace(/^(\s*)\*\s+/gmu, "$1- ")
-    .replace(/[*_`>#]/g, "")
+    .replace(/[*_`>#¡]/g, "")
     .replace(FUTURE_CHECK_IN, "")
     .trimEnd()
     .replace(NOTHING_FROM_USER, "");
