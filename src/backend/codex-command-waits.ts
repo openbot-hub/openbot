@@ -1,9 +1,10 @@
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Option } from "effect";
 import type { CommandWaitResult, CommandWaitTarget } from "./agent-client";
 
 const COMMAND_START_GRACE_MS = 3_000;
+export const CODEX_COMMAND_WAIT_MS = 10 * 60_000;
 
 export function codexSupportsNativeWait(version: string | undefined): boolean {
   return !!version && isVersion(version) && compareReleases(version, "0.178.0") >= 0;
@@ -21,6 +22,7 @@ interface CodexCommand {
 export class CodexCommandWaits {
   readonly #commands = new Map<string, CodexCommand>();
   readonly #supportsNativeWait: boolean;
+  #yieldedAt = Date.now();
   #starting: { count: number; signal: Deferred.Deferred<"ready" | "message" | "check_output"> } | undefined;
 
   constructor(version: string | undefined) {
@@ -75,11 +77,18 @@ export class CodexCommandWaits {
   }
 
   yielded(steering: boolean): void {
+    this.#yieldedAt = Date.now();
     if (this.#starting) Deferred.doneUnsafe(this.#starting.signal, Effect.succeed("check_output"));
     for (const command of this.#commands.values()) {
       if (command.result && !command.keepOutput && !command.wait) this.#commands.delete(command.sessionId);
       else if (command.nativeWait === "initial") command.nativeWait = steering ? "steered" : "yielded";
     }
+  }
+
+  nativeWaitEnded(sessionId: string): void {
+    const command = this.#commands.get(sessionId);
+    const reachedLimit = Date.now() - this.#yieldedAt >= CODEX_COMMAND_WAIT_MS / 2;
+    if (reachedLimit && command?.nativeWait) command.nativeWait = "steered";
   }
 
   stopTargets(): string[] {
@@ -157,14 +166,28 @@ export class CodexCommandWaits {
     });
     if (active.length) {
       if (unreadMessage()) return "message" as const;
-      const signals = yield* Effect.all(active, { concurrency: "unbounded" });
-      if (signals.includes("message")) return "message" as const;
+      const signals = yield* Effect.all(active, { concurrency: "unbounded" }).pipe(
+        Effect.timeoutOption(CODEX_COMMAND_WAIT_MS),
+      );
+      if (Option.isNone(signals)) return this.#resultsAtLimit(sessionIds);
+      if (signals.value.includes("message")) return "message" as const;
     }
-    return sessionIds.map((sessionId): CommandWaitResult => {
-      const command = this.#commands.get(sessionId);
-      if (!command?.result) return { sessionId };
-      this.#commands.delete(sessionId);
-      return { sessionId, result: command.result };
-    });
+    return sessionIds.map((sessionId) => this.#takeResult(sessionId));
   });
+
+  #takeResult(sessionId: string): CommandWaitResult {
+    const command = this.#commands.get(sessionId);
+    if (!command?.result) return { sessionId };
+    this.#commands.delete(sessionId);
+    return { sessionId, result: command.result };
+  }
+
+  #resultsAtLimit(sessionIds: readonly string[]): CommandWaitResult[] {
+    return sessionIds.map((sessionId) => {
+      const command = this.#commands.get(sessionId);
+      if (!command || command.result) return this.#takeResult(sessionId);
+      command.wait = Deferred.makeUnsafe();
+      return { sessionId, stillRunning: true };
+    });
+  }
 }

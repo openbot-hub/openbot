@@ -2801,7 +2801,7 @@ block.
 Codex accepts `turn/steer` during a command but can wait until the tool returns to read the message.
 In code mode, the instructions tell Codex to wait for a long command in one cell. If
 `tools.exec_command` or a terminal write returns a session ID, the cell can call
-`tools.write_stdin` with that ID, no input and `yield_time_ms: 2e9`. The command continues
+`tools.write_stdin` with that ID, no input and `yield_time_ms: 6e5`. The command continues
 in the same terminal. This sends the input once and needs no model request between calls.
 
 Outside code mode, Codex can call `openbot.wait_for_command` through `openbot.tool_call` in the
@@ -2825,18 +2825,23 @@ If a result is missing, `check_output` tells Codex to use `write_stdin` for that
 The commands share a limit of 32,000 output characters.
 For long output, the tool returns the start and end and sets `truncated`.
 
-After the commands start, the OpenBot wait has no timer. It makes no periodic model requests and
-adds no step to the command trace. Stop, the end of the turn, or a provider disconnect cancels
-the pending tool request.
+Each wait ends after 10 minutes (`CODEX_COMMAND_WAIT_MS`), with or without output, and Codex gets
+control back. A command can be alive and do nothing, such as a PowerShell that never starts its
+script, and only the agent can check that. The command keeps running. The OpenBot tool returns
+`still_running` for it, and the results of the commands that finished. The instructions tell Codex
+to check a command with no progress, or to wait again. A long command thus needs about 6 model
+requests each hour. The OpenBot wait adds no step to the command trace. Stop, the end of the turn,
+or a provider disconnect cancels the pending tool request.
 
 Codex CLI 0.178.0 and 0.179.0 limit the initial `exec_command` wait and a `write_stdin` call
 [with input](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/unified_exec/process_manager.rs#L1134-L1143)
 to [30 seconds](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/unified_exec/mod.rs#L63-L70).
 Codex handles command execution, permissions and input. For OpenBot threads
-on Codex CLI 0.178.0 or later, the maximum empty `write_stdin` wait and the default code mode `exec` wait
-are 2,147,483,647 ms. An explicit shorter wait still works. The settings specify when a tool
-returns control to the model. They do not limit how long the shell process can run. A model
-that calls a native tool alone can still get a session ID and make another request.
+on Codex CLI 0.178.0 or later, the maximum empty `write_stdin` wait is 10 minutes and the default code
+mode `exec` wait is 12 minutes, so a wait in a cell ends before its cell. An explicit shorter wait
+still works. The settings specify when a tool returns control to the model. They do not limit how
+long the shell process can run. A model that calls a native tool alone can still get a session ID
+and make another request.
 
 OpenBot ends a Codex turn that sends nothing for 15 minutes. The time starts at the `turn/start`
 reply, because a thread that lost its subscription runs a turn without a `turn/started` event. After
@@ -2870,6 +2875,8 @@ last saved message in each page to keep new replies in order. If Codex read the 
 the interrupt, OpenBot keeps its delivery ID and sends only the command note. A provider
 change counts the whole sequence as one turn and keeps the work steps in order.
 Stop targets the foreground commands and the sessions selected for a wait.
+It also ends a command whose wait reached the 10-minute limit. Codex reports that for a native wait
+with `item/commandExecution/terminalInteraction`.
 It leaves independent background terminals alone.
 
 In code mode, one cell can return control while it still waits for a shell command. A later cell
@@ -2892,6 +2899,10 @@ the first second, a command that starts during another wait, two long outputs, a
 and Stop with two active code cells and a separate background command. The test advances the host
 clock by 61 minutes during a direct terminal wait. It checks that both commands stay alive and
 that Stop ends only the command that Codex is waiting on.
+The last part shortens the 10-minute limit to 6 seconds. It checks a silent command with a direct
+wait, the OpenBot wait and a wait in a cell. Codex gets control back, the command stays alive, and a
+second wait gets its result. It also checks that Stop ends the command while Codex decides what to
+do after the limit.
 
 `bun scripts/stuck-running-deliveries-e2e.ts` checks a restart after a Codex command received an
 update. It checks completed and failed turns, a message read during the interrupt, a partial session

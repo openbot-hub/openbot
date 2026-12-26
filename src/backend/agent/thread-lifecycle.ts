@@ -36,7 +36,7 @@ import {
   codexTakesMcpMixedOutput,
   codexTakesMcpToolListChanged,
 } from "../cli";
-import { codexSupportsNativeWait } from "../codex-command-waits";
+import { CODEX_COMMAND_WAIT_MS, codexSupportsNativeWait } from "../codex-command-waits";
 import type { ProviderSession } from "../database/provider-sessions";
 import { providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
@@ -194,15 +194,15 @@ export const CODEX_FEATURES_CONFIG = {
 
 const CODEX_MCP_MIXED_OUTPUT_CONFIG = { "features.mcp_direct_call_mixed_output": true } as const;
 
-const CODEX_NATIVE_WAIT_MS = 2_147_483_647;
+const CODEX_CELL_WAIT_MS = CODEX_COMMAND_WAIT_MS + 2 * 60_000;
 
 export function codexFeaturesConfig(cliVersion: string | undefined) {
   if (codexSupportsNativeWait(cliVersion))
     return {
       ...CODEX_FEATURES_CONFIG,
       ...(cliVersion !== undefined && codexTakesMcpMixedOutput(cliVersion) ? CODEX_MCP_MIXED_OUTPUT_CONFIG : {}),
-      background_terminal_max_timeout: CODEX_NATIVE_WAIT_MS,
-      "features.code_mode.default_exec_yield_time_ms": CODEX_NATIVE_WAIT_MS,
+      background_terminal_max_timeout: CODEX_COMMAND_WAIT_MS,
+      "features.code_mode.default_exec_yield_time_ms": CODEX_CELL_WAIT_MS,
     };
   if (cliVersion === undefined || codexCompactsInBackground(cliVersion)) return CODEX_FEATURES_CONFIG;
   const { "features.async_compaction.enabled": _untestedBeforeCodex174, ...featuresBeforeCodex174 } =

@@ -42,6 +42,7 @@ export interface AppliedCompaction {
 export interface CommandWaitResult {
   readonly sessionId: string;
   readonly result?: { readonly itemId: string; readonly output: string; readonly exitCode: number | null };
+  readonly stillRunning?: boolean;
 }
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
