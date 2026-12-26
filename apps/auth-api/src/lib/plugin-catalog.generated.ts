@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
+  catalogSha256: "0c5fce1495a3cf6b772f0cbb8cdc854aa77eabbd500b4454db2124053126a0a2",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -325,6 +325,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "7a0d7ffb21a2bffd98f2b8e08e7dd9e778ee5054a96cfd69d791d77233aafd12",
+    },
+    {
+      slug: "postqued",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "6f2f82868f7d7f51f267e3c2e14455efef065a571034ef6c7c1aeee54d1dcfdb",
     },
     {
       slug: "trypost",
@@ -3672,6 +3678,59 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://postiz.com",
     privacyPolicyUrl: "https://postiz.com/privacy",
     termsUrl: "https://postiz.com/terms",
+    skills: [],
+  },
+  postqued: {
+    slug: "postqued",
+    name: "Postqued",
+    tagline: "Social media scheduling",
+    description:
+      "Postqued lets agents list your connected social accounts, upload media, and draft, schedule and publish posts on X, LinkedIn, Instagram, Facebook, Threads, TikTok, YouTube, Pinterest, Bluesky and Mastodon. Agents can also send posts for approval, and read comments and post analytics. Sign in to your Postqued account through the browser, or paste an API key from Settings › API keys in Postqued. All paid Postqued plans include MCP access. Agents can publish a post immediately, so review each post before you approve it.",
+    category: "automation",
+    creatorName: "Postqued",
+    iconUrl: "https://avatars.githubusercontent.com/u/317376129?s=256&v=4",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-accounts", text: "Which social media accounts are connected to Postqued?" },
+      { id: "prompt-week", text: "Which posts are scheduled for next week?" },
+      { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+    ],
+    apps: [
+      {
+        id: "app-postqued-mcp",
+        name: "Postqued",
+        description:
+          "Accounts, drafts, scheduled posts, media, approvals and analytics, over Postqued's MCP server with browser sign-in or an API key.",
+        iconUrl: "https://avatars.githubusercontent.com/u/317376129?s=256&v=4",
+        server: {
+          name: "postqued",
+          transport: "http",
+          url: "https://mcp.postqued.com/mcp",
+          auth: [
+            { id: "postqued-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "postqued-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "Postqued Settings › API keys",
+                },
+              ],
+              docsUrl: "https://postqued.com/mcp",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://postqued.com",
+    privacyPolicyUrl: "https://postqued.com/privacy",
+    termsUrl: "https://postqued.com/terms",
     skills: [],
   },
   trypost: {

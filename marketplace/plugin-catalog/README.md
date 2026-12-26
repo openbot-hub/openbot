@@ -291,6 +291,24 @@ registration and the S256 challenge method.
   In the MCP servers settings, select **Sign out** on the TryPost server. Select **Sign in**
   and choose the workspace that contains the posts and channels.
 
+## Postqued
+
+Postqued operates the MCP server at `https://mcp.postqued.com/mcp`
+(<https://postqued.com/mcp>). It answers `initialize` with no credential with HTTP `401` and a
+`Bearer` challenge, and its protected-resource metadata names `https://api.postqued.com/v2/auth`
+as the authorization server. That server supports dynamic client registration and the S256
+challenge method, so **Sign in** works through the browser.
+
+The same address also takes a Postqued API key from Settings › API keys as
+`Authorization: Bearer <key>`, so the listing keeps a key flow as a second way in. MCP access
+needs a paid Postqued plan. A Free account can sign in, but its tool calls answer
+`API_ACCESS_REQUIRED`.
+
+- **Workspaces:** an account can have several workspaces. Agents call `list_workspaces` first and
+  pass the `workspaceId` to the other tools. A key works only inside the organization that made it.
+- **Publishing:** `publish_content` can publish immediately. Agents can also save drafts or send a
+  post for approval instead.
+
 ## Adobe Analytics
 
 The listing connects to Adobe's own MCP server at `https://aa-mcp.adobe.io/mcp`
