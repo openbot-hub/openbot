@@ -4193,10 +4193,13 @@ export class TurnLifecycle {
       case USAGE_LIMIT_METHOD: {
         const turnId = getString(params, "turnId");
         const resetsAt = isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null;
-        if (turnId && this.#runningTurns.has(turnId)) {
+        const running = turnId ? this.#runningTurns.get(turnId) : undefined;
+        if (turnId && running) {
           this.#limitedTurns.set(turnId, resetsAt);
           this.#backupWaitTurns.delete(turnId);
           if (isRecord(params) && params.creditsRefused === true) this.#creditsRefusedTurns.add(turnId);
+          const continues = getArray(params, "continues").filter(isString);
+          if (continues.length > 0) running.continues = continues;
         }
         return;
       }

@@ -106,6 +106,7 @@ import { acpPlanSteps, PLAN_UPDATED_METHOD, type PlanUpdateStep } from "./agent/
 import { acpElicitationQuestions, elicitationValue, isElicitationChoiceAnswer } from "./agent/prompts";
 import {
   isMcpSessionClosingDiagnostic,
+  isPlanLimitDiagnostic,
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./agent/provider-diagnostics";
@@ -428,6 +429,11 @@ interface AcpStep {
 
 type AcpTextKind = "thought" | "commentary";
 
+interface HeldCommand {
+  startedAt: number;
+  origins: readonly string[];
+}
+
 interface AcpTurn {
   id: string;
   startedAt: number;
@@ -542,6 +548,7 @@ interface AcpTurn {
   messageChunks: number;
   lastChunkAt: number | null;
   wake: boolean;
+  wakeOrigins: string[];
   beforeWakeEcho: SessionUpdate[] | null;
 }
 
@@ -626,7 +633,8 @@ interface AcpThread {
   promptUnconfirmed: boolean;
   backgroundReplay: Deferred.Deferred<void> | null;
   bookedTotals: AcpSessionTotals | null;
-  workHold: { since: number; changedAt: number; commands: Map<string, number> } | null;
+  workHold: { since: number; changedAt: number; commands: Map<string, HeldCommand> } | null;
+  endedCommandOrigins: string[];
   ownWork: Map<string, AcpOwnWorkItem>;
   ownWorkWatch: symbol | null;
   wakesAfterCommands: boolean;
@@ -743,6 +751,15 @@ const START_MODELS_PARAM = "openbotStartModels";
 
 export function withStartModels(params: unknown): DynamicRecord {
   return { ...(isRecord(params) ? params : {}), [START_MODELS_PARAM]: true };
+}
+
+function takeOwnReplyLimit(turn: AcpTurn, harness: AcpFlavor["sdkHarness"]): void {
+  if (!harness || turn.sdkFailureAt === null) return;
+  const failure = turn.text.slice(turn.sdkFailureAt).trim();
+  if (!isPlanLimitDiagnostic(failure)) return;
+  turn.text = turn.text.slice(0, turn.sdkFailureAt);
+  turn.failureCause = "usage_limit";
+  turn.providerError = harness.turnFailure(failure);
 }
 
 function ownReplyStep(update: SessionUpdate): "reported" | "open" | null {
@@ -3335,6 +3352,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               backgroundReplay: null,
               bookedTotals: null,
               workHold: null,
+              endedCommandOrigins: [],
               ownWork: new Map(),
               ownWorkWatch: null,
               wakesAfterCommands: false,
@@ -4144,8 +4162,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       messageChunks: 0,
       lastChunkAt: null,
       wake,
+      wakeOrigins: wake ? thread.endedCommandOrigins : [],
       beforeWakeEcho: wake ? [] : null,
     };
+    thread.endedCommandOrigins = [];
     if (this.#hidesHermesTurn(thread)) thread.backgroundSkipUntil = Date.now() + ACP_STOPPED_OUTPUT_MS;
     thread.activeTurn = turn;
     thread.lastTurnId = turn.id;
@@ -5658,11 +5678,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(notification.sessionId);
     if (!thread) return;
     const update = notification.update;
-    const endsHeldCommand =
-      update.sessionUpdate === "tool_call_update" &&
-      (update.status === "completed" || update.status === "failed") &&
-      thread.workHold?.commands.delete(update.toolCallId) === true;
     const active = thread.activeTurn;
+    const endedCommand =
+      update.sessionUpdate === "tool_call_update" && (update.status === "completed" || update.status === "failed")
+        ? thread.workHold?.commands.get(update.toolCallId)
+        : undefined;
+    if (endedCommand && update.sessionUpdate === "tool_call_update") {
+      thread.workHold?.commands.delete(update.toolCallId);
+      if (!active) thread.endedCommandOrigins.push(...endedCommand.origins);
+      else if (active.wake) active.wakeOrigins.push(...endedCommand.origins);
+    }
     if (active && this.#confirmsPrompt(thread, update)) active.promptConfirmed = true;
     if (active && !this.#flavor.modelRetryUpdate?.(update)) {
       active.lastActivityAt = Date.now();
@@ -5736,7 +5761,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#isHermes() && thread.stoppedEntries.has(shownEntryId(update) ?? "")) return;
     const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update) ?? this.#catchBackgroundTurn(thread, update);
     if (!turn || turn.completing || (turn.unprompted && turn.stopped)) return;
-    if (endsHeldCommand) turn.backgroundEnded = true;
+    if (endedCommand) turn.backgroundEnded = true;
     const lateText = this.#isLateReplyText(thread, update);
     if (ownReplyStep(update) !== null) {
       turn.replyEnd = null;
@@ -6102,7 +6127,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.lastChunkAt = turn.messageChunks > 2 || reasoningBlock ? turn.text.length : null;
       }
       if (messageId && (text || !turn.textMessageId)) turn.textMessageId = messageId;
-      trackSdkFailure(turn, this.#flavor.sdkHarness, text);
+      trackSdkFailure(
+        turn,
+        this.#flavor.sdkHarness,
+        startsWakeReply && isPlanLimitDiagnostic(received) ? received : text,
+      );
       const textToolCall = turn.sdkFailureAt === null ? this.#flavor.sdkHarness?.textToolCall : undefined;
       const answerToolCall = turn.sdkFailureAt === null ? this.#flavor.answerToolCall : undefined;
       let released = "";
@@ -7694,10 +7723,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ) ??
         detail;
       const causeCode = turn.failureCause ?? acpFailureCause(error, this.#flavor, message, answer, endpoint);
-      if (this.#flavor.planLimit?.(error))
+      if (
+        this.#flavor.planLimit?.(error) ||
+        (turn.wake && (causeCode === "usage_limit" || isPlanLimitDiagnostic(detail)))
+      )
         this.emit("notification", {
           method: USAGE_LIMIT_METHOD,
-          params: { threadId: thread.id, turnId: turn.id, resetsAt: null },
+          params: {
+            threadId: thread.id,
+            turnId: turn.id,
+            resetsAt: null,
+            ...(turn.wakeOrigins.length > 0 ? { continues: turn.wakeOrigins } : {}),
+          },
         });
       const forbidden =
         turn.failureCause !== null
@@ -7784,7 +7821,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#showCommandWait(thread, wake.commands !== "");
       Effect.runFork(this.#watchSelfWake(thread, wake).pipe(Effect.forkIn(this.#scope)));
     } else this.#selfWakes.delete(thread);
-    if (workRuns || selfWakes > 0) this.#holdForWork(thread, heldCommands);
+    if (workRuns || selfWakes > 0) this.#holdForWork(thread, heldCommands, turn.wake ? turn.wakeOrigins : [turn.id]);
     this.#followOwnWork(thread, !turn.stopped && !turn.abandoned);
     yield* this.#threads.markIdle(thread);
   }, Effect.uninterruptible);
@@ -7850,11 +7887,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* Effect.forkIn(this.#watchStall(thread, turn), this.#scope);
   });
 
-  #holdForWork(thread: AcpThread, commands: readonly string[]): void {
+  #holdForWork(thread: AcpThread, commands: readonly string[], origins: readonly string[] = []): void {
     const watching = thread.workHold !== null;
     const now = Date.now();
     const running = new Map(thread.workHold?.commands);
-    for (const id of commands) if (!running.has(id)) running.set(id, now);
+    for (const id of commands) if (!running.has(id)) running.set(id, { startedAt: now, origins });
     thread.workHold = { since: now, changedAt: now, commands: running };
     if (!watching) Effect.runFork(this.#watchHeldWork(thread).pipe(Effect.forkIn(this.#scope)));
   }
@@ -7886,7 +7923,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #commandRuns(hold: NonNullable<AcpThread["workHold"]>, now: number): boolean {
-    for (const startedAt of hold.commands.values()) if (now - startedAt < ACP_WORK_HOLD_MAX_MS) return true;
+    for (const { startedAt } of hold.commands.values()) if (now - startedAt < ACP_WORK_HOLD_MAX_MS) return true;
     return false;
   }
 
@@ -7982,7 +8019,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       this.#reportPromptUsage(thread, turn, reply.success);
     }
-    yield* this.#completeTurn(thread, turn, "completed", null);
+    takeOwnReplyLimit(turn, this.#flavor.sdkHarness);
+    const limit = usageLimitFailure(turn);
+    yield* this.#completeTurn(thread, turn, limit === null ? "completed" : "failed", limit);
   });
 
   #showCommandWait(thread: AcpThread, shown: boolean): void {

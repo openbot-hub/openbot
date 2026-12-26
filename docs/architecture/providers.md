@@ -3294,6 +3294,11 @@ A turn that wrote text or ran a tool continues on the backup after a usage limit
 `CONTINUE_CAUSES` error (`turn-lifecycle.ts`) or OpenCode's `output-limit` error (`continuesAfterWork`,
 #22756). After another provider error, it fails with its error, as with no backup.
 
+Gemini starts a turn by itself when a background command ends, also when a usage limit refuses that turn.
+`AcpAgentClient` ends such a turn as failed (`takeOwnReplyLimit`) and sends the turn that started the command
+as `continues` on `openbot/usageLimit`, so the backup continues that request, as for Claude (#42021). It sends
+`continues` only at a usage limit, because the same field decides when a self-started turn ends quietly.
+
 The `model-switch-error` event has the optional field `returnsInMinutes` for the switch toast.
 `UsageLimitGate.fixedReturnMinutes` gives it only for a new hold of the fixed 10 minutes, when the
 agent goes back to the model that it left. A refused sign-in (also of another model on the same
