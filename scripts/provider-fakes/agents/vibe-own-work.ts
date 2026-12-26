@@ -1,28 +1,37 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const CHILD = "child-0a1b2c";
-const PROCESS = "process-3d4e5f";
+const FIRST_COMMAND = "process-3d4e5f";
+const SECOND_COMMAND = "process-6a7b8c";
 const finishDir = process.env.FAKE_FINISH_DIR ?? "";
-const childDir = join(process.env.VIBE_HOME ?? "", "logs", "session", "unified", CHILD);
+const savedSessions = join(process.env.VIBE_HOME ?? "", "logs", "session", "unified");
 const MODELS = { availableModels: [{ modelId: "vibe-fake", name: "Vibe Fake" }], currentModelId: "vibe-fake" };
-const sessions = new Map<string, { cwd: string; updatedAt: number }>();
+let opened = 0;
 const running = new Set<string>();
 
-function writeChildStatus(type: string, tokenUsage: object | null): void {
-  mkdirSync(childDir, { recursive: true });
+function save(json: string, ...path: string[]): void {
+  const file = join(savedSessions, ...path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, json);
+}
+
+function saveChild(type: string, tokenUsage: object | null): void {
   const session = { status: { type }, updatedAt: Date.now(), tokenUsage };
-  writeFileSync(join(childDir, "listing-summary.json"), JSON.stringify({ entry: { session } }));
+  save(JSON.stringify({ entry: { session } }), CHILD, "listing-summary.json");
+}
+
+function saveCommand(sessionId: string, id: string, finalized: boolean): void {
+  save(JSON.stringify({ process_id: id, finalized }), sessionId, "processes", id, "output-state.json");
 }
 
 function finishWork(sessionId: string): void {
-  const session = sessions.get(sessionId);
   for (const work of running) {
-    if (!session || !existsSync(join(finishDir, work))) continue;
+    if (!existsSync(join(finishDir, work))) continue;
     running.delete(work);
-    session.updatedAt = Date.now();
-    if (work === CHILD) writeChildStatus("idle", { totalTokens: 15 });
+    if (work === CHILD) saveChild("idle", { totalTokens: 15 });
+    else saveCommand(sessionId, work, true);
     logEntry({ event: "work-finished", text: work });
   }
 }
@@ -31,7 +40,8 @@ function start(peer: AcpPeer, sessionId: string, work: string): void {
   running.add(work);
   const toolCallId = `effect-${work}`;
   peer.update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: "Starting", status: "in_progress" });
-  if (work === CHILD) writeChildStatus("idle", null);
+  if (work === CHILD) saveChild("idle", null);
+  else saveCommand(sessionId, work, false);
   peer.update(sessionId, {
     sessionUpdate: "tool_call_update",
     toolCallId,
@@ -40,12 +50,12 @@ function start(peer: AcpPeer, sessionId: string, work: string): void {
       ? { _meta: { tool_name: "agents.spawn", effect_kind: "subagent", child_session_id: CHILD } }
       : {
           _meta: { tool_name: "process.start", effect_kind: "process" },
-          rawOutput: { processId: PROCESS, status: "running" },
+          rawOutput: { processId: work, status: "running" },
         }),
   });
   if (work === CHILD)
     setTimeout(() => {
-      if (running.has(CHILD)) writeChildStatus("running", null);
+      if (running.has(CHILD)) saveChild("running", null);
     }, 200);
   setInterval(() => finishWork(sessionId), 50);
 }
@@ -59,30 +69,18 @@ serveFakeAcpAgent({
       agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {}, close: {} } },
     }),
   "session/new": (request, peer) => {
-    const sessionId = `vibe-${process.pid}-${sessions.size + 1}`;
-    sessions.set(sessionId, { cwd: request.params.cwd ?? "", updatedAt: Date.now() });
+    opened += 1;
+    const sessionId = `vibe-${process.pid}-${opened}`;
     peer.reply(request, { sessionId, models: MODELS });
-  },
-  "session/list": (request, peer) => {
-    logEntry({ event: "list" });
-    peer.reply(request, {
-      sessions: [...sessions].map(([sessionId, { cwd, updatedAt }]) => ({
-        sessionId,
-        cwd,
-        updatedAt: new Date(updatedAt).toISOString(),
-      })),
-    });
   },
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
-    const session = sessions.get(sessionId);
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const wake = text.includes("openbot_background_wake");
     logEntry({ event: wake ? "wake" : "prompt", sessionId, text });
     if (text.includes("start subagent")) start(peer, sessionId, CHILD);
-    if (text.includes("start process")) start(peer, sessionId, PROCESS);
+    if (text.includes("start commands")) for (const id of [FIRST_COMMAND, SECOND_COMMAND]) start(peer, sessionId, id);
     peer.say(sessionId, wake ? "The work is done." : "Started it.");
-    if (session) session.updatedAt = Date.now();
     peer.reply(request, { stopReason: "end_turn" });
   },
 });

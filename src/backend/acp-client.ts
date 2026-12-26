@@ -629,7 +629,6 @@ interface AcpThread {
   workHold: { since: number; changedAt: number; commands: Map<string, number> } | null;
   ownWork: Set<string>;
   ownWorkWatch: symbol | null;
-  infoUpdatedAt: string | null;
   wakesAfterCommands: boolean;
   showsCommandWait: boolean;
   leftOutMcpServers: Map<McpServer, string>;
@@ -3320,7 +3319,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               workHold: null,
               ownWork: new Set(),
               ownWorkWatch: null,
-              infoUpdatedAt: null,
               wakesAfterCommands: false,
               showsCommandWait: false,
               leftOutMcpServers: new Map(),
@@ -5665,8 +5663,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       active.replyStreaming = false;
       if (active.steerCut === "pending" && active.textMessageId === null) this.#closeReplyBeforeSteer(thread, active);
     }
-    if (update.sessionUpdate === "session_info_update") thread.infoUpdatedAt = update.updatedAt ?? null;
-    this.#noteOwnWork(thread, update);
+    const startedWork = this.#flavor.ownWork?.started(update);
+    if (startedWork) thread.ownWork.add(startedWork);
     if (update.sessionUpdate === "usage_update") {
       const replyEnds = active !== null && !active.completing && active.text.trim() !== "";
       if (active?.awaitingCommands && active.ownReply === "open") active.ownReply = "ended";
@@ -7762,33 +7760,26 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* this.#threads.markIdle(thread);
   }, Effect.uninterruptible);
 
-  #noteOwnWork(thread: AcpThread, update: SessionUpdate): void {
-    const step = this.#flavor.ownWork?.step(update);
-    if (!step) return;
-    if ("started" in step) thread.ownWork.add(step.started);
-    else if (step.ended === "any") this.#takeEndedOwnWork(thread, true);
-    else thread.ownWork.delete(step.ended);
-  }
-
-  #takeEndedOwnWork(thread: AcpThread, someEnded: boolean): boolean {
-    const states = [...thread.ownWork].map((id) => ({ id, runs: this.#flavor.ownWork?.runs(id) ?? null }));
-    const known = states.filter(({ runs }) => runs === false);
-    const ended = known.length > 0 || !someEnded ? known : states.filter(({ runs }) => runs === null).slice(0, 1);
-    for (const { id } of ended) {
+  #takeEndedOwnWork(thread: AcpThread): boolean {
+    const before = thread.ownWork.size;
+    for (const id of thread.ownWork) {
+      if (this.#flavor.ownWork?.runs(thread.id, id) !== false) continue;
       thread.ownWork.delete(id);
       thread.workHold?.commands.delete(id);
     }
-    return ended.length > 0;
+    return thread.ownWork.size < before;
   }
 
   #followOwnWork(thread: AcpThread, wakes: boolean): void {
-    if (!this.#flavor.ownWork) return;
-    this.#takeEndedOwnWork(thread, false);
+    const work = this.#flavor.ownWork;
+    if (!work) return;
+    this.#takeEndedOwnWork(thread);
     if (thread.ownWork.size === 0) {
       thread.workHold = null;
       return;
     }
-    this.#holdForWork(thread, [...thread.ownWork]);
+    const readable = [...thread.ownWork].filter((id) => work.runs(thread.id, id) !== null);
+    this.#holdForWork(thread, readable);
     const watch = Symbol("own work");
     thread.ownWorkWatch = watch;
     Effect.runFork(this.#watchOwnWork(thread, watch, wakes).pipe(Effect.forkIn(this.#scope)));
@@ -7800,28 +7791,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     watch: symbol,
     wakes: boolean,
   ) {
-    const endedAt = Date.now();
-    const busy = () => thread.activeTurn !== null || this.#openingTurns.has(thread.id);
-    let before: string | null = null;
     for (;;) {
       yield* Effect.sleep(ACP_OWN_WORK_POLL_MS);
-      if (thread.ownWorkWatch !== watch || this.#threads.get(thread.id) !== thread || thread.needsResume) return;
-      if (thread.workHold === null) {
-        thread.ownWork.clear();
-        return;
-      }
-      if (busy()) continue;
-      let changed = false;
-      if ([...thread.ownWork].some((id) => this.#flavor.ownWork?.runs(id) === null)) {
-        const read = yield* this.#sessionUpdatedAt(thread).pipe(Effect.orElseSucceed(() => null));
-        if (thread.ownWorkWatch !== watch || busy()) continue;
-        if (read !== null) {
-          changed = (before === null ? Date.parse(read) > endedAt : read !== before) && read !== thread.infoUpdatedAt;
-          before = read;
-        }
-      }
-      if (!this.#takeEndedOwnWork(thread, changed)) continue;
-      if (wakes) return yield* this.#startWakeTurn(thread, SELF_WAKE_NOTE);
+      if (thread.ownWorkWatch !== watch || this.#threads.get(thread.id) !== thread) return;
+      if (thread.activeTurn || this.#openingTurns.has(thread.id)) continue;
+      const lost = thread.workHold === null || thread.needsResume;
+      if (lost) thread.ownWork.clear();
+      else if (!this.#takeEndedOwnWork(thread)) continue;
+      else if (wakes) return yield* this.#startWakeTurn(thread, SELF_WAKE_NOTE);
       if (thread.ownWork.size > 0) continue;
       thread.workHold = null;
       return yield* this.#threads.markIdle(thread);

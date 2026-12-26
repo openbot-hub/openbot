@@ -46,7 +46,7 @@ interface Report {
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
   fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
-  vibeOwnWork?: Record<string, { disabledTools: string; heldAfterTurn: boolean; heldAfterWake: boolean; seen: Seen[] }>;
+  vibeOwnWork?: Record<string, { disabledTools: string; held: boolean[]; seen: Seen[] }>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
   failure?: string;
 }
@@ -115,7 +115,7 @@ async function open(
   return { client, log, thread };
 }
 
-async function vibeOwnWork(kind: "subagent" | "process", work: string) {
+async function vibeOwnWork(kind: "subagent" | "commands", works: readonly string[]) {
   const executable = join(root, `vibe-${kind}`, "bin", "vibe-acp");
   const log = join(root, `vibe-${kind}`, "agent.jsonl");
   await installFakeAgent(executable, "vibe-own-work", { FAKE_LOG: log, FAKE_FINISH_DIR: finishDir });
@@ -129,21 +129,23 @@ async function vibeOwnWork(kind: "subagent" | "process", work: string) {
   const thread = await startThread(client, { cwd: root });
   const seen = record(client, thread);
   const events = async (event: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === event);
+  const holds = () => client.runsBackgroundWork?.() === true;
   await startTurn(client, thread, false, `start ${kind}`);
   await waitFor(() => completions(seen) === 1, `the turn that started a Vibe ${kind} completes`);
-  const heldAfterTurn = client.runsBackgroundWork?.() === true;
-  assert.equal(heldAfterTurn, true, `A Vibe ${kind} that outlives its turn must keep the process.`);
   await startTurn(client, thread, false, "another question");
   await waitFor(() => completions(seen) === 2, "a message during the work gets its answer");
-  assert.equal((await events("wake")).length, 0, "Work that still runs must not wake the agent.");
-  await writeFile(join(finishDir, work), "");
-  await waitFor(() => completions(seen) === 3, `the end of a Vibe ${kind} wakes the agent`);
+  const held: boolean[] = [holds()];
+  for (const [index, work] of works.entries()) {
+    assert.equal((await events("wake")).length, index, "Work that still runs must not wake the agent.");
+    await writeFile(join(finishDir, work), "");
+    await waitFor(() => completions(seen) === index + 3, `the end of ${work} wakes the agent`);
+    held.push(holds());
+  }
+  assert.deepEqual(held, [...works.map(() => true), false], "The process stays until the last work ends.");
   assert.equal(finalAnswers(seen).at(-1), "The work is done.");
-  assert.equal((await events("wake")).length, 1);
-  await waitFor(() => client.runsBackgroundWork?.() === false, "the process is free after the work ended");
   const disabledTools = (await events("started"))[0]?.text ?? "";
   assert.deepEqual(JSON.parse(disabledTools), ["cron", "create_goal"]);
-  return { disabledTools, heldAfterTurn, heldAfterWake: false, seen };
+  return { disabledTools, held, seen };
 }
 
 async function startTurn(
@@ -770,11 +772,11 @@ try {
     await Effect.runPromise(hold.dispose());
   }
 
-  const [subagent, command] = await Promise.all([
-    vibeOwnWork("subagent", "child-0a1b2c"),
-    vibeOwnWork("process", "process-3d4e5f"),
+  const [subagent, commands] = await Promise.all([
+    vibeOwnWork("subagent", ["child-0a1b2c"]),
+    vibeOwnWork("commands", ["process-6a7b8c", "process-3d4e5f"]),
   ]);
-  report.vibeOwnWork = { subagent, command };
+  report.vibeOwnWork = { subagent, commands };
 
   report.passed = true;
 } catch (error) {

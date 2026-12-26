@@ -5,16 +5,15 @@ import { Option, Schema } from "effect";
 import { mistralHomeDirectory } from "./process-confinement";
 import { isRecord } from "./protocol";
 
-export type AcpOwnWorkStep = { started: string } | { ended: string | "any" };
-
 export interface AcpOwnWork {
-  step(update: SessionUpdate): AcpOwnWorkStep | null;
-  runs(id: string): boolean | null;
+  started(update: SessionUpdate): string | null;
+  runs(sessionId: string, id: string): boolean | null;
 }
 
-const CHILD_START_MS = 30_000;
-const CHILD_SESSION = /^child-[0-9a-f]+$/u;
-const ChildSummary = Schema.Struct({
+const SUBAGENT_START_MS = 30_000;
+const SUBAGENT = /^child-[0-9a-f]+$/u;
+const COMMAND = /^process-[0-9a-f-]+$/u;
+const SubagentSummary = Schema.Struct({
   entry: Schema.Struct({
     session: Schema.Struct({
       status: Schema.Struct({ type: Schema.String }),
@@ -23,37 +22,41 @@ const ChildSummary = Schema.Struct({
     }),
   }),
 });
-const decodeChildSummary = Schema.decodeUnknownOption(Schema.fromJsonString(ChildSummary));
-const ProcessOutput = Schema.Struct({ processId: Schema.String, status: Schema.String });
-const decodeProcessOutput = Schema.decodeUnknownOption(ProcessOutput);
-const decodeWaitOutput = Schema.decodeUnknownOption(
-  Schema.Struct({ structured_content: Schema.Struct({ reason: Schema.Literal("input_available") }) }),
+const decodeSubagentSummary = Schema.decodeUnknownOption(Schema.fromJsonString(SubagentSummary));
+const decodeCommandState = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ finalized: Schema.Boolean })),
 );
 
-function ownWorkStep(update: SessionUpdate): AcpOwnWorkStep | null {
+function startedWork(update: SessionUpdate): string | null {
   if (update.sessionUpdate !== "tool_call_update" || update.status !== "completed") return null;
-  const child = isRecord(update._meta) ? update._meta.child_session_id : undefined;
-  if (typeof child === "string" && CHILD_SESSION.test(child)) return { started: child };
-  const process = decodeProcessOutput(update.rawOutput);
-  if (Option.isSome(process)) {
-    const { processId, status } = process.value;
-    return status === "running" ? { started: processId } : { ended: processId };
-  }
-  return Option.isSome(decodeWaitOutput(update.rawOutput)) ? { ended: "any" } : null;
+  const subagent = isRecord(update._meta) ? update._meta.child_session_id : undefined;
+  if (typeof subagent === "string" && SUBAGENT.test(subagent)) return subagent;
+  const command = isRecord(update.rawOutput) ? update.rawOutput.processId : undefined;
+  return typeof command === "string" && COMMAND.test(command) ? command : null;
 }
 
-function childRuns(id: string): boolean | null {
-  if (!CHILD_SESSION.test(id)) return null;
+function readSaved(...path: string[]): string | null {
   try {
-    const path = join(mistralHomeDirectory(), "logs", "session", "unified", id, "listing-summary.json");
-    const summary = decodeChildSummary(readFileSync(path, "utf8"));
-    if (Option.isNone(summary)) return null;
-    const { status, updatedAt, tokenUsage } = summary.value.entry.session;
-    const notStartedYet = status.type === "idle" && !tokenUsage && Date.now() - updatedAt < CHILD_START_MS;
-    return status.type === "running" || notStartedYet;
+    return readFileSync(join(mistralHomeDirectory(), "logs", "session", "unified", ...path), "utf8");
   } catch {
     return null;
   }
 }
 
-export const VIBE_OWN_WORK: AcpOwnWork = { step: ownWorkStep, runs: childRuns };
+function subagentRuns(id: string): boolean | null {
+  const summary = decodeSubagentSummary(readSaved(id, "listing-summary.json"));
+  if (Option.isNone(summary)) return null;
+  const { status, updatedAt, tokenUsage } = summary.value.entry.session;
+  const notStartedYet = status.type === "idle" && !tokenUsage && Date.now() - updatedAt < SUBAGENT_START_MS;
+  return status.type === "running" || notStartedYet;
+}
+
+function commandRuns(sessionId: string, id: string): boolean | null {
+  const state = decodeCommandState(readSaved(sessionId, "processes", id, "output-state.json"));
+  return Option.isSome(state) ? !state.value.finalized : null;
+}
+
+export const VIBE_OWN_WORK: AcpOwnWork = {
+  started: startedWork,
+  runs: (sessionId, id) => (SUBAGENT.test(id) ? subagentRuns(id) : commandRuns(sessionId, id)),
+};
