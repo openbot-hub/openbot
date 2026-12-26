@@ -39,6 +39,11 @@ export interface AppliedCompaction {
   readonly contextTokens: number;
 }
 
+export type CompactionPreparation =
+  | { readonly status: "ready" }
+  | { readonly status: "later"; readonly reason: string | null }
+  | { readonly status: "unsupported" | "failed"; readonly reason: string };
+
 export interface CommandWaitResult {
   readonly sessionId: string;
   readonly result?: { readonly itemId: string; readonly output: string; readonly exitCode: number | null };
@@ -118,7 +123,7 @@ export interface AgentClient {
   prepareCompaction?(
     externalThreadId: string,
     limitTokens: number,
-  ): Effect.Effect<boolean | null, ProviderClientOperationError>;
+  ): Effect.Effect<CompactionPreparation, ProviderClientOperationError>;
   discardPreparedCompaction?(externalThreadId: string): Effect.Effect<void>;
   applyPreparedCompaction?(
     externalThreadId: string,

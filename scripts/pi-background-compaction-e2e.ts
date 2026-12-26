@@ -73,7 +73,10 @@ class PiStandIn extends AgentStandIn {
 
   prepareCompaction(externalThreadId: string, limitTokens: number) {
     this.#prepareCalls.push(limitTokens);
-    return this.real.prepareCompaction?.(externalThreadId, limitTokens) ?? Effect.succeed(false);
+    return (
+      this.real.prepareCompaction?.(externalThreadId, limitTokens) ??
+      Effect.succeed({ status: "later" as const, reason: null })
+    );
   }
 
   discardPreparedCompaction(externalThreadId: string) {

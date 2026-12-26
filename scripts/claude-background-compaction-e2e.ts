@@ -36,7 +36,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const standIn = (logPath: string, releasePath: string, finishPath: string) =>
+const standIn = (logPath: string, releasePath: string, finishPath: string, failuresPath: string) =>
   claudeProgram({
     version: "2.1.329",
     body: `const resumed = option("--resume");
@@ -98,7 +98,12 @@ const turn = (message) => {
     const timer = setInterval(() => {
       if (!fs.existsSync(${JSON.stringify(releasePath)})) return;
       clearInterval(timer);
-      compact(message);
+      const failures = fs.existsSync(${JSON.stringify(failuresPath)}) ? Number(fs.readFileSync(${JSON.stringify(failuresPath)}, "utf8")) : 0;
+      if (failures === 0) return compact(message);
+      fs.writeFileSync(${JSON.stringify(failuresPath)}, String(failures - 1));
+      log({ event: "compact-failed" });
+      write(frame({ type: "system", subtype: "status", status: null, compact_result: "failed", uuid: randomUUID() }));
+      result(message, "Not compacted.");
     }, 20);
     return;
   }
@@ -203,7 +208,8 @@ class CompactingStandIn extends ClaudeStandIn {
     return this.real.prepareCompaction(externalThreadId, limitTokens).pipe(
       Effect.tap((prepared) =>
         Effect.sync(() => {
-          if (prepared !== null) this.#calls.prepared.push(prepared);
+          if (prepared.status === "ready" || prepared.status === "failed")
+            this.#calls.prepared.push(prepared.status === "ready");
         }),
       ),
     );
@@ -293,6 +299,8 @@ type CaseMode =
   | "parallelTools"
   | "queuedMessage"
   | "rewound"
+  | "failedOnce"
+  | "failedTwice"
   | "raisedSize"
   | "loweredSize";
 
@@ -347,8 +355,10 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   const logPath = join(dir, "claude.jsonl");
   const releasePath = join(dir, "release");
   const finishPath = join(dir, "finish");
+  const failuresPath = join(dir, "failures");
+  const preparationFailures = mode === "failedOnce" ? 1 : mode === "failedTwice" ? 9 : 0;
   mkdirSync(userData, { recursive: true });
-  await writeFile(claudeExecutable, standIn(logPath, releasePath, finishPath), { mode: 0o755 });
+  await writeFile(claudeExecutable, standIn(logPath, releasePath, finishPath, failuresPath), { mode: 0o755 });
   const calls: Calls = { prepared: [], applied: [], discardOnApply: mode === "discard", compactWindow: null };
   if (mode === "raisedSize" || mode === "loweredSize") calls.compactWindow = THRESHOLD + COMPACT_BUFFER;
   const result: CaseReport = {
@@ -442,7 +452,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     if (!first) throw new Error("The agent has no Claude session.");
     result.firstSession = first;
 
-    if (viaCacheExpiry) writeFileSync(releasePath, "");
+    if (preparationFailures > 0) writeFileSync(failuresPath, String(preparationFailures));
+    if (viaCacheExpiry || preparationFailures > 0) writeFileSync(releasePath, "");
     await runTurn("Second message TOKENS=600000.");
     let sourceBefore = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8");
     if (viaCacheExpiry) {
@@ -456,6 +467,11 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
         }),
       );
       await runTurn("Third message on the copy TOKENS=300000.");
+    } else if (preparationFailures > 0) {
+      await waitFor("the first preparation to fail", () => calls.prepared.length === 1);
+      await runTurn("Third message after a failed preparation TOKENS=700000.");
+      await waitFor("the second preparation to end", () => calls.prepared.length === 2);
+      if (mode === "failedTwice") await runTurn("Extra message after two failed preparations TOKENS=710000.");
     } else {
       if (enabled)
         await waitFor("the copy to wait for its compaction", () =>
@@ -495,7 +511,9 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     const log = readLog(logPath);
     result.copyCompactions = log.filter((entry) => entry.event === "compact" && entry.session !== first).length;
     result.liveCompactions = log.filter((entry) => entry.event === "live-compact").length;
-    const copyStart = log.find((entry) => entry.event === "start" && entry.copy === true);
+    const copyStarts = log.filter((entry) => entry.event === "start" && entry.copy === true);
+    const copyStart = preparationFailures > 0 ? copyStarts.at(-1) : copyStarts[0];
+    const failedCopies = new Set(log.filter((entry) => entry.event === "compact-failed").map((entry) => entry.session));
     result.copySession = copyStart?.session ?? null;
     result.activeSession = database.activeProviderSession(threadId, "claude")?.externalSessionId ?? null;
     result.sourceUnchanged = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8") === sourceBefore;
@@ -550,7 +568,13 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
 
     if (mode === "raisedSize" && !log.some((entry) => entry.event === "new-size" && entry.tokens === 1_000_000))
       failures.push("Claude did not get the larger size.");
-    if (mode === "changedCopy" || mode === "discard" || mode === "rewound" || mode === "raisedSize") {
+    if ([...failedCopies].some((session) => existsSync(join(projectsDir, `${session}.jsonl`))))
+      failures.push("A failed copy still exists.");
+    if (mode === "failedTwice") {
+      if (calls.prepared.join() !== "false,false")
+        failures.push(`Claude prepared ${JSON.stringify(calls.prepared)}, not two failed copies.`);
+      if (result.activeSession !== first) failures.push("The active session changed after two failed preparations.");
+    } else if (mode === "changedCopy" || mode === "discard" || mode === "rewound" || mode === "raisedSize") {
       if (!calls.applied.includes(null) || calls.applied.some(Boolean) || result.activeSession !== first)
         failures.push(`Claude adopted the copy of the case ${mode}.`);
       if (log.find((entry) => entry.event === "turn" && entry.tokens === 150000)?.session !== first)
@@ -573,7 +597,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       const messageIds = itemIds.filter((id) => !id.startsWith("toolu_"));
       if (new Set(messageIds).size !== messageIds.length) failures.push("The copy history repeats an item.");
       const turnIds = result.copyHistory?.map((turn) => turn.turnId) ?? [];
-      if (turnIds.join() !== [third?.uuid, fourth?.uuid].join())
+      const expectedTurns = mode === "failedOnce" ? [fourth?.uuid] : [third?.uuid, fourth?.uuid];
+      if (turnIds.join() !== expectedTurns.join())
         failures.push(`The copy history has the turns ${JSON.stringify(turnIds)}.`);
       if (mode in THIRD_TURN_ENTRIES) {
         if (
@@ -596,6 +621,9 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
           failures.push("The copy history of the third turn is not the history of the original.");
         if (!result.tail?.messageUuids.every((uuid) => itemIds.includes(uuid)))
           failures.push("The copy history does not use the ids of the original third turn.");
+      } else if (mode === "failedOnce") {
+        if (calls.prepared.join() !== "false,true")
+          failures.push(`Claude prepared ${JSON.stringify(calls.prepared)}, not a second copy after the failed one.`);
       } else {
         if (third?.session !== result.copySession) failures.push("The third turn did not run on the copy.");
         const switched = result.compactionAtSwitch;
@@ -625,10 +653,13 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     const after = result.messagesAfterRestart ?? [];
     if (new Set(before.map((row) => row.split("|")[0])).size !== before.length)
       failures.push("The chat repeats a message.");
-    if (before.filter((row) => row.includes("|user|")).length !== 4)
-      failures.push(`The chat has ${before.filter((row) => row.includes("|user|")).length} user messages, not 4.`);
-    if (before.filter((row) => row.includes("Answer ")).length !== 4)
-      failures.push(`The chat has ${before.filter((row) => row.includes("Answer ")).length} answers, not 4.`);
+    const sent = mode === "failedTwice" ? 5 : 4;
+    if (before.filter((row) => row.includes("|user|")).length !== sent)
+      failures.push(
+        `The chat has ${before.filter((row) => row.includes("|user|")).length} user messages, not ${sent}.`,
+      );
+    if (before.filter((row) => row.includes("Answer ")).length !== sent)
+      failures.push(`The chat has ${before.filter((row) => row.includes("Answer ")).length} answers, not ${sent}.`);
     if (JSON.stringify([...before].sort()) !== JSON.stringify([...after].sort()))
       failures.push("The chat changed after a restart.");
     if (result.errors.length > 0) failures.push(`Errors: ${JSON.stringify(result.errors)}.`);
@@ -650,6 +681,8 @@ try {
   report.cases.push(await runCase("parallelTools"));
   report.cases.push(await runCase("queuedMessage"));
   report.cases.push(await runCase("rewound"));
+  report.cases.push(await runCase("failedOnce"));
+  report.cases.push(await runCase("failedTwice"));
   report.cases.push(await runCase("raisedSize"));
   report.cases.push(await runCase("loweredSize"));
   report.passed = report.cases.every((entry) => entry.failures.length === 0);

@@ -461,7 +461,7 @@ export class ContextCompaction {
     this.#display.set(threadId, display);
     this.#emitChanged();
     if (status === "completed") {
-      this.#background.drop(threadId);
+      this.#background.compacted(threadId);
       this.#compacted(threadId);
     }
   }
@@ -958,7 +958,7 @@ export class ContextCompaction {
     budget.pending = false;
     budget.lastCompactedTokens = budget.usedTokens;
     budget.awaitingUsage = true;
-    this.#background.drop(threadId);
+    this.#background.compacted(threadId);
   }
 
   preparedReady(threadId: string): boolean {
@@ -1036,7 +1036,7 @@ export class ContextCompaction {
     this.#estimating.delete(threadId);
     this.#retriedThreads.delete(threadId);
     this.#cacheExpiry.cancel(threadId);
-    this.#background.drop(threadId);
+    this.#background.forgetThread(threadId);
     if (displayed) this.#emitChanged();
     this.#clearTimer(threadId);
   }
@@ -1064,6 +1064,7 @@ export class ContextCompaction {
   }
 
   threadTurnEnded(threadId: string): void {
+    this.#background.turnEnded(threadId);
     this.#endRefusal(threadId);
   }
 
