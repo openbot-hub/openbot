@@ -952,7 +952,7 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   phase("cancel one search and revise a waiting request from a different participant");
   await addChat("Alex", "@Chief check the weather in Rome.");
   await waitFor(async () => (await queries()).includes("rome"));
-  await addChat("Sam", "@Chief check the weather in Warsaw.");
+  await addChat("Sam", "@Chief tell the İstanbul team the weather in Warsaw.");
   await addChat("Sam", "Switch from Warsaw to Lisbon.");
   await addChat("Sam", "Also check London.");
   await speak("Never mind.");
