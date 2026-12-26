@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { isAgentProvider } from "@openbot/contracts/agent-providers";
+import { CHAT_VISUAL_OPEN_IMAGE } from "@openbot/contracts/chat-visual";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import type { FrameLocator, Locator, Page } from "playwright-core";
@@ -9,6 +10,7 @@ import { argument, ChannelClient, connectChannelE2e, WAIT_MS, waitFor, writeRepo
 declare global {
   interface Window {
     openbotPage?: { displayMode: "inline" | "fullscreen" };
+    openedImages?: string[];
     chatVisualE2eLinks?: string[];
   }
 }
@@ -35,6 +37,13 @@ const PAGE = `<!doctype html><html><body>
 <button id="pick" type="button">Pick B</button>
 <button id="context" type="button">Share count</button>
 <img id="chart" alt="Chart" width="240" height="120">
+<figure id="figure" style="display:inline-block;position:relative;margin:0;width:240px"><img id="shot" alt="Photo" width="240" height="120" style="display:block"><figcaption id="caption" style="position:absolute;left:0;right:0;bottom:0;padding:4px"><span>Caption</span></figcaption><button id="like" type="button" style="position:absolute;top:4px;right:4px">Like</button></figure>
+<figure id="board" style="display:inline-block;position:relative;margin:0;width:240px"><img id="map" alt="Map" width="240" height="120" style="display:block"><canvas id="draw" width="240" height="120" style="position:absolute;inset:0;cursor:crosshair"></canvas><div id="spot" style="position:absolute;top:4px;left:4px">Spot</div></figure>
+<style>#slides::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent,#0008)}</style>
+<div id="slides" style="display:inline-block;position:relative;width:70px;background:#222"><img alt="Lake" width="70" height="60"><img alt="Hidden" width="70" height="60" style="position:absolute;left:0;top:0;opacity:0"></div>
+<p id="marks">Marks: 0</p>
+<button id="show-layer" type="button">Show layer</button>
+<div id="layer" style="position:fixed;inset:0;display:none">Layer</div>
 <p id="note">${NOTE_TEXT}</p>
 <a id="photo" href="${PHOTO_URL}">Photo</a>
 <a id="video" href="${VIDEO_URL}">Video</a>
@@ -53,6 +62,13 @@ canvas.width = 240; canvas.height = 120;
 const draw = canvas.getContext("2d");
 draw.fillStyle = "gray"; draw.fillRect(20, 40, 60, 80); draw.fillRect(110, 10, 60, 110);
 document.getElementById("chart").src = canvas.toDataURL("image/png");
+document.getElementById("shot").src = canvas.toDataURL("image/png");
+document.getElementById("map").src = canvas.toDataURL("image/png");
+for (const slide of document.querySelectorAll("#slides img")) slide.src = canvas.toDataURL("image/png");
+let marks = 0;
+for (const id of ["draw", "spot"]) document.getElementById(id).addEventListener("click", () => { marks += 1; document.getElementById("marks").textContent = "Marks: " + marks; });
+document.getElementById("show-layer").onclick = () => { document.getElementById("layer").style.display = "block"; };
+document.getElementById("layer").onclick = (event) => { event.currentTarget.style.display = "none"; };
 document.getElementById("count").onclick = (event) => { count += 1; event.currentTarget.textContent = "Count: " + count; };
 document.getElementById("pick").onclick = () => openbotPage.sendMessage(${JSON.stringify(PICK_TEXT)});
 document.getElementById("context").onclick = () => openbotPage.setContext("The counter shows " + count + ".");
@@ -74,6 +90,7 @@ interface Report {
   inline?: { framesInChat: number; count: string; quoteId: string; openedInPanel: boolean };
   fullScreen?: { countBefore: string; countAfter: string; closedWithEscape: boolean };
   imageViewer?: boolean;
+  coveredImage?: { openedImages: string[] };
   pick?: { composerText: string; replyingToPage: boolean; messagesBefore: number; messagesAfter: number };
   context?: { chip: boolean; sentText: string };
   quote?: { action: boolean; button: string; shortcut: string; reopened: boolean };
@@ -111,10 +128,10 @@ const panel = (page: Page) => page.getByRole("complementary", { name: english("p
 const quoteChip = (page: Page, text: string) =>
   composer(page).getByLabel(english("composer.token.quote", { name: text }), { exact: true });
 
-async function clickInPage(frame: Locator, target: Locator): Promise<void> {
-  const [x, y] = await target.evaluate((element) => {
+async function boxInPage(frame: Locator, target: Locator) {
+  const [x, y, width, height] = await target.evaluate((element) => {
     const rect = element.getBoundingClientRect();
-    return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+    return [rect.x, rect.y, rect.width, rect.height];
   });
   const [left, top] = await frame.evaluate((element) => {
     const rect = element.getBoundingClientRect();
@@ -124,7 +141,20 @@ async function clickInPage(frame: Locator, target: Locator): Promise<void> {
       rect.y + element.clientTop + Number.parseFloat(style.paddingTop),
     ];
   });
-  await desktop.mouse.click(left + x, top + y);
+  return { left: left + x, width, middleY: top + y + height / 2 };
+}
+
+async function clickInPage(frame: Locator, target: Locator): Promise<void> {
+  const box = await boxInPage(frame, target);
+  await desktop.mouse.click(box.left + box.width / 2, box.middleY);
+}
+
+async function dragOverText(frame: Locator, target: Locator): Promise<void> {
+  const box = await boxInPage(frame, target);
+  await desktop.mouse.move(box.left + 1, box.middleY);
+  await desktop.mouse.down();
+  await desktop.mouse.move(box.left + box.width - 1, box.middleY, { steps: 5 });
+  await desktop.mouse.up();
 }
 
 async function selectInNote(page: FrameLocator, text: string): Promise<void> {
@@ -293,6 +323,40 @@ try {
   report.imageViewer = true;
   await runningAnimationsEnd();
   await shot("image-viewer", desktop.locator("body"));
+  await closeViewer.click();
+  await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });
+
+  await desktop.evaluate((method) => {
+    window.openedImages = [];
+    window.addEventListener("message", (event) => {
+      if (event.data?.method === method) window.openedImages?.push(String(event.data.params?.name));
+    });
+  }, CHAT_VISUAL_OPEN_IMAGE);
+  const caption = page.locator("#caption");
+  await clickInPage(frame, page.getByRole("button", { name: "Like" }));
+  await clickInPage(frame, page.locator("#draw"));
+  await clickInPage(frame, page.locator("#spot"));
+  await page.getByText("Marks: 2", { exact: true }).waitFor({ timeout: UI_WAIT_MS });
+  await clickInPage(frame, page.getByRole("button", { name: "Show layer" }));
+  await page.locator("#layer").waitFor({ timeout: UI_WAIT_MS });
+  await clickInPage(frame, caption);
+  await page.locator("#layer").waitFor({ state: "hidden", timeout: UI_WAIT_MS });
+  await dragOverText(frame, caption.locator("span"));
+  await quoteButton.waitFor({ timeout: UI_WAIT_MS });
+  await clickInPage(frame, page.locator("#slides"));
+  await closeViewer.waitFor({ timeout: UI_WAIT_MS });
+  await closeViewer.click();
+  await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });
+  await clickInPage(frame, caption);
+  await closeViewer.waitFor({ timeout: UI_WAIT_MS });
+  const openedImages = await desktop.evaluate(() => window.openedImages ?? []);
+  report.coveredImage = { openedImages };
+  assert.deepEqual(
+    openedImages,
+    ["Lake", "Photo"],
+    "Only a click on a caption or a shade opens the photo that shows, not a drag or a click that the page handles.",
+  );
+  await shot("covered-image-viewer", desktop.locator("body"));
   await closeViewer.click();
   await closeViewer.waitFor({ state: "detached", timeout: UI_WAIT_MS });
 

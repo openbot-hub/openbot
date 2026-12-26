@@ -493,10 +493,35 @@ send({method:"${CHAT_VISUAL_KEY_DOWN}",params:{key:event.key,code:event.code,met
 addEventListener("keydown",late);
 setTimeout(()=>removeEventListener("keydown",late));
 },true);
+const imageHolders="a[href],button,label";
+const controls="a[href],area[href],button,label,input,select,textarea,summary,[role=button],[tabindex],canvas,video,audio,object,embed";
+const plainCursors=new Set(["auto","default","zoom-in"]);
+const pressEvents=["click","dblclick","mousedown","mouseup","pointerdown","pointerup","touchstart","touchend"];
+const pressTargets=new WeakSet(),listen=EventTarget.prototype.addEventListener;
+const handlesPress=(target)=>target!==window&&(pressTargets.has(target)||pressEvents.some((type)=>target["on"+type]));
+const within=(inner,outer)=>inner.left>=outer.left-1&&inner.top>=outer.top-1&&inner.right<=outer.right+1&&inner.bottom<=outer.bottom+1;
+const hides=(layer,image)=>{
+const {backgroundColor,opacity}=getComputedStyle(layer);
+return opacity==="1"&&!/^rgba|\\//.test(backgroundColor)&&within(image.getBoundingClientRect(),layer.getBoundingClientRect());
+};
+let pressed=null;
+addEventListener("pointerdown",(event)=>{if(event.isTrusted)pressed={x:event.clientX,y:event.clientY};},true);
+const dragged=(event)=>!pressed||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>4;
+const coveredImage=(event,target)=>{
+if(event.detail<1||dragged(event)||target.isContentEditable||target.closest(controls)||!plainCursors.has(getComputedStyle(target).cursor)||event.composedPath().some(handlesPress))return null;
+const layers=document.elementsFromPoint(event.clientX,event.clientY);
+const image=layers.find((element)=>element instanceof HTMLImageElement&&!element.closest(imageHolders)&&element.checkVisibility({checkOpacity:true}));
+const holder=image&&[image.parentElement,image.parentElement?.parentElement].find((element)=>element&&element!==document.body&&element!==root&&element.contains(target));
+if(!holder||layers.slice(0,layers.indexOf(image)).some((layer)=>!layer.contains(image)&&hides(layer,image)))return null;
+const photo=image.getBoundingClientRect(),card=holder.getBoundingClientRect(),overlay=target.getBoundingClientRect();
+return within(overlay,photo)||(photo.height>=card.height*0.75&&within(overlay,card))?image:null;
+};
 if(baseStyle)document.addEventListener("click",(event)=>{
 if(!event.isTrusted||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||!(event.target instanceof Element))return;
-const image=event.target.closest("img");
-if(!image||image.closest("a[href],button,label"))return;
+const direct=event.target.closest("img");
+if(direct?.closest(imageHolders))return;
+const image=direct||coveredImage(event,event.target);
+if(!image)return;
 setTimeout(()=>{
 const src=image.currentSrc||image.src;
 if(!event.defaultPrevented&&src)send({method:"${CHAT_VISUAL_OPEN_IMAGE}",params:{src,name:image.alt||image.title||""}});
@@ -611,6 +636,10 @@ if(!unasked.has(media)){unasked.add(media);if(media instanceof HTMLVideoElement)
 if(away(media)){held.add(media);media.pause();}
 },true);
 document.addEventListener("visibilitychange",rest);
+if(baseStyle)EventTarget.prototype.addEventListener=function(type,listener){
+if(listener&&pressEvents.includes(String(type)))pressTargets.add(this);
+return Reflect.apply(listen,this,arguments);
+};
 })();`;
 
 export interface ChatVisualDocumentOptions {
