@@ -59,9 +59,11 @@ handler once, without a fixed delay.
 Focus is read from the route's live `isFocused()` state; nested navigators do not always emit
 an initial `focus` event, so a first tap must not depend on receiving one.
 
-Keyboard Controller 1.22.7 is the version that Expo SDK 58 pins for Expo Go. Custom development clients and
-standalone apps must be rebuilt after adding this native dependency; a JavaScript reload alone
-cannot add it to an existing binary. All channels use the fingerprint runtime policy, so these
+Expo SDK 58 pins Keyboard Controller 1.22.7 for Expo Go. The app uses 1.22.8, because 1.22.7 can connect
+an iPhone text field to another field, so that the field takes one letter and then stops. Do not go
+back to 1.22.7. `expo.install.exclude` keeps `expo install --fix` from doing that. Custom development
+clients and standalone apps must be rebuilt after adding this native dependency; a JavaScript reload
+alone cannot add it to an existing binary. All channels use the fingerprint runtime policy, so these
 updates cannot target older app-version `1.0.0` binaries without Keyboard Controller. Build and
 distribute a binary with the new fingerprint before publishing compatible OTA updates. See
 [over-the-air updates](#over-the-air-updates).
