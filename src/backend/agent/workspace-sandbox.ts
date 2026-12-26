@@ -176,10 +176,12 @@ export const linkSafeRealPaths = Effect.fn("linkSafeRealPaths")(function* (
 const realWriteAreas = (paths: readonly string[], writeAreas: readonly string[]) =>
   Effect.forEach([...new Set([...writeAreas, ...paths])], realWriteArea, { concurrency: "unbounded" });
 
-const realWriteArea = (path: string) =>
-  addedWriteAreas.has(path)
-    ? addedFolderRealPath(path).pipe(Effect.map((real) => real ?? resolve(path)))
-    : realOrResolved(path);
+const realWriteArea = Effect.fn("realWriteArea")(function* (path: string) {
+  if (!addedWriteAreas.has(path)) return yield* realOrResolved(path);
+  const real = yield* addedFolderRealPath(path);
+  if (real !== null) return real;
+  return onStalledFolder(path) ? resolve(path) : yield* realOrResolved(path);
+});
 
 export class WorkspaceLinkRefused extends Schema.TaggedError<WorkspaceLinkRefused>()("WorkspaceLinkRefused", {
   cause: Schema.Defect(),
@@ -193,7 +195,7 @@ const linkFreePaths = Effect.fn("linkFreePaths")(function* (paths: readonly stri
 const linkFreePath = Effect.fn("linkFreePath")(function* (path: string, areas: readonly string[]) {
   const real = yield* fixedRealPath(path, areas);
   if (real !== null) return real;
-  if ((yield* realWriteArea(path)) === resolve(path)) return path;
+  if (onStalledFolder(path) || (yield* realOrResolved(path)) === resolve(path)) return path;
   return yield* Effect.fail(
     new WorkspaceLinkRefused({ cause: new Error(sourceText("error.agent.codexSandboxLinkRefused")) }),
   );

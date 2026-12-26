@@ -65,7 +65,11 @@ export function onStalledFolder(path: string): boolean {
   return stalled.some((read) => read.drive === drive || folderInside(read.path, path));
 }
 
-function sharedFolderRead<Answer>(readFolder: (path: string) => Promise<Answer>, noAnswer: Answer) {
+function sharedFolderRead<Answer>(
+  readFolder: (path: string) => Promise<Answer>,
+  noAnswer: Answer,
+  { keepsLastAnswer }: { keepsLastAnswer: boolean },
+) {
   const pending = new Map<string, { read: OpenRead; answer: Deferred.Deferred<Answer> }>();
   const lastAnswers = new Map<string, Answer>();
 
@@ -77,7 +81,7 @@ function sharedFolderRead<Answer>(readFolder: (path: string) => Promise<Answer>,
     yield* Effect.gen(function* () {
       read.startedAt = performance.now();
       const answer = yield* Effect.promise(() => readFolder(path));
-      lastAnswers.set(path, answer);
+      if (keepsLastAnswer) lastAnswers.set(path, answer);
       openReads.delete(read);
       pending.delete(path);
       yield* Deferred.succeed(started.answer, answer);
@@ -110,9 +114,12 @@ export const addedFolderAccess = sharedFolderRead(
       )),
   }),
   { directory: false, writable: false },
+  { keepsLastAnswer: true },
 );
 
-export const addedFolderRealPath = sharedFolderRead<string | null>((path) => realpath(path).catch(() => null), null);
+export const addedFolderRealPath = sharedFolderRead<string | null>((path) => realpath(path).catch(() => null), null, {
+  keepsLastAnswer: false,
+});
 
 export const addedFolderRealPaths = Effect.fn("AddedFolder.realPaths")(function* (paths: readonly string[]) {
   const found = yield* Effect.forEach(paths, addedFolderRealPath, { concurrency: "unbounded" });
