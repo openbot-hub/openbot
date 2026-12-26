@@ -217,6 +217,9 @@ const TAG_COLORS = {
   purple: 300,
   pink: 345,
 } as const satisfies Record<TagColor, number>;
+const FOLDER_RULE_NOTE = "The rule moves new mail when it arrives. Move mail that is already there with email_update.";
+const INBOX_RULE_NOTE =
+  "This rule does not take mail out of Spam. New mail from this sender that the mail provider puts in Spam stays in Spam, so tell the user that. The rule only keeps mail in the inbox that a rule for a wider domain would move to a folder. Check for mail from this sender with email_find in folder junk, and move it to the inbox with email_update when the user wants it. To stop it at the source, the user marks the mail as not spam at the mail provider.";
 const SHOWN_FOLDERS = 60;
 const LIBRARY_START = 80;
 const ALL_FOLDERS = 400;
@@ -1633,7 +1636,7 @@ function organize(email: AgentEmail, overview: EmailOverview, input: z.infer<typ
         return yield* apply(change, {
           sender: ruleSender(change),
           folder: target.path,
-          note: "The rule moves new mail when it arrives. Move mail that is already there with email_update.",
+          note: target.role === "inbox" ? INBOX_RULE_NOTE : FOLDER_RULE_NOTE,
         });
       if (!hasRule(overview, change))
         return openBotToolResult({ done: true, note: "There was no rule for this sender." });

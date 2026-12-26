@@ -797,7 +797,9 @@ and no capability or client change is needed. `application-services.ts` gives th
   a system folder, and to delete a folder that has mail or subfolders. It also refuses an icon or an
   order for a system folder: the Email page shows the system folders first, in a fixed order and
   with their own icons, so `email_mailboxes` shows icons only on the other folders. A new rule moves
-  only new mail; the answer says so.
+  only new mail; the answer says so. The watcher applies the rules only to mail in the inbox, so a rule
+  to the inbox never takes mail out of Spam. It only keeps mail in the inbox that a wider domain rule
+  would move. The answer to such a rule says this and tells the agent to look in the junk folder.
 - `email_templates` shows the full text of a signature or template, makes, edits and deletes them,
   and sets or removes the default signature of a mailbox. It uses the `EmailService` template store
   and checks the input with `isEmailSignatureInput` and `isEmailTemplateInput`; `redactPostText`

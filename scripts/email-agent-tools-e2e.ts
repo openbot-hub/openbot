@@ -1067,6 +1067,15 @@ try {
       folder: "Clients",
     });
     assert.equal(wrongSender.ok, false);
+    assert.match(exact.text, /moves new mail when it arrives/u);
+    for (const sender of [CAROL.address, "partner.test"]) {
+      const inbox = await organize({ action: "set_rule", mailbox: SUPPORT.address, sender, folder: "inbox" });
+      assert.equal(inbox.ok, true);
+      assert.match(inbox.text, /does not take mail out of Spam/u);
+      assert.match(inbox.text, /email_find in folder junk/u);
+      assert.doesNotMatch(inbox.text, /moves new mail/u);
+      assert.equal((await organize({ action: "remove_rule", mailbox: SUPPORT.address, sender })).ok, true);
+    }
     assert.equal((await call("email_update", { ids: [question.id], action: "move", folder: "Clients" })).ok, true);
     const shown = mailboxesSchema.parse((await call("email_mailboxes", { mailbox: SUPPORT.address })).json);
     const clients = shown.mailboxes[0]?.folders.find((entry) => entry.folder === "Clients");
