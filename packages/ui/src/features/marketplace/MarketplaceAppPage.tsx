@@ -412,7 +412,8 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
           ? t("marketplace.app.setup.desktopConnected", { address: localAddress(props.entry) })
           : t("marketplace.app.setup.desktop", { name, address: localAddress(props.entry) });
       default:
-        return t("marketplace.app.setup.open");
+        if (connection().signInNeeded) return t("marketplace.app.setup.account", { name });
+        return connection().signedIn ? t("mcp.status.signedIn") : t("marketplace.app.setup.open");
     }
   };
   const action = (): AppTextKey | null => {
@@ -428,6 +429,10 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
         return null;
     }
   };
+  const signOut = () => {
+    const optional = setup() === "open" && (connection().signedIn || connection().signInNeeded);
+    return optional && model().canConnectApps() ? model().signOutApp : undefined;
+  };
   return (
     <Item class="settings-modal-row">
       <ItemMedia>
@@ -439,7 +444,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
           {(text) => <ItemDescription class="marketplace-app-reason">{text()}</ItemDescription>}
         </Show>
       </ItemContent>
-      <Show when={connection().signInNeeded || action()}>
+      <Show when={connection().signInNeeded || action() || signOut()}>
         <ItemActions>
           <Show when={connection().signInNeeded}>
             <StatusPill status="attention" label={t("mcp.status.signInNeeded")} />
@@ -454,6 +459,19 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
                 onClick={() => void model().reconnectApp(props.app, props.entry.id)}
               >
                 {t(label())}
+              </Button>
+            )}
+          </Show>
+          <Show when={signOut()}>
+            {(run) => (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={model().appBusy(props.app.id)}
+                onClick={() => void run()(props.app, props.entry.id)}
+              >
+                {t("mcp.panel.signOut")}
               </Button>
             )}
           </Show>

@@ -88,7 +88,7 @@ function PaymentRecordWave() {
 }
 
 function SignInWave() {
-  const [state, setState] = createSignal<McpSignInCardState>("checking");
+  const [state, setState] = createSignal<McpSignInCardState>("sign-in");
   return (
     <Frame>
       <McpSignInCard
@@ -101,7 +101,6 @@ function SignInWave() {
       />
       <StepButtons
         choices={[
-          { label: "Checking", step: "checking" },
           { label: "Sign in", step: "sign-in" },
           { label: "Signed in", step: "signed-in" },
           { label: "Not needed", step: "not-needed" },

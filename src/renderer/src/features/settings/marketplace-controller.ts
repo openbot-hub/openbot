@@ -26,6 +26,7 @@ import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
+  hasMcpCredentialHeader,
   isGithubSkillId,
   isOtherGithubCommit,
   isRemovableSkill,
@@ -86,6 +87,7 @@ import { type AgentSkillCalls, readSkillLimit } from "../../skills-port";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import { createMcpSignInChecks, type McpServerSignIn, type McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
+import { reportMcpSignInNotNeeded } from "../servers/mcp-sign-in-requests";
 import { desktopMarketplaceCalls, type MarketplaceCalls, type MarketplaceSignInRelay } from "./marketplace-calls";
 import { createPluginAppConfig } from "./marketplace-plugin-catalog";
 import { localizedPlugin } from "./marketplace-plugin-text";
@@ -968,6 +970,7 @@ export function createMarketplaceController(
       multipleAccounts: accounts.length > 0 && accountsOffered(app),
       keySaved: rows[0] !== undefined && savedKeyFlow(app.server.auth, rows[0]) !== null,
       paused: rows.length > 0 && rows.every((row) => !row.enabled),
+      signedIn: rows.some((row) => signIns()[row.id]?.signedIn === true),
     };
   }
   const pluginAgentId = () => activeAgentId() || agents()[0]?.id || "";
@@ -1140,10 +1143,11 @@ export function createMarketplaceController(
       .mcp.listMcpSignIns(serverId)
       .then(mcpSignInRecord, () => ({}));
   }
-  async function readSignIns(serverId: string) {
+  async function readSignIns(serverId: string): Promise<Record<string, McpSignInState>> {
     const request = ++signInsRead;
     const states = await listSignIns(serverId);
     if (request === signInsRead && props.pluginServerId === serverId) setSignIns(states);
+    return states;
   }
   const appStatesRead = () => {
     if (props.pluginServerId && serversReadFor() !== props.pluginServerId) return false;
@@ -1253,10 +1257,19 @@ export function createMarketplaceController(
     const saved = savedKeyFlow(here, row);
     const [first, ...rest] = saved ? [saved, ...here.filter((flow) => flow !== saved)] : here;
     if (!first) return startedApp(app, config);
+    return connectDialog(app, config, [first, ...rest], steps);
+  }
+
+  function connectDialog(
+    app: MarketplacePluginApp,
+    config: McpServerConfig,
+    flows: PendingConnect["flows"],
+    steps?: readonly string[],
+  ): Promise<McpServerConfig | null> {
     return new Promise((resolve) => {
       setConnecting({
         subject: { name: app.name, iconUrl: app.iconUrl, config },
-        flows: [first, ...rest],
+        flows,
         steps,
         settle: (answer) => {
           if (answer === null) cancelSignIn();
@@ -1547,7 +1560,10 @@ export function createMarketplaceController(
       if (app.kind !== "plugin") continue;
       const entry = app.plugin.apps.find((candidate) => heldApps(candidate).some((row) => row.id === id));
       if (entry) {
-        void reconnectPluginApp(app.plugin, entry.id, id);
+        void reconnectPluginApp(app.plugin, entry.id, id, () => {
+          reportMcpSignInNotNeeded(id);
+          props.onOpenChange(false);
+        });
         return;
       }
     }
@@ -1830,6 +1846,7 @@ export function createMarketplaceController(
     plugin: MarketplacePluginDetail,
     appId: string,
     accountId?: string | undefined,
+    onSignInNotNeeded?: (() => void) | undefined,
   ): Promise<boolean> {
     const serverId = props.pluginServerId;
     if (!serverId) {
@@ -1845,8 +1862,12 @@ export function createMarketplaceController(
     if (busy[key]) return false;
     mark(key, true);
     const analytics = desktopAnalytics.scope();
+    const optionalSignIn = canSignInOptionally(app, row);
     const saved = await run(async () => {
-      const connected = await connectStep(app, currentPluginAppConfig(row, app), row);
+      const config = currentPluginAppConfig(row, app);
+      const connected = await (optionalSignIn
+        ? connectDialog(app, config, [{ id: "optional-sign-in", kind: "link", label: t("mcp.panel.signIn") }])
+        : connectStep(app, config, row));
       if (!connected) return false;
       await writeServers(serverId, () =>
         calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId),
@@ -1862,10 +1883,33 @@ export function createMarketplaceController(
         ...(saved ? {} : { failure_code: "update_failed" }),
       });
     }
-    if (saved) await readSignIns(serverId);
+    const states = saved ? await readSignIns(serverId) : {};
     mark(key, false);
-    if (saved) setNotice(t("marketplace.notice.appConnected", { name: app.name }));
-    return saved === true;
+    if (!saved) return false;
+    const signedOut = states[row.id]?.signedIn === false && !states[row.id]?.needsSignIn;
+    if (signedOut && app.server.transport === "http" && !app.server.auth?.length) {
+      setNotice(t("mcp.panel.noSignInNeeded", { name: app.name }));
+      onSignInNotNeeded?.();
+    } else setNotice(t("marketplace.notice.appConnected", { name: app.name }));
+    return true;
+  }
+
+  const canSignInOptionally = (app: MarketplacePluginApp, row: McpServerConfig) =>
+    app.server.transport === "http" &&
+    !app.server.auth?.length &&
+    !hasMcpCredentialHeader(row) &&
+    (!props.pluginHostName || Boolean(signInRelay()));
+
+  async function signOutPluginApp(plugin: MarketplacePluginDetail, appId: string): Promise<void> {
+    const app = plugin.apps.find((candidate) => candidate.id === appId);
+    const row = (app ? heldApps(app) : []).find(
+      ({ id }) => signIns()[id]?.signedIn === true || signIns()[id]?.needsSignIn === true,
+    );
+    const key = `app:${plugin.slug}`;
+    if (!row || busy[key]) return;
+    mark(key, true);
+    await run(() => mcpSignIn.signOut(row.id));
+    mark(key, false);
   }
 
   async function addPluginAccount(
@@ -2142,6 +2186,10 @@ export function createMarketplaceController(
     appBusy: (id) => Boolean(busy[`app:${id}`]) || connector(id)?.busy() === true,
     connectApp: (app) => (app.id === T3_CODE_SLUG ? connectT3Code(false) : installPlugin(app.plugin)),
     reconnectApp: (app, appId, accountId) => reconnectPluginApp(app.plugin, appId, accountId),
+    get signOutApp() {
+      if (props.pluginHostName && !signInRelay()) return undefined;
+      return (app: Extract<MarketplaceApp, { kind: "plugin" }>, appId: string) => signOutPluginApp(app.plugin, appId);
+    },
     addAccount: (app, appId) => {
       if (app.id === T3_CODE_SLUG) return connectT3Code(true);
       const entry = app.plugin.apps.find((candidate) => candidate.id === appId);

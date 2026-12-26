@@ -10,7 +10,6 @@ import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 export type McpSignInCardState =
   | "loading"
   | "sign-in"
-  | "checking"
   | "signed-in"
   | "not-needed"
   | "sent"
@@ -44,7 +43,7 @@ function SignInCard(props: McpSignInCardProps) {
   const canContinue = () =>
     (props.state === "signed-in" || props.state === "not-needed") && props.onContinue !== undefined;
   const canSignIn = () => props.state !== "unavailable" && !notNeeded() && props.onSignIn !== undefined;
-  const busy = () => props.state === "loading" || props.state === "checking";
+  const busy = () => props.state === "loading";
   const status = () => (sent() ? "answered" : "pending");
   const outcome = () => {
     if (props.state === "not-needed-sent") return t("chat.mcpSignIn.notNeededOutcome");
