@@ -949,23 +949,31 @@ try {
       false,
       "the question of the next run started a new restart hold",
     );
-    const holdsAfter = async (turnId: string, act: (requestId: RequestId) => Promise<void> | void) => {
-      const requestId = open()[0]?.requestId;
-      assert(requestId !== undefined);
-      await act(requestId);
+    const holdsAfter = async (turnId: string, act: () => Promise<void> | void) => {
+      await act();
       const actedAt = Date.now();
       await askQuestion(routineCards, turnId, false, { answerBeforeMs: DEADLINE_MS });
       routineCards.clearForTurn(THREAD, turnId, true);
       return routineCards.hasDetachedQuestionHoldingRestart(actedAt + day);
     };
-    const answerQuestion = (requestId: RequestId) =>
-      runCauseEffect(routineCards.respondToPrompt({ requestId, answers: { q1: ["Pro"] } }));
-    assert.equal(await holdsAfter("routine-follow-up", answerQuestion), true, "an answer kept the old restart hold");
-    routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
-    await askQuestion(routineCards, "routine-asks-again", false, { answerBeforeMs: DEADLINE_MS });
-    routineCards.clearForTurn(THREAD, "routine-asks-again", true);
-    const writeInThread = () => routineCards.closeDetachedForUserMessage(AGENT, THREAD);
-    assert.equal(await holdsAfter("routine-after-message", writeInThread), true, "a message kept the old restart hold");
+    const answerQuestion = (automatic: boolean) => () => {
+      const requestId = open()[0]?.requestId;
+      assert(requestId !== undefined);
+      return runCauseEffect(
+        routineCards.respondToPrompt(
+          { requestId, answers: { q1: ["Pro"] } },
+          { privileged: true, ...(automatic ? { automatic } : {}) },
+        ),
+      );
+    };
+    const nextRunThenMessage = () => {
+      routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
+      assert.equal(open().length, 0);
+      routineCards.closeDetachedForUserMessage(AGENT, THREAD);
+    };
+    assert.equal(await holdsAfter("routine-automatic", answerQuestion(true)), false, "an automatic answer renewed it");
+    assert.equal(await holdsAfter("routine-follow-up", answerQuestion(false)), true, "an answer did not renew it");
+    assert.equal(await holdsAfter("routine-message", nextRunThenMessage), true, "a message did not renew it");
     routineCards.closeQuestionsOfEarlierRuns(AGENT, THREAD);
     routineCards.takeClosedQuestions(AGENT, THREAD);
     lateAnswers.length = 0;
