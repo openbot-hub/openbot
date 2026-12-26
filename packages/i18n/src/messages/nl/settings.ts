@@ -462,6 +462,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Verbergen als het niet wordt gebruikt",
   "settings.agentDock.autoHide.description":
     "Het dock schuift in de rand. Beweeg de aanwijzer naar de rand om het te tonen.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Het dock schuift in de rand. Beweeg de aanwijzer naar de rand om het te tonen. Met de huidige keuze bij ‘Scherm’ verbergt het dock zich zolang het OpenBot-venster vooraan staat, ook als dit uit staat.",
   "settings.agentDock.edgeStrip.title": "Een strook aan de rand tonen",
   "settings.agentDock.edgeStrip.description":
     "Een smalle strook blijft waar het dock verdwijnt. Beweeg de aanwijzer ernaartoe om het dock te tonen. Een kleurgolf gaat door de strook als een agent je iets vraagt.",

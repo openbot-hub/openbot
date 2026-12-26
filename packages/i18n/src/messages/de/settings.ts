@@ -464,6 +464,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ausblenden, wenn nicht benutzt",
   "settings.agentDock.autoHide.description":
     "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Das Dock gleitet in den Rand. Beweg den Zeiger an den Rand, um es zu zeigen. Mit der aktuellen Auswahl bei „Display“ blendet sich das Dock aus, solange das OpenBot-Fenster vorn ist, auch wenn dies ausgeschaltet ist.",
   "settings.agentDock.edgeStrip.title": "Streifen am Rand zeigen",
   "settings.agentDock.edgeStrip.description":
     "Ein schmaler Streifen bleibt dort, wo das Dock verschwindet. Beweg den Zeiger in seine Nähe, um das Dock zu zeigen. Wenn ein Agent dich etwas fragt, läuft eine Farbwelle über den Streifen.",

@@ -423,6 +423,8 @@ export const messages = {
   "settings.agentDock.size.description": "ลากเพื่อเปลี่ยนขนาดของแท่นที่อยู่เหนือแอปอื่น ในหน้าต่างหลัก แท่นจะใช้ขนาดตามขนาดอินเทอร์เฟซ",
   "settings.agentDock.autoHide.title": "ซ่อนเมื่อไม่ได้ใช้",
   "settings.agentDock.autoHide.description": "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "แท่นจะเลื่อนเข้าไปในขอบ เลื่อนตัวชี้ไปที่ขอบเพื่อแสดง ด้วยตัวเลือก “จอ” ปัจจุบัน แท่นจะซ่อนขณะที่หน้าต่าง OpenBot อยู่ด้านหน้า แม้จะปิดตัวเลือกนี้ไว้",
   "settings.agentDock.edgeStrip.title": "แสดงแถบที่ขอบ",
   "settings.agentDock.edgeStrip.description":
     "แถบบางๆ จะอยู่ตรงที่แท่นซ่อน เลื่อนตัวชี้เข้าใกล้เพื่อแสดงแท่น แถบสีจะไล่ขึ้นเมื่อเอเจนต์ถามบางอย่างกับคุณ",

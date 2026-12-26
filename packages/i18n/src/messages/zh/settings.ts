@@ -423,6 +423,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖动以更改显示在其他应用上方的停靠栏大小。在主窗口中，停靠栏跟随界面大小。",
   "settings.agentDock.autoHide.title": "不使用时隐藏",
   "settings.agentDock.autoHide.description": "停靠栏会滑入边缘。将指针移到边缘即可显示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠栏会滑入边缘。将指针移到边缘即可显示。按当前的“显示器”选项，即使关闭此项，OpenBot 窗口在最前面时停靠栏也会隐藏。",
   "settings.agentDock.edgeStrip.title": "在边缘显示细条",
   "settings.agentDock.edgeStrip.description":
     "停靠栏隐藏后，边缘会留下一条细条。将指针移近即可显示停靠栏。当代理向你提问时，细条上会有一道彩色波浪经过。",

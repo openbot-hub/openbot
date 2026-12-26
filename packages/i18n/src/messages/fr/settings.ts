@@ -485,6 +485,8 @@ export const messages = {
     "Faites glisser pour changer la taille du dock au-dessus des autres apps. Dans la fenêtre principale, le dock suit la taille de l’interface.",
   "settings.agentDock.autoHide.title": "Masquer quand inutilisé",
   "settings.agentDock.autoHide.description": "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher. Avec le choix actuel pour « Écran », le dock se masque quand la fenêtre OpenBot est au premier plan, même si cette option est désactivée.",
   "settings.agentDock.edgeStrip.title": "Afficher une bande au bord",
   "settings.agentDock.edgeStrip.description":
     "Une fine bande reste là où le dock se cache. Approchez le pointeur pour afficher le dock. Une vague de couleur monte dans la bande quand un agent vous pose une question.",

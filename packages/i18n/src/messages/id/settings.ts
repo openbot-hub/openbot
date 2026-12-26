@@ -454,6 +454,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Sembunyikan saat tidak digunakan",
   "settings.agentDock.autoHide.description":
     "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya. Dengan pilihan “Layar” saat ini, dok tersembunyi saat jendela OpenBot berada di depan, meskipun opsi ini nonaktif.",
   "settings.agentDock.edgeStrip.title": "Tampilkan garis di tepi",
   "settings.agentDock.edgeStrip.description":
     "Garis tipis tetap terlihat di tempat dok tersembunyi. Dekatkan kursor untuk menampilkan dok. Warna akan merambat naik di sepanjang garis saat agen bertanya kepada Anda.",

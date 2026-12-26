@@ -465,6 +465,8 @@ export const messages = {
     "גררו כדי לשנות את גודל המעגן מעל אפליקציות אחרות. בחלון הראשי, המעגן עוקב אחר גודל הממשק.",
   "settings.agentDock.autoHide.title": "הסתרה כשלא בשימוש",
   "settings.agentDock.autoHide.description": "המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    'המעגן נכנס לקצה. הזזת המצביע לקצה מציגה אותו. עם הבחירה הנוכחית ב"תצוגה", המעגן מוסתר כשחלון OpenBot מלפנים, גם כשהאפשרות הזו כבויה.',
   "settings.agentDock.edgeStrip.title": "הצגת פס בקצה",
   "settings.agentDock.edgeStrip.description":
     "פס דק נשאר במקום שבו המעגן נעלם. קירוב המצביע אליו מציג את המעגן. גל צבע עולה בפס כשסוכן שואל אותך משהו.",

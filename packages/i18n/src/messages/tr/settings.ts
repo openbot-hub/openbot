@@ -449,6 +449,8 @@ export const messages = {
     "Diğer uygulamaların üstündeki yuvanın boyutunu değiştirmek için sürükleyin. Ana pencerede yuva arayüz boyutunu izler.",
   "settings.agentDock.autoHide.title": "Kullanılmadığında gizle",
   "settings.agentDock.autoHide.description": "Yuva kenarın içine kayar. Göstermek için işaretçiyi kenara getirin.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Yuva kenarın içine kayar. Göstermek için işaretçiyi kenara getirin. Geçerli “Ekran” seçimiyle, bu kapalı olsa bile OpenBot penceresi öndeyken yuva gizlenir.",
   "settings.agentDock.edgeStrip.title": "Kenarda bir şerit göster",
   "settings.agentDock.edgeStrip.description":
     "Yuvanın gizlendiği yerde ince bir şerit kalır. Yuvayı göstermek için işaretçiyi yaklaştırın. Bir ajan size bir şey sorduğunda şeritten bir renk dalgası geçer.",

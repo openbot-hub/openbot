@@ -498,6 +498,8 @@ export const messages = {
     "اسحب لتغيير حجم الشريط فوق التطبيقات الأخرى. في النافذة الرئيسية، يتبع الشريط حجم الواجهة.",
   "settings.agentDock.autoHide.title": "إخفاء عند عدم الاستخدام",
   "settings.agentDock.autoHide.description": "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره. مع خيار «الشاشة» الحالي، يختفي الشريط عندما تكون نافذة OpenBot في المقدمة، حتى لو كان هذا الخيار متوقفًا.",
   "settings.agentDock.edgeStrip.title": "إظهار شريط رفيع عند الحافة",
   "settings.agentDock.edgeStrip.description":
     "يبقى شريط رفيع حيث يختفي الشريط. قرّب المؤشر منه لإظهار الشريط. تمر موجة ألوان على الشريط عندما يسألك وكيل عن شيء.",

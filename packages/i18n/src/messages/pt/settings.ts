@@ -479,6 +479,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ocultar quando não estiver em uso",
   "settings.agentDock.autoHide.description":
     "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo. Com a opção atual em “Tela”, o dock fica oculto enquanto a janela do OpenBot está na frente, mesmo com esta opção desativada.",
   "settings.agentDock.edgeStrip.title": "Mostrar uma faixa na borda",
   "settings.agentDock.edgeStrip.description":
     "Uma faixa fina fica onde o dock se esconde. Aproxime o ponteiro para mostrar o dock. Uma onda de cor sobe pela faixa quando um agente pergunta algo.",
