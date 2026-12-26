@@ -185,7 +185,9 @@ function ChannelView(props: {
                           onSelectAgent={(agentId) => props.onOpenAgent(agentId)}
                           onOpenLink={openLink}
                           onOpenAttachment={openAttachment}
-                          onOpenSharedFile={(path) => props.workspace.files.openShared(path)}
+                          onOpenSharedFile={(path, asWritten, cutPath) =>
+                            props.workspace.files.openShared(agent()?.id ?? null, path, asWritten, cutPath)
+                          }
                           onOpenWorkspaceFile={
                             entry().author.kind === "agent"
                               ? (path, asWritten) =>

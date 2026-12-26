@@ -67,7 +67,7 @@ export function ChatComposer(props: {
     () => props.conversationKey,
     (key, previous) => {
       if (previous === undefined) return;
-      files.clearNotice();
+      files.leaveChat();
       if (props.sending) drafts.move(previous, key);
     },
   );
@@ -87,7 +87,7 @@ export function ChatComposer(props: {
     document.addEventListener("keydown", drop);
     return () => {
       closed = true;
-      files.clearNotice();
+      files.leaveChat();
       document.removeEventListener("keydown", drop);
       images.clear();
     };

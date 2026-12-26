@@ -32,7 +32,7 @@ const MEDIA_TYPES: ReadonlySet<string> = new Set([
   "video/quicktime",
   "video/mp4",
 ]);
-const SVG_TYPE = "image/svg+xml";
+export const SVG_TYPE = "image/svg+xml";
 
 interface Entry {
   url: string;

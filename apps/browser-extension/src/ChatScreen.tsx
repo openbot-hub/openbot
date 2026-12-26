@@ -289,7 +289,9 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                         onSelectAgent={(agentId) => props.onOpen(agentId, null)}
                         onOpenLink={openLink}
                         onOpenAttachment={openAttachment}
-                        onOpenSharedFile={(path) => props.workspace.files.openShared(path)}
+                        onOpenSharedFile={(path, asWritten, cutPath) =>
+                          props.workspace.files.openShared(props.agent.id, path, asWritten, cutPath)
+                        }
                         onOpenWorkspaceFile={(path, asWritten) =>
                           props.workspace.files.openWorkspace(props.agent.id, path, asWritten)
                         }

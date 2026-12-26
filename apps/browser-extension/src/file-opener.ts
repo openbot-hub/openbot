@@ -5,7 +5,7 @@ import { matchingSourceKeys } from "@openbot/i18n/source";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import { currentText } from "@openbot/ui/text";
 import { createSignal } from "solid-js";
-import { type AttachmentMedia, type HostFile, saveBytes } from "./attachment-media";
+import { type AttachmentMedia, type HostFile, SVG_TYPE, saveBytes } from "./attachment-media";
 
 export interface FileNotice {
   tone: "info" | "danger";
@@ -33,11 +33,12 @@ const TAB_TYPES: ReadonlySet<string> = new Set([
   "video/mp4",
   "video/webm",
 ]);
-const NO_REASON_KEYS: ReadonlySet<string> = new Set(["error.team.requestFailed"]);
 const MISSING_FILE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.workspacePathMissing",
   "error.backend.workspacePathMissingForMember",
 ]);
+const NO_REASON_KEY = "error.team.requestFailed";
+const UNCLEAR_KEYS: ReadonlySet<string> = new Set([...MISSING_FILE_KEYS, NO_REASON_KEY]);
 
 export function createFileOpener(
   media: AttachmentMedia,
@@ -46,31 +47,28 @@ export function createFileOpener(
 ) {
   const [notice, setNotice] = createSignal<FileNotice | null>(null);
   const running = new Set<string>();
-  let latest = 0;
+  let chat = 0;
   let disposed = false;
+
+  function noticesHere(): (next: FileNotice) => void {
+    const startedIn = chat;
+    setNotice(null);
+    return (next) => {
+      if (!disposed && startedIn === chat) setNotice(next);
+    };
+  }
 
   async function run(key: string, name: string, work: () => Promise<FileNotice | null>): Promise<void> {
     if (running.has(key)) return;
     running.add(key);
-    const current = ++latest;
-    const show = (next: FileNotice | null) => {
-      if (!disposed && current === latest) setNotice(next);
-    };
-    show(null);
-    const opening = setTimeout(
-      () => show({ tone: "info", text: currentText().t("extension.file.opening", { name }) }),
-      OPENING_NOTICE_DELAY_MS,
-    );
-    try {
-      const result = await work();
-      clearTimeout(opening);
-      show(result);
-    } catch (error) {
-      clearTimeout(opening);
-      show({ tone: "danger", text: openErrorText(error, name) });
-    } finally {
-      running.delete(key);
-    }
+    const show = noticesHere();
+    const opening: FileNotice = { tone: "info", text: currentText().t("extension.file.opening", { name }) };
+    const timer = setTimeout(() => show(opening), OPENING_NOTICE_DELAY_MS);
+    const result = await work().catch((error: unknown): FileNotice => failure(error, name));
+    clearTimeout(timer);
+    running.delete(key);
+    if (result) show(result);
+    else setNotice((shown) => (shown === opening ? null : shown));
   }
 
   async function openInTab(file: HostFile, name: string, mimeType: string): Promise<FileNotice | null> {
@@ -103,6 +101,7 @@ export function createFileOpener(
   function openAttachment(attachment: AttachmentSummary): void {
     const loaded = media.url(attachment.id);
     if (loaded?.startsWith("blob:")) {
+      setNotice(null);
       window.open(loaded, "_blank", "noopener");
       return;
     }
@@ -113,22 +112,27 @@ export function createFileOpener(
   }
 
   function saveAttachment(attachment: AttachmentSummary): void {
-    void media.save(attachment).catch((error: unknown) => {
-      latest += 1;
-      if (!disposed) setNotice({ tone: "danger", text: openErrorText(error, attachment.name) });
-    });
+    const show = noticesHere();
+    void media.save(attachment).catch((error: unknown) => show(failure(error, attachment.name)));
   }
 
   return {
     notice,
     clearNotice: () => setNotice(null),
+    leaveChat() {
+      chat += 1;
+      setNotice(null);
+    },
     openAttachment,
     attachmentAction(attachment: AttachmentSummary, action: string): void {
       if (action === "download") saveAttachment(attachment);
       else openAttachment(attachment);
     },
-    openShared(path: string): void {
-      openLinked(`shared:${path}`, path, [sharedRoute(path)]);
+    openShared(agentId: string | null, path: string, asWritten?: string, cutPath?: string): void {
+      const routes = [sharedRoute(path)];
+      if (agentId && asWritten) routes.push(workspaceRoute(agentId, asWritten));
+      if (cutPath) routes.push(sharedRoute(cutPath));
+      openLinked(`shared:${path}`, path, routes);
     },
     openWorkspace(agentId: string, path: string, asWritten?: string): void {
       const routes = [workspaceRoute(agentId, path)];
@@ -148,7 +152,8 @@ async function firstFile(routes: string[], readFile: (route: string) => Promise<
     try {
       return await readFile(route);
     } catch (error) {
-      refusal ??= error;
+      if (refusal === undefined || (hasKey(refusal, MISSING_FILE_KEYS) && !hasKey(error, UNCLEAR_KEYS)))
+        refusal = error;
     }
   }
   throw refusal;
@@ -163,9 +168,9 @@ function workspaceRoute(agentId: string, path: string): string {
 }
 
 function tabType(name: string, mimeType: string): string | null {
-  const kind = filePreviewKindForFile(name, mimeType);
-  if (kind === "markdown" || kind === "text" || mimeType === "image/svg+xml") return PLAIN_TEXT;
-  return TAB_TYPES.has(mimeType) ? mimeType : null;
+  if (TAB_TYPES.has(mimeType)) return mimeType;
+  const kinds = [mimeType, attachmentMimeTypeForName(name)].map((type) => filePreviewKindForFile(name, type));
+  return kinds.includes("markdown") || kinds.includes("text") || mimeType === SVG_TYPE ? PLAIN_TEXT : null;
 }
 
 function baseMimeType(mimeType: string): string {
@@ -184,12 +189,15 @@ function linkedFileName(path: string): string {
   return decodedPath(path).split(/[/\\]/u).filter(Boolean).at(-1) ?? path;
 }
 
-function openErrorText(error: unknown, name: string): string {
+function hasKey(error: unknown, keys: ReadonlySet<string>): boolean {
+  return error instanceof Error && matchingSourceKeys(error.message).some((key) => keys.has(key));
+}
+
+function failure(error: unknown, name: string): FileNotice {
   const { t, errorMessage } = currentText();
-  const keys = error instanceof Error ? matchingSourceKeys(error.message) : [];
-  if (keys.some((key) => MISSING_FILE_KEYS.has(key))) return t("attachment.error.fileNotFound", { name });
+  if (hasKey(error, MISSING_FILE_KEYS)) return { tone: "danger", text: t("attachment.error.fileNotFound", { name }) };
   const fallback = t("attachment.error.openFile");
-  return keys.some((key) => NO_REASON_KEYS.has(key)) ? fallback : errorMessage(error, fallback);
+  return { tone: "danger", text: hasKey(error, UNCLEAR_KEYS) ? fallback : errorMessage(error, fallback) };
 }
 
 function revokeWhenClosed(tabId: number, url: string): void {
