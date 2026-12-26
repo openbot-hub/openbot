@@ -118,6 +118,32 @@ describe("ReplyMask", () => {
     expect(steps.some((step) => step.includes("or mystore") || step.includes("•••.sa"))).toBe(false);
   });
 
+  it("gives each added part of a long reply so that the parts make the shown text", () => {
+    const reply = `${"word ".repeat(300)}${vaultPassword} ${pemKey(40)}\n${"tail ".repeat(400)}mint done `;
+    const replies = mask();
+    let shown = "";
+    let rebuilt = "";
+    for (const delta of chunks(reply, 3)) {
+      const next = replies.append(owner, "message-1", shown, delta);
+      const added = replies.lastAddedText("message-1");
+      expect(added === null).toBe(!next.startsWith(shown));
+      rebuilt = added === null ? next : rebuilt + added;
+      expect(rebuilt).toBe(next);
+      shown = next;
+    }
+    expect(shown).toBe(`${"word ".repeat(300)}[redacted] [redacted]\n${"tail ".repeat(400)}[redacted] done `);
+  });
+
+  it("shows the full text again when the shown text changed outside the stream", () => {
+    const filler = "word ".repeat(600);
+    const replies = mask();
+    replies.append(owner, "message-1", "", filler);
+    expect(replies.append(owner, "message-1", "word ", `${vaultPassword} `)).toBe(`${filler}[redacted] `);
+    expect(replies.lastAddedText("message-1")).toBe(`${filler.slice("word ".length)}[redacted] `);
+    expect(replies.append(owner, "message-1", "other text", "end ")).toBe(`${filler}[redacted] end `);
+    expect(replies.lastAddedText("message-1")).toBeNull();
+  });
+
   it("starts again from the provider text after an item update", () => {
     const replies = mask();
     replies.append(owner, "message-1", "", "old text that the update replaces ");

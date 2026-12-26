@@ -22,6 +22,9 @@ export interface FinishedReply extends ReplyOwner {
 interface MaskedStream extends ReplyOwner {
   pending: string;
   settledText: string;
+  shownText: string;
+  shownTail: string;
+  addedText: string | null;
 }
 
 export class ReplyMask {
@@ -33,13 +36,34 @@ export class ReplyMask {
   }
 
   append(owner: ReplyOwner, messageId: string, shown: string, delta: string): string {
-    const stream = this.#streams.get(messageId) ?? { ...owner, pending: shown, settledText: "" };
+    const stream = this.#streams.get(messageId) ?? {
+      ...owner,
+      pending: shown,
+      settledText: "",
+      shownText: shown,
+      shownTail: shown,
+      addedText: "",
+    };
     this.#streams.set(messageId, stream);
     stream.pending += delta;
     const textMask = this.#textMask();
-    settle(stream, textMask.mask);
-    const tail = textMask.mask(stream.pending);
-    return stream.settledText + tail.slice(0, lastSpaceEnd(tail, tail.length - textMask.holdBack));
+    const newlySettled = settle(stream, textMask.mask);
+    const maskedTail = textMask.mask(stream.pending);
+    const shownTail = maskedTail.slice(0, lastSpaceEnd(maskedTail, maskedTail.length - textMask.holdBack));
+    const unsettled = newlySettled + shownTail;
+    if (shown === stream.shownText && unsettled.startsWith(stream.shownTail)) {
+      stream.addedText = copyReplyFragment(unsettled.slice(stream.shownTail.length));
+      stream.shownText = shown + stream.addedText;
+    } else {
+      stream.shownText = stream.settledText + shownTail;
+      stream.addedText = stream.shownText.startsWith(shown) ? stream.shownText.slice(shown.length) : null;
+    }
+    stream.shownTail = shownTail;
+    return stream.shownText;
+  }
+
+  lastAddedText(messageId: string): string | null {
+    return this.#streams.get(messageId)?.addedText ?? null;
   }
 
   complete(messageId: string, text: string): string {
@@ -79,14 +103,15 @@ export function copyReplyFragment(text: string): string {
   return Buffer.from(text, "utf16le").toString("utf16le");
 }
 
-function settle(stream: MaskedStream, mask: (text: string) => string): void {
+function settle(stream: MaskedStream, mask: (text: string) => string): string {
   const boundary = settledBoundary(stream.pending);
-  if (boundary <= 0) return;
+  if (boundary <= 0) return "";
   const settled = mask(stream.pending.slice(0, boundary));
   const tail = stream.pending.slice(boundary);
-  if (stream.pending.length <= LONGEST_PEM_BLOCK && settled + mask(tail) !== mask(stream.pending)) return;
+  if (stream.pending.length <= LONGEST_PEM_BLOCK && settled + mask(tail) !== mask(stream.pending)) return "";
   stream.settledText += copyReplyFragment(settled);
   stream.pending = tail;
+  return settled;
 }
 
 function settledBoundary(raw: string): number {
