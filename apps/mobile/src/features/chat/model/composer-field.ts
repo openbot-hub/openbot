@@ -4,20 +4,22 @@ export interface ComposerField {
   look: string;
   typingLook: string;
   tagged: boolean;
+  refused: boolean;
   split: boolean;
   blank: boolean;
   clears: number;
 }
 
 export function composerField(text: string, look: string, tagged: boolean): ComposerField {
-  return { text, typed: text, look, typingLook: look, tagged, split: false, blank: false, clears: 0 };
+  return { text, typed: text, look, typingLook: look, tagged, refused: false, split: false, blank: false, clears: 0 };
 }
 
 export function syncComposerField(field: ComposerField, text: string, look: string, tagged: boolean): ComposerField {
-  const shown = tagged ? text === field.text : text === field.typed;
+  const shown = !field.refused && (tagged ? text === field.text : text === field.typed);
   const typingLookFits = text === "" || look === field.typingLook;
   if (shown && tagged === field.tagged && look === field.look && typingLookFits) return field;
-  const sameTree = !tagged && !field.tagged && text === field.text && text !== field.typed;
+  const refused = field.refused && tagged === field.tagged;
+  const sameTree = text === field.text && (refused || (!tagged && !field.tagged && text !== field.typed));
   const splittable = Array.from(text).length > 1;
   const emptied = text === "" && field.typed !== "";
   return {
@@ -26,6 +28,7 @@ export function syncComposerField(field: ComposerField, text: string, look: stri
     look,
     typingLook: emptied ? field.typingLook : look,
     tagged,
+    refused: false,
     split: sameTree && splittable ? !field.split : field.split,
     blank: sameTree && text !== "" && !splittable,
     clears: sameTree && !text ? field.clears + 1 : field.clears,
@@ -37,7 +40,7 @@ export function typedComposerField(field: ComposerField, typed: string): Compose
 }
 
 export function refuseComposerEdit(field: ComposerField, typed: string): ComposerField {
-  return field.tagged ? { ...field, split: !field.split } : typedComposerField(field, typed);
+  return typed === field.text ? typedComposerField(field, typed) : { ...field, typed, refused: true };
 }
 
 export function shownComposerField(field: ComposerField): ComposerField {
