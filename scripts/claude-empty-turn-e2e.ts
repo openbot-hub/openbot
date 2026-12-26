@@ -40,7 +40,8 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE });
 const TOOL_REJECTED = "The user doesn't want to proceed with this tool use. The tool use was rejected.";
-const PROMPT_BLOCK = "UserPromptSubmit operation blocked by hook:\n[/hooks/check.sh]: Request refused.";
+const PROMPT_BLOCK =
+  "UserPromptSubmit operation blocked by hook:\nUserPromptSubmit hook callback timed out after 30000ms.";
 const COMPACTION_STOP =
   "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.";
 const PAYMENT_START =
@@ -259,6 +260,7 @@ interface ClientEvents {
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
+  readonly turnContext = true;
   readonly #real: InstanceType<typeof ClaudeAgentClient>;
   readonly readHistory: ReadProviderHistory;
 
@@ -493,6 +495,23 @@ try {
   };
 
   expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
+  const workspace = store.list().find((item) => item.id === agent.id)?.workspacePath;
+  if (!workspace) throw new Error("The agent has no workspace.");
+  const instruction = "Keep the hook retry marker in context.";
+  await writeFile(join(workspace, "AGENTS.md"), instruction);
+  const blockedChat = await runCase("HOOK-BLOCK in chat");
+  if (blockedChat.status !== "failed" || blockedChat.runs !== 1 || blockedChat.turns !== 1)
+    report.failures.push(`a blocked prompt in chat: ${JSON.stringify(blockedChat)}.`);
+  if (!prompts().at(-1)?.includes(instruction))
+    report.failures.push("The blocked prompt did not contain the workspace instructions.");
+  expect("a message after a hook block", await runCase("AFTER-HOOK"), "completed", [], "Done.");
+  if (!prompts().at(-1)?.includes(instruction))
+    report.failures.push("The message after a hook block did not contain the workspace instructions.");
+  for (const mode of ["HOOK-QUOTE", "HOOK-ECHO"]) {
+    const answered = await runCase(`${mode} in chat`);
+    if (answered.status !== "completed" || answered.errors.length !== 0)
+      report.failures.push(`a model answer with the text of a block in chat, ${mode}: ${JSON.stringify(answered)}.`);
+  }
   expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");

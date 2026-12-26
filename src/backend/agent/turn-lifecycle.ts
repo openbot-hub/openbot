@@ -2372,7 +2372,13 @@ export class TurnLifecycle {
     );
   }
 
-  #channelPromptBlocked(agentId: string, threadId: string, turnId: string, source: AgentClient): boolean {
+  #promptBlocked(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    source: AgentClient,
+    claudeBlock: boolean,
+  ): boolean {
     const running = this.#runningTurns.get(turnId);
     if (
       !PROMPT_HOOK_PROVIDERS.has(source.provider) ||
@@ -2387,7 +2393,7 @@ export class TurnLifecycle {
     )
       return false;
     const publicId = this.#conversation.publicThreadId(agentId, threadId);
-    if (this.#conversation.channelForThread(publicId) === null) return false;
+    if (!claudeBlock && this.#conversation.channelForThread(publicId) === null) return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, publicId);
     const output = snapshot.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
     const [reply] = output;
@@ -3834,7 +3840,14 @@ export class TurnLifecycle {
         const rejected =
           reported === "completed" &&
           turn?.handledCommand !== true &&
-          ((turn?.modelAnswered !== true && this.#channelPromptBlocked(agentId, threadId, turnId, source)) ||
+          ((turn?.modelAnswered !== true &&
+            this.#promptBlocked(
+              agentId,
+              threadId,
+              turnId,
+              source,
+              source.provider === "claude" && turn?.promptBlocked === true,
+            )) ||
             this.#holdNoAnswer(agentId, threadId, turnId, source, getString(turn, "compactionFailure")));
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
