@@ -8943,9 +8943,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#memoryHold.start();
       this.#emitRuntimeSnapshot();
     });
-    for (const { agentId, taskId, runs } of yield* lifecycleStep("recover routine threads", () =>
-      this.#routines.cards.threadsToRecover(),
-    )) {
+    for (const { agentId, taskId, runs } of yield* lifecycleStep("recover routine threads", () => {
+      this.#routines.cards.reconcileTerminalCards();
+      return this.#routines.cards.threadsToRecover();
+    })) {
       if (!runs.length) this.#tasks.archiveFinishedRoutine(agentId, taskId);
       for (const run of runs) {
         if (run.deliveryId && this.#mailbox.getDelivery(run.deliveryId)?.delivery.status === "completed")
