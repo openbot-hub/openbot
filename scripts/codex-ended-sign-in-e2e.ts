@@ -19,6 +19,7 @@ const CASES = [
   "renewed",
   "check-fails",
   "still-listed",
+  "restart-fails",
 ] as const;
 type Case = (typeof CASES)[number];
 type CaseDetails = Record<string, object | string | number | null | undefined>;
@@ -32,10 +33,12 @@ const endedFile = join(home, "ended");
 const ended = () => (fs.existsSync(endedFile) ? fs.readFileSync(endedFile, "utf8") : null);
 const record = (entry) => fs.appendFileSync(join(home, "calls.jsonl"), JSON.stringify(entry) + "\\n");
 let refused = ended() === "refused";
+const startedOffline = fs.existsSync(join(home, "offline"));
 record({ started: process.pid });
 const resetsAt = Math.floor(Date.now() / 1000) + 5 * 86400;
 const account = () => (refused && ended() ? null : { type: "chatgpt", email: basename(home) + "@example.com" });`,
   cases: `    case "account/read": {
+      if (startedOffline) return write({ id: message.id, error: { code: -32603, message: "error sending request for url (https://chatgpt.com/backend-api/wham/accounts/check)" } });
       record({ accountRead: params.refreshToken === true });
       if (params.refreshToken && ended() === "renewed") fs.rmSync(endedFile);
       if (params.refreshToken && (ended() === "refused" || ended() === "still-listed")) refused = true;
@@ -219,6 +222,22 @@ async function runCase(name: Case): Promise<CaseDetails> {
       assert.ok(settled() > before, "The stopped Codex was started for the read.");
       assert.deepEqual(await poll(5), []);
       return { state: provider()?.state };
+    }
+
+    if (name === "restart-fails") {
+      const offline = join(codexHome, "offline");
+      writeFileSync(offline, "");
+      end("refused");
+      await poll(5);
+      await waitFor("the restart that fails", () => calls().filter((call) => call.started).length > 1);
+      await waitFor("the end of that restart", () => provider()?.connectionState !== "connecting");
+      const failed = provider()?.state;
+      rmSync(offline);
+      await waitFor("the sign-in request", async () => {
+        await poll(6);
+        return provider()?.state === "sign-in-required";
+      });
+      return { failed, state: provider()?.state };
     }
 
     if (name === "still-listed") {
