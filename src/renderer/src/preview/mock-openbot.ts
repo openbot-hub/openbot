@@ -2236,6 +2236,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     }),
     providerRuntimes: mockProviderRuntimes.providerRuntimes,
     openUrl: async () => undefined,
+    saveLocalStorage: async () => undefined,
     voice: mockVoice.voice,
     workflows: (() => {
       const workflows = mockWorkflows(
