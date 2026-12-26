@@ -264,6 +264,7 @@ import {
 } from "@openbot/contracts/team-protocol/model-switch-error-v1";
 import type { ProviderAccountsPart } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
+import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
@@ -3881,6 +3882,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const ids = new Set(this.channels.store.listedIds());
     for (const agent of withoutWorkflowBuilder(this.listAgents())) ids.add(agent.id);
     return ids;
+  }
+
+  runningTurnSteps(): RunningTurnStepsEvent[] {
+    return this.#turn
+      .runningTurnSteps()
+      .filter(
+        ({ agentId, threadId }) =>
+          this.#store.get(agentId)?.threadId === threadId || this.#tasks.taskForThread(threadId) !== null,
+      );
   }
 
   getRuntimeSnapshot(): AgentRuntimeSnapshot {

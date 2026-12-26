@@ -637,6 +637,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds}秒",
   "mobile.chat.thinking.minutes": "{minutes}分{seconds}秒",
   "mobile.chat.thinking.statusLive": "ライブ · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "ライブ · {duration}",
   "mobile.chat.thinking.openHint": "このターンの各思考を表示します",
   "mobile.chat.thinking.empty": "このターンに表示できる思考はありません。",
   "mobile.chat.thinking.notStarted": "返信はまだ始まっていません。",

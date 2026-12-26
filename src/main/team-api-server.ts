@@ -956,6 +956,7 @@ interface EventClientState {
   snapshotRequestQueued: boolean;
   nextSnapshotRequestAt: number;
   chatColorsSent: string | null;
+  runningTurnStepsSent: boolean;
   heldStates: Map<AgentEvent["type"], string>;
   drainPending: boolean;
   threadConversations: ThreadConversationChanges;
@@ -3357,6 +3358,7 @@ export class TeamApiServer {
       snapshotRequestQueued: false,
       nextSnapshotRequestAt: 0,
       chatColorsSent: null,
+      runningTurnStepsSent: false,
       heldStates: new Map(),
       drainPending: false,
       threadConversations: new ThreadConversationChanges(),
@@ -3413,6 +3415,7 @@ export class TeamApiServer {
         }
         const event = decodeTeamProtocolV1CurrentClientEvent(parsed);
         if (event.type === "runtime-snapshot-request" && connection.capabilities.has("agent-runtime-snapshots")) {
+          if (this.#now() >= connection.nextSnapshotRequestAt) this.#sendRunningTurnSteps(client, connection);
           this.#sendRuntimeSnapshot(client, connection, true);
           return;
         }
@@ -3475,6 +3478,7 @@ export class TeamApiServer {
           }
           connection.includeConversationEvents = event.includeConversations;
           connection.threadConversations.clear();
+          if (!connection.runningTurnStepsSent) this.#sendRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "team-direct-typing") {
@@ -3585,6 +3589,32 @@ export class TeamApiServer {
     } catch {
       connection.snapshotResponsePending = false;
       client.close(1011, "Runtime snapshot could not be created");
+    }
+  }
+
+  #sendRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    const { capabilities } = connection;
+    if (
+      !capabilities.has(AGENT_TASK_STEPS_CAPABILITY) ||
+      !connection.includeConversationEvents ||
+      client.readyState !== webSockets.WebSocket.OPEN ||
+      client.bufferedAmount > EVENT_PAYLOAD_LIMIT
+    )
+      return;
+    connection.runningTurnStepsSent = true;
+    const { agents } = this.#options;
+    const listed = agents.listAgents();
+    const member = this.#connectionMember(connection);
+    const hidden = this.#hiddenAgentIdsOf(listed, eventProtocol(capabilities), capabilities, member);
+    const visible = new Set(listed.flatMap(({ id }) => (hidden.has(id) ? [] : [id])));
+    for (const turn of agents.runningTurnSteps?.() ?? []) {
+      if (!visible.has(turn.agentId)) continue;
+      let payload = JSON.stringify(turn);
+      for (let { steps } = turn; Buffer.byteLength(payload) > EVENT_PAYLOAD_LIMIT; ) {
+        steps = steps.slice(Math.ceil(steps.length / 2));
+        payload = JSON.stringify({ ...turn, steps });
+      }
+      client.send(payload);
     }
   }
 
@@ -5031,7 +5061,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     event.type === "agent-task-conversation-delta"
   )
     return AGENT_TASKS_CAPABILITY;
-  if (event.type === "agent-task-step") return AGENT_TASK_STEPS_CAPABILITY;
+  if (event.type === "agent-task-step" || event.type === "running-turn-steps") return AGENT_TASK_STEPS_CAPABILITY;
   if (event.type === "skills-changed") return SKILLS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-reads-changed") return AGENT_THREAD_READS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-requests-changed") return AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY;

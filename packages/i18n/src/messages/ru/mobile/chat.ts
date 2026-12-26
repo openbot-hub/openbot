@@ -763,6 +763,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} с",
   "mobile.chat.thinking.minutes": "{minutes} мин {seconds} с",
   "mobile.chat.thinking.statusLive": "В эфире · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "В эфире · {duration}",
   "mobile.chat.thinking.openHint": "Показывает каждую мысль этого хода",
   "mobile.chat.thinking.empty": "Для этого хода нет мыслей.",
   "mobile.chat.thinking.notStarted": "Ответ не начался.",

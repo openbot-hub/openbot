@@ -1485,7 +1485,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #stepShown(taskId: string, event: Extract<AgentEvent, { type: "turn-progress" }>): void {
-    const { agentId, threadId, turnId, running, error } = event;
+    const { agentId, threadId, turnId, running, error, callId } = event;
     const detail = event.detail.slice(0, INPUT_LIMITS.agentTaskProgress);
     if (!detail.trim()) return;
     const counted = this.#steps.get(taskId);
@@ -1501,6 +1501,7 @@ export class AgentTasks implements TaskLanes {
       detail,
       ...(running ? { running } : {}),
       ...(error ? { error } : {}),
+      ...(callId ? { callId } : {}),
     });
   }
 

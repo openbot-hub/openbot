@@ -15,6 +15,7 @@ import {
   type BrowserTab,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  CONVERSATION_TRACE_TEXT_LIMIT,
   type ConversationMessage,
   type ConversationPlan,
   type ConversationSnapshot,
@@ -40,6 +41,10 @@ import {
   withDashboardPageLinkTitles,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import {
+  RUNNING_TURN_STEP_LIMIT,
+  type RunningTurnStepsEvent,
+} from "@openbot/contracts/team-protocol/running-turn-steps-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure, isCauseCode, isForbiddenReply } from "@openbot/telemetry";
@@ -1205,7 +1210,36 @@ export class TurnLifecycle {
       ...step,
       ...(step.text === undefined ? {} : { text: redact(step.text) }),
       ...(step.command === undefined ? {} : { command: redact(step.command) }),
+      ...(step.error === undefined ? {} : { error: redact(step.error) }),
     }));
+  }
+
+  runningTurnSteps(): RunningTurnStepsEvent[] {
+    return [...this.#runningTurns].flatMap(([turnId, { agentId, threadId }]) => {
+      const steps = this.newestToolSteps(turnId, RUNNING_TURN_STEP_LIMIT).flatMap(({ id, text, startedAt, error }) =>
+        text?.trim()
+          ? [
+              {
+                callId: id,
+                detail: text.slice(0, INPUT_LIMITS.agentTaskProgress),
+                startedAt,
+                ...(error ? { error: error.slice(0, CONVERSATION_TRACE_TEXT_LIMIT) } : {}),
+              },
+            ]
+          : [],
+      );
+      return steps.length > 0
+        ? [
+            {
+              type: "running-turn-steps" as const,
+              agentId,
+              threadId: this.#conversation.publicThreadId(agentId, threadId),
+              turnId,
+              steps,
+            },
+          ]
+        : [];
+    });
   }
 
   turnSession(turnId: string): string | undefined {

@@ -768,6 +768,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} s",
   "mobile.chat.thinking.minutes": "{minutes} min {seconds} s",
   "mobile.chat.thinking.statusLive": "Na żywo · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "Na żywo · {duration}",
   "mobile.chat.thinking.openHint": "Pokazuje każdą myśl tej tury",
   "mobile.chat.thinking.empty": "Brak myśli do pokazania dla tej tury.",
   "mobile.chat.thinking.notStarted": "Odpowiedź się nie rozpoczęła.",

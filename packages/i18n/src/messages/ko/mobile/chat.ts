@@ -628,6 +628,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds}초",
   "mobile.chat.thinking.minutes": "{minutes}분 {seconds}초",
   "mobile.chat.thinking.statusLive": "실시간 · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "실시간 · {duration}",
   "mobile.chat.thinking.openHint": "이 턴의 각 생각을 표시합니다",
   "mobile.chat.thinking.empty": "이 턴에 표시할 생각이 없습니다.",
   "mobile.chat.thinking.notStarted": "답변이 시작되지 않았습니다.",

@@ -115,7 +115,7 @@ import {
   sameReadState,
 } from "../conversation/conversation-read-state";
 import type { PromptAnswerOptions } from "../conversation/conversation-types";
-import { appendTurnStepLine, type TurnStepLines } from "../conversation/turn-step-lines";
+import { appendTurnStepLine, type TurnStepLines, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
 import {
   deleteRemoteWorkspaceFrame,
@@ -867,9 +867,11 @@ export function createWebWorkspace(
             appendTurnStepLine(lines, turnId, cleanAgentMessageText(event.detail), error, undefined, undefined, callId),
           );
         } else if (event.type === "agent-task-step") {
-          const { turnId, step, error } = event;
+          const { turnId, step, error, callId } = event;
           const detail = cleanAgentMessageText(event.detail);
-          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step));
+          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step, callId));
+        } else if (event.type === "running-turn-steps") {
+          setStepLines((lines) => withRunningTurnSteps(lines, event));
         } else if (event.type === "turn-started") {
           setState((draft) => {
             delete draft.progress[event.agentId];

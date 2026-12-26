@@ -290,6 +290,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
+import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -2385,7 +2386,10 @@ const SERVER_RECAP_FIXTURE: ServerRecap = {
   ],
 };
 
+let runningTurns: RunningTurnStepsEvent[] = [];
+
 const fakeAgents: TeamApiAgents = {
+  runningTurnSteps: () => runningTurns,
   on: (_event, listener) => {
     agentEventListeners.add(listener);
   },
@@ -28676,6 +28680,7 @@ try {
           isDynamicRecord(value) &&
           (value.type === "agent-thread-requests-changed" ||
             value.type === "agent-task-step" ||
+            value.type === "running-turn-steps" ||
             value.type === "agent-task-conversation" ||
             value.type === "agent-task-conversation-change" ||
             value.type === "turn-progress" ||
@@ -28862,6 +28867,84 @@ try {
       "a member with no access to the agent gets no step of its threads",
       hiddenSettled && stepEvents(withSteps.seen).length === stepsBefore.length,
       withSteps.seen,
+    );
+    const runningTurn: RunningTurnStepsEvent = {
+      type: "running-turn-steps",
+      agentId: "agent-ada",
+      threadId: "thread-ada",
+      turnId: "turn-running-ada",
+      steps: [
+        { callId: "call-1", detail: "Run the tests", startedAt: "2026-12-26T05:00:00.000Z", error: "Exit code 1" },
+        { callId: "call-2", detail: "Read the log", startedAt: "2026-12-26T05:01:00.000Z" },
+      ],
+    };
+    const longTurn: RunningTurnStepsEvent = {
+      ...runningTurn,
+      turnId: "turn-long-ada",
+      steps: Array.from({ length: 200 }, (_, index) => ({
+        callId: `call-${index}`,
+        detail: "語".repeat(500),
+        startedAt: "2026-12-26T05:00:00.000Z",
+        error: "語".repeat(500),
+      })),
+    };
+    const hiddenTurn = { ...runningTurn, agentId: "agent-oc", threadId: "thread-oc", turnId: "turn-oc" };
+    runningTurns = [hiddenTurn, runningTurn, longTurn];
+    accessLevels = { revision: 102, everyone: { "agent-oc": "none" }, roles: [] };
+    const joined = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY], true);
+    const olderClient = await openRequestsSocket(stepClient, true);
+    const chatless = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY]);
+    const runningSockets = [joined, olderClient, chatless];
+    const reachRunningSockets = async (revision: number) => {
+      emitAgentEvent({ type: "conversation-invalidated", agentId: "agent-ada", revision });
+      return (await Promise.all(runningSockets.map((opened) => opened.barrier(revision)))).every(Boolean);
+    };
+    const runningEvents = (seen: unknown[]) =>
+      seen.flatMap((value) => {
+        const event = optionalTeamEvent(value);
+        return event?.type === "running-turn-steps" ? [event] : [];
+      });
+    const joinedSettled = await reachRunningSockets(91_020);
+    const firstEvents = runningEvents(joined.seen);
+    const otherEvents = [olderClient, chatless].map((opened) => runningEvents(opened.seen).length);
+    joined.socket.send(
+      JSON.stringify({
+        type: "agent-event-scope",
+        includeConversations: true,
+        capabilities: [...stepClient, AGENT_TASK_STEPS_CAPABILITY, "agent-runtime-snapshots"],
+      }),
+    );
+    joined.socket.send(JSON.stringify({ type: "runtime-snapshot-request" }));
+    for (let attempt = 0; attempt < 100 && runningEvents(joined.seen).length < 4; attempt += 1)
+      await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    const requestedSettled = await reachRunningSockets(91_021);
+    const allEvents = runningEvents(joined.seen);
+    for (const opened of runningSockets) opened.socket.close();
+    runningTurns = [];
+    accessLevels = { revision: 104, everyone: {}, roles: [] };
+    const shortened = firstEvents[1];
+    check(
+      "a socket that declares agent-task-steps-v1 and shows chats gets the steps of each running turn once, and again after a snapshot request",
+      joinedSettled &&
+        requestedSettled &&
+        firstEvents.length === 2 &&
+        isDeepStrictEqual(firstEvents[0], runningTurn) &&
+        allEvents.length === 4,
+      { first: firstEvents[0], count: firstEvents.length, all: allEvents.length },
+    );
+    check(
+      "the steps of a long running turn keep the newest steps below the event limit",
+      shortened !== undefined &&
+        shortened.steps.at(-1)?.callId === "call-199" &&
+        Buffer.byteLength(JSON.stringify(shortened)) <= 256 * 1_024,
+      { steps: shortened?.steps.length },
+    );
+    check(
+      "an older peer and a socket without chats get no steps of a running turn, and a member gets none of an agent with no access",
+      joinedSettled &&
+        otherEvents.every((count) => count === 0) &&
+        allEvents.every((event) => event.agentId === "agent-ada"),
+      otherEvents,
     );
     const openThreadClient = async (capabilities: string[]) => {
       const opened = await openRequestsSocket([AGENT_TASKS_CAPABILITY, ...capabilities], true);

@@ -640,6 +640,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} שנ'",
   "mobile.chat.thinking.minutes": "{minutes} דק' {seconds} שנ'",
   "mobile.chat.thinking.statusLive": "חי · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "חי · {duration}",
   "mobile.chat.thinking.openHint": "מציג כל מחשבה בפעולה הזו",
   "mobile.chat.thinking.empty": "אין מחשבות להצגה בפעולה הזו.",
   "mobile.chat.thinking.notStarted": "התשובה לא התחילה.",

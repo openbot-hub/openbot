@@ -1024,15 +1024,24 @@ capability, and only for an agent on which the member has `chat` (as the list ro
 without the capability does not send it, and the client uses the reads above.
 
 The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
-(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running`, `error` and `callId`). The host
 sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
 counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
 error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
 keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
 capability and includes conversations, and only for an agent that the member can see. A client keeps the
-steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
-saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
-the `progress` text of `agent-tasks-changed` while it runs.
+steps in memory, and the desktop and web clients show the full saved trace when the turn ends. A host without the
+capability does not send it, and the thread shows only the `progress` text of `agent-tasks-changed` while it runs.
+
+The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turnId`, `steps` with `callId`,
+`detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
+running turn did before the client connected. The host sends one event for each running turn of a main chat or a
+thread that the member can see: one time for each event socket, when the client declares the capability and
+includes conversations, and again after a `runtime-snapshot-request`. An event has the newest 200 steps at most and
+stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
+the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
+the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.
 
 The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
 `agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the

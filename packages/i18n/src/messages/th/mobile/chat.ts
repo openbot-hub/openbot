@@ -606,6 +606,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} วิ",
   "mobile.chat.thinking.minutes": "{minutes} นาที {seconds} วิ",
   "mobile.chat.thinking.statusLive": "สด · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "สด · {duration}",
   "mobile.chat.thinking.openHint": "แสดงความคิดแต่ละขั้นของรอบนี้",
   "mobile.chat.thinking.empty": "ไม่มีความคิดที่จะแสดงสำหรับรอบนี้",
   "mobile.chat.thinking.notStarted": "คำตอบยังไม่เริ่ม",

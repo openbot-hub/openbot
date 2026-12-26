@@ -802,6 +802,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} ث",
   "mobile.chat.thinking.minutes": "{minutes} د {seconds} ث",
   "mobile.chat.thinking.statusLive": "مباشر · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "مباشر · {duration}",
   "mobile.chat.thinking.openHint": "يعرض كل فكرة في هذا الدور",
   "mobile.chat.thinking.empty": "لا أفكار لعرضها في هذا الدور.",
   "mobile.chat.thinking.notStarted": "لم يبدأ الرد.",

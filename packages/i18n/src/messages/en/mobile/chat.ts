@@ -660,6 +660,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.thinking.seconds": "{seconds}s",
   "mobile.chat.thinking.minutes": "{minutes}m {seconds}s",
   "mobile.chat.thinking.statusLive": "Live · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "Live · {duration}",
   "mobile.chat.thinking.openHint": "Shows each thought of this turn",
   "mobile.chat.thinking.empty": "No thoughts to show for this turn.",
   "mobile.chat.thinking.notStarted": "The reply has not started.",
