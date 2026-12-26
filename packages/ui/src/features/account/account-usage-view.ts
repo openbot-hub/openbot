@@ -157,10 +157,14 @@ function usageRow(
     };
   };
   const cursorTotal = provider === "cursor" ? limit?.tertiary : undefined;
+  const gemini =
+    provider === "antigravity"
+      ? limit?.groups?.find((group) => group.models.includes("gemini") && (group.primary || group.secondary))
+      : undefined;
   const reported = limit
     ? cursorTotal
       ? [cursorTotal, ...reportedUsageWindows({ primary: limit.primary, secondary: limit.secondary })]
-      : reportedUsageWindows(limit)
+      : reportedUsageWindows(gemini ?? limit)
     : [];
   const ownWindows = reported.map((window) =>
     windowRow(
