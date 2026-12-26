@@ -209,6 +209,7 @@ export interface AcpFlavor {
   subagentUsage?(argv: readonly string[], sessionId: string): readonly DynamicRecord[];
   effortCategories?: readonly string[];
   promptMediaBase64Bytes?: number;
+  refusesDamagedPictures?: true;
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
   modelsLoadWithSession?: true;

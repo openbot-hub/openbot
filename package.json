@@ -611,6 +611,7 @@
     "test:hosted-pool-refill": "bun apps/auth-api/scripts/hosted-pool-refill-e2e.ts",
     "test:hosted-pool-restore": "bun apps/auth-api/scripts/hosted-pool-restore-e2e.ts",
     "test:pool-operator": "bun scripts/pool-operator-e2e.ts",
+    "test:fleet-watch": "bun scripts/hosting/fleet-watch-e2e.ts",
     "test:pool-move-alerts": "bun scripts/hosting/pool-move-alerts-e2e.ts",
     "test:pool-move-live-copy": "bun scripts/hosting/pool-move-live-copy-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",

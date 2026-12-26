@@ -215,6 +215,7 @@ const LIVE_RELAYS = ["127.0.0.1", "localhost"];
 const DOWN_RELAY = "turn-down.invalid";
 const RELAY_HOST_IDS = Array.from({ length: 12 }, (_, index) => `host-relay-e2e-${index}`);
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
+const FLEET_TOKEN = randomBytes(32).toString("base64url");
 const SIGNAL_ID = "a";
 const ENTRY_HOST = "signal.entry.test";
 const ENTRY_IPV4 = "192.0.2.1";
@@ -676,6 +677,7 @@ const child = spawnSignal(
     TURN_EXTRA_HOSTS: [...LIVE_RELAYS.slice(1), DOWN_RELAY].join(","),
     TURN_PORT: String(turnServer.address().port),
     REMOTE_METRICS_TOKEN: METRICS_TOKEN,
+    REMOTE_FLEET_TOKEN: FLEET_TOKEN,
     SIGNAL_ID,
     SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SECRET}`,
     GITHUB_WEBHOOK_SECRET,
@@ -1296,6 +1298,45 @@ try {
   await waitForReady(`${base}/health/ready`, child);
   const signalReadyAt = Date.now();
   logger.info(`Signal is ready on port ${signalPort}.`);
+
+  await check("Only the fleet token reads which of the asked hosts are connected", async () => {
+    const hostId = `fleet-${randomUUID()}`;
+    const unknownId = `fleet-${randomUUID()}`;
+    const ask = async (body: string, token: string | null) => {
+      const response = await fetch(new URL("/internal/connected-hosts", signalUrl.replace("ws", "http")), {
+        method: "POST",
+        headers: token === null ? {} : { Authorization: `Bearer ${token}` },
+        body,
+      });
+      return { status: response.status, text: await response.text() };
+    };
+    const hostIds = JSON.stringify({ hostIds: [hostId, unknownId] });
+    const host = await teamRelayPeer(hostId, "host", true);
+    const refused = await Promise.all([
+      ask(hostIds, null),
+      ask(hostIds, METRICS_TOKEN),
+      ask(hostIds, `${FLEET_TOKEN}x`),
+      ask("{", FLEET_TOKEN),
+      ask(JSON.stringify({}), FLEET_TOKEN),
+      ask(JSON.stringify({ hostIds: Array.from({ length: 2_001 }, () => hostId) }), FLEET_TOKEN),
+      ask("x".repeat(256 * 1024 + 1), FLEET_TOKEN),
+    ]);
+    const statuses = refused.map(({ status }) => status).join(",");
+    expect(statuses === "404,404,404,400,400,400,413", `Refused requests: ${statuses}`);
+    expect(
+      refused.every(({ text }) => text === ""),
+      "A refused request got a body.",
+    );
+    const open = await ask(hostIds, FLEET_TOKEN);
+    expect(open.text === JSON.stringify({ connected: [hostId], single: true }), `Open host: ${open.text}`);
+    host.socket.close();
+    await withDeadline(host.closed, "fleet host close");
+    const deadline = Date.now() + 5_000;
+    let closed = await ask(hostIds, FLEET_TOKEN);
+    while (closed.text.includes(hostId) && Date.now() < deadline) closed = await ask(hostIds, FLEET_TOKEN);
+    expect(closed.text === JSON.stringify({ connected: [], single: true }), `Closed host: ${closed.text}`);
+    return `refused ${statuses}; only the open host is listed, and it goes when its socket closes`;
+  });
 
   await check("A phone without WebRTC verifies both relay keys and receives a large binary stream", async () => {
     await checkEncryptedTeamConnection(false);

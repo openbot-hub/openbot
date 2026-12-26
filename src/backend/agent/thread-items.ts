@@ -44,6 +44,7 @@ import {
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
   isMediaUnreadableDiagnostic,
+  isRefusedPromptPicture,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -227,13 +228,21 @@ function isCodexUnreadableAudio(provider: AgentProvider, message: string): boole
   );
 }
 
-export function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
+function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
   return (
     provider === "codex" &&
     /\bInvalid image in your last message\b|\bThe image data you provided does not represent a valid image\b|\bcould not parse image\b/i.test(
       message,
     )
   );
+}
+
+function isAntigravityRefusedPicture(provider: AgentProvider, message: string): boolean {
+  return provider === "antigravity" && isRefusedPromptPicture(message);
+}
+
+export function refusesSentPicture(provider: AgentProvider, message: string): boolean {
+  return isCodexRefusedImage(provider, message) || isAntigravityRefusedPicture(provider, message);
 }
 
 function isRejectedOpenCodeRequest(provider: AgentProvider, message: string): boolean {
@@ -423,7 +432,7 @@ export function refusedSessionFailure(
   if (
     isImageUnreadableDiagnostic(message) ||
     isUnsendableOpenCodeMedia(provider, message) ||
-    isCodexRefusedImage(provider, message)
+    refusesSentPicture(provider, message)
   )
     return sourceText("error.provider.imageUnreadable", { provider: agentProviderName(provider) });
   if (isMediaUnreadableDiagnostic(message))

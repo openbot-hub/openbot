@@ -8,9 +8,10 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import type { AppServerNotification } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { mcpServerConfig } from "./mcp-e2e-support";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser as browser, isProcessRunning } from "./provider-fakes/host";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-hung-app-server-e2e");
@@ -390,8 +391,8 @@ try {
   setMode(clientPid, "hung");
   await Effect.runPromise(Effect.result(client.request("account/read", {}, decodeRecordResponse)));
   await waitFor("the hung process to be ended", () => exitMessage !== null);
-  await waitFor("the hung process to exit", () => !isProcessRunning(clientPid), 5_000).catch(() => false);
-  report.hungProcess = { exitMessage, alive: isProcessRunning(clientPid) };
+  await waitFor("the hung process to exit", () => !isProcessAlive(clientPid), 5_000).catch(() => false);
+  report.hungProcess = { exitMessage, alive: isProcessAlive(clientPid) };
 
   await runCauseEffect(agents.initialize());
   const agent = await runCauseEffect(
@@ -473,7 +474,7 @@ try {
     open += line.lookedUp ? -1 : 1;
     mostAtOnce = Math.max(mostAtOnce, open);
   }
-  const processKept = lastStartPid() === slowPid && isProcessRunning(slowPid);
+  const processKept = lastStartPid() === slowPid && isProcessAlive(slowPid);
   const read = new Set(reads(slowPid).map((line) => line.lookedUp ?? line.threadId)).size;
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Fourth message." }));

@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,17 +10,9 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { AgentCliInfo } from "../src/backend/cli";
-import {
-  type AppServerNotification,
-  type AppServerRequest,
-  getRecord,
-  getString,
-  type RequestId,
-  type ResponseDecoder,
-} from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString, type ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
+import { AgentStandIn } from "./provider-fakes/agent-stand-in";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -29,6 +20,7 @@ import {
   waitForProvider,
   writeProviderReport,
 } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-compaction-no-op-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-compaction-no-op-"));
@@ -63,37 +55,15 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
 const signIn: { ended: boolean; holdsTurnEnd: boolean; refuseTurn: (() => void) | null } = {
   ended: false,
   holdsTurnEnd: false,
   refuseTurn: null,
 };
 
-class PiStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "pi";
-  readonly contextCompaction = "request";
-  readonly #real: AgentClient;
-
-  constructor(cli: AgentCliInfo) {
-    super();
-    this.#real = requireProviderDriver("pi").createClient(cli, 10_000, {
-      apiKey: () => null,
-      customProviders: () => [],
-      mcpServers: () => [],
-      promptCacheTtl: () => "1h",
-    });
-    this.#real.on("notification", (notification) => {
-      if (!signIn.holdsTurnEnd || !this.#holds(notification)) this.emit("notification", notification);
-    });
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
+class PiStandIn extends AgentStandIn {
+  protected override passNotification(notification: AppServerNotification): void {
+    if (!signIn.holdsTurnEnd || !this.#holds(notification)) super.passNotification(notification);
   }
 
   #holds({ method, params }: AppServerNotification): boolean {
@@ -116,45 +86,14 @@ class PiStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     return true;
   }
 
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
+  override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    return method === "account/read" && signIn.ended
+      ? providerSync(() => decoder({ account: null }))
+      : super.request(method, params, decoder, timeoutMs);
   }
 
   promptCacheTtlMs(externalThreadId: string) {
-    return this.#real.promptCacheTtlMs?.(externalThreadId) ?? null;
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: signIn.ended ? null : { type: "pi", email: null } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: MODEL, displayName: "Fake no-op" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(method: string, params?: unknown): void {
-    this.#real.notify(method, params);
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+    return this.real.promptCacheTtlMs?.(externalThreadId) ?? null;
   }
 }
 
@@ -215,7 +154,15 @@ const agents = new AgentService({
   preferredProvider: "pi",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "pi"),
   clientFactory: (_provider, cli) => {
-    const client = new PiStandIn(cli);
+    const client = new PiStandIn(
+      requireProviderDriver("pi").createClient(cli, 10_000, {
+        apiKey: () => null,
+        customProviders: () => [],
+        mcpServers: () => [],
+        promptCacheTtl: () => "1h",
+      }),
+      [{ model: MODEL, displayName: "Fake no-op" }],
+    );
     clients.push(client);
     return client;
   },
@@ -230,8 +177,6 @@ const errors: AgentError[] = [];
 agents.on("event", (event) => {
   if (event.type === "error") errors.push({ agentId: event.agentId ?? null, code: event.code, message: event.message });
 });
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 const contextState = (agentId: string): AgentContextState | undefined =>
   agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId);
 const logged = async (event: string) =>
@@ -254,7 +199,7 @@ async function createAgent(name: string) {
   await waitForProvider(`the first turn of ${name} to end`, async () => (await logged("prompt")) > prompts);
   await waitForProvider(
     `${name} to be idle`,
-    () => idle(agent.id) && contextState(agent.id)?.compaction?.status !== "running",
+    () => isIdle(agents, agent.id) && contextState(agent.id)?.compaction?.status !== "running",
   );
   return agent;
 }
@@ -314,7 +259,7 @@ try {
   const secondPrompts = await logged("prompt");
   await runCauseEffect(agents.sendMessage({ agentId: gateway.id, text: "Second message." }));
   await waitForProvider("the second turn to start", async () => (await logged("prompt")) > secondPrompts);
-  await waitForProvider("the second turn to end", () => idle(gateway.id));
+  await waitForProvider("the second turn to end", () => isIdle(agents, gateway.id));
   const automaticCompactions = await logged("compact");
   const manualCompactions: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -362,7 +307,7 @@ try {
   const promptsBefore = await logged("prompt");
   await runCauseEffect(agents.sendMessage({ agentId: compacted.id, text: "Next message." }));
   await waitForProvider("the next turn to start", async () => (await logged("prompt")) > promptsBefore);
-  await waitForProvider("the next turn to end", () => idle(compacted.id));
+  await waitForProvider("the next turn to end", () => isIdle(agents, compacted.id));
   report.unknownUsage = { status, beforeTokens, usedTokensAfterCompaction, usedTokensAfterReply: usedTokens() };
   if (status !== "completed") report.failures.push(`The compaction ended as ${status}.`);
   if (beforeTokens !== TOKENS_BEFORE_COMPACTION)
@@ -408,7 +353,7 @@ try {
   const promptsWithoutUsage = await logged("prompt");
   await runCauseEffect(agents.sendMessage({ agentId: unmeasured, text: "Reply with no token usage." }));
   await waitForProvider("the turn with no usage to start", async () => (await logged("prompt")) > promptsWithoutUsage);
-  await waitForProvider("the turn with no usage to end", () => idle(unmeasured));
+  await waitForProvider("the turn with no usage to end", () => isIdle(agents, unmeasured));
   await compactAgain("after a reply with no token usage", { status: "completed", errors: 0 });
   writeFileSync(join(root, "compact-fails"), "");
   await compactAgain("with a failure", { status: "failed", errors: 1 });
@@ -446,7 +391,7 @@ try {
       await runCauseEffect(agents.sendMessage({ agentId: id, text: "Message after the compaction." }));
       await waitForProvider(
         "the reading after the compaction",
-        () => idle(id) && contextState(id)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
+        () => isIdle(agents, id) && contextState(id)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
       );
     }
     const before = contextState(id)?.compaction;
@@ -456,7 +401,7 @@ try {
     const prompts = await logged("prompt");
     await runCauseEffect(agents.sendMessage({ agentId: id, text: "Next message." }));
     await waitForProvider("the turn that Pi compacts to start", async () => (await logged("prompt")) > prompts);
-    await waitForProvider("the turn that Pi compacts to end", () => idle(id));
+    await waitForProvider("the turn that Pi compacts to end", () => isIdle(agents, id));
     const state = contextState(id);
     const seen = {
       status: state?.compaction?.status ?? null,

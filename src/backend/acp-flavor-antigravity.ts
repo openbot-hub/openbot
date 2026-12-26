@@ -592,6 +592,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   sessionFiles: antigravitySessionFiles,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
+  refusesDamagedPictures: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
   mcpResourceLinksAsText: true,

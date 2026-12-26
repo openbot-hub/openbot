@@ -12,7 +12,7 @@ export interface AgentClientEvents {
   diagnostic: [message: string, origin?: DiagnosticOrigin];
 }
 
-export interface StandInModel {
+interface StandInModel {
   model: string;
   displayName: string;
 }

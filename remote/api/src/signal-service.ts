@@ -861,6 +861,10 @@ export class SignalService {
     return [...(hosts?.values() ?? [])].some((socketId) => this.#peers.has(socketId));
   }
 
+  connectedHosts(hostIds: readonly string[]): string[] {
+    return hostIds.filter((hostId) => this.#currentHost(hostId) !== null);
+  }
+
   settledHosts(signalId: string, settledBefore: number): SignalHostSocket[] {
     const settled: SignalHostSocket[] = [];
     for (const hostId of this.#hostsHomedElsewhere.keys()) this.#homedElsewhere(hostId);

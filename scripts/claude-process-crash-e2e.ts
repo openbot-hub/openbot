@@ -8,9 +8,10 @@ import { sourceText } from "@openbot/i18n";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import { getRecord, getString } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
-import { idleAgentBrowser as browser, isProcessRunning, waitForProvider as waitFor } from "./provider-fakes/host";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-process-crash-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-process-crash-"));
@@ -186,13 +187,13 @@ async function startTogether(cli: ClaudeCliInfo): Promise<StartResult> {
     await runCauseEffect(stopped.stop());
     const refusedAfterStop = (await waiting).filter((start) => start.status === "rejected").length;
     const stoppedPids = pids.slice(together.length);
-    await waitFor("the stopped processes to end", () => !stoppedPids.some(isProcessRunning), 5_000).catch(() => {});
+    await waitFor("the stopped processes to end", () => !stoppedPids.some(isProcessAlive), 5_000).catch(() => {});
     const startedAfterStop = Boolean(await startThread(first));
     return {
       starts: together.length,
       loopTurns: new Set(together).size,
       refusedAfterStop,
-      aliveAfterStop: stoppedPids.filter(isProcessRunning).length,
+      aliveAfterStop: stoppedPids.filter(isProcessAlive).length,
       startedAfterStop,
     };
   } finally {

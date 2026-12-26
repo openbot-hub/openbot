@@ -8,15 +8,8 @@ import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import {
-  installFakeAgent,
-  isProcessRunning,
-  readJsonl,
-  runTurn,
-  startThread,
-  stopClients,
-  type TurnResult,
-} from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-expired-token-e2e");
@@ -138,8 +131,8 @@ try {
   refusedPid = requests.slice(requestsBeforeExpiry).find((request) => request.refused)?.pid;
   assert.ok(refusedPid, "The new chat's process asked for a sign-in.");
   const pid = refusedPid;
-  await waitFor("the process that asked for a sign-in to end", () => !isProcessRunning(pid), FAIL_LIMIT_MS, 20);
-  report.refusedStart = { error, elapsedMs, processEnded: !isProcessRunning(pid) };
+  await waitFor("the process that asked for a sign-in to end", () => !isProcessAlive(pid), FAIL_LIMIT_MS, 20);
+  report.refusedStart = { error, elapsedMs, processEnded: !isProcessAlive(pid) };
   assert.equal(error, sourceText("error.provider.antigravitySignIn"), "The chat names the Gemini sign-in.");
 
   report.passed = true;
@@ -148,7 +141,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopClients(clients);
-  if (refusedPid && isProcessRunning(refusedPid)) process.kill(refusedPid);
+  if (refusedPid && isProcessAlive(refusedPid)) process.kill(refusedPid);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
