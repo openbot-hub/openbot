@@ -5194,10 +5194,7 @@ export class TurnLifecycle {
   }
 
   #routineRequest(delivery: QueueDelivery): string | undefined {
-    const requestId = answeredRequestId(delivery);
-    return requestId
-      ? this.#mailbox.routineDeliveryOfRequest(delivery.recipientAgentId, requestId)?.delivery.id
-      : undefined;
+    return answeredRequestId(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery)?.delivery.id : undefined;
   }
 
   #routineReplySource(deliveries: readonly DeliveryContext[]): string | undefined {

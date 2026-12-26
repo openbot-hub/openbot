@@ -1005,7 +1005,10 @@ thread. The same applies to the thread of a routine that the import could not cr
 
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
-turns, background work, queued messages and open requests to end. This includes requests to other agents.
+turns, background work, queued messages and open requests to end. This includes requests to other agents
+and to channels (`ChannelRequestReturns.awaitsResult`). A channel request that is queued, running or
+waiting keeps the thread open until its result is in the queue of the thread. The request stores the
+turn that sent it (`senderTurnId`), so the answer finds its routine run.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the

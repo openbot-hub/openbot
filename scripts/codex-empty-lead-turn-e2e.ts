@@ -281,6 +281,8 @@ const decide = (text, model) => {
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
+  const file = /FILE:(\\S+)/.exec(text);
+  if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
   if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user", "chat-late-quiet", "chat-late-quiet-text", "chat-late-quiet-answer", "late-steer", "late-steer-third"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
@@ -1042,7 +1044,7 @@ async function wakeBehindBusyTurn(mode: string, withBackup = false) {
   };
 }
 
-async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+async function saveChannel(memberId: string, name: string) {
   const channelId = randomUUID();
   await runCauseEffect(
     agents.channels.command(
@@ -1050,11 +1052,80 @@ async function askChannelFromChat(leadId: string, memberId: string, mode: string
         type: "save",
         operationId: randomUUID(),
         channelId,
-        draft: { name: mode, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
+        draft: { name, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
       },
       { id: "local", name: "Alex" },
     ),
   );
+  return channelId;
+}
+
+async function askChannelFromRoutine(
+  leadId: string,
+  member: { id: string; workspacePath: string },
+  runIn: "chat" | "thread",
+) {
+  const mode = `channel-routine-${runIn}`;
+  const channelId = await saveChannel(member.id, mode);
+  const file = join(member.workspacePath, "routine-result.txt");
+  await writeFile(file, "The routine result.");
+  const since = events.length;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Ask the channel",
+    instruction: `Ask the channel. ${calls({
+      tool: "send_to_channel",
+      arguments: { channelId, text: `TEAM-QUESTION mode:${mode} FILE:${file}`, recipientAgentIds: [member.id] },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  await waitFor("the routine run to succeed", () =>
+    agents.listRoutineRuns({ agentId: leadId, routineId: routine.id }).some((run) => run.status === "succeeded"),
+  );
+  await waitFor("the channel member to work", () =>
+    fakeTurns().some((turn) => turn.kind === "question" && turn.mode === mode),
+  );
+  const thread = () => {
+    const task = agents.listTasks(leadId).tasks.find((entry) => entry.routineId === routine.id);
+    assert.ok(task, "The routine has a thread.");
+    return task;
+  };
+  const stateWhileMemberWorks = thread().state;
+  writeFileSync(`${releaseFile}-${mode}`, "");
+  const resultTurn = await waitFor("the result turn", () =>
+    fakeTurns().find((turn) => turn.kind === "result" && turn.mode === mode),
+  );
+  await waitFor(
+    "the thread to close after the result",
+    () =>
+      events
+        .slice(since)
+        .some(
+          (event) =>
+            (event.type === "turn-completed" && event.turnId === resultTurn.turnId) ||
+            (event.type === "thread-turn-completed" && event.turn.turnId === resultTurn.turnId),
+        ) && thread().state === "closed",
+  );
+  const results = (messages: readonly ConversationMessage[]) =>
+    messages.filter((message) => message.text.includes(`TEAM-RESULT mode:${mode}`));
+  const inThread = results(agents.readTask(leadId, thread().id).messages);
+  const mainChat = (await runCauseEffect(agents.readConversation(leadId))).messages;
+  return {
+    stateWhileMemberWorks,
+    inMainChat: results(mainChat).length,
+    reports: mainChat.filter((message) => message.author === "assistant" && message.text === "Team done.").length,
+    inThread: inThread.length,
+    files: inThread.flatMap((message) => message.attachments?.map((attachment) => attachment.name) ?? []),
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+  const channelId = await saveChannel(memberId, mode);
   const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
   const since = events.length;
   await runCauseEffect(
@@ -1662,6 +1733,27 @@ try {
     assert.deepEqual(outcome.errors, []);
     return outcome;
   });
+
+  for (const [runIn, reports] of [
+    ["thread", 0],
+    ["chat", 1],
+  ] as const)
+    await check(
+      `a channel result comes back to the routine that asked, with its report in "${runIn}" (#41498)`,
+      async () => {
+        const requester = await createAgent(`Quarry ${runIn}`);
+        const outcome = await askChannelFromRoutine(requester.id, alpha, runIn);
+        assert.deepEqual(outcome, {
+          stateWhileMemberWorks: "idle",
+          inMainChat: 0,
+          reports,
+          inThread: 1,
+          files: ["routine-result.txt"],
+          errors: [],
+        });
+        return outcome;
+      },
+    );
 
   await check("the result of an agent's own channel work can stay in the channel (#39570)", async () => {
     const outcome = await askChannelFromChat(lead.id, lead.id, "channel-return-own");
