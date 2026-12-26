@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { AGENT_PROVIDERS, LIBRARY_FOLDER_LIMITS, libraryFolderPath, STORAGE_LIMITS } from "@openbot/contracts/ipc";
@@ -1187,6 +1187,32 @@ try {
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, additionalFolders: [linkedTarget] }));
   const added = await attachPath("attach after the user added the real folder", linkedPath);
   pass("A Workspace only agent attaches the file after the user adds the real folder", added.success, added.text);
+
+  const generatedFolder = join(bare.sharedRoot, "Transfers", "generated");
+  const movedFolder = join(root, "moved-generated");
+  const savedBeforeMove = unavailableResult?.attachments[0]?.id ?? "";
+  await cp(generatedFolder, movedFolder, { recursive: true });
+  await rm(generatedFolder, { recursive: true });
+  await symlink(movedFolder, generatedFolder, "junction");
+  const attachedAfterMove = await attachPath("attach with the generated folder on a different drive", soloPath);
+  const savedAfterMove = attachedAfterMove.success
+    ? (attachedSchema.parse(JSON.parse(attachedAfterMove.text)).attachments[0]?.id ?? "")
+    : "";
+  const openStored = (id: string) => runCauseEffect(bare.mailbox.resolveAttachment(id));
+  for (const [when, id] of [
+    ["before", savedBeforeMove],
+    ["after", savedAfterMove],
+  ] as const) {
+    const opened = await openStored(id);
+    pass(
+      `A file saved ${when} the generated folder became a link opens`,
+      opened !== null && (await readFile(opened.path, "utf8")) === "solo\n",
+      JSON.stringify({ id, opened }),
+    );
+  }
+  await writeFile(join(movedFolder, savedAfterMove, "solo.txt"), "evil\n");
+  const replaced = await openStored(savedAfterMove);
+  pass("A file behind the link with other contents of the same size does not open", replaced === null);
 
   const [unavailableList] = await bare.call("list on a host with no folders", solo.id, "list_library_folders", {});
   pass(

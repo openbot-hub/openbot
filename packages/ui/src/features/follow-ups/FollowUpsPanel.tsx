@@ -84,9 +84,16 @@ function TopicIcon(props: { topic: FollowUpTopic }) {
   return <img class="follow-up-topic-icon" src={topicImages[props.topic]} alt="" draggable="false" />;
 }
 
+export interface PrimaryAgentProposal {
+  serverId: string;
+  agentId: string;
+}
+
 export interface FollowUpSettingsAction extends PersonalFollowUpControls {
   error: string | null;
   target: { serverId: string; anchor?: AppTextKey | undefined };
+  proposedPrimary: PrimaryAgentProposal | null;
+  clearProposedPrimary: () => void;
   assistance: (serverId: string, command: AssistanceChange) => Promise<boolean>;
   controls: (serverId: string, change: FollowUpControlsChange) => Promise<boolean>;
   retry: () => void;

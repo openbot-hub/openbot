@@ -769,6 +769,11 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- `email_read` counts the inline pictures of each message (`EmailMessage.inline`) in `pictures`.
+  `saveFiles` saves them after the attachments of all conversations in the call, so a picture never
+  takes the place of a document in the limit of 10 files. `savedPictures` gives the `Content-ID` and
+  the path of each one. Equal pictures, such as a logo in each reply, share one file. The tool loads at
+  most 30 pictures in a call and gives the number of the others in `notSavedPictures`.
 - Some emails have only a short note such as "view this email online" as plain text, and all of
   their content in the HTML part. `text` is always the plain text. When the HTML text of a received
   message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in

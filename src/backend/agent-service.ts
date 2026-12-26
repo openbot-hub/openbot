@@ -5002,6 +5002,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         )
         .pipe(
+          Effect.filterOrFail(
+            (answer) => answer.trim().length > 0,
+            () => failed("The provider ended the side question without an answer."),
+          ),
           Effect.tapError((failure) =>
             Effect.sync(() =>
               logger.warn("Could not answer a side question.", { provider: agent.provider, error: failure.cause }),
