@@ -1719,6 +1719,98 @@ try {
     return { memories: memories.length };
   });
 
+  await check("a review promotes a saved memory with an update, and a choice of the user stays", async () => {
+    const promoter = await createAgent("Promoter");
+    const count = reviews().length;
+    const facts = ["The shop is called Baan Suan.", "The shop uses Loyverse.", "The user likes jazz."];
+    for (const text of facts) await send(promoter.id, `Save it. ${calls({ tool: "remember", arguments: { text } })}`);
+    const idOf = (text: string) => service.listMemories(promoter.id).find((memory) => memory.text === text)?.id ?? "";
+    const [same = "", changed = "", chosen = ""] = facts.map(idOf);
+    const selectionOf = (memoryId: string) =>
+      service.getMemorySelection(promoter.id).selections.find((entry) => entry.memoryId === memoryId);
+    service.setMemoryInclusion({
+      agentId: promoter.id,
+      changes: [
+        { memoryId: chosen, inclusion: "searchable", expectedRevision: selectionOf(chosen)?.revision ?? Number.NaN },
+      ],
+    });
+    control({
+      operations: [
+        { type: "update", memoryId: same, text: facts[0], inclusion: "essential" },
+        {
+          type: "update",
+          memoryId: changed,
+          text: "The shop uses Loyverse and exports CSV files.",
+          inclusion: "essential",
+        },
+        { type: "update", memoryId: chosen, text: facts[2], inclusion: "essential" },
+      ],
+    });
+    await runCauseEffect(service.clearAgentContext(promoter.id));
+    await reviewed(count + 1);
+    await waitFor("the promoted memories", () =>
+      [same, changed].every((memoryId) => selectionOf(memoryId)?.inclusion === "essential"),
+    );
+    assert.equal(selectionOf(chosen)?.inclusion, "searchable", "The user's choice stays.");
+    control({ operations: [{ type: "update", memoryId: same, text: "The shop is Baan Suan.", inclusion: null }] });
+    await send(promoter.id, "The shop is Baan Suan.");
+    await runCauseEffect(service.clearAgentContext(promoter.id));
+    await reviewed(count + 2);
+    await waitFor("the corrected memory", () => idOf("The shop is Baan Suan."));
+    assert.equal(selectionOf(same)?.inclusion, "essential", "An update without a choice keeps the memory essential.");
+    control({ operations: [] });
+    return { promoted: 2 };
+  });
+
+  await check("a review shows the related memory of a chat in a language without spaces between words", async () => {
+    const cafe = await createAgent("Cafe");
+    const count = reviews().length;
+    const old = "ร้านเปิดเวลาแปดโมงเช้าทุกวัน และปิดเวลาห้าโมงเย็น";
+    await send(cafe.id, `Save it. ${calls({ tool: "remember", arguments: { text: old } })}`);
+    const filler = "เมนูเครื่องดื่มฤดูหนาวใช้พื้นหลังสีเขียวและตัวอักษรขนาดใหญ่ ".repeat(6);
+    for (let index = 1; index <= 40; index += 1)
+      service.createMemory({ agentId: cafe.id, text: `${index}: ${filler}` });
+    await runCauseEffect(service.clearAgentContext(cafe.id));
+    await reviewed(count + 1);
+    await send(cafe.id, "ตอนนี้ร้านเปิดเวลาเก้าโมงเช้าทุกวันแล้วนะ");
+    await runCauseEffect(service.clearAgentContext(cafe.id));
+    await reviewed(count + 2);
+    const prompt = reviews().at(-1) ?? "";
+    const notShown = Number(/"notShown":\s*(\d+)/.exec(prompt)?.[1]);
+    assert.ok(notShown > 0, "Some searchable memories are not shown.");
+    assert.ok(prompt.includes(old), "The related memory is shown.");
+    return { notShown };
+  });
+
+  await check("a review leaves out a text with letters that it did not get, and deletes nothing with it", async () => {
+    const drift = await createAgent("Drift");
+    const count = reviews().length;
+    const old = "ผู้ใช้ทำร้านกาแฟที่เชียงใหม่";
+    await send(drift.id, `Save it. ${calls({ tool: "remember", arguments: { text: old } })}`);
+    const memoryId = service.listMemories(drift.id)[0]?.id ?? "";
+    const names = "ผู้ใช้เรียนภาษาเกาหลี (한국어)";
+    const hindi = "उपयोगकर्ता को छोटे जवाब पसंद हैं";
+    control({
+      operations: [
+        { type: "add", text: "ร้านกาแฟที่ الشركة ต้องการ 보고서 ทุกเช้า", inclusion: "searchable" },
+        { type: "add", text: names, inclusion: "searchable" },
+        { type: "add", text: hindi, inclusion: "searchable" },
+        { type: "forget", memoryId },
+      ],
+    });
+    await send(drift.id, "ฉันเรียนภาษาเกาหลี 한국어 อยู่");
+    await runCauseEffect(service.clearAgentContext(drift.id));
+    await reviewed(count + 1);
+    await waitFor("the readable memory", () => service.listMemories(drift.id).some((memory) => memory.text === names));
+    assert.deepEqual(
+      new Set(service.listMemories(drift.id).map((memory) => memory.text)),
+      new Set([old, names, hindi]),
+      "The damaged text is not saved and the old memory stays.",
+    );
+    control({ operations: [] });
+    return { memories: 3 };
+  });
+
   await check("a review learns from the user's browsing steps, redacted, and deletes them", async () => {
     const learner = await createAgent("Learner");
     browsingNow = Date.now() - USER_BROWSING_RETENTION_MS - 24 * 60 * 60 * 1000;

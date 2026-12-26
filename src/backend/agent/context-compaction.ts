@@ -10,8 +10,9 @@ import { AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS } from "@openbot/contracts/team-pr
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema } from "effect";
-import type { AgentClient } from "../agent-client";
+import { type AgentClient, fixedContextCompaction } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import type { StoredContextUsage } from "../database/thread-context-usage";
 import { causeHelpers } from "../effect-boundary";
 import { decodeRecordResponse, getRecord } from "../protocol";
 import { finiteNumberOrNull } from "./account-usage";
@@ -133,6 +134,7 @@ export interface ContextCompactionOptions {
   changed?(): void;
   compacted?(threadId: string): void;
   reported?(threadId: string, report: ContextCompactionReport): void;
+  saveUsage?(threadId: string, stored: StoredContextUsage | null): void;
   compactBeforeCacheExpiry?(agentId: string, threadId: string): void;
 }
 
@@ -189,6 +191,8 @@ export class ContextCompaction {
   readonly #retryTimeoutMs: number;
   readonly #graceMs: number;
   readonly #display = new Map<string, Omit<AgentContextState, "agentId" | "threadId">>();
+  readonly #unsavedUsage = new Set<string>();
+  readonly #usageBeforeCompaction = new Set<string>();
   readonly #awaitingPostCompaction = new Set<string>();
   readonly #usageWhileCompacting = new Map<string, NonNullable<AgentContextState["usage"]>>();
   readonly #unknownAfterCompaction = new Set<string>();
@@ -198,6 +202,7 @@ export class ContextCompaction {
   readonly #changed: () => void;
   readonly #compacted: (threadId: string) => void;
   readonly #reported: (threadId: string, report: ContextCompactionReport) => void;
+  readonly #saveUsage: NonNullable<ContextCompactionOptions["saveUsage"]>;
   readonly #triggers = new Map<string, { trigger: ContextCompactionTrigger; startedAt: number | null }>();
   readonly #pendingReports = new Map<string, ContextCompactionReport>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
@@ -212,6 +217,7 @@ export class ContextCompaction {
     this.#changed = options.changed ?? (() => {});
     this.#compacted = options.compacted ?? (() => {});
     this.#reported = options.reported ?? (() => {});
+    this.#saveUsage = options.saveUsage ?? (() => {});
     this.#timeoutMs = options.timeoutMs ?? CONTEXT_COMPACTION_TIMEOUT_MS;
     this.#runTimeoutMs = this.#timeoutMs * CONTEXT_COMPACTION_RUN_FACTOR;
     this.#retryTimeoutMs = this.#timeoutMs * CONTEXT_COMPACTION_RETRY_FACTOR;
@@ -239,6 +245,30 @@ export class ContextCompaction {
 
   get runTimeoutMs(): number {
     return this.#runTimeoutMs;
+  }
+
+  restoreUsage(): void {
+    try {
+      for (const [threadId, { usage, providerLimit }] of this.#store.database.activeThreadContextUsage()) {
+        this.#display.set(threadId, { usage, compaction: null });
+        if (providerLimit !== null) this.#providerLimits.set(threadId, providerLimit);
+      }
+    } catch (error) {
+      logger.warn("OpenBot could not read the saved context sizes.", toLogValue(error));
+    }
+  }
+
+  #saveChangedUsage(): void {
+    for (const threadId of this.#unsavedUsage) {
+      const outdated = this.#usageBeforeCompaction.has(threadId) || this.#unknownAfterCompaction.has(threadId);
+      const usage = outdated ? null : this.#display.get(threadId)?.usage;
+      try {
+        this.#saveUsage(threadId, usage ? { usage, providerLimit: this.#providerLimits.get(threadId) ?? null } : null);
+        this.#unsavedUsage.delete(threadId);
+      } catch (error) {
+        logger.warn("OpenBot could not save a context size.", toLogValue(error));
+      }
+    }
   }
 
   snapshot(): AgentContextState[] {
@@ -290,8 +320,9 @@ export class ContextCompaction {
           ? (this.#display.get(session.externalSessionId) ?? (offersCompaction ? UNKNOWN_CONTEXT : null))
           : null;
         if (!display) return [];
+        const mode = this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider);
         const usage =
-          display.usage && this.#providers.lastCompactionMode(agent) === "handoff"
+          display.usage && mode === "handoff"
             ? { ...display.usage, autoCompactAt: null }
             : this.#currentUsage(session?.externalSessionId ?? threadId, display.usage, agent.provider);
         return [{ agentId, threadId, usage, compaction: display.compaction }];
@@ -320,6 +351,7 @@ export class ContextCompaction {
   ): void {
     if (!Number.isFinite(usedTokens) || usedTokens < 0 || !Number.isFinite(windowTokens) || windowTokens <= 0) return;
     this.#unknownAfterCompaction.delete(threadId);
+    const outdated = this.#usageBeforeCompaction.delete(threadId);
     const display = this.#display.get(threadId) ?? { usage: null, compaction: null };
     const previous = display.usage;
     display.usage = {
@@ -335,7 +367,7 @@ export class ContextCompaction {
     if (after && display.compaction) display.compaction.afterTokens = usedTokens;
     if (after) this.#sendPendingReport(threadId, usedTokens);
     this.#display.set(threadId, display);
-    if (after || JSON.stringify(previous) !== JSON.stringify(display.usage)) this.#scheduleUsageChange();
+    if (after || outdated || JSON.stringify(previous) !== JSON.stringify(display.usage)) this.#usageChanged(threadId);
   }
 
   forgetUsage(threadId: string): void {
@@ -344,6 +376,7 @@ export class ContextCompaction {
     this.#usageWhileCompacting.delete(threadId);
     if (display.compaction?.status === "running") {
       this.#unknownAfterCompaction.add(threadId);
+      this.#usageChanged(threadId);
       return;
     }
     if (!this.#awaitingPostCompaction.has(threadId)) {
@@ -353,15 +386,19 @@ export class ContextCompaction {
       return;
     }
     display.usage = null;
+    this.#usageChanged(threadId);
+  }
+
+  #usageChanged(threadId: string): void {
+    this.#unsavedUsage.add(threadId);
     this.#scheduleUsageChange();
   }
 
   #scheduleUsageChange(): void {
     if (this.#isStopping()) return;
     this.#usageTimer ??= setTimeout(() => {
-      this.#usageTimer = null;
       try {
-        this.#changed();
+        this.#emitChanged();
       } catch (error) {
         logger.error("The context usage change could not be sent.", toLogValue(error));
       }
@@ -371,6 +408,7 @@ export class ContextCompaction {
   #emitChanged(): void {
     if (this.#usageTimer) clearTimeout(this.#usageTimer);
     this.#usageTimer = null;
+    this.#saveChangedUsage();
     this.#changed();
   }
 
@@ -416,7 +454,15 @@ export class ContextCompaction {
     if (status === "completed" && previous?.status === "running")
       this.#durations.set(threadId, Math.max(1, Date.now() - startedAt));
     if (status !== "running") this.#finishReport(threadId, compaction, display.usage?.windowTokens ?? null);
-    if (status !== "running" && this.#unknownAfterCompaction.delete(threadId)) display.usage = null;
+    if (status !== "running" && this.#unknownAfterCompaction.delete(threadId)) {
+      display.usage = null;
+      this.#unsavedUsage.add(threadId);
+    }
+    if (status === "completed") {
+      const shrunk = before !== undefined && display.usage !== null && display.usage.usedTokens < before;
+      if (!shrunk) this.#usageBeforeCompaction.add(threadId);
+      this.#unsavedUsage.add(threadId);
+    }
     this.#display.set(threadId, display);
     this.#emitChanged();
     if (status === "completed") {
@@ -508,7 +554,7 @@ export class ContextCompaction {
     if (tokens === undefined || tokens === (this.#providerLimits.get(threadId) ?? null)) return;
     if (tokens === null) this.#providerLimits.delete(threadId);
     else this.#providerLimits.set(threadId, tokens);
-    if (this.#display.has(threadId)) this.#scheduleUsageChange();
+    if (this.#display.has(threadId)) this.#usageChanged(threadId);
   }
 
   autoCompactAt(threadId: string, provider: AgentClient["provider"], contextWindow: number): number {
@@ -589,7 +635,7 @@ export class ContextCompaction {
     if (!display) return;
     display.usage = null;
     if (display.compaction?.status !== "running") display.compaction = null;
-    this.#scheduleUsageChange();
+    this.#usageChanged(threadId);
   }
 
   forgetBudget(threadId: string): void {
@@ -694,6 +740,25 @@ export class ContextCompaction {
     return budget && budget.contextWindow > 1 ? Math.min(120_000, Math.floor(budget.contextWindow * 2)) : 120_000;
   }
 
+  #clientFor(agentId: string, threadId: string): AgentClient | null {
+    const saved = this.#store.list().find((candidate) => candidate.id === agentId);
+    return saved ? this.#providers.clientForAgent(this.#threadAgent(saved, threadId)) : null;
+  }
+
+  readonly reserveAtLimit = Effect.fn("ContextCompaction.reserveAtLimit")(function* (
+    this: ContextCompaction,
+    agentId: string,
+    threadId: string,
+    turnId: string | null = null,
+  ) {
+    const client = this.#clientFor(agentId, threadId);
+    if (client?.contextCompaction === "handoff" && client.wakesAfterBackgroundWork) {
+      const commandRuns = yield* client.wakesAfterBackgroundWork(threadId).pipe(Effect.orElseSucceed(() => false));
+      if (commandRuns) return false;
+    }
+    return this.reserve(agentId, threadId, false, turnId);
+  });
+
   reserve(
     agentId: string,
     threadId: string,
@@ -701,10 +766,8 @@ export class ContextCompaction {
     turnId: string | null = null,
     reason?: AgentContextCompactionReason,
   ): boolean {
-    const saved = this.#store.list().find((candidate) => candidate.id === agentId);
-    const agent = saved && this.#threadAgent(saved, threadId);
-    const client = agent ? this.#providers.clientForAgent(agent) : null;
-    if (!agent || !client || !compactsWhenAsked(client, reason)) return false;
+    const client = this.#clientFor(agentId, threadId);
+    if (!client || !compactsWhenAsked(client, reason)) return false;
     if (client.contextCompaction === "handoff" && !this.#rotatesSession(agentId, threadId)) return false;
     const budget = this.#budgets.get(threadId) ?? (manual ? unknownBudget() : undefined);
     if (!(budget?.pending || (manual && budget)) || budget.phase !== "idle" || this.#compacting.has(threadId)) {
@@ -970,6 +1033,7 @@ export class ContextCompaction {
   forgetThread(threadId: string): void {
     this.#budgets.delete(threadId);
     const displayed = this.#display.delete(threadId);
+    this.#usageBeforeCompaction.delete(threadId);
     this.#durations.delete(threadId);
     this.#awaitingPostCompaction.delete(threadId);
     this.#usageWhileCompacting.delete(threadId);
@@ -1021,6 +1085,7 @@ export class ContextCompaction {
   }
 
   dispose(): void {
+    this.#saveChangedUsage();
     this.#cacheExpiry.dispose();
     this.#background.dispose();
     this.#reasons.clear();
@@ -1037,6 +1102,8 @@ export class ContextCompaction {
     this.#refusals.clear();
     this.#budgets.clear();
     this.#display.clear();
+    this.#unsavedUsage.clear();
+    this.#usageBeforeCompaction.clear();
     this.#durations.clear();
     this.#awaitingPostCompaction.clear();
     this.#usageWhileCompacting.clear();

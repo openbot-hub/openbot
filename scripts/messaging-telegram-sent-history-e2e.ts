@@ -170,7 +170,11 @@ const ingress: MessagingIngress = {
         writeFileSync(destination, `content of ${fileToken}`, { mode: 0o600 });
         return Effect.void;
       }),
-    upload: (uploadToken) => upgradedChat(uploadToken),
+    upload: (uploadToken) => {
+      if (upgraded.has(uploadToken)) return upgradedChat(uploadToken);
+      nextMessageId += 1;
+      return Effect.succeed(nextMessageId);
+    },
   },
 };
 
@@ -702,6 +706,29 @@ try {
         errors.push(String(answer.result.error));
       }
       return { errors };
+    });
+
+    await step("filesOf says that OpenBot sent a file, and not that the message has no files", async () => {
+      const clip = join(root, "clip.mp4");
+      writeFileSync(clip, "video");
+      const answers: DynamicRecord[] = [];
+      for (const text of ["New clip", undefined]) {
+        const posted = await call(threads, "messaging_post", { ...place(), files: [clip], ...(text ? { text } : {}) });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+        const id = String(posted.result.messageId);
+        const shown = messagesOf((await read({})).result).find((message) => message.id === id);
+        assert.match(String(shown?.text), /Files: clip\.mp4$/u);
+        const answer = await read({ filesOf: id });
+        assert.equal(answer.success, false, JSON.stringify(answer.result));
+        assert.doesNotMatch(String(answer.result.error), /has no files/u);
+        assert.match(String(answer.result.error), /OpenBot sent the message.+Telegram accepted/u);
+        answers.push(answer.result);
+      }
+      const namesake = { from: { id: 6, is_bot: false, first_name: "OpenBot" }, text: "Files: clip.mp4" };
+      await runCauseEffect(messaging.deliver(FILES_CHAT, update(15, namesake)));
+      const person = await read({ filesOf: "15" });
+      assert.match(String(person.result.error), /has no files/u);
+      return { answers, person: person.result };
     });
 
     await step("a turn that answers a chat gets files of its own chat only", async () => {

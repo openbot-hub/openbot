@@ -68,9 +68,24 @@ await Promise.all([
 
 await expectMissing(join(root, "static/stream/audio"));
 await expectMissing(join(root, "static/stream/transport/web_socket.js"));
-const embeddedStreamSource = await readFile(join(root, "static/stream/index.js"), "utf8");
+const embeddedStreamSource = await readFile(join(root, "static/stream.js"), "utf8");
 if (embeddedStreamSource.includes("WebSocketTransport") || embeddedStreamSource.includes("buildAudioPipeline")) {
   throw new Error("The embedded viewer still contains a WebSocket or audio media pipeline.");
+}
+if (!embeddedStreamSource.includes('new URL("./stream/pipeline/worker.js", import.meta.url)')) {
+  throw new Error("The embedded viewer does not start its pipeline worker from stream/pipeline/worker.js.");
+}
+for (const [bundle, expectedImports] of [
+  ["static/stream.js", "./config.js"],
+  ["static/styles/index.js", ""],
+  ["static/stream/pipeline/worker.js", ""],
+] as const) {
+  const imports = localModuleImports(await readFile(join(root, bundle), "utf8")).join(", ");
+  if (imports !== expectedImports) {
+    throw new Error(
+      `The embedded viewer file ${bundle} is not bundled as expected. Its imports: ${imports || "none"}.`,
+    );
+  }
 }
 
 const checksumEntries = await verifyChecksums(root, "SHA256SUMS.txt");
@@ -177,6 +192,10 @@ async function verifyChecksums(checksumRoot: string, fileName: string) {
     if (digest !== expectedDigest) throw new Error(`Invalid runtime checksum for ${name}.`);
   }
   return entries;
+}
+
+function localModuleImports(source: string): string[] {
+  return [...source.matchAll(/^(?:import|export)\b[^;'"]*?["'](\.{1,2}\/[^"']+)["']/gm)].map((match) => match[1] ?? "");
 }
 
 async function expectMissing(path: string) {

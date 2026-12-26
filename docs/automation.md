@@ -166,8 +166,12 @@ A run can start or end while an earlier wake of the wait is in progress. When th
 after that wake, the run wakes it too, after the run ends.
 
 A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
-opened. A run with the `waitId` of a side-thread wait runs in that side thread. Any other run that
-wakes a side-thread wait stays in its usual place, and the side thread gets its own message with
+opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
+when the routine has its own thread or its own model. That one turn does the routine task and
+continues the wait, with the agent's model. When the chat is busy, the run waits for its current turn.
+When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
+report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.
+Any other run that wakes a wait stays in its usual place, and the chat of the wait gets its own message with
 the run's instruction and the wait. That message continues the wait; it does not do the routine task again. An archived side thread opens again. When the side thread is
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.

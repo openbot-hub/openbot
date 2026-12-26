@@ -60,6 +60,8 @@ export const messages = {
   "error.skill.localNotFound": "Ta lokalna umiejętność nie istnieje. Sprawdź jej ID na liście lokalnych umiejętności.",
   "error.skill.localRevisionNotFound":
     "Ta lokalna umiejętność nie ma wersji {revision}. Jej najnowsza wersja to {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Wersja {revision} tej umiejętności jest uszkodzona. Zapisz umiejętność ponownie z jej folderu. Jeśli to się nie uda, skopiuj jej folder, odinstaluj umiejętność i utwórz ją od nowa z kopii.",
   "error.skill.localRevisionAhead":
     "Wersja {revision} tej umiejętności jeszcze nie istnieje. Jej najnowsza wersja to {latest}. Ustaw expectedRevision na {latest}.",
   "error.skill.localRevisionChanged":

@@ -1008,6 +1008,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         overrides.length > 0 ? CODEX_ADDRESS_VARIABLE : undefined,
         context.launchProcess,
         cli.version,
+        cli.windowsProxyExceptions,
       );
     },
     authState: (account) => ({ kind: "chatgpt", email: account?.email ?? null }),

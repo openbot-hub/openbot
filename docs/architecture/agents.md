@@ -958,8 +958,8 @@ An agent routine has one background thread. Each run has one message in the conv
 started it. That conversation can be the main chat or an ordinary side thread. The user
 can continue the conversation while a run works or waits for input. A test that the user requests
 in chat returns to that conversation. Later scheduled runs keep their original destination.
-A test from settings stays in the current view. An agent routine that continues a specific wait in a side thread still uses
-that thread. Channel routines have a separate delivery path.
+A test from settings stays in the current view. An agent routine that continues a specific wait uses the chat of that
+wait, the main chat or a side thread. Channel routines have a separate delivery path.
 
 The host marks a new routine thread as hidden in its creation receipt. Older threads keep
 their visibility. The host records the first chat visit for each member and thread. A preview,
@@ -1090,16 +1090,17 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
 screen at the same time, as two agents can. A task from a linked server or an MCP client is the
-exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
-resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
-each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
+exception: it gets no MCP servers. The task instructions, `test_mcp_server` and a note on each message
+that a person writes in it (`personWritesInMcpTask`) tell the agent why. `ThreadLifecycle` sends
+`withoutMcpServers` with the start and the resume of its session, and `sessionMcpServers` in
+`src/backend/mcp-provider-shapes.ts` applies it for each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
 thread, for each turn of it. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
 process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
-finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
-that names the wait to that side thread. It gives each other conversation with woken waits a
+finds the chat from the mailbox message of the wait's request (`chatOfWait`). `RoutineScheduler` sends a run
+that names the wait to that chat, the main chat or the side thread, so one event makes one turn (#40777). It gives each other conversation with woken waits a
 separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
 the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
 status and answer of the run (`endedRunOfWake`). A run that is queued while an
@@ -1108,6 +1109,11 @@ ended runs when a wake ends and leaves its wait open. A wait from a routine thre
 again. When the wait closed before that message started, the message tells the agent to do nothing more, so a
 turn with no step and no text ends quietly, with no error and no notification (#36107).
 A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
+
+When the agent closes a wait that its own turn woke, the request needs an answer, also when the routine task gives
+nothing to report. The run prompt says so, and `TurnLifecycle.wokenWaitClosed` enforces it: `routine_no_update` then answers
+`shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back. A turn that leaves the
+wait open can end quietly. After a restart, the history import keeps an answer that the chat showed (#40777).
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.
@@ -2231,7 +2237,8 @@ description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
 (channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
-`queuedBecause` is `sign-in` or `provider-restart` when a queued message waits for the agent's provider. A turn that waits for
+`queuedBecause` is `sign-in`, `provider-restart` or `usage-limit` when a queued message waits for the agent's provider.
+With `usage-limit`, `limitResetsAt` gives the reset time of the current account when OpenBot knows it. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
@@ -2840,6 +2847,18 @@ wrong, and what to tell a user who asks. A note that only denies the Bash result
 Claude Haiku then told users that it could not tell who moved the command. Slash commands get no such
 block.
 
+A Claude agent can resume an ended subagent with `SendMessage`. Claude Code keeps its `task_id`, but the new
+run has a new `run_id`, and its messages name the `SendMessage` call in `tool_use_id`. So
+`subagent-updates.ts` finds the subagent by `task_id`. Only a `task_started` of another run sets the row
+back to running, and an end notice of an earlier run is ignored. After a new Claude process starts,
+`claudeSubagentLaunch` reads the launch call from the subagent's `.meta.json` file beside the transcript.
+`TurnLifecycle` then adds the new run to the stored row. `bun run test:claude-background-stop` checks this.
+
+Known limitation: OpenBot does not save the `task_id` of a subagent. After a restart it depends on the
+`.meta.json` file, which is a private format of Claude Code and can change in any version. When the file or its
+`toolUseId` is missing, the row stays as it was, and the `claude-query` log says "Could not find which
+subagent Claude resumed."
+
 Claude Code runs a typed command only when the last text block of the message starts with `/`. For
 `/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
 other notes in their own block before the command (`separatesCommand`), and `userMessagesToStartWith`
@@ -2930,9 +2949,9 @@ For each of these waits in a chat or a thread, the `send_message` result gives `
 A setting, a provider or a routine run that stops every steer to the recipient is named first.
 When the recipient's provider cannot steer, `queuedBecause` is `provider-unsupported`. Its `note` says that the
 message is saved and starts by itself, and names the approval, answer or browser step that the blocking turn waits for (#39519).
-When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in` or
-`provider-restart` (`ProviderWait`), with a `note` (#37945). There is no reason when a backup model takes
-the message at once.
+When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in`,
+`provider-restart` (#37945) or `usage-limit` (#40740) (`ProviderWait`), with a `note`. There is no reason when a
+backup model takes the message at once.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.

@@ -60,6 +60,7 @@ const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.programRefusedUpdate": "program_refused",
   "error.provider.programNotAllowed": "program_not_allowed",
   "error.provider.runtimeInstallFailed": "runtime_install_failed",
+  "error.provider.runtimeStartTimedOut": "runtime_start_timed_out",
   "error.provider.runtimeFilesNotInstalled": "runtime_install_failed",
   "error.provider.runtimeSetupFailed": "runtime_setup_failed",
   "error.provider.cliUpdateFailed": "cli_update_failed",

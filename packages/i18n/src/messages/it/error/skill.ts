@@ -59,6 +59,8 @@ export const messages = {
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",
   "error.skill.localRevisionNotFound":
     "Questa skill locale non ha la revisione {revision}. La sua ultima revisione è {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La revisione {revision} di questa skill è danneggiata. Salva di nuovo la skill dalla sua cartella. Se non funziona, copia la sua cartella, disinstalla la skill e creala di nuovo dalla copia.",
   "error.skill.localRevisionAhead":
     "La revisione {revision} di questa skill non esiste ancora. La sua ultima revisione è {latest}. Imposta expectedRevision a {latest}.",
   "error.skill.localRevisionChanged":

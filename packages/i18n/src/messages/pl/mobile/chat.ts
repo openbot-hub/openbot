@@ -99,6 +99,12 @@ export const messages = {
     many: "{count} gotowych",
     other: "{count} gotowego",
   },
+  "mobile.chat.subagents.stopped": {
+    one: "{count} zatrzymany",
+    few: "{count} zatrzymane",
+    many: "{count} zatrzymanych",
+    other: "{count} zatrzymanego",
+  },
   "mobile.chat.subagents.failed": {
     one: "{count} nieudany",
     few: "{count} nieudane",
@@ -549,6 +555,13 @@ export const messages = {
     many: "{count} plików",
     other: "{count} pliku",
   },
+  "mobile.chat.fileGallery.seeAll": {
+    one: "Zobacz {count} plik",
+    few: "Zobacz wszystkie {count} pliki",
+    many: "Zobacz wszystkie {count} plików",
+    other: "Zobacz wszystkie {count} pliku",
+  },
+  "mobile.chat.fileGallery.position": "{current} z {total}",
   "mobile.chat.fileGallery.options": "Opcje plików",
   "mobile.chat.fileGallery.downloadAll": "Pobierz wszystko",
   "mobile.chat.fileGallery.download": "Pobierz {name}",

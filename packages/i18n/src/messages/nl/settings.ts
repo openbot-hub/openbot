@@ -908,11 +908,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies hier dan je taal. Dicteren gebruikt dan Whisper large-v3 turbo ({size}), en de tekst verschijnt pas na het stoppen.",
+    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Andere talen gebruiken Whisper large-v3 turbo ({size}), dat de tekst pas na het stoppen toont.",
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Andere talen gebruiken Whisper large-v3 turbo ({size}), dat de tekst pas na het stoppen toont.",
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":

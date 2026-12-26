@@ -18,6 +18,16 @@ description says to call it only when the instructions say that the setting is o
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
 
+Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
+`.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
+with a tool of this name, which the Codex CLI does not have (#40927). `agent/sound-files.ts` keeps
+the links of finished Sound results in memory for each agent. The agent gives only the file ID. The host
+downloads the file from the storage hosts of OpenAI, checks its size and its WAV header, and saves it in
+`sound-files/` in the agent's workspace. The link does not go to the agent, a log or an error. After a
+restart of OpenBot, or when the link ended, the answer sends the agent to `get_audio_result`, not to a
+new clip. A resumed Codex thread keeps the tool list of its start, so an older chat finds the tool through
+`tool_search` and `tool_call`.
+
 A Claude session of a channel thread also gets `channel_result` and `channel_reply` as direct tools,
 and names them in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Their accepted call tells the agent to end the
 turn with no more text. Without the variable, Claude Code asked the model for a visible answer, and
@@ -483,14 +493,22 @@ does not reuse the main chat's prompt cache: its prompt and tools are not the ch
 is billed at the full rate. It reads the agent's profile, its memories, and the conversation since the last review and after
 the latest context reset, with the side-question transcript budget. The prompt holds every
 essential memory and as many searchable memories as fit 12,000 characters: first those that share
-the most words with the reviewed conversation, then the newest. It states how many are not shown,
-so a review stays the same size at any memory limit. Chat and memory text pass through
+the most words with the reviewed conversation, then the newest. `Intl.Segmenter` finds the words of
+Thai, Lao, Khmer, Burmese, Chinese and Japanese text, which has no spaces between them. The prompt
+states how many are not shown, so a review stays the same size at any memory limit. Chat and memory text pass through
 the secret redaction before the prompt is made. The model answers `add`, `update`, `forget` and
 `archive` operations as JSON. `AgentMemories.applyReview` archives first, then commits the others as
 one turn through the checks of the memory tools: the memory limit, the essential budget, duplicates
 and the user's selections. A review does not change a memory that the user wrote or whose inclusion
 the user chose, a memory whose text changed after the review read it, or a memory whose text the
 redaction changed. A memory clear during the review drops all of its changes.
+
+An `update` with `inclusion` `essential` promotes a searchable memory. The review ignores `searchable`
+on an `update`, because Haiku adds it to ordinary corrections and it would demote essential memories.
+A review does not save a text in which less than half of the letters are of a script that is nowhere
+in its prompt, such as Arabic letters inside a Thai sentence. The model invented them. Then it also
+does not `forget` or `archive` anything, because the lost text can be the one that replaces the old
+memory. A text mainly in such a script stays: a user can type Hindi in Latin letters.
 
 ### Memory archive
 
@@ -810,11 +828,29 @@ switch. The agent, thread, workspace and messages stay. Only the agent's own cha
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
 
+The close of the session also ends a command that runs in the background, so an automatic compaction
+waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
+at the end of a turn and before a queued message. While the chat shows "Waiting for background work…",
+messages run in the same session, and the chat compacts at the end of the turn that reports the
+command. **Compact now** does not wait. `backgroundWorkThreads` is not the signal here: it can stay set
+for 30 minutes after the command ends.
+`scripts/antigravity-background-command-e2e.ts` checks this order.
+
 Codex retains the 80% threshold based on its last reported token usage and context-window size.
 Cumulative account usage is not context occupancy. A missing report is not zero usage. No fixed
 200,000-token context window or per-turn model summary is added. Codex 0.174.0 and later also
 prepares its summary in the background (`features.async_compaction`), which only the OpenAI and Azure
 providers support.
+
+### Saved context size
+
+`thread_context_usage` (migration 91) keeps the last reported context size of each thread, because
+most providers report it only when a turn runs. `ContextCompaction` saves the size with each change
+and reads all sizes at start, so the context ring shows the last size after a restart or an update.
+A row counts only for the active provider session that reported it. After New chat, a session rotate
+or a provider switch, the old size does not show. A compaction that ends with no lower size deletes
+the row until the next report, so a restart does not show the size from before it. The saved size is
+for display only: it does not start a compaction.
 
 ### Background compaction
 
@@ -857,6 +893,12 @@ driver in `src/backend/provider-drivers.ts`: Codex pages its list and reports a 
 Code names its models itself, OpenCode drops models that the stored key cannot use and keeps its
 free tier when discovery fails, and a custom agent gets the full request timeout. A new provider
 adds its rule there, not in the catalog.
+
+A refresh shows the models of each provider when its own read ends, and does not wait for the slowest
+provider (#40571). A failed read keeps the models that are listed at that time. When several providers
+start together, such as at launch, a provider that is ready before the others and has listed no models
+since OpenBot started gets one early read (`listModelsWhileOthersStart`). This read only shows the models. The refresh after all starts still
+decides if an agent must leave a model, because the first list of a provider can be partial.
 
 Claude sets `relistWhileRunning`, so a Claude Code that the user updates shows its new models within
 about 10 minutes, without a restart (#37968). Claude lists short names such as `sonnet`, and each

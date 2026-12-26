@@ -140,6 +140,7 @@ interface Case {
   rows: McpServerConfig[];
   legacy?: boolean;
   foreign?: Record<string, CodexMcpServer>;
+  proxy?: string;
 }
 
 interface Outcome {
@@ -170,7 +171,11 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
       test.user,
     ].join(NL),
   );
-  const client = new CodexAppServerClient(executable, 30_000, { CODEX_HOME: home, FAKE_KEY: "e2e" });
+  const client = new CodexAppServerClient(executable, 30_000, {
+    CODEX_HOME: home,
+    FAKE_KEY: "e2e",
+    ...(test.proxy ? { HTTP_PROXY: test.proxy, NO_PROXY: "own.test" } : {}),
+  });
   let turnDone = () => {};
   client.on("notification", (notification) => {
     if (notification.method === "turn/completed") turnDone();
@@ -286,6 +291,13 @@ const cli = await runCauseEffect(resolveCodexCli());
 const model = await startFakeModel();
 const http = await startHttpMcp();
 const httpUrl = `http://127.0.0.1:${http.port}/mcp`;
+let proxiedLocalRequests = 0;
+const proxy = await listen(
+  createServer((request, response) => {
+    if (request.url?.startsWith("http://127.0.0.1:")) proxiedLocalRequests += 1;
+    response.writeHead(503).end();
+  }),
+);
 const userStdio = `[mcp_servers.github]${NL}command = "node"${NL}args = ["${script}"]${NL}enabled = true${NL}`;
 const userHttp = `[mcp_servers.github]${NL}url = "${httpUrl}"${NL}enabled = true${NL}`;
 const userFiltered = `[mcp_servers.github]${NL}command = "/unused-legacy-command"${NL}enabled_tools = ["legacy_tool"]${NL}`;
@@ -436,6 +448,15 @@ try {
       assert.deepEqual(table(o.file, "openbot_browser"), []);
     },
   );
+  await step(
+    "issue #40926: a proxy on the computer does not get the requests to the local app address",
+    { name: "computer-proxy", user: "", rows: [connector], proxy: `http://127.0.0.1:${proxy.port}` },
+    (o) => {
+      assert.equal(o.started, true, o.error ?? "");
+      assert.ok(o.offered.includes("mcp__openbot_github"), `offered ${o.offered.join(", ") || "(none)"}`);
+      assert.equal(proxiedLocalRequests, 0);
+    },
+  );
   await writeFile(
     join(OUT, "report.json"),
     `${JSON.stringify({ ok: true, codex: { version: cli.version }, steps }, null, 2)}${NL}`,
@@ -452,5 +473,6 @@ try {
   process.exitCode = 1;
 } finally {
   await http.close();
+  await proxy.close();
   await model.close();
 }

@@ -11,7 +11,7 @@ import type { WhatsAppSession } from "./whatsapp-session";
 
 const logger = createOpenBotLogger("whatsapp");
 
-export const WHATSAPP_HISTORY_KEEP_MS = 90 * 24 * 60 * 60_000;
+export { WHATSAPP_HISTORY_KEEP_MS } from "./whatsapp-loop-guard";
 export const UNREADABLE_TEXT = "[A WhatsApp message that OpenBot cannot read]";
 export const PHONE_ONLY_TEXT = "[A WhatsApp message that only the phone can show]";
 const NO_CONTENT_TEXTS: readonly string[] = [UNREADABLE_TEXT, PHONE_ONLY_TEXT];

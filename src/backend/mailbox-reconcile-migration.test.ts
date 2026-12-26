@@ -120,6 +120,7 @@ function withoutRepeats(rows: Rows): Rows {
     proactive_assistance: [],
     agent_routine_models: [],
     agent_thread_models: [],
+    thread_context_usage: [],
     proactive_assistance_accounts: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],

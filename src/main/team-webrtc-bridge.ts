@@ -58,6 +58,7 @@ interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
   preloadPath?: string;
   iceTransportPolicy?: "all" | "relay";
+  prepareWindow?: () => void;
 }
 
 const iceServerSchema = z
@@ -348,6 +349,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   }
 
   readonly #start = Effect.fn("TeamWebRtcBridge.load")(function* (this: TeamWebRtcBridge) {
+    yield* remoteDecode(() => this.#options.prepareWindow?.());
     const window = yield* remoteDecode(
       () =>
         new BrowserWindow({

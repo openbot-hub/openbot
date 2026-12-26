@@ -1254,9 +1254,13 @@ function saveFiles(
   });
 }
 
-export function writeWorkspaceFile(workspacePath: () => string, file: AgentEmailFile) {
+export function writeWorkspaceFile(
+  workspacePath: () => string,
+  file: AgentEmailFile,
+  folderName: string = EMAIL_FILES_FOLDER,
+) {
   return Effect.tryPromise(async () => {
-    const folder = join(workspacePath(), EMAIL_FILES_FOLDER);
+    const folder = join(workspacePath(), folderName);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     const name = safeFileName(file.name);
     const extension = extname(name);

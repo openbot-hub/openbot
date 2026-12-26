@@ -123,6 +123,8 @@ export const messages = {
     "別のプログラムがランタイムのファイルを開いているため、インストールできませんでした。そのプログラムを閉じてから、もう一度お試しください。",
   "error.provider.runtimeInstallFailed":
     "ダウンロードは完了しましたが、OpenBot はファイルをインストールできませんでした。ウイルス対策ソフトや別のプログラムがファイルをブロックしている可能性があります。もう一度お試しください。",
+  "error.provider.runtimeStartTimedOut":
+    "ダウンロードは完了しましたが、プログラムが時間内に起動しませんでした。コンピューターの負荷が高い可能性があります。もう一度お試しください。再び起きる場合は、OpenBot を実行しているコンピューターを再起動してください。",
   "error.provider.runtimeFilesNotInstalled":
     "ダウンロードは完了しましたが、OpenBot はこのコンピューターにファイルをインストールできませんでした。もう一度お試しください。エラーが続く場合は、OpenBot に問題を報告してください。",
   "error.provider.runtimeSetupFailed": "OpenBot はセットアップを完了できませんでした。もう一度お試しください。",

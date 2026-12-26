@@ -171,8 +171,9 @@ export const POOL_PRODUCT_OF_PLAN: Record<BillingPlanId, string> = {
 const POOL_PRODUCT_OF_PLAN_SQL = `CASE hs.plan ${Object.entries(POOL_PRODUCT_OF_PLAN)
   .map(([plan, product]) => `WHEN '${plan}' THEN '${product}'`)
   .join(" ")} END`;
-const PLAN_MOVE_PENDING_SQL = `hs.configuration IS NULL AND hs.desired_state = 'running' AND hs.observed_state = 'running'
-  AND hs.move_started_at IS NULL AND hs.deletion_scheduled_at IS NULL AND o.product < ${POOL_PRODUCT_OF_PLAN_SQL}`;
+const PLAN_MOVE_OPEN_SQL = `hs.configuration IS NULL AND hs.desired_state = 'running' AND hs.observed_state = 'running'
+  AND hs.deletion_scheduled_at IS NULL AND o.product < ${POOL_PRODUCT_OF_PLAN_SQL}`;
+const PLAN_MOVE_PENDING_SQL = `${PLAN_MOVE_OPEN_SQL} AND hs.move_started_at IS NULL`;
 
 export const BILLING_UNAVAILABLE_STATE: BillingState = { available: false, hasCustomer: false, servers: [] };
 
@@ -200,7 +201,8 @@ const SERVER_PLAN_HOSTS_SQL = `SELECT s.stripe_subscription_id, h.name AS server
     hs.configuration,hs.operator_host IS NOT NULL AS on_operator_host,
     COALESCE(hs.storage_tier, 0) AS storage_tier,
     hs.server_id IS NOT NULL AND hs.desired_state <> 'deleted' AS hosted,
-    ${PLAN_MOVE_PENDING_SQL} AS move_pending, hs.move_requested_at IS NOT NULL AS move_requested
+    ${PLAN_MOVE_OPEN_SQL} AS move_pending,
+    hs.move_requested_at IS NOT NULL OR hs.move_started_at IS NOT NULL AS move_requested
   FROM (SELECT json_extract(value, '$.id') AS stripe_subscription_id, json_extract(value, '$.server') AS server_id,
       ?1 AS user_id
     FROM json_each(?2)) s

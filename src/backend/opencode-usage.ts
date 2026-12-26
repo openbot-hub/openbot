@@ -401,6 +401,11 @@ const StoredTokens = Schema.Struct({
   reasoning: Schema.Finite,
   cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
 });
+
+function tokenSum({ input, output, reasoning, cache }: typeof StoredTokens.Type): number {
+  return input + output + reasoning + cache.read + cache.write;
+}
+
 const TruncatedReply = Schema.Struct({ finish: Schema.Literal("length"), tokens: StoredTokens });
 
 export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncatedReplyTokens")(function* (
@@ -422,14 +427,15 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   }).pipe(Effect.orElseSucceed(() => undefined));
   const reply = Schema.decodeUnknownOption(Schema.fromJsonString(TruncatedReply))(row?.data);
   if (Option.isNone(reply)) return null;
-  const { input, output, reasoning, cache } = reply.value.tokens;
-  return input + output + reasoning + cache.read + cache.write;
+  return tokenSum(reply.value.tokens);
 });
 
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
   SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
 ) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
-const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ tokens: StoredTokens })));
+const TURN_TOKENS_QUERY = `SELECT type, json_extract(data, '$.tokens') AS tokens FROM session_message
+  WHERE session_id = ? AND time_created >= ? AND type IN ('assistant', 'compaction')`;
+const decodeTokens = Schema.decodeUnknownOption(Schema.fromJsonString(StoredTokens));
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
@@ -441,18 +447,18 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
   const stored = yield* Effect.try({
     try: () =>
       readOpenCodeDatabase(databasePath, (database) => ({
-        steps: database
-          .prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? AND type = 'assistant'")
-          .all(sessionId, sinceMs),
+        requests: database.prepare(TURN_TOKENS_QUERY).all(sessionId, sinceMs),
         session: database.prepare(SESSION_TREE_COST_QUERY).get(sessionId),
       })),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
   if (!stored) return null;
-  const steps = stored.steps.flatMap((row) => Option.toArray(decodeStepTokens(row.data)));
-  if (steps.length === 0) return null;
+  const requests = stored.requests.flatMap(({ type, tokens }) =>
+    Option.toArray(decodeTokens(tokens)).map((counts) => ({ type, counts })),
+  );
+  if (requests.length === 0) return null;
   const total = (count: (tokens: typeof StoredTokens.Type) => number) =>
-    steps.reduce((sum, step) => sum + count(step.tokens), 0);
+    requests.reduce((sum, { counts }) => sum + count(counts), 0);
   const sessionCost = stored.session?.cost;
   return {
     usage: {
@@ -462,6 +468,7 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
       cachedReadTokens: total((tokens) => tokens.cache.read),
       cachedWriteTokens: total((tokens) => tokens.cache.write),
     },
+    replyTokens: requests.reduce((sum, { type, counts }) => (type === "assistant" ? sum + tokenSum(counts) : sum), 0),
     sessionCost: typeof sessionCost === "number" && Number.isFinite(sessionCost) ? sessionCost : null,
   };
 });

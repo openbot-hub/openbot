@@ -210,6 +210,17 @@ Windows). An automatic install does not try that version again, also when it is 
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
 or a newer version, installs it.
 
+The `InstallLocation` registry value can have no backslash after the drive letter, such as
+`D:OpenBot`. The `/D=` option accepts that value, and Git Bash removes the backslash of
+`/D=D:\OpenBot`. Windows reads it from the current folder, so an update went to a second folder inside
+the installation, and the old copy stayed (#40894). `openBotRepairFolderWithoutBackslash` in
+`build/installer.nsh` makes it a full path before the update: the folder on the drive root when it
+holds `OpenBot.exe`, otherwise the folder that Windows calculates when that one holds it. Each update
+deletes the installation folder, so the repair does not use a drive root or a folder without
+`OpenBot.exe` that exists already. It uses the default folder then. The repair also deletes
+`KeepShortcuts`, so the installer makes the shortcuts again: they can open the second copy, which the
+update removes.
+
 The signature removes the Unknown publisher warning. SmartScreen can still warn until the new
 certificate builds download reputation.
 
@@ -228,7 +239,10 @@ bun run verify:remote-desktop-runtime
 ```
 
 The command writes binaries, the static Moonlight viewer, GPL-3.0 licenses, corresponding-source
-metadata, and SHA-256 checksums under `build/remote-desktop-runtime/<platform>/<arch>`. Publish the
+metadata, and SHA-256 checksums under `build/remote-desktop-runtime/<platform>/<arch>`. The build
+bundles `stream.js`, `styles/index.js` and `stream/pipeline/worker.js` of the viewer into one file
+each, because a phone or a joined desktop loads each viewer file through the server connection. Only
+the host-written `config.js` and the optional OpenH264 decoder stay separate files. Publish the
 exact corresponding source for both GPL components with every binary release. A release must stop if
 a binary, license, source manifest, checksum, platform signature, or notarization result is missing.
 

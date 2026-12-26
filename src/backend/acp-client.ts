@@ -143,6 +143,7 @@ import {
   type ThreadMcpTools,
   type UnsentPrompt,
 } from "./agent-client";
+import { CLOSE_WAIT_TOOL } from "./agent-waits/agent-waits";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion, olderVersion } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import {
@@ -820,6 +821,7 @@ export interface AcpSavedSignInCheck {
 
 interface AcpStoredTurnUsage {
   readonly usage: DynamicRecord;
+  readonly replyTokens: number;
   readonly sessionCost: number | null;
 }
 
@@ -4689,7 +4691,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #reportPromptUsage(thread: AcpThread, turn: AcpTurn, response: PromptResponse): void {
     const usage = this.#flavor.promptUsage ? this.#flavor.promptUsage(response) : response.usage;
-    if (usage) this.#emitUsage(thread, turn, usage, turn.reportedCost);
+    if (!usage) {
+      if (turn.compactionRequested || turn.contextCompacted) this.#reportStoredTurnUsage(thread, turn);
+      return;
+    }
+    const stored = this.#storedTurnUsage(thread, turn);
+    const sameReply = stored !== null && stored.replyTokens === response.usage?.totalTokens;
+    this.#emitUsage(thread, turn, sameReply ? stored.usage : usage, turn.reportedCost);
   }
 
   #estimateContext(thread: AcpThread, turn: AcpTurn, { usage }: PromptResponse): void {
@@ -4714,9 +4722,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #reportStoredTurnUsage(thread: AcpThread, turn: AcpTurn): void {
+  #storedTurnUsage(thread: AcpThread, turn: AcpTurn): AcpStoredTurnUsage | null {
     const since = turn.usageReportedAt === null ? Math.floor(turn.startedAt * 1_000) : turn.usageReportedAt + 1;
-    const stored = this.options.storedTurnUsage?.(thread.id, since);
+    return this.options.storedTurnUsage?.(thread.id, since) ?? null;
+  }
+
+  #reportStoredTurnUsage(thread: AcpThread, turn: AcpTurn): void {
+    const stored = this.#storedTurnUsage(thread, turn);
     if (stored) this.#emitUsage(thread, turn, stored.usage, stored.sessionCost);
   }
 
@@ -8267,7 +8279,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       );
     if (!isDynamicToolResult(result))
       return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
-    if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
+    if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL)
+      turn.quietNoUpdate = resultStatus(result) === "quiet";
+    if (turn?.id === params.turnId && params.tool === CLOSE_WAIT_TOOL && resultStatus(result) === "shown")
+      turn.quietNoUpdate = false;
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
       turn.quietNoUpdate = false;
     if (!subagent && holdsImage(result) && (yield* this.readsOnlyText(params.threadId))) return withoutImages(result);
@@ -8565,14 +8580,14 @@ function callsNoUpdateTool(
   );
 }
 
-function endsQuiet(result: DynamicToolResult): boolean {
+function resultStatus(result: DynamicToolResult): string | null {
   const [first] = result.contentItems;
-  if (first?.type !== "inputText") return false;
+  if (first?.type !== "inputText") return null;
   try {
     const value = JSON.parse(first.text);
-    return isRecord(value) && value.status === "quiet";
+    return isRecord(value) ? getString(value, "status") : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

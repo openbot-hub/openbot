@@ -287,7 +287,12 @@ const answer = (message) => {
         manualRuns.add(launch[1]);
         return callNext({ threadId: params.threadId, turnId, calls: [{ tool: "test_routine", arguments: { routineId: launch[1] } }], finish });
       }
-      const calls = routine ? ${JSON.stringify(vaultSteps)} : second ? [
+      const wokenWait = current.match(/Wait ID: (\\S+)/)?.[1];
+      const awaited = current.match(/AWAIT-BUILD <([^>]+)> THEN <([^>]+)>/);
+      const calls = awaited ? wokenWait
+        ? awaited[2].split(",").map((tool) => ({ tool, arguments: tool === "close_wait" ? { waitId: wokenWait } : {} }))
+        : [{ tool: "await_event", arguments: { note: "Build runs.", routineId: awaited[1] } }]
+      : routine ? ${JSON.stringify(vaultSteps)} : second ? [
         { tool: "await_event", arguments: { note: "Report when the docs change." } },
       ] : startsTask ? [
         { tool: "start_task", arguments: { title: "Check the logs", brief: ${JSON.stringify(TASK_BRIEF_MARK)} + ": check the logs after the alert and report." } },
@@ -1918,6 +1923,110 @@ try {
       channelRoutineTurn.before?.method === "app/installed" &&
       requestTurn.before?.method !== "app/installed",
   );
+
+  const waitEnds = [
+    { order: "close_wait,routine_no_update", place: "main chat", shown: true },
+    { order: "routine_no_update,close_wait", place: "main chat", shown: true },
+    { order: "routine_no_update", place: "main chat", shown: false },
+    { order: "close_wait,routine_no_update", place: "side thread", shown: true },
+  ];
+  const wokenRuns = await Promise.all(
+    waitEnds.map(async ({ order, place, shown }, index) => {
+      const label = `${order}, ${place}`;
+      const waiter = await runCauseEffect(
+        agents.createAgent({
+          name: `Waiter ${index}`,
+          description: "Waits for builds",
+          avatarSeed: `waiter-${index}`,
+          avatarHue: null,
+          initialMessage: "Hello.",
+        }),
+      );
+      await runCauseEffect(agents.updateAgent({ agentId: waiter.id, allowAutomation: true }));
+      const { id: routineId } = agents.createRoutine({
+        agentId: waiter.id,
+        name: "Build ended",
+        instruction: "Report only failures.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      const text = `Tell me when the build ends. AWAIT-BUILD <${routineId}> THEN <${order}>`;
+      if (place === "main chat") await runCauseEffect(agents.sendMessage({ agentId: waiter.id, text }));
+      else await runCauseEffect(agents.startTask({ agentId: waiter.id, text }));
+      const wait = await waitFor(`the wait of ${label}`, () => agents.listWaits(waiter.id).waits[0]);
+      const run = await runCauseEffect(
+        agents.runRoutineFromAutomation({ agentId: waiter.id, routineId, payload: "exit 0", waitId: wait.id }),
+      );
+      assert.ok(run.deliveryId);
+      await settled(run.deliveryId, label);
+      const delivery = mailbox.getDelivery(run.deliveryId)?.delivery;
+      assert.ok(delivery?.turnId);
+      const { id: deliveryId, turnId } = delivery;
+      const answerShown = async () => {
+        const [task] = agents.listTasks(waiter.id).tasks;
+        const { messages } =
+          place === "main chat"
+            ? await runCauseEffect(agents.readConversation(waiter.id))
+            : agents.readTask(waiter.id, task?.id ?? "");
+        return messages.some(
+          (message) => message.turnId === turnId && message.text === "Done." && message.itemType === "final_answer",
+        );
+      };
+      const waitsLeft = agents.listWaits(waiter.id).waits.length;
+      pass(
+        `The chat shows the answer to a wait that its run closed (${label}) (#40777)`,
+        (await answerShown()) === shown && waitsLeft === (shown ? 0 : 1),
+        `shown ${await answerShown()}, waits left ${waitsLeft}`,
+      );
+      return { answerShown, deliveryId, turnId, text, place };
+    }),
+  );
+  const closedWaitRun = wokenRuns.find(({ place }) => place === "side thread");
+  const closedWaitTurn = fakeEntries().find(
+    (entry) => entry.method === "turn/start" && entry.turnId === closedWaitRun?.turnId,
+  );
+  assert.ok(closedWaitRun && closedWaitTurn?.threadId);
+  const closedWaitCall = (tool: string) => ({
+    type: "dynamicToolCall",
+    id: `${tool}-${closedWaitRun.turnId}`,
+    namespace: "openbot",
+    tool,
+    status: "completed",
+    success: true,
+  });
+  await writeFile(
+    fakeHistory,
+    JSON.stringify({
+      threadId: closedWaitTurn.threadId,
+      turn: {
+        id: closedWaitRun.turnId,
+        status: "completed",
+        items: [
+          {
+            type: "userMessage",
+            id: `request-${closedWaitRun.turnId}`,
+            clientId: closedWaitRun.deliveryId,
+            content: [{ type: "text", text: closedWaitRun.text }],
+          },
+          closedWaitCall("close_wait"),
+          closedWaitCall("routine_no_update"),
+          { type: "agentMessage", id: `message-${closedWaitRun.turnId}`, text: "Done.", phase: "final_answer" },
+        ],
+      },
+    }),
+  );
+  await runCauseEffect(agents.stop());
+  closeReader();
+  database.close();
+  ({ database, store, mailbox, agents } = openHost(profile));
+  await runCauseEffect(agents.initialize());
+  await waitFor("the import of the woken side thread", () =>
+    sqlite()
+      .prepare("SELECT 1 AS found FROM provider_history_turns WHERE turn_id = ? AND imported = 1")
+      .get(closedWaitRun.turnId),
+  );
+  pass("The answer to a closed wait still shows after a restart (#40777)", await closedWaitRun.answerShown());
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

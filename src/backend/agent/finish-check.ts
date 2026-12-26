@@ -11,8 +11,9 @@ import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbo
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
 import { isWithin } from "../workspace-paths";
-import { tagSafe } from "./developer-instructions";
+import { stoppedProgramLine, tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import type { StoppedProgram } from "./stopped-programs";
 
 export const FINISH_CHECK_DEADLINE_MS = 30_000;
 
@@ -97,6 +98,7 @@ export interface FinishCheckInput {
   decidesOpenPlan?: boolean;
   openStep?: string;
   turnModel?: string;
+  stoppedPrograms?: readonly StoppedProgram[];
   clock?: FinishCheckClock;
 }
 
@@ -463,6 +465,15 @@ function agentModelLine(turnModel: string | undefined): string {
   return `${model}You are a separate check, not the agent. What your own instructions or environment say about your model, tools or knowledge is only about you: never use it to judge what the agent says about itself.`;
 }
 
+function stoppedProgramLines(programs: readonly StoppedProgram[]): string[] {
+  if (programs.length === 0) return [];
+  return [
+    "OpenBot stopped these programs of the agent at the time shown, because the server was almost out of memory, and told the agent:",
+    ...programs.map(stoppedProgramLine),
+    "This is a fact, also when no tool step shows it, when no log has it, or when the server has free memory now. Do not tell the agent to prove, check or take back this cause. Whether such a program runs again now is a different question: judge that from the tool steps.",
+  ];
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
@@ -491,6 +502,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
     agentModelLine(input.turnModel),
+    ...stoppedProgramLines(input.stoppedPrograms ?? []),
     "",
     "The user's request, oldest message first:",
     "<request>",

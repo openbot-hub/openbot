@@ -120,7 +120,7 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
     kind: "local",
     id: "parakeet-tdt-0.6b-v3",
     name: "Parakeet TDT 0.6B v3",
-    bytes: 670_478_772,
+    bytes: 671_607_391,
     supportsLanguage: false,
     livePreview: true,
   },

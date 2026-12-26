@@ -34,6 +34,7 @@ import { steerNote } from "./developer-instructions";
 import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE } from "./drain-scheduler";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
+import { personWritesInMcpTask } from "./mcp-task-access";
 import type { ProviderRuntime } from "./provider-runtime";
 import { quietTeammateTurnDelivery } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
@@ -410,6 +411,7 @@ export class QueueControls {
               personAnswers: this.#hooks.personAnswers(context.delivery),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
+              personInMcpTask: personWritesInMcpTask(this.#mailbox, context.delivery),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [
                 ...this.#mailbox.findDeliveriesByTurn(agent.id, turnId),

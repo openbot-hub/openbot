@@ -1222,7 +1222,10 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   "Message yourself" chat does not alert the owner, so the agent says only that it left a note. The
   routine marker `[[no-update]]` works the same way here (`isQuietLine`), because users put it in the
   instructions of an agent, and `messaging_post` refuses a text that is only one of these tokens.
-  `finalPost` then keeps the reaction and posts
+  A provider can add its own warning after the token: Hermes does it for each `NO_REPLY` in an ACP
+  session. An answer that is a token line and then only one line that starts with "⚠" is also quiet
+  (`isProviderWarningAfterQuietLine`). Other text after a first token line is posted.
+  For a quiet answer, `finalPost` keeps the reaction and posts
   nothing, and the adapter's `remove` deletes the status post. An adapter without `remove` edits it
   to the no-answer text. A follow-up turn that ends quiet with no answer, such as a wake after background
   work with nothing to tell (#37414), ends in the same way. A person's own request keeps the no-answer text.

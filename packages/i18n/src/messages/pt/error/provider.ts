@@ -121,6 +121,8 @@ export const messages = {
     "Não foi possível instalar o ambiente de execução porque outro programa está com os arquivos dele abertos. Feche esse programa e tente de novo.",
   "error.provider.runtimeInstallFailed":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos. Um antivírus ou outro programa pode bloqueá-los. Tente novamente.",
+  "error.provider.runtimeStartTimedOut":
+    "O download terminou, mas o programa não iniciou a tempo. O computador pode estar ocupado. Tente novamente. Se isso acontecer de novo, reinicie o computador que executa o OpenBot.",
   "error.provider.runtimeFilesNotInstalled":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos neste computador. Tente novamente. Se o erro continuar, relate o problema ao OpenBot.",
   "error.provider.runtimeSetupFailed": "O OpenBot não conseguiu concluir a configuração. Tente novamente.",

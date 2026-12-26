@@ -13,7 +13,7 @@ import { readSignalHomeChoice, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal
 import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER } from "./hosted-update-adapter";
 import { listenLoopback } from "./listen-loopback";
 import { toRemoteWorkflowError } from "./remote-service-effects";
-import { configureApplicationProtocol } from "./session-configuration";
+import { ensureDefaultSessionConfigured } from "./session-configuration";
 import { handleServerSafeModeRequest, refuseServerSafeModeUpgrade } from "./team-api/server-safe-mode-api";
 import { TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
@@ -88,7 +88,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
     .issueRemoteHostTicket(identity.serverId, { preferredSignalHome })
     .pipe(Effect.mapError(unavailable));
 
-  configureApplicationProtocol();
+  ensureDefaultSessionConfigured();
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const bridge = yield* Effect.acquireRelease(
     Effect.sync(
