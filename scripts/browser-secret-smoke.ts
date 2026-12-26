@@ -964,6 +964,29 @@ const SECOND_FACTOR_FIELDS = [
   ["sent", `<form><p>Two-step verification. Enter the code we sent you.</p>${SECOND_FACTOR_INPUT}</form>`, false],
   ["phone", `<form><p>${SECOND_FACTOR_TEXT} Use the code from your phone.</p>${SECOND_FACTOR_INPUT}</form>`, false],
   ["backup-text", `<form><p>Enter a backup code for your second factor.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["footer", `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<p>All rights reserved.</p></form>`, true],
+  [
+    "dialog",
+    `<p>We sent the report.</p><div role="dialog"><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</div>`,
+    true,
+  ],
+  [
+    "email-outside-form",
+    `<p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  [
+    "backup-tab",
+    `<form><p>${SECOND_FACTOR_TEXT}</p><button aria-selected="true">Backup code</button>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  [
+    "hidden-backup-link",
+    `<form><h2>Recovery code</h2><p>${SECOND_FACTOR_TEXT}</p><a href="#" hidden>Recovery code</a>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  ["pin-name", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="tel" name="pin" maxlength="6"></form>`, false],
+  ["pin-text", `<form><p>Two-step verification. Enter your account PIN.</p>${SECOND_FACTOR_INPUT}</form>`, false],
 ] as const;
 
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
