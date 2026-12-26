@@ -280,9 +280,7 @@ export function SelectionActionsBar(props: {
 
   const updateGeometry = () => {
     if (!bar || !props.selection.range.startContainer.isConnected) return;
-    const rects = Array.from(props.selection.range.getClientRects())
-      .map(rectValue)
-      .filter((rect) => rect.width > 0);
+    const rects = Array.from(props.selection.range.getClientRects()).filter((rect) => rect.width > 0);
     if (rects.length === 0) return;
     setHighlightRects(rects);
     const bounds = bar.getBoundingClientRect();
@@ -669,11 +667,13 @@ function lineBreaks(value: string): number {
 function rangeIntersectsInteractiveContent(range: Range, root: HTMLElement): boolean {
   return Array.from(root.querySelectorAll(INTERACTIVE_SELECTOR)).some((element) => {
     if (element.matches(SELECTABLE_INLINE_SELECTOR)) return false;
-    try {
-      return range.intersectsNode(element);
-    } catch {
+    if (
+      root.matches(MESSAGE_TEXT_SELECTOR) &&
+      element.matches(".message-citation, .message-citation-mark, .message-reference-chip") &&
+      !element.contains(range.commonAncestorContainer)
+    )
       return false;
-    }
+    return range.intersectsNode(element);
   });
 }
 
@@ -705,15 +705,4 @@ function clearPersistentHighlight(): void {
   } catch {
     return;
   }
-}
-
-function rectValue(rect: DOMRect): SelectionRect {
-  return {
-    top: rect.top,
-    right: rect.right,
-    bottom: rect.bottom,
-    left: rect.left,
-    width: rect.width,
-    height: rect.height,
-  };
 }

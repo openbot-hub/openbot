@@ -82,8 +82,7 @@ const generateVideoToolSchema = z.strictObject({
   images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).describe("Local reference pictures.").optional(),
 });
 
-const PAID_RULE =
-  "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask for approval yourself.";
+const PAID_RULE = "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask yourself.";
 
 const OWN_TOOL_RULE =
   "only when you have no such tool of your own, when the user asks for OpenBot credits, or when the user names a model that your own tool cannot make.";
@@ -118,6 +117,7 @@ export interface CreditMediaShown {
 
 export interface CreditMediaToolCall {
   agentId: string;
+  threadId: string;
   turnId: string;
   tool: string;
   arguments: unknown;
@@ -133,8 +133,9 @@ export interface CreditMediaToolCall {
 }
 
 export interface CreditMediaAnswerBefore {
-  at: number;
-  late: (text: string) => void;
+  at: number | null;
+  timedOut?: AbortSignal | undefined;
+  late: ((text: string) => void) | null;
 }
 
 export interface CreditAsksPerson {
@@ -183,9 +184,14 @@ export interface CreditMediaReport {
   durationMs: number;
 }
 
+interface CallWindow {
+  startedAt: number;
+  limitAt: number | null;
+}
+
 interface CreditMediaRun {
   facts: Omit<CreditMediaReport, "durationMs">;
-  startedAt: number;
+  window: CallWindow;
   delivering: boolean;
 }
 
@@ -225,13 +231,11 @@ interface PlannedJob {
   job: Omit<CreditMediaJobRequest, "jobId">;
   inputs: Inputs;
   cost: number;
-  freeNote: string | null;
+  note: string | null;
 }
 
-const failure = (message: string) => openBotToolFailure(message);
-
 const STILL_MAKING_NOTE =
-  "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it.";
+  "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
 
 const lateResultSchema = z.object({ file: z.string().optional(), error: z.string().optional() });
 
@@ -410,7 +414,7 @@ function plannedJob(
   if (requestProblem) return requestProblemText(model, requestProblem);
   const cost = creditMediaCost(model, job);
   if (cost === null) return `${model.id} has no price for this request. Choose another resolution or model.`;
-  return { model, job, inputs, cost, freeNote: null };
+  return { model, job, inputs, cost, note: null };
 }
 
 function settingChoices(model: CreditMediaModel, args: JobArguments): JobArguments[] {
@@ -483,8 +487,24 @@ function freeNoteText(asked: PlannedJob, free: PlannedJob): string {
   return `The free credits were too few for ${askedName}, so OpenBot used ${used}, which also takes free credits.`;
 }
 
-function freeNote(planned: PlannedJob): { note?: string } {
-  return planned.freeNote === null ? {} : { note: planned.freeNote };
+const CARD_SETTINGS = ["model", "aspect", "resolution", "duration"] as const;
+
+function cardChangeText(offered: PlannedJob, chosen: PlannedJob): string | null {
+  const changes = CARD_SETTINGS.flatMap((setting) => {
+    const from = offered.job[setting];
+    const to = chosen.job[setting];
+    return from === null || to === null || from === to ? [] : [`${setting} from ${from} to ${to}`];
+  });
+  if (offered.model.audio && chosen.model.audio && offered.job.audio !== chosen.job.audio)
+    changes.push(chosen.job.audio ? "sound from off to on" : "sound from on to off");
+  if (changes.length === 0) return null;
+  const silenceLost = offered.model.audio && !offered.job.audio && !chosen.model.audio;
+  const sound = silenceLost ? ` ${chosen.model.id} has no sound setting, so the video can have sound.` : "";
+  return `The user changed this on the approval card: ${changes.join(", ")}.${sound} This is the user's choice, so do not make the first version again unless the user asks.`;
+}
+
+function noteOf(planned: PlannedJob): { note?: string } {
+  return planned.note === null ? {} : { note: planned.note };
 }
 
 function choiceOf(planned: PlannedJob): MediaApprovalChoice {
@@ -547,8 +567,63 @@ interface UnfinishedJob {
 
 type Delivery = Pick<UnfinishedJob, "jobId" | "planned" | "roles"> & { files: readonly Uint8Array[]; key: string };
 
+interface RunningJob {
+  window: CallWindow;
+  key: string;
+  digest: string;
+  planned: PlannedJob;
+  fiber: Fiber.Fiber<DynamicToolResult>;
+  retries: number;
+  lateNoted: boolean;
+}
+
 function requestKey(call: CreditMediaToolCall, args: JobArguments, inputs: Inputs): string {
   return JSON.stringify([call.agentId, call.tool, args, inputs]);
+}
+
+function runningKey(call: CreditMediaToolCall, key: string): string {
+  return JSON.stringify([call.threadId, key]);
+}
+
+function callWindow({ answerBefore }: CreditMediaToolCall): CallWindow {
+  const window: CallWindow = { startedAt: Date.now(), limitAt: answerBefore?.at ?? null };
+  const end = () => {
+    window.limitAt = Math.min(window.limitAt ?? Number.POSITIVE_INFINITY, Date.now());
+  };
+  if (answerBefore?.timedOut?.aborted) end();
+  else answerBefore?.timedOut?.addEventListener("abort", end, { once: true });
+  return window;
+}
+
+function limitReached({ at, timedOut }: CreditMediaAnswerBefore): Effect.Effect<void> {
+  return Effect.callback((resume) => {
+    const end = () => resume(Effect.void);
+    if (timedOut?.aborted) return end();
+    const timer = at === null ? undefined : setTimeout(end, Math.max(0, at - Date.now()));
+    timedOut?.addEventListener("abort", end, { once: true });
+    return Effect.sync(() => {
+      clearTimeout(timer);
+      timedOut?.removeEventListener("abort", end);
+    });
+  });
+}
+
+function startedAfterLimit(later: CallWindow, earlier: CallWindow): boolean {
+  return earlier.limitAt !== null && earlier.limitAt <= later.startedAt;
+}
+
+function isRetryPair(one: CallWindow, other: CallWindow): boolean {
+  return startedAfterLimit(one, other) || startedAfterLimit(other, one);
+}
+
+function isSameJob(one: PlannedJob, other: PlannedJob): boolean {
+  return JSON.stringify([one.model.id, one.job]) === JSON.stringify([other.model.id, other.job]);
+}
+
+function joinedResult(kind: CreditMediaGenerationKind, result: DynamicToolResult): DynamicToolResult {
+  if (!result.success) return result;
+  const text = `This is the ${kind} of your earlier call with the same arguments. No second ${kind} was started or charged. When the user wants another take, call again with a changed prompt.`;
+  return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
 function inputsDigest(files: readonly Uint8Array[]): string {
@@ -576,7 +651,7 @@ function startRun(call: CreditMediaToolCall, kind: CreditMediaGenerationKind): C
       hold: null,
       approval: null,
     },
-    startedAt: Date.now(),
+    window: callWindow(call),
     delivering: false,
   };
 }
@@ -613,6 +688,7 @@ function inputRoles(inputs: Inputs): InputRole[] {
 export class CreditMediaTools {
   readonly #options: CreditMediaToolsOptions;
   readonly #unfinished = new Map<string, UnfinishedJob>();
+  readonly #running = new Set<RunningJob>();
 
   constructor(options: CreditMediaToolsOptions) {
     this.#options = options;
@@ -621,7 +697,7 @@ export class CreditMediaTools {
   readonly handle = Effect.fn("CreditMediaTools.handle")(function* (this: CreditMediaTools, call: CreditMediaToolCall) {
     const media = this.#options.media();
     if (call.tool === LIST_MEDIA_MODELS_TOOL) {
-      if (!media?.available()) return failure(sourceText("error.billing.mediaSignInRequired"));
+      if (!media?.available()) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
       return yield* this.#list(media, call);
     }
     const run = startRun(call, call.tool === GENERATE_IMAGE_TOOL ? "image" : "video");
@@ -638,13 +714,13 @@ export class CreditMediaTools {
   ) {
     if (!media?.available()) {
       run.facts.outcome = "unavailable";
-      return failure(sourceText("error.billing.mediaSignInRequired"));
+      return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     }
     if (run.facts.kind === "image") {
       const parsed = generateImageToolSchema.safeParse(call.arguments, { reportInput: true });
       if (!parsed.success) {
         run.facts.outcome = "invalid";
-        return failure(z.prettifyError(parsed.error));
+        return openBotToolFailure(z.prettifyError(parsed.error));
       }
       const { images, ...args } = parsed.data;
       return yield* this.#generate(media, call, run, args, { first: null, last: null, references: images ?? [] });
@@ -652,7 +728,7 @@ export class CreditMediaTools {
     const parsed = generateVideoToolSchema.safeParse(call.arguments, { reportInput: true });
     if (!parsed.success) {
       run.facts.outcome = "invalid";
-      return failure(z.prettifyError(parsed.error));
+      return openBotToolFailure(z.prettifyError(parsed.error));
     }
     const { firstFrame, lastFrame, images, ...args } = parsed.data;
     return yield* this.#generate(media, call, run, args, {
@@ -665,7 +741,7 @@ export class CreditMediaTools {
   #report(run: CreditMediaRun, outcome: CreditMediaOutcome) {
     const report = this.#options.report;
     if (!report) return Effect.void;
-    return Effect.sync(() => report({ ...run.facts, outcome, durationMs: Date.now() - run.startedAt })).pipe(
+    return Effect.sync(() => report({ ...run.facts, outcome, durationMs: Date.now() - run.window.startedAt })).pipe(
       Effect.catchDefect(() => Effect.void),
     );
   }
@@ -682,7 +758,7 @@ export class CreditMediaTools {
     call: CreditMediaToolCall,
   ) {
     const parsed = listMediaModelsToolSchema.safeParse(call.arguments ?? {}, { reportInput: true });
-    if (!parsed.success) return failure(z.prettifyError(parsed.error));
+    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const kind = parsed.data.kind;
     const [models, balance] = yield* Effect.all([media.models(), media.balance()], { concurrency: "unbounded" });
     return openBotToolResult({
@@ -709,6 +785,8 @@ export class CreditMediaTools {
     run.facts.references = roles.length;
     run.facts.modelSource = args.model === undefined ? "default" : "agent";
     const key = requestKey(call, args, inputs);
+    const joined = yield* this.#join(call, run, key, roles);
+    if (joined) return joined;
     const resumed = yield* this.#resume(call, run, key);
     if (resumed) return resumed;
     const models = yield* media.models();
@@ -717,24 +795,24 @@ export class CreditMediaTools {
     if (typeof asked === "string") {
       run.facts.outcome = "invalid";
       run.facts.agentModel = args.model ?? null;
-      return failure(asked);
+      return openBotToolFailure(asked);
     }
     run.facts.agentModel = asked.model.id;
     notePlan(run, asked);
     const free = yield* this.#freeInstead(media, models, kind, args, asked);
     if (free && args.model !== undefined) {
       run.facts.outcome = "short";
-      return failure(freeOfferText(call.tool, asked, free.spendable, free.planned));
+      return openBotToolFailure(freeOfferText(call.tool, asked, free.spendable, free.planned));
     }
-    const first = free ? { ...free.planned, freeNote: freeNoteText(asked, free.planned) } : asked;
+    const first = free ? { ...free.planned, note: freeNoteText(asked, free.planned) } : asked;
     if (free) notePlan(run, first);
     const held = yield* this.#holdUntilFunded(media, call, run, first.model, first.cost);
-    if (typeof held === "string") return failure(held);
+    if (typeof held === "string") return openBotToolFailure(held);
     const paying = held ?? media;
     const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
     if (read._tag === "Failure") {
       run.facts.outcome = "input_failed";
-      return failure(read.failure.message);
+      return openBotToolFailure(read.failure.message);
     }
     const files = read.success;
     let planned = first;
@@ -753,21 +831,21 @@ export class CreditMediaTools {
       };
       if (!approval.accepted) {
         run.facts.outcome = approval.via === null ? "stopped" : "declined";
-        return failure(sourceText("error.agent.creditMediaDeclined"));
+        return openBotToolFailure(sourceText("error.agent.creditMediaDeclined"));
       }
       if (approval.choice) {
         const chosen = plannedJob(models, kind, argumentsOf(args.prompt, approval.choice), inputs, defaultModels);
         if (typeof chosen === "string") {
           run.facts.outcome = "invalid";
-          return failure(chosen);
+          return openBotToolFailure(chosen);
         }
         notePlan(run, chosen);
         const chosenFunded = yield* this.#funded(paying, chosen);
         if (chosenFunded) {
           run.facts.outcome = "short";
-          return failure(chosenFunded);
+          return openBotToolFailure(chosenFunded);
         }
-        planned = chosen;
+        planned = { ...chosen, note: cardChangeText(first, chosen) ?? first.note };
       }
     }
     return yield* this.#delivered(paying, call, run, { jobId: randomUUID(), planned, roles, files, key });
@@ -786,7 +864,7 @@ export class CreditMediaTools {
       Date.now() - earlier.at <= UNFINISHED_JOB_MS ? yield* Effect.result(paidBy.unfinished(earlier.jobId)) : null;
     if (live?._tag === "Failure") {
       run.facts.outcome = "failed";
-      return failure(live.failure.message);
+      return openBotToolFailure(live.failure.message);
     }
     this.#unfinished.delete(key);
     if (!live?.success) return null;
@@ -797,6 +875,39 @@ export class CreditMediaTools {
     return yield* this.#delivered(paidBy, call, run, { ...earlier, files: read.success, key });
   });
 
+  #join = Effect.fn("CreditMediaTools.join")(function* (
+    this: CreditMediaTools,
+    call: CreditMediaToolCall,
+    run: CreditMediaRun,
+    key: string,
+    roles: readonly InputRole[],
+  ) {
+    const jobKey = runningKey(call, key);
+    const retried = [...this.#running].some((job) => job.key === jobKey && isRetryPair(run.window, job.window));
+    if (!retried) return null;
+    const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
+    if (read._tag === "Failure") return null;
+    const running = this.#retriedJob(jobKey, inputsDigest(read.success), run.window, null);
+    return running ? yield* this.#joinJob(call, run, running) : null;
+  });
+
+  #retriedJob(key: string, digest: string, window: CallWindow, planned: PlannedJob | null): RunningJob | null {
+    const jobs = [...this.#running].filter(
+      (job) =>
+        job.key === key &&
+        job.digest === digest &&
+        isRetryPair(window, job.window) &&
+        (planned === null || isSameJob(planned, job.planned)),
+    );
+    return jobs.sort((one, other) => one.retries - other.retries)[0] ?? null;
+  }
+
+  #joinJob(call: CreditMediaToolCall, run: CreditMediaRun, running: RunningJob) {
+    run.delivering = true;
+    running.retries += 1;
+    return this.#answer(call, run, running).pipe(Effect.map((result) => joinedResult(run.facts.kind, result)));
+  }
+
   #delivered(media: CreditMediaWorkflows, call: CreditMediaToolCall, run: CreditMediaRun, delivery: Delivery) {
     const { roles, files } = delivery;
     const readInput: CreditMediaInputRead = (attachmentId) => {
@@ -805,32 +916,52 @@ export class CreditMediaTools {
       const mimeType = roles[index] && bytes ? creditMediaInputType(bytes) : null;
       return Effect.succeed(bytes && mimeType ? { mimeType, bytes: Effect.succeed(bytes) } : null);
     };
-    return Effect.suspend(() => {
+    const key = runningKey(call, delivery.key);
+    const digest = inputsDigest(files);
+    const { window } = run;
+    const { planned } = delivery;
+    const start = Effect.suspend(() => {
       run.delivering = true;
       return this.#deliver(media, call, run, delivery, readInput);
     }).pipe(
       Effect.onExit((exit) => this.#report(run, exitOutcome(exit, run.facts.outcome))),
       Effect.forkIn(this.#options.scope(), { startImmediately: true }),
-      Effect.flatMap((fiber) => this.#answer(call, run, fiber)),
+      Effect.flatMap((fiber) => {
+        const running: RunningJob = { window, key, digest, planned, fiber, retries: 0, lateNoted: false };
+        this.#running.add(running);
+        fiber.addObserver(() => this.#running.delete(running));
+        return this.#answer(call, run, running);
+      }),
     );
+    return Effect.suspend(() => {
+      const running = this.#retriedJob(key, digest, window, planned);
+      return running ? this.#joinJob(call, run, running) : start;
+    });
   }
 
   #answer = Effect.fn("CreditMediaTools.answer")(function* (
     this: CreditMediaTools,
     call: CreditMediaToolCall,
     run: CreditMediaRun,
-    delivery: Fiber.Fiber<DynamicToolResult>,
+    running: RunningJob,
   ) {
-    const answerBefore = call.answerBefore;
-    if (!answerBefore) return yield* Fiber.join(delivery);
-    const early = yield* Fiber.join(delivery).pipe(Effect.timeoutOption(Math.max(0, answerBefore.at - Date.now())));
-    if (Option.isSome(early)) return early.value;
-    yield* Fiber.join(delivery).pipe(
-      Effect.flatMap((result) => Effect.sync(() => answerBefore.late(lateText(run.facts.kind, result)))),
-      Effect.ignore,
-      Effect.forkIn(this.#options.scope(), { startImmediately: true }),
+    const delivery = running.fiber;
+    const late = call.answerBefore?.late;
+    if (!call.answerBefore || !late) return yield* Fiber.join(delivery);
+    const early = yield* Effect.raceFirst(
+      Fiber.join(delivery).pipe(Effect.map(Option.some)),
+      limitReached(call.answerBefore).pipe(Effect.as(Option.none<DynamicToolResult>())),
     );
-    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE });
+    if (Option.isSome(early)) return early.value;
+    if (!running.lateNoted) {
+      running.lateNoted = true;
+      yield* Fiber.join(delivery).pipe(
+        Effect.flatMap((result) => Effect.sync(() => late(lateText(run.facts.kind, result)))),
+        Effect.ignore,
+        Effect.forkIn(this.#options.scope(), { startImmediately: true }),
+      );
+    }
+    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE, ...noteOf(running.planned) });
   });
 
   #remember(paidBy: CreditMediaWorkflows, job: Delivery) {
@@ -862,7 +993,7 @@ export class CreditMediaTools {
     if (made._tag === "Failure") {
       run.facts.outcome = "failed";
       this.#remember(media, delivery);
-      return failure(made.failure.message);
+      return openBotToolFailure(made.failure.message);
     }
     const { bytes, mimeType, credits } = made.success;
     run.facts.charged = credits;
@@ -899,7 +1030,7 @@ export class CreditMediaTools {
     if (shown._tag === "Failure") {
       run.facts.outcome = "not_saved";
       this.#remember(media, delivery);
-      return failure(sourceText("error.agent.creditMediaNotSaved"));
+      return openBotToolFailure(sourceText("error.agent.creditMediaNotSaved"));
     }
     run.facts.outcome = "generated";
     const file = shown.success === null ? {} : { file: shown.success };
@@ -911,7 +1042,7 @@ export class CreditMediaTools {
       duration: planned.job.duration,
       resolution: planned.job.resolution,
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     });
   });
 
@@ -1007,7 +1138,7 @@ export class CreditMediaTools {
       credits,
       ...(size ?? {}),
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     };
     const fitted = this.#options.fitImage?.(bytes);
     if (!fitted || typeof fitted === "string") return openBotToolResult(summary);

@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "도구 검색 인수가 올바르지 않아요. 선언된 스키마와 원래의 정규화된 도구 이름을 사용하세요.",
   "error.agent.mcpTaskToolsOff":
-    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요. 작업을 보낸 서버의 도구가 파일을 받으면 그 도구로 파일을 보낼 수 있어요.",
+    "도구가 실행되지 않았어요. 다른 서버나 앱이 보낸 작업에서는 OpenBot 도구가 꺼져 있어요. 보낸 쪽의 액세스가 허용할 때 위임만 실행돼요. 이 작업에서는 다른 OpenBot 도구를 시도하지 마세요. 답변은 텍스트로 주세요.",
   "error.agent.toolCallArgumentsNotObject":
     "도구가 실행되지 않았어요. tool_call의 arguments는 텍스트가 아니라 JSON 객체여야 해요. arguments를 객체로 바꿔 다시 호출하세요.",
   "error.agent.toolCallDiscoveryTool":
@@ -97,6 +97,8 @@ export const messages = {
   "error.agent.reasoningEffortUnsupported":
     '모델 "{model}"은(는) 추론 강도 "{effort}"을(를) 지원하지 않아요. 지원하는 강도: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable": '모델 "{model}"에는 추론 강도 설정이 없어서 강도를 바꿀 수 없어요.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot이 아직 모델 "{model}"의 추론 강도를 읽지 못했어요. 지금은 강도 없이 모델만 설정하고, 몇 분 뒤에 강도를 다시 설정하세요.',
   "error.agent.providerNotConnected": "{provider}에 연결되어 있지 않아요. 서버 설정 → 제공자에서 연결하세요.",
   "error.agent.noStartingModelInSettings":
     "{provider}에 사용할 수 있는 모델이 없고, 로그인된 다른 제공자에도 없어요. 제공자에 로그인하거나 서버 설정 → 제공자에서 기본 제공자를 변경하세요.",
@@ -177,6 +179,8 @@ export const messages = {
     "다른 프로그램(예: 에이전트가 시작한 프로그램)이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 프로그램을 닫거나 이 에이전트가 실행되는 컴퓨터를 다시 시작한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
+  "error.agent.deletedFolderHeld":
+    "삭제한 에이전트의 폴더를 다른 프로그램이 아직 사용하고 있어요. 그 프로그램을 닫으면 OpenBot이 폴더를 자동으로 삭제해요.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",
@@ -215,6 +219,19 @@ export const messages = {
     "지금은 대신 이어받을 백업 모델이 없어요. Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 지금 계속하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
   "error.agent.backupModelsProviderPaused":
     "지금은 대신 이어받을 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요. 시작되면 메시지를 다시 보내세요. 시작되지 않으면 제공자를 새로 고치거나 재설정을 기다리세요.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 모두 한도에 도달했거나 조금 전에 실패했어요. 에이전트 설정에서 다른 제공자의 모델을 추가하세요.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 여기서는 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 에이전트 설정에서 Claude 또는 ChatGPT 백업 모델을 추가하세요.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 아직 시작되는 중이었어요. 잠시 후 다시 시도하세요.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자에 로그인해야 해요. 로그인한 다음 다시 시도하세요.",
+  "error.agent.backupNoteShort": "{detail}\n\n준비된 백업 모델이 없었어요.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\n이어받은 백업 모델이 없어요. 지금 사용할 수 있는 모델이 없어요. 에이전트 설정에서 백업 모델을 확인하세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
   "error.agent.localScriptsRateLimited":
@@ -263,6 +280,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "파일은 만들어졌지만 OpenBot이 채팅에 저장하지 못했습니다.",
   "error.agent.mcpServerDeclined": "사용자가 이 MCP 서버 변경을 허용하지 않았어요. 변경된 내용은 없어요.",
   "error.agent.mcpToolDeclined": "사용자가 이 MCP 도구 호출을 허용하지 않았어요. 도구는 실행되지 않았어요.",
+  "error.agent.mcpServerNotForAgent":
+    "앱 {name}은(는) 이 에이전트에 켜져 있지 않아요. 사용자가 마켓플레이스, 앱, {name}, 에이전트에서 사용할 수 있는 에이전트를 선택할 수 있어요.",
   "error.agent.mcpServerNotSaved": "MCP 서버가 응답하지 않아 저장하지 않았어요. {error}",
   "error.agent.mcpServerKeysMove":
     "MCP 서버 {name}에는 현재 서버용 키가 있어요. 사용자에게 마켓플레이스, 앱, {name}에서 주소, 명령, 인수 또는 전송 방식을 변경해 달라고 요청하세요.",

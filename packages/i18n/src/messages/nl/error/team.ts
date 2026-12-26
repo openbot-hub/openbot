@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Log in met het OpenBot-e-mailadres waarmee deze host is gemaakt.",
   "error.team.hostNotConfigured": "De teamhost is niet geconfigureerd.",
   "error.team.alreadyConfigured": "De teamserver is al geconfigureerd.",
-  "error.team.identityCreateFailed": "De teamidentiteit kon niet worden gemaakt.",
   "error.team.accountChangedDuringCreate": "Het ingelogde account is gewijzigd terwijl deze server werd gemaakt.",
-  "error.team.notConfigured": "Deze OpenBot is niet geconfigureerd.",
   "error.team.keyRotationMissing": "Er wacht geen wijziging van de serversleutel.",
   "error.team.serverNotActive": "Deze server is niet meer de actieve server voor het ingelogde account.",
   "error.team.newServerHasWallet":
@@ -83,6 +81,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Deze verbinding ondersteunt geen controlescripts voor routines.",
   "error.team.routineEndTimesUnsupported": "Deze verbinding ondersteunt geen eindtijd voor routines.",
   "error.team.routineModelsUnsupported": "Deze verbinding ondersteunt geen modellen voor routines.",
+  "error.team.threadModelsUnsupported": "Deze verbinding ondersteunt geen modellen voor threads.",
   "error.team.historyDeleteUnsupported": "Deze verbinding ondersteunt het wissen van de geschiedenis niet.",
   "error.team.channelTaskCancelUnsupported": "Deze verbinding ondersteunt het annuleren van kanaaltaken niet.",
   "error.team.membersCannotDeleteChannels": "Leden kunnen geen kanalen verwijderen.",

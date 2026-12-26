@@ -15,6 +15,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
   "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",
   "status.agent.mcpConsentAllowAlwaysDetail": "จดจำสิทธิ์นี้สำหรับคำขอของ {name} ครั้งต่อไป",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "ไม่ต้องถามอีกสำหรับเครื่องมือนี้ เครื่องมืออื่นของ {name} อาจยังถามอยู่",
   "status.agent.mcpConsentDecline": "ไม่อนุญาต",
   "status.agent.mcpConsentDeclineDetail": "การเข้าถึงยังถูกบล็อกอยู่",
   "status.agent.planApprovalHeader": "อนุมัติแผน",
@@ -43,9 +44,16 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
   "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
+  "status.agent.modelSwitchedForErrorReason": "สลับไปใช้ {model} หลังจากผู้ให้บริการเกิดข้อผิดพลาด: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง",
+  "status.agent.modelSwitchCauseContextFull": "แชทนี้ใช้หน้าต่างบริบทของโมเดลจนเต็ม โมเดลจึงไม่มีที่เหลือสำหรับตอบ",
+  "status.agent.modelSwitchCauseStalled": "{provider} หยุดตอบสนอง",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} ขาดการเชื่อมต่อ",
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google ปิดใช้งาน Gemini สำหรับบัญชี Google นี้ สลับไปใช้ {model} หากต้องการขอให้ Google เปิดใช้งานบัญชีอีกครั้ง: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google แจ้งว่าบัญชีของคุณใช้ {previous} ไม่ได้ สลับไปใช้ {model} หากต้องการลองอีกครั้ง ให้เลือกโมเดลนั้น",
   "status.agent.modelReturnedAfterError": "สลับกลับไปใช้ {model} หลังจากผู้ให้บริการเกิดข้อผิดพลาด",
@@ -105,6 +113,8 @@ export const messages = {
     "ย้าย {agents} ไปยังโปรไฟล์เบราว์เซอร์ {profile} เอเจนต์จะได้รับการลงชื่อเข้าใช้และคุกกี้ของโปรไฟล์นั้น แท็บที่เปิดอยู่จะปิด",
   "status.agent.commitCoAuthorOff": "หยุดเพิ่ม OpenBot เป็นผู้เขียนร่วมในคอมมิตของเอเจนต์ทั้งหมด",
   "status.agent.commitCoAuthorOn": "เพิ่ม OpenBot เป็นผู้เขียนร่วมในคอมมิตของเอเจนต์ทั้งหมดอีกครั้ง",
+  "status.agent.whatsappReadOnly":
+    "ตั้ง {place} เป็นอ่านอย่างเดียวบนหมายเลข WhatsApp {number} OpenBot ยังอ่านต่อ แต่จะไม่โพสต์หรือตอบที่นั่นอีก",
   "status.agent.browserProfileNew":
     "สร้างโปรไฟล์เบราว์เซอร์ใหม่ {profile} และย้าย {agents} ไปยังโปรไฟล์นั้น โปรไฟล์ใหม่ไม่มีการลงชื่อเข้าใช้ แท็บที่เปิดอยู่จะปิด",
   "status.agent.browserProfileShared":
@@ -160,6 +170,7 @@ export const messages = {
   "status.agent.browserActing": "กำลังใช้งานหน้าเว็บ…",
   "status.agent.browserPaying": "กำลังส่งการชำระเงิน…",
   "status.agent.browserReviewing": "กำลังตรวจสอบหน้าเว็บ…",
+  "status.agent.sharedComputerWaiting": "กำลังรอ {computer} หากมีคำขอแสดงขึ้นที่เครื่องนั้น ให้อนุญาตการทำงานที่นั่น",
   "status.agent.memoriesSearching": "กำลังค้นหาในความจำ…",
   "status.agent.chatsSearching": "กำลังค้นหาในแชทที่ผ่านมา…",
   "status.agent.memoriesSearched": { other: "ค้นหาในความจำแล้ว: พบ {count} รายการ" },
@@ -183,7 +194,12 @@ export const messages = {
   "status.agent.agentCoordinating": "กำลังประสานงานกับเอเจนต์อื่น…",
   "status.agent.agentResponseReviewing": "กำลังตรวจสอบคำตอบของเอเจนต์อื่น…",
   "status.agent.commandRunningUnnamed": "กำลังรันคำสั่ง…",
+  "status.agent.stepsRunning": { other: "กำลังดำเนินการ {count} ขั้นตอน…" },
   "status.agent.toolStepWorking": "กำลังดำเนินการขั้นตอนถัดไปด้วยเครื่องมือ…",
+  "status.agent.toolsFinding": "กำลังหาเครื่องมือที่เหมาะสม…",
+  "status.agent.toolsReading": "กำลังอ่านวิธีใช้เครื่องมือ…",
+  "status.agent.toolUsing": "กำลังใช้เครื่องมือ “{tool}”…",
+  "status.agent.appToolUsing": "กำลังใช้ “{tool}” ใน {app}…",
   "status.agent.webSearching": "กำลังค้นหาเว็บสำหรับ “{query}”…",
   "status.agent.urlFetching": "กำลังเข้าชม {host}…",
   "status.agent.fileReading": "กำลังอ่านไฟล์ {name}…",
@@ -216,6 +232,7 @@ export const messages = {
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",
+  "status.agent.vaultPasswordNotSaved": "ไม่ได้บันทึกรหัสผ่านในห้องนิรภัย: {name}",
   "status.agent.vaultSave": "บันทึกในห้องนิรภัย",
   "status.agent.apiKeyScope.label": "บันทึกสำหรับ",
   "status.agent.apiKeyScope.vault": "เอเจนต์ทั้งหมด (ห้องนิรภัย)",

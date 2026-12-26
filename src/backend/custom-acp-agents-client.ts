@@ -6,7 +6,13 @@ import {
   CUSTOM_AGENT_DEFAULT_MODEL,
   customAgentIdOfModel,
 } from "@openbot/contracts/agent-providers";
-import { type AgentSessionSettingsSnapshot, type AgentSessionSettingValue, isAgentModel } from "@openbot/contracts/ipc";
+import {
+  type AgentSessionSettingsSnapshot,
+  type AgentSessionSettingValue,
+  decodedModelId,
+  encodedModelId,
+  isAgentModel,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -24,12 +30,12 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
-import { encodedModelId, providerModelValue } from "./encoded-model-id";
 import { isDeniedWriteLine, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import {
   type AppServerNotification,
@@ -340,6 +346,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;
+
+  readonly modelResponseSignal = (externalThreadId: string): ModelResponseSignal | undefined => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.modelResponseSignal?.(held.sessionId);
+  };
 
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
@@ -1048,7 +1059,7 @@ function routedModels(
 function forChild(params: unknown, sessionId: string | null): DynamicRecord {
   const record: DynamicRecord = isRecord(params) ? params : {};
   const { model, ...rest } = record;
-  const agentModel = typeof model === "string" ? providerModelValue(model.slice(model.indexOf("/") + 1)) : "";
+  const agentModel = typeof model === "string" ? decodedModelId(model.slice(model.indexOf("/") + 1)) : "";
   return {
     ...rest,
     ...(sessionId === null ? {} : { threadId: sessionId }),

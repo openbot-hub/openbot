@@ -376,7 +376,11 @@ export class AgentUsage {
 
   startTurn(agentId: string, sessionId: string, turnId: string, provider: string, model: string): void {
     this.#core.connection
-      .prepare("INSERT OR IGNORE INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, 'turn', ?)")
+      .prepare(
+        `INSERT INTO agent_usage_activity VALUES (?, ?, ?, ?, ?, ?, 'turn', ?)
+        ON CONFLICT(agent_id, activity_id) DO UPDATE SET provider = excluded.provider, model = excluded.model
+        WHERE agent_usage_activity.kind = 'turn' AND agent_usage_activity.model <> excluded.model`,
+      )
       .run(agentId, `turn:${sessionId}:${turnId}`, sessionId, turnId, provider, model, new Date().toISOString());
   }
 
@@ -548,10 +552,16 @@ export function recordThreadUsageMessage(
       `SELECT COALESCE(session.provider, model.provider) AS provider,
               CASE WHEN session.provider <> model.provider THEN session.model ELSE model.model END AS model
        FROM projection_agent_threads AS thread
-       JOIN agent_routine_models AS model ON model.routine_id = thread.routine_id
+       JOIN (SELECT routine.thread_id, choice.provider, choice.model
+             FROM projection_agent_threads AS routine
+             JOIN agent_routine_models AS choice ON choice.routine_id = routine.routine_id
+             WHERE routine.thread_id = ?1
+             UNION ALL
+             SELECT thread_id, provider, model FROM agent_thread_models WHERE thread_id = ?1
+             LIMIT 1) AS model ON model.thread_id = thread.thread_id
        LEFT JOIN projection_provider_sessions AS session
          ON session.thread_id = thread.thread_id AND session.state = 'active'
-       WHERE thread.thread_id = ?`,
+       WHERE thread.thread_id = ?1`,
     ).get(threadId),
   );
   const ran = own && message.turnId ? threadTurnRun(db, agent.id, threadId, message.turnId) : null;

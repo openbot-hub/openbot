@@ -6,10 +6,8 @@ export const messages = {
   "error.team.ownerEmailRequired": "Melde dich mit der OpenBot-E-Mail-Adresse an, mit der dieser Host erstellt wurde.",
   "error.team.hostNotConfigured": "Der Teamhost ist nicht eingerichtet.",
   "error.team.alreadyConfigured": "Der Teamserver ist bereits eingerichtet.",
-  "error.team.identityCreateFailed": "Die Teamidentität konnte nicht erstellt werden.",
   "error.team.accountChangedDuringCreate":
     "Das angemeldete Konto wurde während der Erstellung dieses Servers geändert.",
-  "error.team.notConfigured": "Dieser OpenBot wurde nicht eingerichtet.",
   "error.team.keyRotationMissing": "Es wartet keine Änderung des Serverschlüssels.",
   "error.team.serverNotActive": "Dieser Server ist für das angemeldete Konto nicht mehr aktiv.",
   "error.team.newServerHasWallet":
@@ -87,6 +85,7 @@ export const messages = {
     "Prüfskripte für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineEndTimesUnsupported": "Endzeiten für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineModelsUnsupported": "Modelle für Routinen werden von dieser Verbindung nicht unterstützt.",
+  "error.team.threadModelsUnsupported": "Modelle für Threads werden von dieser Verbindung nicht unterstützt.",
   "error.team.historyDeleteUnsupported": "Diese Verbindung unterstützt das Löschen des Verlaufs nicht.",
   "error.team.channelTaskCancelUnsupported": "Diese Verbindung unterstützt das Abbrechen von Kanalaufgaben nicht.",
   "error.team.membersCannotDeleteChannels": "Mitglieder können keine Kanäle löschen.",

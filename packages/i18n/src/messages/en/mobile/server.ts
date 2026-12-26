@@ -439,7 +439,7 @@ export const messages = defineMessages("mobile.server", {
     one: "Waiting for a free thread. {count} thread runs now.",
     other: "Waiting for a free thread. {count} threads run now.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Waiting for the agent to restart.",
+  "mobile.server.threads.hold.agentRestarting": "Waiting. The agent restarts by itself when the running tasks end.",
   "mobile.server.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",
   "mobile.server.threads.hold.serverBusy": "Waiting. The host runs as many turns as its memory allows.",
   "mobile.server.threads.hold.agentBusy": "Waiting for other work of this agent to finish.",
@@ -1102,6 +1102,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.statusExpired": "Expired",
   "mobile.server.connectors.statusPaused": "Paused",
   "mobile.server.connectors.readFailed": "Could not read the state of this connection.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot connects to {app} again by itself. Until then, it does not answer messages there.",
   "mobile.server.connectors.loadFailedTitle": "Could not load this connector",
   "mobile.server.connectors.actionFailed": "Could not change the {name} connection. Try again.",
   "mobile.server.connectors.openFailed": "Could not open the page that the server gave.",
@@ -1402,7 +1404,7 @@ export const messages = defineMessages("mobile.server", {
     "Only your “Message yourself” chat and the people you allow can write. Other people get no reply. When it is off, OpenBot replies to unknown people with a code.",
   "mobile.server.connectors.whatsapp.workingMessage": "“Working on it…” message",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. Turn off to post only the answer.",
+    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. When “Personal number” is off, a direct chat still gets your own “Assigned to a teammate” text, and a short message when a request stops or ends without an answer. Turn off to post only the answer.",
   "mobile.server.connectors.whatsapp.statusReactions": "Status reactions",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",
@@ -1459,6 +1461,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.disconnectEffect": "People can no longer reach your agents through {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "The conversations and the WhatsApp Orchestrator stay in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
@@ -2082,6 +2086,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.empty": "No provider has reported its limits yet.",
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
+  "mobile.server.planLimits.sameAccount": "Same account as {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Weekly",
@@ -2136,6 +2141,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.cancel": "Cancel update",
   "mobile.server.update.scheduledTitle": "{name} restarts when its agents are idle",
   "mobile.server.update.scheduledNowTitle": "{name} restarts when the update is downloaded",
+  "mobile.server.update.waitingTitle": "Update for {name}",
   "mobile.server.update.requestedBy": "{member} asked for this update.",
   "mobile.server.update.automatic": "{name} installs updates automatically.",
   "mobile.server.update.autoDownloadTitle": "Download updates automatically",
@@ -2175,6 +2181,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.reason.fileTransfer": "a file transfer",
   "mobile.server.update.reason.browserControl": "browser control by an agent",
   "mobile.server.update.reason.updateOperation": "another update step",
+  "mobile.server.update.reason.temporarySpace": "free space for temporary files on the server",
   "mobile.server.update.reason.initialization": "the start of OpenBot",
   "mobile.server.update.reason.other": "other work",
   "mobile.server.update.actionFailed": "The server action failed.",

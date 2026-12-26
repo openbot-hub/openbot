@@ -1,99 +1,37 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentTurnOrigin } from "@openbot/contracts/ipc";
+import type { AgentTurnOrigin } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
-import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
-import { AgentStore } from "../src/backend/agent-store";
-import { AgentTasks, type ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
-import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
+import { HistoryTools } from "../src/backend/agent/history-tools";
+import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  MailboxStore,
-  SHOWN_TASK_REPORT_KEY_PREFIX,
-  SKIPPABLE_TASK_REPORT_KEY_PREFIX,
-} from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { taskTestBench, toolValue } from "./task-test-bench";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "task-follow-up-report-e2e");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
+const step = makeStep(report.steps);
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
-
-function toolValue(response: OpenBotToolResponse | null): DynamicRecord {
-  assert.ok(response?.success, "The task tool succeeds.");
-  const item = response.contentItems[0];
-  assert.ok(item && item.type === "inputText", "The tool answers with text.");
-  const value = JSON.parse(item.text);
-  assert.ok(isDynamicRecord(value), "The tool answers with a JSON object.");
-  return value;
-}
-
-const root = await mkdtemp(join(tmpdir(), "openbot-task-follow-up-report-"));
-const database = new OpenBotDatabase(join(root, "state"));
-const store = new AgentStore(join(root, "state"), join(root, "home"), database);
-const mailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
-const conversation = new ConversationRuntime(
-  store,
-  () => {},
-  () => store.list(),
-);
-const threads = new AgentThreadStore(database);
-const answers = new Map<string, string>();
 const shown: ShownTaskReport[] = [];
-const reportWork: Promise<void>[] = [];
 const selfStartedTurns = new Set<string>();
-const tasks = new AgentTasks({
-  store: threads,
-  mailbox,
-  conversation,
-  hooks: {
-    emit: (_event: AgentEvent) => {},
-    agent: (agentId) => store.list().find((agent) => agent.id === agentId),
-    defaultTaskLimit: () => 4,
-    hold: () => null,
-    queued: () => {},
-    messagedTask: () => {},
+let taskHold: string | null = null;
+const { root, database, store, mailbox, conversation, threads, answers, reportWork, tasks } = await taskTestBench(
+  "openbot-task-follow-up-report-",
+  {
+    hold: () => taskHold,
     reportShown: (shownReport) =>
       Effect.sync(() => {
         shown.push(shownReport);
       }),
-    turnActive: () => false,
     selfStartedTurn: (turnId) => selfStartedTurns.has(turnId),
-    backgroundWork: () => false,
-    waitsForUser: () => false,
-    activeRoutineIds: () => new Set<string>(),
-    archived: () => Effect.void,
-    turnAnswer: (_agentId, _threadId, turnId) => answers.get(turnId) ?? null,
-    closeTask: () => Effect.void,
-    fork: (work) => {
-      reportWork.push(Effect.runPromise(work));
-    },
   },
-});
+);
 
 let call = 0;
 
@@ -117,7 +55,13 @@ async function callTaskTool(
           tool,
           arguments: input,
         },
-        { agentId, inExecutionThread: false, laneTaskId: null, requesterIds: [...requesterIds] },
+        {
+          agentId,
+          inExecutionThread: false,
+          laneTaskId: null,
+          requesterIds: [...requesterIds],
+          requestedModel: () => null,
+        },
       ),
     ),
   );
@@ -152,14 +96,14 @@ async function endTurn(
   return started.length > 0;
 }
 
-function reportMessageId(turnId: string): string {
-  const queued = [
-    `${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`,
-    `${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${turnId}`,
-    `task-report:${turnId}`,
-  ]
-    .map((key) => mailbox.deliveryForKey(key))
+function queuedReport(turnId: string) {
+  return [SHOWN_TASK_REPORT_KEY_PREFIX, SKIPPABLE_TASK_REPORT_KEY_PREFIX, "task-report:"]
+    .map((prefix) => mailbox.deliveryForKey(`${prefix}${turnId}`))
     .find((entry) => entry !== null);
+}
+
+function reportMessageId(turnId: string): string {
+  const queued = queuedReport(turnId);
   assert.ok(queued, "The report waits for the agent.");
   return queued.delivery.messageId;
 }
@@ -167,10 +111,7 @@ function reportMessageId(turnId: string): string {
 function reportFor(turnId: string): { shown: string | null; queued: boolean } {
   return {
     shown: shown.find((entry) => entry.turnId === turnId)?.text ?? null,
-    queued:
-      mailbox.deliveryForKey(`${SHOWN_TASK_REPORT_KEY_PREFIX}${turnId}`) !== null ||
-      mailbox.deliveryForKey(`${SKIPPABLE_TASK_REPORT_KEY_PREFIX}${turnId}`) !== null ||
-      mailbox.deliveryForKey(`task-report:${turnId}`) !== null,
+    queued: queuedReport(turnId) !== undefined,
   };
 }
 
@@ -311,7 +252,7 @@ try {
       const open = tasks.snapshot(agent.id).tasks.find((entry) => entry.id === taskId);
       return {
         mark: open?.continuedAnswerId ?? null,
-        works: tasks.works(task),
+        works: tasks.threadWork(task.threadId)?.state === "running",
         reportSaysContinues: tasks.taskReport(taskId, "")?.continues,
       };
     };
@@ -374,6 +315,99 @@ try {
     assert.equal(state().mark, null, "The mark does not come back after a turn that took a message.");
     await stopTurn("self-7", "interrupted");
     return { during, prompted };
+  });
+
+  await step("The history tools show that a task runs or waits for a follow-up", async () => {
+    const history = new HistoryTools({
+      store,
+      redact: (text) => text,
+      capturedSteps: () => Effect.succeed(null),
+      pageText: () => Effect.succeed(null),
+      recentThreads: (agentId, after, limit, last) => tasks.recent(agentId, after, limit, last),
+      threadWork: (threadId) => tasks.threadWork(threadId),
+    });
+    const value = await callTaskTool(agent.id, mainThread, "start_task", { title: "History", brief: "Do part one." });
+    const taskId = String(value.taskId);
+    const task = threads.task(taskId);
+    const brief = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(task && brief);
+    const look = async (readerThread = mainThread) => {
+      const list = toolValue(await runCauseEffect(history.threads(agent.id, readerThread, {})));
+      const pages = await Promise.all(
+        [
+          { tool: "history_read", input: {} },
+          { tool: "history_search", input: { query: "part" } },
+        ].map(async ({ tool, input }) =>
+          toolValue(await runCauseEffect(history.call(agent.id, task.threadId, tool, input, readerThread))),
+        ),
+      );
+      const listed = Array.isArray(list.threads) ? list.threads.filter(isDynamicRecord) : [];
+      const entry = listed.find((thread) => thread.taskId === taskId);
+      assert.ok(entry, "The list has the task.");
+      const stateOf = ({ running, waitingAgentMessages, outcome, previousOutcome }: DynamicRecord) => ({
+        running,
+        waitingAgentMessages,
+        outcome,
+        previousOutcome,
+      });
+      return {
+        list: stateOf(entry),
+        pages: pages.map((page) => ({ ...stateOf(page), noted: typeof page.stateNote === "string" })),
+      };
+    };
+    const state = (known: DynamicRecord) => ({
+      running: undefined,
+      waitingAgentMessages: undefined,
+      outcome: undefined,
+      previousOutcome: undefined,
+      ...known,
+    });
+    const both = (known: DynamicRecord) => ({
+      list: state(known),
+      pages: [
+        { ...state(known), noted: true },
+        { ...state(known), noted: true },
+      ],
+    });
+
+    await runTurn(brief.deliveryId, "history-1");
+    const firstTurn = await look();
+    assert.deepEqual(firstTurn, both({ running: true }));
+    answers.set("history-1", "Part one is done.");
+    await runCauseEffect(mailbox.markTerminal(brief.deliveryId, "completed"));
+    await endTurn(agent.id, task.threadId, "history-1", "completed");
+    const idlePage = { ...state({}), noted: false };
+    const idle = await look();
+    assert.deepEqual(idle, { list: state({ outcome: "completed" }), pages: [idlePage, idlePage] });
+
+    await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part two." });
+    const waits = await look();
+    assert.deepEqual(waits, both({ waitingAgentMessages: 1, previousOutcome: "completed" }));
+    taskHold = "task-limit";
+    const held = toolValue(
+      await runCauseEffect(history.call(agent.id, task.threadId, "history_read", {}, mainThread)),
+    ).stateNote;
+    taskHold = null;
+    assert.match(String(held), /waits for a free thread/, "The note gives the reason of a wait.");
+    const followUp = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(followUp);
+    await runTurn(followUp.deliveryId, "history-2");
+    const runs = await look();
+    assert.deepEqual(runs, both({ running: true, previousOutcome: "completed" }));
+    assert.deepEqual((await look(task.threadId)).pages, [idlePage, idlePage], "The task gets no note about itself.");
+    await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part three." });
+    const runsAndWaits = await look();
+    assert.deepEqual(runsAndWaits, both({ running: true, waitingAgentMessages: 1, previousOutcome: "completed" }));
+
+    const third = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(third);
+    mailbox.cancelNow(agent.id, third.deliveryId);
+    await runCauseEffect(mailbox.markTerminal(followUp.deliveryId, "interrupted"));
+    await endTurn(agent.id, task.threadId, "history-2", "interrupted");
+    tasks.close(threads.task(taskId) ?? task);
+    const closed = await look();
+    assert.deepEqual(closed, { list: state({ outcome: "interrupted" }), pages: [idlePage, idlePage] });
+    return { firstTurn, idle, waits, held, runs, runsAndWaits, closed };
   });
 
   await step("A shown answer for a member's request keeps the member and can end quietly", async () => {
@@ -467,4 +501,4 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-process.stdout.write(`Task follow-up report E2E ${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}\n`);
+process.stdout.write(`Task follow-up report E2E passed: ${join(OUT, "report.json")}\n`);

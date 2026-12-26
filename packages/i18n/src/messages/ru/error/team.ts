@@ -6,10 +6,8 @@ export const messages = {
   "error.team.ownerEmailRequired": "Войдите с адресом электронной почты OpenBot, с которым создан этот хост.",
   "error.team.hostNotConfigured": "Хост команды ещё не настроен.",
   "error.team.alreadyConfigured": "Сервер команды уже был настроен.",
-  "error.team.identityCreateFailed": "Идентификатор команды создать не удалось.",
   "error.team.accountChangedDuringCreate":
     "Пока создавался этот сервер, учётная запись, с которой выполнен вход, сменилась.",
-  "error.team.notConfigured": "Этот OpenBot ещё не настроен.",
   "error.team.keyRotationMissing": "Нет ожидающей смены ключа сервера.",
   "error.team.serverNotActive": "Для текущей учётной записи этот сервер больше не активен.",
   "error.team.newServerHasWallet":
@@ -86,6 +84,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Это подключение не поддерживает скрипты проверки регулярных задач.",
   "error.team.routineEndTimesUnsupported": "Это подключение не поддерживает время окончания регулярных задач.",
   "error.team.routineModelsUnsupported": "Это подключение не поддерживает выбор модели для регулярных задач.",
+  "error.team.threadModelsUnsupported": "Это подключение не поддерживает модели для веток.",
   "error.team.historyDeleteUnsupported": "Это подключение не поддерживает удаление истории.",
   "error.team.channelTaskCancelUnsupported": "Это подключение не поддерживает отмену задач каналов.",
   "error.team.membersCannotDeleteChannels": "Удалять каналы участникам нельзя.",

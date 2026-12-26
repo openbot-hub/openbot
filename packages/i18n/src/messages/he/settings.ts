@@ -88,7 +88,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "הרקע לא נשמר.",
   "settings.chatBackdrop.removeFailed": "הרקע לא הוסר.",
   "settings.chatColor.title": "צבע הצ'אט",
-  "settings.chatColor.description": "צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו.",
+  "settings.chatColor.description":
+    'צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו. עם "ללא", הבועות שלך יכולות לקבל את הצבע של הסוכן.',
   "settings.chatColor.yours": "צבע הצ'אט שלך",
   "settings.chatColor.agentLabel": "צבע הצ'אט של {name}",
   "settings.chatColor.none": "ללא",
@@ -107,7 +108,8 @@ export const messages = {
   "settings.chatColor.green": "ירוק",
   "settings.chatColor.blue": "כחול",
   "settings.bubbleStyle.title": "הבועות שלך",
-  "settings.bubbleStyle.description": "בצ'אט עם סוכן, הבועות שלך מקבלות את הצבע של הסוכן. זה מוצג רק לך.",
+  "settings.bubbleStyle.description":
+    'בצ\'אט עם סוכן, "מלא" ו"גוון" משתמשים בצבע הצ\'אט שלך. אם הוא "ללא", הם משתמשים בצבע של הסוכן. הסגנון הזה מוצג רק לך.',
   "settings.bubbleStyle.solid": "מלא",
   "settings.bubbleStyle.tint": "גוון",
   "settings.bubbleStyle.classic": "קלאסי",
@@ -488,8 +490,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "כיבוי",
   "settings.tab.general.title": "כללי",
   "settings.tab.general.description": "בחירה איך צ'אטים פועלים ומה OpenBot משתף.",
-  "settings.tab.agents.title": "סוכנים",
-  "settings.tab.agents.description": "בחירת מה הסוכנים במחשב הזה יכולים לעשות כשלא הוגדר דבר לסוכן.",
   "settings.tab.notifications.title": "התראות",
   "settings.tab.notifications.description": "בחירת האופן ש-OpenBot מתריע.",
   "settings.tab.voice.title": "קול",
@@ -524,8 +524,6 @@ export const messages = {
   "settings.preferences.loadFailed": "לא ניתן לטעון את ההגדרות שלך.",
   "settings.preferences.saveFailed": "לא ניתן לשמור את ההגדרה הזו. יש לנסות שוב.",
   "settings.agentSelect.placeholder": "בחירת סוכן",
-  "settings.agentSelect.empty": "אין סוכנים מקומיים",
-  "settings.agentSelect.label": "התקנה אצל",
   "settings.disconnect.action": "ניתוק",
   "settings.disconnect.pending": "מתנתק…",
   "settings.mobileConnect.phones.title": "הטלפונים שלך",
@@ -695,9 +693,10 @@ export const messages = {
     other: "יש לך {count} תוכניות בתשלום. יש לבטל אותן בחיוב ולהמתין עד שתקופת התשלום שלהן תסתיים.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים, או להעביר את השרת לבעלים חדשים.",
-    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
-    other: "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
+    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את השרת לבעלים חדשים.",
+    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
+    other:
+      "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
   },
   "settings.profile.deletion.openBilling": "פתיחת חיוב",
   "settings.profile.deletion.action": "מחיקת החשבון",
@@ -814,9 +813,6 @@ export const messages = {
   "settings.hostedSites.deleting": "מוחק…",
   "settings.hostedSites.loadFailed": "לא ניתן לטעון אתרים מתארחים.",
   "settings.hostedSites.deleteFailed": "לא ניתן למחוק את האתר.",
-  "settings.hostedSites.reloadFailed": "לא ניתן לטעון מחדש אתרים מתארחים.",
-  "settings.hostedServers.title": "השרתים שלך",
-  "settings.hostedServers.description": "לכל שרת יש סוכנים, קבצים ושגרות משלו.",
   "settings.hostedServers.add": "הוספת שרת",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB זיכרון, {disk} GB אחסון",
   "settings.hostedServers.creating": "יוצר…",
@@ -904,11 +900,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. ההכתבה תשתמש אז ב-Whisper large-v3 turbo ({size}), והטקסט יופיע רק אחרי שעוצרים.",
+    "Parakeet מזהה בעצמו את השפה המדוברת. אם הוא כותב בשפה הלא נכונה, יש לבחור כאן את השפה שלך. אנגלית משתמשת ב-Parakeet Unified EN ({englishSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified מזהה אנגלית בלבד. הבחירה האוטומטית משתמשת ב-Parakeet TDT ({automaticSize}). שפות אחרות משתמשות ב-Whisper large-v3 turbo ({size}), שמציג את הטקסט רק אחרי שעוצרים.",
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
@@ -1079,6 +1075,7 @@ export const messages = {
   "settings.voice.model.results": "תוצאות",
   "settings.voice.model.noMatches": "אין מודל שמתאים לחיפוש.",
   "settings.voice.model.noSuggested": "אין כאן מודל שמכיר היטב את כל השפות שלך.",
+  "settings.voice.model.noneKnowsWell": "עדיין אין כאן מודל שמכיר היטב את השפות האלה: {languages}.",
   "settings.voice.model.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
   "settings.voice.model.parakeetUltra.description":

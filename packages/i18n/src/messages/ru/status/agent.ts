@@ -10,6 +10,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
   "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
   "status.agent.mcpConsentAllowAlwaysDetail": "Запомнить этот доступ для будущих запросов {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Больше не спрашивать об этом инструменте. Другие инструменты {name} могут по-прежнему спрашивать.",
   "status.agent.mcpConsentDecline": "Не разрешать",
   "status.agent.mcpConsentDeclineDetail": "Доступ останется заблокированным.",
   "status.agent.claudeWriteOutside":
@@ -37,9 +39,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
+  "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google отключил этот аккаунт Google для Gemini. Выполнено переключение на {model}. Чтобы попросить Google снова включить аккаунт: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google сообщает, что ваш аккаунт не может использовать {previous}. Выполнено переключение на {model}. Чтобы попробовать снова, выберите эту модель.",
   "status.agent.modelReturnedAfterError": "После ошибки провайдера снова используется {model}.",
@@ -99,6 +109,8 @@ export const messages = {
     "Перенести {agents} в профиль браузера {profile}. Они получат его входы в аккаунты и файлы cookie. Их открытые вкладки закроются.",
   "status.agent.commitCoAuthorOff": "Больше не добавлять OpenBot как соавтора в коммиты всех агентов.",
   "status.agent.commitCoAuthorOn": "Снова добавлять OpenBot как соавтора в коммиты всех агентов.",
+  "status.agent.whatsappReadOnly":
+    "Сделать {place} только для чтения на номере WhatsApp {number}. OpenBot продолжит читать, но больше не будет писать и отвечать там.",
   "status.agent.browserProfileNew":
     "Создать новый профиль браузера {profile} и перенести в него {agents}. В нём нет входов в аккаунты. Их открытые вкладки закроются.",
   "status.agent.browserProfileShared":
@@ -159,6 +171,7 @@ export const messages = {
   "status.agent.browserActing": "Работа с веб-страницей…",
   "status.agent.browserPaying": "Отправка платежа…",
   "status.agent.browserReviewing": "Просмотр веб-страницы…",
+  "status.agent.sharedComputerWaiting": "Ожидание {computer}. Если там появится запрос, разрешите действие там.",
   "status.agent.memoriesSearching": "Поиск в памяти…",
   "status.agent.chatsSearching": "Поиск в прошлых чатах…",
   "status.agent.memoriesSearched": {
@@ -187,7 +200,17 @@ export const messages = {
   "status.agent.agentCoordinating": "Согласую действия с другим агентом…",
   "status.agent.agentResponseReviewing": "Изучаю ответ другого агента…",
   "status.agent.commandRunningUnnamed": "Выполнение команды…",
+  "status.agent.stepsRunning": {
+    one: "Выполнение {count} шага…",
+    few: "Выполнение {count} шагов…",
+    many: "Выполнение {count} шагов…",
+    other: "Выполнение {count} шага…",
+  },
   "status.agent.toolStepWorking": "Выполняю следующий шаг с инструментом…",
+  "status.agent.toolsFinding": "Поиск подходящего инструмента…",
+  "status.agent.toolsReading": "Чтение инструкций к инструментам…",
+  "status.agent.toolUsing": "Использование инструмента «{tool}»…",
+  "status.agent.appToolUsing": "Использование «{tool}» в {app}…",
   "status.agent.webSearching": "Поиск в интернете: «{query}»…",
   "status.agent.urlFetching": "Открытие {host}…",
   "status.agent.fileReading": "Чтение {name}…",
@@ -208,6 +231,7 @@ export const messages = {
   "status.agent.teammateAnswered": "На этот вопрос отвечает {name}.",
   "status.agent.uiBlockClosedByMessage": "Закрыто новым сообщением",
   "status.agent.emailClosedByMessage": "Письмо не отправлено. Закрыто новым сообщением.",
+  "status.agent.vaultPasswordNotSaved": "Пароль не сохранён в Vault: {name}",
   "status.agent.apiKeyScope.label": "Сохранить для",
   "status.agent.apiKeyScope.vault": "Все агенты (Vault)",
   "status.agent.apiKeyScope.agent": "Только этот агент",

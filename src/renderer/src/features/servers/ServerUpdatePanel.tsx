@@ -131,9 +131,7 @@ export function ServerUpdatePanel(
     } catch (error) {
       if (current !== generation) return;
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
       });
     } finally {
@@ -181,9 +179,7 @@ export function ServerUpdatePanel(
       if (current !== generation) return;
       timer = setTimeout(() => void read(), RETRY_MS);
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
       });
     } finally {
@@ -376,9 +372,11 @@ export function ServerUpdatePanel(
                   </AlertIcon>
                   <AlertContent>
                     <AlertTitle>
-                      {restart().mode === "now"
-                        ? t("server.update.scheduledNowTitle", { name: props.hostName })
-                        : t("server.update.scheduledTitle", { name: props.hostName })}
+                      {restart().mode === "when-idle"
+                        ? t("server.update.scheduledTitle", { name: props.hostName })
+                        : restart().waitingFor.includes("temporary-space")
+                          ? t("server.update.dialog.hiddenTitle", { name: props.hostName })
+                          : t("server.update.scheduledNowTitle", { name: props.hostName })}
                     </AlertTitle>
                     <AlertDescription>
                       {restart().requestedBy === null

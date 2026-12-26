@@ -7,9 +7,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "請使用建立此主機的 OpenBot 電子郵件登入。",
   "error.team.hostNotConfigured": "團隊主機尚未配置。",
   "error.team.alreadyConfigured": "團隊伺服器已經配置過了。",
-  "error.team.identityCreateFailed": "團隊身份建立失敗。",
   "error.team.accountChangedDuringCreate": "建立該伺服器期間，已登入的帳戶發生了變化。",
-  "error.team.notConfigured": "此 OpenBot 尚未配置。",
   "error.team.keyRotationMissing": "沒有等待中的伺服器金鑰更改。",
   "error.team.serverNotActive": "該伺服器已不是目前登入帳戶的活動伺服器。",
   "error.team.newServerHasWallet":
@@ -77,6 +75,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "此連線不支援自動化任務的檢查指令碼。",
   "error.team.routineEndTimesUnsupported": "此連線不支援自動化任務的結束時間。",
   "error.team.routineModelsUnsupported": "此連線不支援為自動化任務選擇模型。",
+  "error.team.threadModelsUnsupported": "此連線不支援討論串模型。",
   "error.team.historyDeleteUnsupported": "目前連線不支援刪除歷史記錄。",
   "error.team.channelTaskCancelUnsupported": "目前連線不支援取消頻道任務。",
   "error.team.membersCannotDeleteChannels": "成員沒有刪除頻道的權限。",

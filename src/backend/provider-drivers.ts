@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { type ClientSideConnection, type InitializeResponse, RequestError } from "@agentclientprotocol/sdk";
+import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import {
   type AgentAuthState,
   type AgentModelOption,
@@ -18,7 +19,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { resolveAgentCommand } from "./acp-agent-command";
-import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
+import { AcpAgentClient, type AcpHistoryPersistence, type JudgeUnfinishedReply } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
@@ -50,16 +51,22 @@ import {
 import { CODEX_VARIABLE_PROVIDER, readCodexModelSource } from "./agent/codex-model-source";
 import type { ImageFitter } from "./agent/image-reader";
 import { readMuseAccount } from "./agent/muse-login";
-import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
+import {
+  claudeModelName,
+  modelsAfterOpenCodeDiscoveryFailure,
+  opencodeModelRank,
+  serviceTierFields,
+} from "./agent/provider-models";
 import type { SignInFailureText } from "./agent/provider-status";
 import type { TurnContext } from "./agent/turn-context";
-import type { AgentClient } from "./agent-client";
+import { type AgentClient, reportsMissingKimiGitBash } from "./agent-client";
 import {
   antigravityAppDataDir,
   antigravityAppDataName,
   antigravityGeminiHome,
   prepareOwnAntigravityAppData,
 } from "./antigravity-app-data";
+import { antigravityLaunchCli, prepareAntigravityLaunchPath } from "./antigravity-launch-path";
 import { antigravitySignInFile, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
@@ -73,8 +80,6 @@ import {
   antigravityTakesStateFolders,
   COPILOT_ENV,
   cliPathEnvironment,
-  compareReleases,
-  isVersion,
   kimiLoginArgs,
   resolveAntigravityCli,
   resolveClaudeCli,
@@ -151,7 +156,7 @@ import {
   readOpenCodeTruncatedReplyTokens,
   readOpenCodeTurnUsage,
 } from "./opencode-usage";
-import { openCodeWindowsShellEnv } from "./opencode-windows-shell";
+import { openCodeWindowsDirectCommandsEnv, openCodeWindowsShellEnv } from "./opencode-windows-shell";
 import { openRouterServiceTiers } from "./openrouter-service-tiers";
 import { PiAgentClient } from "./pi-client";
 import {
@@ -201,6 +206,7 @@ interface ProviderCliCommand {
   readonly timeoutMs: number;
   readonly closeInput?: true;
   readonly acpLogout?: true | AcpExtensionMethod;
+  readonly acpFolder?: () => string;
   readonly pageByOpenBotOn?: readonly NodeJS.Platform[];
   readonly pageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly hostPageFromAppServerOn?: readonly NodeJS.Platform[];
@@ -320,6 +326,7 @@ interface AcpAuthenticateSignIn {
   readonly argv: AcpArgv;
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly folder?: () => string;
   readonly refusal?: (argv: readonly string[]) => () => Promise<string | null>;
 }
 
@@ -451,12 +458,17 @@ export function antigravityTemp(context: Pick<ProviderClientContext, "providerTe
     : undefined;
 }
 
+function antigravityProcessFolder(chatFolder: string | null): string {
+  return chatFolder !== null && existsSync(chatFolder) ? chatFolder : discoveryFolder("antigravity");
+}
+
 const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
   kind: "acp-authenticate",
   methodId: "oauth-personal",
   argv: antigravityArgv,
   env: ANTIGRAVITY_ENV,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
+  folder: () => antigravityProcessFolder(null),
   refusal: antigravitySignInRefusal,
 };
 
@@ -517,7 +529,7 @@ function confineHermesTarget(
   return confineSpawnTarget(target, confinement, hermesStatePaths(env));
 }
 
-const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
+export const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
 
 const KIMI_CODE_LOGIN_ENV: Readonly<Record<string, string>> =
   process.platform === "win32" ? KIMI_ENV : { ...KIMI_ENV, BROWSER: "true" };
@@ -561,6 +573,7 @@ const COPILOT_ARGV: readonly string[] = ["--acp", "--no-auto-update"];
 const MISTRAL_ENV: Readonly<Record<string, string>> = {
   VIBE_ENABLE_TELEMETRY: "false",
   VIBE_EXPERIMENTAL_ENABLE_MODEL_CATALOG: "true",
+  VIBE_DISABLED_TOOLS: JSON.stringify(["cron", "create_goal"]),
   ...(process.platform === "darwin" ? { VIBE_TOKEN_STORE: "file" } : {}),
 };
 
@@ -600,6 +613,8 @@ export interface ProviderClientContext {
   readonly launchProcess?: ProcessLaunch;
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
+  readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
+  readonly judgeUnfinishedReply?: JudgeUnfinishedReply;
   readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
@@ -701,6 +716,7 @@ interface ProviderModelCatalog {
   readonly relistWhileRunning?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
+  modelRank?(model: AgentModelOption): number;
   modelFields?(
     model: ModelListResponse["data"][number],
   ): Pick<AgentModelOption, "fastServiceTier" | "ultrafastServiceTier" | "steersTurns">;
@@ -743,7 +759,7 @@ export interface BuiltInProviderDriver {
   createProfileClient?(cli: AgentCliInfo, requestTimeoutMs: number, context: ProviderClientContext): AgentClient;
   createMediaClient?(cli: AgentCliInfo, requestTimeoutMs: number, context: ProviderClientContext): AgentClient;
   authState(account: AccountReadResult["account"]): AgentAuthState;
-  validateAccount(account: NonNullable<AccountReadResult["account"]>): void;
+  validateAccount?(account: NonNullable<AccountReadResult["account"]>): void;
 }
 
 function piClient(
@@ -870,7 +886,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createClient: (cli, timeout, context, confinement) => piClient("pi", cli, timeout, context, confinement),
     createProfileClient: (cli, timeout, context) => piProfileClient("pi", cli, timeout, context),
     authState: (account) => ({ kind: "pi", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "inception",
@@ -880,7 +895,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createClient: (cli, timeout, context, confinement) => piClient("inception", cli, timeout, context, confinement),
     createProfileClient: (cli, timeout, context) => piProfileClient("inception", cli, timeout, context),
     authState: (account) => ({ kind: "inception", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "deepseek",
@@ -890,7 +904,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createClient: (cli, timeout, context, confinement) => piClient("deepseek", cli, timeout, context, confinement),
     createProfileClient: (cli, timeout, context) => piProfileClient("deepseek", cli, timeout, context),
     authState: (account) => ({ kind: "deepseek", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "openrouter",
@@ -901,7 +914,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createClient: (cli, timeout, context, confinement) => piClient("openrouter", cli, timeout, context, confinement),
     createProfileClient: (cli, timeout, context) => piProfileClient("openrouter", cli, timeout, context),
     authState: (account) => ({ kind: "openrouter", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "muse",
@@ -942,7 +954,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       }),
     authState: (account) =>
       account?.type === "muse" ? { kind: "muse", email: account.email ?? null } : { kind: "unknown" },
-    validateAccount: () => undefined,
   },
   {
     id: "codex",
@@ -998,6 +1009,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         overrides.length > 0 ? CODEX_ADDRESS_VARIABLE : undefined,
         context.launchProcess,
         cli.version,
+        cli.windowsProxyExceptions,
       );
     },
     authState: (account) => ({ kind: "chatgpt", email: account?.email ?? null }),
@@ -1025,7 +1037,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       new ClaudeAgentClient(
         cli,
         undefined,
-        undefined,
         requestTimeoutMs,
         context.mcpServers,
         context.reportMcpDrops,
@@ -1033,7 +1044,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.mcpEndpoint,
         context.providerStateDirectory,
         claudeAgentEnvironment(context),
-        undefined,
         claudeFallbackApiKey(context),
         context.claudeUserSetup,
         context.launchProcess,
@@ -1046,7 +1056,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.openBotAgents,
       ),
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "grok",
@@ -1118,7 +1127,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         () => discoveryFolder("grok"),
       ),
     authState: (account) => ({ kind: "grok", email: account?.email ?? null }),
-    validateAccount: () => undefined,
     catalog: { partialListAtStart: true, relistAfterStart: true, relistWhileRunning: true },
   },
   {
@@ -1131,6 +1139,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       partialListAtStart: true,
       relistAfterStart: true,
       relistWhileRunning: true,
+      modelRank: opencodeModelRank,
       modelFields: steeringFields,
       fallback: modelsAfterOpenCodeDiscoveryFailure,
     },
@@ -1146,6 +1155,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
+        endsQuietWithCallText: context.endsQuietWithCallText,
+        judgeUnfinishedReply: context.judgeUnfinishedReply,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],
@@ -1166,6 +1177,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             ...agentEnvironment,
             ...opencodeEnv(cli),
             ...openCodeWindowsShellEnv({ ...process.env, ...cliPathEnvironment(cli), ...agentEnvironment }),
+            ...openCodeWindowsDirectCommandsEnv(cli.executable, processEnv),
             ...openCodeAgentDefaultsEnv(
               context.providerStateDirectory,
               { ...process.env, ...agentEnvironment },
@@ -1281,7 +1293,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "opencode", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "antigravity",
@@ -1310,6 +1321,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       env: () => ({ ...ANTIGRAVITY_ENV }),
       timeoutMs: 30_000,
       acpLogout: true,
+      acpFolder: () => antigravityProcessFolder(null),
     },
     catalog: {
       slowList: true,
@@ -1318,9 +1330,13 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       partialListAtStart: true,
       relistAfterStart: true,
     },
-    resolveCli: (input) => prepareOwnAntigravityAppData(process.env).pipe(Effect.andThen(resolveAntigravityCli(input))),
+    resolveCli: (input) =>
+      prepareOwnAntigravityAppData(process.env).pipe(
+        Effect.andThen(resolveAntigravityCli(input)),
+        Effect.tap((cli) => prepareAntigravityLaunchPath(cli.executable)),
+      ),
     createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
+      new AcpAgentClient(antigravityLaunchCli(cli), timeout, {
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
@@ -1333,6 +1349,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: ANTIGRAVITY_ENV,
         encodesModelIds: "whole",
         discoveryCwd: () => discoveryFolder("antigravity"),
+        processFolder: antigravityProcessFolder,
         privateTemp: antigravityTemp(context),
         ...(confinement
           ? { confine: (target) => confineSpawnTarget(target, confinement, antigravityAccountStatePaths(context)) }
@@ -1353,7 +1370,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         readRateLimits: (_connection, model) => readAntigravityPlanUsage(cli, context, model),
       }),
     createProfileClient: (cli, timeout, context) =>
-      new AcpAgentClient(cli, timeout, {
+      new AcpAgentClient(antigravityLaunchCli(cli), timeout, {
         launchProcess: context.launchProcess,
         hostedPlan: context.hostedPlan,
         provider: "antigravity",
@@ -1363,13 +1380,13 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         encodesModelIds: "whole",
         profileGeneration: true,
         discoveryCwd: () => discoveryFolder("antigravity"),
+        processFolder: antigravityProcessFolder,
         privateTemp: antigravityTemp(context),
         ...antigravityKeyOptions(cli, context, false),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "antigravity", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "cursor",
@@ -1432,7 +1449,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "cursor", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "cline",
@@ -1486,7 +1502,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "cline", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "kimi",
@@ -1526,6 +1541,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         flavor: isPythonKimiCli(cli) ? KIMI_CLI_ACP_FLAVOR : KIMI_ACP_FLAVOR,
         argv: ["acp"],
         env: { ...KIMI_ENV },
+        causeLine: reportsMissingKimiGitBash,
         ...(confinement
           ? {
               confine: (target) =>
@@ -1584,7 +1600,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "kimi", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "devin",
@@ -1631,7 +1646,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "devin", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "copilot",
@@ -1693,7 +1707,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "copilot", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "mistral",
@@ -1753,7 +1766,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "mistral", email: account?.email ?? null }),
-    validateAccount: () => undefined,
     catalog: { partialListAtStart: true, relistAfterStart: true },
   },
   {
@@ -1823,7 +1835,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "hermes", email: account?.email ?? null }),
-    validateAccount: () => undefined,
   },
   {
     id: "acp",
@@ -1838,7 +1849,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     createClient: (_cli, timeout, context, confinement) => customAgentClient(timeout, context, false, confinement),
     createProfileClient: (_cli, timeout, context) => customAgentClient(timeout, context, true),
     authState: () => ({ kind: "acp", email: null }),
-    validateAccount: () => undefined,
   },
 ] as const;
 

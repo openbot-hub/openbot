@@ -336,7 +336,8 @@ export const messages = {
     one: "Aguardando um tópico livre. {count} tópico está em execução.",
     other: "Aguardando um tópico livre. {count} tópicos estão em execução.",
   },
-  "mobile.server.threads.hold.agentRestarting": "Aguardando o agente reiniciar.",
+  "mobile.server.threads.hold.agentRestarting":
+    "Aguardando. O agente reinicia sozinho quando as tarefas em execução terminarem.",
   "mobile.server.threads.hold.usageLimit": "Aguardando a redefinição do limite de uso do provedor.",
   "mobile.server.threads.hold.serverBusy": "Em espera. O host executa tantos turnos quanto a memória permite.",
   "mobile.server.threads.hold.agentBusy": "Aguardando outro trabalho deste agente terminar.",
@@ -881,6 +882,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Expirado",
   "mobile.server.connectors.statusPaused": "Pausada",
   "mobile.server.connectors.readFailed": "Não foi possível ler o estado desta conexão.",
+  "mobile.server.connectors.helpReconnecting":
+    "O OpenBot se reconecta sozinho ao {app}. Até lá, ele não responde às mensagens de lá.",
   "mobile.server.connectors.loadFailedTitle": "Não foi possível carregar este conector",
   "mobile.server.connectors.actionFailed": "Não foi possível alterar a conexão com {name}. Tente novamente.",
   "mobile.server.connectors.openFailed": "Não foi possível abrir a página indicada pelo servidor.",
@@ -1194,7 +1197,7 @@ export const messages = {
     "Só o seu chat “Mensagem para você mesmo” e as pessoas que você permitir podem escrever. Outras pessoas não recebem resposta. Quando desativado, o OpenBot responde a pessoas desconhecidas com um código.",
   "mobile.server.connectors.whatsapp.workingMessage": "Mensagem “Trabalhando nisso…”",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Desative para enviar só a resposta.",
+    "O OpenBot a envia enquanto o agente trabalha e depois a substitui pela resposta. Uma solicitação que espera outra anterior também recebe uma mensagem de espera. Só o seu chat “Mensagem para você mesmo” recebe essas mensagens, não os outros chats e grupos. Com “Número pessoal” desativado, um chat direto ainda recebe o seu próprio texto de “Atribuída a um colega” e uma mensagem curta quando uma solicitação é interrompida ou termina sem resposta. Desative para enviar só a resposta.",
   "mobile.server.connectors.whatsapp.statusReactions": "Reações de status",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "O OpenBot reage com 👀 quando uma mensagem chega e com ✅ quando a resposta está pronta. Desative para não enviar reações.",
@@ -1256,6 +1259,8 @@ export const messages = {
     "Ninguém poderá mais acessar seus agentes por meio de {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "As conversas e o Orquestrador do WhatsApp continuam no OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "As conversas e o Orquestrador do WhatsApp continuam no OpenBot. Você pode excluir o agente se não precisar mais dele.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Este é o último número, então o Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Manter vinculado",
@@ -1715,6 +1720,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nenhum provedor informou seus limites ainda.",
   "mobile.server.planLimits.notReported": "Sem dados de uso",
   "mobile.server.planLimits.readFailed": "Não foi possível ler o uso",
+  "mobile.server.planLimits.sameAccount": "Mesma conta que {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limite",
   "mobile.server.planLimits.window.weekly": "Semanal",
@@ -1769,6 +1775,7 @@ export const messages = {
   "mobile.server.update.cancel": "Cancelar atualização",
   "mobile.server.update.scheduledTitle": "{name} reinicia quando seus agentes estão ociosos",
   "mobile.server.update.scheduledNowTitle": "{name} reinicia quando a atualização termina de baixar",
+  "mobile.server.update.waitingTitle": "Atualização de {name}",
   "mobile.server.update.requestedBy": "{member} solicitou esta atualização.",
   "mobile.server.update.automatic": "{name} instala atualizações automaticamente.",
   "mobile.server.update.autoDownloadTitle": "Baixar atualizações automaticamente",
@@ -1811,6 +1818,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "uma transferência de arquivo",
   "mobile.server.update.reason.browserControl": "controle do navegador por um agente",
   "mobile.server.update.reason.updateOperation": "outra etapa da atualização",
+  "mobile.server.update.reason.temporarySpace": "espaço livre para arquivos temporários no servidor",
   "mobile.server.update.reason.initialization": "a inicialização do OpenBot",
   "mobile.server.update.reason.other": "outros trabalhos",
   "mobile.server.update.actionFailed": "A ação do servidor falhou.",

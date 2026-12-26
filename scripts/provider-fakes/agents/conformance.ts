@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   type AcpError,
@@ -5,10 +6,18 @@ import {
   type AcpPeer,
   type AcpRequest,
   logEntry,
+  mcpRequest,
   serveFakeAcpAgent,
 } from "../acp-agent";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write("99.0.0\n");
+  process.exit(0);
+}
+if (process.argv[2] === "login") process.exit(0);
+
 const SEND_STEPS = "send steps: ";
+const SEND_STEPS_AND_WAIT = "send steps and wait: ";
 const MODELS = [
   { modelId: "fake-alpha", name: "Fake Alpha" },
   { modelId: "fake-beta", name: "Fake Beta" },
@@ -61,6 +70,24 @@ const signedOut = process.env.FAKE_SIGNED_OUT === "1";
 const kimiModelSet = process.env.FAKE_MODEL_SET === "kimi";
 const mistralModelSet = process.env.FAKE_MODEL_SET === "mistral";
 const autoMode = process.env.FAKE_AUTO_MODE === "1";
+const missingGitBash = existsSync(process.env.FAKE_GIT_BASH_FILE ?? "") ? undefined : process.env.FAKE_MISSING_GIT_BASH;
+const GIT_BASH_CRASH = String.raw`D:\a\kimi-code\kimi-code\apps\kimi-code\dist-native\intermediates\main.cjs:346499
+		if (soleListener && !isAbortError$3(reason)) throw reason;
+		                                             ^
+
+HostProcessError: Git Bash was not found on this Windows host. Install Git for Windows from https://gitforwindows.org/ or set KIMI_SHELL_PATH to a bash.exe.
+    at HostEnvironmentService.toHostProcessError (D:\a\kimi-code\kimi-code\apps\kimi-code\dist-native\intermediates\main.cjs:285532:57)
+    at D:\a\kimi-code\kimi-code\apps\kimi-code\dist-native\intermediates\main.cjs:285520:29 {
+  code: 'shell.git_bash_not_found',
+  details: {
+    checkedPaths: [
+      'C:\\Program Files\\Git\\bin\\bash.exe'
+    ]
+  }
+}
+
+Node.js v24.16.0
+`;
 const asksClient = new Set<string>();
 const models = new Map<string, string>();
 const waiting = new Map<string, () => void>();
@@ -105,21 +132,12 @@ async function logMcpServer(server: NonNullable<AcpParams["mcpServers"]>[number]
   const transport = server.type ?? "stdio";
   let answer = "";
   if (server.url) {
-    const response = await fetch(server.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1.0.0" } },
-      }),
-    });
-    answer = await response.text();
+    const params = {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "fake", version: "1.0.0" },
+    };
+    answer = (await mcpRequest(server, "initialize", params)).text;
   }
   logEntry({ event: "mcp", configId: server.name, value: transport, text: answer });
 }
@@ -165,6 +183,16 @@ serveFakeAcpAgent(
         authMethods: hermes ? HERMES_AUTH_METHODS.filter((method) => !signedOut || method.id === "hermes-setup") : [],
       }),
     "session/new": (request, peer) => {
+      if (missingGitBash === "crash") {
+        process.stderr.write(GIT_BASH_CRASH, () => process.exit(1));
+        return;
+      }
+      if (missingGitBash === "reply") {
+        const details =
+          "kimi-cli on Windows requires Git for Windows (https://git-scm.com/downloads/win) for its bundled bash.";
+        peer.fail(request, { code: -32603, message: "Internal error", data: { details } });
+        return;
+      }
       if (signedOut && hermes) {
         process.stderr.write(
           "2026-11-02 10:00:00,000 [WARNING] agent.auxiliary_client: resolve_provider_client: nous requested but Nous Portal not configured (run: hermes auth)\n",
@@ -239,12 +267,18 @@ serveFakeAcpAgent(
         });
         return;
       }
-      const steps: (string | SessionUpdate)[] = text.startsWith(SEND_STEPS)
-        ? JSON.parse(text.slice(SEND_STEPS.length))
-        : [`ok ${models.get(sessionId) ?? ""}`];
+      const waits = text.startsWith(SEND_STEPS_AND_WAIT);
+      const steps: (string | SessionUpdate)[] =
+        waits || text.startsWith(SEND_STEPS)
+          ? JSON.parse(text.slice((waits ? SEND_STEPS_AND_WAIT : SEND_STEPS).length))
+          : [`ok ${models.get(sessionId) ?? ""}`];
       for (const step of steps) {
         if (typeof step === "string") peer.say(sessionId, step);
         else peer.update(sessionId, step);
+      }
+      if (waits) {
+        waiting.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
+        return;
       }
       peer.reply(request, { stopReason: "end_turn" });
     },

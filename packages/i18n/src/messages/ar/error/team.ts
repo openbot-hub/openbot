@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "سجّل الدخول بالبريد الإلكتروني في OpenBot الذي أنشأ هذا المضيف.",
   "error.team.hostNotConfigured": "مضيف الفريق غير مُعَدّ.",
   "error.team.alreadyConfigured": "خادم الفريق مُعَدّ بالفعل.",
-  "error.team.identityCreateFailed": "تعذّر إنشاء هوية الفريق.",
   "error.team.accountChangedDuringCreate": "تغيّر الحساب المسجّل أثناء إنشاء هذا الخادم.",
-  "error.team.notConfigured": "لم يُعَدّ OpenBot هذا بعد.",
   "error.team.keyRotationMissing": "لا يوجد تغيير معلّق لمفتاح الخادم.",
   "error.team.serverNotActive": "لم يعد هذا الخادم هو النشط للحساب المسجّل.",
   "error.team.newServerHasWallet":
@@ -84,6 +82,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "هذا الاتصال لا يدعم نصوص فحص المهام الدورية.",
   "error.team.routineEndTimesUnsupported": "هذا الاتصال لا يدعم وقت انتهاء المهام الدورية.",
   "error.team.routineModelsUnsupported": "هذا الاتصال لا يدعم اختيار نموذج للمهام الدورية.",
+  "error.team.threadModelsUnsupported": "لا يدعم هذا الاتصال نماذج السلاسل.",
   "error.team.historyDeleteUnsupported": "حذف السجل غير مدعوم في هذا الاتصال.",
   "error.team.channelTaskCancelUnsupported": "إلغاء مهام القنوات غير مدعوم في هذا الاتصال.",
   "error.team.membersCannotDeleteChannels": "لا يمكن للأعضاء حذف القنوات.",

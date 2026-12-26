@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "ลงชื่อเข้าใช้ด้วยอีเมล OpenBot ที่สร้างโฮสต์นี้",
   "error.team.hostNotConfigured": "ยังไม่ได้ตั้งค่าโฮสต์ทีม",
   "error.team.alreadyConfigured": "ตั้งค่าเซิร์ฟเวอร์ทีมไว้แล้ว",
-  "error.team.identityCreateFailed": "ไม่สามารถสร้างข้อมูลระบุตัวตนของทีม",
   "error.team.accountChangedDuringCreate": "บัญชีที่ลงชื่อเข้าใช้เปลี่ยนไประหว่างที่กำลังสร้างเซิร์ฟเวอร์นี้",
-  "error.team.notConfigured": "ยังไม่ได้ตั้งค่า OpenBot นี้",
   "error.team.keyRotationMissing": "ไม่มีการเปลี่ยนคีย์เซิร์ฟเวอร์ที่รออยู่",
   "error.team.serverNotActive": "เซิร์ฟเวอร์นี้ไม่ใช่เซิร์ฟเวอร์ที่ใช้งานอยู่ของบัญชีที่ลงชื่อเข้าใช้แล้ว",
   "error.team.newServerHasWallet":
@@ -76,6 +74,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "การเชื่อมต่อนี้ไม่รองรับสคริปต์ตรวจสอบของงานประจำ",
   "error.team.routineEndTimesUnsupported": "การเชื่อมต่อนี้ไม่รองรับเวลาสิ้นสุดของงานประจำ",
   "error.team.routineModelsUnsupported": "การเชื่อมต่อนี้ไม่รองรับการเลือกโมเดลของงานประจำ",
+  "error.team.threadModelsUnsupported": "การเชื่อมต่อนี้ไม่รองรับโมเดลสำหรับเธรด",
   "error.team.historyDeleteUnsupported": "การเชื่อมต่อนี้ไม่รองรับการลบประวัติ",
   "error.team.channelTaskCancelUnsupported": "การเชื่อมต่อนี้ไม่รองรับการยกเลิกงานในช่อง",
   "error.team.membersCannotDeleteChannels": "สมาชิกไม่สามารถลบช่อง",

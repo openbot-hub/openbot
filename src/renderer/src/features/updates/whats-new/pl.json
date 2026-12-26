@@ -1,5 +1,123 @@
 [
   {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.6, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lokalne skrypty widzą, co robi każdy agent. Polecenie „openbot-cli list --json” pokazuje, czy agent jest gotowy, pracuje, jest w kolejce albo czeka na człowieka."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Każdy serwer dostaje teraz 50 000 darmowych wywołań Gmail, Google Calendar i Google Drive miesięcznie. Wcześniej było to 5000.",
+          "Widok komputera dołączonego serwera otwiera się szybciej. Najbardziej pomaga to przy wolnym połączeniu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Claude po zakończeniu pracy nie zostaje już w stanie „Pracuje”. Przyjmuje Twoje kolejne wiadomości.",
+          "Niewysłany tekst wraca po awarii lub wymuszonym zamknięciu. Przepaść może najwyżej ostatnia sekunda lub dwie.",
+          "Modele wyłączone przez Ciebie pozostają wyłączone, gdy plik z Twoimi wyborami jest uszkodzony. OpenBot używa wyborów z ostatniego normalnego uruchomienia.",
+          "Hasło wpisane z włączoną opcją „Save to Vault” jest zapisywane także wtedy, gdy OpenBot nie może dokończyć formularza.",
+          "Aplikacja na komputer sama ponownie łączy się z dołączonym serwerem, gdy serwer przestaje odpowiadać.",
+          "Agenci OpenRouter, DeepSeek i Inception działają dalej po tym, jak OpenBot zaktualizuje Pi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.5, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Połącz aplikację na innym komputerze lub w chmurze z serwerem, który jest zalogowany w OpenBot. Utwórz połączenie MCP access i wybierz, gdzie działa aplikacja."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Czat pokazuje, gdy agent uruchamia kilka narzędzi naraz. Lista kroków ma jeden wiersz dla każdego kroku.",
+          "Rozwinięte kroki gotowej odpowiedzi są teraz widoczne nad odpowiedzią. Wcześniej były pod nią."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Po aktualizacji dostawcy nie zostają już na „Sprawdzanie” z powodu dużego folderu Gemini.",
+          "Rutyny znów działają, gdy „Uruchom ponownie teraz” nie może najpierw zapisać danych przeglądarki. Aktualizacja instaluje się teraz także w tym przypadku.",
+          "Agent nie może już przypadkiem zmienić ani usunąć wszystkich wierszy wspólnej tabeli. OpenBot odrzuca zmianę i mówi agentowi, jak ją poprawić.",
+          "Wbudowana przeglądarka pamięta Twoje logowanie w Discordzie i podobnych serwisach. Wcześniej po zamknięciu OpenBot czasem trzeba było logować się ponownie.",
+          "OpenBot na Linuksie zachowuje stary AppImage, gdy aktualizacji nie da się zainstalować. Wcześniej OpenBot mógł zniknąć z komputera.",
+          "Agenci, których przenosisz na nowy komputer, zachowują swój model. Działa to także wtedy, gdy połączysz dostawcę dopiero po imporcie."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.96.4, aby korzystać z nowych funkcji serwera i poprawek.",
+      "W grupie WhatsApp ustawionej na „Każda wiadomość” Twoje własne wiadomości teraz też uruchamiają agentów i korzystają z ich tur."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Wybierz model i poziom wysiłku dla jednego wątku. Otwórz menu modelu w wątku. „Jak agent” przywraca model agenta.",
+          "Otrzymuj powiadomienie, gdy praca w kanale zatrzyma się przed końcem. Otwórz kanał, a potem wybierz „Dalej” lub przekaż zadanie innemu agentowi.",
+          "Zatwierdź wszystkie sugestie CRM, które widzisz, jednym kliknięciem. Wybierz „Zatwierdź wszystkie” w panelu „Sugestie”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Twoje wiadomości w czacie używają teraz Twojego koloru czatu. Aby wrócić do koloru agenta, ustaw „Kolor czatu” na „Brak”.",
+          "Pole wiadomości agenta ma znów jeden przycisk +. „Załącz pliki” jest pierwszą pozycją w jego menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot na Macu nie ulega już awarii, gdy „Czytaj zaznaczony tekst na głos” czyta tekst w samym OpenBot.",
+          "OpenBot na Linuksie nie zamyka się już, gdy pulpit nie może otworzyć okna plików. Teraz pokazuje, co zainstalować.",
+          "Rutyny znów działają, gdy „Uruchom ponownie teraz” wykryje, że brakuje pliku aktualizacji. Wcześniej pozostawały zatrzymane do czasu ponownego uruchomienia OpenBot.",
+          "Rutyna nie zatrzymuje się już w połowie planu, by potem pokazać się jako udana. Agent kontynuuje teraz pozostałe kroki.",
+          "Mac z włączoną opcją „Nie usypiaj komputera” nie zasypia, gdy OpenBot uruchamia się ponownie, aby zainstalować aktualizację.",
+          "Możesz otworzyć tę samą stronę przeglądarki agenta na dwóch urządzeniach naraz."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.3, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Pliki, które agent dołącza do odpowiedzi, są teraz pod tekstem. Wcześniej były nad nim."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Obrazy w czatach, obrazy agentów i logo serwerów znów są widoczne po uruchomieniu OpenBot. Wcześniej mogło ich brakować do ponownego wczytania okna.",
+          "Wiadomość wysłana w chwili, gdy agent Claude kończy pracę, dostaje teraz odpowiedź. Wcześniej mogła być oznaczona jako dostarczona i zostać bez odpowiedzi.",
+          "Agenci znów mogą czytać Kalendarz Apple na Macu z wieloma kalendarzami. macOS zapyta raz, czy OpenBot może używać Twoich kalendarzy: zezwól na pełny dostęp.",
+          "Agenci wpisują poprawną wartość w polach daty, godziny i koloru na stronach internetowych. Wcześniej agent mógł wpisać złą datę i kontynuować."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
@@ -302,7 +420,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Zaktualizuj dołączony serwer do wersji 0.91.0, aby korzystać z nowych funkcji serwera.",
+      "Zaktualizuj dołączony serwer do wersji 0.91.1 lub nowszej, aby korzystać z nowych funkcji serwera.",
       "Jeśli wcześniej zapisano prywatny klucz SSH w Sejfie, wklej go ponownie."
     ],
     "groups": [

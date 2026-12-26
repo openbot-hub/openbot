@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Uygulamanın çalıştığı yer",
+  "server.mcp.placeLocal": "Bu sunucunun bilgisayarında",
+  "server.mcp.placeLocalHint": "Yerel bir adres kullanır. Diğer bilgisayarlar bağlanamaz.",
+  "server.mcp.placeRemote": "Başka bir bilgisayarda veya bulutta",
   "server.mcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
   "server.connection.planEnded": "{name} için plan sona erdi",
   "server.connection.wakeFailed": "{name} başlatılamadı",
@@ -511,6 +515,8 @@ export const messages = {
     "Üyelerin kullanabileceği ajanları seçin. Bir üye, Herkes ve kendi rolleri arasındaki en yüksek erişimi alır. Sahipler ve yöneticiler tüm ajanları kullanabilir.",
   "server.settings.remoteOnline": "Ana makine çevrimiçi. Yayını sahibi denetler.",
   "server.settings.remoteOffline": "Ana makine çevrimdışı. Yayını sahibi denetler.",
+  "server.settings.thisComputerPublication":
+    "Oturumunuz açık olduğu sürece OpenBot bu bilgisayardaki sunucuları yayınlar.",
   "server.settings.reachable": "Çevrim içi erişilebilir. Yalnızca davet edilen kişiler oturum açabilir.",
   "server.settings.notReachable": "Çevrimiçi erişilemiyor. Mevcut üyeler ve davetler kalır.",
   "server.settings.notPublished": "Çevrim içi erişilemez.",
@@ -843,6 +849,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "süren bir dosya aktarımı",
   "server.update.reason.browserControl": "bir ajanın tarayıcı denetimi",
   "server.update.reason.updateOperation": "güncellemenin başka bir adımı",
+  "server.update.reason.temporarySpace": "sunucudaki geçici dosyalar için boş alan",
   "server.update.reason.initialization": "OpenBot'un başlaması",
   "server.update.reason.openQuestion": "bir ajanın sorusuna yanıt",
   "server.update.reason.other": "diğer işler",

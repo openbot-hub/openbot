@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "이 호스트를 만든 OpenBot 이메일로 로그인해 주세요.",
   "error.team.hostNotConfigured": "팀 호스트가 설정되지 않았어요.",
   "error.team.alreadyConfigured": "팀 서버가 이미 설정되어 있어요.",
-  "error.team.identityCreateFailed": "팀 ID를 만들 수 없어요.",
   "error.team.accountChangedDuringCreate": "서버를 만드는 동안 로그인한 계정이 바뀌었어요.",
-  "error.team.notConfigured": "이 OpenBot은 아직 설정되지 않았어요.",
   "error.team.keyRotationMissing": "대기 중인 서버 키 변경이 없어요.",
   "error.team.serverNotActive": "이 서버는 더 이상 로그인한 계정의 활성 서버가 아니에요.",
   "error.team.newServerHasWallet":
@@ -79,6 +77,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "이 연결은 루틴 확인 스크립트를 지원하지 않아요.",
   "error.team.routineEndTimesUnsupported": "이 연결은 루틴 종료 시간을 지원하지 않아요.",
   "error.team.routineModelsUnsupported": "이 연결은 루틴 모델 선택을 지원하지 않아요.",
+  "error.team.threadModelsUnsupported": "이 연결은 스레드별 모델을 지원하지 않습니다.",
   "error.team.historyDeleteUnsupported": "이 연결에서는 기록 삭제를 지원하지 않아요.",
   "error.team.channelTaskCancelUnsupported": "이 연결에서는 채널 작업 취소를 지원하지 않아요.",
   "error.team.membersCannotDeleteChannels": "멤버는 채널을 삭제할 수 없어요.",

@@ -13,6 +13,7 @@ import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
   ConversationBranchSource,
+  ConversationThreadModel,
   ConversationThreads,
   PromptAnswerOptions,
   SideThread,
@@ -23,6 +24,7 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface ConversationThreadsInput {
   canChat: boolean;
+  canManage: boolean;
   agent: { id: string; updatedAt: string };
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
@@ -76,6 +78,19 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     return newer ? { loading: newer.loading, onLoad: () => void tasks.loadLatest(agentId, taskId) } : undefined;
   };
   const focus = tabs.messageFocus();
+  const threadModel = (task: AgentTask | null | undefined): ConversationThreadModel | undefined => {
+    if (task === undefined || task?.routineId) return undefined;
+    const value = task ? (task.model ?? null) : tabs.draftModel(agentId);
+    const changeable = !readOnly && input.canManage && tasks.canChooseModel();
+    if (!changeable) return value ? { value } : undefined;
+    return {
+      value,
+      onChange: (model) => {
+        if (task) void tasks.setTaskModel(agentId, task.id, model);
+        else tabs.setDraftModel(agentId, model);
+      },
+    };
+  };
   const sideThread = (id: string): SideThread | undefined => {
     const task = list.find((entry) => entry.id === id);
     if (!task) return undefined;
@@ -87,6 +102,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       newerMessages: newerMessages(task.id),
       focusMessage: focus?.taskId === task.id ? focus : undefined,
       approval: sideApproval,
+      model: threadModel(task),
       onSend: (text, attachmentDraftIds, replyToMessageId) =>
         tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
       onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
@@ -153,7 +169,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       },
       olderArchived: tasks.olderArchived(agentId),
       onShowOlderArchived: () => tasks.loadArchivedPage(agentId),
-      onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
+      onRename: editable ? (id, title) => void tasks.renameTask(agentId, id, title) : undefined,
       onDelete: editable ? (id) => void tabs.remove(agentId, id) : undefined,
     },
     side: {
@@ -174,6 +190,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     olderMessages: open ? olderMessages(open.id) : undefined,
     newerMessages: open ? newerMessages(open.id) : undefined,
     approval,
+    model: threadModel(open),
     acceptsFiles: !readOnly && tasks.filesAccepted(),
     acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>

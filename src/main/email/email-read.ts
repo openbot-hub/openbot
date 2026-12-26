@@ -3,7 +3,8 @@ import type { EmailAttachment, EmailMessage, EmailMessageRef, EmailOwner, EmailP
 import { canSendFromEmailAddress, EMAIL_LIMITS, ownsEmailAddress } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { FetchMessageObject, FetchQueryObject, MessageStructureObject, SearchObject } from "imapflow";
-import PostalMime, { type Address, type Attachment, type Email } from "postal-mime";
+import type { Address, Attachment, Email } from "postal-mime";
+import { collapseBlankLines, htmlToText } from "../../backend/mail-text";
 import { type BoundedCache, type MessageCacheScope, mailboxKey, messageKey } from "./email-cache";
 import { emailError } from "./email-errors";
 import type { ImapSession } from "./email-imap";
@@ -19,7 +20,7 @@ import {
   type TextPart,
   textPart,
 } from "./email-structure";
-import { clip, collapseBlankLines, htmlToText, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
+import { clip, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
 const FULL_SOURCE_LIMIT = 5 * 1024 * 1024;
 const INLINE_SOURCE_BYTES = 256 * 1024;
@@ -134,6 +135,10 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
   raw: Buffer,
   own: ReadOwner,
 ) {
+  const { default: PostalMime } = yield* Effect.tryPromise({
+    try: () => import("postal-mime"),
+    catch: () => emailError("server"),
+  });
   const email = yield* Effect.tryPromise({ try: () => PostalMime.parse(raw), catch: () => emailError("server") });
   const base = baseMessage(folderPath, fetched, own);
   const fromParsed = email.from && !email.from.group ? person(email.from) : base.from;

@@ -1,8 +1,4 @@
-import {
-  attachmentReferenceIds,
-  expandAttachmentReferences,
-  removeAttachmentReferences,
-} from "@openbot/contracts/attachment-references";
+import { expandAttachmentReferences, removeAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import {
   chatTagReferences,
@@ -11,7 +7,9 @@ import {
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
 import type { ConversationReaction, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
+import { markdownCopyText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage } from "@openbot/ui/data";
+import { replyTokens, sentMessageTokens } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
@@ -62,7 +60,7 @@ interface PendingReaction {
 }
 
 function reactionState(message: AgentMessage | undefined): string {
-  return JSON.stringify([message?.reaction ?? null, message?.reactions ?? [], message?.reactionSummary?.emojis ?? []]);
+  return JSON.stringify([message?.reaction ?? null, message?.reactions ?? []]);
 }
 
 function withUserReaction(message: AgentMessage, emoji: MessageReaction | null): AgentMessage {
@@ -195,7 +193,8 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await copyChatMessage(message, text, deps.props.runtime?.previewAttachment);
+      const shownText = markdownCopyText(text, message.author === "agent" ? replyTokens : sentMessageTokens);
+      await copyChatMessage(message, shownText, deps.props.runtime?.previewAttachment);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
         if (deps.copiedMessageId() === message.id) deps.setCopiedMessageId(null);
@@ -224,10 +223,6 @@ export function createMessageActions(deps: MessageActionsDeps) {
     void copiedFileRead(id).then(() => discardDraft(runtime.agent, id, serverId));
   }
 
-  function draftAttachmentIds(): Set<string> {
-    return attachmentReferenceIds(deps.currentDraft().text);
-  }
-
   return {
     replyToMessage,
     addPageText,
@@ -237,6 +232,5 @@ export function createMessageActions(deps: MessageActionsDeps) {
     copyMessage,
     messageText,
     removeAttachment,
-    draftAttachmentIds,
   };
 }

@@ -53,6 +53,7 @@ const Setup = createSimpleContext({
       firstChatStored ? readFirstChat() : undefined,
     );
     const [startingLocalFor, setStartingLocalFor] = createSignal<string>();
+    const [joiningServer, setJoiningServer] = createSignal(false);
 
     function setFirstChat(target: FirstChat | undefined): void {
       if (firstChatStored) saveFirstChat(target);
@@ -125,10 +126,6 @@ const Setup = createSimpleContext({
       if (state.completed) clearSetupDraft();
     }
 
-    async function previewInvite(input: { inviteUrl: string }) {
-      return onboardingPort().servers.previewInvite(input);
-    }
-
     return {
       setupState,
       setupLoaded: () => read.loaded,
@@ -143,8 +140,10 @@ const Setup = createSimpleContext({
       setFirstChat,
       startingLocalFor,
       setStartingLocalFor,
+      joiningServer,
+      setJoiningServer,
       saveSetup,
-      previewInvite,
+      previewInvite: (input: { inviteUrl: string }) => onboardingPort().servers.previewInvite(input),
     };
   },
 });

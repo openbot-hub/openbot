@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Masuk dengan email OpenBot yang digunakan untuk membuat host ini.",
   "error.team.hostNotConfigured": "Host tim belum dikonfigurasi.",
   "error.team.alreadyConfigured": "Server tim sudah dikonfigurasi.",
-  "error.team.identityCreateFailed": "Gagal membuat identitas tim.",
   "error.team.accountChangedDuringCreate": "Akun yang digunakan untuk masuk berubah saat server ini dibuat.",
-  "error.team.notConfigured": "OpenBot ini belum dikonfigurasi.",
   "error.team.keyRotationMissing": "Tidak ada perubahan kunci server yang tertunda.",
   "error.team.serverNotActive": "Server ini bukan lagi server aktif untuk akun yang digunakan untuk masuk.",
   "error.team.newServerHasWallet":
@@ -80,6 +78,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Koneksi ini tidak mendukung skrip pemeriksaan rutinitas.",
   "error.team.routineEndTimesUnsupported": "Koneksi ini tidak mendukung waktu selesai rutinitas.",
   "error.team.routineModelsUnsupported": "Koneksi ini tidak mendukung model untuk rutinitas.",
+  "error.team.threadModelsUnsupported": "Koneksi ini tidak mendukung model untuk utas.",
   "error.team.historyDeleteUnsupported": "Koneksi ini tidak mendukung penghapusan riwayat.",
   "error.team.channelTaskCancelUnsupported": "Koneksi ini tidak mendukung pembatalan tugas saluran.",
   "error.team.membersCannotDeleteChannels": "Anggota tidak dapat menghapus saluran.",

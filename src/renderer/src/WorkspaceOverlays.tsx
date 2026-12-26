@@ -31,11 +31,10 @@ import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-provide
 import type { FollowUpSettingsAction } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
 import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
-import { RestartServerDialog } from "@openbot/ui/features/servers/RestartServerDialog";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, Loading, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
 import { desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
@@ -104,6 +103,7 @@ import { desktopVaultCalls, hostVaultCalls } from "./features/vault/vault-port";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useWrapped } from "./features/wrapped/wrapped-context";
 import { useGlobalSearchSources } from "./global-search-sources";
+import { LateWindow } from "./LateScreen";
 import { CreateLocalServerDialog, RemoteDesktopWorkspace, SettingsModal, WrappedDialog } from "./lazy-views";
 import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
@@ -148,14 +148,13 @@ export function WorkspaceOverlays(props: AccountProps) {
     <>
       <SharedAgentInstall />
       <McpInstallLink />
-      <JoinServer account={props.account} />
+      <JoinServer />
       <AddServer />
       <CreateLocalServer />
       <InstallServer />
       <HostedUpsell account={props.account} />
       <PlanReminder />
       <LeaveServer />
-      <RestartServer />
       <ServerSettings />
       <TransferSignInDialogs />
       <AppSettings account={props.account} followUpSettings={props.followUpSettings} />
@@ -182,7 +181,7 @@ function WrappedRecap() {
   return (
     <Show when={mounted() ? activeServer() : undefined}>
       {(server) => (
-        <Loading>
+        <LateWindow open={wrapped.open()} onClose={wrapped.close}>
           <WrappedDialog
             open={wrapped.open()}
             recap={wrapped.recap()}
@@ -197,7 +196,7 @@ function WrappedRecap() {
               windowPage.showAgents();
             }}
           />
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );
@@ -410,7 +409,7 @@ function SharedAgentInstall() {
   );
 }
 
-function JoinServer(props: AccountProps) {
+function JoinServer() {
   const setup = useSetup();
   const { joinServerOpen, setJoinServerOpen } = useServers();
   const { joinServer } = useServerSelection();
@@ -419,7 +418,6 @@ function JoinServer(props: AccountProps) {
     <JoinServerOverlay
       open={joinServerOpen()}
       inviteUrl={setup.pendingInviteUrl()}
-      accountEmail={props.account().email}
       onClose={() => {
         setJoinServerOpen(false);
         setup.setPendingInviteUrl("");
@@ -436,13 +434,13 @@ function CreateLocalServer() {
   const limitReached = () => servers().filter((server) => server.thisComputer).length >= LOCAL_SERVER_LIMIT;
   return (
     <Show when={createLocalServerOpen()}>
-      <Loading>
+      <LateWindow onClose={() => setCreateLocalServerOpen(false)}>
         <CreateLocalServerDialog
           limitReached={limitReached()}
           onClose={() => setCreateLocalServerOpen(false)}
           onCreate={createLocalServer}
         />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -611,21 +609,6 @@ function LeaveServer() {
   );
 }
 
-function RestartServer() {
-  const { servers } = useServers();
-  const { restartConfirmServer, restartRestoreTarget, cancelRestartServer, restartConfirmedServer } =
-    useServerSettings();
-  return (
-    <RestartServerDialog
-      server={restartConfirmServer()}
-      servers={servers()}
-      onClose={cancelRestartServer}
-      onRestart={restartConfirmedServer}
-      restoreFocusTarget={restartRestoreTarget()}
-    />
-  );
-}
-
 function TransferSignInDialogs() {
   const { connection } = useProviders();
   return <ProviderSignInDialogs api={connection} opener="transfer" />;
@@ -662,6 +645,7 @@ function ServerSettings() {
     cancelProviderRuntimeDownload,
     cancelProviderSignIn,
     openProviderInstallGuide,
+    recheckMissingProviders,
     setProviderOn,
     providerUseServerId,
     providerDownloadServerId,
@@ -762,7 +746,6 @@ function ServerSettings() {
     refreshServerSettings,
     saveServerIdentity,
     saveServerAppearance,
-    recheckScreenRecording,
     rotateHostKey,
     startNewServer,
     setServerPublished,
@@ -910,6 +893,7 @@ function ServerSettings() {
       get onInstallProvider() {
         return local && providerRuntimeDownloadsAvailable() ? openProviderInstallGuide : undefined;
       },
+      onRecheckMissingProviders: local ? recheckMissingProviders : undefined,
       get onSetProviderOn() {
         return local || server.id === providerUseServerId() ? setProviderOn : undefined;
       },
@@ -987,10 +971,13 @@ function ServerSettings() {
       get onShown() {
         const store = detectionOf();
         const readsUse = !local && server.id === providerUseServerId();
+        const readsAgents = !local && server.id === customAgentsServerId();
         return () => {
           refreshEndpoints();
+          if (readsAgents) void hostCustomAgents.refreshCustomAgents().catch(() => undefined);
           if (store) void store.scan();
           if (readsUse) refreshHostProviderUse();
+          if (local) void recheckMissingProviders().catch(() => undefined);
         };
       },
       refreshCustomProviders: refreshEndpoints,
@@ -1062,6 +1049,7 @@ function ServerSettings() {
       {(server) => (
         <ServerSettingsOverlay
           open={serverSettingsVisible()}
+          onClose={() => setServerSettingsOpen(false)}
           page={windowPage.settingsPlacement("server")}
           sectionQuery={windowPage.serverSettingsQuery()}
           openFirstSectionRequest={windowPage.openFirstServerSectionRequest()}
@@ -1083,7 +1071,8 @@ function ServerSettings() {
           members={serverSettingsMembers()}
           invites={serverSettingsInvites()}
           loading={serverSettingsLoading()}
-          loadError={serverSettingsError()}
+          loadError={serverSettingsError()?.message ?? null}
+          loadErrorReference={serverSettingsError()?.reference ?? null}
           onRetry={() => refreshServerSettings(server().id)}
           onSaveIdentity={saveServerIdentity}
           onSaveAppearance={saveServerAppearance}
@@ -1115,8 +1104,6 @@ function ServerSettings() {
               ? leaveServer
               : undefined
           }
-          onOpenScreenRecordingSettings={() => appPort().openExternal("mac-screen-recording")}
-          onRecheckScreenRecording={recheckScreenRecording}
           storage={storageOptions(server())}
           providers={providerSettings(server())}
           onSwitchToManageProviders={
@@ -1199,8 +1186,7 @@ function ServerSettings() {
                   copy: copyOptions(),
                 }
               : serverCanAdminister(server(), "instance-transfer-v1")
-                ? // Only the transfer in parts carries the chat history; the full copy chooses each part.
-                  {
+                ? {
                     history: serverCanAdminister(server(), "instance-transfer-chunks-v1"),
                     fullCopy:
                       serverCanAdminister(server(), "instance-transfer-chunks-v1") &&
@@ -1319,7 +1305,7 @@ function AppSettings(props: AccountProps) {
   });
   return (
     <Show when={appSettingsMounted()}>
-      <Loading>
+      <LateWindow open={appSettingsVisible()} onClose={() => setAppSettingsOpen(false)}>
         <SettingsModal
           open={appSettingsVisible()}
           page={windowPage.settingsPlacement("personal")}
@@ -1375,6 +1361,7 @@ function AppSettings(props: AccountProps) {
           onCreditsChange={windowPage.adoptCredits}
           creditsChanges={windowPage.creditsChanges()}
           onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
+          creditServerPictures={windowPage.creditServerPictures}
           onContactUs={() => void appPort().openExternal("hosted-server-contact")}
           hostedServersApi={appPort().hostedServers}
           onAddHostedServer={() => {
@@ -1399,7 +1386,7 @@ function AppSettings(props: AccountProps) {
           mobileInstallRequest={mobileInstallRequest()}
           onMobileInstallRequestHandled={clearMobileInstallRequest}
         />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -1470,6 +1457,11 @@ function RemoteDesktop() {
     onSelectDisplay: selectRemoteDesktopDisplay,
   };
 
+  function closeFailedViewer() {
+    hideRemoteDesktopWorkspace();
+    if (remoteDesktopWorkspaceSession()) void disconnectRemoteDesktopWorkspace(false).catch(() => undefined);
+  }
+
   function viewer(id: string) {
     const initial = untrack(remoteDesktopWorkspaceServer);
     if (!initial || initial.id !== id) return null;
@@ -1478,7 +1470,7 @@ function RemoteDesktop() {
       return current?.id === id ? current : (last ?? initial);
     });
     return (
-      <Loading>
+      <LateWindow open={remoteDesktopWorkspaceVisible()} onClose={closeFailedViewer}>
         <RemoteDesktopWorkspace
           {...actions}
           server={server()}
@@ -1490,7 +1482,7 @@ function RemoteDesktop() {
           connectionError={remoteDesktopConnectionError()}
           onViewerState={(state) => reportRemoteDesktopViewerFailed(state === "error")}
         />
-      </Loading>
+      </LateWindow>
     );
   }
 

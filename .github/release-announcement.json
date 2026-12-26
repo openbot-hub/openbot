@@ -1,10 +1,10 @@
 {
-  "version": "0.96.2",
+  "version": "0.96.6",
   "highlights": [
-    "Update your joined server to 0.96.2 to use the new server features and fixes.",
-    "On a Mac with Mistral agents, sign in to Mistral one more time after the update.",
-    "Make your own app or game in the new App Studio: say what you want, play it, and share it with a link.",
-    "Start a thread in a channel, talk with your voice in a thread, and choose a model for each routine.",
-    "Long chats react faster, and the OpenBot window no longer stops and reloads again and again on some computers."
+    "Update your joined server to 0.96.6 to use the new server features and fixes.",
+    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
+    "A Claude agent no longer stays at \"working\" after it finishes.",
+    "Your unsent text now comes back after a crash or a forced quit.",
+    "The Computer view of a joined server now opens faster."
   ]
 }

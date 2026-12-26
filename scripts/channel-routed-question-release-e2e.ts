@@ -4,22 +4,33 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentPromptResolution, AgentSummary, ChannelMessage } from "@openbot/contracts/ipc";
+import type { AgentPromptResolution, ChannelMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import { ChannelImages } from "../src/backend/channel-images";
-import { ChannelService } from "../src/backend/channel-service";
+import { mcpTaskSenderId } from "../src/backend/agent/mcp-task-access";
+import type { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentSummary, createChannelService, untilDefined } from "./channel-service-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-routed-question-release-e2e");
 const OWNER = { id: "member-owner", name: "Owner" };
 const OTHER = { id: "member-other", name: "Other" };
+const APP = { id: mcpTaskSenderId("a".repeat(64)), name: "External app" };
 const FIRST_REQUEST = "Draft the launch post.";
 const FOLLOW_UP = "Add a short summary at the end.";
-const WAIT_MS = 5_000;
-
-type CaseName = "samePerson" | "otherPerson" | "questionAfterFollowUp" | "oneMember";
+type CaseName =
+  | "samePerson"
+  | "otherPerson"
+  | "questionAfterFollowUp"
+  | "oneMember"
+  | "routineRouted"
+  | "routineNamed"
+  | "handoffNamed"
+  | "appNamed"
+  | "otherPersonNamed"
+  | "routineFromApp"
+  | "personFromApp";
+type FirstRequest = "person" | "routine" | "handoff" | "app";
 
 interface Release {
   agentId: string;
@@ -39,37 +50,11 @@ interface Report {
 }
 const report: Report = { cases: {}, passed: false };
 
-const agent = (id: string, name: string): AgentSummary => ({
-  id,
-  name,
-  title: "",
-  description: "",
-  notifications: false,
-  provider: "codex",
-  model: "gpt-5.5",
-  reasoningEffort: "low",
-  threadId: null,
-  workspacePath: "/workspace",
-  preview: "",
-  updatedAt: null,
-  avatarSeed: id,
-  avatarHue: null,
-  avatarUrl: null,
-});
+const agent = (id: string, name: string) => agentSummary({ id, name, reasoningEffort: "low" });
 const lead = agent("agent-lead", "Lead");
 const writer = agent("agent-writer", "Writer");
 const editor = agent("agent-editor", "Editor");
 const agents = [lead, writer, editor];
-
-async function until<T>(read: () => T | undefined, what: string): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const value = read();
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((done) => setImmediate(done));
-  }
-}
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-routed-question-release-"));
 const database = new OpenBotDatabase(directory);
@@ -116,41 +101,36 @@ const questionCard = (
 
 try {
   await Effect.runPromise(database.initialize());
-  const service = new ChannelService(
-    database,
-    new MailboxStore(directory, join(directory, "shared"), database),
-    new ChannelImages(join(directory, "channel-images")),
-    {
-      agents: () => agents,
-      generate: () =>
-        Effect.sync(() => {
-          for (const [channelId, showQuestion] of questionsAtRouting) {
-            questionsAtRouting.delete(channelId);
-            showQuestion();
-          }
-          return JSON.stringify({ agentIds: [writer.id] });
-        }),
-      schedule: () => {},
-      interrupt: () => Effect.void,
-      busy: (agentId, channelId) => {
-        if (agentId !== writer.id || !busyWriters.has(channelId)) return false;
-        if (followUpOwner(channelId) === writer.id) routedWaits.add(channelId);
-        return true;
-      },
-      releaseQuestions: (agentId, threadId, turnId) => {
-        releases.push({ agentId, threadId, turnId });
-      },
-      changed: () => {},
-      error: (error) => {
-        throw error;
-      },
+  const { service } = createChannelService(database, directory, {
+    agents: () => agents,
+    generate: () =>
+      Effect.sync(() => {
+        for (const [channelId, showQuestion] of questionsAtRouting) {
+          questionsAtRouting.delete(channelId);
+          showQuestion();
+        }
+        return JSON.stringify({ agentIds: [writer.id] });
+      }),
+    busy: (agentId, channelId) => {
+      if (agentId !== writer.id || !busyWriters.has(channelId)) return false;
+      if (followUpOwner(channelId) === writer.id) routedWaits.add(channelId);
+      return true;
     },
-  );
+    releaseQuestions: (agentId, threadId, turnId) => {
+      releases.push({ agentId, threadId, turnId });
+    },
+  });
+
   channels = service;
 
   const runCase = async (
     followUpAuthor: typeof OWNER,
-    options: { oneMember?: boolean; questionAfterFollowUp?: boolean } = {},
+    options: {
+      oneMember?: boolean;
+      questionAfterFollowUp?: boolean;
+      startedBy?: FirstRequest;
+      namesAgent?: boolean;
+    } = {},
   ): Promise<CaseReport> => {
     const channelId = randomUUID();
     const turnId = `turn-${randomUUID()}`;
@@ -188,12 +168,47 @@ try {
         ),
       );
 
-    await send(FIRST_REQUEST, writer.id, OWNER);
-    const firstTask = await until(
+    const startWork: Record<FirstRequest, () => Promise<unknown>> = {
+      person: () => send(FIRST_REQUEST, writer.id, OWNER),
+      app: () => send(FIRST_REQUEST, writer.id, APP),
+      routine: () =>
+        runCauseEffect(
+          service.command(
+            {
+              type: "request",
+              operationId: randomUUID(),
+              channelId,
+              text: FIRST_REQUEST,
+              recipientAgentId: writer.id,
+              requestMessageId: randomUUID(),
+              origin: {
+                kind: "routine",
+                routineId: "routine-launch",
+                routineName: "Daily launch",
+                runId: "run-launch",
+              },
+            },
+            OWNER,
+          ),
+        ),
+      handoff: () =>
+        runCauseEffect(
+          service.handoff({
+            operationId: randomUUID(),
+            channelId,
+            text: FIRST_REQUEST,
+            recipientAgentIds: [writer.id],
+            sourcePaths: [],
+            senderAgentId: editor.id,
+          }),
+        ),
+    };
+    await startWork[options.startedBy ?? "person"]();
+    const firstTask = await untilDefined(
       () => service.store.tasks(channelId).find((task) => task.instruction === FIRST_REQUEST),
       "the first request",
     );
-    const firstTurn = await until(
+    const firstTurn = await untilDefined(
       () =>
         service.store
           .assignments(channelId)
@@ -215,8 +230,11 @@ try {
     busyWriters.add(channelId);
     const before = releases.length;
 
-    await send(FOLLOW_UP, null, followUpAuthor);
-    await until(() => (routedWaits.has(channelId) ? true : undefined), "the routed follow-up to wait for the writer");
+    await send(FOLLOW_UP, options.namesAgent ? writer.id : null, followUpAuthor);
+    await untilDefined(
+      () => (routedWaits.has(channelId) ? true : undefined),
+      "the routed follow-up to wait for the writer",
+    );
     const result = {
       routedOwner: followUpOwner(channelId),
       releases: releases.slice(before).filter((release) => release.turnId === turnId),
@@ -259,6 +277,29 @@ try {
   report.cases.oneMember = oneMember;
   assert.equal(oneMember.routedOwner, writer.id, "The only member did not get the follow-up.");
   assert.equal(oneMember.releases.length, 1, "The follow-up did not close the only member's open question.");
+
+  const closes: Partial<Record<CaseName, CaseReport>> = {
+    routineRouted: await runCase(OWNER, { startedBy: "routine" }),
+    routineNamed: await runCase(OWNER, { startedBy: "routine", namesAgent: true }),
+    handoffNamed: await runCase(OWNER, { startedBy: "handoff", namesAgent: true }),
+    appNamed: await runCase(OWNER, { startedBy: "app", namesAgent: true }),
+  };
+  Object.assign(report.cases, closes);
+  for (const [name, result] of Object.entries(closes))
+    assert.equal(
+      result.releases.length,
+      1,
+      `${name}: a person's message did not close a question of work that no person started.`,
+    );
+
+  const staysOpen: Partial<Record<CaseName, CaseReport>> = {
+    otherPersonNamed: await runCase(OTHER, { namesAgent: true }),
+    routineFromApp: await runCase(APP, { startedBy: "routine", namesAgent: true }),
+    personFromApp: await runCase(APP, { namesAgent: true }),
+  };
+  Object.assign(report.cases, staysOpen);
+  for (const [name, result] of Object.entries(staysOpen))
+    assert.deepEqual(result.releases, [], `${name}: the message closed a question that is not of its sender.`);
 
   report.passed = true;
 } catch (error) {

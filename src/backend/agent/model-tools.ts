@@ -1,3 +1,4 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type {
   AgentBackupModelChoice,
   AgentBackupModels,
@@ -26,7 +27,7 @@ import type { AgentProvider } from "../agent-client";
 import { isEncodedModelOf } from "../encoded-model-id";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { AgentSettingsRefused } from "./agent-settings-refused";
-import { providerLabel } from "./thread-items";
+import { keepsReasoningEffort } from "./provider-models";
 import { returnsAfterProviderError } from "./usage-limit-gate";
 
 export interface ModelRequest {
@@ -65,12 +66,13 @@ interface ProviderModels {
 }
 
 type ToolModel = Pick<AgentModelOption, "id" | "name"> &
-  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts">>;
+  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending">>;
 
 function toolModel(model: AgentModelOption): ToolModel {
   return {
     id: model.id,
     name: model.name,
+    ...(model.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
     ...(model.reasoningEffortConfigurable === false
       ? {}
       : {
@@ -96,7 +98,7 @@ export function requireRunnableProvider(
   throw new AgentSettingsRefused(
     providerNotReadyText(
       model.id,
-      providerLabel(model.provider),
+      agentProviderName(model.provider),
       statuses.find((row) => row.id === model.provider),
     ),
   );
@@ -125,7 +127,7 @@ function providerFailedText(model: string, provider: string, message: string): s
 }
 
 function providerWithoutModelsText(provider: AgentProvider, statuses: readonly ProviderStatusRow[]): string {
-  const name = providerLabel(provider);
+  const name = agentProviderName(provider);
   const row = statuses.find((candidate) => candidate.id === provider);
   if (row && !providerCanRun(provider, statuses)) {
     if (row.off) return sourceText("error.agent.providerOff", { provider: name, settings: FIX_IN });
@@ -161,7 +163,7 @@ const FIX_IN = "Server settings > Providers";
 function emptyCatalogMessage(provider: AgentProvider): string {
   if (provider === "muse")
     return "Muse Code is signed in, but Muse Code sent no models for this account. Muse Code may not be available in the country where this agent runs, or this account may have no access to Muse Code models. The provider settings cannot fix this. Choose a model from another provider.";
-  return `${providerLabel(provider)} is ready, but it lists no models now. Choose a model from another provider.`;
+  return `${agentProviderName(provider)} is ready, but it lists no models now. Choose a model from another provider.`;
 }
 
 const SHORT_LIST_LENGTH = 8;
@@ -186,7 +188,7 @@ interface TurnedOffModels {
 function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
   const listed = off.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
   const omitted = off.length - listed.length;
-  const reason = `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`;
+  const reason = `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${agentProviderName(provider)} > Models.`;
   if (omitted === 0) return { models: listed, reason };
   return {
     models: listed,
@@ -221,7 +223,7 @@ interface CustomEndpointModels {
 }
 
 function endpointWaitText(endpoint: ListedCustomEndpoint): string {
-  const runner = providerLabel(endpoint.provider);
+  const runner = agentProviderName(endpoint.provider);
   if (!endpoint.waitsForAgents) return sourceText("error.agent.endpointLoading", { runner });
   if (endpoint.waitsForAgents.length === 0)
     return sourceText("error.agent.endpointWaitsForWork", { runner, settings: FIX_IN });
@@ -276,7 +278,7 @@ function customEndpointModels(
   turnedOff: (model: AgentModelOption) => boolean,
 ): CustomEndpointModels[] {
   return endpoints.flatMap((endpoint) => {
-    const runner = providerLabel(endpoint.provider);
+    const runner = agentProviderName(endpoint.provider);
     const canRun = providerCanRun(endpoint.provider, statuses);
     const all = canRun
       ? models.filter((model) => model.provider === endpoint.provider && model.id.startsWith(`${endpoint.id}/`))
@@ -506,7 +508,7 @@ export function requestedBackupModels(
         continue;
       }
       throw new AgentSettingsRefused(
-        sourceText("error.provider.accountNotFound", { provider: providerLabel(provider) }),
+        sourceText("error.provider.accountNotFound", { provider: agentProviderName(provider) }),
       );
     }
     const account = accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId };
@@ -602,7 +604,7 @@ export function requestedToolModel(
         first
           ? sourceText("error.agent.modelVariantNotListed", {
               model,
-              provider: providerLabel(first.provider),
+              provider: agentProviderName(first.provider),
               models: variants.map((candidate) => candidate.id).join(", "),
             })
           : unlistedModelText(model, provider, models, statuses, hiddenModels, endpoints),
@@ -616,6 +618,8 @@ export function requestedToolModel(
 }
 
 export function requireReasoningEffort(model: AgentModelOption, effort: AgentReasoningEffort): void {
+  if (model.reasoningEffortsPending)
+    throw new AgentSettingsRefused(sourceText("error.agent.reasoningEffortsPending", { model: model.id }));
   if (model.supportedReasoningEfforts.includes(effort)) return;
   throw new AgentSettingsRefused(
     model.reasoningEffortConfigurable === false
@@ -691,11 +695,14 @@ export function requestedRuntime(
     endpoints,
   );
   if (requested) {
-    const nextEffort =
-      target.pendingRuntime?.provider === requested.provider
-        ? target.pendingRuntime.reasoningEffort
-        : target.reasoningEffort;
-    const keptEffort = requested.supportedReasoningEfforts.includes(nextEffort)
+    const effortOwner = target.pendingRuntime?.provider === requested.provider ? target.pendingRuntime : target;
+    const nextEffort = effortOwner.reasoningEffort;
+    const sameModel = requested.provider === effortOwner.provider && requested.id === effortOwner.model;
+    const keptEffort = (
+      sameModel
+        ? keepsReasoningEffort(requested, nextEffort)
+        : requested.supportedReasoningEfforts.includes(nextEffort)
+    )
       ? nextEffort
       : requested.defaultReasoningEffort;
     return {

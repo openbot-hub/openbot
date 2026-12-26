@@ -29,6 +29,7 @@ import {
 import { EMPTY_DRAFT } from "../composer-draft";
 import type { ConversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationTarget } from "../conversation-types";
+import { createInterruptionCheck, type InterruptionCheck } from "../voice-interruption-check";
 import {
   microphoneName,
   notUnderstoodError,
@@ -39,6 +40,7 @@ import {
 import { createTalkControl } from "../voice-talk-mode";
 import type { VoiceSend } from "./composer-actions";
 import { LEVEL_INTERVAL_MS, quietLevels } from "./live-voice-levels";
+import { usesUnsavedDefaultModel } from "./voice-store";
 
 const SPEECH_LOUDNESS = 0.3;
 const SPEECH_START_MS = 240;
@@ -104,6 +106,7 @@ export interface VoiceConversationDeps {
   end: () => void;
   keepWords: (words: string) => void;
   showFailure: (message: string) => void;
+  offerLanguageChoice: ((target: ConversationTarget) => void) | undefined;
 }
 
 interface Recording {
@@ -117,6 +120,7 @@ interface Turn extends Recording {
   own: number;
   stream: MediaStream;
   context: AudioContext | undefined;
+  interruption: InterruptionCheck | undefined;
   timers: Array<ReturnType<typeof setInterval>>;
   spoke: boolean;
   roomNoise: boolean;
@@ -162,6 +166,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let leaving = false;
   const serverKind = deps.serverId === LOCAL_SERVER_ID ? "local" : "remote";
   let ownServer = false;
+  let usesDefaultParakeet = false;
   const downloadListeners: Array<() => void> = [];
   const downloads: Array<{ modelId: string; bytes: number; share: number }> = [];
   const transcription = () => {
@@ -394,6 +399,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
         void speech.prepareAgent(deps.agentId, deps.serverId).catch(() => undefined);
       const selected = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
       ownServer = server?.routes.dictation === true;
+      usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
       cloud = !ownServer && selected?.kind === "cloud";
       preparation = "ready";
       analytics.track("voice_conversation_action", {
@@ -527,6 +533,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       recorder: createRecorder(stream),
       chunks: [],
       context: undefined,
+      interruption: createInterruptionCheck(stream, (pcm) => speechPort().voice.hasSpeech({ pcm })),
       timers: [],
       startedAt: performance.now(),
       spoke: false,
@@ -626,24 +633,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
         if (
           !current.spoke &&
           !talk.holding() &&
+          !current.interruption?.checking() &&
           silentFor >= RESTART_QUIET_MS &&
           performance.now() - current.startedAt >= SILENT_RECORDING_MS
         )
           restartRecording(current);
         const replying = step === "waiting" && reading() !== null;
+        const interruption = replying && !talk.push() ? current.interruption : undefined;
         if (loudness >= (replying ? REPLY_SPEECH_LOUDNESS : SPEECH_LOUDNESS)) {
           loudFor += LEVEL_INTERVAL_MS;
           quietFor = 0;
           if (loudFor >= (replying ? REPLY_SPEECH_START_MS : SPEECH_START_MS) && !current.spoke) {
-            current.spoke = true;
-            if (step === "waiting" && sending === 0) holdReply();
-            setState((draft) => {
-              draft.error = null;
-            });
+            if (interruption)
+              interruption.check(() => {
+                if (turn === current && !current.spoke && step === "waiting" && reading() !== null)
+                  startSpeech(current);
+              });
+            else startSpeech(current);
           }
         } else {
           loudFor = 0;
           quietFor += LEVEL_INTERVAL_MS;
+          interruption?.keepWarm();
           if (current.spoke && quietFor >= turnEndSilenceMs && !talk.push()) endTurn(current);
         }
         if (
@@ -656,6 +667,14 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
           checkHeldWords(current);
       }, LEVEL_INTERVAL_MS),
     );
+  }
+
+  function startSpeech(current: Turn): void {
+    current.spoke = true;
+    if (step === "waiting" && sending === 0) holdReply();
+    setState((draft) => {
+      draft.error = null;
+    });
   }
 
   function checkHeldWords(current: Turn): void {
@@ -829,6 +848,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     });
     if (delivered) {
       sentTurns += 1;
+      if (!transcriptionFailed) offerLanguageChoice();
       if (step === "waiting") await listenWhileWaiting(own);
       return;
     }
@@ -893,6 +913,17 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     if (!disposed) deps.end();
   }
 
+  function offerLanguageChoice(): void {
+    if (!usesDefaultParakeet) return;
+    usesDefaultParakeet = false;
+    void deps.voice
+      .getSettings()
+      .then((settings) => {
+        if (!disposed && !settings.saved) deps.offerLanguageChoice?.(target);
+      })
+      .catch(() => undefined);
+  }
+
   async function heardRecording(recording: Blob): Promise<string | undefined> {
     if (!deps.keepsRecording || !deps.hearsAudio()) return undefined;
     try {
@@ -933,6 +964,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     current.timers = [];
     void current.context?.close();
     current.context = undefined;
+    current.interruption?.close();
+    current.interruption = undefined;
     for (const track of current.stream.getTracks()) track.stop();
   }
 

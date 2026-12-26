@@ -47,6 +47,7 @@ import { type HostRestartEvent, hostRestartEvent } from "./host-update-v1";
 import { type LibraryFoldersEvent, libraryFoldersEvent } from "./library-folders-events-v1";
 import { type LiveVoiceEvent, liveVoiceEvent } from "./live-voice-v1";
 import { type MachineAlertEvent, machineAlertEvent } from "./machine-resources-v1";
+import { type McpServersEvent, mcpServersEvent } from "./mcp-servers-events-v1";
 import { type MessagePinsEvent, messagePinsEvent } from "./message-pins-v1";
 import { type ModelSwitchErrorEvent, modelSwitchErrorEvent } from "./model-switch-error-v1";
 import { type NearWalletEvent, nearWalletEvent } from "./near-wallet-v1";
@@ -64,6 +65,7 @@ import {
   routineThreadTurnEvent,
   routineThreadTurnToCurrent,
 } from "./routine-thread-turn-v1";
+import { type RunningTurnStepsEvent, runningTurnStepsEvent } from "./running-turn-steps-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -98,6 +100,7 @@ export type OptionalTeamEvent =
   | AgentTasksEvent
   | AgentTaskConversationChangeEvent
   | AgentTaskStepEvent
+  | RunningTurnStepsEvent
   | AgentWaitsInvalidatedEvent
   | ChannelEvent
   | DashboardEvent
@@ -111,6 +114,7 @@ export type OptionalTeamEvent =
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
   | MachineAlertEvent
+  | McpServersEvent
   | MessagePinsEvent
   | ModelSwitchErrorEvent
   | UsageLimitReachedEvent
@@ -169,6 +173,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserUserControlEvent(value) ??
     (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??
     agentTaskStepEvent(value) ??
+    runningTurnStepsEvent(value) ??
     agentWaitsInvalidatedEvent(value) ??
     channelEvent(value) ??
     dashboardEvent(value) ??
@@ -182,6 +187,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     liveVoiceEvent(value) ??
     geminiLiveVoiceEvent(value) ??
     machineAlertEvent(value) ??
+    mcpServersEvent(value) ??
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??
     usageLimitReachedEvent(value) ??

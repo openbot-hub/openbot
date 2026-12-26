@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Zaloguj się adresem e-mail OpenBot, którym utworzono tego hosta.",
   "error.team.hostNotConfigured": "Host zespołu nie jest skonfigurowany.",
   "error.team.alreadyConfigured": "Serwer zespołu jest już skonfigurowany.",
-  "error.team.identityCreateFailed": "Nie udało się utworzyć tożsamości zespołu.",
   "error.team.accountChangedDuringCreate": "Zalogowane konto zmieniło się podczas tworzenia tego serwera.",
-  "error.team.notConfigured": "Ten OpenBot nie został skonfigurowany.",
   "error.team.keyRotationMissing": "Żadna zmiana klucza serwera nie czeka.",
   "error.team.serverNotActive": "Ten serwer nie jest już aktywnym serwerem zalogowanego konta.",
   "error.team.newServerHasWallet":
@@ -84,6 +82,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "To połączenie nie obsługuje skryptów sprawdzających rutyn.",
   "error.team.routineEndTimesUnsupported": "To połączenie nie obsługuje czasu zakończenia rutyn.",
   "error.team.routineModelsUnsupported": "To połączenie nie obsługuje modeli rutyn.",
+  "error.team.threadModelsUnsupported": "To połączenie nie obsługuje modeli dla wątków.",
   "error.team.historyDeleteUnsupported": "To połączenie nie obsługuje usuwania historii.",
   "error.team.channelTaskCancelUnsupported": "To połączenie nie obsługuje anulowania zadań kanałów.",
   "error.team.membersCannotDeleteChannels": "Członkowie nie mogą usuwać kanałów.",

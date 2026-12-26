@@ -4,14 +4,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, type RoutineModelChoice } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentBackupModelChoice,
+  type AgentEvent,
+  type RoutineModelChoice,
+} from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, AgentProvider, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { AppServerNotification, AppServerRequest, ResponseDecoder } from "../src/backend/protocol";
+import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
+import type { ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
+import type { AgentClientEvents } from "./provider-fakes/agent-stand-in";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor as waitWithLimit } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/routine-model-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-model-"));
@@ -26,6 +33,7 @@ mkdirSync(home, { recursive: true });
 await writeFile(process.env.OPENBOT_CODEX_PATH, "#!/bin/sh\necho 'codex-cli 0.178.0'\n", { mode: 0o755 });
 await writeFile(process.env.OPENBOT_CLAUDE_PATH, "#!/bin/sh\necho '2.1.326 (Claude Code)'\n", { mode: 0o755 });
 
+const WAIT_LIMIT_MS = 6_000;
 const LONG_TIMER_MS = 60_000;
 const longTimers = new Set<() => void>();
 const realSetTimeout = globalThis.setTimeout;
@@ -41,6 +49,7 @@ Object.defineProperty(globalThis, "setTimeout", {
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { THREAD_TITLE_MARKER } = await import("../src/backend/agent/thread-title");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
@@ -57,14 +66,8 @@ const EFFORTS = {
   supportedReasoningEfforts: ["low", "medium", "high"].map((reasoningEffort) => ({ reasoningEffort })),
 };
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
 interface Turn {
+  client: StandIn;
   provider: AgentProvider;
   model: string;
   effort: string;
@@ -76,13 +79,14 @@ interface Turn {
 }
 
 const turns: Turn[] = [];
+const toolAnswers = new Map<string, string>();
 const limited = new Set<string>();
 const signedOut = new Set<AgentProvider>();
 let holdText: string | null = null;
 let limitTimers: Array<() => void> = [];
 let sequence = 0;
 
-class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
+class StandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly contextCompaction = "events";
   running = false;
 
@@ -113,8 +117,12 @@ class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 
   notify(): void {}
-  respond(): void {}
-  respondError(): void {}
+  respond(id: string | number, result: unknown): void {
+    toolAnswers.set(String(id), JSON.stringify(result));
+  }
+  respondError(id: string | number, error: unknown): void {
+    toolAnswers.set(String(id), JSON.stringify(error));
+  }
 
   #answer(method: string, params: DynamicRecord): unknown {
     switch (method) {
@@ -150,6 +158,7 @@ class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
     const send = (method: string, body: DynamicRecord) =>
       this.emit("notification", { method, params: { threadId, ...body } });
     const turn: Turn = {
+      client: this,
       provider: this.provider,
       model: String(params.model),
       effort: String(params.effort),
@@ -180,39 +189,11 @@ class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 6_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 10));
-  }
-}
+const waitFor = <T>(label: string, read: () => T | null | undefined | false) =>
+  waitWithLimit(label, read, WAIT_LIMIT_MS, 10);
 
 const clients = new Map<AgentProvider, StandIn>();
+const everyClient: StandIn[] = [];
 const events: AgentEvent[] = [];
 
 async function startService() {
@@ -222,12 +203,13 @@ async function startService() {
   const service = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "claude"),
     clientFactory: (provider) => {
       const client = new StandIn(provider);
       clients.set(provider, client);
+      everyClient.push(client);
       return client;
     },
   });
@@ -279,6 +261,7 @@ const runOf = (routineId: string, runId: string) =>
 const turnsSince = (from: number, name: string) => turns.slice(from).filter((turn) => currentMark(turn.text) === name);
 
 function currentMark(text: string): string | undefined {
+  if (text.includes(THREAD_TITLE_MARKER)) return undefined;
   return text.match(/FOLLOW|PINNED|OLDCHAT|CHAT-[A-Z-]+/g)?.at(-1);
 }
 
@@ -303,6 +286,52 @@ async function chat(text: string) {
   return waitFor(`the chat turn of ${text}`, () => turnsSince(from, text)[0]);
 }
 
+const taskOf = (taskId: string) => service.listTasks(agentId).tasks.find((task) => task.id === taskId);
+const ran = ({ provider, model, effort }: Turn) => `${provider} ${model} ${effort}`;
+
+function recordedModel(text: string) {
+  const turn = turns.findLast((candidate) => currentMark(candidate.text) === text);
+  const session = database.connection
+    .prepare("SELECT provider, model, effort FROM projection_provider_sessions WHERE external_session_id = ?")
+    .get(turn?.threadId ?? "");
+  return session ? `${session.provider} ${session.model} ${session.effort}` : null;
+}
+
+async function startThread(text: string, model?: AgentBackupModelChoice) {
+  const from = turns.length;
+  const { id: taskId } = await runCauseEffect(service.startTask({ agentId, text, ...(model ? { model } : {}) }));
+  const turn = await waitFor(`the first turn of ${text}`, () => turnsSince(from, text)[0]);
+  return { taskId, ran: ran(turn) };
+}
+
+async function inThread(taskId: string, text: string) {
+  await waitFor("the idle thread", () => !taskOf(taskId)?.activeTurnId);
+  const from = turns.length;
+  await runCauseEffect(service.sendMessage({ agentId, taskId, text, attachmentDraftIds: [] }));
+  await waitFor(`the end of ${text}`, () => {
+    const sent = turnsSince(from, text);
+    return sent.at(-1)?.ended === "completed";
+  });
+  return turnsSince(from, text).map(ran);
+}
+
+async function callTool(turn: Turn, tool: string, args: DynamicRecord): Promise<string> {
+  const id = `tool-${++sequence}`;
+  turn.client.emit("request", {
+    id,
+    method: "item/tool/call",
+    params: {
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+      callId: id,
+      namespace: "openbot",
+      tool,
+      arguments: args,
+    },
+  });
+  return waitFor(`the answer of ${tool}`, () => toolAnswers.get(id));
+}
+
 async function check(name: string, body: () => Promise<unknown>) {
   const startedAt = performance.now();
   try {
@@ -324,6 +353,7 @@ try {
     assert.deepEqual(await run(follow, "FOLLOW"), [`codex ${BIG} high`]);
     await runCauseEffect(service.updateAgent({ agentId, model: MIDDLE, reasoningEffort: "medium" }));
     assert.deepEqual(await run(follow, "FOLLOW"), [`codex ${MIDDLE} medium`]);
+    assert.equal(recordedModel("FOLLOW"), `codex ${MIDDLE} medium`);
     assert.deepEqual(service.listRoutineModels({ agentId }), []);
   });
 
@@ -437,6 +467,9 @@ try {
       const status = runOf(pinned, second)?.status;
       return status !== "running" && status !== "queued";
     });
+    await waitFor("the restarted Codex", () =>
+      service.getStatus().providers?.some(({ id, state }) => id === "codex" && state === "available"),
+    );
     return runOf(pinned, second)?.status;
   });
 
@@ -544,13 +577,305 @@ try {
     await runCauseEffect(service.deleteAgent(copy.id));
   });
 
-  await check("the model stays after a restart and goes with its routine", async () => {
+  await runCauseEffect(service.updateAgent({ agentId, provider: "codex", model: BIG, reasoningEffort: "high" }));
+  const smallLow = { provider: "codex", model: SMALL, reasoningEffort: "low" } as const;
+  const opusMedium = { provider: "claude", model: OPUS, reasoningEffort: "medium" } as const;
+  let own = "";
+  let plain = "";
+
+  await check("steps of two agents in one workflow keep their own models, and Stop reaches each step", async () => {
+    const stepAgent = async (name: string, provider: "codex" | "claude", model: string) => {
+      const { id } = await runCauseEffect(
+        service.createAgentProfile({ name, description: "Runs steps.", avatarSeed: "chief", avatarHue: null }),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: id, provider, model, reasoningEffort: "medium" }));
+      return id;
+    };
+    const coder = await stepAgent("Coder", "codex", BIG);
+    const writer = await stepAgent("Writer", "claude", OPUS);
+    const runStep = (stepAgentId: string, text: string) =>
+      runCauseEffect(
+        service.enqueueRoutineHandoff({
+          run: {
+            id: "workflow-run",
+            routineId: "workflow",
+            routineName: "Release",
+            scheduledFor: "2026-12-26T00:00:00Z",
+          },
+          agentId: stepAgentId,
+          text,
+          inThread: true,
+          idempotencyKey: text,
+        }),
+      );
+    const savedModel = (turn: Turn) =>
+      database.connection
+        .prepare("SELECT provider, model FROM agent_usage_activity WHERE turn_id = ? AND kind = 'turn'")
+        .get(turn.turnId);
+    const from = turns.length;
+    holdText = "CHAT-STEP-CODER";
+    const [coderDelivery] = await Promise.all([runStep(coder, "CHAT-STEP-CODER"), runStep(writer, "CHAT-STEP-WRITER")]);
+    const coderTurn = await waitFor("the Codex step", () => turnsSince(from, "CHAT-STEP-CODER")[0]);
+    const writerTurn = await waitFor("the Claude step", () => turnsSince(from, "CHAT-STEP-WRITER")[0]);
+    await waitFor("the end of the Claude step", () => writerTurn.ended);
+    await waitFor("the usage of both steps", () => savedModel(coderTurn) && savedModel(writerTurn));
+    assert.deepEqual({ ...savedModel(coderTurn) }, { provider: "codex", model: BIG });
+    assert.deepEqual({ ...savedModel(writerTurn) }, { provider: "claude", model: OPUS });
+    await runCauseEffect(service.interruptHandoff(coder, coderDelivery, coderTurn.turnId));
+    assert.equal(await waitFor("the stop of the Codex step", () => coderTurn.ended), "interrupted");
+    holdText = null;
+  });
+
+  await check("a new thread runs on its own model, and other threads and the main chat do not", async () => {
+    const chosen = await startThread("CHAT-THREAD-OWN", smallLow);
+    const other = await startThread("CHAT-THREAD-PLAIN");
+    own = chosen.taskId;
+    plain = other.taskId;
+    assert.deepEqual([chosen.ran, other.ran], [`codex ${SMALL} low`, `codex ${BIG} high`]);
+    assert.equal(taskOf(own)?.model?.model, SMALL);
+    assert.equal(taskOf(plain)?.model, undefined);
+    assert.deepEqual(await inThread(own, "CHAT-THREAD-MORE"), [`codex ${SMALL} low`]);
+    assert.equal((await chat("CHAT-MAIN")).model, BIG);
+    assert.equal(agent().model, BIG);
+  });
+
+  await check("a thread keeps its model when the agent's model changes, and a plain thread follows it", async () => {
+    await runCauseEffect(service.updateAgent({ agentId, model: MIDDLE, reasoningEffort: "medium" }));
+    assert.deepEqual(await inThread(own, "CHAT-THREAD-KEEP"), [`codex ${SMALL} low`]);
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-FOLLOW"), [`codex ${MIDDLE} medium`]);
+    assert.deepEqual(["CHAT-THREAD-KEEP", "CHAT-THREAD-FOLLOW"].map(recordedModel), [
+      `codex ${SMALL} low`,
+      `codex ${MIDDLE} medium`,
+    ]);
+    await runCauseEffect(service.updateAgent({ agentId, model: BIG, reasoningEffort: "high" }));
+  });
+
+  await check("a person changes the model of a thread to another provider and back to the agent's", async () => {
+    service.setTaskModel({ agentId, taskId: plain, model: opusMedium });
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-CLAUDE"), [`claude ${OPUS} medium`]);
+    assert.equal(agent().provider, "codex");
+    service.setTaskModel({ agentId, taskId: plain, model: null });
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-BACK"), [`codex ${BIG} high`]);
+    assert.equal(taskOf(plain)?.model, undefined);
+  });
+
+  await check("a slash command in a thread on Claude starts alone, also when the agent runs on Codex", async () => {
+    const { busyMessageMode = null } = agent();
+    await runCauseEffect(service.updateAgent({ agentId, busyMessageMode: "queue" }));
+    service.setTaskModel({ agentId, taskId: plain, model: opusMedium });
+    holdText = "CHAT-CLAUDE-HOLD";
+    const from = turns.length;
+    const send = (text: string) =>
+      runCauseEffect(service.sendMessage({ agentId, taskId: plain, text, attachmentDraftIds: [] }));
+    await send("CHAT-CLAUDE-HOLD");
+    const held = await waitFor("the held turn", () => turnsSince(from, "CHAT-CLAUDE-HOLD")[0]);
+    await send("CHAT-CLAUDE-BEFORE");
+    await send("/review the change");
+    await send("CHAT-CLAUDE-AFTER");
+    holdText = null;
+    held.finish("completed");
+    await waitFor("the last queued turn", () => turnsSince(from, "CHAT-CLAUDE-AFTER")[0]?.ended);
+    const sent = turns.slice(from).filter(({ text }) => !text.includes(THREAD_TITLE_MARKER));
+    assert.deepEqual(
+      sent.map(({ text }) => [text.includes("/review the change"), currentMark(text)]),
+      [
+        [false, "CHAT-CLAUDE-HOLD"],
+        [false, "CHAT-CLAUDE-BEFORE"],
+        [true, undefined],
+        [false, "CHAT-CLAUDE-AFTER"],
+      ],
+    );
+    assert.deepEqual([...new Set(sent.map(ran))], [`claude ${OPUS} medium`]);
+    service.setTaskModel({ agentId, taskId: plain, model: null });
+    await waitFor("the idle thread", () => !taskOf(plain)?.activeTurnId);
+    await runCauseEffect(service.updateAgent({ agentId, busyMessageMode }));
+  });
+
+  await check("a thread on another provider runs while the agent's own provider is signed out", async () => {
+    const codexIs = (state: string) =>
+      waitFor(`codex to be ${state}`, () =>
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === state),
+      );
+    service.setTaskModel({ agentId, taskId: plain, model: opusMedium });
+    signedOut.add("codex");
+    for (const client of everyClient) if (client.provider === "codex" && client.running) client.crash();
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("sign-in-required");
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-SIGNED-OUT"), [`claude ${OPUS} medium`]);
+    const started = await startThread("CHAT-NEW-THREAD-SIGNED-OUT", opusMedium);
+    assert.equal(started.ran, `claude ${OPUS} medium`);
+    assert.equal(taskOf(started.taskId)?.model?.model, OPUS);
+    signedOut.delete("codex");
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("available");
+    service.setTaskModel({ agentId, taskId: plain, model: null });
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-SIGNED-IN"), [`codex ${BIG} high`]);
+  });
+
+  await check("a limit on a thread's model moves only that thread to a backup model", async () => {
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: { automatic: true, order: [opusMedium] } }));
+    limited.add(SMALL);
+    longTimers.clear();
+    assert.deepEqual(await inThread(own, "CHAT-THREAD-LIMIT"), [`codex ${SMALL} low`, `claude ${OPUS} medium`]);
+    assert.deepEqual([agent().provider, agent().model], ["codex", BIG]);
+    const mainTurn = await chat("CHAT-MAIN-LIMIT");
+    assert.equal(mainTurn.model, BIG);
+    await waitFor("the end of the chat turn", () => mainTurn.ended);
+    assert.equal(taskOf(own)?.model?.model, SMALL, "The thread keeps the model that the person chose.");
+    limited.delete(SMALL);
+    for (const wake of [...longTimers]) wake();
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: null }));
+  });
+
+  await check("a thread says when a backup model answers, and when its own model is back", async () => {
+    const lines = (taskId: string) =>
+      database.connection
+        .prepare(
+          `SELECT item_type, message_json FROM projection_thread_messages
+           WHERE thread_id = ? AND author = 'system' ORDER BY created_at, ordinal`,
+        )
+        .all(taskOf(taskId)?.threadId ?? "")
+        .map((row) => [row.item_type, JSON.parse(String(row.message_json)).text]);
+    const middleLow = { provider: "codex", model: MIDDLE, reasoningEffort: "low" } as const;
+    const nameOf = (id: string) => service.listModels().find((model) => model.id === id)?.name ?? id;
+    const backup = { model: `Claude · ${nameOf(OPUS)}` };
+    const ownName = { model: `ChatGPT · ${nameOf(MIDDLE)}` };
+    const left = ["model-switch:usage-limit", sourceText("status.agent.modelSwitchedForLimit", backup)];
+    const back = ["model-switch:usage-limit-ended", sourceText("status.agent.modelTriedAfterLimit", ownName)];
+    const chatLines = () =>
+      database.connection
+        .prepare("SELECT count(*) AS count FROM projection_thread_messages WHERE item_type LIKE 'model-switch:%'")
+        .get()?.count;
+    const returns = async (text: string) => {
+      limited.delete(MIDDLE);
+      for (const deadline = Date.now() + 6_000; Date.now() < deadline; ) {
+        for (const wake of [...longTimers]) wake();
+        const [model] = await inThread(taskId, text);
+        if (model === `codex ${MIDDLE} low`) return;
+      }
+      throw new Error("The thread did not go back to its own model.");
+    };
+    const earlier = Number(chatLines());
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: { automatic: true, order: [opusMedium] } }));
+
+    const { taskId } = await startThread("CHAT-NOTE-FIRST", middleLow);
+    await waitFor("the end of the first turn", () => !taskOf(taskId)?.activeTurnId);
+    assert.deepEqual(lines(taskId), [], "A thread on its own model has no line.");
+    limited.add(MIDDLE);
+    longTimers.clear();
+    await inThread(taskId, "CHAT-NOTE-LIMIT");
+    assert.deepEqual(lines(taskId), [left]);
+    const shown = await waitFor("the backup's answer", () => {
+      const { messages } = service.readTask(agentId, taskId);
+      return messages.some((message) => message.text === `Done on ${OPUS}.`) && messages;
+    });
+    const at = (matches: (message: (typeof shown)[number]) => boolean) => shown.findIndex(matches);
+    const line = at((message) => message.text === left[1]);
+    assert.ok(at((message) => message.text === "CHAT-NOTE-LIMIT") < line, "The line is below the message.");
+    assert.ok(line < at((message) => message.text === `Done on ${OPUS}.`), "The line is above the backup's answer.");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-AGAIN"), [`claude ${OPUS} medium`]);
+    assert.deepEqual(lines(taskId), [left], "The next answer of the same backup model adds no line.");
+    const held = await startThread("CHAT-NOTE-HELD", middleLow);
+    await waitFor("the end of the held turn", () => !taskOf(held.taskId)?.activeTurnId);
+    assert.deepEqual([held.ran, lines(held.taskId)], [`claude ${OPUS} medium`, [left]]);
+    service.setTaskModel({ agentId, taskId: held.taskId, model: { ...middleLow, model: BIG } });
+    assert.deepEqual(await inThread(held.taskId, "CHAT-NOTE-CHOSEN"), [`codex ${BIG} low`]);
+    assert.deepEqual(lines(held.taskId), [left], "A model that a person chose adds no line.");
+
+    await returns("CHAT-NOTE-BACK");
+    assert.deepEqual(lines(taskId), [left, back]);
+    await inThread(taskId, "CHAT-NOTE-STAYS");
+    assert.deepEqual(lines(taskId), [left, back]);
+    assert.equal(taskOf(taskId)?.model?.model, MIDDLE, "The menu keeps the model that the person chose.");
+
+    limited.add(MIDDLE);
+    await inThread(taskId, "CHAT-NOTE-RESTART");
+    assert.deepEqual(lines(taskId), [left, back, left]);
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService());
+    limited.delete(MIDDLE);
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-RESTARTED"), [`codex ${MIDDLE} low`]);
+    assert.deepEqual(lines(taskId), [left, back, left, back], "A restart does not lose the return.");
+
+    signedOut.add("codex");
+    for (const client of everyClient) if (client.provider === "codex" && client.running) client.crash();
+    await runCauseEffect(service.refreshProvider("codex"));
+    const codexIs = (state: string) =>
+      waitFor(`codex to be ${state}`, () =>
+        service.getStatus().providers?.some((row) => row.id === "codex" && row.state === state),
+      );
+    await codexIs("sign-in-required");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-SIGNED-OUT"), [`claude ${OPUS} medium`]);
+    signedOut.delete("codex");
+    await runCauseEffect(service.refreshProvider("codex"));
+    await codexIs("available");
+    assert.deepEqual(await inThread(taskId, "CHAT-NOTE-SIGNED-IN"), [`codex ${MIDDLE} low`]);
+    assert.deepEqual(lines(taskId).slice(4), [
+      ["model-switch:provider-error", sourceText("status.agent.modelSwitchedForError", backup)],
+      ["model-switch:provider-error-ended", sourceText("status.agent.modelReturnedAfterError", ownName)],
+    ]);
+    assert.equal(Number(chatLines()), earlier + 7, "The main chat and the other threads get no line.");
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: null }));
+    return lines(taskId);
+  });
+
+  await check("an agent chooses the model of a task that it starts", async () => {
+    holdText = "CHAT-ASKS";
+    const main = await chat("CHAT-ASKS");
+    const from = turns.length;
+    const refused = await callTool(main, "start_task", {
+      title: "Refused",
+      brief: "CHAT-THREAD-REFUSED",
+      model: "gpt-none",
+    });
+    assert.match(refused, /"success":false/);
+    for (const invalid of [{ provider: "openai" }, { reasoningEffort: "extreme" }]) {
+      const answer = await callTool(main, "start_task", {
+        title: "Refused",
+        brief: "CHAT-THREAD-REFUSED",
+        model: SMALL,
+        ...invalid,
+      });
+      assert.match(answer, /"success":false.*from list_models/);
+    }
+    const started = await callTool(main, "start_task", {
+      title: "Small work",
+      brief: "CHAT-THREAD-AGENT",
+      model: SMALL,
+      reasoningEffort: "low",
+    });
+    assert.match(started, /"success":true/);
+    const same = await callTool(main, "start_task", { title: "Same work", brief: "CHAT-THREAD-SAME" });
+    assert.match(same, /"success":true/);
+    const chosen = await waitFor("the task turn", () => turnsSince(from, "CHAT-THREAD-AGENT")[0]);
+    const unchosen = await waitFor("the plain task turn", () => turnsSince(from, "CHAT-THREAD-SAME")[0]);
+    assert.deepEqual([ran(chosen), ran(unchosen)], [`codex ${SMALL} low`, `codex ${BIG} high`]);
+    assert.deepEqual(turnsSince(from, "CHAT-THREAD-REFUSED"), []);
+    holdText = null;
+    main.finish("completed");
+  });
+
+  await check("an unknown model, thread or routine thread is refused", async () => {
+    const before = service.listTasks(agentId).tasks.length;
+    await assert.rejects(startThread("CHAT-THREAD-NONE", { provider: "codex", model: "gpt-none" }));
+    assert.equal(service.listTasks(agentId).tasks.length, before, "A refused start leaves no thread.");
+    assert.throws(() => service.setTaskModel({ agentId, taskId: "thread-of-nobody", model: smallLow }));
+    const routineTask = service.listTasks(agentId).tasks.find((task) => task.routineId);
+    assert.ok(routineTask, "A routine thread is listed.");
+    assert.throws(() => service.setTaskModel({ agentId, taskId: routineTask.id, model: smallLow }));
+    assert.equal(taskOf(own)?.model?.model, SMALL);
+  });
+
+  await check("the models stay after a restart, and a routine's model goes with its routine", async () => {
     await runCauseEffect(service.stop());
     database.close();
     ({ database, store, service } = await startService());
     assert.deepEqual(await run(pinned, "PINNED"), [`codex ${MIDDLE} low`]);
     await runCauseEffect(service.deleteRoutine({ agentId, routineId: pinned }));
     assert.deepEqual(service.listRoutineModels({ agentId }), []);
+    assert.deepEqual(await inThread(own, "CHAT-THREAD-RESTART"), [`codex ${SMALL} low`]);
+    assert.deepEqual(await inThread(plain, "CHAT-THREAD-PLAIN-RESTART"), [`codex ${BIG} high`]);
   });
   report.passed = true;
 } catch (error) {

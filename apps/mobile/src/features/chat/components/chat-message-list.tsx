@@ -12,7 +12,7 @@ import {
   type BrowserTakeoverRequest,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
-import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { markdownCopyText, markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { type MeetAction, meetLine } from "@openbot/team-client/meet-transcript";
 import * as Crypto from "expo-crypto";
 import { router, useIsFocused } from "expo-router";
@@ -121,6 +121,7 @@ import {
   indexChatMessages,
   stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
+import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { ChatCustomWidgetCard } from "@/features/custom-widgets/components/chat-custom-widget-card";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
@@ -153,7 +154,7 @@ import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-dire
 import { CirclePause, CircleX, Clock, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
 import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
-import { preloadChatMarkdown } from "../model/chat-markdown-parser";
+import { parseFinishedChatMarkdown, preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
 import {
@@ -691,7 +692,7 @@ const MessageRow = memo(function MessageRow({
   questionForm,
   upload,
   outbox,
-  selecting = false,
+  selecting,
   arriving,
   animate,
   playing,
@@ -720,7 +721,7 @@ const MessageRow = memo(function MessageRow({
   questionForm?: QuestionPromptController;
   upload?: ChatUpload;
   outbox?: OutboxRowStatus;
-  selecting?: boolean;
+  selecting: boolean;
   shared: MessageRowShared;
 }) {
   const { t } = useText();
@@ -731,10 +732,10 @@ const MessageRow = memo(function MessageRow({
   const selectable = Boolean(bubble?.body.trim()) && shared.canSelectText;
   const messageActions = useMessageActions(
     bubble?.progress
-      ? // A progress update is a step of its turn, as on desktop: no reply, reaction or delete.
-        {
+      ? {
           messageId: bubble.id,
           copyText: () => messageCopyText(bubble),
+          sourceText: () => messageSourceText(bubble).trim(),
           createdAt: bubble.createdAt,
           onSelectText: selectable ? () => shared.actions.selectText(bubble) : undefined,
           readAloudId: bubble.id,
@@ -743,6 +744,7 @@ const MessageRow = memo(function MessageRow({
         ? {
             messageId: bubble.id,
             copyText: () => messageCopyText(bubble),
+            sourceText: () => messageSourceText(bubble).trim(),
             createdAt: bubble.createdAt,
             reactions: bubble.reactions,
             onReact: shared.canReact ? (emoji) => shared.actions.react(bubble, emoji) : undefined,
@@ -964,7 +966,7 @@ const MessageRow = memo(function MessageRow({
               : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
           }
           style={[
-            { borderCurve: "circular", overflow: "hidden" },
+            { overflow: "hidden" },
             message.author === "user" && message.attachments?.length
               ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH }
               : undefined,
@@ -1102,7 +1104,7 @@ const MessageRow = memo(function MessageRow({
         className={
           message.author === "user" ? "max-w-full items-end self-end gap-2" : "max-w-full items-start self-start gap-2"
         }
-        style={[{ borderCurve: "circular" }, isFirstUser ? firstMessageStyle : undefined]}
+        style={isFirstUser ? firstMessageStyle : undefined}
       >
         {memberColor && message.sender ? (
           <Typography.Paragraph type="body-xs" className="shrink px-1" numberOfLines={1} style={{ color: memberColor }}>
@@ -1191,13 +1193,9 @@ const MessageRow = memo(function MessageRow({
                 renderText={bubbleFor}
                 pageIds={pageIds}
                 renderPage={drawPage}
-                renderTable={message.kind === "message" && message.author === "user" ? sentTable : undefined}
+                renderTable={message.author === "user" ? sentTable : undefined}
                 tableFrame={tone ? tableOnColor : undefined}
-                chartWidth={
-                  message.kind === "message" && message.author === "user"
-                    ? undefined
-                    : shared.listWidth * AGENT_CHART_WIDTH
-                }
+                chartWidth={message.author === "user" ? undefined : shared.listWidth * AGENT_CHART_WIDTH}
               />
             </ChatFileActionsContext>
           ) : (
@@ -1730,10 +1728,18 @@ const LIST_FOOTER = <ChatListFooter />;
 const LIST_STYLE = { flex: 1 } as const;
 const CONCEALED = { opacity: 0 } as const;
 
-function messageCopyText(message: ChatBubbleMessage): string {
+function messageSourceText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
   return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
     attachmentNames.get(reference.attachmentId),
+  );
+}
+
+function messageCopyText(message: ChatBubbleMessage): string {
+  return markdownCopyText(
+    messageSourceText(message),
+    (body) => parseFinishedChatMarkdown(body, true, message.author === "agent"),
+    decodeHtmlEntities,
   ).trim();
 }
 
@@ -2330,9 +2336,8 @@ export const ChatMessageList = memo(function ChatMessageList({
     ],
   );
   const columnWidth = useColumnWidth();
-  const visibleMessages: VisibleMessage[] = listView.rows;
+  const rows: VisibleMessage[] = listView.rows;
   const { dayLabels, images } = listView;
-  const rows = visibleMessages;
   const tailIndex = rows.findLastIndex((message) => message.kind === "message" && message.author === "user");
   const focusIndex = !focusMessageId
     ? -1
@@ -2609,7 +2614,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const pendingReveal =
     playbackActive &&
-    visibleMessages.some((message) =>
+    rows.some((message) =>
       awaitingFirstWord(message, arrivals.has(message.id), revealedIds.has(message.id), replySession.progress),
     );
   const { responseStyle, responseVisible } = motion;
@@ -2621,14 +2626,14 @@ export const ChatMessageList = memo(function ChatMessageList({
   const dividerRowId = useMemo(() => {
     const afterId = branchDivider?.afterId;
     if (!afterId) return null;
-    return visibleMessages[chatRowHolding(visibleMessages, afterId)]?.id ?? null;
-  }, [branchDivider?.afterId, visibleMessages]);
+    return rows[chatRowHolding(rows, afterId)]?.id ?? null;
+  }, [branchDivider?.afterId, rows]);
   const unreadLineColor = coloredMessages ? userBubbleColor : undefined;
   const [unreadLineAnimated] = useState(() => new Set<string>());
   const unreadLineRowId = useMemo(() => {
     if (!unreadLineMessageIds) return null;
-    return visibleMessages[firstChatRowOf(visibleMessages, unreadLineMessageIds)]?.id ?? null;
-  }, [unreadLineMessageIds, visibleMessages]);
+    return rows[firstChatRowOf(rows, unreadLineMessageIds)]?.id ?? null;
+  }, [unreadLineMessageIds, rows]);
   const rowBranchDivider = useMemo<RowContextValue["branchDivider"]>(
     () =>
       dividerRowId && branchDivider
@@ -2860,8 +2865,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       sending && !activity
         ? t("common.sending")
         : activity?.phase === "waiting"
-          ? // The reason of the wait names it first. A channel has no active turn of its own.
-            activity.reason === "question" ||
+          ? activity.reason === "question" ||
             messages.some(
               (message) =>
                 message.kind === "question" &&
