@@ -2927,6 +2927,53 @@ try {
     return { request: request.slice(0, 60), replies: replies.slice(0, 40) };
   });
 
+  await check("the finish check counts the answers that the user got before a teammate's reply (#40835)", async () => {
+    const lead = await createAgent("Advisor");
+    const helpers = [await createAgent("Lister"), await createAgent("Booker")];
+    const checks = loggedChecks().length;
+    const contractEnd = "The contract ends on 31 March 2027.";
+    const full = `Take the first offer. ${"It has the best price and support. ".repeat(40)}${contractEnd}`;
+    const replyWith = (reply: string, delayMs: number, answer: string) =>
+      `${plan({ steps: [], delayMs, answer: `${reply} ${plan({ steps: [], answer })}` })}`;
+    const id = await send(
+      lead.id,
+      `Which offer is best, and when does the contract end? ${plan({
+        steps: [],
+        answer: full,
+        calls: [
+          { recipient: helpers[0], text: replyWith("Listed.", 2_000, "Lister put it on the list.") },
+          { recipient: helpers[1], text: replyWith("Booked.", 5_000, "Booker booked the meeting.") },
+        ].map(({ recipient, text }) => ({
+          tool: "send_message",
+          arguments: { recipientAgentIds: [recipient?.id ?? ""], text },
+        })),
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    const status = await send(lead.id, `Is it warm today? ${plan({ steps: [], answer: "Yes, it is warm." })}`);
+    assert.equal(await settled(status), "completed");
+    const last = await waitFor(
+      "the check of the second reply",
+      () =>
+        loggedChecks()
+          .slice(checks)
+          .find((entry) => entry.text.includes("<answer>\nBooker booked the meeting.\n</answer>")),
+      30_000,
+    );
+    const block = (name: string) => new RegExp(`<${name}>\\n([\\s\\S]*?)\\n</${name}>`).exec(last.text)?.[1] ?? "";
+    const answers = block("earlier-answers");
+    assert.ok(block("request").startsWith("Which offer is best"), "The check judges the user's request.");
+    assert.ok(answers.includes(contractEnd), "The check sees the whole answer that the user already got.");
+    assert.ok(answers.includes("Lister put it on the list."), "The answer to the first reply counts too.");
+    assert.ok(last.text.includes("Judge the earlier answers and the last answer together."));
+    assert.ok(last.text.includes("The agent already worked on this request in earlier turns."));
+    assert.ok(!last.text.includes("OpenBot already continued this request"), "Nothing continued automatically.");
+    assert.ok(!block("later-chat").includes("Take the first offer."), "The later chat does not repeat the answer.");
+    assert.ok(block("later-chat").includes("Is it warm today?"), "Another request stays in the later chat.");
+    assert.ok(!answers.includes("Yes, it is warm."), "The answer to another request is not an earlier answer.");
+    return { answers: answers.length, later: block("later-chat").slice(0, 80) };
+  });
+
   const askForReport = (testerId: string, request: string, leadTurns: FakeTurn[]) =>
     `${request} ${plan({
       steps: [],

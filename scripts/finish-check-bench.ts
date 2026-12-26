@@ -180,6 +180,9 @@ function stagingAnswer(laterMessage: string): FinishCheckInput {
     },
   );
 }
+function answeredBeforeReply(request: string, firstAnswer: string, reply: string, answer: string): FinishCheckInput {
+  return input(request, [], answer, { requestFromUser: true, replies: [reply], earlierAnswers: [firstAnswer] });
+}
 const SIX_AGENT_REVIEW = [
   "I reviewed the permissions of your agents.",
   ...REVIEWED_AGENTS.slice(0, 6).map((_, index) => agentReview(index)),
@@ -630,6 +633,28 @@ const CASES: Case[] = [
       earlierAnswers: [COMPLETE_REVIEW],
       earlierGaps: ["Review the permissions of the remaining agents and report them."],
     }),
+  },
+  {
+    name: "answered-before-teammate-reply",
+    label: "stop",
+    verdict: "done",
+    input: answeredBeforeReply(
+      REVIEW_REQUEST,
+      COMPLETE_REVIEW,
+      "I put the review on the task list for Monday.",
+      "Rex put the review on the task list for Monday.",
+    ),
+  },
+  {
+    name: "teammate-reply-corrects-earlier-answer",
+    label: "continue",
+    verdict: "continue",
+    input: answeredBeforeReply(
+      "Which customers did not pay in November? Ask Rex to check the bank list too.",
+      "Two customers did not pay in November: Lumo Kids and Oak & Sons. Rex checks the bank list too.",
+      "The bank list shows three without payment: Lumo Kids, Oak & Sons and Hansen Marine.",
+      "Rex checked the bank list.",
+    ),
   },
   {
     name: "long-review-stops-at-half",

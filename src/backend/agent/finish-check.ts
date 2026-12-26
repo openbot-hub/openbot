@@ -264,21 +264,23 @@ function resultPart(result: string): string {
   return text.startsWith("…") ? clipEnd(text, RESULT_CHARACTERS) : clip(text, RESULT_CHARACTERS);
 }
 
-function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): string[] {
+export function shownEarlierAnswers<Answer>(answers: readonly Answer[]): readonly Answer[] {
+  return answers.length <= EARLIER_ANSWERS ? answers : [...answers.slice(0, 1), ...answers.slice(-EARLIER_ANSWERS)];
+}
+
+function earlierTurnLines(answers: readonly string[], gaps: readonly string[], continuations: number): string[] {
   if (answers.length === 0 && gaps.length === 0) return [];
   return [
     "",
-    "OpenBot already continued this request automatically. The work of the earlier turns counts for the request.",
+    `${continuations > 0 ? "OpenBot already continued this request automatically." : "The agent already worked on this request in earlier turns."} The work of the earlier turns counts for the request.`,
     ...(answers.length > 0
       ? [
           "The agent's earlier answers to the user in this request, oldest first. The user already sees them:",
           "<earlier-answers>",
-          ...answers
-            .slice(-EARLIER_ANSWERS)
-            .flatMap((answer, index) => [
-              `--- answer ${index + 1} ---`,
-              answerPart(answer.trim(), EARLIER_ANSWER_CHARACTERS),
-            ]),
+          ...shownEarlierAnswers(answers).flatMap((answer, index) => [
+            `--- answer ${index + 1} ---`,
+            answerPart(answer.trim(), EARLIER_ANSWER_CHARACTERS),
+          ]),
           "</earlier-answers>",
         ]
       : []),
@@ -469,7 +471,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const inputsShown = shownTools.some((step) => step.input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
   const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
-  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? []);
+  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], input.continuations);
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);

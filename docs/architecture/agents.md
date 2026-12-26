@@ -2134,6 +2134,12 @@ The check gets each question and form that the user answered in the request, wit
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
 see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
 forms, are not in this list.
+When a teammate's reply or a task report started the turn, the check judges the user's first request. The answers
+that the user already got to that request (`#turnsOfRequest`) are earlier answers for the check, and the check
+judges them together with the last answer. As a chat line cut to 600 characters, a complete answer looked open, and
+the agent sent it again (#40835). The check does not get the tool steps of those turns: with them, the small check
+models asked again for finished work. When there are more than four earlier answers, the check gets the first one
+and the last three.
 The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
 check ends the request as soon as another turn of the same provider session waits in that queue
 (`#nextTurnWaits`), as it also does when a new message waits. Without this, an agent that started to work again, for

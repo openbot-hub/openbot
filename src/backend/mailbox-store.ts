@@ -3448,6 +3448,10 @@ export class MailboxStore {
     return this.#userRequestsOfTurn(agentId, this.#turnBehind(agentId, messageId, briefs), briefs);
   }
 
+  turnServesRequest(agentId: string, turnId: string, requestId: string, briefs: ReportBriefs): boolean {
+    return this.#userRequestsOfTurn(agentId, turnId, briefs).some(({ delivery }) => delivery.id === requestId);
+  }
+
   userRequestThroughReport(agentId: string, messageId: string, briefs: ReportBriefs): DeliveryContext | null {
     const request = this.userRequestOfReply(agentId, messageId, briefs);
     if (!request) return null;
