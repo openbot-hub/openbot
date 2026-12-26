@@ -63,6 +63,7 @@ import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
+import type { SaveLiveLanguage } from "./stores/codex-live-conversation-store";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface RoutinePreset {
@@ -88,6 +89,10 @@ export interface AgentSettingsRequest {
 export interface ConversationTarget {
   agentId: string;
   serverId: string;
+}
+
+export interface VoiceLanguageOffer extends ConversationTarget {
+  saveLive?: SaveLiveLanguage;
 }
 
 export interface VoiceLiveTranscript extends ConversationTarget {

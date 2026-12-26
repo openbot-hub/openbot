@@ -127,6 +127,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "音声入力は英語など 25 のヨーロッパ言語から言語を自動で判別します。ほかの言語の場合や、違う言語で書かれる場合は、使う言語を選んでください。音声入力は大きなモデル（{size}）を使い、テキストは停止後に表示されます。",
   "composer.voice.languageNotice.action": "別の言語を話す",
+  "composer.voice.liveLanguageNotice":
+    "ライブ音声が違う言語で書き取った場合は、話す言語を選んでください。次の通話から、その言語として聞き取ります。",
   "composer.send.saveQueued": "キューのメッセージを保存",
   "composer.send.voice": "音声メッセージを送信",
   "composer.send.message": "メッセージを送信",

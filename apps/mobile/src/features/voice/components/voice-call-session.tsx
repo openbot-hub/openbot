@@ -25,6 +25,7 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { offerLiveVoiceLanguage } from "../model/live-voice-language-notice";
 import { replyVoiceReady } from "../model/reply-voice";
 import { showReplyVoiceMissing } from "../model/reply-voice-missing";
 import { spokenLanguages } from "../model/spoken-languages";
@@ -237,6 +238,8 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
   const recognition = useActiveRecognition();
   const { toast } = useToast();
   const { serverId, id: agentId } = request.target;
+  const car = useCarPlayConnected();
+  const languages = () => spokenLanguages(takesDictationLanguage(recognition));
   const live = useGptLiveConversation({
     active: true,
     enabled: true,
@@ -249,11 +252,7 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
     voice,
     model,
     serverId,
-    startSession: (input) =>
-      workspace().startLiveVoice(
-        { ...input, languages: spokenLanguages(takesDictationLanguage(recognition)) },
-        serverId,
-      ),
+    startSession: (input) => workspace().startLiveVoice({ ...input, languages: languages() }, serverId),
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, serverId),
     keepWords: (words) => {
       appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
@@ -265,6 +264,9 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
       if (request.owner && (!request.owner.canResume() || (current && current.id !== request.id))) return;
       if (replyVoiceReady()) beginVoiceCall(request.target, "phone", request.owner);
       else showReplyVoiceMissing();
+    },
+    onHeardCallEnd: () => {
+      if (!car && workspace().canGiveLiveVoiceLanguages(serverId) && languages().length === 0) offerLiveVoiceLanguage();
     },
   });
   useCallLifecycle(request, live, source.display);

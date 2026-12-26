@@ -1072,6 +1072,7 @@ export const messages = {
   "settings.voice.languages.title": "Voorkeurstalen",
   "settings.voice.languages.description":
     "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. Codex live spraak verwacht ook deze talen.",
+  "settings.voice.languages.liveDescription": "Codex live spraak verwacht deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",
   "settings.voice.languages.dialogDescription": "OpenBot stelt de spraakmodellen voor die deze talen het best kennen.",
   "settings.voice.languages.search": "Talen zoeken",

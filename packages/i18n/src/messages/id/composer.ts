@@ -127,6 +127,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dikte mendeteksi bahasa secara otomatis dari 25 bahasa Eropa, termasuk bahasa Inggris. Untuk bahasa lain, atau jika ucapan Anda ditulis dalam bahasa yang salah, pilih bahasa Anda. Dikte kemudian menggunakan model yang lebih besar ({size}), dan teks akan muncul setelah Anda berhenti.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
+  "composer.voice.liveLanguageNotice":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
   "composer.send.saveQueued": "Simpan pesan dalam antrean",
   "composer.send.voice": "Kirim pesan suara",
   "composer.send.message": "Kirim pesan",

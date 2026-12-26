@@ -304,6 +304,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "Gagal membacakan balasan.",
   "mobile.chat.liveVoice.voiceNotReady": "Pilih suara balasan di Pengaturan > Suara.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Suara balasan belum siap",
+  "mobile.chat.liveVoice.languageTitle": "Bahasanya salah?",
+  "mobile.chat.liveVoice.languageBody":
+    "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
+  "mobile.chat.liveVoice.languageAction": "Pilih bahasa",
   "mobile.chat.liveVoice.voiceModelMissing": "Untuk memulai percakapan suara, unduh model suara di Pengaturan > Suara.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 tidak dapat membacakan bahasa ini. Pilih suara balasan lain di Pengaturan > Suara.",

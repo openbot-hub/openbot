@@ -2253,7 +2253,8 @@ Network traffic can also occur when:
   in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
   desktop or phone, or in the web client. The member's device sends a WebRTC offer and the language codes of
-  the member (in the web client, the languages of the app and the browser) to this computer through the Team API,
+  the member (in the web client, the languages that the member chose there, or the languages of the app and the browser)
+  to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
   account of the host owner. The microphone audio and the spoken reply then go directly between the
   member's device and OpenAI, not through this computer. Direct answers stay out of the chat.

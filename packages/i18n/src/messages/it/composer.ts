@@ -129,6 +129,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "La dettatura riconosce da sola la lingua, tra 25 lingue europee come l’inglese. Per un’altra lingua, o se le tue parole escono nella lingua sbagliata, scegli la tua lingua. La dettatura usa poi un modello più grande ({size}) e il testo appare dopo lo stop.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",
+  "composer.voice.liveLanguageNotice":
+    "Se la voce dal vivo ha scritto le tue parole nella lingua sbagliata, scegli la lingua che parli. La prossima chiamata se la aspetterà.",
   "composer.send.saveQueued": "Salva il messaggio in coda",
   "composer.send.voice": "Invia il messaggio vocale",
   "composer.send.message": "Invia il messaggio",

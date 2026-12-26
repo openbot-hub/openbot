@@ -1105,6 +1105,7 @@ export const messages = {
   "settings.voice.languages.title": "Langues préférées",
   "settings.voice.languages.description":
     "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
+  "settings.voice.languages.liveDescription": "La voix en direct Codex s’attend à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues.",

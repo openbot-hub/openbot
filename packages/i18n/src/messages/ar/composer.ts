@@ -120,6 +120,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "يتعرّف الإملاء الصوتي على اللغة بنفسه، في 25 لغة أوروبية مثل الإنجليزية. للغة أخرى، أو عندما يظهر كلامك بلغة خاطئة، اختر لغتك. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size})، ويظهر النص عندما تتوقف.",
   "composer.voice.languageNotice.action": "أتحدث لغة أخرى",
+  "composer.voice.liveLanguageNotice":
+    "إذا كتب الصوت المباشر كلامك بلغة خاطئة، فاختر اللغة التي تتحدثها. ستتوقعها مكالمتك التالية.",
   "composer.send.saveQueued": "حفظ الرسالة في قائمة الانتظار",
   "composer.send.voice": "إرسال رسالة صوتية",
   "composer.send.message": "إرسال الرسالة",

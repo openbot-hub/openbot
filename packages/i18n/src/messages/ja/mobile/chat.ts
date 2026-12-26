@@ -278,6 +278,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "返信を読み上げられませんでした。",
   "mobile.chat.liveVoice.voiceNotReady": "設定 > 音声 で返信の声を選んでください。",
   "mobile.chat.liveVoice.voiceMissingTitle": "返信の声の準備ができていません",
+  "mobile.chat.liveVoice.languageTitle": "言語が違いますか？",
+  "mobile.chat.liveVoice.languageBody":
+    "ライブ音声が違う言語で書き取った場合は、話す言語を選んでください。次の通話から、その言語として聞き取ります。",
+  "mobile.chat.liveVoice.languageAction": "言語を選ぶ",
   "mobile.chat.liveVoice.voiceModelMissing":
     "音声会話を始めるには、設定 > 音声 で音声モデルをダウンロードしてください。",
   "mobile.chat.liveVoice.languageUnsupported":

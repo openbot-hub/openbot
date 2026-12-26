@@ -121,6 +121,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.languageNotice":
     "Dictation finds the language itself, in 25 European languages such as English. For another language, or when your words come out in the wrong language, select your language. Dictation then uses a larger model ({size}), and the text shows after you stop.",
   "composer.voice.languageNotice.action": "I speak another language",
+  "composer.voice.liveLanguageNotice":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
   "composer.send.saveQueued": "Save queued message",
   "composer.send.voice": "Send voice message",
   "composer.send.message": "Send message",

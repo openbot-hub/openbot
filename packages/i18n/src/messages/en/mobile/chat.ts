@@ -303,6 +303,10 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.liveVoice.speakFailed": "The reply could not be read aloud.",
   "mobile.chat.liveVoice.voiceNotReady": "Choose a reply voice in Settings > Voice.",
   "mobile.chat.liveVoice.voiceMissingTitle": "The reply voice is not ready",
+  "mobile.chat.liveVoice.languageTitle": "Wrong language?",
+  "mobile.chat.liveVoice.languageBody":
+    "If live voice wrote your words in the wrong language, select the language that you speak. Your next call then expects it.",
+  "mobile.chat.liveVoice.languageAction": "Choose language",
   "mobile.chat.liveVoice.voiceModelMissing":
     "To start a voice conversation, download the voice model in Settings > Voice.",
   "mobile.chat.liveVoice.languageUnsupported":

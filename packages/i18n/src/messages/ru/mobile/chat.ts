@@ -351,6 +351,10 @@ export const messages = {
   "mobile.chat.liveVoice.speakFailed": "Не удалось прочитать ответ вслух.",
   "mobile.chat.liveVoice.voiceNotReady": "Выберите голос ответов в Настройки > Голос.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Голос ответов не готов",
+  "mobile.chat.liveVoice.languageTitle": "Не тот язык?",
+  "mobile.chat.liveVoice.languageBody":
+    "Если живой голос записал ваши слова не на том языке, выберите язык, на котором вы говорите. Следующий звонок будет его ожидать.",
+  "mobile.chat.liveVoice.languageAction": "Выбрать язык",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Чтобы начать голосовой разговор, скачайте голосовую модель в Настройки > Голос.",
   "mobile.chat.liveVoice.languageUnsupported":

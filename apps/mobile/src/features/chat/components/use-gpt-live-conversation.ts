@@ -52,6 +52,7 @@ interface GptLiveConversationInput {
   keepWords: (words: string) => void;
   serverId: string;
   onPhoneVoice: () => void;
+  onHeardCallEnd: () => void;
 }
 
 interface GptLiveState {
@@ -462,6 +463,7 @@ function createController({
     exiting = true;
     release();
     update({ exit: "cancel" });
+    if (turns > 0) input().onHeardCallEnd();
     void haptics.selection();
     mobileAnalytics.track("voice_conversation_action", {
       action: "end",

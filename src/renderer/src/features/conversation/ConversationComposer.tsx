@@ -225,6 +225,10 @@ export function ConversationComposer() {
         })
       : [],
   );
+  const languageNoticeText = (kind: "dictation" | "live") =>
+    kind === "live"
+      ? t("composer.voice.liveLanguageNotice")
+      : t("composer.voice.languageNotice", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) });
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
@@ -927,12 +931,10 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
           <ComposerStackCard when={voiceLanguageNotice()}>
-            {() => (
+            {(kind) => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
-                })}
+                body={languageNoticeText(kind())}
                 action={
                   <VoiceLanguageChoice
                     disabled={false}

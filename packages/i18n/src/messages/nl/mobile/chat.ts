@@ -251,6 +251,10 @@ export const messages = {
   "mobile.chat.composer.suggestionHint": "Voorgesteld bericht: {text}. Typ een spatie om het te gebruiken.",
   "mobile.chat.voice.listening": "Luisteren…",
   "mobile.chat.liveVoice.voiceMissingTitle": "De antwoordstem is niet klaar",
+  "mobile.chat.liveVoice.languageTitle": "Verkeerde taal?",
+  "mobile.chat.liveVoice.languageBody":
+    "Als live spraak je woorden in de verkeerde taal schreef, kies dan de taal die je spreekt. Je volgende gesprek verwacht die taal.",
+  "mobile.chat.liveVoice.languageAction": "Taal kiezen",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
   "mobile.chat.liveVoice.wordsKept":
