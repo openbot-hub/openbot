@@ -2,6 +2,7 @@ import { localeDirection, type TranslatedLocale } from "@openbot/i18n";
 import { BrowserWindow, type Rectangle, screen } from "electron";
 import type { ClientComputerApproval } from "./client-computer-client";
 import { escapeHtml, lockedDataPagePreferences } from "./locked-data-page";
+import { keepPanelStationary, keepPanelThroughAppHide, preventPanelActivation } from "./mac-panel-activation";
 
 interface ComputerApprovalPrompt {
   title: string;
@@ -93,6 +94,14 @@ function centered(area: Rectangle, width: number, height: number): Rectangle {
   };
 }
 
+function keepActiveAppInFront(window: BrowserWindow): void {
+  if (process.platform !== "darwin") return;
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  preventPanelActivation(window);
+  keepPanelThroughAppHide(window);
+  keepPanelStationary(window);
+}
+
 async function present(window: BrowserWindow, area: Rectangle, prompt: ComputerApprovalPrompt): Promise<void> {
   const contents = window.webContents;
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(approvalPage(prompt))}`);
@@ -122,6 +131,7 @@ export async function showComputerApproval(prompt: ComputerApprovalPrompt): Prom
     title: prompt.title,
     ...centered(area, Math.min(560, area.width), Math.min(360, area.height)),
     show: false,
+    ...(process.platform === "darwin" ? { type: "panel" } : {}),
     alwaysOnTop: true,
     autoHideMenuBar: true,
     resizable: false,
@@ -136,6 +146,7 @@ export async function showComputerApproval(prompt: ComputerApprovalPrompt): Prom
   try {
     signal.addEventListener("abort", deny, { once: true });
     window.once("closed", deny);
+    keepActiveAppInFront(window);
     if (process.platform !== "darwin") window.setMenu(null);
     const contents = window.webContents;
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
