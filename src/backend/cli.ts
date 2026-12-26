@@ -214,6 +214,27 @@ async function readHead(path: string): Promise<Buffer> {
   }
 }
 
+const WINDOWS_PROGRAM_SIGNATURE = "MZ";
+const WINDOWS_PROGRAM_HEADER_ADDRESS = 0x3c;
+const WINDOWS_PROGRAM_HEADER_SIGNATURE = 0x4550;
+const WINDOWS_PROGRAM_KIND_OFFSET = 92;
+const WINDOWS_DESKTOP_PROGRAM_KIND = 2;
+
+function isDesktopProgramHead(head: Buffer): boolean {
+  if (head.length < WINDOWS_PROGRAM_HEADER_ADDRESS + 4) return false;
+  if (head.toString("latin1", 0, 2) !== WINDOWS_PROGRAM_SIGNATURE) return false;
+  const header = head.readUInt32LE(WINDOWS_PROGRAM_HEADER_ADDRESS);
+  const kind = header + WINDOWS_PROGRAM_KIND_OFFSET;
+  return (
+    kind + 2 <= head.length &&
+    head.readUInt32LE(header) === WINDOWS_PROGRAM_HEADER_SIGNATURE &&
+    head.readUInt16LE(kind) === WINDOWS_DESKTOP_PROGRAM_KIND
+  );
+}
+
+const isWindowsDesktopProgram = (path: string) =>
+  Effect.promise(() => readHead(path).then(isDesktopProgramHead, () => false));
+
 function npmPackageFolders(codexRoot: string, name: string): string[] {
   const folders: string[] = [];
   for (let folder = join(codexRoot, "bin"); ; folder = dirname(folder)) {
@@ -1160,6 +1181,11 @@ const collectCandidates = Effect.fn("Cli.collectCandidates")(function* (
         .filter((path) => isWindowsRunnable(path, process.env.PATHEXT)),
     );
     candidates.push(...windowsFallbackPaths(provider));
+    return yield* Effect.filter(
+      [...new Set(candidates)],
+      (path) => isWindowsDesktopProgram(path).pipe(Effect.map((desktop) => !desktop)),
+      { concurrency: "unbounded" },
+    );
   } else {
     for (const folder of yield* loginSearchPath()) {
       if (isAbsolute(folder)) candidates.push(join(folder, command));
