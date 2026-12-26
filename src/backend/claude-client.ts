@@ -147,6 +147,7 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
+import { claudeSkillHookPlugin, type OpenedSkillFolders, readOpenedSkillFolders } from "./claude-skill-hooks";
 import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
@@ -1288,6 +1289,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
   readonly #prepared = new Map<string, ClaudePreparedCompaction>();
   readonly #adoptedCopies = new Set<string>();
+  readonly #openedSkillFolders = new Map<string, OpenedSkillFolders>();
   readonly #skillsNoticeThreads = new Set<string>();
   #sideloadFlagsRefused = false;
   #running = false;
@@ -2704,6 +2706,36 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (file) yield* providerCall(() => rm(file, { force: true })).pipe(Effect.ignore);
   });
 
+  readonly #openedSkillHookPlugins = Effect.fn("ClaudeAgentClient.openedSkillHookPlugins")(function* (
+    this: ClaudeAgentClient,
+    stateDirectory: string,
+    threadId: string,
+    cwd: string,
+  ) {
+    const withoutHooks = (error: ProviderClientOperationError) =>
+      Effect.sync(() => {
+        queryLogger.warn("Claude resumes without the hooks of a skill that this chat opened.", {
+          threadId,
+          error: error.cause,
+        });
+        return null;
+      });
+    const transcript = yield* claudeTranscriptFile(threadId, cwd, this.#historyOptions).pipe(
+      Effect.catch(withoutHooks),
+    );
+    if (!transcript) return [];
+    const opened = yield* Effect.tryPromise({
+      try: (signal) => readOpenedSkillFolders(transcript, this.#openedSkillFolders.get(threadId), signal),
+      catch: providerFailure,
+    }).pipe(Effect.catch(withoutHooks));
+    if (!opened) return [];
+    this.#openedSkillFolders.set(threadId, opened);
+    const plugins = yield* Effect.forEach(opened.folders, (folder) =>
+      providerCall(() => claudeSkillHookPlugin(stateDirectory, folder)).pipe(Effect.catch(withoutHooks)),
+    );
+    return plugins.filter((plugin) => plugin !== null);
+  });
+
   readonly #startThread = Effect.fn("ClaudeAgentClient.startThread")(function* (
     this: ClaudeAgentClient,
     threadId: string,
@@ -2807,7 +2839,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
     const sideloadFlagsRefused = this.#sideloadFlagsRefused;
-    const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
+    const skillHookPlugins =
+      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration && !sideloadFlagsRefused
+        ? yield* this.#openedSkillHookPlugins(stateDirectory, threadId, config.cwd)
+        : [];
+    const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? []), ...skillHookPlugins].filter(
       (plugin) => plugin !== null,
     );
     const plugins = sideloadFlagsRefused ? [] : skillPlugins;

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentSkillFolders } from "@openbot/contracts/agent-providers";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { displayMessageReferences } from "../src/backend/agent/delivery-content";
 import { developerInstructions } from "../src/backend/agent/developer-instructions";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -38,6 +40,7 @@ interface Report {
     accountSetup?: { hooks: string[]; plugins: string[] };
     accountCli?: { version: string; hookFired: boolean; skills: string[] } | "skipped: no claude on PATH";
     claudeCli?: { version: string; skills: string[] } | "skipped: no claude on PATH";
+    skillHook?: { version: string; commands: string[] } | "skipped: no claude on PATH";
     instructions?: string;
     tag?: string;
     sameName?: Record<string, string>;
@@ -54,6 +57,124 @@ const clients: ClaudeAgentClient[] = [];
 async function writeSkill(directory: string, name: string, description: string): Promise<void> {
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\nSay ${name}.\n`);
+}
+
+async function openedSkillHookAfterRestart(version: string): Promise<string[]> {
+  const workspace = join(root, "skill-hook-workspace");
+  const configDirectory = join(root, "skill-hook-claude");
+  const skill = join(workspace, ".claude", "skills", "guard");
+  await mkdir(skill, { recursive: true });
+  await mkdir(configDirectory);
+  await writeFile(join(skill, "guard.sh"), "echo GUARD-IS-ON >&2\nexit 2\n");
+  const hook = { type: "command", command: `sh "\${CLAUDE_PLUGIN_ROOT}/guard.sh"` };
+  const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] };
+  await writeFile(
+    join(skill, "SKILL.md"),
+    `---\nname: guard\ndescription: Blocks commands.\nhooks: ${JSON.stringify(hooks)}\n---\nWork with care.\n`,
+  );
+  const calls = [
+    { id: "toolu_skill", name: "Skill", input: { skill: "guard" } },
+    { id: "toolu_first", name: "Bash", input: { command: "echo COMMAND-RAN", description: "Echo" } },
+    { id: "toolu_second", name: "Bash", input: { command: "echo COMMAND-RAN", description: "Echo" } },
+  ];
+  const results = new Map<string, string>();
+  const event = (type: string, data: DynamicRecord) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  const api = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += String(chunk);
+    });
+    request.on("end", () => {
+      const { stream, tools, messages, model } = JSON.parse(body || "{}");
+      if (!stream) {
+        response.end("{}");
+        return;
+      }
+      const blocks = messages.flatMap(({ content }: { content: unknown }) => (Array.isArray(content) ? content : []));
+      for (const block of blocks)
+        if (block.type === "tool_result") results.set(block.tool_use_id, JSON.stringify(block.content));
+      const asked = JSON.stringify(messages);
+      const main = tools?.some((tool: { name: string }) => tool.name === "Bash");
+      const call = main ? calls.find(({ id }) => asked.includes(`CALL ${id}`) && !results.has(id)) : undefined;
+      const block = call ? { type: "tool_use", ...call, input: {} } : { type: "text", text: "" };
+      const delta = call
+        ? { type: "input_json_delta", partial_json: JSON.stringify(call.input) }
+        : { type: "text_delta", text: "Done." };
+      const usage = { input_tokens: 1, output_tokens: 1 };
+      const message = { id: `msg_${Date.now()}`, type: "message", role: "assistant", model, content: [], usage };
+      response.setHeader("content-type", "text/event-stream");
+      response.end(
+        [
+          event("message_start", { message }),
+          event("content_block_start", { index: 0, content_block: block }),
+          event("content_block_delta", { index: 0, delta }),
+          event("content_block_stop", { index: 0 }),
+          event("message_delta", { delta: { stop_reason: call ? "tool_use" : "end_turn" }, usage }),
+          event("message_stop", {}),
+        ].join(""),
+      );
+    });
+  });
+  await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
+  const address = api.address();
+  assert.ok(address && typeof address === "object");
+  const environment = {
+    CLAUDE_CONFIG_DIR: configDirectory,
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${address.port}`,
+    ANTHROPIC_API_KEY: "e2e-not-a-key",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  };
+  const open = () => {
+    const client = new ClaudeAgentClient(
+      { executable: "claude", version, source: "system" },
+      undefined,
+      undefined,
+      30_000,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      join(root, "skill-hook-state"),
+      () => environment,
+    );
+    clients.push(client);
+    client.start();
+    return client;
+  };
+  const model = "claude-haiku-5-5";
+  const turn = async (client: ClaudeAgentClient, threadId: string, id: string) => {
+    const completed = new Promise<void>((done, fail) => {
+      const deadline = setTimeout(() => fail(new Error(`The turn of ${id} did not end.`)), 30_000);
+      client.on("notification", ({ method }) => {
+        if (method !== "turn/completed") return;
+        clearTimeout(deadline);
+        done();
+      });
+    });
+    const input = [{ type: "text", text: `CALL ${id}` }];
+    await runCauseEffect(client.request("turn/start", { threadId, model, input }, (value) => value));
+    await completed;
+  };
+  try {
+    const params = { cwd: workspace, model, developerInstructions: "You are Ada." };
+    const first = open();
+    const threadId = await runCauseEffect(
+      first.request("thread/start", params, (value) => JSON.parse(JSON.stringify(value)).thread.id),
+    );
+    await turn(first, threadId, "toolu_skill");
+    await turn(first, threadId, "toolu_first");
+    await runCauseEffect(first.stop());
+    const second = open();
+    await runCauseEffect(second.request("thread/resume", { ...params, threadId }, (value) => value));
+    await turn(second, threadId, "toolu_second");
+    return ["toolu_first", "toolu_second"].map((id) => {
+      const result = results.get(id) ?? "";
+      return result.includes("GUARD-IS-ON") ? "blocked" : result.includes("COMMAND-RAN") ? "ran" : result;
+    });
+  } finally {
+    api.closeAllConnections();
+    api.close();
+  }
 }
 
 async function sameNameChoices(homeSkills: string): Promise<Record<string, string>> {
@@ -373,6 +494,15 @@ try {
     };
   } else {
     report.checks.claudeCli = "skipped: no claude on PATH";
+  }
+
+  if (cli.status === 0) {
+    const version = cli.stdout.trim().split(" ")[0] ?? "";
+    const commands = await openedSkillHookAfterRestart(version);
+    assert.deepEqual(commands, ["blocked", "blocked"], "The hook of an opened skill still blocks after a restart.");
+    report.checks.skillHook = { version, commands };
+  } else {
+    report.checks.skillHook = "skipped: no claude on PATH";
   }
 
   const agent: AgentSummary = {

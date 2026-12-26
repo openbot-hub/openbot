@@ -886,6 +886,18 @@ know the skills that an earlier process opened. A `SessionStart` hook (`src/back
 reads their names from the transcript after a compaction and tells the agent to open them again. It
 leaves out the skills that Claude Code restores itself.
 
+Claude Code also keeps the hooks in the header of a skill only in that process, and a resume does not
+restore them. A guard that blocks commands would then stop with no message. When OpenBot resumes a
+session, `src/backend/claude-skill-hooks.ts` reads the folders of the opened skills from the transcript,
+and gives the hooks in each current `SKILL.md` back as a generated plugin in `claude-skill-hooks/` of the
+provider state folder. They are not in the settings file, because one invalid hook makes Claude Code drop
+that whole file, with the sign-in settings. Each skill has its own plugin, so an invalid header changes
+only that skill. `CLAUDE_PLUGIN_ROOT` is set to the skill folder, as in the hooks of an opened skill.
+OpenBot does not restore `once` hooks, `SessionStart` and `Setup` hooks, the hooks of a `context: fork`
+skill, or the hooks of a command file in `.claude/commands`. A "Workspace only" agent gets none, because
+it runs only managed hooks. When the agent opens the same skill again after a resume, its hooks run twice
+until the process closes: Claude Code cannot remove hooks from a session that runs.
+
 The design uses Hermes's on-demand discovery, stable instruction ordering, and bounded local
 history recall as references. OpenBot retains each native provider's session and compaction rules.
 
