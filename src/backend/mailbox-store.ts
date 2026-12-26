@@ -3714,11 +3714,8 @@ export class MailboxStore {
 
   #continuesAfterAcknowledgement(agentId: string, messageId: string): boolean {
     return (
-      this.#state.deliveries.some(
-        (delivery) =>
-          delivery.messageId === messageId &&
-          delivery.recipientAgentId === agentId &&
-          delivery.planContinuation !== undefined,
+      this.#deliveriesOfMessage(messageId).some(
+        (delivery) => delivery.recipientAgentId === agentId && delivery.planContinuation !== undefined,
       ) && this.onlyAcknowledged(agentId, messageId)
     );
   }
