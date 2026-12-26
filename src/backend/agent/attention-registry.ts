@@ -2154,12 +2154,13 @@ export class AttentionRegistry {
     targets.note(notification);
     const app =
       notification.method === "item/completed" ? reachedCodexApp(getRecord(notification.params, "item")) : null;
-    if (app) this.#forgetAppSignIns(app);
+    const owner = app && this.#requestOwner(notification.params, client);
+    if (owner) this.#forgetAppSignIns(`${owner.turnId}\u0000${owner.agentId}\u0000${app}\u0000`);
   }
 
-  #forgetAppSignIns(app: string): void {
+  #forgetAppSignIns(prefix: string): void {
     for (const signIn of this.#continuedAppSignIns) {
-      if (signIn.includes(`\u0000${app}\u0000`)) this.#continuedAppSignIns.delete(signIn);
+      if (signIn.startsWith(prefix)) this.#continuedAppSignIns.delete(signIn);
     }
   }
 

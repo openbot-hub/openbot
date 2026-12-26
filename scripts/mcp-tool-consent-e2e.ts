@@ -384,7 +384,8 @@ async function open(home: string) {
   async function endTurn(turnId: string) {
     registry.clearForTurn(await threadFor("auto"), turnId, true);
   }
-  function finishAppCall(connectorId: string, refused: boolean) {
+  async function finishAppCall(connectorId: string, turnId: string, refused = false, agentId = "auto") {
+    const threadId = await threadFor(agentId);
     const failure = { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: connectorId } } };
     const item = {
       type: "mcpToolCall",
@@ -394,7 +395,7 @@ async function open(home: string) {
       appContext: { connectorId },
       result: { content: [], _meta: refused ? failure : null },
     };
-    registry.noteProviderNotification(client, { method: "item/completed", params: { item } });
+    registry.noteProviderNotification(client, { method: "item/completed", params: { threadId, turnId, item } });
   }
   return { stop, call, reconnect, endTurn, finishAppCall };
 }
@@ -622,11 +623,13 @@ try {
   await again("refused app: another turn", { turnId: "turn-next" }, false);
   await again("refused app: another account of the app", { link: "link_b" }, false);
   await again("refused app: the same account again", { link: "link_b" }, true);
-  rig.finishAppCall("connector_flow", true);
+  await rig.finishAppCall("connector_flow", turnId, true);
   await again("refused app: a refused retry keeps the text", {}, true);
-  rig.finishAppCall("connector_jira", false);
+  await rig.finishAppCall("connector_jira", turnId);
   await again("refused app: a call to another app keeps the text", {}, true);
-  rig.finishAppCall("connector_flow", false);
+  await rig.finishAppCall("connector_flow", "turn-manual", false, "manual");
+  await again("refused app: a call of another agent keeps the text", {}, true);
+  await rig.finishAppCall("connector_flow", turnId);
   await again("refused app: a call that works starts again", {}, false);
   await rig.endTurn(turnId);
   await again("refused app: the end of the turn forgets it", {}, false);
