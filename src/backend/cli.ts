@@ -459,6 +459,8 @@ export const resolveAntigravityCli: CliResolver<AntigravityCliInfo> = Effect.fn(
     }
     if (!found && override.length > 0)
       throw new CodexCliError(sourceText("error.provider.antigravityOverrideInvalid"), "invalid");
+    if (override.length > 0)
+      throw new CodexCliError(sourceText("error.provider.antigravityOverrideUnreadable"), "invalid");
     throw new CodexCliError(
       found ? sourceText("error.provider.antigravityNotStarted") : sourceText("error.provider.antigravityMissing"),
       found ? "invalid" : "missing",

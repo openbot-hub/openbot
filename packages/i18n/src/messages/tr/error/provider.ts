@@ -471,6 +471,8 @@ export const messages = {
   "error.provider.antigravityNotStarted": "Gemini sunucusu bulundu ama sürümü okunamıyor.",
   "error.provider.antigravityOverrideInvalid":
     "OPENBOT_ANTIGRAVITY_PATH içindeki Gemini sunucusu yok veya çalıştırılabilir değil. Yolu düzeltin ya da değişkeni kaldırın, ardından OpenBot'u yeniden başlatın.",
+  "error.provider.antigravityOverrideUnreadable":
+    "OpenBot, OPENBOT_ANTIGRAVITY_PATH içindeki Gemini sunucusunun sürümünü okuyamıyor. Değişkeni çalışan bir Antigravity CLI 1.5.3 veya sonrasına ayarlayın ya da kaldırın, ardından OpenBot'u yeniden başlatın.",
   "error.provider.antigravityVersionUnreadable": "Gemini sunucusu sürümü okunamıyor.",
   "error.provider.antigravitySignIn": "Gemini'yi kullanmak için Google ile giriş yapın.",
   "error.provider.antigravityModelAtCapacity":

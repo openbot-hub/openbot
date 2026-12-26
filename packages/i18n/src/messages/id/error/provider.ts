@@ -470,6 +470,8 @@ export const messages = {
   "error.provider.antigravityNotStarted": "Server Gemini ditemukan, tetapi versinya tidak dapat dibaca.",
   "error.provider.antigravityOverrideInvalid":
     "Server Gemini di OPENBOT_ANTIGRAVITY_PATH tidak ada atau tidak dapat dijalankan. Perbaiki jalurnya atau hapus variabel tersebut, lalu mulai ulang OpenBot.",
+  "error.provider.antigravityOverrideUnreadable":
+    "OpenBot tidak dapat membaca versi server Gemini di OPENBOT_ANTIGRAVITY_PATH. Atur variabel tersebut ke Antigravity CLI 1.5.3 atau yang lebih baru yang berfungsi, atau hapus, lalu mulai ulang OpenBot.",
   "error.provider.antigravityVersionUnreadable": "Gagal membaca versi server Gemini.",
   "error.provider.antigravitySignIn": "Masuk dengan Google untuk menggunakan Gemini.",
   "error.provider.antigravityModelAtCapacity":

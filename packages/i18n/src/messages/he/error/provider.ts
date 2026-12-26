@@ -445,6 +445,8 @@ export const messages = {
   "error.provider.antigravityNotStarted": "שרת Gemini נמצא, אך לא ניתן לקרוא את הגרסה שלו.",
   "error.provider.antigravityOverrideInvalid":
     "שרת Gemini ב-OPENBOT_ANTIGRAVITY_PATH חסר או שאינו ניתן להרצה. יש לתקן את הנתיב או להסיר את המשתנה, ואז להפעיל מחדש את OpenBot.",
+  "error.provider.antigravityOverrideUnreadable":
+    "OpenBot לא יכול לקרוא את הגרסה של שרת Gemini ב-OPENBOT_ANTIGRAVITY_PATH. יש להגדיר את המשתנה ל-Antigravity CLI תקין בגרסה 1.5.3 ומעלה, או להסיר אותו, ואז להפעיל מחדש את OpenBot.",
   "error.provider.antigravityVersionUnreadable": "לא ניתן לקרוא את הגרסה של שרת Gemini.",
   "error.provider.antigravitySignIn": "יש להתחבר עם Google כדי להשתמש ב-Gemini.",
   "error.provider.antigravityModelAtCapacity":

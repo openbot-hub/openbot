@@ -414,6 +414,8 @@ export const messages = {
   "error.provider.antigravityNotStarted": "找到了 Gemini 伺服器，但無法讀取它的版本。",
   "error.provider.antigravityOverrideInvalid":
     "OPENBOT_ANTIGRAVITY_PATH 中的 Gemini 伺服器不存在或不可執行。請更正路徑或刪除該變數，然後重新啟動 OpenBot。",
+  "error.provider.antigravityOverrideUnreadable":
+    "OpenBot 無法讀取 OPENBOT_ANTIGRAVITY_PATH 中 Gemini 伺服器的版本。請將該變數設為可正常執行的 Antigravity CLI 1.5.3 或更高版本，或刪除該變數，然後重新啟動 OpenBot。",
   "error.provider.antigravityVersionUnreadable": "無法讀取 Gemini 伺服器的版本。",
   "error.provider.antigravitySignIn": "請用 Google 登入以使用 Gemini。",
   "error.provider.antigravityModelAtCapacity":
