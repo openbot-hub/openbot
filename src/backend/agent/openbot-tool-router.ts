@@ -1718,7 +1718,8 @@ export class OpenBotToolRouter {
               tool === "web_search" ||
               tool === "read_video" ||
               tool === "read_image" ||
-              tool === "read_document"
+              tool === "read_document" ||
+              tool === DOWNLOAD_FILE_TOOL.name
             ) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
