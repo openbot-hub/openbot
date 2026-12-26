@@ -500,6 +500,8 @@ import {
   type BlockedBackups,
   failsOver,
   isStreamingDelta,
+  TURN_END_FIRST_RETRY_MS,
+  TURN_END_LONGEST_RETRY_MS,
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
@@ -1048,6 +1050,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #defaultTaskLimit: () => number;
   readonly #stoppedTurns = new Map<string, string>();
   readonly #welcomeSkips = new Set<string>();
+  readonly #recoveryRetries = new Set<string>();
   readonly #unsavedTurnEnds = new Map<string, string>();
   readonly #failedStops = new Map<string, string>();
   readonly #steersAfterTurnStart = new Map<string, { agentId: string; taskId: string | null; threadId: string }>();
@@ -2419,6 +2422,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
         relayHeldAnswers: (deliveryId, note) => this.#relayHeldAnswers(deliveryId, note),
         startInProgress: (deliveryId) => this.#drain.startInProgress(deliveryId),
+        retryRecovery: (lane) => this.#retryRecovery(lane),
         questionsClosed: (agentId, threadId, titles) => this.#attention.noteClosedQuestions(agentId, threadId, titles),
       },
     });
@@ -6257,7 +6261,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   });
 
   #mayRecoverOrphanedDeliveries(lane: DeliveryLane): boolean {
-    if (this.#stopping || !this.#boot.hasOrphanedLaneDelivery(lane)) return false;
+    if (this.#stopping || !this.#boot.hasUnfinishedRecovery(lane)) return false;
     const agent = this.#store.list().find((candidate) => candidate.id === lane.agentId);
     return agent !== undefined && this.#providers.clientFor(agent.provider) !== null;
   }
@@ -6285,7 +6289,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     lane: DeliveryLane,
   ) {
-    if (!this.#mayRecoverOrphanedDeliveries(lane)) return;
+    if (this.#mayRecoverOrphanedDeliveries(lane)) yield* this.#recoverLane(lane);
+  });
+
+  readonly #recoverLane = Effect.fn("AgentService.recoverLane")(function* (this: AgentService, lane: DeliveryLane) {
     const { agentId, laneId } = lane;
     logger.warn("A message that no provider runs held the agent's queue. OpenBot settles it again.", {
       agentId,
@@ -6294,10 +6301,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const reportFailure = (failure: { readonly cause: unknown }) =>
       Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId));
     yield* this.#boot.reconcileUnresolvedDeliveries({ lane }).pipe(Effect.catch(reportFailure));
-    if (this.#boot.hasOrphanedLaneDelivery(lane)) return;
+    if (this.#boot.hasUnfinishedRecovery(lane)) return;
     if (laneId !== null) yield* this.channels.settleAgentDeliveries(agentId).pipe(Effect.catch(reportFailure));
     this.#drain.scheduleDrain(agentId);
   });
+
+  #retryRecovery(lane: DeliveryLane): void {
+    const key = `${lane.agentId}\u0000${lane.laneId ?? ""}`;
+    if (this.#recoveryRetries.has(key) || this.#scope.state._tag === "Closed") return;
+    this.#recoveryRetries.add(key);
+    const retry = Effect.gen({ self: this }, function* () {
+      let waitMs = TURN_END_FIRST_RETRY_MS;
+      while (true) {
+        yield* Effect.sleep(waitMs);
+        if (this.#stopping || !this.#boot.hasUnfinishedRecovery(lane)) return;
+        yield* this.#recoverLane(lane);
+        waitMs = Math.min(waitMs * 2, TURN_END_LONGEST_RETRY_MS);
+      }
+    });
+    Effect.runFork(
+      retry.pipe(
+        Effect.ensuring(Effect.sync(() => this.#recoveryRetries.delete(key))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
 
   readonly #settleStaleTurn = Effect.fn("AgentService.settleStaleTurn")(function* (
     this: AgentService,

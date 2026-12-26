@@ -215,7 +215,7 @@ try {
   const persistConversationChanges = database.persistConversationChanges.bind(database);
   let recoverySaveFailed = false;
   database.persistConversationChanges = (input) => {
-    if (!recoverySaveFailed && input.agentId === agent.id && input.eventType === "turn.reconciled-after-restart") {
+    if (input.agentId === agent.id && input.eventType === "turn.reconciled-after-restart") {
       recoverySaveFailed = true;
       throw new Error("Injected failure of the recovery save.");
     }
@@ -228,10 +228,10 @@ try {
   process.kill(pid, "SIGKILL");
   await need("the Codex restart", () => requests("initialize").length >= 2);
   await need("the failed recovery save", () => recoverySaveFailed);
-  database.persistConversationChanges = persistConversationChanges;
   await waitFor(() => status(secondId) !== "queued", STUCK_MS);
   report.details.beforeStop = { first: status(firstId), second: status(secondId) };
   if (status(secondId) !== "queued") throw new Error("The agent was not stuck before Stop.");
+  database.persistConversationChanges = persistConversationChanges;
 
   report.details.stop = await runCauseEffect(agents.interrupt(agent.id, turnId)).then(
     () => "sent",

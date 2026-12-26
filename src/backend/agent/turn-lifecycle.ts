@@ -322,8 +322,8 @@ function retryStatus(cause: CauseCode, provider: string, retry: TurnRetryWait | 
 }
 
 const ENDED_TURN_LIMIT = 256;
-const TURN_END_FIRST_RETRY_MS = 2_000;
-const TURN_END_LONGEST_RETRY_MS = 60_000;
+export const TURN_END_FIRST_RETRY_MS = 2_000;
+export const TURN_END_LONGEST_RETRY_MS = 60_000;
 const LOOP_RESTART_WINDOW_MS = 60 * 60_000;
 const SELF_STARTED_ORIGIN_LIMIT = 4096;
 const REQUEST_SEARCH_TURN_LIMIT = 64;
