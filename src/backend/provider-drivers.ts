@@ -1262,7 +1262,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         mcpServers: context.mcpServers,
         fitImage: context.fitImage,
         reportMcpDrops: context.reportMcpDrops,
-        ...(openCodeLoadsPlugins(cli.version) ? { sessionMcpFailures: mcpStatus } : {}),
+        ...(openCodeLoadsPlugins(cli.version) ? { sessionMcpStates: mcpStatus } : {}),
         mcpToolRuntimes: context.mcpToolRuntimes,
         mcpEndpoint: context.mcpEndpoint,
         mcpReconnect: context.mcpReconnect,

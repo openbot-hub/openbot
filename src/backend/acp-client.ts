@@ -383,10 +383,12 @@ const ACP_WORK_HOLD_POLL_MS = 60_000;
 
 const ACP_SILENT_MCP_CHECK_MS = 20_000;
 
-const ACP_MCP_FAILURES_SETTLE_MS = 1_000;
+const ACP_MCP_STATES_SETTLE_MS = 1_000;
 
-interface AcpSessionMcpFailures {
-  readonly failures: (cwd: string) => Effect.Effect<ReadonlyMap<string, string>>;
+const ACP_MCP_STATES_READS = 10;
+
+interface AcpSessionMcpStates {
+  readonly states: (cwd: string) => Effect.Effect<ReadonlyMap<string, string | null>>;
   readonly remove: Effect.Effect<void>;
 }
 
@@ -885,7 +887,7 @@ export interface AcpProviderOptions {
   firstUpdateMs?: number;
   endpointCheckMs?: number;
   reportMcpDrops?: McpDropReporter | undefined;
-  sessionMcpFailures?: AcpSessionMcpFailures;
+  sessionMcpStates?: AcpSessionMcpStates;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
   mcpReconnect?: McpReconnectSource | undefined;
@@ -1402,8 +1404,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             for (const id of leftoverSessions) this.#deleteSessionByCommand(id);
           }),
         ),
+        Effect.ensuring(this.options.sessionMcpStates?.remove ?? Effect.void),
       );
-    if (this.options.sessionMcpFailures) yield* this.options.sessionMcpFailures.remove;
     yield* Effect.forEach(
       leftovers,
       (path) => Effect.tryPromise(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
@@ -5517,14 +5519,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     thread: AcpThread,
   ) {
-    const source = this.options.sessionMcpFailures;
+    const source = this.options.sessionMcpStates;
     if (!source || thread.throwaway || thread.restore.mcpServers.length <= thread.mcp.servers.length) return;
-    yield* Effect.sleep(ACP_MCP_FAILURES_SETTLE_MS);
-    const failures = yield* source.failures(thread.cwd);
+    const given = thread.restore.mcpServers.map((server) => server.name);
+    let states: ReadonlyMap<string, string | null> = new Map();
+    for (let read = 0; read < ACP_MCP_STATES_READS; read += 1) {
+      yield* Effect.sleep(ACP_MCP_STATES_SETTLE_MS);
+      states = yield* source.states(thread.cwd);
+      if (given.every((name) => states.has(name))) break;
+    }
     if (this.#threads.get(thread.id) !== thread) return;
-    for (const [name, reason] of failures) {
-      const relayReportsTimeout = thread.relayed.byName.has(name) && mcpProviderFailureKind(reason) === "timeout";
-      if (!relayReportsTimeout) this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
+    for (const [name, reason] of states) {
+      if (reason === null || thread.relayed.byName.get(name)?.awaitsAbandonedStart()) continue;
+      this.#reportMcpServerFailure(thread, { sessionId: thread.id, name, reason });
     }
   });
 

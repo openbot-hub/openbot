@@ -403,11 +403,14 @@ try {
   assert.match(detailOf("Mail_Down"), /not available now/);
   assert.match(detailOf("Mail_Locked"), /asks for a sign-in/);
   assert.match(detailOf("Mail_Closed"), /could not reach/);
-  report.failedApps.length = 0;
+  const firstRound = report.failedApps.length;
   await startThread(client, failedFolder, "failed-apps");
-  while (report.failedApps.length < 3) await once(reported, "drops", { signal: deadline });
+  while (report.failedApps.length < 2 * firstRound) await once(reported, "drops", { signal: deadline });
   assert.deepEqual(
-    report.failedApps.map(({ name }) => name).sort(),
+    report.failedApps
+      .slice(firstRound)
+      .map(({ name }) => name)
+      .sort(),
     names,
     "A second chat in the same folder must report the same apps.",
   );

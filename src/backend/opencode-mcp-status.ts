@@ -18,7 +18,7 @@ const UNKNOWN_REASON = "OpenCode could not connect";
 
 export const OPENCODE_MCP_STATUS_PLUGIN: OpenCodePlugin = {
   id: PLUGIN_ID,
-  source: `import { randomUUID } from "node:crypto";
+  source: `import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const knownReason = /\\bHTTP \\d{3}\\b|\\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\\b|\\btimed out\\b/;
@@ -35,13 +35,16 @@ export default {
     const folder = process.env.${STATUS_FOLDER_ENV};
     const directory = context.location?.directory;
     if (!folder || !directory) return;
-    const file = join(folder, randomUUID() + ".json");
+    const file = join(folder, createHash("sha256").update(directory).digest("hex") + ".json");
+    const draft = file + "." + randomUUID() + ".tmp";
     const save = async () => {
       const { data } = await context.mcp.list({});
-      const servers = data.map(({ name, status }) => ({ name, reason: reasonOf(status) }));
+      const servers = data
+        .filter(({ status }) => status.status !== "pending")
+        .map(({ name, status }) => ({ name, reason: reasonOf(status) }));
       mkdirSync(folder, { recursive: true, mode: 0o700 });
-      writeFileSync(file + ".tmp", JSON.stringify({ directory, at: Date.now(), servers }), { mode: 0o600 });
-      renameSync(file + ".tmp", file);
+      writeFileSync(draft, JSON.stringify({ directory, at: Date.now(), servers }), { mode: 0o600 });
+      renameSync(draft, file);
     };
     const follow = async () => {
       for await (const event of context.event.subscribe({ types: ["mcp.status.changed"] }))
@@ -69,7 +72,7 @@ const { io } = causeHelpers(OpenCodeMcpStatusFailed);
 
 export interface OpenCodeMcpStatus {
   readonly env: Readonly<Record<string, string>>;
-  readonly failures: (cwd: string) => Effect.Effect<ReadonlyMap<string, string>>;
+  readonly states: (cwd: string) => Effect.Effect<ReadonlyMap<string, string | null>>;
   readonly remove: Effect.Effect<void>;
 }
 
@@ -80,7 +83,7 @@ export function openCodeMcpStatus(): OpenCodeMcpStatus {
       Effect.map(Schema.decodeUnknownOption(FolderStatus)),
       Effect.orElseSucceed(() => Option.none()),
     );
-  const failures = Effect.fn("OpenCodeMcpStatus.failures")(function* (cwd: string) {
+  const states = Effect.fn("OpenCodeMcpStatus.states")(function* (cwd: string) {
     const files = yield* io(() => readdir(folder)).pipe(Effect.orElseSucceed((): string[] => []));
     const statuses = yield* Effect.forEach(
       files.filter((name) => name.endsWith(".json")),
@@ -92,14 +95,11 @@ export function openCodeMcpStatus(): OpenCodeMcpStatus {
       .flatMap((status) => (Option.isSome(status) ? [status.value] : []))
       .filter(({ directory }) => realPaths(directory).some((path) => paths.includes(path)))
       .sort((left, right) => left.at - right.at);
-    const reasons = new Map(
-      newest.flatMap(({ servers }) => servers.map(({ name, reason }) => [name, reason] as const)),
-    );
-    return new Map([...reasons].flatMap(([name, reason]) => (reason === null ? [] : [[name, reason] as const])));
+    return new Map(newest.flatMap(({ servers }) => servers.map(({ name, reason }) => [name, reason] as const)));
   });
   return {
     env: { [STATUS_FOLDER_ENV]: folder },
-    failures,
+    states,
     remove: io(() => rm(folder, { recursive: true, force: true })).pipe(Effect.ignore),
   };
 }

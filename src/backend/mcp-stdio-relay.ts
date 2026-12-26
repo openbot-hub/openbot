@@ -64,6 +64,7 @@ export type RelayedMcpToolOutcome = { result: McpToolCallResult } | { error: str
 export interface StdioMcpRelay {
   url: string;
   token: string;
+  awaitsAbandonedStart: () => boolean;
   close: () => Effect.Effect<void, ProviderClientOperationError>;
   callTool: (name: string, args: McpToolArguments) => Effect.Effect<RelayedMcpToolOutcome | null>;
 }
@@ -515,6 +516,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
+    awaitsAbandonedStart: () => starting !== null,
     close: () =>
       providerCall(async () => {
         closing = true;

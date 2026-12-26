@@ -1318,8 +1318,8 @@ From OpenCode 2, the plugin `openbot-mcp-status` (`opencode-mcp-status.ts`) runs
 `mcp.status.changed` event it writes the name of each server of its folder and one known reason, such as
 `HTTP 503`, to a private temporary folder. It never writes the error text, which can hold an address or a
 key. After a chat opens, the ACP client reads the file and shows the notice "could not start the MCP
-server" for each failed server that it gave to the chat. For a stdio server that did not answer in time,
-the relay sends the notice, because the program can still start. OpenCode 1 gets no plugin and shows no
+server" for each failed server that it gave to the chat. While the relay still waits for the
+start of a stdio server, the relay sends the notice, because the program can still start. OpenCode 1 gets no plugin and shows no
 notice.
 
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
