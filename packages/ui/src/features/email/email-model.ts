@@ -49,7 +49,7 @@ export interface EmailConnectDraft {
   servers: boolean;
 }
 
-export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
+export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive", "junk"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
 
 export type EmailPlace =
@@ -203,6 +203,7 @@ export const EMAIL_PLACE_NAMES = {
   drafts: "email.place.drafts",
   sent: "email.place.sent",
   archive: "email.place.archive",
+  junk: "email.place.junk",
 } as const satisfies Record<EmailSystemPlace, AppTextKey>;
 
 export const EMAIL_FILTER_NAMES = {
@@ -460,6 +461,7 @@ const PLACE_ROLES: Record<EmailSystemPlace, EmailFolderRole[]> = {
   drafts: ["drafts"],
   sent: ["sent"],
   archive: ["archive", "all"],
+  junk: ["junk"],
 };
 
 const TAGGED_ROLES: ReadonlySet<EmailFolderRole | null> = new Set([null, "inbox", "archive"]);
@@ -496,6 +498,13 @@ export function placeSources(overview: EmailOverview, place: EmailPlace): EmailF
     const found = roleFolder(overview, account.id, ...roles);
     return found?.selectable ? [found] : [];
   });
+}
+
+export function hasJunkFolder(overview: EmailOverview | null, scope: string | null): boolean {
+  return (
+    overview !== null &&
+    placeSources(overview, { kind: "junk" }).some((folder) => scope === null || folder.accountId === scope)
+  );
 }
 
 export function placeMatches(place: EmailPlace, item: EmailListItem, kept: string | null): boolean {
