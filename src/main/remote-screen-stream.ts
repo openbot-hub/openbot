@@ -43,7 +43,7 @@ interface RemoteScreenStreamOptions {
   headers: Record<string, string>;
   queueStart: (start: () => void) => void;
   onStarted: () => void;
-  onHostMessage: (text: string) => void;
+  onRefused: (message: string) => void;
   onStartFailed: (step: StartStep) => void;
   onClose: (client: Ws.WebSocket | null) => void;
 }
@@ -73,7 +73,10 @@ export class RemoteScreenStream {
       for (const frame of this.#waitingForUpstream.splice(0)) this.#upstream.send(frame.data, { binary: frame.binary });
       this.#waitingBytes = 0;
     });
-    this.#upstream.on("message", (data, binary) => this.#receiveFromHost({ data, binary }));
+    this.#upstream.on("message", (data, binary) => {
+      if (!binary) this.#reportRefusal(frameText(data));
+      this.#receiveFromHost({ data, binary });
+    });
     this.#upstream.once("close", () => {
       if (!this.#startFailed) this.close();
     });
@@ -164,10 +167,14 @@ export class RemoteScreenStream {
     this.#waitingForUpstream.push(frame);
   }
 
+  #reportRefusal(message: string): void {
+    if (this.#closed || this.#startFailed || !isRefusal(message)) return;
+    this.#options.onRefused(message);
+  }
+
   #receiveFromHost(frame: Frame): void {
     if (this.#startFailed) return;
     if (!frame.binary) {
-      this.#options.onHostMessage(frameText(frame.data));
       const milestone = HOST_MILESTONES[messageName(frame.data) ?? ""];
       if (milestone) this.#reach(milestone);
     }
@@ -240,6 +247,10 @@ function frameSize({ data }: Frame): number {
 
 function isDescription(data: Ws.RawData | string): boolean {
   return /^\s*\{\s*"WebRtc"\s*:\s*\{\s*"Description"\s*:/u.test(frameText(data));
+}
+
+function isRefusal(message: string): boolean {
+  return /^\s*\{\s*"DebugLog"\s*:.*"ty"\s*:\s*"fatal(?:Description)?"/su.test(message);
 }
 
 function messageName(data: Ws.RawData | string): string | null {

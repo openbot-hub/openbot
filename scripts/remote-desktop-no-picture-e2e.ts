@@ -13,7 +13,7 @@ import type * as Ws from "ws";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RemoteDesktopRuntimePaths } from "../src/main/remote-desktop-runtime-artifact";
-import { RemoteScreenGateway } from "../src/main/remote-screen-gateway";
+import { type RemoteScreenAuditEvent, RemoteScreenGateway } from "../src/main/remote-screen-gateway";
 import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime";
 
 declare global {
@@ -158,7 +158,7 @@ async function startHost(
   platform: "win32" | "linux",
   sessionCount: number,
   stream = STREAM_WITHOUT_FRAMES,
-  startsStream = false,
+  startReplies: unknown[] = [],
 ) {
   const moonlight = createServer((request, response) => {
     if ((request.url ?? "").startsWith("/stream.html")) {
@@ -181,14 +181,15 @@ async function startHost(
     socket.send(JSON.stringify({ Setup: { ice_servers: [] } }));
     socket.on("message", (data) => {
       moonlightMessages.push(data.toString());
-      if (startsStream && data.toString().includes("StartStream"))
-        socket.send(JSON.stringify({ ConnectionComplete: {} }));
+      if (data.toString().includes("StartStream")) for (const reply of startReplies) socket.send(JSON.stringify(reply));
       moonlightEvents.emit("message");
     });
   });
   const moonlightPort = await listen(moonlight);
   const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-no-picture-e2e-${platform}-`));
   const runtime = createRuntime(platform, stateDirectory);
+  const audits: RemoteScreenAuditEvent[] = [];
+  const diagnostics: string[] = [];
   const gateway = new RemoteScreenGateway({
     platform,
     unattended: false,
@@ -198,6 +199,8 @@ async function startHost(
     getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
     getDisplays: () => [DISPLAY],
     getIceServers: () => Effect.succeed([]),
+    audit: (event) => audits.push(event),
+    onDiagnostic: (_source, message) => diagnostics.push(message),
     createRuntime: () => ({
       start: () =>
         Effect.succeed({
@@ -247,7 +250,11 @@ async function startHost(
     moonlightSockets.close();
     moonlight.close();
   };
-  return { runtime, stateDirectory, viewerUrls, moonlightMessages, moonlightEvents, close };
+  const recorded = () => ({
+    errors: audits.filter(({ event }) => event === "error").map(({ reason }) => reason),
+    refusals: diagnostics.flatMap((line) => /Moonlight rejected remote session \S+: (.*)\n$/u.exec(line)?.[1] ?? []),
+  });
+  return { runtime, stateDirectory, viewerUrls, moonlightMessages, moonlightEvents, recorded, close };
 }
 
 async function markerUntil(stateDirectory: string): Promise<number | null> {
@@ -368,12 +375,13 @@ else socket.addEventListener("open", send);
 socket.addEventListener("close", () => received.push("closed"));`,
 });
 const START_PAGE = answeringPage(1);
+const STREAM_STARTS = [{ ConnectionComplete: {} }];
 const START_FAILED = JSON.stringify({
   DebugLog: { message: sourceText("error.remote.sunshineStartFailed"), ty: "fatalDescription" },
 });
 
-async function openStartPage(answers: number, startsStream: boolean) {
-  const host = await startHost("linux", 1, answeringPage(answers), startsStream);
+async function openStartPage(answers: number, startReplies: unknown[]) {
+  const host = await startHost("linux", 1, answeringPage(answers), startReplies);
   const page = await browser.newPage();
   await page.addInitScript(() => {
     RTCRtpReceiver.getCapabilities = () => ({
@@ -384,6 +392,7 @@ async function openStartPage(answers: number, startsStream: boolean) {
   await page.goto(host.viewerUrls[0] ?? "");
   await page.waitForFunction(() => window.openbotE2eReceived !== undefined);
   return {
+    recorded: host.recorded,
     received: () => page.evaluate(() => window.openbotE2eReceived ?? []),
     untilReceived: (message: string) =>
       page.waitForFunction((expected) => window.openbotE2eReceived?.includes(expected), message, { timeout: 30_000 }),
@@ -396,21 +405,53 @@ async function openStartPage(answers: number, startsStream: boolean) {
 }
 
 async function checkStartLimit() {
-  const healthy = await openStartPage(2, true);
+  const healthy = await openStartPage(2, STREAM_STARTS);
   const opened = [healthy];
   try {
-    const hostHangs = await openStartPage(1, false);
+    const hostHangs = await openStartPage(1, []);
     opened.push(hostHangs);
-    const viewerHangs = await openStartPage(1, true);
+    const viewerHangs = await openStartPage(1, STREAM_STARTS);
     opened.push(viewerHangs);
     await Promise.all([hostHangs.untilReceived(START_FAILED), viewerHangs.untilReceived(START_FAILED)]);
     const [healthyMessages, hostMessages, viewerMessages] = await Promise.all(opened.map((run) => run.received()));
     assert.ok(!healthyMessages?.includes(START_FAILED), "A start with video gets no error after the limit.");
     for (const messages of [healthyMessages, hostMessages, viewerMessages])
       assert.ok(!messages?.includes("closed"), "The control socket stays open, so the session can still end or retry.");
+    assert.deepEqual(healthy.recorded(), { errors: [], refusals: [] });
+    for (const run of [hostHangs, viewerHangs])
+      assert.deepEqual(
+        run.recorded(),
+        { errors: ["stream_start_timeout"], refusals: [] },
+        "The host's own start limit is not a refusal by Moonlight.",
+      );
     return { healthyMessages, hostMessages, viewerMessages };
   } finally {
     await Promise.all(opened.map((run) => run.close()));
+  }
+}
+
+async function checkRefusals() {
+  const refusals = [
+    { DebugLog: { message: "Failed to start stream because the host is not paired", ty: "fatalDescription" } },
+    { DebugLog: { message: "Failed Stage: RTSP handshake with error code 111", ty: "fatal" } },
+  ];
+  const run = await openStartPage(1, [
+    { DebugLog: { message: "Launching streamer", ty: null } },
+    { DebugLog: { message: 'The setting "ty":"fatal" is not a type', ty: "informError" } },
+    ...refusals,
+  ]);
+  try {
+    const messages = refusals.map((refusal) => JSON.stringify(refusal));
+    await Promise.all(messages.map((message) => run.untilReceived(message)));
+    const recorded = run.recorded();
+    assert.deepEqual(
+      recorded,
+      { errors: ["moonlight_stream_rejected", "moonlight_stream_rejected"], refusals: messages },
+      "The host records each refusal by Moonlight, and no other message.",
+    );
+    return recorded;
+  } finally {
+    await run.close();
   }
 }
 
@@ -717,11 +758,12 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
-  const [relayRoutes, streamStart, phoneWithoutWebRtc, startLimit] = await Promise.all([
+  const [relayRoutes, streamStart, phoneWithoutWebRtc, startLimit, refusals] = await Promise.all([
     checkRelayRoutes(),
     checkStreamStart(),
     checkPhoneWithoutWebRtc(),
     checkStartLimit(),
+    checkRefusals(),
   ]);
 
   const report = {
@@ -730,6 +772,7 @@ try {
     streamStart,
     phoneWithoutWebRtc,
     startLimit,
+    refusals,
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },

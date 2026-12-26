@@ -887,8 +887,7 @@ export class RemoteScreenGateway {
         session.snapshot.message = sourceText("status.remote.controlConnected");
         this.#audit(session, "started");
       },
-      onHostMessage: (message) => {
-        if (!message.includes("FatalDescription")) return;
+      onRefused: (message) => {
         this.#options.onDiagnostic?.(
           "moonlight",
           `OpenBot: Moonlight rejected remote session ${id}: ${message.slice(0, 500)}\n`,

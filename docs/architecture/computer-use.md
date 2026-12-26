@@ -1307,6 +1307,9 @@ before it adds one round trip. The host and the viewer do the steps at the same 
   queue and the load time of the viewer files do not count. After the limit, the gateway sends the
   viewer a `fatalDescription` message, so the app shows the error, and ends the stream. The control
   socket stays open, so the session stays until the user disconnects or tries again.
+- The host records a `fatal` or `fatalDescription` message from Moonlight in its log and as
+  `moonlight_stream_rejected` in the audit. Its own message after the start limit is only
+  `stream_start_timeout`.
 - A streamer whose viewer never starts a stream stops with its session. A started stream with no
   connection stops after 60 s.
 
