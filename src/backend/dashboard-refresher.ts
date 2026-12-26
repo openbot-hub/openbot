@@ -23,12 +23,14 @@ const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RUNNING = 2;
 const MAX_BACKOFF_MS = 3_600_000;
 const START_SPACING_MS = 500;
-const POWERSHELL_UTF8_START =
-  "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PSDefaultParameterValues['Get-Content:Encoding'] = 'UTF8' } catch {}\n";
+const POWERSHELL_UTF8 =
+  "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $PSDefaultParameterValues['Get-Content:Encoding'] = 'UTF8'";
+const POWERSHELL_UTF8_START = `try { ${POWERSHELL_UTF8} } catch {}\n`;
+const POWERSHELL_UTF8_START_FOR_SCRIPT_FILE = `try { if ([Console]::OutputEncoding.CodePage -ne [System.Text.Encoding]::Default.CodePage) { ${POWERSHELL_UTF8} } } catch {}\n`;
 const MUST_START_POWERSHELL_SCRIPT =
   /^(?:\s|#[^\n]*\n|<#(?:(?!#>)[\s\S])*#>)*(?:using\s|\[[^\n]*\]\s*param\b|param\b)/iu;
 const SETS_OUTPUT_ENCODING = /\[(?:System\.)?Console\]::OutputEncoding\s*=/iu;
-const RUNS_SCRIPT_FILE = /\.ps1\b/iu;
+const RUNS_SCRIPT_FILE = /\.ps1\b|\bpowershell(?:\.exe)?["']?\s+-/iu;
 const PYTHON_ENCODING_VARIABLES = ["PYTHONUTF8", "PYTHONIOENCODING"];
 const REPLACEMENT_CHARACTER = "\uFFFD";
 export const WINDOWS_OUTPUT_HELP =
@@ -82,10 +84,8 @@ export function runShellCommand(run: DashboardCommandRun): Promise<string> {
 }
 
 function withUtf8Output(command: string): string {
-  const unchanged = [MUST_START_POWERSHELL_SCRIPT, SETS_OUTPUT_ENCODING, RUNS_SCRIPT_FILE].some((pattern) =>
-    pattern.test(command),
-  );
-  return unchanged ? command : `${POWERSHELL_UTF8_START}${command}`;
+  if (MUST_START_POWERSHELL_SCRIPT.test(command) || SETS_OUTPUT_ENCODING.test(command)) return command;
+  return `${RUNS_SCRIPT_FILE.test(command) ? POWERSHELL_UTF8_START_FOR_SCRIPT_FILE : POWERSHELL_UTF8_START}${command}`;
 }
 
 function withUtf8Python(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -104,9 +104,10 @@ function readUtf8Output(output: Buffer): string {
 function runPowerShellCommand({ command, context, timeout, signal }: DashboardCommandRun): Promise<string> {
   return new Promise((resolve, reject) => {
     let timedOut = false;
+    const script = withUtf8Output(command);
     const child = execFile(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", withUtf8Output(command)],
+      ["-NoProfile", "-NonInteractive", "-Command", script],
       {
         env: withUtf8Python(context.env),
         maxBuffer: OUTPUT_LIMIT,
@@ -118,7 +119,7 @@ function runPowerShellCommand({ command, context, timeout, signal }: DashboardCo
         clearTimeout(timer);
         signal.removeEventListener("abort", stopTree);
         if (!error) return resolve(Promise.try(readUtf8Output, stdout));
-        const message = error.message.replace(POWERSHELL_UTF8_START, () => "");
+        const message = error.message.replace(script, () => command);
         const failure = Object.assign(error, { message, stderr: stderr.toString("utf8") });
         reject(timedOut ? Object.assign(failure, { killed: true }) : failure);
       },
