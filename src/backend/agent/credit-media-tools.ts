@@ -882,7 +882,8 @@ export class CreditMediaTools {
           : null;
         if (chosenShapeProblem) {
           run.facts.outcome = "invalid";
-          return openBotToolFailure(chosenShapeProblem);
+          const change = cardChangeText(first, chosen);
+          return openBotToolFailure(change ? `${chosenShapeProblem} ${change}` : chosenShapeProblem);
         }
         const chosenFunded = yield* this.#funded(paying, chosen);
         if (chosenFunded) {

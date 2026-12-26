@@ -1464,8 +1464,10 @@ async function firstFrameShapeFlow() {
         (run) =>
           run.approvals.length === 1 &&
           run.submitted === undefined &&
-          run.error?.includes("1024 × 1536, not 9:16") === true,
-      ),
+          run.error?.includes("1024 × 1536, not 9:16") === true &&
+          run.error.includes("The user changed this on the approval card:"),
+      ) &&
+      cardModel.error?.includes("model from video-both to video-follows") === true,
     { kept: cardKept.text, changed: cardChanged.text, model: cardModel.text },
   );
 
