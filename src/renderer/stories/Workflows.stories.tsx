@@ -15,6 +15,7 @@ import type { WorkflowCatalogs } from "@openbot/ui/features/workflows/workflow-m
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { WorkflowsCanvas } from "../src/features/workflows/WorkflowsCanvas";
+import { PrototypeApp } from "./prototype-support";
 import { type StoryBuilderScript, storyBuilderHost } from "./workflow-builder-story-host";
 import { NodeGallery } from "./workflow-node-gallery";
 import { createStoryPresence } from "./workflow-presence-story";
@@ -73,6 +74,39 @@ function WorkflowBuilderStory() {
   );
 }
 
+function WorkflowLoadFailedStory() {
+  let answering = false;
+  let revision = 0;
+  return (
+    <PrototypeApp
+      options={{ workflows: [competitorWatch(), newCompetitorAlert()] }}
+      setup={(mock) => {
+        const { workflows } = mock.api;
+        mock.api.workflows = {
+          ...workflows,
+          list: async (serverId) => {
+            if (!answering) throw new Error("The server did not answer in time.");
+            return workflows.list(serverId);
+          },
+        };
+        const answer = () => {
+          answering = true;
+        };
+        const reconnect = () => {
+          revision += 1;
+          mock.emitAgentEvent({ type: "agent-access-changed", revision });
+        };
+        window.addEventListener("story-server-answers", answer);
+        window.addEventListener("story-server-reconnects", reconnect);
+        onCleanup(() => {
+          window.removeEventListener("story-server-answers", answer);
+          window.removeEventListener("story-server-reconnects", reconnect);
+        });
+      }}
+    />
+  );
+}
+
 const meta = {
   title: "Workflows",
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
@@ -117,6 +151,11 @@ export const InApp: Story = {
 export const InAppOpening: Story = {
   name: "In app, opening",
   render: () => <WorkflowInAppStory workflows={[competitorWatch(), newCompetitorAlert()]} opening />,
+};
+
+export const InAppLoadFailed: Story = {
+  name: "In app, load failed",
+  render: () => <WorkflowLoadFailedStory />,
 };
 
 export const InAppWithBuilder: Story = {

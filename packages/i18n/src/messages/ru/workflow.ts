@@ -851,6 +851,7 @@ export const messages = {
   "workflow.builder.change.removed": "Удалено",
   "workflow.builder.change.linked": "Соединено",
   "workflow.page.failed": "OpenBot не смог это сделать. Повторите попытку.",
+  "workflow.page.loadFailed": "Не удалось загрузить рабочие процессы.",
   "workflow.page.needsNewerApp":
     "В этом рабочем процессе есть шаги из более новой версии OpenBot. Обновите OpenBot, чтобы изменить его.",
   "workflow.page.manageOnly": "Чтобы изменить этот рабочий процесс, нужен доступ на управление каждым из его агентов.",

@@ -783,6 +783,7 @@ export const messages = {
   "workflow.builder.change.removed": "Verwijderd",
   "workflow.builder.change.linked": "Verbonden",
   "workflow.page.failed": "OpenBot kan dit niet doen. Probeer het opnieuw.",
+  "workflow.page.loadFailed": "Kan de workflows niet laden.",
   "workflow.page.needsNewerApp":
     "Deze workflow heeft stappen uit een nieuwere OpenBot. Werk OpenBot bij om hem te wijzigen.",
   "workflow.page.manageOnly": "Om deze workflow te wijzigen, heb je “Kan beheren” nodig voor elk van de agents ervan.",

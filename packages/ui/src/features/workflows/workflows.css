@@ -1680,6 +1680,11 @@
   font-size: var(--openbot-text-md);
 }
 
+.workflows-load-error {
+  max-width: calc(100% - 2 * var(--openbot-space-4));
+  pointer-events: auto;
+}
+
 .wfi-section {
   display: grid;
   gap: var(--openbot-space-2);

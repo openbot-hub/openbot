@@ -799,6 +799,7 @@ export const messages = {
   "workflow.builder.change.removed": "Removido",
   "workflow.builder.change.linked": "Conectado",
   "workflow.page.failed": "O OpenBot não conseguiu fazer isso. Tente de novo.",
+  "workflow.page.loadFailed": "Não foi possível carregar os fluxos de trabalho.",
   "workflow.page.needsNewerApp":
     "Este fluxo de trabalho tem etapas de uma versão mais recente do OpenBot. Atualize o OpenBot para alterá-lo.",
   "workflow.page.manageOnly":

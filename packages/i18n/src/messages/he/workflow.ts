@@ -786,6 +786,7 @@ export const messages = {
   "workflow.builder.change.removed": "הוסר",
   "workflow.builder.change.linked": "חובר",
   "workflow.page.failed": "OpenBot לא הצליח לבצע את הפעולה. יש לנסות שוב.",
+  "workflow.page.loadFailed": "לא ניתן לטעון את תהליכי העבודה.",
   "workflow.page.needsNewerApp": "בתהליך העבודה הזה יש שלבים מ-OpenBot חדש יותר. יש לעדכן את OpenBot כדי לשנות אותו.",
   "workflow.page.manageOnly": "כדי לשנות את תהליך העבודה הזה, נדרשת ההרשאה ״Can manage״ בכל אחד מהסוכנים שלו.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -799,6 +799,7 @@ export const messages = {
   "workflow.builder.change.removed": "Kaldırıldı",
   "workflow.builder.change.linked": "Bağlandı",
   "workflow.page.failed": "OpenBot bunu yapamadı. Tekrar deneyin.",
+  "workflow.page.loadFailed": "İş akışları yüklenemedi.",
   "workflow.page.needsNewerApp":
     "Bu iş akışında daha yeni bir OpenBot sürümünden adımlar var. Değiştirmek için OpenBot'u güncelleyin.",
   "workflow.page.manageOnly": "Bu iş akışını değiştirmek için her bir ajanı üzerinde Yönetme erişiminiz olmalı.",
