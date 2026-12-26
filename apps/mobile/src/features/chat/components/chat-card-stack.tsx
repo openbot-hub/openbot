@@ -82,6 +82,11 @@ export function ChatCardStack({
   const target = useSharedValue(0);
   const motion: StackMotion = { position, dragX, direction };
   const [front, setFront] = useState(0);
+  const positionLabel = (slot: number) =>
+    t(showsPosition ? "mobile.chat.fileGallery.position" : "mobile.chat.imageViewer.position", {
+      current: slot + 1,
+      total: count,
+    });
 
   function tick() {
     void haptics.impact("light");
@@ -179,7 +184,7 @@ export function ChatCardStack({
         accessibilityRole="adjustable"
         accessibilityState={{ busy }}
         accessibilityLabel={label(front)}
-        accessibilityValue={{ text: t("mobile.chat.imageViewer.position", { current: front + 1, total: count }) }}
+        accessibilityValue={{ text: positionLabel(front) }}
         accessibilityActions={[{ name: "activate" }, { name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => {
           const action = event.nativeEvent.actionName;
@@ -200,7 +205,7 @@ export function ChatCardStack({
             mirror={mirror}
             motion={motion}
             hiddenSource={hiddenSource}
-            position={showsPosition ? t("mobile.chat.imageViewer.position", { current: slot + 1, total: count }) : null}
+            position={showsPosition ? positionLabel(slot) : null}
           >
             {children}
           </StackCard>

@@ -465,6 +465,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate": "複数の画像を共有するには、アプリを最新版に更新してください。",
   "mobile.chat.fileGallery.count": { other: "{count}件のファイル" },
   "mobile.chat.fileGallery.seeAll": { other: "{count}件のファイルをすべて表示" },
+  "mobile.chat.fileGallery.position": "{total} 件中 {current} 件目",
   "mobile.chat.fileGallery.options": "ファイルのオプション",
   "mobile.chat.fileGallery.downloadAll": "すべてダウンロード",
   "mobile.chat.fileGallery.download": "{name}をダウンロード",

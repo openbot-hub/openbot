@@ -447,6 +447,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate": "分享多张图片需要最新版本的应用。",
   "mobile.chat.fileGallery.count": { other: "{count} 个文件" },
   "mobile.chat.fileGallery.seeAll": { other: "查看全部 {count} 个文件" },
+  "mobile.chat.fileGallery.position": "{current}/{total}",
   "mobile.chat.fileGallery.options": "文件选项",
   "mobile.chat.fileGallery.downloadAll": "全部下载",
   "mobile.chat.fileGallery.download": "下载 {name}",

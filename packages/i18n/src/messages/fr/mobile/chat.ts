@@ -473,6 +473,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate": "Le partage de plusieurs images nécessite la dernière version de l’app.",
   "mobile.chat.fileGallery.count": { one: "{count} fichier", other: "{count} fichiers" },
   "mobile.chat.fileGallery.seeAll": { one: "Voir {count} fichier", other: "Voir les {count} fichiers" },
+  "mobile.chat.fileGallery.position": "{current} sur {total}",
   "mobile.chat.fileGallery.options": "Options des fichiers",
   "mobile.chat.fileGallery.downloadAll": "Tout télécharger",
   "mobile.chat.fileGallery.download": "Télécharger {name}",

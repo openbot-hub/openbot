@@ -95,7 +95,7 @@ export function ChatFileStack({
       <Button
         variant="secondary"
         size="sm"
-        className={`h-auto min-h-10 rounded-full py-2 ${alignment === "right" ? "self-end" : "self-start"}`}
+        className={`h-auto min-h-10 py-2 ${alignment === "right" ? "self-end" : "self-start"}`}
         style={{ marginHorizontal: STACK_SPREAD }}
         isDisabled={attachments.some(isUnsent)}
         onPress={() => {

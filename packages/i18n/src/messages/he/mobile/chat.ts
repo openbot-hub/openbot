@@ -464,6 +464,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate": "שיתוף של תמונות רבות דורש את הגרסה האחרונה של האפליקציה.",
   "mobile.chat.fileGallery.count": { one: "קובץ אחד", two: "שני קבצים", other: "{count} קבצים" },
   "mobile.chat.fileGallery.seeAll": { one: "הצגת קובץ אחד", two: "הצגת שני הקבצים", other: "הצגת כל {count} הקבצים" },
+  "mobile.chat.fileGallery.position": "{current} מתוך {total}",
   "mobile.chat.fileGallery.options": "אפשרויות קבצים",
   "mobile.chat.fileGallery.downloadAll": "הורדת הכול",
   "mobile.chat.fileGallery.download": "הורדת {name}",

@@ -561,6 +561,7 @@ export const messages = {
     many: "Zobacz wszystkie {count} plików",
     other: "Zobacz wszystkie {count} pliku",
   },
+  "mobile.chat.fileGallery.position": "{current} z {total}",
   "mobile.chat.fileGallery.options": "Opcje plików",
   "mobile.chat.fileGallery.downloadAll": "Pobierz wszystko",
   "mobile.chat.fileGallery.download": "Pobierz {name}",

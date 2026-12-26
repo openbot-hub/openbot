@@ -583,6 +583,7 @@ export const messages = {
     many: "عرض كل الملفات ({count})",
     other: "عرض كل الملفات ({count})",
   },
+  "mobile.chat.fileGallery.position": "{current} من {total}",
   "mobile.chat.fileGallery.options": "خيارات الملفات",
   "mobile.chat.fileGallery.downloadAll": "تنزيل الكل",
   "mobile.chat.fileGallery.download": "تنزيل {name}",

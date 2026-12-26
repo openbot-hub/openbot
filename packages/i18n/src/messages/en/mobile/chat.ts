@@ -486,6 +486,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.imageGallery.shareNeedsUpdate": "Sharing many images needs the latest version of the app.",
   "mobile.chat.fileGallery.count": { one: "{count} file", other: "{count} files" },
   "mobile.chat.fileGallery.seeAll": { one: "See all {count} file", other: "See all {count} files" },
+  "mobile.chat.fileGallery.position": "{current} of {total}",
   "mobile.chat.fileGallery.options": "File options",
   "mobile.chat.fileGallery.downloadAll": "Download all",
   "mobile.chat.fileGallery.download": "Download {name}",
