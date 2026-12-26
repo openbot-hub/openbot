@@ -21,6 +21,8 @@ import type { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import { AgentThreadStore, agentThreadCreationKey, HIDDEN_ROUTINE_THREAD } from "../agent-threads/agent-thread-store";
 import { readCommandResults } from "../database/database-core";
+import { databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
 import type { MailboxStore } from "../mailbox-store";
 import type {
   ConversationRuntime,
@@ -39,6 +41,13 @@ export interface RoutineProviderFailure {
   count: number;
   notice?: ConversationMessage;
 }
+
+const TERMINAL_CARD_STATUSES: ReadonlySet<RoutineRun["status"]> = new Set([
+  "succeeded",
+  "failed",
+  "cancelled",
+  "interrupted",
+]);
 
 function threadOpenKey(threadId: string, readerId: string): string {
   return `routine:thread-open:${JSON.stringify([threadId, readerId])}`;
@@ -117,6 +126,64 @@ export class RoutineCards {
       taskId,
       runs: routineId ? (byRoutine.get(routineId) ?? []) : [],
     }));
+  }
+
+  reconcileTerminalCards(): number {
+    const rows = databaseRows(
+      cachedStatement(
+        this.#store.database.connection,
+        `SELECT run.run_id AS run_id, message.thread_id AS thread_id, agent.thread_id AS main_thread_id
+         FROM projection_routine_runs AS run
+         LEFT JOIN orchestration_command_receipts AS receipt
+           ON receipt.command_id = 'routine:card:' || run.run_id
+         JOIN projection_agents AS agent
+           ON agent.agent_id = run.agent_id
+         JOIN projection_thread_messages AS message
+           ON message.thread_id = COALESCE(json_extract(receipt.result_json, '$.sideThreadId'), agent.thread_id)
+          AND message.message_id = 'routine-card:' || run.run_id
+         WHERE run.status IN ('succeeded', 'failed', 'cancelled', 'interrupted')
+           AND (
+             message.item_type = 'routine'
+             OR message.item_type LIKE 'routine-run-event:running:%'
+             OR message.item_type LIKE 'routine-run-event:needs-attention:%'
+           )
+           AND EXISTS (
+             SELECT 1 FROM projection_threads AS thread
+             WHERE thread.thread_id = message.thread_id AND thread.agent_id = run.agent_id
+           )`,
+      ).all(),
+    );
+    let updated = 0;
+    for (const row of rows) {
+      const runId = requiredStringColumn(row, "run_id");
+      const threadId = requiredStringColumn(row, "thread_id");
+      const mainThreadId = optionalStringColumn(row, "main_thread_id");
+      const run = this.#routines.run(runId);
+      if (!run || !TERMINAL_CARD_STATUSES.has(run.status) || !this.#store.get(run.agentId)) continue;
+      const sideThreadId = threadId === mainThreadId ? null : threadId;
+      const hasReport =
+        run.status === "succeeded" &&
+        this.#store.database.readConversationMessages(run.agentId, threadId, [routineReportMessageId(run.id)]).length >
+          0;
+      const hide = run.status === "succeeded" && !hasReport && this.#quiet(run);
+      const card = cardMessage(run, run.status);
+      this.#inDestination(run.agentId, sideThreadId, ({ snapshot }) => {
+        snapshot.messages = snapshot.messages.filter((entry) => entry.id !== card.id);
+        if (!hide) snapshot.messages.push(card);
+        snapshot.revision = this.#store.database.persistConversationChanges({
+          agentId: run.agentId,
+          threadId,
+          activeTurnId: snapshot.activeTurnId,
+          changedMessages: hide ? [] : [card],
+          removedMessageIds: hide ? [card.id] : [],
+          eventType: `routine.run-${run.status}`,
+          detail: { routineId: run.routineId, runId: run.id, status: run.status },
+        });
+        return { result: undefined, snapshot };
+      });
+      updated += 1;
+    }
+    return updated;
   }
 
   threadsForReader(tasks: AgentTask[], readerId: string): AgentTask[] {

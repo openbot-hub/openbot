@@ -1,7 +1,12 @@
 import { customWidgetEvent } from "@openbot/contracts/custom-widgets";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
-import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import type {
+  ConversationMessage,
+  ConversationSearchPage,
+  QueueDeliveryStatus,
+  RoutineRunStatus,
+} from "@openbot/contracts/ipc";
 import {
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   AGENT_WELCOME_ITEM_TYPE,
@@ -532,7 +537,7 @@ function chatActionMarker(
       routineId: message.routine.routineId,
       runId: message.routine.runId,
       routineName: message.routine.name,
-      status: "queued",
+      status: routineDeliveryStatus(message.delivery?.status),
       timestamp: message.createdAt,
     };
   }
@@ -575,6 +580,13 @@ function deliveryStatus(status: QueueDeliveryStatus | undefined): Exclude<AgentD
   if (!status) return "unavailable";
   if (status === "starting" || status === "running") return "in-progress";
   return status;
+}
+
+function routineDeliveryStatus(status: QueueDeliveryStatus | undefined): RoutineRunStatus {
+  if (status === "starting" || status === "running") return "running";
+  if (status === "completed") return "succeeded";
+  if (status === "failed" || status === "interrupted" || status === "cancelled") return status;
+  return "queued";
 }
 
 export function retainThinkingMessages(
