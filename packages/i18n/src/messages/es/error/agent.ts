@@ -197,7 +197,7 @@ export const messages = {
   "error.agent.deletedFolderHeld":
     "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
   "error.agent.deletedFolderRefused":
-    "Se eliminó un agente, pero Windows no permitió quitar algunos de sus archivos. Cierra los programas que inició el agente o reinicia el ordenador en el que funcionaba, y OpenBot quitará los archivos automáticamente. Si quedan archivos en la carpeta Agents de OpenBot, pide al administrador de ese ordenador que los quite.",
+    "Windows no permitió quitar algunos archivos de un agente eliminado. Cierra los programas que inició el agente o reinicia su ordenador, y OpenBot quitará los archivos automáticamente. Si quedan archivos en la carpeta Agents de OpenBot, pide al administrador que los quite.",
   "error.agent.deleteWhenFolderFree":
     "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",

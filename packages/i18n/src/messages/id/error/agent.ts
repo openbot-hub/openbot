@@ -193,7 +193,7 @@ export const messages = {
   "error.agent.deletedFolderHeld":
     "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
   "error.agent.deletedFolderRefused":
-    "Agen sudah dihapus, tetapi Windows menolak penghapusan beberapa filenya. Tutup program yang dimulai agen itu, atau mulai ulang komputer tempat agen berjalan, lalu OpenBot akan menghapus filenya secara otomatis. Jika masih ada file di folder Agents milik OpenBot, minta administrator komputer itu untuk menghapusnya.",
+    "Windows menolak penghapusan beberapa file agen yang sudah dihapus. Tutup program yang dimulai agen itu, atau mulai ulang komputernya, lalu OpenBot akan menghapus filenya secara otomatis. Jika masih ada file di folder Agents milik OpenBot, minta administrator menghapusnya.",
   "error.agent.deleteWhenFolderFree":
     "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",

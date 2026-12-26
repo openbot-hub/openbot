@@ -186,7 +186,7 @@ export const messages = {
   "error.agent.deletedFolderHeld":
     "Başka bir program, silinen bir ajanın klasörünü hâlâ kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
   "error.agent.deletedFolderRefused":
-    "Bir ajan silindi, ancak Windows bazı dosyalarının kaldırılmasını reddetti. Ajanın başlattığı programları kapatın veya ajanın çalıştığı bilgisayarı yeniden başlatın; OpenBot dosyaları kendiliğinden kaldırır. OpenBot'un Agents klasöründe dosya kalırsa o bilgisayarın yöneticisinden bunları kaldırmasını isteyin.",
+    "Windows, silinen bir ajanın bazı dosyalarının kaldırılmasını reddetti. Ajanın başlattığı programları kapatın veya bilgisayarını yeniden başlatın; OpenBot dosyaları kendiliğinden kaldırır. OpenBot'un Agents klasöründe dosya kalırsa yöneticiden bunları kaldırmasını isteyin.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot'taki başka bir iş bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde OpenBot bu ajanı siler. OpenBot daha önce kapanır veya yeniden başlarsa bu ajanı yeniden silin.",
   "error.agent.duplicationBusy": "Bu ajan zaten çoğaltılıyor.",

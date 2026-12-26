@@ -213,7 +213,7 @@ export const messages = {
   "error.agent.deletedFolderHeld":
     "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
   "error.agent.deletedFolderRefused":
-    "Ein Agent wurde gelöscht, aber Windows hat das Entfernen einiger seiner Dateien verweigert. Schließe Programme, die der Agent gestartet hat, oder starte den Computer neu, auf dem er lief, dann entfernt OpenBot die Dateien von selbst. Wenn Dateien im Ordner „Agents“ von OpenBot bleiben, bitte den Administrator dieses Computers, sie zu entfernen.",
+    "Windows hat das Entfernen einiger Dateien eines gelöschten Agenten verweigert. Schließe Programme, die der Agent gestartet hat, oder starte seinen Computer neu, dann entfernt OpenBot die Dateien selbst. Bleiben Dateien im OpenBot-Ordner „Agents“, bitte den Administrator, sie zu entfernen.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",
