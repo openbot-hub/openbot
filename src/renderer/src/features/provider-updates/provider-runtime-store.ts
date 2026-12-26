@@ -311,7 +311,9 @@ export function createProviderRuntimeStore(
     if (downloadUpdate(provider)?.runtime.version === null) installing.add(provider);
     else installing.delete(provider);
     const update = downloadUpdate(provider);
-    const isUpdate = update !== null && (update.availableVersion !== null || update.install === true);
+    const isUpdate =
+      update !== null &&
+      (update.availableVersion !== null || update.install === true || update.runtime.phase === "download-error");
     if (update && isUpdate) {
       updating.add(provider);
       failed.delete(provider);
