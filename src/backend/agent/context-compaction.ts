@@ -595,7 +595,7 @@ export class ContextCompaction {
       budget.compactionResultTokens = usedTokens;
       this.#checkCompaction(budget, agentId);
     }
-    if (agentId && client && budget.phase === "idle" && !this.#compacting.has(threadId) && !stopped(budget))
+    if (agentId && client && this.#mayPrepare(threadId, budget))
       this.#background.observe(agentId, threadId, client, {
         usedTokens,
         compactAtTokens: compactionWindow * CONTEXT_COMPACTION_THRESHOLD,
@@ -1063,8 +1063,13 @@ export class ContextCompaction {
     this.#refusals.set(threadId, { agentId, client, timer });
   }
 
+  #mayPrepare(threadId: string, budget: ThreadContextBudget): boolean {
+    return budget.phase === "idle" && !this.#compacting.has(threadId) && !stopped(budget);
+  }
+
   threadTurnEnded(threadId: string): void {
-    this.#background.turnEnded(threadId);
+    const budget = this.#budgets.get(threadId);
+    this.#background.turnEnded(threadId, budget !== undefined && this.#mayPrepare(threadId, budget));
     this.#endRefusal(threadId);
   }
 

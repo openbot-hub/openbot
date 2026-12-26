@@ -14,6 +14,7 @@ interface BackgroundCompactionOptions {
 interface Preparation {
   agentId: string;
   client: AgentClient;
+  usage: BackgroundCompactionUsage;
   phase: "preparing" | "ready" | "failed" | "unsupported";
   fiber: Fiber.Fiber<void> | null;
 }
@@ -45,7 +46,10 @@ export class BackgroundCompaction {
       if (current) this.drop(threadId);
       return;
     }
-    if (current?.client === client && current.agentId === agentId) return;
+    if (current?.client === client && current.agentId === agentId) {
+      current.usage = usage;
+      return;
+    }
     if (current) this.drop(threadId);
     const prepare = client.prepareCompaction;
     if (!prepare || this.#cycle(agentId, threadId).failures >= FAILED_PREPARATION_LIMIT) return;
@@ -53,7 +57,7 @@ export class BackgroundCompaction {
       this.#logSkip(agentId, threadId, client, "The chat is already at its compaction point.");
       return;
     }
-    const preparation: Preparation = { agentId, client, phase: "preparing", fiber: null };
+    const preparation: Preparation = { agentId, client, usage, phase: "preparing", fiber: null };
     this.#threads.set(threadId, preparation);
     preparation.fiber = Effect.runFork(
       prepare.call(client, threadId, usage.limitTokens).pipe(
@@ -70,11 +74,13 @@ export class BackgroundCompaction {
     if (discard) Effect.runFork(discard.call(preparation.client, threadId));
   }
 
-  turnEnded(threadId: string): void {
+  turnEnded(threadId: string, mayPrepare: boolean): void {
     const preparation = this.#threads.get(threadId);
     if (!preparation) return;
     this.#noteLostCopy(threadId, preparation);
-    if (preparation.phase === "failed") this.#forget(threadId);
+    if (preparation.phase !== "failed") return;
+    this.#forget(threadId);
+    if (mayPrepare) this.observe(preparation.agentId, threadId, preparation.client, preparation.usage);
   }
 
   compacted(threadId: string): void {
