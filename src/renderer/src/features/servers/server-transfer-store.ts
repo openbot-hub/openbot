@@ -78,7 +78,10 @@ interface RunningExport {
 const runningImports = new Map<string, RunningImport>();
 const runningExports = new Map<string, RunningExport>();
 
-function current<T extends { settledAt: number | null }>(running: Map<string, T>, serverId: string): T | undefined {
+export function currentRun<T extends { settledAt: number | null }>(
+  running: Map<string, T>,
+  serverId: string,
+): T | undefined {
   const entry = running.get(serverId);
   if (entry?.settledAt != null && Date.now() - entry.settledAt > SETTLED_KEPT_MS) running.delete(serverId);
   return running.get(serverId);
@@ -95,8 +98,8 @@ function restoredExport(running: RunningExport | undefined): Partial<ServerTrans
 }
 
 export function createServerTransferStore(serverId: string, calls: ServerTransferCalls) {
-  const runningImport = current(runningImports, serverId);
-  const runningExport = current(runningExports, serverId);
+  const runningImport = currentRun(runningImports, serverId);
+  const runningExport = currentRun(runningExports, serverId);
   if (runningExport?.outcome) runningExports.delete(serverId);
   const [state, setState] = createStore<ServerTransferState>({
     ...INITIAL,
