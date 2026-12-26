@@ -1651,7 +1651,11 @@ try {
       });
       assert.equal(run.status, "failed", "The routine run fails when each model fails.");
       assert.ok(run.error?.endsWith(reason), `The run says why no backup took over: ${run.error}`);
-      return { chat: chat.error, routine: run.error };
+      failing([]);
+      const spent = await send(missed.id, "capped-credits-out with no ready backup");
+      assert.equal(spent.status, "failed", "The message fails when the credits are spent.");
+      assert.ok(spent.error?.endsWith(reason), `A spent balance also says why: ${spent.error}`);
+      return { chat: chat.error, routine: run.error, spent: spent.error };
     } finally {
       failing([]);
       await restart();

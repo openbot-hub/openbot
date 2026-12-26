@@ -540,7 +540,8 @@ function withBackupNote(blocked: BlockedBackups, maskedFailure: string): string 
   const key = BACKUP_NOTES[blocked];
   const sentence = SENTENCE_END.test(readable) ? readable : `${readable}.`;
   const room = USER_ERROR_MESSAGE_LIMIT - sourceText(key, { detail: "" }).length;
-  return sourceText(key, { detail: shownFailureDetail(sentence, room) });
+  const surrogatePairs = sentence.length - Array.from(sentence).length;
+  return sourceText(key, { detail: shownFailureDetail(sentence, room - surrogatePairs) });
 }
 
 function shownFailoverMessage(failover: HeldProviderError): string {
@@ -4481,6 +4482,17 @@ export class TurnLifecycle {
               reason: redactText(this.#hooks.redactMcp(shownMessage)),
             });
           }
+          const missed =
+            !held && runningLimit && threadId && failsOver(causeCode, params, message)
+              ? this.#missedBackup(agentId, threadId, errorTurnId, causeCode, providerShownMessage ?? shownMessage)
+              : null;
+          const shown = missed?.note ?? workspaceCredits ?? providerShownMessage ?? message;
+          if (runningLimit && missed?.note)
+            this.#shownTurnErrors.set(errorTurnId, {
+              message: shownMessage,
+              shown: missed.note,
+              saysWhyNoBackup: true,
+            });
           const taskId =
             !held && notification.method === "error" && agentId && threadId
               ? this.#taskForThread(agentId, threadId)
@@ -4493,17 +4505,11 @@ export class TurnLifecycle {
             errorTurnId !== null &&
             this.#runningTurns.has(errorTurnId)
           ) {
-            this.#hooks.emitError(
-              "agent_error",
-              workspaceCredits ?? providerShownMessage ?? message,
-              agentId,
-              context,
-              accountLink(params),
-            );
+            this.#hooks.emitError("agent_error", shown, agentId, context, accountLink(params));
             return;
           }
           this.#hooks.emitFailure({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
-          if (taskId !== null) this.#hooks.taskFailed(taskId, workspaceCredits ?? providerShownMessage ?? message);
+          if (taskId !== null) this.#hooks.taskFailed(taskId, shown);
           return;
         }
         const context = {
@@ -4583,20 +4589,22 @@ export class TurnLifecycle {
         const failoverCause =
           failsOver(context.causeCode, params, message) ||
           (context.causeCode === "stalled" && isRecord(params) && params.silentWithoutWork === true);
-        const missedBackups =
-          runningFailure &&
-          failoverCause &&
-          context.causeCode !== "authentication" &&
-          !this.#limitedTurns.has(errorTurnId) &&
-          !(threadId && this.#hooks.inMessagingLane(agentId, this.#conversation.publicThreadId(agentId, threadId)))
-            ? this.#hooks.blockedBackups(agentId, errorTurnId)
+        const missedBackup =
+          runningFailure && failoverCause && threadId
+            ? this.#missedBackup(
+                agentId,
+                threadId,
+                errorTurnId,
+                context.causeCode,
+                providerShownMessage ?? shownMessage,
+              )
             : null;
         const backupNote =
-          missedBackups && !(context.causeCode === "usage_limit" && usageLimitText(missedBackups))
-            ? withBackupNote(missedBackups, redactText(this.#hooks.redactMcp(providerShownMessage ?? shownMessage)))
+          missedBackup && !(context.causeCode === "usage_limit" && usageLimitText(missedBackup.blocked))
+            ? missedBackup.note
             : null;
         const notedMessage = backupNote ?? providerShownMessage;
-        if (backupNote !== null && errorTurnId !== null)
+        if (runningFailure && backupNote !== null)
           this.#shownTurnErrors.set(errorTurnId, { message: shownMessage, shown: backupNote, saysWhyNoBackup: true });
         if (
           notification.method === "error" &&
@@ -4665,6 +4673,23 @@ export class TurnLifecycle {
       }
     }
   }).bind(this);
+
+  #missedBackup(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    causeCode: CauseCode,
+    failure: string,
+  ): { blocked: BlockedBackups; note: string | null } | null {
+    if (
+      causeCode === "authentication" ||
+      this.#limitedTurns.has(turnId) ||
+      this.#hooks.inMessagingLane(agentId, this.#conversation.publicThreadId(agentId, threadId))
+    )
+      return null;
+    const blocked = this.#hooks.blockedBackups(agentId, turnId);
+    return blocked && { blocked, note: withBackupNote(blocked, redactText(this.#hooks.redactMcp(failure))) };
+  }
 
   #turnAnswers(snapshot: ConversationSnapshot, turnId: string): ConversationMessage[] {
     const held = [...(this.#heldQuietAnswers.get(turnId)?.values() ?? [])].map(({ message }) => message);
