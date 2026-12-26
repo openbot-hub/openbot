@@ -76,10 +76,6 @@ export function MessageActionsScreen() {
   );
 
   if (!request) return null;
-  const run = (action: () => void) => {
-    action();
-    router.back();
-  };
   const icon = String(foreground);
   const readAloudId = request.copyText ? request.readAloudId : undefined;
   const canChangeSpeed = canChangeReplySpeed && speedReady;
@@ -92,6 +88,7 @@ export function MessageActionsScreen() {
   };
   const sendToChannel = request.sendToChannel?.channels.length ? request.sendToChannel : undefined;
   const afterSheet = (action: () => void) => {
+    if (afterClose.current) return;
     afterClose.current = action;
     router.back();
   };
@@ -133,7 +130,7 @@ export function MessageActionsScreen() {
                         accessibilityState={{ selected }}
                         onPress={() => {
                           void haptics.selection();
-                          run(() => request.onReact?.(selected ? null : emoji));
+                          afterSheet(() => request.onReact?.(selected ? null : emoji));
                         }}
                         className={`size-11 items-center justify-center rounded-full ${selected ? "bg-accent/30" : "bg-grouped"}`}
                         style={({ pressed }) => (pressed ? PRESSED : undefined)}
@@ -164,7 +161,7 @@ export function MessageActionsScreen() {
             <SettingsRow
               leading={<Reply size={ICON_SIZE} color={icon} style={MIRROR_IN_RTL} />}
               disclosure={false}
-              onPress={() => run(() => request.onReply?.())}
+              onPress={() => afterSheet(() => request.onReply?.())}
             >
               <Typography>{t("mobile.chat.message.reply")}</Typography>
             </SettingsRow>
@@ -173,7 +170,7 @@ export function MessageActionsScreen() {
             <SettingsRow
               leading={<GitFork size={ICON_SIZE} color={icon} />}
               disclosure={false}
-              onPress={() => run(() => request.onBranch?.())}
+              onPress={() => afterSheet(() => request.onBranch?.())}
             >
               <Typography>{t("mobile.chat.message.branch")}</Typography>
             </SettingsRow>
@@ -182,7 +179,7 @@ export function MessageActionsScreen() {
             <SettingsRow
               leading={<MailDot size={ICON_SIZE} color={icon} />}
               disclosure={false}
-              onPress={() => run(() => request.onMarkUnread?.())}
+              onPress={() => afterSheet(() => request.onMarkUnread?.())}
             >
               <Typography>{t("mobile.chat.message.markUnread")}</Typography>
             </SettingsRow>
@@ -193,7 +190,7 @@ export function MessageActionsScreen() {
                 request.pinned ? <PinOff size={ICON_SIZE} color={icon} /> : <Pin size={ICON_SIZE} color={icon} />
               }
               disclosure={false}
-              onPress={() => run(() => request.onTogglePin?.())}
+              onPress={() => afterSheet(() => request.onTogglePin?.())}
             >
               <Typography>{request.pinned ? t("mobile.chat.pins.unpin") : t("mobile.chat.pins.pin")}</Typography>
             </SettingsRow>
@@ -206,8 +203,7 @@ export function MessageActionsScreen() {
               onPressAction={({ nativeEvent }) => {
                 const channelId = nativeEvent.event;
                 if (!sendToChannel.channels.some((channel) => channel.id === channelId)) return;
-                afterClose.current = () => sendToChannel.onSend(channelId);
-                router.back();
+                afterSheet(() => sendToChannel.onSend(channelId));
               }}
             >
               <SettingsRow leading={<Hash size={ICON_SIZE} color={icon} />} disclosure={false}>
@@ -224,7 +220,9 @@ export function MessageActionsScreen() {
             <SettingsRow
               leading={<Copy size={ICON_SIZE} color={icon} />}
               disclosure={false}
-              onPress={() => run(() => void copyToClipboard(request.copyText, "mobile.chat.message.copyFailed", t))}
+              onPress={() =>
+                afterSheet(() => void copyToClipboard(request.copyText, "mobile.chat.message.copyFailed", t))
+              }
             >
               <Typography>{t("mobile.chat.message.copy")}</Typography>
             </SettingsRow>
@@ -234,7 +232,7 @@ export function MessageActionsScreen() {
               leading={reading ? <Square size={ICON_SIZE} color={icon} /> : <Volume2 size={ICON_SIZE} color={icon} />}
               disclosure={false}
               disabled={!canReadAloud}
-              onPress={() => run(() => toggleReadAloud(readAloudId, request.sourceText))}
+              onPress={() => afterSheet(() => toggleReadAloud(readAloudId, request.sourceText))}
               trailing={
                 speedReady ? (
                   <Button
@@ -265,10 +263,7 @@ export function MessageActionsScreen() {
             <SettingsRow
               leading={<TextCursor size={ICON_SIZE} color={icon} />}
               disclosure={false}
-              onPress={() => {
-                afterClose.current = request.onSelectText;
-                router.back();
-              }}
+              onPress={() => afterSheet(() => request.onSelectText?.())}
             >
               <Typography>{t("mobile.chat.message.selectText")}</Typography>
             </SettingsRow>
@@ -285,10 +280,7 @@ export function MessageActionsScreen() {
           <SettingsRow
             leading={<Trash2 size={ICON_SIZE} color={danger} />}
             disclosure={false}
-            onPress={() => {
-              afterClose.current = request.onDelete;
-              router.back();
-            }}
+            onPress={() => afterSheet(() => request.onDelete?.())}
           >
             <Typography className="text-danger-text">{t("common.delete")}</Typography>
           </SettingsRow>
