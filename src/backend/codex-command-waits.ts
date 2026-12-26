@@ -22,6 +22,7 @@ interface CodexCommand {
 export class CodexCommandWaits {
   readonly #commands = new Map<string, CodexCommand>();
   readonly #supportsNativeWait: boolean;
+  #yieldedAt = Date.now();
   #starting: { count: number; signal: Deferred.Deferred<"ready" | "message" | "check_output"> } | undefined;
 
   constructor(version: string | undefined) {
@@ -76,11 +77,18 @@ export class CodexCommandWaits {
   }
 
   yielded(steering: boolean): void {
+    this.#yieldedAt = Date.now();
     if (this.#starting) Deferred.doneUnsafe(this.#starting.signal, Effect.succeed("check_output"));
     for (const command of this.#commands.values()) {
       if (command.result && !command.keepOutput && !command.wait) this.#commands.delete(command.sessionId);
       else if (command.nativeWait === "initial") command.nativeWait = steering ? "steered" : "yielded";
     }
+  }
+
+  nativeWaitEnded(sessionId: string): void {
+    const command = this.#commands.get(sessionId);
+    const reachedLimit = Date.now() - this.#yieldedAt >= CODEX_COMMAND_WAIT_MS / 2;
+    if (reachedLimit && command?.nativeWait) command.nativeWait = "steered";
   }
 
   stopTargets(): string[] {
@@ -178,7 +186,7 @@ export class CodexCommandWaits {
     return sessionIds.map((sessionId) => {
       const command = this.#commands.get(sessionId);
       if (!command || command.result) return this.#takeResult(sessionId);
-      delete command.wait;
+      command.wait = Deferred.makeUnsafe();
       return { sessionId, stillRunning: true };
     });
   }

@@ -194,7 +194,7 @@ export const CODEX_FEATURES_CONFIG = {
 
 const CODEX_MCP_MIXED_OUTPUT_CONFIG = { "features.mcp_direct_call_mixed_output": true } as const;
 
-const CODEX_CELL_WAIT_MS = CODEX_COMMAND_WAIT_MS + 60_000;
+const CODEX_CELL_WAIT_MS = CODEX_COMMAND_WAIT_MS + 2 * 60_000;
 
 export function codexFeaturesConfig(cliVersion: string | undefined) {
   if (codexSupportsNativeWait(cliVersion))

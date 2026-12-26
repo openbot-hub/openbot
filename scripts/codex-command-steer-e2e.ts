@@ -19,8 +19,8 @@ const blockingWait = 30000;
 const terminalInput = "continue once\n";
 const LIMIT_CASES = ["direct", "tool", "cell"] as const;
 const LIMIT_SPEED = 100;
-let limited: { wait: (typeof LIMIT_CASES)[number]; requests: number } | undefined;
-const limits: { wait: string; waitedMs: number; keptCommand: boolean; finished: boolean }[] = [];
+let limited: { wait: (typeof LIMIT_CASES)[number]; requests: number; stop: boolean } | undefined;
+const limits: { wait: string; waitedMs: number; keptCommand: boolean; finished: boolean; stopped: boolean }[] = [];
 let limitWaitFrom = 0;
 const wallTimeout = globalThis.setTimeout;
 globalThis.setTimeout = Object.assign(
@@ -28,6 +28,11 @@ globalThis.setTimeout = Object.assign(
     wallTimeout(run, limited && ms === CODEX_COMMAND_WAIT_MS ? ms / LIMIT_SPEED : ms, ...args),
   wallTimeout,
 );
+const wallNow = Date.now;
+Date.now = () => {
+  const nearLimit = limited && performance.now() - limitWaitFrom > (CODEX_COMMAND_WAIT_MS / LIMIT_SPEED) * 0.8;
+  return wallNow() + (nearLimit ? CODEX_COMMAND_WAIT_MS : 0);
+};
 
 function withFastLimits(params: unknown) {
   const config = getRecord(params, "config");
@@ -217,7 +222,7 @@ function modelOutput(input: { type?: string; output?: unknown }[]) {
   }
   if (limited) {
     const step = ++limited.requests;
-    const worker = `limit-${limited.wait}`;
+    const worker = `limit-${limited.wait}${limited.stop ? "-stop" : ""}`;
     const cell = limited.wait === "cell";
     const again = () => {
       limitWaitFrom = performance.now();
@@ -248,8 +253,9 @@ function modelOutput(input: { type?: string; output?: unknown }[]) {
         waitedMs: Math.round(performance.now() - limitWaitFrom),
         keptCommand: alive(worker),
         finished: false,
+        stopped: false,
       });
-      return [again()];
+      return limited.stop ? [] : [again()];
     }
     assert.match(answer, /UTC 11:00/u);
     return [reply(`The ${worker} command finished.`)];
@@ -559,10 +565,10 @@ const timer=setInterval(()=>{
 );
 
 async function waitFor(label: string, ready: () => boolean | Promise<boolean>, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   while (!(await ready())) {
     if (failure) throw failure;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
+    if (performance.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
     await new Promise((done) => setTimeout(done, 25));
   }
 }
@@ -1002,7 +1008,7 @@ try {
   await waitFor("the independent result", () => existsSync(join(root, "idle.finished")));
   report.keptIdleCommand = true;
   for (const wait of LIMIT_CASES) {
-    limited = { wait, requests: 0 };
+    limited = { wait, requests: 0, stop: false };
     const worker = `limit-${wait}`;
     const waiting = await runCauseEffect(
       service.createAgent({
@@ -1025,6 +1031,17 @@ try {
     await waitFor(`the ${wait} result`, async () => !(await read()).activeTurnId);
     assert.ok((await read()).messages.some((message) => message.text === `The ${worker} command finished.`));
     limit.finished = true;
+    limited = { wait, requests: 0, stop: true };
+    const shown = limits.length;
+    await runCauseEffect(service.sendMessage({ agentId: waiting.id, text: "Run a silent command again." }));
+    await waitFor(`the ${wait} limit before Stop`, () => limits.length === shown + 1);
+    const stopTurn = (await read()).activeTurnId;
+    assert.ok(stopTurn && alive(`${worker}-stop`));
+    await runCauseEffect(service.interrupt(waiting.id, stopTurn));
+    await waitFor(`Stop after the ${wait} limit`, () => !alive(`${worker}-stop`));
+    const stopped = limits.at(-1);
+    assert.ok(stopped);
+    stopped.stopped = true;
   }
   limited = undefined;
   report.passed = true;

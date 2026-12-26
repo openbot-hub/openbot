@@ -2838,7 +2838,7 @@ Codex CLI 0.178.0 and 0.179.0 limit the initial `exec_command` wait and a `write
 to [30 seconds](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/unified_exec/mod.rs#L63-L70).
 Codex handles command execution, permissions and input. For OpenBot threads
 on Codex CLI 0.178.0 or later, the maximum empty `write_stdin` wait is 10 minutes and the default code
-mode `exec` wait is 11 minutes, so a wait in a cell ends before its cell. An explicit shorter wait
+mode `exec` wait is 12 minutes, so a wait in a cell ends before its cell. An explicit shorter wait
 still works. The settings specify when a tool returns control to the model. They do not limit how
 long the shell process can run. A model that calls a native tool alone can still get a session ID
 and make another request.
@@ -2875,6 +2875,8 @@ last saved message in each page to keep new replies in order. If Codex read the 
 the interrupt, OpenBot keeps its delivery ID and sends only the command note. A provider
 change counts the whole sequence as one turn and keeps the work steps in order.
 Stop targets the foreground commands and the sessions selected for a wait.
+It also ends a command whose wait reached the 10-minute limit. Codex reports that for a native wait
+with `item/commandExecution/terminalInteraction`.
 It leaves independent background terminals alone.
 
 In code mode, one cell can return control while it still waits for a shell command. A later cell
@@ -2899,7 +2901,8 @@ clock by 61 minutes during a direct terminal wait. It checks that both commands 
 that Stop ends only the command that Codex is waiting on.
 The last part shortens the 10-minute limit to 6 seconds. It checks a silent command with a direct
 wait, the OpenBot wait and a wait in a cell. Codex gets control back, the command stays alive, and a
-second wait gets its result.
+second wait gets its result. It also checks that Stop ends the command while Codex decides what to
+do after the limit.
 
 `bun scripts/stuck-running-deliveries-e2e.ts` checks a restart after a Codex command received an
 update. It checks completed and failed turns, a message read during the interrupt, a partial session
