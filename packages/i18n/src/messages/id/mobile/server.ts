@@ -2107,6 +2107,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Belum ada penyedia yang melaporkan batasnya.",
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
+  "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Batas",
   "mobile.server.planLimits.window.weekly": "Mingguan",

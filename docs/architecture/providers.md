@@ -3493,6 +3493,11 @@ that already had the login of the own sign-in can renew it. The own sign-in keep
 terminal uses it too, and its agents continue to work. While a connected added account has the same
 email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
 (`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
+The usage popover, the usage card in a chat and the plan limits of the phone name the own sign-in on the
+row of the added account, and `read_usage` gives that account `sharesQuotaWith`. They find the row from
+the released status text (`sharedLoginAccountId` in `packages/team-client/src/plan-limits.ts`), because the
+protocol 10 capability list of the web client is full. A host before v0.96.2 does not send the text, so
+its clients show no note. The two accounts stay separate in the count and in the account pool.
 `scripts/provider-account-sign-in-again-e2e.ts` covers both.
 
 ### Disconnect the own sign-in

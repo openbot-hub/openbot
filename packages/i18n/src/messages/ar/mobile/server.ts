@@ -2205,6 +2205,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "لم يُبلغ أي مزوّد عن حدوده بعد.",
   "mobile.server.planLimits.notReported": "لا توجد قراءة للاستخدام",
   "mobile.server.planLimits.readFailed": "تعذّرت قراءة الاستخدام",
+  "mobile.server.planLimits.sameAccount": "الحساب نفسه مثل {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "الحد",
   "mobile.server.planLimits.window.weekly": "أسبوعي",

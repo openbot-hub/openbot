@@ -1575,6 +1575,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "目前沒有供應商上報額度。",
   "mobile.server.planLimits.notReported": "無用量資料",
   "mobile.server.planLimits.readFailed": "無法讀取用量",
+  "mobile.server.planLimits.sameAccount": "與 {name} 是同一帳戶",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "上限",
   "mobile.server.planLimits.window.weekly": "按周",

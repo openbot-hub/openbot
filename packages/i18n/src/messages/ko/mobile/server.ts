@@ -1632,6 +1632,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "한도를 보고한 제공자가 아직 없어요.",
   "mobile.server.planLimits.notReported": "사용량 정보 없음",
   "mobile.server.planLimits.readFailed": "사용량을 읽지 못함",
+  "mobile.server.planLimits.sameAccount": "{name}과(와) 같은 계정",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "한도",
   "mobile.server.planLimits.window.weekly": "주간",
