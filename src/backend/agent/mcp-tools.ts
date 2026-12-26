@@ -406,7 +406,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           });
       }
       const outcome = yield* servers.inspect(config, true);
-      const offer = outcome.error === null ? yield* servers.signInOffer(config) : "none";
+      const offer = outcome.error === null && !call.inMcpTask ? yield* servers.signInOffer(config) : "none";
       if (offer === "refused")
         return openBotToolResult({
           status: "ready",
@@ -663,7 +663,7 @@ const report = Effect.fnUntraced(function* (
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
-  if (outcome.error === null && !(yield* awaitsSignIn(servers, saved))) {
+  if (outcome.error === null && (call.inMcpTask || !(yield* awaitsSignIn(servers, saved)))) {
     const next = outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* toolsArriveNext(servers, [saved], call, justSignedIn);
     return openBotToolResult({
       status: "ready",

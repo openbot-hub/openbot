@@ -1027,6 +1027,21 @@ try {
   assert.equal(disabled.result.status, "disabled");
   assert.equal(disabled.signInCards.length, 0);
 
+  const offersSignIn = { ...tools, signInOffer: () => Effect.succeed("offered" as const) };
+  const offered = await call("a sign-in offer", "test_mcp_server", { name: "docs" }, true, offersSignIn);
+  assert.equal(offered.signInCards.length, 1);
+  const offeredInMcpTask = await call(
+    "a sign-in offer in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    offersSignIn,
+    false,
+    true,
+  );
+  assert.equal(offeredInMcpTask.result.next, testedInMcpTask.result.next);
+  assert.equal(offeredInMcpTask.signInCards.length, 0);
+
   const installed = { config: { ...disabledApp, enabled: true }, setupSteps: [] };
   const installedInMcpTask = await appStatus(
     "an installed app in a task from another server",
