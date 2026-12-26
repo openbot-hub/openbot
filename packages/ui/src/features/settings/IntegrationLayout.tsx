@@ -195,7 +195,7 @@ export function DangerZone(props: {
   return (
     <SettingsSection title={t("connector.dangerZone")}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
+        <Item class="settings-modal-row integration-danger-row">
           <ItemContent>
             <ItemTitle>{props.title}</ItemTitle>
             <ItemDescription class="integration-danger-description">{props.description}</ItemDescription>
