@@ -9,7 +9,7 @@ import {
   chatMathStart,
   inlineChatMath,
 } from "@openbot/contracts/chat-math";
-import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
+import { type ChatPageToken, chatPageMessageId, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId, mailLinkAddress } from "@openbot/contracts/ipc";
@@ -72,6 +72,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
 export type MarkdownActionState = "chosen" | "other";
 
 const PRIMARY_ACTION_TITLE = "primary";
+const CHAT_PAGE_FILE = "page.html";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
@@ -320,6 +321,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       onOpenWorkspaceFile: props.onOpenWorkspaceFile,
       onOpenQuote: props.onOpenQuote,
       onOpenTag: props.onOpenTag,
+      onOpenPage: props.onOpenPage,
       linkFavicons: props.linkFavicons,
       remoteContent: props.remoteContent,
       onAction: props.onAction,
@@ -888,6 +890,33 @@ function MarkdownInline(props: {
                     props.content.onOpenTag ? () => props.content.onOpenTag?.("dashboard", dashboardPageId) : undefined
                   }
                 />
+              );
+            }
+            const pageMessageId = chatPageMessageId(token.href);
+            if (pageMessageId !== null) {
+              const title = markdownInlinePlainText(token.tokens) || token.text;
+              const label = () => (
+                <MarkdownInline
+                  tokens={token.tokens}
+                  content={{ ...props.content, onOpenImage: undefined }}
+                  streamingTailAfter={tailInside(token, token.tokens, after())}
+                />
+              );
+              return (
+                <Show when={props.content.onOpenPage} fallback={label()}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    class="message-file-reference"
+                    data-file-tone={attachmentReferenceTone(CHAT_PAGE_FILE)}
+                    title={title}
+                    data-cuelume-tap="open"
+                    onClick={() => props.content.onOpenPage?.(pageMessageId, title)}
+                  >
+                    <AttachmentReferenceVisual name={CHAT_PAGE_FILE} />
+                    {label()}
+                  </Button>
+                </Show>
               );
             }
             const action = dashboardPageActionId(token.href);

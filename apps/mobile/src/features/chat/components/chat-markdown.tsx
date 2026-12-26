@@ -1,7 +1,7 @@
 import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
-import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
+import { chatPageMessageId, isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
@@ -294,8 +294,9 @@ function LinkFileReference({
       text
     );
   }
-  const name = fileReferenceName(messageLinkFilePath(href));
-  const label = decodeHtmlEntities(markdownInlinePlainText(token.text)) || (image ? name : token.href);
+  const text = decodeHtmlEntities(markdownInlinePlainText(token.text));
+  const name = chatPageMessageId(href) === null ? fileReferenceName(messageLinkFilePath(href)) : `${text}.html`;
+  const label = text || (image ? name : token.href);
   return <FileReference name={name} label={label} open={open} presentation={presentation} inRow={inRow} />;
 }
 

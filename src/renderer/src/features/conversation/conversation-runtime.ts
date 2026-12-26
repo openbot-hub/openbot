@@ -60,6 +60,7 @@ export interface ConversationRuntime {
     Partial<Pick<OpenBotDesktopApi["agent"], "stopAttachmentDownload" | "onAttachmentDownload">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "testMcpServer" | "getMcpAccess">> &
+    Partial<Pick<OpenBotDesktopApi["agent"], "readConversationPage" | "readTaskAround">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "readSpreadsheetCell" | "editSpreadsheetCell">> &
     Partial<
       Pick<

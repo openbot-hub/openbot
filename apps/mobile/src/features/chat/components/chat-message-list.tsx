@@ -3,8 +3,14 @@ import type { AnchoredEndSpaceConfig, LegendListRef } from "@legendapp/list/reac
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
-import { keptPlacedChatPages, type PlacedChatPages, withChatPageTitles } from "@openbot/contracts/chat-page-links";
+import {
+  chatPageMessageId,
+  keptPlacedChatPages,
+  type PlacedChatPages,
+  withChatPageTitles,
+} from "@openbot/contracts/chat-page-links";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
+import { chatVisualReply } from "@openbot/contracts/chat-visual";
 import {
   type AgentModelChoice,
   type AttachmentSummary,
@@ -141,7 +147,11 @@ import {
 import { useRoutineCollapsePreference } from "@/features/settings/model/routine-collapse";
 import { stopReadAloud } from "@/features/voice/model/message-reading";
 import { useConnectionAppearance } from "@/features/workspace/components/use-connection-appearance";
-import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
@@ -492,6 +502,7 @@ interface MessageRowShared {
   openMemoryChanges: ((messageId: string) => void) | undefined;
   loadPrompt: ((byUser: boolean) => Promise<void>) | undefined;
   keepWorking: (() => void) | undefined;
+  openPage: (messageId: string) => void;
   openFile: (
     file: MessageFileTarget,
     written: MessageFileTarget | null,
@@ -852,7 +863,7 @@ const MessageRow = memo(function MessageRow({
     },
     [placedPageMessages, serverId],
   );
-  const openFile = shared.openFile;
+  const { openFile, openPage } = shared;
   const turnAttachments = shared.turnAttachments;
   const chatAttachments = shared.chatAttachments;
   const agentMessage = message.kind === "message" && message.author === "agent" ? message : undefined;
@@ -875,6 +886,8 @@ const MessageRow = memo(function MessageRow({
     const shownInMessage = (file: MessageFileTarget | null) =>
       file !== null && fileAttachments?.some((attachment) => attachment.name === messageTargetFileName(file)) === true;
     const link = (href: string) => {
+      const pageMessageId = chatPageMessageId(href);
+      if (pageMessageId !== null) return () => openPage(pageMessageId);
       const target = messageLinkFileTargets(href, fileAgentId);
       if (!target) return null;
       return () =>
@@ -909,6 +922,7 @@ const MessageRow = memo(function MessageRow({
     turnAttachments,
     chatAttachments,
     openFile,
+    openPage,
   ]);
   const memberColor =
     message.kind === "message" && message.sender ? avatarHeadColor(message.sender.id, null) : undefined;
@@ -2525,6 +2539,20 @@ export const ChatMessageList = memo(function ChatMessageList({
       ),
     [latestMessages],
   );
+  const { readConversationMessage } = useMobileWorkspaceActions();
+  const pageAgentId = target.kind === "agent" ? target.id : undefined;
+  const openPageFile = messageFiles.openPage;
+  const openPage = useCallback(
+    (messageId: string) =>
+      void openPageFile(async () => {
+        const shown = latestMessages.current.find((row) => row.id === messageId);
+        if (shown?.kind === "message" && shown.visual) return shown.attachments?.[0] ?? null;
+        if (pageAgentId === undefined) return null;
+        const message = await readConversationMessage(pageAgentId, messageId, target.serverId);
+        return (message && chatVisualReply(message)?.attachment) ?? null;
+      }),
+    [openPageFile, latestMessages, readConversationMessage, pageAgentId, target.serverId],
+  );
   const remoteContent = useRemoteChatContent(target.serverId);
   const playbackActive = animationActive && textReveal && !screenReaderEnabled;
   const playbackResumes = playbackShown && textReveal && !screenReaderEnabled;
@@ -2571,6 +2599,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       loadPrompt: onLoadPrompt,
       keepWorking: onKeepWorking,
       openFile: messageFiles.open,
+      openPage,
       actions,
     }),
     [
@@ -2615,6 +2644,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       onLoadPrompt,
       onKeepWorking,
       messageFiles.open,
+      openPage,
       actions,
     ],
   );

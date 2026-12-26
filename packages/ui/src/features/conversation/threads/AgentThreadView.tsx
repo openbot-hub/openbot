@@ -268,6 +268,7 @@ export interface AgentThreadViewProps {
   browserTabs?: ComposerBrowserTab[] | undefined;
   threads?: ComposerThread[] | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
+  onOpenPage?: ((messageId: string, title: string) => void) | undefined;
   draft: string;
   draftAttachments?: DraftAttachment[] | undefined;
   rowAttachments?: readonly DraftAttachment[] | undefined;
@@ -1383,6 +1384,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           skills={props.skills}
                           onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
                           onOpenTag={props.onOpenTag}
+                          onOpenPage={props.onOpenPage}
                           onOpenLink={props.onOpenLink}
                           mailLinks={props.mailLinks}
                           onPreview={props.onPreview}

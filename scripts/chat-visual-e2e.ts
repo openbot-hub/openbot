@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { isAgentProvider } from "@openbot/contracts/agent-providers";
+import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import type { FrameLocator, Locator, Page } from "playwright-core";
@@ -79,6 +80,7 @@ interface Report {
   quote?: { action: boolean; button: string; shortcut: string; reopened: boolean };
   links?: { cancelledStayedInPage: boolean; opened: string[] };
   globalSearch?: boolean;
+  laterLink?: { openedInPanel: boolean };
   pageErrors: string[];
   screenshots: string[];
   passed: boolean;
@@ -208,8 +210,10 @@ try {
   const channel = await client.create(name, [agent.id], agent.id);
   report.channelId = channel.id;
   const done = await ask(channel.id, agent.id, VISUAL_PROMPT, "the visual reply turn ends");
+  const pageMessageId = done.messages.find((message) => message.message.itemType?.startsWith("visual-reply:"))?.message
+    .id;
   assert.ok(
-    done.messages.some((message) => message.message.itemType?.startsWith("visual-reply:")),
+    pageMessageId,
     `The channel has no visual reply: ${JSON.stringify(done.messages.map((message) => [message.message.itemType, message.message.text]))}`,
   );
 
@@ -413,6 +417,23 @@ try {
   report.globalSearch = true;
   await shot("global-search", desktop.locator("body"));
   await desktop.keyboard.press("Escape");
+  await search.waitFor({ state: "detached", timeout: UI_WAIT_MS });
+
+  await conversation(desktop)
+    .getByRole("button", { name: english("conversation.sidePanel.close"), exact: true })
+    .click();
+  await frame.waitFor({ state: "hidden", timeout: UI_WAIT_MS });
+  await ask(
+    channel.id,
+    agent.id,
+    `Do not use tools. Reply with exactly this line: Open ${chatPageLink(TITLE, pageMessageId)} again.`,
+    "the reply with the page link ends",
+  );
+  await conversation(desktop).getByRole("article").getByRole("button", { name: TITLE, exact: true }).last().click();
+  await frame.waitFor({ timeout: UI_WAIT_MS });
+  await counter.waitFor({ timeout: UI_WAIT_MS });
+  report.laterLink = { openedInPanel: true };
+  await shot("later-link", desktop.locator("body"));
 
   report.passed = true;
 } finally {
