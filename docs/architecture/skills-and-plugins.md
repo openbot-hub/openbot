@@ -284,14 +284,21 @@ with the name `github` wins. For `gh` and `git`, the service writes the token to
 `GIT_CONFIG_PARAMETERS`. Claude on macOS and Linux gets them in `GIT_CONFIG_COUNT`, because its sandbox
 replaces `GIT_CONFIG_PARAMETERS`. That form has an empty value, which Windows drops when a program
 restores its environment, so git then stops. The environment holds only paths, never the
-token. The helper gives the `openbotgit[bot]` token for a repository that has one. For other
-repositories, it first asks the git credential helpers that the computer had before (with the
-original `GH_CONFIG_DIR` and no prompts), and gives the connector's user token only when they have
-no credential. The OpenBot GitHub App reaches only the repositories where it is installed, so this
-keeps git working on private repositories that the user's own login reaches. The fallback only
-reads: git does not send a store or an erase to the helpers of the computer, and when GitHub refuses
-the computer's credential, git does not try the connector token in the same command. Codex gets
-these values through `shell_environment_policy.set` in the thread config.
+token. The helper gives the `openbotgit[bot]` token for a repository that has one. For a
+repository that the app reaches but that has no bot token (the user can only read it, or the bot
+tokens could not be renewed), it gives the user token of the connected account that reaches it. The
+service lists these repositories at each bot token renewal, up to 500 for each account, and repeats
+a failed listing each minute. Thus a
+different GitHub account saved on the computer cannot hide the connector login on a repository of
+the app. The helper cannot tell a fetch from a push, so on such a repository a push needs the push
+access of the connected account. For other repositories, it first asks the git credential helpers
+that the computer had before (with the original `GH_CONFIG_DIR` and no prompts), and gives the
+connector's user token only when they have no credential. The OpenBot GitHub App reaches only the
+repositories where it is installed, so this keeps git working on private repositories that the
+user's own login reaches. The fallback only reads: git does not send a store or an erase to the
+helpers of the computer, and when GitHub refuses the computer's credential, git does not try the
+connector token in the same command. Codex gets these values through
+`shell_environment_policy.set` in the thread config.
 
 A user token makes GitHub show "user with OpenBotGit". To show `openbotgit[bot]`, the desktop sends
 the user token to `POST /v1/github/installation-tokens` on the account Worker
@@ -307,8 +314,8 @@ granted the permission, the proxy adds an explanation to the `create_repository`
 agent can give to the user. With no key it answers 503, and the desktop keeps the user token.
 `src/main/github-bot-tokens.ts` renews the set ten minutes before the first token expires.
 - `git`: the helper runs with `useHttpPath`, and takes the bot token for the repository from
-  `provider-state/github/repositories`, or else the computer's own git login,
-  or else the user token.
+  `provider-state/github/repositories`, or else the user token for a repository of the app,
+  or else the computer's own git login, or else the user token.
 - MCP: `src/main/github-mcp-proxy.ts` is a loopback MCP server with a secret bearer. It forwards to
   `api.githubcopilot.com/mcp/` with one current client for each token, because GitHub binds an MCP
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
