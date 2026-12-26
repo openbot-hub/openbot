@@ -1126,6 +1126,7 @@ export const IPC_ENDPOINTS = {
     getSettings: request<undefined, VoiceSettingsState>()("voice:get-settings"),
     setSettings: request<VoiceSettings, VoiceSettings>()("voice:set-settings"),
     transcribe: request<VoiceTranscriptionInput, VoiceTranscriptionResult>()("voice:transcribe"),
+    hasClearSpeech: request<VoiceTranscriptionInput, boolean>()("voice:has-clear-speech"),
     setApiKey: request<VoiceApiKeyInput, VoiceModelStatus>()("voice:set-api-key"),
     startStream: request<undefined, VoiceStream>()("voice:start-stream"),
     appendStream: request<VoiceStreamAudio, void>()("voice:append-stream"),

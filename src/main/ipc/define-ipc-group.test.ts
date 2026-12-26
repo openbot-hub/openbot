@@ -99,6 +99,7 @@ function registerVoice(
     removeSpeechModel: handler(() => SPEECH_READY),
     speak: payloadHandler(parseSpeechInput, () => ({ pcm: new Uint8Array(2), sampleRate: 44_100 })),
     warmSpeech: handler(() => undefined),
+    hasClearSpeech: payloadHandler(decodeNote, () => true),
     prepareAgent: payloadHandler(agentRequest(parseAgentId), () => undefined),
     keepRecording: payloadHandler(decodeNote, () => RECORDING),
     getServer: handler(() => null),

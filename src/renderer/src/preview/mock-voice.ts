@@ -249,6 +249,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       sampleRate: MOCK_SPEECH_SAMPLE_RATE,
     }),
     warmSpeech: async () => undefined,
+    hasClearSpeech: async () => true,
     prepareAgent: async () => undefined,
     keepRecording: async ({ audio }) => ({
       id: `mock-voice-recording-${audio.byteLength}`,

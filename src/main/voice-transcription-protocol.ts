@@ -23,6 +23,7 @@ export interface VoiceSpeechCheckRequest {
   id: number;
   addonPath: string;
   speechDetector: string;
+  clear?: boolean;
   pcm: Uint8Array;
 }
 

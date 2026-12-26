@@ -509,6 +509,7 @@
     "test:team-live": "electron scripts/team-webrtc-live-smoke-app",
     "test:voice-speech": "bun scripts/voice-speech-smoke.ts",
     "test:voice-transcription": "bun scripts/voice-transcription-smoke.ts",
+    "test:voice-clear-speech": "bun scripts/voice-clear-speech-e2e.ts",
     "test:remote-desktop-runtime": "bun scripts/remote-desktop-runtime-smoke.ts",
     "test:remote-desktop-stale-slot": "bun scripts/remote-desktop-stale-slot-e2e.ts",
     "test:signal": "bun scripts/signal-security-e2e.ts",

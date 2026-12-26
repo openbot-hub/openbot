@@ -66,8 +66,14 @@ function createRecorder(stream: MediaStream): MediaRecorder {
     : new MediaRecorder(stream);
 }
 
-function currentRecording(turn: Recording): Recording {
-  return { recorder: turn.recorder, chunks: turn.chunks, startedAt: turn.startedAt, heldCheck: turn.heldCheck };
+function endedRecording(turn: Recording, openMicrophone: boolean): EndedRecording {
+  return {
+    recorder: turn.recorder,
+    chunks: turn.chunks,
+    startedAt: turn.startedAt,
+    heldCheck: turn.heldCheck,
+    openMicrophone,
+  };
 }
 
 type VoiceConversationStep = "starting" | "listening" | "transcribing" | "waiting";
@@ -113,6 +119,10 @@ interface Recording {
   chunks: Blob[];
   startedAt: number;
   heldCheck: Promise<void> | undefined;
+}
+
+interface EndedRecording extends Recording {
+  openMicrophone: boolean;
 }
 
 interface Turn extends Recording {
@@ -563,7 +573,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     });
     recorder.addEventListener("stop", () => {
       if (turn !== current || current.recorder !== recorder) return;
-      const ended = currentRecording(current);
+      const ended = endedRecording(current, !talk.push());
       releaseTurn();
       if (step === "listening") finishing = finishTurn(ended, current.own);
     });
@@ -667,7 +677,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     heldAt = undefined;
     if (WORD.test(state.heard)) return;
     const recorder = current.recorder;
-    const check = transcribe(new Blob(current.chunks, { type: recorder.mimeType }))
+    const check = transcribeClearSpeech(new Blob(current.chunks, { type: recorder.mimeType }))
       .then((text) => {
         if (!held || turn !== current || current.recorder !== recorder || !current.spoke || step !== "listening")
           return;
@@ -690,7 +700,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
 
   function endTurn(current: Turn): void {
     if (step !== "listening" || current.recorder.state !== "recording") return;
-    const ended = currentRecording(current);
+    const ended = endedRecording(current, !talk.push());
     current.spoke = false;
     current.heldCheck = undefined;
     record(current, createRecorder(current.stream));
@@ -705,7 +715,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     ended.recorder.stop();
   }
 
-  async function finishTurn(current: Recording, own: number): Promise<void> {
+  async function finishTurn(current: EndedRecording, own: number): Promise<void> {
     const mimeType = current.recorder.mimeType;
     const analytics = desktopAnalytics.scope();
     const turnProperties = {
@@ -722,9 +732,11 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
       await current.heldCheck;
       if (current.chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
       recording = new Blob(current.chunks, { type: mimeType });
-      const heard = heardRecording(recording);
+      const unclear = current.openMicrophone && !(await hasClearSpeech(recording));
+      if (own !== generation || disposed) return;
+      const heard = unclear ? undefined : heardRecording(recording);
       try {
-        text = await transcribe(recording);
+        text = unclear ? "" : await transcribe(recording);
       } catch (error) {
         heardId = await heard;
         if (!heardId) throw error;
@@ -937,6 +949,18 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
 
   function discardRecording(id: string | undefined): void {
     if (id) void deps.agent.discardDraftAttachment(id, deps.serverId).catch(() => {});
+  }
+
+  async function hasClearSpeech(recording: Blob): Promise<boolean> {
+    try {
+      return await speechPort().voice.hasClearSpeech({ audio: await recordingToWav(recording) });
+    } catch {
+      return true;
+    }
+  }
+
+  async function transcribeClearSpeech(recording: Blob): Promise<string> {
+    return (await hasClearSpeech(recording)) ? transcribe(recording) : "";
   }
 
   async function transcribe(recording: Blob): Promise<string> {

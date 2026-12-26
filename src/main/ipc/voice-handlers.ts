@@ -209,6 +209,10 @@ export function voiceIpcHandlers({
             server.dictates() ? server.transcribe(audio, voice.getSettings().language) : voice.transcribe(audio),
           ),
       ),
+      hasClearSpeech: payloadHandler(
+        parseVoiceTranscription,
+        ({ audio }): Promise<boolean> => runCauseEffect(voice.hasClearSpeech(audio)),
+      ),
       setApiKey: payloadHandler(parseVoiceApiKey, async ({ provider, key }): Promise<VoiceModelStatus> => {
         const status = await runCauseEffect(voice.setApiKey(provider, key));
         if (provider === "elevenlabs") await runCauseEffect(speech.announceStatus());

@@ -757,6 +757,11 @@ export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscripti
   return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
 }
 
+export function decodeClearSpeech(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid clear speech response.");
+}
+
 export function decodeVoiceStream(value: unknown): VoiceStream {
   return { streamId: requiredString(decodeRecord(value, "voice stream"), "streamId") };
 }

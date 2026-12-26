@@ -53,6 +53,9 @@ const SPEECH_DETECTOR_CONFIG = {
   windowSize: SPEECH_WINDOW_SAMPLES,
   maxSpeechDuration: 20,
 };
+const CLEAR_SPEECH_THRESHOLD = 0.9;
+const CLEAR_SPEECH_PEAK = 0.3;
+const CLEAR_SPEECH_MAXIMUM_GAIN = 20;
 const SPEECH_BUFFER_SECONDS = 30;
 
 interface RecognizerConfig {
@@ -100,10 +103,12 @@ interface SherpaOnnxAddon {
   offlineRecognizerSetConfig(recognizer: unknown, config: RecognizerConfig): void;
 }
 
+type SpeechDetectorConfig = typeof SPEECH_DETECTOR_CONFIG;
+
 interface SpeechDetectorAddon {
   createVoiceActivityDetector(
     config: {
-      sileroVad: typeof SPEECH_DETECTOR_CONFIG & { model: string };
+      sileroVad: SpeechDetectorConfig & { model: string };
       sampleRate: number;
       numThreads: number;
       provider: string;
@@ -206,14 +211,33 @@ function loadAddon(path: string): LoadedAddon {
   return loadedAddon;
 }
 
-function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
+function hasClearSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
+  return hasSpeech(addonPath, speechDetector, atSpeechLevel(samples), {
+    ...SPEECH_DETECTOR_CONFIG,
+    threshold: CLEAR_SPEECH_THRESHOLD,
+  });
+}
+
+function atSpeechLevel(samples: Float32Array): Float32Array {
+  const peak = samples.reduce((highest, sample) => Math.max(highest, Math.abs(sample)), 0);
+  if (peak === 0 || peak >= CLEAR_SPEECH_PEAK) return samples;
+  const gain = Math.min(CLEAR_SPEECH_MAXIMUM_GAIN, CLEAR_SPEECH_PEAK / peak);
+  return samples.map((sample) => sample * gain);
+}
+
+function hasSpeech(
+  addonPath: string,
+  speechDetector: string,
+  samples: Float32Array,
+  config: SpeechDetectorConfig = SPEECH_DETECTOR_CONFIG,
+): boolean {
   if (!speechDetector || !existsSync(speechDetector)) return true;
   try {
     const addon = loadAddon(addonPath).speechDetector;
     if (!addon) return true;
     const detector = addon.createVoiceActivityDetector(
       {
-        sileroVad: { ...SPEECH_DETECTOR_CONFIG, model: speechDetector },
+        sileroVad: { ...config, model: speechDetector },
         sampleRate: SAMPLE_RATE,
         numThreads: 1,
         provider: "cpu",
@@ -607,6 +631,7 @@ function isSpeechCheck(value: unknown): value is VoiceSpeechCheckRequest {
     typeof value.addonPath === "string" &&
     "speechDetector" in value &&
     typeof value.speechDetector === "string" &&
+    (!("clear" in value) || typeof value.clear === "boolean") &&
     "pcm" in value &&
     value.pcm instanceof Uint8Array
   );
@@ -615,9 +640,10 @@ function isSpeechCheck(value: unknown): value is VoiceSpeechCheckRequest {
 function accept(value: unknown, respond: (response: VoiceTranscriptionResponse) => void): void {
   if (!isRequest(value)) {
     if (isSpeechCheck(value) && !("engine" in value))
-      queue = queue.then(() =>
-        respond({ id: value.id, speech: hasSpeech(value.addonPath, value.speechDetector, toSamples(value.pcm, 0)) }),
-      );
+      queue = queue.then(() => {
+        const check = value.clear ? hasClearSpeech : hasSpeech;
+        respond({ id: value.id, speech: check(value.addonPath, value.speechDetector, toSamples(value.pcm, 0)) });
+      });
     return;
   }
   queue = queue.then(async () => {
