@@ -247,7 +247,7 @@ export function reopenedSkillHooks(
   skills: readonly RestoredSkill[],
   before: OpenedSkills | undefined,
 ): NonNullable<Options["hooks"]> {
-  let typed: { readonly name: string; readonly prompt: string | undefined } | null = null;
+  const typed = new Map<string, string | undefined>();
   const reopened = async (name: string | null, open = true) => {
     for (const { id, names } of skills) {
       if (!name || !names.includes(name)) continue;
@@ -262,16 +262,17 @@ export function reopenedSkillHooks(
       : {};
   const expansion: HookCallback = async (input) => {
     if (input.hook_event_name !== "UserPromptExpansion") return {};
-    typed = { name: input.command_name, prompt: input.prompt_id };
-    return reopened(typed.name);
+    typed.set(input.command_name, input.prompt_id);
+    return reopened(input.command_name);
   };
   const submit: HookCallback = async (input, _toolUseId, { signal }) => {
-    if (!typed || input.prompt_id === typed.prompt) return {};
-    const { name } = typed;
-    typed = null;
+    const unchecked = [...typed.keys()].filter((name) => typed.get(name) !== input.prompt_id);
+    if (unchecked.length === 0) return {};
+    for (const name of unchecked) typed.delete(name);
     const opened = await readOpenedSkills(input.transcript_path, before, signal).catch(() => null);
-    const isOpen = [...(opened?.names ?? [])].some(([id, value]) => value === name && !before?.names.has(id));
-    return isOpen ? {} : reopened(name, false);
+    const open = [...(opened?.names ?? [])].flatMap(([id, name]) => (before?.names.has(id) ? [] : [name]));
+    for (const name of unchecked) if (!open.includes(name)) await reopened(name, false);
+    return {};
   };
   return {
     PostToolUse: [{ matcher: "Skill", hooks: [toolUse] }],
