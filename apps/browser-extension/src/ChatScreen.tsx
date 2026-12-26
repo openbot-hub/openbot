@@ -100,11 +100,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
     const safe = safeBrowserUrl(url);
     if (safe) window.open(safe, "_blank", "noopener");
   }
-  function openAttachment(attachment: AttachmentSummary) {
-    const url = props.workspace.media.url(attachment.id);
-    if (url) window.open(url, "_blank", "noopener");
-    else void props.workspace.media.save(attachment).catch(() => undefined);
-  }
+  const openAttachment = (attachment: AttachmentSummary) => props.workspace.files.openAttachment(attachment);
 
   createEffect(
     () => conversationKey(props.chat),
@@ -262,7 +258,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                         attachments={files()}
                         mediaSource={props.workspace.media}
                         onPreview={openAttachment}
-                        onAction={(attachment) => void props.workspace.media.save(attachment).catch(() => undefined)}
+                        onAction={(attachment, action) => props.workspace.files.attachmentAction(attachment, action)}
                       />
                     </div>
                   )}
@@ -292,6 +288,11 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                         attachments={message().attachments}
                         onSelectAgent={(agentId) => props.onOpen(agentId, null)}
                         onOpenLink={openLink}
+                        onOpenAttachment={openAttachment}
+                        onOpenSharedFile={(path) => props.workspace.files.openShared(path)}
+                        onOpenWorkspaceFile={(path, asWritten) =>
+                          props.workspace.files.openWorkspace(props.agent.id, path, asWritten)
+                        }
                       />
                     </div>
                   </Show>
@@ -347,6 +348,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
         error={props.chat.error ?? props.chat.loadError}
         conversationKey={conversationKey(props.chat)}
         drafts={props.workspace.drafts}
+        files={props.workspace.files}
         onDismissError={() => props.workspace.clearChatError()}
         sending={props.chat.sending}
         transcribe={props.workspace.transcribe}

@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "Ayarlar",
   "extension.chat.queued": "Kuyrukta",
   "extension.chat.sendNowFailed": "Mesaj şu anda gönderilemedi. Ajan işini bitirince alacak.",
+  "extension.file.opening": "“{name}” açılıyor…",
+  "extension.file.downloads": "“{name}” sekmede açılamadığı için indiriliyor.",
   "extension.browser.shareTabs": "Tarayıcı sekmelerini paylaş",
   "extension.browser.shareTabsDescription":
     "Ajanların açık sekme başlıklarını ve sorgu parametreleri olmadan sayfa adreslerini görmesine ve sekme kullanmadan önce sormasına izin verir.",

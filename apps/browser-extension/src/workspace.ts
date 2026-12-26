@@ -100,6 +100,7 @@ import { createAgentSettingsApi } from "./agent-settings";
 import { track, withResult } from "./analytics";
 import { createAttachmentMedia, type HostFile } from "./attachment-media";
 import { createChatDrafts } from "./chat-drafts";
+import { createFileOpener } from "./file-opener";
 
 export interface OpenChat {
   agentId: string;
@@ -233,10 +234,12 @@ export function createWorkspace(
   hostRequest: TeamApiRequest,
   capabilities: readonly string[],
   download: (attachmentId: string) => Promise<HostFile>,
+  readFile: (route: string) => Promise<HostFile>,
   transcribe: (wav: Uint8Array) => Promise<string>,
   syncLink?: WorkspaceSyncLink,
 ) {
   const media = createAttachmentMedia(download);
+  const files = createFileOpener(media, download, readFile);
   const drafts = createChatDrafts();
   const [state, setState] = createStore<WorkspaceState>({
     status: "loading",
@@ -1259,8 +1262,10 @@ export function createWorkspace(
     discardImage,
     chatTakesImages,
     media,
+    files,
     drafts,
     dispose: () => {
+      files.dispose();
       media.dispose();
       pictures.dispose();
       if (readsTimer) clearTimeout(readsTimer);

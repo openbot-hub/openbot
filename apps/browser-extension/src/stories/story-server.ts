@@ -354,6 +354,7 @@ export async function storyWorkspace(options: StoryServerOptions = {}): Promise<
     request,
     capabilities,
     download,
+    download,
     async () => "Please summarize the open page for me.",
   );
   await workspace.load();

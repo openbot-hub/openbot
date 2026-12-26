@@ -16,6 +16,8 @@ export const messages = {
   "extension.home.settings": "設定",
   "extension.chat.queued": "排隊中",
   "extension.chat.sendNowFailed": "現在無法傳送這條訊息。助手完成後會收到它。",
+  "extension.file.opening": "正在開啟「{name}」…",
+  "extension.file.downloads": "無法在分頁中開啟「{name}」，因此將下載該檔案。",
   "extension.browser.shareTabs": "共享瀏覽器分頁",
   "extension.browser.shareTabsDescription":
     "允許助手檢視已開啟分頁的標題及不含查詢引數的頁面地址，並在使用分頁前先徵得同意。",

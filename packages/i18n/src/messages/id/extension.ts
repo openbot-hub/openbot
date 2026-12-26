@@ -103,6 +103,8 @@ export const messages = {
   "extension.x.message.article": "Artikel:",
   "extension.x.message.pictures": "Gambar:",
   "extension.x.message.link": "Tautan ke postingan:",
+  "extension.file.opening": "Membuka “{name}”…",
+  "extension.file.downloads": "“{name}” tidak dapat dibuka di tab, jadi file ini diunduh.",
   "extension.browser.unsupported": "{server} belum dapat menggunakan tab bersama. Perbarui server.",
   "extension.browser.title": "Tab bersama",
   "extension.browser.shareTabs": "Bagikan tab browser",

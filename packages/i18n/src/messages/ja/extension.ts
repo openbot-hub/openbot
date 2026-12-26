@@ -15,6 +15,8 @@ export const messages = {
   "extension.home.settings": "設定",
   "extension.chat.queued": "待機中",
   "extension.chat.sendNowFailed": "今はメッセージを送信できませんでした。エージェントの作業が終わると届きます。",
+  "extension.file.opening": "「{name}」を開いています…",
+  "extension.file.downloads": "「{name}」はタブで開けないため、ダウンロードします。",
   "extension.browser.shareTabs": "ブラウザのタブを共有",
   "extension.browser.shareTabsDescription":
     "開いているタブのタイトルとクエリパラメーターを除いたアドレスをエージェントに表示し、タブを使う前に確認します。",

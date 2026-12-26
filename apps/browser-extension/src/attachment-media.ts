@@ -114,13 +114,7 @@ export function createAttachmentMedia(download: (attachmentId: string) => Promis
       return job;
     },
     async save(attachment) {
-      const bytes = base64ToBytes((await download(attachment.id)).base64);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = attachment.name;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveBytes(attachment.name, base64ToBytes((await download(attachment.id)).base64));
     },
     dispose() {
       disposed = true;
@@ -128,6 +122,15 @@ export function createAttachmentMedia(download: (attachmentId: string) => Promis
       entries.clear();
     },
   };
+}
+
+export function saveBytes(name: string, bytes: Uint8Array<ArrayBuffer>): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 function mediaType(attachment: AttachmentSummary): string | null {
