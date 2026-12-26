@@ -118,6 +118,13 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     });
   }
 
+  function moveDraft(from: string, to: string): void {
+    deps.setThreadDrafts((current) => {
+      const { [from]: moved, ...rest } = current;
+      return moved ? { ...rest, [to]: moved } : current;
+    });
+  }
+
   function discard(attachments: readonly DraftAttachment[], serverId: string): void {
     for (const attachment of attachments)
       if (!deps.keepsAttachment?.(attachment.id))
@@ -347,6 +354,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     openDraftKey,
     sideDraftKey,
     draft,
+    moveDraft,
     rowImages,
     pendingImages,
     removeAttachment,

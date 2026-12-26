@@ -1,3 +1,4 @@
+import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { createEffect, createRoot, createSignal, getOwner, runWithOwner } from "solid-js";
 import type { createCodexLiveConversation } from "./codex-live-conversation-store";
 import type { createGeminiLiveConversation } from "./gemini-live-conversation-store";
@@ -12,6 +13,25 @@ type VoiceConversation =
 export interface VoiceChat {
   readonly agentId: string;
   readonly taskId: string | null;
+  readonly newThread?: NewThreadCall;
+}
+
+interface NewThreadCall {
+  readonly threadId: () => string | null;
+  readonly started: (threadId: string) => void;
+}
+
+export function newThreadVoiceChat(agentId: string): VoiceChat {
+  const [threadId, setThreadId] = createSignal<string | null>(null);
+  return {
+    agentId,
+    taskId: crypto.randomUUID(),
+    newThread: { threadId, started: (id) => void setThreadId(id) },
+  };
+}
+
+export function voiceChatThreadId(chat: VoiceChat): string | null {
+  return chat.newThread ? (chat.newThread.threadId() ?? DRAFT_THREAD_ID) : chat.taskId;
 }
 
 interface VoiceSession {

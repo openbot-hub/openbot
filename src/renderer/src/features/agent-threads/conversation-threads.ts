@@ -197,6 +197,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       open
         ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
+    onStartSpoken: readOnly ? undefined : (text, onStarted) => tabs.sendDraft(agentId, text, [], onStarted),
     onStop: () => {
       if (open) tasks.stopTask(agentId, open.id);
     },
