@@ -262,6 +262,7 @@ export const messages = {
     "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells wurde noch gestartet. Versuche es gleich noch einmal.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nKein Ersatzmodell hat übernommen: Beim Anbieter eines Ersatzmodells musst du dich anmelden. Melde dich dort an und versuche es dann noch einmal.",
+  "error.agent.backupNoteShort": "{detail}\n\nKein Ersatzmodell war bereit.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nKein Ersatzmodell hat übernommen: Zurzeit ist keines verfügbar. Prüfe „Ersatzmodelle“ in den Agenteneinstellungen.",
   "error.agent.taskLimitLocalOnly":

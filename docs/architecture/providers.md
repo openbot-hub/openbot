@@ -3262,8 +3262,9 @@ at its limit or failed a short time ago, does not work with Workspace only, was 
 start several times in a row, needs a sign-in, or is not available (#41510). The chat row, a thread, a
 routine run and a channel task show it. The chat alert shows it too, but the client cuts an alert at 300
 characters. The work fails at once, as before. `#blockedBackups` uses the model of the run, so a thread or
-a routine with its own model gets its own reason. Secrets are masked before the text is shortened, because
-the masks match only a whole value.
+a routine with its own model gets its own reason. The provider's text is never cut, because its end can be the
+advice and a cut text has no translation: when the reason does not fit in `USER_ERROR_MESSAGE_LIMIT`, the
+text gets the short `error.agent.backupNoteShort`.
 
 There is no reason when no other backup is saved, the agent asks before it switches, or a backup is ready.
 These texts also stay as they are: an `authentication` error, an external chat, a text that a client

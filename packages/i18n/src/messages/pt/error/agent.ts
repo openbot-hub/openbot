@@ -236,6 +236,7 @@ export const messages = {
     "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva ainda estava iniciando. Tente novamente em instantes.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nNenhum modelo reserva assumiu: você precisa entrar no provedor de um modelo reserva. Entre e tente novamente.",
+  "error.agent.backupNoteShort": "{detail}\n\nNenhum modelo reserva estava pronto.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",

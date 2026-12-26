@@ -216,6 +216,7 @@ export const messages = {
     "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: הספק של מודל גיבוי עדיין היה בתהליך הפעלה. נסו שוב בעוד רגע.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: צריך להתחבר לספק של מודל גיבוי. התחברו אליו ונסו שוב.",
+  "error.agent.backupNoteShort": "{detail}\n\nאף מודל גיבוי לא היה מוכן.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nאף מודל גיבוי לא המשיך את העבודה: אף אחד מהם לא זמין עכשיו. בדקו את „מודלי גיבוי” בהגדרות הסוכן.",
   "error.agent.taskLimitLocalOnly": "אפשר להגדיר את מגבלת המשימות רק במחשב שמריץ את הסוכן.",

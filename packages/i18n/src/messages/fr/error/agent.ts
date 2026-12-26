@@ -251,6 +251,7 @@ export const messages = {
     "{detail}\n\nAucun modèle de secours n’a pris le relais : le fournisseur d’un modèle de secours était encore en cours de démarrage. Réessayez dans un instant.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nAucun modèle de secours n’a pris le relais : vous devez vous connecter au fournisseur d’un modèle de secours. Connectez-vous, puis réessayez.",
+  "error.agent.backupNoteShort": "{detail}\n\nAucun modèle de secours n’était prêt.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nAucun modèle de secours n’a pris le relais : aucun n’est disponible pour le moment. Vérifiez Modèles de secours dans les réglages de l’agent.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",

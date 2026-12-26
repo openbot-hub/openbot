@@ -246,6 +246,7 @@ export const messages = {
     "{detail}\n\nGeen reservemodel heeft het overgenomen: de provider van een reservemodel was nog aan het starten. Probeer het zo opnieuw.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nGeen reservemodel heeft het overgenomen: je moet inloggen bij de provider van een reservemodel. Log in en probeer het daarna opnieuw.",
+  "error.agent.backupNoteShort": "{detail}\n\nEr was geen reservemodel klaar.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",

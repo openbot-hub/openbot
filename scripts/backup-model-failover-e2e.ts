@@ -60,6 +60,7 @@ const PRIMARY: AgentModelId = defaultProviderModel("claude");
 const BACKUP: AgentModelId = PRIMARY === "claude-sonnet-5-5" ? "claude-opus-5-5" : "claude-sonnet-5-5";
 const PROVIDER_ERROR =
   'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
+const LONG_PROVIDER_ERROR = `The model service is overloaded. ${"Many requests wait for an answer now. ".repeat(8)}Choose another model.`;
 const CONNECTION_ERROR = "API Error: Connection error.";
 const STALLED = sourceText("error.agent.turnStalled", { provider: "Hermes" });
 const NAMED_FAILURES = [
@@ -106,6 +107,7 @@ const defaultClaudeConfig = join(home, ".claude");
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
 process.env.HOME = home;
+delete process.env.ANTHROPIC_BASE_URL;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = defaultClaudeConfig;
 process.env.OPENBOT_CODEX_PATH = codexExecutable;
@@ -419,6 +421,10 @@ const turn = (message) => {
       result({ is_error: true, result: ${JSON.stringify(RATE_LIMITED)} });
     };
     refuse();
+    return;
+  }
+  if (input.includes("long-provider-error")) {
+    result({ is_error: true, result: ${JSON.stringify(LONG_PROVIDER_ERROR)} });
     return;
   }
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
@@ -1654,8 +1660,14 @@ try {
       failing([]);
       const spent = await send(missed.id, "capped-credits-out with no ready backup");
       assert.equal(spent.status, "failed", "The message fails when the credits are spent.");
-      assert.ok(spent.error?.endsWith(reason), `A spent balance also says why: ${spent.error}`);
-      return { chat: chat.error, routine: run.error, spent: spent.error };
+      assert.match(spent.error ?? "", /No backup model (?:took over|was ready)/u, "A spent balance also says why.");
+      const long = await send(missed.id, "long-provider-error with no ready backup");
+      assert.equal(
+        long.error,
+        sourceText("error.agent.backupNoteShort", { detail: LONG_PROVIDER_ERROR }),
+        "A long error stays whole and gets the short reason.",
+      );
+      return { chat: chat.error, routine: run.error, spent: spent.error, long: long.error };
     } finally {
       failing([]);
       await restart();

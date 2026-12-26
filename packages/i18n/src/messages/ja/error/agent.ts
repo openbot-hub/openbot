@@ -249,6 +249,7 @@ export const messages = {
     "{detail}\n\nバックアップモデルに切り替えられませんでした。バックアップモデルのプロバイダーがまだ起動中でした。少し待ってからもう一度お試しください。",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nバックアップモデルに切り替えられませんでした。バックアップモデルのプロバイダーにサインインが必要です。サインインしてから、もう一度お試しください。",
+  "error.agent.backupNoteShort": "{detail}\n\n使用できるバックアップモデルがありませんでした。",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nバックアップモデルに切り替えられませんでした。今使えるモデルがありません。エージェント設定の「バックアップモデル」を確認してください。",
   "error.agent.taskLimitLocalOnly": "タスクの上限は、エージェントを実行しているコンピューターでのみ設定できます。",

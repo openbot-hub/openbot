@@ -230,6 +230,7 @@ export const messages = defineMessages("error.agent", {
     "{detail}\n\nNo backup model took over: the provider of a backup model was still starting. Try again in a moment.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nNo backup model took over: you need to sign in to the provider of a backup model. Sign in, then try again.",
+  "error.agent.backupNoteShort": "{detail}\n\nNo backup model was ready.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nNo backup model took over: none is available now. Check Backup models in the agent settings.",
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",

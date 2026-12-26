@@ -243,6 +243,7 @@ export const messages = {
     "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo aún se estaba iniciando. Inténtalo de nuevo en un momento.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nNingún modelo de respaldo tomó el relevo: el proveedor de un modelo de respaldo necesita que inicies sesión. Inicia sesión en él e inténtalo de nuevo.",
+  "error.agent.backupNoteShort": "{detail}\n\nNingún modelo de respaldo estaba listo.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nNingún modelo de respaldo tomó el relevo: ninguno está disponible ahora. Revisa Modelos de respaldo en los ajustes del agente.",
   "error.agent.taskLimitLocalOnly": "El límite de tareas solo se puede configurar en el equipo que ejecuta el agente.",

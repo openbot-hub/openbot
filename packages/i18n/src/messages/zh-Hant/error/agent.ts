@@ -205,6 +205,7 @@ export const messages = {
     "{detail}\n\n沒有備用模型接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。",
   "error.agent.backupNoteStarting": "{detail}\n\n沒有備用模型接手：一個備用模型的供應商仍在啟動。請稍後再試。",
   "error.agent.backupNoteSignIn": "{detail}\n\n沒有備用模型接手：需要登入一個備用模型的供應商。請先登入，然後再試。",
+  "error.agent.backupNoteShort": "{detail}\n\n沒有備用模型處於就緒狀態。",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",

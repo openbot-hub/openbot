@@ -50,7 +50,6 @@ import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure, isCauseCode, isForbiddenReply } from "@openbot/telemetry";
 import { classifyUserError, USER_ERROR_MESSAGE_LIMIT, userErrorMessage } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Option, Result, Schedule, Schema, Scope } from "effect";
-import { shownFailureDetail } from "../acp-flavor";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
@@ -537,11 +536,18 @@ function withBackupNote(blocked: BlockedBackups, maskedFailure: string): string 
   if (matchingSourceKeys(maskedFailure).some((key) => OWN_ADVICE_KEYS.has(key))) return null;
   const readable = userErrorMessage(maskedFailure, "");
   if (!readable) return null;
-  const key = BACKUP_NOTES[blocked];
-  const sentence = SENTENCE_END.test(readable) ? readable : `${readable}.`;
-  const room = USER_ERROR_MESSAGE_LIMIT - sourceText(key, { detail: "" }).length;
-  const surrogatePairs = sentence.length - Array.from(sentence).length;
-  return sourceText(key, { detail: shownFailureDetail(sentence, room - surrogatePairs) });
+  const detail = asSentence(readable);
+  const note = sourceText(BACKUP_NOTES[blocked], { detail });
+  if (note.length <= USER_ERROR_MESSAGE_LIMIT) return note;
+  const shortNote = sourceText("error.agent.backupNoteShort", { detail });
+  return shortNote.length <= USER_ERROR_MESSAGE_LIMIT ? shortNote : null;
+}
+
+function asSentence(text: string): string {
+  if (SENTENCE_END.test(text)) return text;
+  const sentence = `${text}.`;
+  const keys = matchingSourceKeys(sentence);
+  return matchingSourceKeys(text).every((key) => keys.includes(key)) ? sentence : text;
 }
 
 function shownFailoverMessage(failover: HeldProviderError): string {

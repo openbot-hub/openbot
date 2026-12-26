@@ -231,6 +231,7 @@ export const messages = {
     "{detail}\n\nHiçbir yedek model devralmadı: bir yedek modelin sağlayıcısı hâlâ başlatılıyordu. Birazdan yeniden deneyin.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nHiçbir yedek model devralmadı: bir yedek modelin sağlayıcısında oturum açmanız gerekiyor. Oturum açın, ardından yeniden deneyin.",
+  "error.agent.backupNoteShort": "{detail}\n\nHazır bir yedek model yoktu.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nHiçbir yedek model devralmadı: şu anda hiçbiri kullanılamıyor. Ajan ayarlarında Yedek modeller bölümünü kontrol edin.",
   "error.agent.taskLimitLocalOnly": "Görev limiti yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",

@@ -239,6 +239,7 @@ export const messages = {
     "{detail}\n\nTidak ada model cadangan yang mengambil alih: penyedia model cadangan masih dalam proses mulai. Coba lagi sebentar lagi.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nTidak ada model cadangan yang mengambil alih: Anda perlu masuk ke penyedia model cadangan. Masuk dahulu, lalu coba lagi.",
+  "error.agent.backupNoteShort": "{detail}\n\nTidak ada model cadangan yang siap.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nTidak ada model cadangan yang mengambil alih: tidak ada yang tersedia saat ini. Periksa Model cadangan di pengaturan agen.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",

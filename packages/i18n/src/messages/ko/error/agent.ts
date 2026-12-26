@@ -229,6 +229,7 @@ export const messages = {
     "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자가 아직 시작되는 중이었어요. 잠시 후 다시 시도하세요.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\n이어받은 백업 모델이 없어요. 백업 모델의 제공자에 로그인해야 해요. 로그인한 다음 다시 시도하세요.",
+  "error.agent.backupNoteShort": "{detail}\n\n준비된 백업 모델이 없었어요.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\n이어받은 백업 모델이 없어요. 지금 사용할 수 있는 모델이 없어요. 에이전트 설정에서 백업 모델을 확인하세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",

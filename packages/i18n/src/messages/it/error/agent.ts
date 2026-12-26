@@ -250,6 +250,7 @@ export const messages = {
     "{detail}\n\nNessun modello di riserva è subentrato: il provider di un modello di riserva si stava ancora avviando. Riprova tra un momento.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nNessun modello di riserva è subentrato: devi accedere al provider di un modello di riserva. Accedi, poi riprova.",
+  "error.agent.backupNoteShort": "{detail}\n\nNessun modello di riserva era pronto.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nNessun modello di riserva è subentrato: al momento nessuno è disponibile. Controlla Modelli di riserva nelle impostazioni dell'agente.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",

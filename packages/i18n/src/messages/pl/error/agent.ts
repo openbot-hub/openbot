@@ -233,6 +233,7 @@ export const messages = {
     "{detail}\n\nŻaden model zapasowy nie przejął pracy: dostawca modelu zapasowego jeszcze się uruchamiał. Spróbuj ponownie za chwilę.",
   "error.agent.backupNoteSignIn":
     "{detail}\n\nŻaden model zapasowy nie przejął pracy: musisz się zalogować u dostawcy modelu zapasowego. Zaloguj się, a potem spróbuj ponownie.",
+  "error.agent.backupNoteShort": "{detail}\n\nŻaden model zapasowy nie był gotowy.",
   "error.agent.backupNoteUnavailable":
     "{detail}\n\nŻaden model zapasowy nie przejął pracy: żaden nie jest teraz dostępny. Sprawdź Modele zapasowe w ustawieniach agenta.",
   "error.agent.taskLimitLocalOnly": "Limit zadań można ustawić tylko na komputerze, na którym działa agent.",
