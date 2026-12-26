@@ -3061,7 +3061,10 @@ Creation stays this small. The calling agent then configures the new agent, or a
 agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
 profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,
 and the names and transports of the MCP servers it gets. It does not return MCP commands,
-environment values, URLs, or headers, because they can hold secrets. When Computer Use becomes ready
+environment values, URLs, or headers, because they can hold secrets. It masks saved secrets and known
+key formats in the title and description, and keeps the other words, also after a word such as
+`tokens:`. `update_profile` refuses a title or description that would save such a mask over the real
+value (#7919). When Computer Use becomes ready
 during a turn, the session of that thread keeps its tools and instructions until the refresh after the
 turn. Then `read_agent` for the caller itself adds `computerUseNext`: the tools arrive with the next
 turn, or after the background work of a Claude chat ends (#37386). `install_local_skill`,

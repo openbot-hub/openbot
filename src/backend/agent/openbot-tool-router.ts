@@ -239,6 +239,7 @@ import {
 } from "./agent-folders-tool";
 import { AgentInterruptTool } from "./agent-interrupt-tool";
 import type { AgentMemories } from "./agent-memories";
+import { maskSavedOverProfile, readAgentText } from "./agent-profile-text";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
@@ -3664,7 +3665,7 @@ export class OpenBotToolRouter {
         executionThreadId,
         params.threadId,
       );
-      return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
+      return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
 
     if (params.tool === "create_agent")
@@ -5809,6 +5810,12 @@ export class OpenBotToolRouter {
       }
       if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
         return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
+      }
+      const maskedField = maskSavedOverProfile(target, fields);
+      if (maskedField) {
+        return openBotToolFailure(
+          `Nothing changed. In the ${maskedField}, read_agent shows [redacted] in place of a secret, and this text would save [redacted] over it. Change the other fields only, or ask the user to change the ${maskedField} in the agent's settings.`,
+        );
       }
       const emailProvider = provider ?? target.provider;
       const providerAccountId =

@@ -49,7 +49,10 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. The title and description of an agent in a `read_agent` result use the
+  `redactPostText` rule (`readAgentText`). The other fields of the result, logs, exports, diagnostics
+  and analytics keep the full mask. Decided by the automation under the maintainer's delegation of
+  2026-12-21 (#7919).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
