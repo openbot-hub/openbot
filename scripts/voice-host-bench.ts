@@ -2,8 +2,14 @@ import { execFileSync, fork } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, cpus, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { isLocalVoiceModelId, type LocalVoiceModelId } from "@openbot/contracts/ipc";
-import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import {
+  isLocalVoiceModelId,
+  KOKORO_SPEECH_MODEL_ID,
+  type LocalSpeechModelId,
+  type LocalVoiceModelId,
+  SPEECH_MODEL_ID,
+} from "@openbot/contracts/ipc";
+import { KOKORO_MODEL_DIRECTORY, SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
@@ -40,6 +46,10 @@ const OUTPUT = resolve(".openbot-build/voice-host-bench");
 const TRANSCRIPTION_HOST = resolve("src/main/voice-transcription-host.ts");
 const SPEECH_HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
+const SPEECH_MODEL_DIRECTORIES: Record<LocalSpeechModelId, string> = {
+  [SPEECH_MODEL_ID]: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+  [KOKORO_SPEECH_MODEL_ID]: join(VOICE_RESOURCES_ROOT, KOKORO_MODEL_DIRECTORY),
+};
 const TRANSCRIPTION_IDLE_STOP_LIMIT_MS = 330_000;
 const SPEECH_IDLE_STOP_LIMIT_MS = 90_000;
 
@@ -186,6 +196,7 @@ async function benchSpeech(sessionConfig: VoiceSessionConfig, numThreads: number
   const speak = (loadOnly: boolean) => {
     const request: VoiceSpeechRequest = {
       id: id++,
+      engine: "supertonic",
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
       modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
       text: SPEECH_TEXT,
@@ -293,7 +304,7 @@ async function checkIdleStop(modelId: LocalVoiceModelId, temporary: string, clip
   });
   const speechService = new VoiceSpeechService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
-    modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: SPEECH_MODEL_DIRECTORIES,
     preferences: new SpeechPreferenceStore(join(temporary, "speech-preference.json")),
     apiKeys: noSpeechKeys(temporary),
     spawnHost: (): VoiceSpeechHostProcess => {
@@ -377,7 +388,7 @@ async function main(): Promise<void> {
     if (speech) {
       const speechDownloader = new VoiceSpeechService({
         resourcesRoot: VOICE_RESOURCES_ROOT,
-        modelDirectory: join(VOICE_RESOURCES_ROOT, SUPERTONIC_MODEL_DIRECTORY),
+        modelDirectories: SPEECH_MODEL_DIRECTORIES,
         preferences: new SpeechPreferenceStore(join(temporary, "download-speech-preference.json")),
         apiKeys: noSpeechKeys(temporary),
         spawnHost: () => {

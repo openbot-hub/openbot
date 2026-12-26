@@ -937,6 +937,8 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Server suara Anda membuat balasan lisan.",
   "settings.voice.speech.section": "Balasan lisan",
   "settings.voice.speech.model.description": "Membacakan balasan di komputer ini dalam 31 bahasa.",
+  "settings.voice.speech.model.kokoro.description":
+    "Membacakan balasan di komputer ini dalam bahasa Mandarin dan Inggris, juga campuran keduanya dalam satu balasan.",
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",

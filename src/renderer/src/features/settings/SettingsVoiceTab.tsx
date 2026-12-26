@@ -7,15 +7,15 @@ import {
   ELEVENLABS_VOICE_MODEL_ID,
   GEMINI_LIVE_PROVIDER_NAME,
   isElevenLabsSpeechVoice,
+  isLocalSpeechModelId,
   isSpeechVoice,
   isVoiceModelId,
   isVoiceTurnPause,
   isXaiSpeechVoice,
   LOCAL_SERVER_ID,
   type LocalVoiceModelId,
+  localSpeechModel,
   localVoiceModelBytes,
-  SPEECH_MODEL,
-  SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
@@ -314,10 +314,11 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
         : [];
     });
     const status = speech().status;
-    if (status?.modelId === SPEECH_MODEL_ID)
+    const model = status ? localSpeechModel(status.modelId) : undefined;
+    if (status && model)
       local.push({
-        id: SPEECH_MODEL_ID,
-        name: SPEECH_MODEL.name,
+        id: model.id,
+        name: model.name,
         progress: status.progress ?? 0,
         ready: status.phase === "ready",
       });
@@ -328,11 +329,11 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       (model): string => model.id,
     );
     const status = speech().status;
-    if (status?.modelId === SPEECH_MODEL_ID && status.phase === "downloading") ids.push(SPEECH_MODEL_ID);
+    if (status && isLocalSpeechModelId(status.modelId) && status.phase === "downloading") ids.push(status.modelId);
     return ids;
   });
   const cancelDownload = (id: string) => {
-    if (id === SPEECH_MODEL_ID) props.store.cancelSpeech();
+    if (isLocalSpeechModelId(id)) props.store.cancelSpeech();
     else if (isVoiceModelId(id)) props.store.cancel(id);
   };
 
@@ -547,7 +548,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               size="sm"
               type="button"
               disabled={!speechReady()}
-              onClick={() => void props.store.listen(t("settings.voice.speech.sample"))}
+              onClick={() => void props.store.listen()}
             >
               <Show when={speech().listening} fallback={<Play size={14} aria-hidden="true" />}>
                 <Stop size={14} aria-hidden="true" />

@@ -86,6 +86,8 @@ extraResources:
     to: licenses/Cohere-Transcribe-LICENSE
   - from: build/licenses/Supertone-Supertonic-3-LICENSE
     to: licenses/Supertone-Supertonic-3-LICENSE
+  - from: build/licenses/Kokoro-82M-v1.1-zh-LICENSE
+    to: licenses/Kokoro-82M-v1.1-zh-LICENSE
   - from: build/licenses/Godot-LICENSE
     to: licenses/Godot-LICENSE
 directories:

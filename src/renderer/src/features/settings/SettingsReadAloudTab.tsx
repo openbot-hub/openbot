@@ -6,9 +6,9 @@ import {
   isXaiSpeechVoice,
   type SelectionSpeechControls,
   type SelectionSpeechKeys,
+  type SelectionSpeechModelId,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
-  type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
 } from "@openbot/contracts/ipc";
 import {
@@ -41,7 +41,7 @@ import type { SettingsVoiceStore } from "./settings-voice-store";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { type ModelState, VoiceModelSheet } from "./VoiceModelPicker";
 import { VoiceKeyRow } from "./VoiceModelRow";
-import { defaultPreferredLanguages, modelFullName, SPEAK_MODELS, SPEECH_VOICE_OPTIONS } from "./voice-model-catalog";
+import { defaultPreferredLanguages, modelFullName, READER_MODELS, SPEECH_VOICE_OPTIONS } from "./voice-model-catalog";
 
 interface SettingsReadAloudTabProps {
   store: SettingsVoiceStore;
@@ -88,10 +88,10 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
   const provider = () => cloudSpeechModel(modelId())?.provider;
   const needsKey = (name: SpeechKeyProvider) => keys()?.[name] === false;
   const modelName = () => {
-    const model = SPEAK_MODELS.find((candidate) => candidate.id === modelId());
+    const model = READER_MODELS.find((candidate) => candidate.id === modelId());
     return model ? modelFullName(model) : "";
   };
-  const modelState = (id: SpeechModelId): ModelState => {
+  const modelState = (id: SelectionSpeechModelId): ModelState => {
     const cloud = cloudSpeechModel(id);
     return {
       phase: null,
@@ -177,9 +177,9 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
         </Show>
       </ItemGroup>
       <Show when={panel()}>
-        <VoiceModelSheet<SpeechModelId>
+        <VoiceModelSheet<SelectionSpeechModelId>
           kind="read"
-          models={SPEAK_MODELS}
+          models={READER_MODELS}
           languages={languages()}
           state={modelState}
           onUse={(id) => {

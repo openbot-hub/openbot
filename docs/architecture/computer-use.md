@@ -29,6 +29,7 @@ While the reader is on, Settings > Keyboard also lists its shortcut.
 The reader starts with Supertonic 3 and the speed and voices in Voice settings. When you change
 a value, OpenBot saves the model, voices and speed on this computer for selected text only.
 The controls do not change how OpenBot reads chat replies.
+The model list of the reader does not show Kokoro v1.1, which reads only chat replies.
 
 You can also press Option+Shift+R on Mac or Alt+Shift+R on Windows
 and Linux to start or stop reading. OpenBot saves this setting on the computer. It works

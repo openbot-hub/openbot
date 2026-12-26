@@ -13,13 +13,13 @@ import {
   type SpeechLanguage,
   type SpeechVoice,
 } from "@openbot/contracts/ipc";
-import { speechLanguageOf, writtenInNorwegian } from "@openbot/contracts/speech-language";
+import { speechLanguageOf } from "@openbot/contracts/speech-language";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import type { VoiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { desktopAnalytics } from "../../analytics";
-import { followSpeechModel, localSpeechReady, speechModelFindsLanguage, speechModelMessage } from "./speech-model";
+import { followSpeechModel, localSpeechReady, speechModelLanguage, speechModelMessage } from "./speech-model";
 import {
   loadRecording,
   pauseSpeech,
@@ -842,16 +842,9 @@ function speechInput(markdown: string, fallback: SpeechLanguage, voice?: SpeechV
   if (!text) return undefined;
   const spoken = voice ? { voice } : {};
   const language = speechLanguageOf(text, fallback);
-  if (language === "da" && cloudSpeechFindsLanguage() && writtenInNorwegian(text))
-    return { text, language: null, ...spoken };
-  if (language) return { text, language, ...spoken };
-  if (voiceServer()?.routes.speech) return { text, language: fallback, ...spoken };
-  if (speechModelFindsLanguage()) return { text, language: null, ...spoken };
-  return undefined;
-}
-
-function cloudSpeechFindsLanguage(): boolean {
-  return !voiceServer()?.routes.speech && speechModelFindsLanguage();
+  if (voiceServer()?.routes.speech) return { text, language: language ?? fallback, ...spoken };
+  const readable = speechModelLanguage(text, language);
+  return readable ? { text, ...readable, ...spoken } : undefined;
 }
 
 async function speak(

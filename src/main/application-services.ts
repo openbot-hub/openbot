@@ -43,10 +43,12 @@ import {
   isLocalVoiceModelId,
   isManagedToolRuntime,
   isUpdateBusyPhase,
+  KOKORO_SPEECH_MODEL_ID,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
+  SPEECH_MODEL_ID,
   type SpeechModelStatus,
   sidebarPinKey,
   VOICE_KEY_PROVIDER_NAMES,
@@ -60,6 +62,7 @@ import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { isValidSemver } from "@openbot/contracts/release-version";
 import {
+  KOKORO_MODEL_DIRECTORY,
   LOMASUB_OPEN_MODEL_DIRECTORY,
   PARAKEET_MODEL_DIRECTORY,
   PARAKEET_ULTRA_MODEL_DIRECTORY,
@@ -5979,7 +5982,10 @@ export async function createApplicationServices({
   await runCauseEffect(xaiSpeechKeys.load());
   const speech = new VoiceSpeechService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
-    modelDirectory: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+    modelDirectories: {
+      [SPEECH_MODEL_ID]: voiceModelDirectory(SUPERTONIC_MODEL_DIRECTORY),
+      [KOKORO_SPEECH_MODEL_ID]: voiceModelDirectory(KOKORO_MODEL_DIRECTORY),
+    },
     preferences: speechPreferences,
     spawnHost: spawnVoiceSpeechHost,
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },

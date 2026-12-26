@@ -6,6 +6,7 @@ import {
   isSpeechSpeed,
   isSpeechVoice,
   isXaiSpeechVoice,
+  KOKORO_SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechLanguage,
   type SpeechModelId,
@@ -26,8 +27,14 @@ export interface SelectionSpeechPart {
   text: string;
 }
 
+export type SelectionSpeechModelId = Exclude<SpeechModelId, typeof KOKORO_SPEECH_MODEL_ID>;
+
+export function isSelectionSpeechModelId(value: unknown): value is SelectionSpeechModelId {
+  return isSpeechModelId(value) && value !== KOKORO_SPEECH_MODEL_ID;
+}
+
 export interface SelectionSpeechControls {
-  modelId: SpeechModelId;
+  modelId: SelectionSpeechModelId;
   speed: SpeechSpeed;
   voice: SpeechVoice;
   elevenLabsVoice: ElevenLabsSpeechVoice;
@@ -39,7 +46,7 @@ export type SelectionSpeechKeys = Record<SpeechKeyProvider, boolean>;
 export function parseSelectionSpeechControls(value: unknown): SelectionSpeechControls | null {
   if (
     !isDynamicRecord(value) ||
-    !isSpeechModelId(value.modelId) ||
+    !isSelectionSpeechModelId(value.modelId) ||
     !isSpeechSpeed(value.speed) ||
     !isSpeechVoice(value.voice) ||
     !isElevenLabsSpeechVoice(value.elevenLabsVoice) ||
