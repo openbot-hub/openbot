@@ -1,15 +1,15 @@
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
+import { Button } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
+import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Files } from "@/shared/ui/icons";
 import { FRAME_RADIUS } from "../model/attachment-frame";
 import { storeImageGallery } from "../model/image-gallery-store";
-import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT } from "./chat-card-stack";
+import { type CardPoint, ChatCardStack, STACK_CARD_HEIGHT, STACK_SPREAD } from "./chat-card-stack";
 import { FileCover, type PlayedVideo, touchesFileControl, useFileCover } from "./chat-file-cover";
-import { ChatStackCount } from "./chat-stack-count";
 import { chatVideo } from "./optional-chat-video";
 import { type FileTransferState, fileTransferLabel, isStackVideo, isUnsent } from "./use-file-transfer";
 import { useListSettled } from "./use-list-settled";
@@ -65,6 +65,7 @@ export function ChatFileStack({
         keys={attachments.map((attachment) => attachment.id)}
         alignment={alignment}
         busy={uploads !== undefined}
+        showsPosition
         label={(slot) => {
           const attachment = attachments[slot];
           if (!attachment) return "";
@@ -91,16 +92,22 @@ export function ChatFileStack({
           ) : null;
         }}
       </ChatCardStack>
-      <ChatStackCount
-        icon={Files}
-        alignment={alignment}
-        disabled={attachments.some(isUnsent)}
-        label={`${t("mobile.chat.fileGallery.count", { count: attachments.length })} · ${format.fileSize(total)}`}
+      <Button
+        variant="secondary"
+        size="sm"
+        className={`h-auto min-h-10 rounded-full py-2 ${alignment === "right" ? "self-end" : "self-start"}`}
+        style={{ marginHorizontal: STACK_SPREAD }}
+        isDisabled={attachments.some(isUnsent)}
         onPress={() => {
+          void haptics.selection();
           const galleryId = storeImageGallery({ serverId, kind: "files", images: attachments });
           router.push({ pathname: "/image-gallery/[galleryId]", params: { galleryId } });
         }}
-      />
+      >
+        <Button.Label className="text-center font-sans font-semibold">
+          {`${t("mobile.chat.fileGallery.seeAll", { count: attachments.length })} · ${format.fileSize(total)}`}
+        </Button.Label>
+      </Button>
       {viewer}
     </View>
   );

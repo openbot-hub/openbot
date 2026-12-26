@@ -555,6 +555,12 @@ export const messages = {
     many: "{count} plików",
     other: "{count} pliku",
   },
+  "mobile.chat.fileGallery.seeAll": {
+    one: "Zobacz {count} plik",
+    few: "Zobacz wszystkie {count} pliki",
+    many: "Zobacz wszystkie {count} plików",
+    other: "Zobacz wszystkie {count} pliku",
+  },
   "mobile.chat.fileGallery.options": "Opcje plików",
   "mobile.chat.fileGallery.downloadAll": "Pobierz wszystko",
   "mobile.chat.fileGallery.download": "Pobierz {name}",

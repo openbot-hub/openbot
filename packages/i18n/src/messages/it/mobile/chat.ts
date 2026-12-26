@@ -467,6 +467,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Impossibile condividere le immagini",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Per condividere più immagini serve l'ultima versione dell'app.",
   "mobile.chat.fileGallery.count": { one: "{count} file", other: "{count} file" },
+  "mobile.chat.fileGallery.seeAll": { one: "Vedi {count} file", other: "Vedi tutti i {count} file" },
   "mobile.chat.fileGallery.options": "Opzioni file",
   "mobile.chat.fileGallery.downloadAll": "Scarica tutto",
   "mobile.chat.fileGallery.download": "Scarica {name}",
