@@ -1177,6 +1177,30 @@ try {
     const refused = await attachPath(`attach ${form}`, path);
     pass(`A Full access agent does not attach ${form}`, !refused.success, refused.text);
   }
+  const neighbor = await bare.create("Neighbor");
+  const neighborPath = join(neighbor.workspacePath, "solo.txt");
+  await writeFile(neighborPath, "neighbor\n");
+  const beforeMixed = bare.mailbox.listStoredFiles().length;
+  const [mixed] = await bare.call(
+    "attach a good file with refused files",
+    solo.id,
+    "attach_files_to_response",
+    { paths: [soloPath, neighborPath, join(bare.sharedRoot, "clip-link.txt")] },
+    { direct: true },
+  );
+  const mixedError = mixed ? refusalSchema.parse(JSON.parse(mixed.text)).error : "";
+  pass(
+    "One call with good and refused files attaches none and names each refused file with its reason",
+    mixed?.success === false &&
+      mixedError.startsWith(
+        'No file was attached. File 2 "solo.txt": the file is outside these folders. File 3 "clip-link.txt": the path is a symbolic link. The other files passed this check: attach them in a new call.',
+      ) &&
+      !mixedError.includes(root) &&
+      bare.mailbox.listStoredFiles().length === beforeMixed,
+    mixed?.text,
+  );
+  const good = await attachPath("attach the good file in a new call", soloPath);
+  pass("The good file of that call attaches in a new call", good.success, good.text);
   await runCauseEffect(bare.agents.updateAgent({ agentId: solo.id, access: "workspace" }));
   const confined = await attachPath("attach through a linked folder with Workspace only", linkedPath);
   pass(
