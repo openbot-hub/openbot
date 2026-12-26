@@ -213,6 +213,24 @@ released clients, so do not change it.
   wrong credentials stay a sign-in error.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
+- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
+  the server refused. It blames the From address or a recipient only when the reply gives evidence.
+  The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
+  `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, a reply that
+    names only the From address and has an address status or text, or another `5.1.x` at `MAIL FROM`.
+  - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
+    `5.1.x` or `5.2.x` at `RCPT TO`.
+  - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
+  - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
+    a limit, a blocked client or account, and each reply with no evidence.
+- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+  times out after the message data went out with no reply, the result is `maybe-sent`: the server
+  can already have delivered it, so the text tells the user to ask a recipient before a second send.
+  OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
+  "message"`, linked to the send by its Message-ID. A loss before that point keeps `network` or
+  `timeout`. A send timeout closes the pool with `force`, so a connection that still uploads the
+  message stops and the server does not deliver it.
 
 ## Caches
 
@@ -389,6 +407,11 @@ optional capabilities gate the newer features:
 Capability `email-sync-v1`. The host sends `email-sync-changed` only to a client that has it. A host
 without it sends no event and no `sync` field, and the client shows no sync toast.
 
+The send codes `sender-refused`, `recipient-refused`, `message-refused`, `busy` and `maybe-sent`
+need the client capability `email-send-refusals-v1`. The host send route gives a client without it
+`server` for the first four and `timeout` for `maybe-sent`, because an older decoder refuses an
+unknown code. These codes never reach the account state, so the overview stays the same.
+
 Bcc needs the capability `email-bcc-v1`. Without it the client hides the Bcc row,
 and the desktop refuses a send or a draft save with Bcc to such a host. A client sends `bcc` only
 when the list is not empty, because an older host refuses an unknown field. `EmailMessage.bcc` is
@@ -438,8 +461,8 @@ their client sees.
 - The To of a reply stays the person that the user replies to. The thread keeps the Cc and Bcc
   values of its reply (`replyCc`, `replyBcc` in `email-state.ts`) when the user goes to another
   thread and back. Discard and a send clear both rows.
-- "Reply all" adds the To and Cc addresses of the newest incoming message of the thread
-  (`replyAllAddresses`), less the user's own addresses and the reply recipient, to the addresses
+- "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
+  less the user's own addresses and the reply recipient, to the addresses
   that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes
   only those addresses and keeps the typed ones. Each field holds at most `EMAIL_LIMITS.recipients`
   addresses.
@@ -457,7 +480,7 @@ their client sees.
   provider that saves sent mail itself decides if its Sent copy keeps Bcc. `EmailMessage.bcc` reads
   the header back, so the Drafts and Sent copies show it.
 - An open message shows its To and Cc lines, and its Bcc line when the copy has one.
-- `EmailAttachment.part` is the IMAP body part. `email:saveAttachment` (desktop) and
+- `EmailAttachment.part` is the IMAP body part. `email:save-attachment` (desktop) and
   `EMAIL_ROUTES.attachment` (`/v1/email/attachment`, every member) download one part with
   `client.download` (`src/main/email/email-attachment.ts`). The host stops at
   `EMAIL_LIMITS.fileBytes` (100 MB) with `too-large` (HTTP 413). The desktop asks for a path and
@@ -505,7 +528,7 @@ their client sees.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
   "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
   to `https`. On mobile, collapsing the message resets the choice.
-- `cid:` pictures load through `email:inlinePicture` (desktop) or `EMAIL_ROUTES.attachment` (web
+- `cid:` pictures load through `email:inline-picture` (desktop) or `EMAIL_ROUTES.attachment` (web
   and mobile), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
   bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
   Desktop and web keep the newest 60 pictures. Mobile keeps pictures only while the message is open.
@@ -736,12 +759,29 @@ and no capability or client change is needed. `application-services.ts` gives th
   flags. For many mailboxes it merges the pages of each mailbox: it takes the newest head and loads
   the next page of a mailbox only when that mailbox has no item left, so no newer item is skipped.
   `next` is a cursor of one position per mailbox (page and offset). A mailbox that fails is in
-  `failed`; the others still answer.
+  `failed`; the others still answer. The first page comes from the saved copy, also while the mail
+  server refuses the sign-in. After a list without `query`, the tool reads the mailbox states again
+  and names each mailbox that still has an error in `problems`, with the hint that new mail can be
+  missing. A good live load clears the error first. Directly after a start, the state is not known
+  until the first connection fails, so the first answer can be without the hint.
 - `email_read` reads up to 5 conversations. Each shows the newest 6 messages without quoted text,
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- `email_read` counts the inline pictures of each message (`EmailMessage.inline`) in `pictures`.
+  `saveFiles` saves them after the attachments of all conversations in the call, so a picture never
+  takes the place of a document in the limit of 10 files. `savedPictures` gives the `Content-ID` and
+  the path of each one. Equal pictures, such as a logo in each reply, share one file. The tool loads at
+  most 30 pictures in a call and gives the number of the others in `notSavedPictures`.
+- Some emails have only a short note such as "view this email online" as plain text, and all of
+  their content in the HTML part. `text` is always the plain text. When the HTML text of a received
+  message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
+  `src/backend/mail-text.ts`): it is at least 3 times longer, and the plain text is 500 characters or
+  less, not counting web addresses, or is in the HTML text. `htmlText` has its own size limit, so it
+  never cuts a `text`. Quoted text and signatures are cut as in `text`, and the invisible filler of
+  newsletters is removed. The tool also removes a block of MIME header lines at the start of `text`,
+  which a malformed message puts in the body.
 - `email_read` also gives each conversation a `link`: the web link of its newest message (see
   [Links](#links)). Its note tells the agent to give the link when it tells the user about a specific
   email. This is not a separate tool, so the agent context budget stays the same. A chat shows only
@@ -757,7 +797,9 @@ and no capability or client change is needed. `application-services.ts` gives th
   a system folder, and to delete a folder that has mail or subfolders. It also refuses an icon or an
   order for a system folder: the Email page shows the system folders first, in a fixed order and
   with their own icons, so `email_mailboxes` shows icons only on the other folders. A new rule moves
-  only new mail; the answer says so.
+  only new mail; the answer says so. The watcher applies the rules only to mail in the inbox, so a rule
+  to the inbox never takes mail out of Spam. It only keeps mail in the inbox that a wider domain rule
+  would move. The answer to such a rule says this and tells the agent to look in the junk folder.
 - `email_templates` shows the full text of a signature or template, makes, edits and deletes them,
   and sets or removes the default signature of a mailbox. It uses the `EmailService` template store
   and checks the input with `isEmailSignatureInput` and `isEmailTemplateInput`; `redactPostText`
@@ -811,7 +853,7 @@ switch shows only while email is on. It uses `agent:admin:get-email-send` and
 (owners and admins). A change sends `email-changed`, so an open panel reads the value again when
 the agent or another client changes it.
 
-An id is a hash of the mailbox and the conversation; the router keeps up to 4000 of them in memory.
+An id is a hash of the mailbox and the conversation; the router keeps up to 100,000 of them in memory.
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
@@ -827,13 +869,13 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 ## Tests
 
-- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email tools
-  and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the merged
-  paging, the quote trimming, the redaction, saved files, the moved ids, reply-all addresses, the
-  signature, the send card for a member, a refused send, draft mode, Email off, and the folders,
-  tags, rules, icons and order of `email_mailboxes` and `email_organize`, and the signatures and
-  templates of `email_templates` with a template send. It writes
-  `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
+  tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
+  merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
+  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
+  `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
+  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

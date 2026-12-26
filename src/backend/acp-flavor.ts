@@ -9,6 +9,7 @@ import {
 import { agentProviderName, customAgentCommandName } from "@openbot/contracts/agent-providers";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import type { Effect } from "effect";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
@@ -16,6 +17,8 @@ import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
 import type { PlanUpdateStep } from "./agent/plan-updates";
 import { isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
+import { reportsMissingKimiGitBash } from "./agent-client";
+import { copilotReadPaths } from "./copilot-path-request";
 import { enableCursorMcpServers, trustCursorFolder } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import {
@@ -27,6 +30,7 @@ import {
 import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
 import { grokMcpServerName } from "./mcp-provider-shapes";
 import { isRecord, type ThreadItem } from "./protocol";
+import { type AcpOwnWork, VIBE_OWN_WORK } from "./vibe-background-work";
 
 interface AcpRetryAttempts {
   readonly attempt: number;
@@ -116,7 +120,6 @@ export interface AcpFlavor {
     item(kind: GeneratedMediaKind, call: ThreadItem, content: unknown): ThreadItem;
     permitted(request: { _meta?: unknown; title?: string | null }): GeneratedMediaKind | null;
   };
-  clientInfo?: { name: string; title: string; version: string };
   sessionNotFound?(error: RequestError, sessionId: string): boolean | null;
   authRequiredSignsOut?: boolean;
   sessionSignInRefusal?(argv: readonly string[], pid: number, since: number): "ended" | "unreachable" | null;
@@ -136,6 +139,7 @@ export interface AcpFlavor {
     contextUse: () => AcpContextUse | null,
     offersLowerEffort: boolean,
   ): string;
+  shownFailure?: (error: unknown, message: string, redact: (text: string) => string) => string | null;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
   limitRetryAfter?(error: unknown): { retryAfterMs?: number };
@@ -153,6 +157,7 @@ export interface AcpFlavor {
     label: string,
   ): string | null;
   emptyAnswerError?: RegExp;
+  emptyReasonedReply?: RegExp;
   textToolCallFailure?(answer: string, ranTool: boolean): string | null;
   withoutLeftoverToolTags?(answer: string): string;
   withoutToolCallEnding?(answer: string): string;
@@ -171,6 +176,7 @@ export interface AcpFlavor {
   serverLost?(error: unknown): boolean;
   sessionBusy?(error: unknown): boolean;
   sessionStillActive?(error: unknown): boolean;
+  sessionEnded?(error: unknown): boolean;
   configConflict?(error: unknown): boolean;
   staleSession?(error: unknown, sessionId: string): boolean;
   keepModelsOnRefreshFailure?: true;
@@ -178,6 +184,8 @@ export interface AcpFlavor {
   partialModelsAtStart?: true;
   noModelsAfterRetry?(argv: readonly string[], process: { pid: number | null; startedAt: number }): string;
   accountWithoutModels?(reason: string): boolean;
+  accountRefused?(reason: string): boolean;
+  unreachableWithoutModels?(reason: string): boolean;
   processWideModel?: true;
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
@@ -185,6 +193,7 @@ export interface AcpFlavor {
   unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
+  modelRefusalMayEnd?(error: RequestError): boolean;
   confirmsUnlistedModel?(model: string): boolean;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
@@ -203,6 +212,7 @@ export interface AcpFlavor {
   sessionProcesses?: true;
   modelsLoadWithSession?: true;
   sessionProcessesBefore?: string;
+  estimatedContext?: { readonly agentBefore: string; readonly windowTokens: number };
   computerUseSessionProcesses?: true;
   sdkHarness?: {
     failedSession(stderrLine: string): string | undefined;
@@ -214,6 +224,7 @@ export interface AcpFlavor {
     fallbackCause?(text: string, reachedModel: boolean): CauseCode | null;
     accountLink?(text: string, argv: readonly string[], sessionId: string): string | null;
     accountVerification?: RegExp;
+    accountDisabled?: RegExp;
     quota(text: string): string | null;
     mcpLoadFailure(text: string): { name: string; reason: string } | null;
     refusedMcpTools?(text: string, argv: readonly string[], sessionId: string): string[];
@@ -228,6 +239,7 @@ export interface AcpFlavor {
   interruptToolsOnStop?: true;
   streamAnswerBeforePromptReturns?: true;
   usageUpdatePerResponse?: true;
+  backgroundCallsStayOpen?: true;
   commandBackgroundWaitMs?(argv: readonly string[], input: unknown): number | null;
   thoughtsInsideAnswer?: true;
   thoughtPartIds?: RegExp;
@@ -236,6 +248,7 @@ export interface AcpFlavor {
   promptOpenForBackgroundTasks?: true;
   silentTurnLimitMs?: number;
   unsentBackgroundTurns?: true;
+  steeringTellsRunningTurn?: true;
   backgroundJobTurns?: true;
   backgroundTurnsSentSince?: { tasks: string; jobs: string };
   unsentTaskTurns?: AcpTaskTurns;
@@ -243,6 +256,7 @@ export interface AcpFlavor {
   holdsTurnWhileAsking?: true;
   restartNoticeOnReload?: true;
   selfWakeTools?: RegExp;
+  ownWork?: AcpOwnWork;
   messagePerId?: true;
   resendsAnswer?: true;
   childSessionUpdates?: true;
@@ -264,6 +278,7 @@ export interface AcpFlavor {
   stallMovesToBackup?: true;
   openToolStallMs?: number;
   runsCommand?: (step: ThreadItem) => boolean;
+  awaitedCommandStallMs?: number;
   startsSubagent?: (update: SessionUpdate) => boolean;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
@@ -312,12 +327,14 @@ export interface AcpFlavor {
   stallCancelNotice?: RegExp;
   replyReasoningBlock?: RegExp;
   modelLimitChunk?: RegExp;
+  providerFailedChunk?: RegExp;
   approvedEditSweep?: RegExp;
   mcpCallInputNamesServer?: true;
   bridgeToolsWithoutCard?: true;
   toolNameInTitle?: true;
   serverToolTitle?: true;
   webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
+  untrustedReadPaths?(toolCall: RequestPermissionRequest["toolCall"], cwd: string, command: string | null): string[];
   sessionMeta?: NewSessionRequest["_meta"];
   openedSessionNotice?: { method: string; params: DynamicRecord };
   workspaceAsAdditionalDirectory?: true;
@@ -341,7 +358,9 @@ interface AcpUserRequest {
 
 export const PARTIAL_LIST_RECHECK_MS = 5_000;
 
-export const DEFAULT_ACP_FLAVOR: AcpFlavor = {};
+export const ACP_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
+
+const logger = createOpenBotLogger("acp-client");
 
 const COPILOT_PLAN_USED_UP =
   /^\s*(?:Add a payment method to continue\.?|Error: You have exceeded your monthly quota\b[^\n]*)\s*$/u;
@@ -372,6 +391,7 @@ export const COPILOT_ACP_FLAVOR: AcpFlavor = {
   openToolStallMs: 30 * 60_000,
   clientMeta: { "github.com/copilot": { events: ["session.error", "session.info"] } },
   replyEvent: copilotReplyEvent,
+  untrustedReadPaths: copilotReadPaths,
 };
 
 function copilotReplyEvent(method: string, params: DynamicRecord): AcpReplyEvent | null {
@@ -726,14 +746,17 @@ function hermesHidesUntilAccountCheck(model: string): boolean {
   return HERMES_ACCOUNT_CHECKED_MODEL.test(model);
 }
 
-const HERMES_UNLISTED_MODEL_REFUSALS: ReadonlySet<unknown> = new Set([
-  "model_resolution_failed",
+const HERMES_TEMPORARY_MODEL_REFUSALS: ReadonlySet<unknown> = new Set([
   "provider_reauth_required",
   "model_switch_cancelled",
 ]);
 
+function hermesModelRefusalMayEnd(error: RequestError): boolean {
+  return error.code === -32603 && isRecord(error.data) && HERMES_TEMPORARY_MODEL_REFUSALS.has(error.data.details);
+}
+
 function hermesUnlistedModelRefused(error: RequestError): boolean {
-  return error.code === -32603 && isRecord(error.data) && HERMES_UNLISTED_MODEL_REFUSALS.has(error.data.details);
+  return hermesModelUnresolved(error) || hermesModelRefusalMayEnd(error);
 }
 
 const HERMES_CONTEXT_TOO_SMALL = /\bwhich is below the minimum 64,000 required by Hermes Agent\b/u;
@@ -794,6 +817,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   configConflict: hermesRevisionConflict,
   modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
+  modelRefusalMayEnd: hermesModelRefusalMayEnd,
   confirmsUnlistedModel: hermesHidesUntilAccountCheck,
   setupRequired: hermesContextTooSmall,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
@@ -824,6 +848,7 @@ const CURSOR_STREAM_FAILURE = new RegExp(
   "u",
 );
 const CURSOR_MODEL_LIMIT = /\bRetriableError: \[resource_exhausted\] /u;
+const CURSOR_PROVIDER_FAILURE = /\bNonRetriableError: Provider Error\b/u;
 
 function cursorTurnFailure(error: unknown, detail: string): string {
   const text = errorText(error);
@@ -831,13 +856,16 @@ function cursorTurnFailure(error: unknown, detail: string): string {
     return sourceText("error.provider.acpServerLost", { provider: agentProviderName("cursor") });
   if (CURSOR_MODEL_LIMIT.test(text))
     return sourceText("error.provider.acpModelLimited", { provider: agentProviderName("cursor") });
-  return detail;
+  if (!CURSOR_PROVIDER_FAILURE.test(text)) return detail;
+  logger.warn("Cursor refused a prompt with a provider error.", { message: detail });
+  return sourceText("error.provider.acpProviderFailed", { provider: agentProviderName("cursor") });
 }
 
 function cursorFailureCause(error: unknown): CauseCode | null {
   const text = errorText(error);
   if (CURSOR_STREAM_FAILURE.test(text)) return "network";
-  return CURSOR_MODEL_LIMIT.test(text) ? "rate_limit" : null;
+  if (CURSOR_MODEL_LIMIT.test(text)) return "rate_limit";
+  return CURSOR_PROVIDER_FAILURE.test(text) ? "provider_internal_error" : null;
 }
 
 function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"]): boolean {
@@ -846,7 +874,10 @@ function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"])
   return kind === "other" && (title === "Allow web search?" || title === "Allow web fetch?");
 }
 
+const CURSOR_TURN_STALL_MS = 30 * 60_000;
+
 export const CURSOR_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: CURSOR_TURN_STALL_MS,
   sessionNotFound: (error, sessionId) =>
     error.code === -32602 ? isRecord(error.data) && error.data.message === `Session "${sessionId}" not found` : null,
   noiseChunk: /^\s*Error: (?:[\w$]+: )?WritableIterable is closed\s*$/u,
@@ -863,6 +894,7 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
     "u",
   ),
   modelLimitChunk: /^\s*Error: RetriableError: \[resource_exhausted\] [^\n]*\s*$/u,
+  providerFailedChunk: /^\s*Error: NonRetriableError: Provider Error\b[^\n]*\s*$/u,
   turnFailure: cursorTurnFailure,
   failureCause: cursorFailureCause,
   processWideModel: true,
@@ -893,6 +925,13 @@ function kimiUnknownSession(error: unknown): boolean {
   );
 }
 
+function kimiNeedsGit(error: RequestError): string | null {
+  const details = isRecord(error.data) ? error.data.details : null;
+  return error.code === -32603 && typeof details === "string" && reportsMissingKimiGitBash(details)
+    ? sourceText("error.provider.kimiNeedsGit")
+    : null;
+}
+
 export const KIMI_ACP_FLAVOR: AcpFlavor = {
   mcpToolCheck: "kimi",
   sessionNotFound: (error, sessionId) =>
@@ -900,6 +939,7 @@ export const KIMI_ACP_FLAVOR: AcpFlavor = {
       ? isRecord(error.data) && (error.data.session_id === "Session not found" || error.data.sessionId === sessionId)
       : null,
   restoreFailure: (error) => (kimiUnknownSession(error) ? "confirm-missing" : null),
+  setupRequired: kimiNeedsGit,
   modelSetUnsaved: (error) =>
     error.code === -32603 &&
     isRecord(error.data) &&
@@ -944,6 +984,8 @@ export const MISTRAL_ACP_FLAVOR: AcpFlavor = {
   effortCategories: ["thought_level", "thinking"],
   probeCloseDelayMs: 5_000,
   sessionProcesses: true,
+  bridgeToolsWithoutCard: true,
+  ownWork: VIBE_OWN_WORK,
   retryNotice: vibeRetryNotice,
   turnStallMs: 13 * 60_000,
   openToolStallMs: 30 * 60_000,
@@ -968,7 +1010,14 @@ function geminiCliSessionNotFound(error: RequestError, sessionId: string): true 
   return typeof details === "string" && details.startsWith(`Invalid session identifier "${sessionId}"`) ? true : null;
 }
 
+const HISTORY_ONLY_SESSION = /\bcould not be confirmed stopped\b[\s\S]*\bhistory-only\b/iu;
+
+function customSessionEnded(error: unknown): boolean {
+  return error instanceof RequestError && error.code === -32603 && HISTORY_ONLY_SESSION.test(errorText(error));
+}
+
 function customSessionNotFound(error: RequestError, sessionId: string): boolean | null {
+  if (customSessionEnded(error)) return true;
   return geminiCliSessionNotFound(error, sessionId) ?? ompSessionNotFound(error, sessionId);
 }
 
@@ -1021,6 +1070,21 @@ const customTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   label,
 ) => customRefusal(error, detail, label);
 
+const customAgentTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
+  error,
+  detail,
+  _redact,
+  _log,
+  _model,
+  _endpoint,
+  _savedKey,
+  _providerKeyStored,
+  label,
+) =>
+  customSessionEnded(error)
+    ? sourceText("error.provider.acpTurnStuck", { provider: label })
+    : customRefusal(error, detail, label);
+
 function customFailureCause(error: unknown): CauseCode | null {
   return error === "refusal" ? "unknown" : null;
 }
@@ -1057,12 +1121,13 @@ const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   relayStdioMcpServers: "unconfined-working-directory",
   retriesRefusedRequestsTyped: true,
   sessionNotFound: customSessionNotFound,
+  sessionEnded: customSessionEnded,
   unloadableOnBareRestoreError: true,
   opensWithoutRefusedMcp: true,
   sessionStillActive: customSessionStillActive,
   sessionBusy: customSessionBusy,
   emptyAnswerFailure: customEmptyAnswerFailure,
-  turnFailure: customTurnFailure,
+  turnFailure: customAgentTurnFailure,
   failureCause: customFailureCause,
   failureFromReply: customReportedFailure,
   restoreRefusalReplaces: true,
@@ -1080,6 +1145,7 @@ export const ANTIGRAVITY_GOAL_MARKERS: readonly string[] = ["<!-- GOAL_COMPLETE 
 
 const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
+  backgroundCallsStayOpen: true,
   toolCallRunsHiddenMcpTools: true,
   promptUsage: antigravityUsageWithCachedInput,
   elicitationQuestionInTitle: true,
@@ -1109,6 +1175,7 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   configConflict: hermesRevisionConflict,
   modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
+  modelRefusalMayEnd: hermesModelRefusalMayEnd,
   confirmsUnlistedModel: hermesHidesUntilAccountCheck,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
@@ -1160,8 +1227,8 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     unsentTaskTurns: KIMI_TASK_TURNS,
     messagePerId: true,
   },
-  copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
-  "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder },
+  copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000, untrustedReadPaths: copilotReadPaths },
+  "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },
   devin: {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCallLimitMs: 120_000,

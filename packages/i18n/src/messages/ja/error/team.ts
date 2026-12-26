@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "このホストを作成した OpenBot のメールアドレスでサインインしてください。",
   "error.team.hostNotConfigured": "チームのホストが設定されていません。",
   "error.team.alreadyConfigured": "チームのサーバーはすでに設定されています。",
-  "error.team.identityCreateFailed": "チームの ID を作成できませんでした。",
   "error.team.accountChangedDuringCreate": "このサーバーの作成中に、サインイン中のアカウントが変わりました。",
-  "error.team.notConfigured": "この OpenBot はまだ設定されていません。",
   "error.team.keyRotationMissing": "保留中のサーバーキー変更はありません。",
   "error.team.serverNotActive": "このサーバーは、サインイン中のアカウントの有効なサーバーではなくなりました。",
   "error.team.newServerHasWallet":
@@ -79,6 +77,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "この接続はルーティンのチェックスクリプトに対応していません。",
   "error.team.routineEndTimesUnsupported": "この接続はルーティンの終了時刻に対応していません。",
   "error.team.routineModelsUnsupported": "この接続はルーティンのモデル選択に対応していません。",
+  "error.team.threadModelsUnsupported": "この接続はスレッドごとのモデルに対応していません。",
   "error.team.historyDeleteUnsupported": "この接続では履歴を削除できません。",
   "error.team.channelTaskCancelUnsupported": "この接続ではチャンネルのタスクを中止できません。",
   "error.team.membersCannotDeleteChannels": "メンバーはチャンネルを削除できません。",

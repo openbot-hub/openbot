@@ -166,8 +166,12 @@ A run can start or end while an earlier wake of the wait is in progress. When th
 after that wake, the run wakes it too, after the run ends.
 
 A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
-opened. A run with the `waitId` of a side-thread wait runs in that side thread. Any other run that
-wakes a side-thread wait stays in its usual place, and the side thread gets its own message with
+opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
+when the routine has its own thread or its own model. That one turn does the routine task and
+continues the wait, with the agent's model. When the chat is busy, the run waits for its current turn.
+When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
+report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.
+Any other run that wakes a wait stays in its usual place, and the chat of the wait gets its own message with
 the run's instruction and the wait. That message continues the wait; it does not do the routine task again. An archived side thread opens again. When the side thread is
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
@@ -426,12 +430,17 @@ only the owner or an admin can press (a danger button or a button with confirm),
 approval that only the owner can give. These answers return `403`; ask the person to answer in
 OpenBot.
 
-All request bodies have a 32 KiB limit, except the instructions route (256 KiB). Messages and routine runs share a limit of accepted
-requests per agent per hour, including message retries. The limit is 30 by default; change it in
-Server Settings › Agent defaults › Local scripts › Requests an hour: 30, 60, 120, 300 or 1,000. Agent
-creations use the limit too. Reads, attention responses, settings, profile, instruction and routine
-changes, and new chats do not use that limit. Routine runs and routine creations have no retry key;
-retrying one can do it twice.
+Request bodies have a 32 KiB limit, with these exceptions: 1 MiB to send a message, answer a prompt,
+create a teammate, or create or change a routine, and 256 KiB for the instructions route. A larger
+body gives `413` with the limit. A message, the answers to a prompt together, a teammate's
+`initialMessage` and a routine `instruction` can have up to 100,000 characters; a longer text gives
+`400`.
+
+Messages and routine runs share a limit of accepted requests per agent per hour, including message
+retries. The limit is 30 by default; change it in Server Settings › Agent defaults › Local scripts ›
+Requests an hour: 30, 60, 120, 300 or 1,000. Agent creations use the limit too. Reads, attention
+responses, settings, profile, instruction and routine changes, and new chats do not use that limit.
+Routine runs and routine creations have no retry key; retrying one can do it twice.
 
 ## Windows
 

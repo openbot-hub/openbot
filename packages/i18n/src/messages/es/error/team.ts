@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Inicia sesión con el correo de OpenBot que creó este host.",
   "error.team.hostNotConfigured": "El host del equipo no está configurado.",
   "error.team.alreadyConfigured": "El servidor del equipo ya está configurado.",
-  "error.team.identityCreateFailed": "No se pudo crear la identidad del equipo.",
   "error.team.accountChangedDuringCreate": "La cuenta con sesión iniciada cambió mientras se creaba este servidor.",
-  "error.team.notConfigured": "Este OpenBot no se ha configurado.",
   "error.team.keyRotationMissing": "No hay ningún cambio de clave del servidor pendiente.",
   "error.team.serverNotActive": "Este servidor ya no es el activo para la cuenta con sesión iniciada.",
   "error.team.newServerHasWallet":
@@ -84,6 +82,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Esta conexión no admite scripts de comprobación de rutinas.",
   "error.team.routineEndTimesUnsupported": "Esta conexión no admite la hora de fin de las rutinas.",
   "error.team.routineModelsUnsupported": "Esta conexión no admite modelos para las rutinas.",
+  "error.team.threadModelsUnsupported": "Esta conexión no admite modelos para hilos.",
   "error.team.historyDeleteUnsupported": "Esta conexión no admite la eliminación del historial.",
   "error.team.channelTaskCancelUnsupported": "Esta conexión no admite la cancelación de tareas de canales.",
   "error.team.membersCannotDeleteChannels": "Los miembros no pueden eliminar canales.",

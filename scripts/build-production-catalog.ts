@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -108,7 +108,8 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
   const version = catalogVersionNumber(spec.catalogVersion);
   const license = await readFile(join(sourceRoot, "licenses", "APACHE-2.0.txt"), "utf8");
   const openbotLicense = await readFile(join(projectRoot, "LICENSE"), "utf8");
-  const staging = await mkdtemp(join(tmpdir(), "openbot-production-catalog-"));
+  await mkdir(dirname(output), { recursive: true });
+  const staging = await mkdtemp(join(dirname(output), ".openbot-production-catalog-"));
 
   try {
     const skillOutput = join(staging, "skills");
@@ -181,7 +182,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
     await writeFile(join(staging, "agents.json"), stableJson(agents));
     await writeFile(join(staging, "UPSTREAM_NOTICES.md"), notices);
 
-    const checksumPaths = (await listRelativeFiles(staging)).filter((path) => path !== "SHA256SUMS");
+    const checksumPaths = await listRelativeFiles(staging);
     const checksums = await Promise.all(
       checksumPaths.map(async (path) => `${sha256(await readFile(join(staging, path)))}  ${path}`),
     );
@@ -193,7 +194,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
   }
 }
 
-export function validateSkillMarkdown(slug: string, markdown: string): void {
+function validateSkillMarkdown(slug: string, markdown: string): void {
   if (!markdown.startsWith("---\n")) throw new Error(`${slug}/SKILL.md must start with YAML frontmatter.`);
   if (dependencyPattern.test(markdown)) {
     throw new Error(`${slug}/SKILL.md requires a forbidden external dependency or network resource.`);
@@ -486,7 +487,6 @@ async function loadCatalogSpec(): Promise<CatalogSpec> {
 }
 
 function parseRetiredAgents(value: unknown): string[] {
-  if (value === undefined) return [];
   if (
     !isDynamicRecord(value) ||
     !Array.isArray(value.agents) ||
@@ -711,7 +711,6 @@ function validateOutputTarget(output: string): void {
 }
 
 async function publishStaging(staging: string, output: string): Promise<void> {
-  await mkdir(dirname(output), { recursive: true });
   if (!(await pathExists(output))) {
     await rename(staging, output);
     return;

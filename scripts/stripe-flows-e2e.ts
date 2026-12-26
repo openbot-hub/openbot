@@ -330,6 +330,7 @@ type BrowserApiBody =
   | (LicenseCheckoutRequest & { promotionCode: string })
   | { promotionCode: string }
   | { confirmName: string }
+  | { action: "cancel" | "keep" }
   | BillingPortalRequest
   | BillingStorageRequest
   | BillingPlanChangeRequest
@@ -401,6 +402,7 @@ const d1ResultSchema = z.array(z.object({ results: z.array(z.unknown()) }));
 
 const REMOTE_D1 = process.argv.includes("--remote-d1");
 const REAL_CHECKOUT = process.argv.includes("--checkout");
+const SALES_FACTS = process.argv.includes("--sales-facts");
 
 function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
   const target = REMOTE_D1 ? ["openbot-auth-test", "--remote", "--env", "test"] : ["openbot-auth", "--local"];
@@ -580,6 +582,10 @@ class Account {
     };
   }
 
+  renewal(serverId: string, cancel: boolean) {
+    return this.request("POST", `v2/hosting/servers/${serverId}/lifecycle`, { action: cancel ? "cancel" : "keep" });
+  }
+
   changePlan(subscriptionId: string, plan: BillingPlanId, prorationDate?: number) {
     return this.request("POST", "v1/me/billing/plan", {
       subscriptionId,
@@ -610,12 +616,13 @@ class Account {
   async pay(serverId: string, startedDaysAgo?: number) {
     const session = this.row(serverId)?.checkout_session_id;
     if (session) await stripe("POST", `/v1/checkout/sessions/${session}/expire`, idSchema).catch(() => null);
-    const clock =
+    const startedAt =
       startedDaysAgo === undefined
         ? null
-        : await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema);
+        : (await stripe("GET", `/v1/test_helpers/test_clocks/${this.clock}`, clockSchema)).frozen_time -
+          startedDaysAgo * DAY;
     const subscription = await stripe("POST", "/v1/subscriptions", idSchema, {
-      ...(clock ? { backdate_start_date: String(clock.frozen_time - (startedDaysAgo ?? 0) * 86_400) } : {}),
+      ...(startedAt === null ? {} : { backdate_start_date: String(startedAt) }),
       customer: this.customer,
       "items[0][price]": await priceId("standard", "month"),
       currency: "eur",
@@ -1069,11 +1076,12 @@ function factAttributes(json: string) {
 }
 
 async function recordsSales(invoiceId: string) {
+  if (!SALES_FACTS) return false;
   return waitFor(
     "payment fact",
     async () => facts(invoiceId).some((fact) => fact.fact_type === "payment_succeeded"),
     20_000,
-  ).catch(() => false);
+  );
 }
 
 async function waitFor<T>(label: string, check: () => Promise<T | null | undefined | false>, timeoutMs = 60_000) {
@@ -1744,6 +1752,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       { keptState, schedule: released.schedule ?? null },
     );
     await account.changePlan(sub, "standard");
+    const ended = await account.renewal(server.serverId, true);
+    const endedState = await account.changePlanState(sub);
+    const endedSubscription = await subscription(sub);
+    record(
+      "plan-change-self-serve",
+      "a cancel while a downgrade waits stops the renewal and removes the scheduled plan",
+      ended.status === 204 &&
+        endedState?.scheduledPlan === undefined &&
+        !endedSubscription.schedule &&
+        endedSubscription.cancel_at_period_end,
+      { status: ended.status, endedState, schedule: endedSubscription.schedule ?? null },
+    );
+    await account.renewal(server.serverId, false);
+    await account.changePlan(sub, "standard");
     await account.advance(35);
     const downgraded = await rowWhere(account, server.serverId, "standard", (row) => row.plan === "standard", 120_000);
     const after = await account.changePlanState(sub);
@@ -1829,6 +1851,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
       const working = await account.useCard("pm_card_visa");
       await stripe("POST", `/v1/subscriptions/${sub}`, idSchema, { default_payment_method: working });
+      await account.changePlan(sub, "starter");
       const second = await account.buyStorage(sub, 2);
       const tier2 = second.status === 200 ? await account.storagePlan(sub, second.body) : null;
       const itemsAfter = (await subscription(sub)).items.data.length;
@@ -1841,6 +1864,15 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
           account.storageTier(server.serverId) === 2 &&
           itemsAfter === 2,
         { status: second.status, code: second.code, plan: tier2, items: itemsAfter, invoices: await invoices(sub) },
+      );
+
+      const waiting = await account.changePlanState(sub);
+      const kept = await account.changePlan(sub, "standard");
+      record(
+        "storage-tier",
+        "storage that is bought while a downgrade waits stays, and the downgrade still waits",
+        second.status === 200 && waiting?.scheduledPlan === "starter" && kept.status === 200,
+        { status: second.status, code: second.code, waiting, kept: kept.status },
       );
 
       await account.advance(32);
@@ -2103,7 +2135,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [refund] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [refund] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
     const second = await account.createServer("Refund fails");
     await account.useCard("pm_card_refundFail");
@@ -2213,7 +2245,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [dispute] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [dispute] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 
@@ -3374,7 +3406,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [order-bundle] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [order-bundle] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
 
     const again = await account.orderServer("Second server", "standard", order);
@@ -3447,7 +3479,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         recorded,
       );
     } else {
-      print("SKIP [license-team-year] sales facts: the Worker has no OpenPanel client");
+      print("SKIP [license-team-year] sales facts: pass --sales-facts when the Worker has an OpenPanel client");
     }
   },
 

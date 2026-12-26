@@ -271,6 +271,7 @@ const oauth: McpOAuthAuthority = {
   signInOffer: () => Effect.succeed("none"),
   signOut: () => Effect.void,
   forget: () => Effect.void,
+  dropUnfinishedSignIn: () => Effect.void,
   redirectUrl: "http://127.0.0.1:28417/mcp-auth",
   signInAppRedirectUrl: () => "http://127.0.0.1:28417/mcp-auth",
   signInApp: () => null,
@@ -789,6 +790,7 @@ try {
           });
         }),
     );
+    const abortedBefore = aborted.length;
     const call = exchange("agent-claude", legacyCall(81, "delete_event"), controller.signal).catch(
       (error: unknown) => error,
     );
@@ -796,7 +798,7 @@ try {
     controller.abort();
     await call;
     const deadline = Date.now() + 5_000;
-    while (!aborted.includes("agent-claude")) {
+    while (aborted.length === abortedBefore) {
       if (Date.now() > deadline) throw new Error("The card's signal did not end.");
       await new Promise((tick) => setImmediate(tick));
     }

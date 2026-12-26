@@ -27,17 +27,15 @@ interface Report {
   agentId: string;
   provider?: string;
   created?: { taskId: string; tabSelected: boolean; title: string };
-  renamed?: { title: string; tab: boolean };
-  closedTab?: { inMenu: boolean; state: string; reopened: boolean };
-  archived?: { state: string; inArchivedList: boolean };
+  renamed?: { storageTitle: string | null };
+  closedTab?: { state: string; reopened: boolean };
+  archived?: { state: string };
   restored?: { state: string; tabSelected: boolean };
-  archivedElsewhere?: { tabHidden: boolean; threadViewClosed: boolean; tabBack: boolean; tabSelected: boolean };
-  reopenedAfterTabChange?: { tabBack: boolean };
+  archivedElsewhere?: { tabSelected: boolean };
   deleteWhileRunning?: { menuDisabled: boolean; refused: boolean; error: string };
-  reload?: { tabKept: boolean; tabSelected: boolean };
-  undo?: { toast: boolean; archivedDuringUndo: boolean; tabBack: boolean; state: string };
-  deleted?: { gone: boolean };
-  deleteAcrossReload?: { taskId: string; hiddenAfterReload: boolean; gone: boolean };
+  reload?: { tabSelected: boolean };
+  undo?: { archivedDuringUndo: boolean; state: string };
+  deleteAcrossReload?: { taskId: string; hiddenAfterReload: boolean };
   unsentDraft?: { typedDuringTurn: boolean; afterTurn: string; afterSwitch: string; afterReload: string };
   pageErrors: string[];
   screenshots: string[];
@@ -74,6 +72,14 @@ function ownChatRuns(snapshot: QueueSnapshot): boolean {
 
 async function readTask(): Promise<AgentTask | undefined> {
   return (await listTasks()).tasks.find((task) => task.id === threadId);
+}
+
+async function storageTitle(conversationId: string): Promise<string | null> {
+  const usage = await page.evaluate(
+    (id) => window.openbot.storage.getUsage({ scope: "agent", agentId: id }, "local"),
+    agentId,
+  );
+  return usage?.conversations.find((conversation) => conversation.id === conversationId)?.title ?? null;
 }
 
 async function waitForTask(
@@ -146,14 +152,15 @@ try {
   await waitForTask("the first turn ends", (current) => current?.state === "idle");
   await shot("1-created");
 
-  await tab(task.title).dblclick();
+  await tabs().getByRole("tab", { selected: true }).dblclick();
   const field = page.getByRole("textbox", { name: english("conversation.threads.name") });
   await field.waitFor({ timeout: UI_WAIT_MS });
   await field.fill(title);
   await field.press("Enter");
   await waitForTask("the rename", (current) => current?.title === title);
   await tab(title).waitFor({ timeout: UI_WAIT_MS });
-  report.renamed = { title, tab: true };
+  report.renamed = { storageTitle: await storageTitle(task.threadId) };
+  assert.equal(report.renamed.storageTitle, title, "Storage shows the new name of the thread.");
 
   await menuItem(await openTabMenu(title), english("conversation.threads.closeTab")).click();
   await tab(title).waitFor({ state: "detached", timeout: UI_WAIT_MS });
@@ -163,7 +170,7 @@ try {
   const afterClose = await readTask();
   await listed.click();
   await tab(title).waitFor({ timeout: UI_WAIT_MS });
-  report.closedTab = { inMenu: true, state: afterClose?.state ?? "missing", reopened: await selected(title) };
+  report.closedTab = { state: afterClose?.state ?? "missing", reopened: await selected(title) };
   assert.notEqual(report.closedTab.state, "closed");
 
   await menuItem(await openTabMenu(title), english("conversation.threads.archive")).click();
@@ -175,7 +182,7 @@ try {
     .getByRole("menu", { name: english("conversation.threads.archived"), exact: true })
     .getByRole("menuitem", { name: new RegExp(literal(title)) });
   await archivedItem.waitFor({ timeout: UI_WAIT_MS });
-  report.archived = { state: archived?.state ?? "missing", inArchivedList: true };
+  report.archived = { state: archived?.state ?? "missing" };
   await shot("4-archived-list");
 
   await archivedItem.click();
@@ -197,9 +204,6 @@ try {
   });
   await tab(title).waitFor({ timeout: UI_WAIT_MS });
   report.archivedElsewhere = {
-    tabHidden: true,
-    threadViewClosed: true,
-    tabBack: true,
     tabSelected: await selected(title),
   };
   assert.equal(report.archivedElsewhere.tabSelected, false, "A thread that opens again does not take the focus.");
@@ -222,7 +226,6 @@ try {
     task: task.id,
   });
   await tab(title).waitFor({ timeout: UI_WAIT_MS });
-  report.reopenedAfterTabChange = { tabBack: true };
 
   await tab(title).click();
   const composer = page.getByRole("textbox", {
@@ -255,7 +258,7 @@ try {
 
   await page.reload();
   await tab(title).waitFor({ timeout: UI_WAIT_MS * 2 });
-  report.reload = { tabKept: true, tabSelected: await selected(title) };
+  report.reload = { tabSelected: await selected(title) };
 
   await menuItem(await openTabMenu(title), english("common.delete")).click();
   await tab(title).waitFor({ state: "detached", timeout: UI_WAIT_MS });
@@ -267,14 +270,13 @@ try {
   await tab(title).waitFor({ timeout: UI_WAIT_MS });
   await toastText.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   const afterUndo = await waitForTask("the Undo restore", (current) => current?.state === "idle");
-  report.undo = { toast: true, archivedDuringUndo, tabBack: true, state: afterUndo?.state ?? "missing" };
+  report.undo = { archivedDuringUndo, state: afterUndo?.state ?? "missing" };
   assert.ok(archivedDuringUndo, "The delete archives the thread during its Undo time.");
 
   await menuItem(await openTabMenu(title), english("common.delete")).click();
   await toastText.waitFor({ timeout: UI_WAIT_MS });
   await waitForTask("the delete", (current) => current === undefined);
   deleted = true;
-  report.deleted = { gone: true };
   await shot("10-deleted");
 
   const unsent = `Unsent ${crypto.randomUUID().slice(0, 4)}`;
@@ -315,25 +317,32 @@ try {
   threadId = second.id;
   deleted = false;
   await waitForTask("the second thread's turn ends", (current) => current?.state === "idle");
+  const secondTitle = `${title} second`;
+  await page.evaluate((input) => window.openbot.agent.renameTask(input), {
+    agentId,
+    taskId: second.id,
+    title: secondTitle,
+  });
   await threadMenuButton(page).click();
   await page
-    .getByRole("menuitem", { name: new RegExp(literal(second.title)) })
+    .getByRole("menuitem", { name: new RegExp(literal(secondTitle)) })
     .first()
     .click();
-  await tab(second.title).waitFor({ timeout: UI_WAIT_MS });
-  await menuItem(await openTabMenu(second.title), english("common.delete")).click();
+  await tab(secondTitle).waitFor({ timeout: UI_WAIT_MS });
+  await menuItem(await openTabMenu(secondTitle), english("common.delete")).click();
   await page
-    .getByText(english("conversation.threads.deleteUndo.title", { title: second.title }), { exact: true })
+    .getByText(english("conversation.threads.deleteUndo.title", { title: secondTitle }), { exact: true })
     .waitFor({ timeout: UI_WAIT_MS });
   await waitForTask("the archive of the delete", (current) => current?.state === "closed");
   await page.reload();
   await threadMenuButton(page)
     .first()
     .waitFor({ timeout: UI_WAIT_MS * 2 });
-  const hiddenAfterReload = (await tab(second.title).count()) === 0;
+  const hiddenAfterReload = (await tab(secondTitle).count()) === 0;
+  assert.ok(hiddenAfterReload, "A deleted thread stays hidden after a reload.");
   await waitForTask("the delete after the reload", (current) => current === undefined);
   deleted = true;
-  report.deleteAcrossReload = { taskId: second.id, hiddenAfterReload, gone: true };
+  report.deleteAcrossReload = { taskId: second.id, hiddenAfterReload };
   report.passed = true;
 } finally {
   for (const delivery of (await listQueue().catch(() => null))?.deliveries ?? [])

@@ -139,6 +139,7 @@ const answer = (message) => {
       log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
+      if (JSON.stringify(params.input).includes("HARBOR-42")) log({ channelText: true, threadId: params.threadId });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (control().subagent) {
@@ -146,7 +147,12 @@ const answer = (message) => {
         const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/started", params: { threadId: child, turn: { id: "child-" + turnId } } });
+        let asked = false;
         const endChild = () => {
+          if (control().subagentReads && !asked) {
+            asked = true;
+            write({ id: "read-" + child, method: "item/tool/call", params: { threadId: child, turnId: "child-" + turnId, callId: "read-" + turnId, namespace: "openbot", tool: "read_agent", arguments: {} } });
+          }
           if (control().subagent) return setTimeout(endChild, 25);
           write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
           log({ sent: "turn/completed", threadId: child });
@@ -154,7 +160,8 @@ const answer = (message) => {
         setTimeout(endChild, 25);
       }
       const complete = () => {
-        if (control().holdTurns) return setTimeout(complete, 25);
+        const holdsAssignment = control().holdAssignments && JSON.stringify(params.input).includes("Current assignment");
+        if (control().holdTurns || holdsAssignment) return setTimeout(complete, 25);
         fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId, startedAt: Math.floor(Date.now() / 1000) }]));
         if (control().usage) {
           const tokens = { totalTokens: 21000, inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 0 };
@@ -185,6 +192,7 @@ process.stdin.on("data", (chunk) => {
       const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
       log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
       if (message.method && message.id !== undefined) answer(message);
+      else if (String(message.id).startsWith("read-")) log({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });
     }
     newline = buffer.indexOf("\\n");
   }
@@ -199,9 +207,11 @@ interface ProtocolLine {
   answered?: string;
   sent?: string;
   earlierRuns?: boolean;
+  channelText?: boolean;
   served?: string;
   effort?: string | null;
   rules?: string | null;
+  subagentRead?: boolean;
 }
 
 interface ResumedTurn {
@@ -228,8 +238,8 @@ interface Report {
     next: ServedEffort;
     back: ServedEffort;
   };
-  timeout?: { thread: string; released: boolean; next: ResumedTurn };
-  backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean; releasedAfter: boolean };
+  timeout?: { thread: string; next: ResumedTurn };
+  backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
   voice?: { resumedWhileSpeaking: boolean; turnsBeforeHangup: number; reusedAfterHangup: boolean };
   transcribedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
@@ -237,10 +247,8 @@ interface Report {
   limit?: {
     older: string;
     newer: string;
-    olderReleasedAtOnce: boolean;
     newerKept: boolean;
     olderNext: ResumedTurn;
-    newerReleasedAfterOlderTurn: boolean;
   };
   sharedRules?: {
     unchangedKept: boolean;
@@ -249,6 +257,7 @@ interface Report {
     keptAfterReplacement: boolean;
     keptAfterRevert: boolean;
     droppedWhenOff: boolean;
+    toolsForSubagentAfterRelease: boolean;
     keptWithSubagentAfterRelease: boolean;
     replacedAfterSubagent: boolean;
     replacedAfterRestart: boolean;
@@ -258,13 +267,10 @@ interface Report {
     archivedWhileAgentWorks: boolean;
     keptWithTerminal: boolean;
     savedWithTerminal: boolean;
-    archivedAfterTerminal: boolean;
     keptWithSubagent: boolean;
-    archivedAfterSubagent: boolean;
     savedAfterCodexExit: boolean;
     restored: { sameSession: boolean; unarchived: boolean; archivedAgain: boolean };
     restoredAfterRefusedArchive: { sameSession: boolean; archivedAgain: boolean };
-    archivedAfterCodexStart: boolean;
     restoredBeforeCodexStartKept: boolean;
     continuedInOtherAppKept: boolean;
     openThreadKept: boolean;
@@ -278,6 +284,19 @@ interface Report {
     typedReplyRefused: boolean;
     typedReplyKeptSession: boolean;
     freeRoutineKeptSession: boolean;
+  };
+  heldChannelRoutine?: {
+    typedMessageRefused: boolean;
+    typedMessageKeptSession: boolean;
+    ranInNewSession: boolean;
+    gotChannelText: boolean;
+    nextRunKeptSession: boolean;
+    typedMessageAfterRunWorks: boolean;
+    oldChatArchivedWhenFree: boolean;
+    continuedChatKept: boolean;
+    handoffRanInNewSession: boolean;
+    typedReplyToHandoffRefused: boolean;
+    typedReplyToHandoffKeptSession: boolean;
   };
   statusReads?: { threadsWithUsage: number; stoppedDuringReads: boolean; next: ResumedTurn };
   errors?: { agentId: string; code: string; message: string }[];
@@ -331,9 +350,11 @@ const control = (value: {
   terminals?: boolean;
   holdList?: boolean;
   holdTurns?: boolean;
+  holdAssignments?: boolean;
   otherWriter?: boolean;
   heldThread?: string;
   subagent?: boolean;
+  subagentReads?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
   keepsLoaded?: boolean;
@@ -450,7 +471,7 @@ async function moveToFixedEffort(): Promise<NonNullable<Report["fixedEffort"]>> 
 async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> {
   const save = (rules: string, enabled = true) => {
     sharedInstructions = { enabled, aboutUser: "", rules };
-    app.agents.sharedInstructionsChanged();
+    app.agents.agentPromptChanged();
   };
   save("SHARED-RULE-OLD");
   const { agentId, thread } = await createAgent(app, "Rules");
@@ -490,6 +511,11 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     "the idle release beside a working subagent",
     () => count("thread/unsubscribe", delegating.session, releaseFrom) > 0,
   );
+  control({ subagent: true, subagentReads: true });
+  const read = await waitFor("the OpenBot tool call of the working subagent", () =>
+    protocol().find((line) => line.subagentRead !== undefined && line.threadId === `child-of-${delegating.session}`),
+  );
+  control({ subagent: true });
   save("SHARED-RULE-SUBAGENT");
   const withSubagent = await turn();
   const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
@@ -514,6 +540,7 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     keptAfterReplacement: next.kept,
     keptAfterRevert: reverted.kept,
     droppedWhenOff: !off.kept && off.rules === null,
+    toolsForSubagentAfterRelease: read.subagentRead === true,
     keptWithSubagentAfterRelease,
     replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
     replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
@@ -678,13 +705,10 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     archivedWhileAgentWorks,
     keptWithTerminal,
     savedWithTerminal,
-    archivedAfterTerminal: true,
     keptWithSubagent,
-    archivedAfterSubagent: true,
     savedAfterCodexExit,
     restored,
     restoredAfterRefusedArchive,
-    archivedAfterCodexStart: true,
     restoredBeforeCodexStartKept: archives(kept.thread) === 0,
     continuedInOtherAppKept: archives(continued.thread) === 0,
     openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
@@ -774,6 +798,177 @@ async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
   };
 }
 
+async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelRoutine"]>> {
+  const { agentId } = await createAgent(app, "Channels");
+  const person = { id: "local", name: "Alex" };
+  const { channels } = app.agents;
+  const { agentId: helperId } = await createAgent(app, "Helper");
+  const create = async (name: string) => {
+    const channelId = crypto.randomUUID();
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: {
+            name,
+            title: "",
+            instructions: "",
+            members: [{ agentId }, { agentId: helperId }],
+            leadAgentId: agentId,
+          },
+        },
+        person,
+      ),
+    );
+    const routine = app.agents.createChannelRoutine({
+      channelId,
+      name,
+      instruction: "Check and report.",
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    return { channelId, routineId: routine.id };
+  };
+  type Channel = Awaited<ReturnType<typeof create>>;
+  const sessionOf = ({ channelId }: Channel, member = agentId) =>
+    app.database.activeProviderSession(channels.store.context(channelId, member).threadId, "codex")
+      ?.externalSessionId ?? "";
+  const run = async (channel: Channel) => {
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const status = () => app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status;
+    await waitFor("the channel routine run to end", () => ["succeeded", "failed"].includes(status() ?? ""));
+    const session = sessionOf(channel);
+    if (status() === "succeeded")
+      await waitFor("the release of the channel session", () => count("thread/unsubscribe", session, from) > 0);
+    return { status: status(), session, from };
+  };
+  const runWithHandoff = async (channel: Channel, heldThread?: string) => {
+    const { channelId } = channel;
+    const held = heldThread ? { heldThread } : {};
+    control({ ...held, holdAssignments: true });
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const { taskId, turnId } = await waitFor("the turn of the lead", () => {
+      const lead = channels.store.assignments(channelId).find((entry) => entry.state === "running");
+      return lead?.turnId ? { taskId: lead.taskId, turnId: lead.turnId } : null;
+    });
+    await runCauseEffect(
+      channels.tool(channelId, agentId, turnId, crypto.randomUUID(), "channel_assign", {
+        recipientAgentId: helperId,
+        task: "Check one part.",
+        expectedResult: "One word.",
+        sourceMessageIds: channels.store.task(channelId, taskId)?.sourceMessageIds ?? [],
+      }),
+    );
+    control(held);
+    await waitFor("the run with a handoff to end", () =>
+      ["succeeded", "failed"].includes(
+        app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status ?? "",
+      ),
+    );
+    const session = sessionOf(channel, helperId);
+    await waitFor("the release of the helper session", () => count("thread/unsubscribe", session, from) > 0);
+    return session;
+  };
+  const type = async ({ channelId }: Channel, text: string, replyToMessageId: string | null = null) => {
+    const known = new Map(channels.store.tasks(channelId).map((task) => [task.id, task.revision]));
+    await runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: crypto.randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: replyToMessageId ? null : agentId,
+          replyToMessageId,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    return waitFor("the typed channel message to end", () => {
+      const task = channels.store.tasks(channelId).find((entry) => known.get(entry.id) !== entry.revision);
+      return task && !["queued", "running"].includes(task.state) ? task : null;
+    });
+  };
+
+  const held = await create("harbor");
+  await type(held, "The harbor code is HARBOR-42.");
+  const first = await run(held);
+  control({ heldThread: first.session });
+  const errorsFrom = app.errors.length;
+  const refused = await type(held, "Continue.");
+  await waitFor("the refused channel message", () => app.errors.length > errorsFrom);
+  const refusals = app.errors.splice(errorsFrom);
+  const typedMessageKeptSession = sessionOf(held) === first.session;
+  const second = await run(held);
+  const third = await run(held);
+  const typedFrom = protocol().length;
+  const answered = await type(held, "Continue again.");
+  if (answered.state === "completed")
+    await waitFor(
+      "the release after the typed message",
+      () => count("thread/unsubscribe", sessionOf(held), typedFrom) > 0,
+    );
+  const savedWhileHeld = pendingArchives().includes(first.session);
+  control({});
+  const freeFrom = protocol().length;
+  await run(held);
+  await waitFor("the archive of the old channel chat", () => !pendingArchives().includes(first.session));
+  const oldChatArchivedWhenFree = savedWhileHeld && count("thread/archive", first.session, freeFrom) === 1;
+
+  const continued = await create("buoy");
+  const continuedRun = await run(continued);
+  addRolloutTurn(continuedRun.session, Math.floor(Date.now() / 1000));
+  control({ heldThread: continuedRun.session });
+  const replacing = await run(continued);
+  control({});
+  await run(continued);
+  await waitFor("the end of the saved channel archive", () => !pendingArchives().includes(continuedRun.session));
+
+  const shared = await create("pier");
+  const firstHelper = await runWithHandoff(shared);
+  const secondHelper = await runWithHandoff(shared, firstHelper);
+  control({ heldThread: secondHelper });
+  const helperAnswer = channels.store
+    .messages(shared.channelId)
+    .findLast(({ author }) => author.kind === "agent" && author.id === helperId);
+  if (!helperAnswer) throw new Error("The helper gave no answer.");
+  const replyErrorsFrom = app.errors.length;
+  const reply = await type(shared, "Check it again.", helperAnswer.id);
+  await waitFor("the refused reply to the handoff", () => app.errors.length > replyErrorsFrom);
+  const replyRefusals = app.errors.splice(replyErrorsFrom);
+  const typedReplyToHandoffKeptSession = sessionOf(shared, helperId) === secondHelper;
+  control({});
+
+  return {
+    typedMessageRefused:
+      refused.state !== "completed" &&
+      refusals.length === 1 &&
+      refusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedMessageKeptSession,
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotChannelText: protocol()
+      .slice(second.from)
+      .some((line) => line.channelText && line.threadId === second.session),
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    typedMessageAfterRunWorks: answered.state === "completed" && sessionOf(held) === second.session,
+    oldChatArchivedWhenFree,
+    continuedChatKept:
+      replacing.session !== continuedRun.session && count("thread/archive", continuedRun.session, replacing.from) === 0,
+    handoffRanInNewSession: firstHelper !== "" && secondHelper !== firstHelper,
+    typedReplyToHandoffRefused:
+      reply.ownerAgentId === helperId &&
+      reply.state !== "completed" &&
+      replyRefusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedReplyToHandoffKeptSession,
+  };
+}
+
 async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"]>> {
   control({ usage: true });
   const { agentId, thread } = await createAgent(app, "Status");
@@ -811,7 +1006,6 @@ try {
   await waitFor("the idle release of the first session", () => requested("thread/unsubscribe", timeout.thread) >= 0);
   report.timeout = {
     thread: timeout.thread,
-    released: true,
     next: await nextTurn(app, timeout.agentId, timeout.thread),
   };
 
@@ -822,7 +1016,7 @@ try {
   const checksWhileHeld = count("thread/backgroundTerminals/list", terminal.thread);
   control({});
   await waitFor("the release after the terminal ended", () => requested("thread/unsubscribe", terminal.thread) >= 0);
-  report.backgroundTerminal = { thread: terminal.thread, checksWhileHeld, releasedWhileHeld, releasedAfter: true };
+  report.backgroundTerminal = { thread: terminal.thread, checksWhileHeld, releasedWhileHeld };
 
   const raceFrom = protocol().length;
   control({ holdList: true });
@@ -881,10 +1075,8 @@ try {
   report.limit = {
     older: older.thread,
     newer: newer.thread,
-    olderReleasedAtOnce: true,
     newerKept,
     olderNext,
-    newerReleasedAfterOlderTurn: true,
   };
 
   const voiceFrom = protocol().length;
@@ -917,7 +1109,7 @@ try {
     };
   };
   report.transcribedVoice = await prepareAndSpeak();
-  app.agents.responseStyleChanged();
+  app.agents.agentPromptChanged();
   report.refreshedVoice = await prepareAndSpeak();
 
   report.fixedEffort = await moveToFixedEffort();
@@ -943,6 +1135,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
   report.heldRoutine = await runHeldRoutine();
+  report.heldChannelRoutine = await runHeldChannelRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
 
@@ -987,20 +1180,18 @@ try {
     report.archivedThreads.archivedWhileAgentWorks &&
     report.archivedThreads.keptWithTerminal &&
     report.archivedThreads.savedWithTerminal &&
-    report.archivedThreads.archivedAfterTerminal &&
     report.archivedThreads.keptWithSubagent &&
-    report.archivedThreads.archivedAfterSubagent &&
     report.archivedThreads.savedAfterCodexExit &&
     report.archivedThreads.restored.sameSession &&
     report.archivedThreads.restored.unarchived &&
     !report.archivedThreads.restored.archivedAgain &&
     report.archivedThreads.restoredAfterRefusedArchive.sameSession &&
     !report.archivedThreads.restoredAfterRefusedArchive.archivedAgain &&
-    report.archivedThreads.archivedAfterCodexStart &&
     report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
     Object.values(report.heldRoutine).every(Boolean) &&
+    Object.values(report.heldChannelRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&

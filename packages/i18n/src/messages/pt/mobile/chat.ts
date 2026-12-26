@@ -73,6 +73,7 @@ export const messages = {
   "mobile.chat.subagents.ran": { one: "{count} subagente executado", other: "{count} subagentes executados" },
   "mobile.chat.subagents.progress": "{finished} de {total}",
   "mobile.chat.subagents.done": { one: "{count} concluído", other: "{count} concluídos" },
+  "mobile.chat.subagents.stopped": { one: "{count} parado", other: "{count} parados" },
   "mobile.chat.subagents.failed": { one: "{count} com falha", other: "{count} com falha" },
   "mobile.chat.subagents.state.running": "Trabalhando",
   "mobile.chat.subagents.state.completed": "Concluído",
@@ -249,6 +250,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Descartar resposta",
   "mobile.chat.composer.messageAgent": "Enviar mensagem para {name}",
   "mobile.chat.composer.pasteFailed": "Falha ao anexar o texto colado",
+  "mobile.chat.composer.suggestionCount": { one: "{count} sugestão", other: "{count} sugestões" },
   "mobile.chat.composer.suggestionUse": "Espaço para usar",
   "mobile.chat.composer.suggestionHint": "Mensagem sugerida: {text}. Digite um espaço para usá-la.",
   "mobile.chat.voice.listening": "Ouvindo…",
@@ -286,6 +288,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed":
     "Não foi possível iniciar o GPT Live Voice. Ative o microfone para tentar de novo.",
   "mobile.chat.liveVoice.gptEnded": "O GPT Live Voice parou. Ative o microfone para iniciá-lo de novo.",
+  "mobile.chat.liveVoice.wordsKept":
+    "O agente não recebeu suas últimas palavras. Elas estão na caixa de mensagem do chat dele.",
   "mobile.chat.liveVoice.gptFailedTitle": "Não foi possível iniciar o GPT Live Voice",
   "mobile.chat.liveVoice.gptEndedTitle": "O GPT Live Voice parou",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -458,6 +462,8 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartilhar várias imagens, é necessário ter a versão mais recente do app.",
   "mobile.chat.fileGallery.count": { one: "{count} arquivo", other: "{count} arquivos" },
+  "mobile.chat.fileGallery.seeAll": { one: "Ver {count} arquivo", other: "Ver todos os {count} arquivos" },
+  "mobile.chat.fileGallery.position": "{current} de {total}",
   "mobile.chat.fileGallery.options": "Opções de arquivos",
   "mobile.chat.fileGallery.downloadAll": "Baixar tudo",
   "mobile.chat.fileGallery.download": "Baixar {name}",
@@ -551,7 +557,6 @@ export const messages = {
   "mobile.chat.exchange.openChat": "Abrir chat com {name}",
   "mobile.chat.upload.cancelling": "Cancelando o envio…",
   "mobile.chat.upload.cancel": "Cancelar upload · {completed} de {total}",
-  "mobile.chat.upload.cancelled": "Envio de anexos cancelado.",
   "mobile.chat.upload.uploaded": "Concluído",
   "mobile.chat.upload.uploadingLabel": "Fazendo upload",
   "mobile.chat.outbox.sendsWhenOnline": "Será enviada quando o servidor estiver online",
@@ -635,6 +640,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds} s",
   "mobile.chat.thinking.minutes": "{minutes} min {seconds} s",
   "mobile.chat.thinking.statusLive": "Ao vivo · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "Ao vivo · {duration}",
   "mobile.chat.thinking.openHint": "Mostra cada pensamento deste turno",
   "mobile.chat.thinking.empty": "Nenhum pensamento para mostrar neste turno.",
   "mobile.chat.thinking.notStarted": "A resposta não começou.",
@@ -761,6 +767,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info do canal",
   "mobile.chat.threads.draftNote": "Sua primeira mensagem inicia um novo tópico. O chat principal com {name} não muda.",
   "mobile.chat.threads.draftPlaceholder": "Novo tópico com {name}",
+  "mobile.chat.threads.modelScope": "Apenas este tópico",
   "mobile.chat.threads.rename": "Renomear",
   "mobile.chat.threads.renameTitle": "Renomear tópico",
   "mobile.chat.threads.renameSave": "Salvar",

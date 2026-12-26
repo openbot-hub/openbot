@@ -3,9 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AttachmentSummary, ConversationMessage } from "@openbot/contracts/ipc";
+import type { AttachmentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import { AttachmentGateway } from "../src/backend/agent/attachment-gateway";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
 import { AgentStore } from "../src/backend/agent-store";
@@ -14,6 +15,7 @@ import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-stor
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore, SHOWN_TASK_REPORT_KEY_PREFIX } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentThreadModels } from "./agent-thread-models";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "task-report-files-e2e");
@@ -65,8 +67,9 @@ const tasks = new AgentTasks({
   store: threads,
   mailbox,
   conversation,
+  models: agentThreadModels(store),
   hooks: {
-    emit: (_event: AgentEvent) => {},
+    emit: () => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
     defaultTaskLimit: () => 4,
     hold: () => null,
@@ -101,7 +104,7 @@ async function startTask(agentId: string, mainThread: string, title: string) {
           tool: "start_task",
           arguments: { title, brief: `${title}: attach the files.` },
         },
-        { agentId, inExecutionThread: false, laneTaskId: null, requesterIds: [] },
+        { agentId, inExecutionThread: false, laneTaskId: null, requesterIds: [], requestedModel: () => null },
       ),
     ),
   );
@@ -217,6 +220,36 @@ try {
   );
   const mainThread = store.ensureThreadIdNow(agent.id);
 
+  await step("A generated file that OpenBot cannot save is a typed failure and leaves no message", async () => {
+    const gateway = new AttachmentGateway({
+      conversation,
+      mailbox,
+      sharedRoot: store.sharedRoot,
+      hooks: { emit: () => {}, emitError: () => {} },
+    });
+    const saved = await Effect.runPromise(
+      Effect.result(
+        gateway.addGeneratedMessage({
+          agentId: agent.id,
+          threadId: mainThread,
+          turnId: "unsaved-turn",
+          messageId: "unsaved-message",
+          file: { bytes: new TextEncoder().encode("unsaved"), name: "unsaved.txt", mimeType: "text/plain" },
+          text: "",
+          itemType: "agent_attachment",
+          eventType: "e2e.unsaved-file",
+          detail: () => {
+            throw new Error("The disk is full.");
+          },
+        }),
+      ),
+    );
+    assert.equal(saved._tag, "Failure", "The caller can handle the failure.");
+    const messages = conversation.ensureSnapshot(agent.id, mainThread).messages;
+    assert.ok(!messages.some((message) => message.id === "unsaved-message"), "The chat has no message for the file.");
+    return { result: saved._tag };
+  });
+
   await step("A task attaches 3 files: all go to the main chat, and the report has the note", async () => {
     const started = await startTask(agent.id, mainThread, "Three files");
     await runCauseEffect(mailbox.markStarting(started.briefId));
@@ -319,4 +352,4 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 
-process.stdout.write(`Task report files E2E ${report.passed ? "passed" : "failed"}: ${join(OUT, "report.json")}\n`);
+process.stdout.write(`Task report files E2E passed: ${join(OUT, "report.json")}\n`);

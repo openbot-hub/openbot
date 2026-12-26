@@ -11,7 +11,7 @@ export const messages = {
     "历史记录参数不正确：{detail} 请更正参数后重试。openbot.tool_describe 可提供架构。",
   "error.agent.toolRequestInvalid": "工具发现的参数无效。请使用声明的结构和原始的限定工具名称。",
   "error.agent.mcpTaskToolsOff":
-    "工具未运行。在其他服务器或应用发送的任务中，OpenBot 工具已关闭。只有发送方的访问权限允许时，委派才会运行。不要在该任务中尝试其他 OpenBot 工具。以文本给出你的回答。如果发送该任务的服务器有接受文件的工具，你可以用它发送文件。",
+    "工具未运行。在其他服务器或应用发送的任务中，OpenBot 工具已关闭。只有发送方的访问权限允许时，委派才会运行。不要在该任务中尝试其他 OpenBot 工具。以文本给出你的回答。",
   "error.agent.toolCallArgumentsNotObject":
     "工具未运行。在 tool_call 中，arguments 必须是 JSON 对象，而不是文本。请将 arguments 作为对象，再次发送调用。",
   "error.agent.toolCallDiscoveryTool":
@@ -84,6 +84,8 @@ export const messages = {
     "你的模型“{model}”当前不在模型列表中，因此新智能体无法使用它启动。请几秒后重试，或将 provider 和 model 设为 list_models 显示的模型。",
   "error.agent.reasoningEffortUnsupported": "模型“{model}”不支持“{effort}”推理强度。可用的强度有：{efforts}。",
   "error.agent.reasoningEffortNotConfigurable": "模型“{model}”没有推理强度设置，因此无法更改其推理强度。",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot 尚未读取模型“{model}”的推理强度。请先只设置模型、不设置推理强度，几分钟后再设置推理强度。",
   "error.agent.providerNotConnected": "{provider} 未连接。请在“服务器设置 > 服务商”中连接。",
   "error.agent.noStartingModelInSettings":
     "{provider} 没有可用的模型，其他已登录的服务商也没有。请登录一个服务商，或在“服务器设置 > 服务商”中更改默认服务商。",
@@ -160,6 +162,7 @@ export const messages = {
     "另一个程序（例如助手启动的程序）仍在使用此助手的文件夹。请关闭该程序或重启运行此助手的电脑，然后再次删除此助手。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot 没有权限删除此助手文件夹中的部分文件。请让运行此助手的电脑的管理员删除这些文件，然后再次删除此助手。",
+  "error.agent.deletedFolderHeld": "另一个程序仍在使用已删除助手的文件夹。请关闭该程序，OpenBot 会自动删除该文件夹。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的文件夹。该工作结束后，OpenBot 会删除此助手。如果 OpenBot 在此之前关闭或重启，请再次删除此助手。",
   "error.agent.duplicationBusy": "该智能体正在复制中。",
@@ -234,6 +237,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "文件已生成，但 OpenBot 无法将其保存到聊天中。",
   "error.agent.mcpServerDeclined": "用户没有允许此次 MCP 服务器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "用户未允许这次 MCP 工具调用，工具没有运行。",
+  "error.agent.mcpServerNotForAgent":
+    "应用 {name} 没有为该助手开启。用户可以在“市场 > 应用 > {name} > 智能体”中选择可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 服务器没有响应，因此未保存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 服务器 {name} 保存着其当前服务器的密钥。请让用户在“市场 > 应用 > {name}”中更改它的地址、命令、参数或传输方式。",

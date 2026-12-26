@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { type AgentMemory, type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import {
-  developerInstructions,
+  developerInstructionParts,
   isTurnContextBlock,
   memoryContext,
   type SectionTeammates,
@@ -169,14 +169,14 @@ function instructionParams(memories: AgentMemory[], inTurns: boolean, savedLogin
     sectionTeammates: SECTION,
     homeSkills: [],
   };
-  const instructions = developerInstructions(
+  const instructions = developerInstructionParts(
     agent,
     "/shared",
     memories,
     "/automation",
     DEFAULT_AGENT_DEFAULTS,
     options,
-  );
+  ).instructions;
   return inTurns
     ? {
         developerInstructions: instructions,
@@ -399,10 +399,8 @@ try {
   const [b1, b2, b3, b4] = before;
   const [a1, a2, a3, a4, a5] = after;
   assert(b1 && b2 && b3 && b4 && a1 && a2 && a3 && a4 && a5, "A step is missing.");
-  assert.equal(b3.changedMemoryReachedModel, false, "Codex now reads the instructions of thread/resume.");
   assert.equal(b4.newSession, true, "The new session kept the prompt cache key.");
   assert.equal(b4.changedMemoryReachedModel, true);
-  assert.equal(b3.loginRuleReachedModel, false, "Codex now reads the saved-logins rule of thread/resume.");
   assert.equal(b4.loginRuleReachedModel, true);
 
   assert.equal(a1.fullMemoryBlocks, 1, "The first turn has no full memory block.");

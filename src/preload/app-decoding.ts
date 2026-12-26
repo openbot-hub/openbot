@@ -809,6 +809,11 @@ export function decodeVoiceLiveSession(value: unknown): VoiceLiveSession {
   return { sessionId: requiredString(session, "sessionId"), sdp: requiredString(session, "sdp") };
 }
 
+export function decodeUnsentVoiceWords(value: unknown): string | undefined {
+  if (value === undefined || isString(value)) return value;
+  throw new Error("Invalid unsent voice words.");
+}
+
 export function decodeGeminiLiveStatus(value: unknown): GeminiLiveStatus {
   const status = decodeRecord(value, "Gemini live voice status");
   return { available: requiredBoolean(status, "available") };
@@ -834,6 +839,7 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     callId: requiredString(event, "callId"),
     success: requiredBoolean(event, "success"),
     text: requiredString(event, "text"),
+    ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
 }
 
@@ -928,6 +934,11 @@ export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
+}
+
+export function decodeFileWindowsWork(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid file window response.");
 }
 
 export function decodeHostedSiteList(value: unknown): HostedSiteList {

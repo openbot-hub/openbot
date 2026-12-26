@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "O frontmatter do SKILL.md não é um YAML válido.",
   "error.skill.descriptionLength": "O SKILL.md precisa de uma descrição de 1 a {limit} caracteres.",
   "error.skill.nameMismatch": "O SKILL.md precisa de “name: {slug}”, igual ao nome da pasta dele.",
-  "error.skill.draftExpired": "O pacote de habilidade selecionado expirou. Escolha-o de novo.",
   "error.skill.localHasNoVersion": "Uma habilidade local não tem versão publicada.",
   "error.skill.publishLocalFirst": "Antes de publicar este agente, publique as habilidades locais à parte.",
   "error.skill.bundleMismatch": "A habilidade baixada não correspondeu ao registro assinado do catálogo.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "Esta habilidade tem alterações locais. Confirme a troca para continuar.",
   "error.skill.removeModified": "Esta habilidade tem alterações locais. Confirme a remoção para apagá-las.",
   "error.skill.notFound": "Não encontramos a habilidade.",
+  "error.skill.folderSkillToggle":
+    "O OpenBot não instalou esta habilidade, então não pode ativá-la nem desativá-la. Edite ou remova em {location}.",
   "error.skill.disableModified":
     "Esta habilidade tem alterações locais. Salve ou reconcilie as duas cópias do provedor antes de desativá-la.",
   "error.skill.disableDifferentChanges":
@@ -50,6 +51,8 @@ export const messages = {
   "error.skill.tooManySkills": "Cada agente pode ter até {limit} habilidades.",
   "error.skill.ownSkillExists":
     "Este agente já tem uma habilidade própria chamada {slug}. Peça ao agente para renomear ou excluir essa habilidade e depois adicione esta habilidade de novo.",
+  "error.skill.ownCopyOlder":
+    "A habilidade própria {slug} deste agente é uma revisão anterior desta habilidade. Substitua os arquivos dela por esta revisão e depois adicione a habilidade de novo.",
   "error.skill.managedSlug":
     "O OpenBot dá a cada agente sua própria habilidade {slug}. Dê outro nome a esta habilidade.",
   "error.skill.templateMarkdownTooLarge": "{name}: o SKILL.md é maior que 64 KB. Encurte-o antes de publicar.",
@@ -57,6 +60,8 @@ export const messages = {
   "error.skill.localNotFound": "Esta habilidade local não existe. Confira o ID dela na lista de habilidades locais.",
   "error.skill.localRevisionNotFound":
     "Esta habilidade local não tem a revisão {revision}. A revisão mais recente é {latest}.",
+  "error.skill.localRevisionDamaged":
+    "A revisão {revision} desta habilidade está danificada. Salve a habilidade de novo a partir da pasta dela. Se não funcionar, copie a pasta, desinstale a habilidade e crie-a novamente a partir da cópia.",
   "error.skill.localRevisionAhead":
     "A revisão {revision} desta habilidade ainda não existe. A revisão mais recente é {latest}. Defina expectedRevision como {latest}.",
   "error.skill.localRevisionChanged":

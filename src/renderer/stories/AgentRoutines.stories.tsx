@@ -13,8 +13,8 @@ import { AgentRoutinesSettings } from "../src/features/conversation/AgentRoutine
 import AgentSettingsPanel from "../src/features/conversation/AgentSettingsPanel";
 import { desktopEventRoutinesApi } from "../src/features/conversation/routine-webhooks-api";
 import { agentRoutinesPort, eventRoutinesPort } from "../src/features/conversation/routines-port";
+import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { createMockOpenBot, type MockOpenBotOptions } from "./mock-openbot";
 
 const morningBrief: Routine = {
   id: "routine-morning-brief",
@@ -218,7 +218,6 @@ function FullSettingsPanelStory() {
 const meta = {
   title: "Settings/Agent Routines",
   component: AgentRoutinesSettings,
-  args: { port: agentRoutinesPort("chief", { api: createMockOpenBot().api.agent }), onCountChange: fn() },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof AgentRoutinesSettings>;
 
@@ -262,6 +261,26 @@ export const RunHistoryStatuses: Story = {
         createdAt: new Date(Date.now() - index * 3_600_000).toISOString(),
         updatedAt: new Date().toISOString(),
       }))}
+    />
+  ),
+};
+
+export const LinkedAgentFailed: Story = {
+  render: () => (
+    <RoutinesStory
+      localHost
+      routines={[morningBrief]}
+      runs={[
+        {
+          ...storyRun("run-linked-reason", "succeeded", "scheduled", 1),
+          linkedFailure: { agentId: "agent-mail", agentName: "Mail", error: "The mail server refused the sign-in." },
+        },
+        {
+          ...storyRun("run-linked-unfinished", "succeeded", "scheduled", 25),
+          linkedFailure: { agentId: "agent-mail", agentName: "Mail", error: null },
+        },
+        storyRun("run-linked-done", "succeeded", "scheduled", 49),
+      ]}
     />
   ),
 };

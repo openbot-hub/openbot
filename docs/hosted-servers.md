@@ -611,12 +611,15 @@ takes or that stops.
 
 The release that an older script moves into place has these units, but that script installs only
 the units it knows. So `openbot.service` runs `openbot-hosted-update trigger` as root before OpenBot
-starts; it installs and starts the request units when they are missing. OpenBot offers the controls
-only when `/etc/systemd/system/openbot-update-request.path` is there at its start. Otherwise, and on
-hosts older than this release, the panel checks the release (`host-release-v1`) and shows the
-host-managed update path. A container has no request units. A container of `docker/instances` uses
-the same `HostedUpdateAdapter` with folders that the host mounts in `/var/lib/openbot-update`; see
-[Updates from the app](docker.md#updates-from-the-app).
+starts; it installs the request units when they are missing. It also restarts
+`openbot-update-request.path` at each start (#40788). systemd deletes `/run/openbot` when OpenBot
+stops and makes a new folder at the next start. While a process outside the service still holds the
+old folder, the watcher stays `active (waiting)` on it and does not see a new request. OpenBot
+offers the controls only when `/etc/systemd/system/openbot-update-request.path` is there at its
+start. Otherwise, and on hosts older than this release, the panel checks the release
+(`host-release-v1`) and shows the host-managed update path. A container has no request units. A
+container of `docker/instances` uses the same `HostedUpdateAdapter` with folders that the host
+mounts in `/var/lib/openbot-update`; see [Updates from the app](docker.md#updates-from-the-app).
 
 `trigger` also installs again each package of the installed release's `packages.txt` that is missing
 when apt has a candidate for it (#28344). Without this, a server whose root user removed `xvfb`
@@ -737,7 +740,11 @@ start stops the loop again. These start OpenBot again:
 
 When OpenBot is not running or runs its safe mode, `openbot` commands that need the control socket
 say that the start loop stopped it, and name `openbot logs`, `sudo openbot update` and
-`sudo openbot restart`. The safe mode has no control socket.
+`sudo openbot restart`. The safe mode has no control socket. While systemd waits to start a
+stopped OpenBot again (`SubState=auto-restart`), these commands say that OpenBot stopped and that the
+service starts it again in a few seconds, and name `openbot logs` for when the message comes again.
+Before #30964 they said "OpenBot is not running. Start it with: sudo openbot start", which did not
+help.
 
 A Docker container has no systemd and no `openbot-update.timer`. There the safe mode ends after one
 hour with exit 78, and the restart policy starts the container again, with the backoff of Docker.
@@ -1059,7 +1066,7 @@ do not all pass the check before their processes grow. A start that fails counts
 | Level | When | What happens |
 | --- | --- | --- |
 | `ok` | Other times. After `low`, only at 256 MB above the `low` limit (10% of the total when that is less). | Turns start. |
-| `low` | Free memory is less than 512 MB or 12% of the total. Below 2.5 GB of total memory, 20% of the total replaces 512 MB, so a small server does not stay `low`. It is always at least 64 MB above the `critical` limit. | No new turn starts; the message stays queued. The agent shows one notice in each low period. The browser opens a new tab only for a chat that has no tab with a loaded page (a tab that unloaded does not count), so the first tab still opens. At each sample, a Claude thread whose background tasks sent nothing for 30 minutes closes; with normal memory, background tasks keep their thread open. |
+| `low` | Free memory is less than 512 MB or 12% of the total. Below 2.5 GB of total memory, 20% of the total replaces 512 MB, so a small server does not stay `low`. It is always at least 64 MB above the `critical` limit. | No new turn starts; the message stays queued. The agent shows one notice in each low period. The browser opens a new tab only for a chat that has no tab with a loaded page (a tab that unloaded does not count), so the first tab still opens. At each sample, a Claude thread whose background tasks sent nothing for 30 minutes closes, and the next message tells the agent which tasks stopped; with normal memory, background tasks keep their thread open. |
 | `critical` | Free memory is less than 256 MB or 6% of the total. | As `low`, but the browser opens no new tab. Also, the provider threads with no turn close one time. They open again from their session at the next turn. Leftover agent processes stop (see below). |
 
 Agent processes (`AgentProcesses` in `src/main/server-memory.ts`):
@@ -1089,6 +1096,19 @@ Agent processes (`AgentProcesses` in `src/main/server-memory.ts`):
   stopped. A provider and its own children are never stopped: the kernel's OOM killer decides for
   them. The log has one warning for each signal, with the pid, the short name and the memory, never
   the command line.
+- The agent hears of each program that main stops. Before SIGTERM, main reads the name, the
+  folder and the listening TCP ports from `/proc`, for at most 1 s. The folder gives the agent, as in
+  the Background processes list; with no agent, only the log has the stop. The next turn that starts in
+  the agent's own chat or a side thread gets one `<openbot_stopped_programs>` note
+  (`src/backend/agent/stopped-programs.ts`) with up to 5 programs, those with a port first. The
+  name is the executable, and for a script runner such as Python also its script or `-m` module
+  when that comes directly after the runner (`leftProgramName`). No other argument leaves main,
+  because it can hold a password in a form that no masking knows. A channel, a WhatsApp or other
+  messaging chat, a routine with its own session and a slash command do not take the note. It is kept in memory until a turn accepts it, so a restart
+  of OpenBot loses it. The finish check gets the last 5 programs that the agent was told about, also
+  Claude background commands, because without them it told the agent to take the true cause back.
+  Without the note, a browser profile that used a stopped proxy failed on each
+  page and nobody knew why.
 - `NODE_OPTIONS` of each provider process gets `--require=<resources>/agent-runtime/cpu-limit.cjs`.
   In a container or a unit with a CPU limit, `os.cpus()` lists every CPU of the host, and build tools
   such as Next.js start a worker for each (63 on a 64-CPU host). The module makes `os.cpus()` and
@@ -1489,7 +1509,7 @@ that it had.
 | ⚠️ Move check | The server is on the new machine, but a person must examine something, such as an old machine that is not erased. |
 | ⏳ Move waits | A move that the customer requested cannot start: no ready machine, or data that the move does not copy. |
 | 🔴 Move crashed | A signal stopped the pool operator during its run. |
-| 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request or 60 minutes after the start. It covers a computer that died. |
+| 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request, or at the limit of the move (`move_due_at`, at the earliest 60 minutes after the start). `Move not finished` tells how long after the limit it is and whether the server still runs. It covers a computer that died. |
 
 Each message except `Moved` tags the backend team role, as the message of a new custom server does.
 The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-alert.ts` and in
@@ -1497,7 +1517,7 @@ The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-a
 
 The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
 run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
-`bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts`.
+`bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts` and the order of its steps.
 
 #### Leaseweb references
 
@@ -2394,7 +2414,33 @@ that the new VPS has no data, OpenBot disabled, the same user IDs, an ed25519 ho
 for two times the data and 4 GB. The old VPS makes a one-time key in `/root/openbot-move-direct` with
 the pinned host key of the new VPS. The new VPS accepts that key only for
 `cat >/root/openbot-move.tar`. When a check fails, the move offers the VPS again and tries the next
-one. With no usable VPS, the server stays where it is until a later run. Then:
+one. With no usable VPS, the server stays where it is until a later run.
+
+A server with 1 GB of data or more (`LIVE_COPY_FROM_BYTES`) then gets a live copy, while OpenBot runs.
+On 2026-12-25 a server with 100 GB in 3.3 million files was offline for 2 hours, because the move
+stopped it for the full copy. The live copy makes two passes:
+
+- `move-from-boat.sh export-live 1` on the old VPS sends the home. `import-live` on the new VPS
+  unpacks it. The programs of `user` continue to run, and `nice` gives them the CPU first.
+- `export-live 2` sends only the files that changed during the first pass, and the list of removed files.
+  `scripts/hosting/move-delta.py` compares two lists of the files by type, permissions, size, `mtime`,
+  `ctime` and inode. A new owner, ACL or attribute changes the `ctime`. The lists are in `/var/lib/openbot-move-live` on the old VPS, which
+  needs 2 GB of free space there.
+
+The keyring is not in the live copy. Each pass has the ID and the number of the copy, and the import
+refuses a pass that does not follow the last one. When the old VPS installed an OpenBot update during the
+live copy, the new VPS installs it too. The live copy does not read the network and FUSE mounts in the
+home: root cannot read such a mount, and the copy stopped on it. An import holds a lock
+(`/run/openbot-move-import.lock`), so an import that lost its SSH connection cannot write to a VPS that
+the move cleans and offers again. Then the move stops OpenBot only for the last changes
+(`export-rest`), and the import compares the complete list of the files with the old VPS.
+
+When a live copy fails, the server stays online on the old VPS, and the next try copies it with OpenBot
+stopped. A server without the space for the lists, and a server whose move failed before, also use that
+copy. When the customer stops the server or changes its plan during the live copy, the move stops with no
+downtime. `bun run test:pool-move-live-copy` (Docker) checks the copy between two machines.
+
+The move then has these steps:
 
 1. It sets `observed_state = 'stopping'`, and stops OpenBot with
    the pre-stop file set. Clients show "Moving <server> to <plan>" with the step "Saving your data".
@@ -2410,8 +2456,9 @@ one. With no usable VPS, the server stays where it is until a later run. Then:
    from boat) is not copied, and the manifest names it (`skipped=`). A FUSE mount without `allow_other` is closed to root, so the archive stopped on it
    before (2026-12-04, a customer with an rclone mount of a Mac). The export counts the files of the
    archive in the manifest (`members=`), with the hash of the crontab (`crontab=`).
-2. `move-from-boat.sh export -` on the old VPS streams the archive through SSH to the new VPS, and the
-   new VPS runs `move-from-boat.sh import`. The old VPS keeps its data.
+2. `move-from-boat.sh export-rest` on the old VPS (`export -` with no live copy) streams the archive
+   through SSH to the new VPS, and the new VPS runs `move-from-boat.sh import`. The old VPS keeps its
+   data.
 3. It clears the offer of the old VPS, and sets `operator_host` to the new VPS and
    `observed_state = 'starting'`. Then `move-from-boat.sh start` starts OpenBot there. When OpenBot runs
    in 60 seconds, it sets `observed_state = 'running'`, clears `move_started_at` and sets
@@ -2477,7 +2524,8 @@ then waits for an operator. With that file, a server with no use does not move: 
 or an operator who removes the file starts a move again. The file goes with the erase of the VPS
 after a move that succeeds. Each start of OpenBot by `sync` also runs `resume`, so a server whose
 ended-plan archive did not complete, or that was renewed after it, gets `cron`, `atd` and its
-`@reboot` jobs back. A direct move is offline for the copy, the import and the start. A move through B2 is also
+`@reboot` jobs back. A direct move is offline for the last changes, their
+import and the start, or for the full copy when it had no live copy. A move through B2 is also
 offline for the wait for the cron and the download. `sync` does not start OpenBot on a server with `move_started_at`, so a move that
 stopped half way stays offline until the next `sync` continues it.
 
@@ -2491,8 +2539,14 @@ Without the archive keys (`B2_KEY_ID_EU`, `B2_APPLICATION_KEY_EU`, `HOSTED_ARCHI
 does not continue a move through B2 and does not check its archive: `sync` does that.
 
 The Worker watches the moves from the 5-minute cron. It posts `Move not started` 15 minutes after a
-request that no run took, and `Move not finished` 60 minutes after `move_started_at`, then again each
-hour. This alert does not need the pool operator, so it also comes when that machine is off.
+request that no run took, and `Move not finished` at the limit of the move, then again each
+hour. The limit is `move_due_at` (migration 0117, `openbot-hosts` 0009), but at the earliest 60 minutes
+after `move_started_at`. A direct move sets it from the size of the data: 30 minutes, and the time of a
+copy with 8 MB each second. After the live copy it sets the limit to 30 minutes from then. An old limit
+is before the new `move_started_at`, so it has no effect. This alert does not need the pool operator, so it
+also comes when that machine is off.
+
+While a live copy runs, the server is online and the billing state has `move: "requested"`.
 
 The Worker sends `movingTo` (the plan) in the server list and in the status while `move_started_at` is
 set and the server does not run. `hostedStartStep` gives `move_save` before the archive and `move_copy`
@@ -2532,9 +2586,11 @@ Worker, with Stripe test mode. Run each phase with `.env.dev` and the Cloudflare
    keyring (`pool-move-secrets.sh` unlocks a copy of the keyring in its own D-Bus session) and saves only
    the hash. `--resume` continues a run that stopped.
 3. `pool-move-e2e.ts upgrade` changes the plan to Standard through `/v1/me/billing/plan`.
-4. `leaseweb-pool.ts sync --env=test --apply` moves the server.
+4. `leaseweb-pool.ts moves --server=<server ID> --env=test --apply` moves the server. The server ID is in
+   `.openbot-build/pool-move-e2e/state.json`.
 5. `pool-move-e2e.ts verify --to=<VPS02> --address=<IPv4>` checks the steps in the server list, the
-   restore, the marker, the sign-ins, the stores, and the decrypt with the moved keyring.
+   restore, the marker, the sign-ins, the stores, and the decrypt with the moved keyring. Start it
+   together with step 4, so that it sees the move in the server list.
 6. `pool-move-e2e.ts cleanup` cancels the subscription and deletes the server.
 
 `start` also makes the state of a customer with programs of their own (`pool-move-user-state.sh`): it
@@ -2542,7 +2598,10 @@ downloads rclone into `~/.local/bin`, mounts a folder with `rclone mount` from a
 program that writes a line when it gets SIGTERM, turns linger on and starts a user service by hand
 (`Restart=always`) and an enabled user timer, and writes a file and a folder in `/tmp`, a file in
 `~/.cache/rclone-e2e` and one in another cache. It also mounts a `tmpfs` in the home for a moment and
-checks that `move-from-boat.sh packages` names it. `verify` checks that the `@reboot` job ran once on the
+checks that `move-from-boat.sh packages` names it. For the live copy, it writes 1.5 GB of large files and
+20,000 small files, and starts a program that makes, replaces and deletes files until it gets SIGTERM.
+`verify` checks these files byte for byte, that the last change of the program moved, and that the server
+was offline for less than 5 minutes (`MOVE_DOWNTIME_MS`). `verify` also checks that the `@reboot` job ran once on the
 new VPS and mounted the folder again, that the program got SIGTERM before the archive and runs again,
 that `/tmp` and the rclone cache moved and the other cache did not, that linger moved and a user service
 started by hand (`Restart=always`) and an enabled user timer run again, and that the move report has the
@@ -2551,6 +2610,7 @@ same file counts and crontab and each user unit started.
 The report is `.openbot-build/pool-move-e2e/report.json`. In test mode, `leaseweb-pool.ts` does not change
 the reference of a `pool-test-<NN>` machine and sends no alert. The first run passed on 2026-12-02: the
 upgrade charged 19.99 EUR, the archive was 139 MB, and the server was offline for about 2.5 minutes.
+On 2026-12-25 the move with the live copy passed: 1.5 GB of data, and the server was offline for 8 seconds.
 
 ### Self-serve plan change
 

@@ -13,7 +13,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ungültige Argumente für die Werkzeugsuche. Verwende das deklarierte Schema und einen originalen qualifizierten Werkzeugnamen.",
   "error.agent.mcpTaskToolsOff":
-    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text. Wenn ein Werkzeug des Servers, der die Aufgabe gesendet hat, Dateien annimmt, kannst du damit Dateien senden.",
+    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text.",
   "error.agent.toolCallArgumentsNotObject":
     "Das Werkzeug wurde nicht ausgeführt. In tool_call muss arguments ein JSON-Objekt sein, kein Text. Sende den Aufruf erneut mit arguments als Objekt.",
   "error.agent.toolCallDiscoveryTool":
@@ -110,6 +110,8 @@ export const messages = {
     "Das Modell „{model}“ unterstützt den Denkaufwand „{effort}“ nicht. Unterstützte Stufen: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Das Modell „{model}“ hat keine Einstellung für den Denkaufwand. Du kannst ihn deshalb nicht ändern.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot hat die Denkaufwand-Stufen des Modells „{model}“ noch nicht gelesen. Stelle jetzt nur das Modell ein und stelle den Denkaufwand in einigen Minuten erneut ein.",
   "error.agent.providerNotConnected":
     "{provider} ist nicht verbunden. Verbinde es unter Servereinstellungen → Anbieter.",
   "error.agent.noStartingModelInSettings":
@@ -206,6 +208,8 @@ export const messages = {
     "Ein anderes Programm nutzt noch den Ordner dieses Agenten, zum Beispiel ein Programm, das der Agent gestartet hat. Schließe dieses Programm oder starte den Computer neu, auf dem dieser Agent läuft, und lösche den Agenten dann erneut.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot hat keine Berechtigung, einige Dateien im Ordner dieses Agenten zu entfernen. Bitte den Administrator des Computers, auf dem dieser Agent läuft, sie zu entfernen, und lösche den Agenten dann erneut.",
+  "error.agent.deletedFolderHeld":
+    "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",
@@ -298,6 +302,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "Die Datei wurde erstellt, aber OpenBot konnte sie nicht im Chat speichern.",
   "error.agent.mcpToolDeclined":
     "Der Benutzer hat diesen MCP-Toolaufruf nicht erlaubt. Das Tool wurde nicht ausgeführt.",
+  "error.agent.mcpServerNotForAgent":
+    "Die App {name} ist für diesen Agenten nicht aktiviert. Der Benutzer kann die Agenten, die sie verwenden können, in Marktplatz, Apps, {name}, Agenten auswählen.",
   "error.agent.screenCaptureWindowMissing":
     "Dieses Fenster ist gerade nicht geöffnet. Rufe list_capture_sources auf, um die aktuellen Fenster-IDs zu erhalten.",
   "error.agent.screenCaptureDisplayMissing":

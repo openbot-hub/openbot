@@ -794,6 +794,10 @@ routes. Run, test and delete stay on the released routes, which take the id of a
 `src/main/team-api/route-routines-once.ts` owns the authorization, which is that of the released
 routes: a visible agent (else 404), and `manage` on it for a save (else 403); a channel that the member
 sees, on a host with `channel-chats-v1`. An unknown routine or a date that has passed gets 400.
+The optional `routines-once-timezone-v1` capability (protocol 10 only) adds an optional `timezone` to
+the update, next to the other changed fields. The host then moves the routine to that zone and
+calculates its next run again. A client sends no `timezone` to a host without it, and that host keeps
+the zone of the routine.
 Without the capability the routes answer 400, and a client hides the `once` option for that host.
 
 The optional `routine-calendar-v1` capability (protocol 10 only) adds `POST /v1/routine-calendar`
@@ -887,6 +891,15 @@ for each account; no credential, usage or agent). `provider-accounts-v1` carries
 client reads both and puts the models on their account: the model picker of that account then shows
 them, as on the host. Only owners and admins can use it (else 403). A client that fails to read it
 keeps the accounts without these models. `src/main/team-api/route-provider-accounts.ts` owns it.
+
+The optional `provider-account-speeds-v1` capability (protocol 10 only) adds
+`POST /v1/admin/providers/accounts/speeds` (empty request). It gives, for each account after the first,
+the speeds (`fastServiceTier`, `ultrafastServiceTier`) of the models that the provider's own sign-in
+also serves. Two ChatGPT plans can have different speeds for one model (#7775), and
+`provider-account-models-v1` leaves these models out. The speed menu of an agent then shows the speeds
+of the account that the agent uses. A model that is not in the list has no known speeds for that
+account, so the menu keeps the speeds of the shared model list. Only owners and admins can use it (else
+403). The host names the part `speeds` in `provider-accounts-changed` when they change.
 
 The optional `provider-model-source-v1` capability (protocol 9 only) adds
 `POST /v1/providers/model-sources` (empty request). It lists, for each provider whose own settings give
@@ -1011,15 +1024,25 @@ capability, and only for an agent on which the member has `chat` (as the list ro
 without the capability does not send it, and the client uses the reads above.
 
 The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
-(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running`, `error` and `callId`). The host
 sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
 counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
 error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
 keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
 capability and includes conversations, and only for an agent that the member can see. A client keeps the
-steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
-saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
-the `progress` text of `agent-tasks-changed` while it runs.
+steps in memory, and the desktop and web clients show the full saved trace when the turn ends. A host without the
+capability does not send it, and the thread shows only the `progress` text of `agent-tasks-changed` while it runs.
+
+The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turnId`, `steps` with `callId`,
+`detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
+running turn did before the client connected. The host sends one event for each running turn of a main chat or a
+thread that the member can see: one time for each event socket, when the client declares the capability and
+includes conversations, and again after a `runtime-snapshot-request`. It answers the requests of a socket at most one
+time a second: it answers the first request at once, and all others in that second together when the second ends. An
+event has the newest 200 steps at most and stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
+the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
+the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.
 
 The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
 `agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the
@@ -1061,6 +1084,15 @@ client show no "Usage limit reached" and no "Using credits" banner above the mes
 agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
 event when the list changes.
 
+The optional `agent-backup-hold-v1` capability (protocol 10) adds `agentsWaitingForBackup` to the
+`agent-usage-limit-v1` list: the visible agents that switch automatically and whose waiting message
+starts by itself on a backup model, because that model is on a hold of at most 10 minutes after a
+passing provider error. A backup model at a usage limit, with no credit, with a longer retry time,
+removed, signed out, refused or blocked by Workspace only does not count.
+A member's agent list carries no backup models, so a client cannot know this by itself. The host sends
+the field only to a peer that declares the capability. A client shows no usage-limit card for these
+agents. Without the field the card shows as before.
+
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
 individual agent and avatar responses, and roster changes. The host rejects a request
@@ -1077,7 +1109,9 @@ The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
 `reasoningEffort` and `providerAccountId`, where `default` is the provider's own sign-in). It changes the
 runtime as the pickers on the host's computer do: while the agent works, the host keeps the change as
 `pendingRuntime` and applies it before the next turn, where the released `PATCH /v1/agents/:agentId`
-refuses a provider change. It needs a visible agent (else 404) and `manage` on it (else 403); another
+refuses a provider change. When the new provider is signed out, off or not downloaded, both routes answer
+HTTP 409 with the reason and change nothing; the reason of any other start failure stays hidden (HTTP 500).
+It needs a visible agent (else 404) and `manage` on it (else 403); another
 account needs an owner or admin (else 403), except the new provider's own sign-in on a provider change. For a peer with the
 capability, the host also adds `pendingRuntime` to each agent of `GET /v1/agents` and of the
 `bots-changed` event, so the "After this turn" badge shows on the client.

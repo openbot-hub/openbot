@@ -14,6 +14,7 @@ import type {
 import {
   AGENT_MODEL_INPUTS,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  decodedModelId,
   isCustomProviderContextWindow,
   isCustomProviderMaxOutput,
   OPENCODE_RECOMMENDED_FREE_MODELS,
@@ -376,6 +377,7 @@ export interface ModelVisibilityOptions {
   listAgents(): AgentSummary[];
   customEndpoints(): readonly CustomProviderSummary[];
   modelsChanged(): void;
+  openRouterToolOnlyModels?(): Effect.Effect<ReadonlySet<string>>;
 }
 
 export class ModelVisibility {
@@ -397,14 +399,6 @@ export class ModelVisibility {
     });
   }
 
-  settings(provider: AgentProviderRef): Effect.Effect<ProviderModelVisibility> {
-    return this.#settings(provider);
-  }
-
-  set(change: ProviderModelVisibilityChange): Effect.Effect<ProviderModelVisibility, PreferenceFileFailure> {
-    return this.#set(change);
-  }
-
   hiddenIn(provider: string): ReadonlySet<string> | undefined {
     return this.#hidden.get(provider);
   }
@@ -413,13 +407,7 @@ export class ModelVisibility {
     return [...this.#hidden].map(([provider, ids]) => ({ provider, hidden: [...ids] }));
   }
 
-  replaceHidden(
-    models: readonly { provider: string; hidden: readonly string[] }[],
-  ): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#replaceHidden(models);
-  }
-
-  readonly #replaceHidden = Effect.fn("ModelVisibility.replaceHidden")(function* (
+  readonly replaceHidden = Effect.fn("ModelVisibility.replaceHidden")(function* (
     this: ModelVisibility,
     models: readonly { provider: string; hidden: readonly string[] }[],
   ) {
@@ -437,7 +425,7 @@ export class ModelVisibility {
       ),
     );
     this.#options.modelsChanged();
-  });
+  }).bind(this);
 
   picker<Model extends { provider: string; id: string; listing?: AgentModelListing; inputs?: AgentModelInput[] }>(
     models: readonly Model[],
@@ -465,11 +453,13 @@ export class ModelVisibility {
     );
   }
 
-  readonly #settings = Effect.fn("ModelVisibility.settings")(function* (
+  readonly settings = Effect.fn("ModelVisibility.settings")(function* (
     this: ModelVisibility,
     provider: AgentProviderRef,
   ) {
-    const models = this.#options.listModels().filter((model) => model.provider === provider);
+    const listed = this.#options.listModels();
+    const hiddenToolOnly = yield* this.#unusedToolOnly(listed);
+    const models = listed.filter((model) => model.provider === provider && !hiddenToolOnly(model));
     const hidden = this.#hidden.get(provider);
     const visibility: ProviderModelVisibility = {
       provider,
@@ -478,12 +468,13 @@ export class ModelVisibility {
       changed: hidden !== undefined && hidden.size > 0,
     };
     return visibility;
-  });
+  }).bind(this);
 
-  readonly #set = Effect.fn("ModelVisibility.set")(function* (
+  readonly set = Effect.fn("ModelVisibility.set")(function* (
     this: ModelVisibility,
     change: ProviderModelVisibilityChange,
   ) {
+    const hiddenToolOnly = yield* this.#unusedToolOnly(this.#options.listModels());
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
@@ -494,7 +485,7 @@ export class ModelVisibility {
             const listed = new Set(
               this.#options
                 .listModels()
-                .filter((model) => model.provider === change.provider)
+                .filter((model) => model.provider === change.provider && !hiddenToolOnly(model))
                 .map((model) => model.id),
             );
             const on = new Set(requested);
@@ -509,8 +500,8 @@ export class ModelVisibility {
       ),
     );
     this.#options.modelsChanged();
-    return yield* this.#settings(change.provider);
-  });
+    return yield* this.settings(change.provider);
+  }).bind(this);
 
   readonly #picker = Effect.fn("ModelVisibility.picker")(function* <
     Model extends { provider: string; id: string; listing?: AgentModelListing; inputs?: AgentModelInput[] },
@@ -527,18 +518,34 @@ export class ModelVisibility {
     for (const [provider, listed] of providers)
       pickers.set(provider, this.#providerPicker(provider, listed, lookup, saved));
     const inUse = modelsInUse(this.#options.listAgents());
+    const hiddenToolOnly = yield* this.#unusedToolOnly(models);
     const now = yield* Clock.currentTimeMillis;
     return models.flatMap((listed): Model[] => {
       const model = withCatalogInputs(listed, lookup);
       const picker = pickers.get(model.provider);
       if (!picker) return [model];
       const used = inUse.has(modelKey(model.provider, model.id));
+      if (hiddenToolOnly(model)) return [];
       if (picker.hidden.has(model.id)) return used ? [{ ...model, listing: "kept" }] : [];
       if (model.listing === "older" || !picker.byDefault.has(model.id))
         return used ? [{ ...model, listing: undefined }] : [{ ...model, listing: "older" }];
       const released = Date.parse(picker.released.get(model.id) ?? "");
       return now - released < NEW_MODEL_MS ? [{ ...model, listing: "new" }] : [model];
     });
+  });
+
+  readonly #unusedToolOnly = Effect.fn("ModelVisibility.unusedToolOnly")(function* (
+    this: ModelVisibility,
+    models: readonly { provider: string; id: string }[],
+  ) {
+    const read = this.#options.openRouterToolOnlyModels;
+    const ids = read && models.some((model) => model.provider === "openrouter") ? yield* read() : new Set<string>();
+    if (ids.size === 0) return () => false;
+    const inUse = modelsInUse(this.#options.listAgents());
+    return (model: { provider: string; id: string }) =>
+      model.provider === "openrouter" &&
+      ids.has(decodedModelId(model.id)) &&
+      !inUse.has(modelKey(model.provider, model.id));
   });
 
   #providerPicker(

@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Geçersiz araç keşfi bağımsız değişkenleri. Bildirilen şemayı ve özgün nitelikli araç adını kullanın.",
   "error.agent.mcpTaskToolsOff":
-    "Araç çalışmadı. Başka bir sunucunun veya bir uygulamanın gönderdiği görevde OpenBot araçları kapalıdır. Yalnızca, gönderenin erişimi izin verdiğinde devretme çalışır. Bu görevde başka OpenBot araçlarını denemeyin. Yanıtınızı metin olarak verin. Görevi gönderen sunucunun bir aracı dosya kabul ediyorsa, dosyaları onunla gönderebilirsiniz.",
+    "Araç çalışmadı. Başka bir sunucunun veya bir uygulamanın gönderdiği görevde OpenBot araçları kapalıdır. Yalnızca, gönderenin erişimi izin verdiğinde devretme çalışır. Bu görevde başka OpenBot araçlarını denemeyin. Yanıtınızı metin olarak verin.",
   "error.agent.toolCallArgumentsNotObject":
     "Araç çalışmadı. tool_call içinde arguments metin değil, bir JSON nesnesi olmalı. Çağrıyı arguments bir nesne olacak şekilde yeniden gönderin.",
   "error.agent.toolCallDiscoveryTool":
@@ -97,6 +97,8 @@ export const messages = {
     "“{model}” modeli “{effort}” akıl yürütme çabasını desteklemiyor. Desteklenen çabalar: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     '"{model}" modelinin akıl yürütme eforu ayarı yok, bu yüzden eforunu değiştiremezsiniz.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot, "{model}" modelinin akıl yürütme eforlarını henüz okumadı. Modeli şimdi efor olmadan ayarlayın, eforu birkaç dakika sonra yeniden ayarlayın.',
   "error.agent.providerNotConnected": "{provider} bağlı değil. Sunucu ayarları → Sağlayıcılar bölümünden bağlayın.",
   "error.agent.noStartingModelInSettings":
     "{provider} için kullanılabilir model yok ve oturum açılmış diğer sağlayıcılarda da yok. Bir sağlayıcıda oturum açın veya Sunucu ayarları → Sağlayıcılar bölümünden varsayılan sağlayıcıyı değiştirin.",
@@ -179,6 +181,8 @@ export const messages = {
     "Başka bir program, örneğin ajanın başlattığı bir program, bu ajanın klasörünü hâlâ kullanıyor. O programı kapatın veya bu ajanın çalıştığı bilgisayarı yeniden başlatın, sonra ajanı tekrar silin.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot'un bu ajanın klasöründeki bazı dosyaları kaldırma izni yok. Bu ajanın çalıştığı bilgisayarın yöneticisinden bu dosyaları kaldırmasını isteyin, sonra ajanı tekrar silin.",
+  "error.agent.deletedFolderHeld":
+    "Başka bir program, silinen bir ajanın klasörünü hâlâ kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot'taki başka bir iş bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde OpenBot bu ajanı siler. OpenBot daha önce kapanır veya yeniden başlarsa bu ajanı yeniden silin.",
   "error.agent.duplicationBusy": "Bu ajan zaten çoğaltılıyor.",
@@ -264,6 +268,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "Kullanıcı bu oluşturmaya izin vermedi. Hiç kredi harcanmadı.",
   "error.agent.creditMediaNotSaved": "Dosya oluşturuldu, ancak OpenBot onu sohbete kaydedemedi.",
   "error.agent.mcpToolDeclined": "Kullanıcı bu MCP aracı çağrısına izin vermedi. Araç çalışmadı.",
+  "error.agent.mcpServerNotForAgent":
+    "{name} uygulaması bu ajan için açık değil. Kullanıcı, onu kullanabilecek ajanları Pazar yeri, Uygulama listesi, {name}, Ajanlar bölümünde seçebilir.",
   "error.agent.screenCaptureWindowMissing":
     "Bu pencere şu anda açık değil. Geçerli pencere kimliklerini almak için list_capture_sources çağırın.",
   "error.agent.screenCaptureDisplayMissing":

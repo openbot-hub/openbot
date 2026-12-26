@@ -75,6 +75,11 @@ a new install's, and that a second start changes nothing.
   CHECK ties two columns together.
 - Keep the focused migration test of each version: the harness proves that nothing else is lost, not
   every case of one migration.
+- Do not loop a focused test over every version. Migrations run in order, so an older source gives the
+  migration the same tables as a newer one until a version changes those tables. Name the tables that the
+  migration reads or writes in `schemaVersionsThatChange` (`migration-harness.ts`): it returns the first
+  version, each version that changed one of them, and the last version. The harness upgrades every
+  shipped version.
 
 ### Large tables
 
@@ -145,7 +150,7 @@ Two rules those controllers depend on and a reader cannot infer. They hold the c
 closed database after `close()`. And a projection controller does not open a transaction of its own.
 Four places do, and each is load-bearing: `dispatch` and `deleteEventsAndReceipt` let a projector
 nest another dispatch inside the caller's transaction, and `ThreadReplay.rebuildThreadProjection` and
-the facade's `persistConversationAndMailbox` hold the dispatch inside each of them in one
+the facade's `persistConversationChangesAndMailbox` hold the dispatch inside each of them in one
 transaction. Remove one of these four and the replay or the mailbox write silently stops being
 atomic.
 

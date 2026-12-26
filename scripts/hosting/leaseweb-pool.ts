@@ -631,6 +631,21 @@ const DIRECT_MOVE = "/root/openbot-move-direct";
 const DIRECT_SSH = `ssh -i ${DIRECT_MOVE}/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \\
   -o UserKnownHostsFile=${DIRECT_MOVE}/known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15`;
 const DIRECT_MOVE_SPARE_BYTES = 4_000_000_000;
+const LIVE_COPY = "/var/lib/openbot-move-live";
+const LIVE_COPY_FROM_BYTES = 1_000_000_000;
+const LIVE_COPY_SPACE_BYTES = 2_000_000_000;
+const LIVE_COPIES = [1, 2];
+const MOVE_COPY_BYTES_PER_MS = 8_000;
+const MOVE_STEPS_MS = 30 * 60_000;
+
+function copyMs(bytes: number) {
+  return Math.ceil(bytes / MOVE_COPY_BYTES_PER_MS);
+}
+
+function requestOfPlan(plan: string, requestedAt: number | null) {
+  if (requestedAt === null) return "move_requested_at";
+  return `CASE WHEN plan = ${literal(plan, STATE_PATTERN)} THEN COALESCE(move_requested_at, ${literal(requestedAt)}) ELSE move_requested_at END`;
+}
 
 function movableFolder(folder: string) {
   return (
@@ -1844,7 +1859,7 @@ exit "$started"`,
       }
     }
     if (!archive) {
-      this.#undoMove(machine, host, server, row.move_requested_at);
+      this.#undoMove(machine, host, server, row.plan, row.move_requested_at);
       return;
     }
     this.#write(`UPDATE operator_hosts SET prepare_requested_at = NULL WHERE host_id = ${host}`);
@@ -1860,7 +1875,7 @@ exit "$started"`,
         version_id: archive.versionId,
         server_id: row.server_id,
       });
-      this.#undoMove(machine, host, server, row.move_requested_at);
+      this.#undoMove(machine, host, server, row.plan, row.move_requested_at);
       return;
     }
     this.#write(
@@ -1898,7 +1913,7 @@ exit "$started"`,
   ) {
     let restarted = true;
     try {
-      this.#undoMove(machine, host, server, failedBefore ? null : row.move_requested_at, true);
+      this.#undoMove(machine, host, server, row.plan, failedBefore ? null : row.move_requested_at, true);
     } catch (undoError) {
       restarted = false;
       logger.error(`OpenBot did not start again on ${machine.host} after the failed move.`, toLogValue(undoError));
@@ -1941,7 +1956,7 @@ exit "$started"`,
     const release = () =>
       this.#write(
         `UPDATE hosted_servers SET move_started_at = NULL,
-           move_requested_at = COALESCE(move_requested_at, ${row.move_requested_at === null ? "NULL" : literal(row.move_requested_at)}),
+           move_requested_at = ${requestOfPlan(row.plan, row.move_requested_at)},
            updated_at = ${literal(Date.now())}
          WHERE server_id = ${server} AND operator_host = ${host} AND move_started_at = ${claim}`,
       );
@@ -1957,14 +1972,41 @@ exit "$started"`,
     }
     const { target, eraseKeys, serverBytes } = prepared;
     const targetHost = literal(target.host, HOST_ID_PATTERN);
+    this.#setMoveDue(server, claim, Date.now() + MOVE_STEPS_MS + copyMs(serverBytes));
+    const live = !failedBefore && this.#canCopyLive(machine, serverBytes);
+    if (live) {
+      try {
+        this.#copyLive(machine, target);
+        this.#matchVersion(machine, target);
+      } catch (error) {
+        this.#forgetDirectKey(machine);
+        await this.#discardImport(target);
+        await this.#failLiveCopy(row, machine, release);
+        throw error;
+      }
+      this.#setMoveDue(server, claim, Date.now() + MOVE_STEPS_MS);
+    }
     const downtime = Date.now();
-    const marked = this.#write(
-      `UPDATE hosted_servers SET observed_state = 'stopping', updated_at = ${literal(downtime)}
-       WHERE server_id = ${server} AND operator_host = ${host} AND desired_state = 'running' AND move_started_at = ${claim}`,
-    );
+    let marked: number;
+    try {
+      marked = this.#write(
+        `UPDATE hosted_servers SET observed_state = 'stopping', updated_at = ${literal(downtime)}
+         WHERE server_id = ${server} AND operator_host = ${host} AND desired_state = 'running' AND move_started_at = ${claim}
+           AND plan = ${literal(row.plan, STATE_PATTERN)}`,
+      );
+    } catch (error) {
+      this.#forgetDirectKey(machine);
+      await this.#discardImport(target);
+      this.#write(
+        `UPDATE hosted_servers SET observed_state = 'running'
+         WHERE server_id = ${server} AND observed_state = 'stopping' AND move_started_at = ${claim} AND updated_at = ${literal(downtime)}`,
+      );
+      release();
+      throw error;
+    }
     if (marked !== 1) {
       this.#forgetDirectKey(machine);
-      await this.#offerAgain(target);
+      await this.#discardImport(target);
       release();
       logger.warn(`Server ${row.server_id} changed. Run sync again.`);
       return;
@@ -1974,7 +2016,7 @@ exit "$started"`,
         machine,
         `set -o pipefail
 touch /run/openbot-pre-stop && systemctl stop openbot.service
-bash ${MACHINE_HOSTING}/move-from-boat.sh export - | ${DIRECT_SSH} "root@${target.address}"`,
+bash ${MACHINE_HOSTING}/move-from-boat.sh ${live ? "export-rest" : "export -"} | ${DIRECT_SSH} "root@${target.address}"`,
       );
       this.#forgetDirectKey(machine);
       this.#remote(
@@ -1997,7 +2039,7 @@ bash ${MACHINE_HOSTING}/move-from-boat.sh import ${MACHINE_ARCHIVE}`,
     );
     if (switched !== 1) {
       await this.#discardImport(target);
-      this.#undoMove(machine, host, server, row.move_requested_at);
+      this.#undoMove(machine, host, server, row.plan, row.move_requested_at);
       logger.warn(`Server ${row.server_id} changed during its move. It stays on ${machine.host}.`);
       await this.#alertMoveOnce(row, "changed", [
         "⚠️ **Move failed**",
@@ -2092,13 +2134,86 @@ loginctl disable-linger user 2>/dev/null || true`,
     await this.#alert(
       [
         `🚚 **Moved** · ${row.plan} server · ${account}`,
-        `${row.server_id.slice(0, 8)} · ${gigabytes(serverBytes)} copied directly`,
+        `${row.server_id.slice(0, 8)} · ${gigabytes(serverBytes)} copied ${live ? "while the server ran" : "directly"}`,
         `${row.product} → ${product} (${target.host})`,
         ...moveFacts(report),
         offline,
         `${machine.host} free`,
         elapsedText(Date.now() - started),
       ].join(" · "),
+    );
+  }
+
+  #setMoveDue(server: string, claim: string, due: number) {
+    try {
+      this.#write(
+        `UPDATE hosted_servers SET move_due_at = ${literal(due)} WHERE server_id = ${server} AND move_started_at = ${claim}`,
+      );
+    } catch (error) {
+      logger.warn("The time limit of the move is not saved. The Worker uses its own limit.", toLogValue(error));
+    }
+  }
+
+  #canCopyLive(machine: Vps, serverBytes: number): boolean {
+    if (serverBytes < LIVE_COPY_FROM_BYTES) return false;
+    try {
+      const free = Number(
+        this.#remote(machine, "df -B1 --output=avail /var/lib | tail -n 1", { capture: true }).trim(),
+      );
+      if (Number.isSafeInteger(free) && free >= LIVE_COPY_SPACE_BYTES) return true;
+      logger.warn(`${machine.host} has no space for the file lists of a live copy. The server stops for the copy.`);
+    } catch (error) {
+      logger.warn(`${machine.host} did not give its free space. The server stops for the copy.`, toLogValue(error));
+    }
+    return false;
+  }
+
+  #copyLive(machine: Vps, target: Vps) {
+    for (const copy of LIVE_COPIES) {
+      this.#remote(
+        machine,
+        `set -o pipefail
+nice -n 19 bash ${MACHINE_HOSTING}/move-from-boat.sh export-live ${copy} | nice -n 19 ${DIRECT_SSH} "root@${target.address}"`,
+      );
+      this.#remote(
+        target,
+        `bash ${MACHINE_HOSTING}/move-from-boat.sh import-live ${MACHINE_ARCHIVE} && rm -f ${MACHINE_ARCHIVE}`,
+      );
+    }
+  }
+
+  #matchVersion(machine: Vps, target: Vps) {
+    const source = this.#machineState(machine);
+    if (!source || !VERSION_PATTERN.test(source.version)) {
+      throw new Error(`${machine.host} did not give its OpenBot version after the live copy.`);
+    }
+    if (!isOlder(this.#machineState(target)?.version ?? "0.0.0", source.version)) return;
+    this.#remote(target, `bash ${MACHINE_HOSTING}/move-from-boat.sh update`);
+    const version = this.#machineState(target)?.version ?? "0.0.0";
+    if (isOlder(version, source.version)) {
+      throw new Error(`${target.host} has OpenBot ${version}, older than ${source.version} of the server.`);
+    }
+  }
+
+  async #failLiveCopy(row: PlanMoveRow, machine: Vps, release: () => void) {
+    try {
+      this.#remote(machine, `date +%s >${MOVE_FAILED}`);
+    } catch (error) {
+      logger.warn(`${machine.host} did not save that the live copy failed.`, toLogValue(error));
+    }
+    release();
+    this.#reportedMoves.add(row.server_id);
+    await this.#alert(
+      [
+        `⚠️ **Move failed** · ${row.plan} server · ${row.email === null ? "unknown account" : alertCode(row.email)}`,
+        row.server_id.slice(0, 8),
+        `${row.product} → ${PRODUCT_OF_PLAN[row.plan]}`,
+        `the copy failed while the server ran, so it stayed online on ${machine.host}`,
+        row.move_requested_at === null
+          ? "examine it by hand"
+          : "the next moves or sync tries one more time and stops the server for the copy",
+      ].join(" · "),
+      BACKEND_TEAM_ROLE_ID,
     );
   }
 
@@ -2200,9 +2315,9 @@ install -d -m 0700 /root/.ssh && touch /root/.ssh/authorized_keys && sed -i '/ o
 
   #forgetDirectKey(source: Vps) {
     try {
-      this.#remote(source, `rm -rf ${DIRECT_MOVE}`, { quiet: true });
+      this.#remote(source, `rm -rf ${DIRECT_MOVE} ${LIVE_COPY}`, { quiet: true });
     } catch {
-      logger.warn(`Remove ${DIRECT_MOVE} on ${source.host} by hand.`);
+      logger.warn(`Remove ${DIRECT_MOVE} and ${LIVE_COPY} on ${source.host} by hand.`);
     }
   }
 
@@ -2289,10 +2404,10 @@ echo "containers=$(find /var/lib/docker/containers -mindepth 1 -maxdepth 1 -type
     return this.#remote(machine, `[ -e ${MOVE_FAILED} ] && echo yes || echo no`, { capture: true }).trim() === "yes";
   }
 
-  #undoMove(machine: Vps, host: string, server: string, requestedAt: number | null, failed = false) {
+  #undoMove(machine: Vps, host: string, server: string, plan: string, requestedAt: number | null, failed = false) {
     this.#write(
       `UPDATE hosted_servers SET move_started_at = NULL,
-         move_requested_at = COALESCE(move_requested_at, ${requestedAt === null ? "NULL" : literal(requestedAt)}),
+         move_requested_at = ${requestOfPlan(plan, requestedAt)},
          observed_state = CASE WHEN desired_state = 'running' THEN 'starting' ELSE observed_state END,
          updated_at = ${literal(Date.now())}
        WHERE server_id = ${server} AND operator_host = ${host} AND move_started_at IS NOT NULL`,

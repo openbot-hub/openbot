@@ -898,6 +898,8 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "Abgelaufen",
   "mobile.server.connectors.statusPaused": "Pausiert",
   "mobile.server.connectors.readFailed": "Der Status dieser Verbindung konnte nicht gelesen werden.",
+  "mobile.server.connectors.helpReconnecting":
+    "OpenBot verbindet sich selbst neu mit {app}. Bis dahin beantwortet es dort keine Nachrichten.",
   "mobile.server.connectors.loadFailedTitle": "Dieser Connector konnte nicht geladen werden",
   "mobile.server.connectors.actionFailed": "Die {name}-Verbindung konnte nicht geändert werden. Versuche es erneut.",
   "mobile.server.connectors.openFailed": "Die Seite, die der Server angegeben hat, konnte nicht geöffnet werden.",
@@ -1215,7 +1217,7 @@ export const messages = {
     "Nur dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, können schreiben. Andere bekommen keine Antwort. Wenn es aus ist, antwortet OpenBot unbekannten Personen mit einem Code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Nachricht „Wird bearbeitet…“",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Schalte sie aus, um nur die Antwort zu senden.",
+    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Wenn „Private Nummer“ aus ist, bekommt ein Direktchat weiterhin deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet. Schalte sie aus, um nur die Antwort zu senden.",
   "mobile.server.connectors.whatsapp.statusReactions": "Status-Reaktionen",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",
@@ -1277,6 +1279,8 @@ export const messages = {
     "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.keep": "Verknüpft lassen",
@@ -1740,6 +1744,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Noch kein Anbieter hat seine Limits gemeldet.",
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
+  "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Wöchentlich",
@@ -1794,6 +1799,7 @@ export const messages = {
   "mobile.server.update.cancel": "Update abbrechen",
   "mobile.server.update.scheduledTitle": "{name} startet neu, sobald seine Agenten inaktiv sind",
   "mobile.server.update.scheduledNowTitle": "{name} startet neu, sobald das Update heruntergeladen ist",
+  "mobile.server.update.waitingTitle": "Update für {name}",
   "mobile.server.update.requestedBy": "{member} hat dieses Update angefordert.",
   "mobile.server.update.automatic": "{name} installiert Updates automatisch.",
   "mobile.server.update.autoDownloadTitle": "Updates automatisch herunterladen",
@@ -1837,6 +1843,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "eine Dateiübertragung",
   "mobile.server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "mobile.server.update.reason.updateOperation": "einen weiteren Update-Schritt",
+  "mobile.server.update.reason.temporarySpace": "freien Platz für temporäre Dateien auf dem Server",
   "mobile.server.update.reason.initialization": "den Start von OpenBot",
   "mobile.server.update.reason.other": "andere Aufgaben",
   "mobile.server.update.actionFailed": "Die Serveraktion ist fehlgeschlagen.",

@@ -1,3 +1,4 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import {
   type AgentEvent,
   type AgentProviderId,
@@ -15,7 +16,6 @@ import {
 import { PROVIDER_ACCOUNTS_MESSAGE_LIMIT } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Cause, Effect, Exit, Option, Semaphore } from "effect";
-import { providerLabel } from "../backend/agent/thread-items";
 import { AgentLifecycleFailed, type AgentService } from "../backend/agent-service";
 import type { BrowserHost } from "../backend/browser-host";
 import { type HostSignInPageMode, HostSignInPages } from "./host-sign-in-pages";
@@ -70,6 +70,10 @@ export class ProviderAccountsHost {
 
   models() {
     return accountModels(this.#dependencies.service.getStatus());
+  }
+
+  speeds() {
+    return accountSpeeds(this.#dependencies.service.getStatus());
   }
 
   pools() {
@@ -195,7 +199,7 @@ export class ProviderAccountsHost {
       return Effect.fail(
         new AgentLifecycleFailed({
           operation: "removeProviderAccount",
-          cause: new Error(sourceText("error.provider.accountUsesKey", { provider: providerLabel(provider) })),
+          cause: new Error(sourceText("error.provider.accountUsesKey", { provider: agentProviderName(provider) })),
         }),
       );
     return this.#dependencies.service.removeProviderAccount(provider, accountId).pipe(Effect.asVoid);
@@ -255,6 +259,11 @@ function accountChangeKeys(
     pools: JSON.stringify(pooled.map(({ provider, pool }) => [provider, pool.leftOut, pool.inUse])),
     poolStrategies: JSON.stringify(pooled.map(({ provider, pool }) => [provider, pool.strategy ?? "fillFirst"])),
     liveVoice: JSON.stringify(liveVoiceAccount),
+    speeds: JSON.stringify(
+      rows.flatMap(({ row, accounts }) =>
+        accounts.flatMap(({ id, modelSpeeds }) => (modelSpeeds ? [[row.id, id, modelSpeeds]] : [])),
+      ),
+    ),
   };
 }
 
@@ -264,7 +273,7 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
       ? [
           {
             provider: row.id,
-            accounts: row.accounts.map(({ models: _models, ...account }) => ({
+            accounts: row.accounts.map(({ models: _models, modelSpeeds: _speeds, ...account }) => ({
               ...account,
               message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
             })),
@@ -299,6 +308,16 @@ function accountModels(status: AgentStatus) {
   return { providers };
 }
 
+function accountSpeeds(status: AgentStatus) {
+  const providers = (status.providers ?? []).flatMap((row) => {
+    const accounts = (row.accounts ?? []).flatMap(({ id, modelSpeeds }) =>
+      modelSpeeds ? [{ accountId: id, models: modelSpeeds.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }] : [],
+    );
+    return accounts.length ? [{ provider: row.id, accounts }] : [];
+  });
+  return { providers };
+}
+
 function accountPools(status: AgentStatus) {
   const pools = (status.providers ?? []).flatMap((row) =>
     row.accounts && row.accountPool
@@ -316,7 +335,7 @@ function accountPoolStrategies(status: AgentStatus) {
 }
 
 function endedText(provider: AgentProviderId): string {
-  return sourceText("error.provider.hostSignInEnded", { provider: providerLabel(provider) });
+  return sourceText("error.provider.hostSignInEnded", { provider: agentProviderName(provider) });
 }
 
 function resultOf(provider: AgentProviderId, exit: Exit.Exit<void, { cause: unknown }>): { error: string | null } {

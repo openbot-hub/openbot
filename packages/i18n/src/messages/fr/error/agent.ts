@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Arguments de découverte d’outils non valides. Utilisez le schéma déclaré et un nom d’outil qualifié d’origine.",
   "error.agent.mcpTaskToolsOff":
-    "L’outil ne s’est pas exécuté. Les outils OpenBot sont désactivés dans une tâche envoyée par un autre serveur ou une application. Seule la délégation fonctionne, quand l’accès de l’expéditeur l’autorise. N’essayez pas d’autres outils OpenBot dans cette tâche. Donnez votre réponse sous forme de texte. Si un outil du serveur qui a envoyé la tâche accepte des fichiers, vous pouvez envoyer des fichiers avec cet outil.",
+    "L’outil ne s’est pas exécuté. Les outils OpenBot sont désactivés dans une tâche envoyée par un autre serveur ou une application. Seule la délégation fonctionne, quand l’accès de l’expéditeur l’autorise. N’essayez pas d’autres outils OpenBot dans cette tâche. Donnez votre réponse sous forme de texte.",
   "error.agent.toolCallArgumentsNotObject":
     "L’outil ne s’est pas exécuté. Dans tool_call, arguments doit être un objet JSON, pas du texte. Renvoyez l’appel avec arguments sous forme d’objet.",
   "error.agent.toolCallDiscoveryTool":
@@ -104,6 +104,8 @@ export const messages = {
     "Le modèle « {model} » ne prend pas en charge l’effort de raisonnement « {effort} ». Efforts pris en charge : {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Le modèle « {model} » n’a pas de réglage d’effort de raisonnement : vous ne pouvez pas le modifier.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot n’a pas encore lu les efforts de raisonnement du modèle « {model} ». Définissez maintenant le modèle sans effort, puis définissez à nouveau l’effort dans quelques minutes.",
   "error.agent.providerNotConnected":
     "{provider} n’est pas connecté. Connectez-le dans Réglages du serveur → Fournisseurs.",
   "error.agent.noStartingModelInSettings":
@@ -196,6 +198,8 @@ export const messages = {
     "Un autre programme utilise encore le dossier de cet agent, par exemple un programme que l’agent a lancé. Fermez ce programme ou redémarrez l’ordinateur sur lequel cet agent fonctionne, puis supprimez à nouveau l’agent.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot n’a pas l’autorisation de supprimer certains fichiers du dossier de cet agent. Demandez à l’administrateur de l’ordinateur sur lequel cet agent fonctionne de les supprimer, puis supprimez à nouveau l’agent.",
+  "error.agent.deletedFolderHeld":
+    "Un autre programme utilise encore le dossier d’un agent supprimé. Fermez ce programme et OpenBot supprimera le dossier automatiquement.",
   "error.agent.deleteWhenFolderFree":
     "Un autre travail dans OpenBot utilise encore le dossier de cet agent. OpenBot supprime cet agent quand ce travail se termine. Si OpenBot se ferme ou redémarre avant, supprimez à nouveau cet agent.",
   "error.agent.duplicationBusy": "Cet agent est déjà en cours de duplication.",
@@ -284,6 +288,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "L’utilisateur n’a pas autorisé cette génération. Aucun crédit n’a été dépensé.",
   "error.agent.creditMediaNotSaved": "Le fichier a été créé, mais OpenBot n’a pas pu l’enregistrer dans le chat.",
   "error.agent.mcpToolDeclined": "L’utilisateur n’a pas autorisé cet appel d’outil MCP. L’outil n’a pas été exécuté.",
+  "error.agent.mcpServerNotForAgent":
+    "L’app {name} n’est pas activée pour cet agent. L’utilisateur peut choisir les agents qui peuvent l’utiliser dans Marketplace, Apps, {name}, Agents.",
   "error.agent.screenCaptureWindowMissing":
     "Cette fenêtre n’est pas ouverte. Appelez list_capture_sources pour obtenir les identifiants actuels des fenêtres.",
   "error.agent.screenCaptureDisplayMissing":

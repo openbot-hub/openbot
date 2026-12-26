@@ -32,6 +32,8 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const FAKE_SECRET = "ghp_FAKEFAKEFAKEFAKEFAKE0000";
 const SECRET_MARKER = "ASK-FOR-SECRET";
 const IGNORE_FLAG_MARKER = "IGNORE-SUGGESTION-FLAG";
+const SUGGEST_FROM_NOW_MARKER = "SUGGEST-FROM-NOW ";
+const RUSSIAN_SUGGESTION = "Запусти тесты снова";
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -67,6 +69,7 @@ let parentUuid = null;
 let suggestionsOn = false;
 let suggestionFlag = true;
 let turns = 0;
+let fixedSuggestion = null;
 const save = (entry) => {
   fs.appendFileSync(transcript, JSON.stringify({ ...entry, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false }) + "\\n");
   parentUuid = entry.uuid;
@@ -87,9 +90,10 @@ const turn = (message) => {
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
   if (!suggestionsOn || (!suggestionFlag && !text.includes(${JSON.stringify(IGNORE_FLAG_MARKER)}))) return;
-  const suggestion = text.includes(${JSON.stringify(SECRET_MARKER)})
+  if (text.includes(${JSON.stringify(SUGGEST_FROM_NOW_MARKER)})) fixedSuggestion = ${JSON.stringify(RUSSIAN_SUGGESTION)};
+  const suggestion = fixedSuggestion ?? (text.includes(${JSON.stringify(SECRET_MARKER)})
     ? "Show me the key ${FAKE_SECRET} again"
-    : "Run the next check, step " + turns;
+    : "Run the next check, step " + turns);
   log({ suggested: suggestion });
   write({ type: "prompt_suggestion", suggestion, uuid: randomUUID(), session_id: sessionId });
 };
@@ -141,8 +145,6 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     super();
     this.#real = new ClaudeAgentClient(
       cli,
-      undefined,
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -276,6 +278,7 @@ const report: {
       sameThread: boolean;
       suggestionEventsForAgentTurn: number;
     };
+    chatScripts?: { sentByStandIn: number; shown: Record<string, string | null> };
     everySuggestionFollowsUserTurn?: { suggestions: number; withoutUserTurn: string[] };
     errors?: string[];
   };
@@ -342,10 +345,8 @@ const flagsFor = (sessionId: string) =>
   standInLog().flatMap((entry) =>
     entry.sessionId === sessionId && entry.suggestionFlag !== undefined ? [entry.suggestionFlag] : [],
   );
-const suggestedSince = (sessionId: string, from: number) =>
-  standInLog()
-    .slice(from)
-    .filter((entry) => entry.sessionId === sessionId && entry.suggested !== undefined);
+const suggestedBy = (sessionId: string) =>
+  standInLog().filter((entry) => entry.sessionId === sessionId && entry.suggested !== undefined);
 const suggestedAfterPrompt = (marker: string): string | null => {
   const entries = standInLog();
   const start = entries.findIndex((entry) => entry.prompt?.includes(marker) === true);
@@ -373,10 +374,10 @@ const agents = new AgentService({
   promptSuggestions: () => suggestionSetting,
 });
 const events: AgentEvent[] = [];
-const errors: { agentId: string | null; message: string }[] = [];
+const errors: string[] = [];
 agents.on("event", (event) => {
   events.push(event);
-  if (event.type === "error") errors.push({ agentId: event.agentId ?? null, message: event.message });
+  if (event.type === "error") errors.push(event.message);
 });
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
@@ -404,7 +405,7 @@ const runTurn = async (agentId: string, text: string) => {
   await runCauseEffect(agents.sendMessage({ agentId, text }));
   return nextCompletion(agentId, before, `the message "${text}" to end`);
 };
-const createAgent = (name: string, initialMessage: string, requester?: string) =>
+const createAgent = (name: string, initialMessage: string, requester?: string, welcome = false) =>
   runCauseEffect(
     agents.createAgent(
       {
@@ -419,7 +420,7 @@ const createAgent = (name: string, initialMessage: string, requester?: string) =
       undefined,
       undefined,
       undefined,
-      false,
+      welcome,
       false,
       requester ? { agentId: requester, requesterIds: [] } : undefined,
     ),
@@ -502,7 +503,7 @@ try {
   const bravoFirst = await nextCompletion(bravo.id, 0, "the first turn of Bravo to end");
   const bravoSecond = await runTurn(bravo.id, "Bravo second message.");
   const bravoSession = sessionWithPrompt("Bravo first message.");
-  const standInSuggestionsWhileOff = bravoSession ? suggestedSince(bravoSession, 0).length : -1;
+  const standInSuggestionsWhileOff = bravoSession ? suggestedBy(bravoSession).length : -1;
   const suggestionEventsWhileOff = suggestions(bravo.id).length;
   suggestionSetting = true;
   const bravoThird = await runTurn(bravo.id, "Bravo third message after the setting is on.");
@@ -557,7 +558,34 @@ try {
   if (report.cases.agentSender.suggestionEventsForAgentTurn !== 0)
     report.failures.push("A suggestion event came for a turn from another agent.");
 
-  await waitFor("all agents to be idle", () => [alpha.id, bravo.id, charlie.id].every(idle));
+  const delta = await createAgent("Delta", `Greet the user, ${SUGGEST_FROM_NOW_MARKER}.`, undefined, true);
+  const deltaTurns = {
+    welcome: (await nextCompletion(delta.id, 0, "the welcome turn of Delta to end")).turnId,
+    digits: (await runTurn(delta.id, "1")).turnId,
+    portuguese: (await runTurn(delta.id, "Olá, corrija o teste.")).turnId,
+    russian: (await runTurn(delta.id, "Проверь тесты.")).turnId,
+  };
+  await suggestionFor(delta.id, deltaTurns.russian, "the Russian suggestion after a Russian message");
+  const deltaSession = sessionWithPrompt(SUGGEST_FROM_NOW_MARKER);
+  report.cases.chatScripts = {
+    sentByStandIn: deltaSession ? suggestedBy(deltaSession).length : -1,
+    shown: Object.fromEntries(
+      Object.entries(deltaTurns).map(([name, turnId]) => [
+        name,
+        suggestions(delta.id).find((event) => event.turnId === turnId)?.text ?? null,
+      ]),
+    ),
+  };
+  if (report.cases.chatScripts.sentByStandIn !== 4)
+    report.failures.push("The stand-in did not send a Russian suggestion after each turn of Delta.");
+  if (report.cases.chatScripts.shown.welcome !== RUSSIAN_SUGGESTION)
+    report.failures.push("The hidden welcome prompt counted as text of the user.");
+  if (report.cases.chatScripts.shown.digits !== RUSSIAN_SUGGESTION)
+    report.failures.push("A chat with no letter from the user lost its suggestion.");
+  if (report.cases.chatScripts.shown.portuguese !== null)
+    report.failures.push("A Portuguese chat shows a suggestion in Cyrillic letters.");
+
+  await waitFor("all agents to be idle", () => [alpha.id, bravo.id, charlie.id, delta.id].every(idle));
   const userTurnIds = new Set(
     events
       .filter((event): event is TurnCompleted => event.type === "turn-completed" && event.origin === "user")
@@ -569,9 +597,8 @@ try {
   report.cases.everySuggestionFollowsUserTurn = { suggestions: suggestions().length, withoutUserTurn };
   if (withoutUserTurn.length > 0) report.failures.push("A suggestion event has no completed user turn.");
 
-  const agentErrors = errors.map((error) => error.message);
-  report.cases.errors = agentErrors;
-  if (agentErrors.length > 0) report.failures.push(`Errors: ${JSON.stringify(agentErrors)}.`);
+  report.cases.errors = [...errors];
+  if (errors.length > 0) report.failures.push(`Errors: ${JSON.stringify(errors)}.`);
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

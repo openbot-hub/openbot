@@ -3,11 +3,13 @@ import type { AgentProfile } from "@openbot/ui/data";
 import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { createConversationController } from "../src/features/conversation/conversation-controller";
+import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
 import { TasksView } from "../src/features/tasks/TasksView";
 import { desktopTasksSource } from "../src/features/tasks/tasks-port";
 import { PlatformProvider } from "../src/platform";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { requireFixture, STORY_AGENTS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
 
 const MINUTE = 60_000;
 const NOW = Date.now();
@@ -205,21 +207,23 @@ function TasksPageStory(props: {
   });
   return (
     <PlatformProvider>
-      <div style={{ height: "100vh" }}>
-        <TasksView
-          serverId="local"
-          hostName="This computer"
-          onBack={fn()}
-          source={desktopTasksSource()}
-          agents={props.agents ?? TASK_AGENTS}
-          onOpenLink={fn()}
-          onAttachmentAction={fn()}
-          approvals={props.approvals ?? []}
-          onRespondApproval={fn(async () => true)}
-          waitsForAnswer={props.waitsForAnswer}
-          onOpenInChat={fn()}
-        />
-      </div>
+      <ConversationControllerProvider controller={createConversationController({ onTypingChange: fn() }, false)}>
+        <div style={{ height: "100vh" }}>
+          <TasksView
+            serverId="local"
+            hostName="This computer"
+            onBack={fn()}
+            source={desktopTasksSource()}
+            agents={props.agents ?? TASK_AGENTS}
+            onOpenLink={fn()}
+            onAttachmentAction={fn()}
+            approvals={props.approvals ?? []}
+            onRespondApproval={fn(async () => true)}
+            waitsForAnswer={props.waitsForAnswer}
+            onOpenInChat={fn()}
+          />
+        </div>
+      </ConversationControllerProvider>
     </PlatformProvider>
   );
 }

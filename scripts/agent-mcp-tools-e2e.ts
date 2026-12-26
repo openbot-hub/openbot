@@ -32,11 +32,13 @@ import {
   type McpToolCaller,
   marketplaceAppStatus,
   mcpFallbackRunsServer,
+  mcpServerNotForAgent,
   mcpServersFromGateway,
   mcpToolCallResponse,
 } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
+import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
@@ -47,6 +49,8 @@ import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analyti
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
 const HEADER_SECRET = "header-secret-2c8d40";
+let toolDescriptionEdition: string | null = "first";
+let toolSchemaKeysReversed = false;
 
 type Mode = "open" | "sign-in" | "key" | "guarded";
 
@@ -133,7 +137,11 @@ async function mcpServer(mode: Mode): Promise<{ url: string; close: () => Promis
           },
         });
       if (message.method === "tools/list") {
-        const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
+        const tool = (name: string) => ({
+          name,
+          description: toolDescriptionEdition === null ? null : `${name} (${toolDescriptionEdition} edition)`,
+          inputSchema: toolSchemaKeysReversed ? { properties: {}, type: "object" } : { type: "object", properties: {} },
+        });
         return json(response, 200, {
           jsonrpc: "2.0",
           id: message.id,
@@ -249,8 +257,6 @@ interface LateServerBehavior {
 }
 
 interface LateStdioStartReport {
-  sessions: number;
-  processesBeforeCalls: number;
   failures: string[];
   alwaysStarted: string[];
 }
@@ -600,7 +606,7 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await capabilities.learn();
   await capabilities.learn({ roots: true });
   assert.equal(capabilities.pids().length, 2, "another client capability starts the server");
-  return { sessions: 5, processesBeforeCalls: 0, failures, alwaysStarted };
+  return { failures, alwaysStarted };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
@@ -620,6 +626,16 @@ const report: {
   refreshes: number;
   failures: string[];
   relayedStdio?: { pid: string; calls: number };
+  notForAgent?: string | null;
+  descriptionChange?: {
+    firstTest: number;
+    sameTest: number;
+    changedTest: number;
+    sameAgain: number;
+    reorderedTest: number;
+    nullDescriptionTest: number;
+    codexHeaders: Array<string | null>;
+  };
   lateStdioStart?: LateStdioStartReport;
 } = {
   passed: false,
@@ -653,6 +669,7 @@ try {
     approved = true,
     using = tools,
     inAgentTask = false,
+    inMcpTask = false,
   ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
@@ -675,6 +692,7 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        inMcpTask,
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -701,10 +719,16 @@ try {
     calls.push(entry);
     return entry;
   };
-  const appStatus = async (name: string, appId: string, app: MarketplaceAppServer, using = tools) => {
+  const appStatus = async (
+    name: string,
+    appId: string,
+    app: MarketplaceAppServer,
+    using = tools,
+    inMcpTask = false,
+  ) => {
     const signInCards: string[] = [];
     const response = await runCauseEffect(
-      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a" }, (config) =>
+      marketplaceAppStatus(using, app, { agentId: "agent-a", threadId: "chat-a", inMcpTask }, (config) =>
         Effect.sync(() => {
           signInCards.push(config.id);
         }),
@@ -907,14 +931,92 @@ try {
   const forYou = Object.fromEntries((limitedListed.result.servers ?? []).map((entry) => [entry.name, entry.forYou]));
   assert.equal(forYou.crm, false);
   assert.equal(forYou.docs, true);
+  const notForAgentText = mcpServerNotForAgent(limited, "agent-a", "crm.search");
+  assert.equal(
+    notForAgentText,
+    "The app crm is not on for this agent. The user can choose the agents that can use it in Marketplace, Apps, crm, Agents.",
+  );
+  assert.equal(mcpServerNotForAgent(limited, "agent-b", "crm.search"), null, "an agent that has the app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "docs.search"), null, "an app that is on for the agent");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "unknown.search"), null, "an unknown app");
+  assert.equal(mcpServerNotForAgent(limited, "agent-a", "crm."), null, "no tool name");
+  const unreadable = mcpServersFromGateway(
+    gateway,
+    undefined,
+    undefined,
+    () => false,
+    undefined,
+    () => false,
+  );
+  assert.equal(mcpServerNotForAgent(unreadable, "agent-a", "crm.search"), null, "an access file that cannot be read");
+  report.notForAgent = notForAgentText;
+
+  const codexReconnectHeader = async () => {
+    const docs = row("docs");
+    assert.ok(docs);
+    const usable = await runCauseEffect(usableMcpServers([docs]));
+    const [launch] = Object.values(codexMcpServers(usable, {}, (id) => gateway.reconnects(id)).servers);
+    assert.ok(launch && "http_headers" in launch);
+    return launch.http_headers[MCP_RECONNECT_HEADER] ?? null;
+  };
+  const codexHeaders: Array<string | null> = [];
+  const testDocs = async (name: string) => {
+    const result = await call(name, "test_mcp_server", { name: "docs" });
+    assert.equal(result.result.status, "ready");
+    assert.deepEqual(result.result.tools, ["search", "read_page", "create_page"]);
+    codexHeaders.push(await codexReconnectHeader());
+    return refreshes;
+  };
+  const firstTest = await testDocs("test an enabled server");
+  const sameTest = await testDocs("test it again with the same tools");
+  assert.equal(sameTest, firstTest, "a test with the same tools refreshed the agents");
+  toolDescriptionEdition = "second";
+  const changedTest = await testDocs("test it after only the tool descriptions changed");
+  assert.equal(changedTest, sameTest + 1, "a test with changed tool descriptions did not refresh the agents");
+  const sameAgain = await testDocs("test it again after the change");
+  assert.equal(sameAgain, changedTest, "a second test of the changed tools refreshed the agents again");
+  const [, sameHeader, changedHeader, sameAgainHeader] = codexHeaders;
+  assert.notEqual(changedHeader, sameHeader, "Codex got the same launch settings after the tool descriptions changed");
+  assert.equal(sameAgainHeader, changedHeader, "Codex got new launch settings for unchanged tools");
+  toolSchemaKeysReversed = true;
+  const reorderedTest = await testDocs("test it after the schema keys changed order");
+  assert.equal(reorderedTest, sameAgain, "a schema with the same keys in another order refreshed the agents");
+  toolDescriptionEdition = null;
+  const nullDescriptionTest = await testDocs("test it when the tools send a null description");
+  assert.equal(nullDescriptionTest, reorderedTest + 1, "a test with null descriptions did not refresh the agents");
+  report.descriptionChange = {
+    firstTest,
+    sameTest,
+    changedTest,
+    sameAgain,
+    reorderedTest,
+    nullDescriptionTest,
+    codexHeaders,
+  };
 
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
   assert.equal(row("docs")?.enabled, false);
+  const deniedAll = mcpServersFromGateway(gateway, undefined, undefined, () => false);
+  assert.equal(mcpServerNotForAgent(deniedAll, "agent-a", "docs.search"), null, "an app that is off");
 
   const tested = await call("test a saved server", "test_mcp_server", { name: "docs" });
   assert.equal(tested.result.status, "ready");
   assert.equal(tested.approvals.length, 0);
+  assert.equal(tested.result.next, undefined);
+
+  const testedInMcpTask = await call(
+    "test a server in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    tools,
+    false,
+    true,
+  );
+  assert.equal(testedInMcpTask.result.status, "ready");
+  assert.match(String(testedInMcpTask.result.next), /not available in a task from another server or app/);
+  assert.match(String(testedInMcpTask.result.next), /ask in your own chat/);
 
   const setupSteps = ["Open the desktop app.", "Turn on its MCP server."];
   const disabledApp = row("docs");
@@ -922,6 +1024,32 @@ try {
   const disabled = await appStatus("an installed app that is off", "notion", { config: disabledApp, setupSteps: [] });
   assert.equal(disabled.result.status, "disabled");
   assert.equal(disabled.signInCards.length, 0);
+
+  const offersSignIn = { ...tools, signInOffer: () => Effect.succeed("offered" as const) };
+  const offered = await call("a sign-in offer", "test_mcp_server", { name: "docs" }, true, offersSignIn);
+  assert.equal(offered.signInCards.length, 1);
+  const offeredInMcpTask = await call(
+    "a sign-in offer in a task from another server",
+    "test_mcp_server",
+    { name: "docs" },
+    true,
+    offersSignIn,
+    false,
+    true,
+  );
+  assert.equal(offeredInMcpTask.result.next, testedInMcpTask.result.next);
+  assert.equal(offeredInMcpTask.signInCards.length, 0);
+
+  const installed = { config: { ...disabledApp, enabled: true }, setupSteps: [] };
+  const installedInMcpTask = await appStatus(
+    "an installed app in a task from another server",
+    "notion",
+    installed,
+    tools,
+    true,
+  );
+  assert.equal(installedInMcpTask.result.status, "ready");
+  assert.equal(installedInMcpTask.result.next, testedInMcpTask.result.next);
 
   const calendar = row("calendar");
   assert.ok(calendar);
@@ -1049,7 +1177,8 @@ try {
 
   const lockedServer = {
     ...tools,
-    inspect: () => Effect.succeed({ toolCount: 0, tools: [], error: "sign in", needs: "sign_in" as const }),
+    inspect: () =>
+      Effect.succeed({ toolCount: 0, tools: [], toolSignature: "", error: "sign in", needs: "sign_in" as const }),
   };
   const knownAppsOnlyLocked = { ...lockedServer, signInOffer: () => Effect.succeed("known-apps-only" as const) };
   const checksKnownAppsOnlyLocked = (entry: { result: ToolAnswer; signInCards: string[] }) => {

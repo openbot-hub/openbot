@@ -87,7 +87,8 @@ export const messages = defineMessages("settings", {
   "settings.chatBackdrop.saveFailed": "The backdrop was not saved.",
   "settings.chatBackdrop.removeFailed": "The backdrop was not removed.",
   "settings.chatColor.title": "Chat color",
-  "settings.chatColor.description": "Tints the bubbles of your messages. People on your servers see it too.",
+  "settings.chatColor.description":
+    "Colors the bubbles of your messages. People on your servers see it too. With None, your bubbles can take the agent's color.",
   "settings.chatColor.yours": "Your chat color",
   "settings.chatColor.agentLabel": "Chat color of {name}",
   "settings.chatColor.none": "None",
@@ -106,7 +107,8 @@ export const messages = defineMessages("settings", {
   "settings.chatColor.green": "Green",
   "settings.chatColor.blue": "Blue",
   "settings.bubbleStyle.title": "Your bubbles",
-  "settings.bubbleStyle.description": "In a chat with an agent, your bubbles take the agent's color. Only you see it.",
+  "settings.bubbleStyle.description":
+    "In a chat with an agent, Solid and Tint use your chat color. If it is None, they use the agent's color. Only you see this style.",
   "settings.bubbleStyle.solid": "Solid",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Classic",
@@ -475,9 +477,6 @@ export const messages = defineMessages("settings", {
   "settings.telemetryOff.confirm": "Turn off",
   "settings.tab.general.title": "General",
   "settings.tab.general.description": "Choose how chats work and what OpenBot shares.",
-  "settings.tab.agents.title": "Agents",
-  "settings.tab.agents.description":
-    "Choose what the agents on this computer can do when you do not set it for an agent.",
   "settings.tab.notifications.title": "Notifications",
   "settings.tab.notifications.description": "Choose how OpenBot alerts you.",
   "settings.tab.voice.title": "Voice",
@@ -515,8 +514,6 @@ export const messages = defineMessages("settings", {
   "settings.preferences.loadFailed": "Could not load your settings.",
   "settings.preferences.saveFailed": "Could not save this setting. Try again.",
   "settings.agentSelect.placeholder": "Choose an agent",
-  "settings.agentSelect.empty": "No local agents",
-  "settings.agentSelect.label": "Install to",
   "settings.disconnect.action": "Disconnect",
   "settings.disconnect.pending": "Disconnecting…",
   "settings.mobileConnect.phones.title": "Your phones",
@@ -682,8 +679,9 @@ export const messages = defineMessages("settings", {
     other: "You pay for {count} plans. Cancel them in Billing, and wait until their paid time ends.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "You own {count} server that other people use. Remove the other people, or give the server to a new owner.",
-    other: "You own {count} servers that other people use. Remove the other people, or give the servers to new owners.",
+    one: "You own {count} server that other people use. Remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give the server to a new owner instead.",
+    other:
+      "You own {count} servers that other people use. For each server, remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give that server to a new owner instead.",
   },
   "settings.profile.deletion.openBilling": "Open Billing",
   "settings.profile.deletion.action": "Delete account",
@@ -802,9 +800,6 @@ export const messages = defineMessages("settings", {
   "settings.hostedSites.deleting": "Deleting…",
   "settings.hostedSites.loadFailed": "Could not load hosted sites.",
   "settings.hostedSites.deleteFailed": "Could not delete the site.",
-  "settings.hostedSites.reloadFailed": "Could not reload hosted sites.",
-  "settings.hostedServers.title": "Your servers",
-  "settings.hostedServers.description": "Each server has its own agents, files and routines.",
   "settings.hostedServers.add": "Add server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB memory, {disk} GB storage",
   "settings.hostedServers.creating": "Creating…",
@@ -890,11 +885,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Other languages use Whisper large-v3 turbo ({size}), which shows the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
@@ -1090,6 +1085,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.results": "Results",
   "settings.voice.model.noMatches": "No model matches the search.",
   "settings.voice.model.noSuggested": "No model here knows all your languages well.",
+  "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
   "settings.voice.model.parakeetUltra.description":

@@ -12,7 +12,7 @@ export const messages = {
     "歷史記錄引數不正確：{detail} 請更正引數後重試。openbot.tool_describe 可提供架構。",
   "error.agent.toolRequestInvalid": "工具發現的引數無效。請使用宣告的結構和原始的限定工具名稱。",
   "error.agent.mcpTaskToolsOff":
-    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。如果傳送該任務的伺服器有接受檔案的工具，你可以用它傳送檔案。",
+    "工具未執行。在其他伺服器或應用傳送的任務中，OpenBot 工具已關閉。只有傳送方的存取權限允許時，委派才會執行。不要在該任務中嘗試其他 OpenBot 工具。以文字給出你的回答。",
   "error.agent.toolCallArgumentsNotObject":
     "工具未執行。在 tool_call 中，arguments 必須是 JSON 物件，而不是文字。請將 arguments 作為物件，再次傳送呼叫。",
   "error.agent.toolCallDiscoveryTool":
@@ -85,6 +85,8 @@ export const messages = {
     "你的模型「{model}」目前不在模型清單中，因此新智慧體無法使用它啟動。請幾秒後重試，或將 provider 和 model 設為 list_models 顯示的模型。",
   "error.agent.reasoningEffortUnsupported": "模型「{model}」不支援「{effort}」推理強度。可用的強度有：{efforts}。",
   "error.agent.reasoningEffortNotConfigurable": "模型「{model}」沒有推理強度設定，因此無法更改其推理強度。",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot 尚未讀取模型「{model}」的推理強度。請先只設置模型、不設定推理強度，幾分鐘後再設定推理強度。",
   "error.agent.providerNotConnected": "{provider} 未連線。請在「伺服器設定 > 供應商」中連線。",
   "error.agent.noStartingModelInSettings":
     "{provider} 沒有可用的模型，其他已登入的供應商也沒有。請登入一個供應商，或在「伺服器設定 > 供應商」中更改預設供應商。",
@@ -161,6 +163,7 @@ export const messages = {
     "另一個程式（例如助手啟動的程式）仍在使用此助手的資料夾。請關閉該程式或重新啟動執行此助手的電腦，然後再次刪除此助手。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot 沒有權限刪除此助手資料夾中的部分檔案。請讓執行此助手的電腦的管理員刪除這些檔案，然後再次刪除此助手。",
+  "error.agent.deletedFolderHeld": "另一個程式仍在使用已刪除助手的資料夾。請關閉該程式，OpenBot 會自動刪除該資料夾。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的資料夾。該工作結束後，OpenBot 會刪除此助手。如果 OpenBot 在此之前關閉或重新啟動，請再次刪除此助手。",
   "error.agent.duplicationBusy": "該智慧體正在複製中。",
@@ -236,6 +239,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "檔案已生成，但 OpenBot 無法將其儲存到聊天中。",
   "error.agent.mcpServerDeclined": "使用者沒有允許此次 MCP 伺服器更改。未做任何更改。",
   "error.agent.mcpToolDeclined": "使用者未允許這次 MCP 工具呼叫，工具沒有執行。",
+  "error.agent.mcpServerNotForAgent":
+    "應用 {name} 沒有為該助手開啟。使用者可以在「市場 > 應用 > {name} > 智慧體」中選擇可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 伺服器沒有響應，因此未儲存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 伺服器 {name} 儲存著其目前伺服器的金鑰。請讓使用者在「市場 > 應用 > {name}」中更改它的地址、命令、引數或傳輸方式。",

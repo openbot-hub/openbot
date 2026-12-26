@@ -48,25 +48,17 @@ interface ResponsesRequest {
   tools?: Array<{ name?: string }>;
 }
 
-interface ModelItem {
-  type: string;
-  id: string;
-  role: string;
-  content: Array<{ type: string; text: string }>;
-}
-
 async function startFakeModel() {
   const offered: string[][] = [];
   const server = modelStreamServer((body) => {
     const parsed: ResponsesRequest = JSON.parse(body || "{}");
     offered.push((parsed.tools ?? []).flatMap((tool) => (tool.name?.startsWith("mcp__") ? [tool.name] : [])).sort());
-    const item: ModelItem = {
+    return {
       type: "message",
       role: "assistant",
       id: "m",
       content: [{ type: "output_text", text: "done" }],
     };
-    return item;
   });
   return { offered, ...(await listen(server)) };
 }
@@ -138,8 +130,8 @@ interface Case {
   name: string;
   user: string;
   rows: McpServerConfig[];
-  legacy?: boolean;
   foreign?: Record<string, CodexMcpServer>;
+  proxy?: string;
 }
 
 interface Outcome {
@@ -170,7 +162,11 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
       test.user,
     ].join(NL),
   );
-  const client = new CodexAppServerClient(executable, 30_000, { CODEX_HOME: home, FAKE_KEY: "e2e" });
+  const client = new CodexAppServerClient(executable, 30_000, {
+    CODEX_HOME: home,
+    FAKE_KEY: "e2e",
+    ...(test.proxy ? { HTTP_PROXY: test.proxy, NO_PROXY: "own.test" } : {}),
+  });
   let turnDone = () => {};
   client.on("notification", (notification) => {
     if (notification.method === "turn/completed") turnDone();
@@ -213,15 +209,7 @@ async function run(executable: string, modelPort: number, test: Case): Promise<O
         : [];
     const foreignBefore = await foreignTurn("before");
     const usable = await runCauseEffect(usableMcpServers(test.rows));
-    const keyed = (own: CodexOwnTransports) =>
-      test.legacy
-        ? Object.fromEntries(
-            Object.entries(codexMcpServers(usable).servers).map(([key, server]) => [
-              key.replace(/^openbot_/u, ""),
-              server,
-            ]),
-          )
-        : codexMcpServers(usable, own).servers;
+    const keyed = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;
     const own = await runCauseEffect(
       codexDisabledServers(() => readCodexMcpConfig(client, keyed).pipe(toMcpShapeFailed)),
     );
@@ -286,20 +274,19 @@ const cli = await runCauseEffect(resolveCodexCli());
 const model = await startFakeModel();
 const http = await startHttpMcp();
 const httpUrl = `http://127.0.0.1:${http.port}/mcp`;
+let proxiedLocalRequests = 0;
+const proxy = await listen(
+  createServer((request, response) => {
+    if (request.url?.startsWith("http://127.0.0.1:")) proxiedLocalRequests += 1;
+    response.writeHead(503).end();
+  }),
+);
 const userStdio = `[mcp_servers.github]${NL}command = "node"${NL}args = ["${script}"]${NL}enabled = true${NL}`;
 const userHttp = `[mcp_servers.github]${NL}url = "${httpUrl}"${NL}enabled = true${NL}`;
 const userFiltered = `[mcp_servers.github]${NL}command = "/unused-legacy-command"${NL}enabled_tools = ["legacy_tool"]${NL}`;
 const connector = row("github", { id: "openbot-github", transport: "http", url: httpUrl });
 
 try {
-  await step(
-    "before the fix: OpenBot's http github over the user's stdio github stops Codex",
-    { name: "legacy", user: userStdio, rows: [connector], legacy: true },
-    (o) => {
-      assert.equal(o.started, false, "Codex started the thread");
-      assert.match(o.error ?? "", /url is not supported for stdio\s+in `mcp_servers\.github`/u);
-    },
-  );
   await step(
     "http connector, user stdio github: the connector travels as openbot_github",
     { name: "http-over-stdio", user: userStdio, rows: [connector] },
@@ -436,6 +423,15 @@ try {
       assert.deepEqual(table(o.file, "openbot_browser"), []);
     },
   );
+  await step(
+    "issue #40926: a proxy on the computer does not get the requests to the local app address",
+    { name: "computer-proxy", user: "", rows: [connector], proxy: `http://127.0.0.1:${proxy.port}` },
+    (o) => {
+      assert.equal(o.started, true, o.error ?? "");
+      assert.ok(o.offered.includes("mcp__openbot_github"), `offered ${o.offered.join(", ") || "(none)"}`);
+      assert.equal(proxiedLocalRequests, 0);
+    },
+  );
   await writeFile(
     join(OUT, "report.json"),
     `${JSON.stringify({ ok: true, codex: { version: cli.version }, steps }, null, 2)}${NL}`,
@@ -452,5 +448,6 @@ try {
   process.exitCode = 1;
 } finally {
   await http.close();
+  await proxy.close();
   await model.close();
 }

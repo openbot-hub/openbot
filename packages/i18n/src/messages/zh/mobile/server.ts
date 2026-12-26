@@ -814,6 +814,7 @@ export const messages = {
   "mobile.server.connectors.statusExpired": "已失效",
   "mobile.server.connectors.statusPaused": "暂停中",
   "mobile.server.connectors.readFailed": "无法读取此连接的状态。",
+  "mobile.server.connectors.helpReconnecting": "OpenBot 正在自动重新连接 {app}。在此之前，它不会回复那里的消息。",
   "mobile.server.connectors.loadFailedTitle": "无法加载该连接器",
   "mobile.server.connectors.actionFailed": "无法更改 {name} 连接。请重试。",
   "mobile.server.connectors.openFailed": "无法打开服务器提供的页面。",
@@ -1091,7 +1092,7 @@ export const messages = {
     "只有你的“给自己发消息”聊天和你允许的人可以发消息。其他人不会收到回复。关闭后，OpenBot 会给陌生人回复一个代码。",
   "mobile.server.connectors.whatsapp.workingMessage": "“正在处理…”消息",
   "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭后只发送回答。",
+    "代理工作时，OpenBot 会发送这条消息，随后用回答替换它。等待之前请求的新请求也会收到一条等待消息。只有你的“给自己发消息”聊天会收到这些消息，其他聊天和群组不会收到。关闭“个人号码”时，私聊仍会收到你自己填写的“已交给队友”消息，并在请求停止或没有回答就结束时收到一条简短消息。关闭后只发送回答。",
   "mobile.server.connectors.whatsapp.statusReactions": "状态表情回应",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "消息到达时，OpenBot 会用 👀 回应；回答准备好后用 ✅ 回应。关闭后不发送任何表情回应。",
@@ -1142,6 +1143,8 @@ export const messages = {
     "OpenBot 会在 {number} 上退出 WhatsApp。如果 OpenBot 之前处于关闭状态，还需在 WhatsApp >“已关联的设备”中移除该设备。",
   "mobile.server.connectors.whatsapp.disconnectEffect": "其他人将无法再通过 {number} 联系你的助手。",
   "mobile.server.connectors.whatsapp.removeEffectKept": "对话和 WhatsApp 调度助手会保留在 OpenBot 中。",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "对话和 WhatsApp 调度助手会保留在 OpenBot 中。如果不再需要该智能体，可以将其删除。",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "这是最后一个号码，因此 WhatsApp 调度助手及其对话将从 OpenBot 中删除。",
   "mobile.server.connectors.whatsapp.keep": "保持关联",
@@ -1570,6 +1573,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "目前没有服务商上报额度。",
   "mobile.server.planLimits.notReported": "无用量数据",
   "mobile.server.planLimits.readFailed": "无法读取用量",
+  "mobile.server.planLimits.sameAccount": "与 {name} 是同一账户",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "上限",
   "mobile.server.planLimits.window.weekly": "按周",
@@ -1623,6 +1627,7 @@ export const messages = {
   "mobile.server.update.cancel": "取消此次更新",
   "mobile.server.update.scheduledTitle": "{name} 会在其助手空闲时重启",
   "mobile.server.update.scheduledNowTitle": "{name} 会在更新下载完成后重启",
+  "mobile.server.update.waitingTitle": "{name} 的更新进度",
   "mobile.server.update.requestedBy": "{member} 请求了此更新。",
   "mobile.server.update.automatic": "{name} 将自动安装更新。",
   "mobile.server.update.autoDownloadTitle": "自动下载新版本",
@@ -1660,6 +1665,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "一次文件传输",
   "mobile.server.update.reason.browserControl": "助手对浏览器的控制",
   "mobile.server.update.reason.updateOperation": "更新的另一个环节",
+  "mobile.server.update.reason.temporarySpace": "服务器临时文件空间的释放",
   "mobile.server.update.reason.initialization": "OpenBot 的启动",
   "mobile.server.update.reason.other": "其他任务",
   "mobile.server.update.actionFailed": "服务器操作未成功。",

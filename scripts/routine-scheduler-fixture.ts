@@ -30,8 +30,6 @@ type TestHooks = Partial<
     | "routineThread"
     | "forkRun"
     | "checkScriptSkips"
-    | "queueHold"
-    | "waitsForBackup"
   >
 >;
 
@@ -43,6 +41,7 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     hasRoutine: () => true,
     ownsRoutine: () => true,
     isSideThread: idle,
+    wokenWaitClosed: () => null,
     requireKnownAgent: ignore,
     emit: ignore,
   };
@@ -54,7 +53,13 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
   const hooks: RoutineHooks = {
     listAgents: () => store.list(),
     excludedAgents: () => new Set(),
-    isRunning: idle,
+    redactMcp: redactText,
+    awaitsRecovery: idle,
+    continuedRunEnded: ignore,
+    hasOwnModel: idle,
+    waitsForBackup: idle,
+    archiveFinishedRoutine: ignore,
+    endNoticeShown: () => Effect.void,
     usageLimited: idle,
     emit: ignore,
     emitQueue: ignore,
@@ -86,8 +91,7 @@ const defaultProfile = {
 
 interface ProfileOptions {
   profile?: typeof defaultProfile;
-  newAgent?: boolean;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips" | "queueHold" | "waitsForBackup">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {
@@ -111,7 +115,7 @@ export async function openFixture(root: string, options: ProfileOptions = {}) {
     await runCauseEffect(store.initialize());
     await runCauseEffect(mailbox.initialize());
     const profile = options.profile ?? defaultProfile;
-    const existing = options.newAgent ? undefined : store.list().at(0);
+    const existing = store.list().at(0);
     const agent = existing ?? (await runCauseEffect(store.createAgent({ ...profile, avatarHue: null })));
     const conversation = new ConversationRuntime(
       store,
@@ -139,7 +143,6 @@ export async function openFixture(root: string, options: ProfileOptions = {}) {
       store,
       limited,
       runs: new AgentRoutineStore(database),
-      timer,
       conversation,
     };
   } catch (failure) {

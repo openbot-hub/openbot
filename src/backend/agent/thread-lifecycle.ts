@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isGameStudioProfile } from "@openbot/contracts/game-studio";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
@@ -25,7 +26,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
+import { Clock, Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { shownFailureDetail } from "../acp-flavor";
 import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -62,12 +63,12 @@ import {
   codexMcpServers,
   codexThreadMcpServers,
   type McpEndpointSource,
+  type McpReconnectSource,
   type McpServerDrop,
   type McpServerSource,
   type McpToolRuntimeSource,
   type McpToolRuntimes,
   mcpFingerprintValues,
-  NO_MCP_TOOL_RUNTIMES,
   openCodeMcpServers,
   providerMcpServerName,
   toMcpShapeFailed,
@@ -108,9 +109,9 @@ import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
 import {
   isArchivedThreadError,
+  isCodexHistoryLocked,
   isCodexThreadInUse,
   isMissingProviderSessionError,
-  providerLabel,
 } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
@@ -226,6 +227,8 @@ const CODEX_UNFIT_PLUGINS_OFF = {
 const CODEX_HOSTED_WEB_SEARCH_OFF = { web_search: "disabled" } as const;
 
 const CODEX_ROUTE_READ_TIMEOUT_MS = 5_000;
+const CODEX_HISTORY_LOCK_WAIT_MS = 15_000;
+const CODEX_HISTORY_LOCK_FIRST_RETRY_MS = 1_000;
 
 function codexModelRoute(client: AgentClient): Effect.Effect<CodexModelRoute> {
   return readCodexModelRoute(client, providerCheckTimeoutMs(CODEX_ROUTE_READ_TIMEOUT_MS)).pipe(
@@ -286,18 +289,19 @@ export interface ThreadLifecycleOptions {
   memories: AgentMemories;
   compaction: ContextCompaction;
   hooks: ThreadLifecycleHooks;
-  mcpServers?: McpServerSource;
-  mcpToolRuntimes?: McpToolRuntimeSource;
-  mcpEndpoint?: McpEndpointSource;
-  mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
-  mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
-  releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
+  mcpServers: McpServerSource;
+  mcpToolRuntimes: McpToolRuntimeSource;
+  mcpEndpoint: McpEndpointSource;
+  mcpProxyFingerprint: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
+  mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  mcpReconnect: McpReconnectSource;
+  releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
   agentEnvironment?: AgentEnvironmentSource;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
-  passwordVaultConnected?: () => boolean;
-  vaultItems?: (agentId: string) => VaultContents;
-  serverHost?: boolean;
-  godotGames?: boolean;
+  passwordVaultConnected: () => boolean;
+  vaultItems: (agentId: string) => VaultContents;
+  serverHost: boolean;
+  godotGames: boolean;
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
@@ -305,13 +309,13 @@ export interface ThreadLifecycleOptions {
   computerUseForegroundInput?: boolean;
   responseStyle?: () => ResponseStyle;
   sharedInstructions?: () => HostSharedInstructions;
-  memoryReview?: () => boolean;
-  skillRevision?: () => boolean;
-  sectionTeammates?: (agentId: string) => SectionTeammates | null;
-  channelForThread?: (threadId: string) => string | null;
-  mcpTaskThread?: (threadId: string) => boolean;
-  branchThread?: (threadId: string) => boolean;
-  importedHistory?: (threadId: string) => boolean;
+  memoryReview: () => boolean;
+  skillRevision: () => boolean;
+  sectionTeammates: (agentId: string) => SectionTeammates | null;
+  channelForThread: (threadId: string) => string | null;
+  mcpTaskThread: (threadId: string) => boolean;
+  branchThread: (threadId: string) => boolean;
+  importedHistory: (threadId: string) => boolean;
   asksFirst?: (agentId: string) => boolean;
 }
 
@@ -324,12 +328,13 @@ export class ThreadLifecycle {
   readonly #compaction: ContextCompaction;
   readonly #hooks: ThreadLifecycleHooks;
   readonly #mcpServers: McpServerSource;
-  readonly #mcpToolRuntimes: McpToolRuntimeSource | undefined;
-  readonly #mcpEndpoint: McpEndpointSource | undefined;
+  readonly #mcpToolRuntimes: McpToolRuntimeSource;
+  readonly #mcpEndpoint: McpEndpointSource;
   readonly #mcpProxyFingerprint: (
     configs: readonly McpServerConfig[],
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
+  readonly #mcpReconnect: McpReconnectSource;
   readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
   readonly #agentEnvironment: (agentId: string) => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
@@ -381,18 +386,19 @@ export class ThreadLifecycle {
       path: () => join(this.#store.database.userDataPath, "provider-archive-retries.json"),
       logFailure: (provider, error) => this.#hooks.logReleaseFailure(provider, error),
     });
-    this.#mcpServers = options.mcpServers ?? (() => []);
+    this.#mcpServers = options.mcpServers;
     this.#mcpToolRuntimes = options.mcpToolRuntimes;
     this.#mcpEndpoint = options.mcpEndpoint;
-    this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
-    this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
-    this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
+    this.#mcpProxyFingerprint = options.mcpProxyFingerprint;
+    this.#mcpProxiedServerIds = options.mcpProxiedServerIds;
+    this.#mcpReconnect = options.mcpReconnect;
+    this.#releaseMcpToolSessions = options.releaseMcpToolSessions;
     this.#agentEnvironment = (agentId) => options.agentEnvironment?.(undefined, undefined, agentId) ?? {};
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
-    this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
-    this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
-    this.#serverHost = options.serverHost ?? false;
-    this.#godotGames = options.godotGames ?? false;
+    this.#passwordVaultConnected = options.passwordVaultConnected;
+    this.#vaultItems = options.vaultItems;
+    this.#serverHost = options.serverHost;
+    this.#godotGames = options.godotGames;
     this.#hostedStorageGb = options.hostedStorageGb ?? (() => null);
     this.#agentCursorDrawn = options.agentCursorDrawn ?? false;
     this.#computerUseOnWayland = options.computerUseOnWayland ?? false;
@@ -400,13 +406,13 @@ export class ThreadLifecycle {
     this.#computerUseForegroundInput = options.computerUseForegroundInput ?? false;
     this.#responseStyle = options.responseStyle ?? (() => DEFAULT_RESPONSE_STYLE);
     this.#sharedInstructions = options.sharedInstructions ?? (() => EMPTY_HOST_SHARED_INSTRUCTIONS);
-    this.#memoryReview = options.memoryReview ?? (() => false);
-    this.#skillRevision = options.skillRevision ?? (() => false);
-    this.#sectionTeammates = options.sectionTeammates ?? (() => null);
-    this.#channelForThread = options.channelForThread ?? (() => null);
-    this.#mcpTaskThread = options.mcpTaskThread ?? (() => false);
-    this.#branchThread = options.branchThread ?? (() => false);
-    this.#importedHistory = options.importedHistory ?? (() => false);
+    this.#memoryReview = options.memoryReview;
+    this.#skillRevision = options.skillRevision;
+    this.#sectionTeammates = options.sectionTeammates;
+    this.#channelForThread = options.channelForThread;
+    this.#mcpTaskThread = options.mcpTaskThread;
+    this.#branchThread = options.branchThread;
+    this.#importedHistory = options.importedHistory;
     this.#asksFirst = options.asksFirst ?? (() => false);
   }
 
@@ -415,7 +421,7 @@ export class ThreadLifecycle {
   }
 
   #toolRuntimes(): McpToolRuntimes {
-    return this.#mcpToolRuntimes?.() ?? NO_MCP_TOOL_RUNTIMES;
+    return this.#mcpToolRuntimes();
   }
 
   runtimeRefreshPending(agentId: string): boolean {
@@ -568,7 +574,7 @@ export class ThreadLifecycle {
     return true;
   });
 
-  consumePendingHandoff(threadId: string): string | undefined {
+  pendingHandoff(threadId: string): string | undefined {
     return this.#pendingHandoffs.get(threadId);
   }
 
@@ -734,7 +740,7 @@ export class ThreadLifecycle {
           const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, reason);
           yield* this.#releaseProviderSession(session.externalSessionId, client);
           yield* threadStep(() => {
-            this.retireProviderSession(currentAgent, session.externalSessionId);
+            this.#forgetSession(session.externalSessionId);
             this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
           });
           return replacement;
@@ -748,6 +754,7 @@ export class ThreadLifecycle {
       }
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
+        client.mustResume?.(session.externalSessionId) ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
@@ -1163,6 +1170,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1414,7 +1422,7 @@ export class ThreadLifecycle {
     const usable = yield* usableMcpServers(configs, toolRuntimes, this.#mcpEndpoint, agent.id).pipe(
       toThreadOperationFailed,
     );
-    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports));
+    const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports, this.#mcpReconnect));
     this.#hooks.reportMcpDrops(client.provider, dropped);
     const route = yield* codexModelRoute(client);
     const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
@@ -1441,10 +1449,11 @@ export class ThreadLifecycle {
           this.codexNetworkAccess(client),
         ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
-          Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
-            `shell_environment_policy.set.${name}`,
-            value,
-          ]),
+          Object.entries({
+            ...client.commandProxyVariables?.(own.read),
+            ...this.#codexCommandCertificates(),
+            ...environment,
+          }).map(([name, value]) => [`shell_environment_policy.set.${name}`, value]),
         ),
       },
     };
@@ -1467,7 +1476,7 @@ export class ThreadLifecycle {
             new ThreadOperationFailed({
               cause: new ProviderStoppedError(
                 "Codex",
-                sourceText("error.provider.cliTimedOut", { provider: providerLabel(client.provider) }),
+                sourceText("error.provider.cliTimedOut", { provider: agentProviderName(client.provider) }),
               ),
             }),
           );
@@ -1801,24 +1810,26 @@ export class ThreadLifecycle {
   #instructions(
     agent: AgentSummary,
     client: AgentClient,
-    section = this.#sectionTeammates(agent.id),
-    homeSkills: readonly HomeSkill[] = [],
-    sideThread = false,
+    section: SectionTeammates | null,
+    homeSkills: readonly HomeSkill[],
+    sideThread: boolean,
     mcpServers: readonly McpServerConfig[],
     instructionsFile: InstructionsFileInPrompt,
-    workspaceSkills: readonly string[] = [],
-    sharedRoot = this.#store.sharedRoot,
-    folders?: readonly string[],
-    mcpTask = false,
+    workspaceSkills: readonly string[],
+    sharedRoot: string,
+    folders: readonly string[],
+    mcpTask: boolean,
+    reactionsRefused: boolean,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
     const mcpToolsByToolCall = mcpToolCallFallback(client, agent.model);
     const options = {
-      ...(folders ? { folders } : {}),
+      folders,
       computerUseNotReady: agentComputerUseEnabled(agent) && !hasComputerUse(mcpServers),
       mcpTask,
       sideThread,
+      reactionsRefused,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
@@ -1850,8 +1861,7 @@ export class ThreadLifecycle {
           ? codexDeferredMcpServers(mcpServers).map((config) => config.name)
           : client.provider === "opencode"
             ? openCodeMcpServers(mcpServers).map((config) => config.name)
-            : // Antigravity 1.5 leaves the tools over its schema budget out (#7427). OpenBot runs the
-              mcpToolsByToolCall
+            : mcpToolsByToolCall
               ? mcpServers
                   .filter((config) => mcpFallbackRunsServer(config, agent))
                   .map(
@@ -1991,6 +2001,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(
@@ -2022,16 +2033,14 @@ export class ThreadLifecycle {
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
     const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;
-    const resumed = yield* Effect.result(
-      client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed),
-    );
+    const resumed = yield* Effect.result(requestResume(client, params).pipe(toThreadOperationFailed));
     let response: DynamicRecord;
     if (Result.isFailure(resumed)) {
       if (client.provider !== "codex" || !isArchivedThreadError(resumed.failure.cause)) return yield* resumed.failure;
       yield* client
         .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
         .pipe(toThreadOperationFailed);
-      response = yield* client.request("thread/resume", params, decodeRecordResponse).pipe(toThreadOperationFailed);
+      response = yield* requestResume(client, params).pipe(toThreadOperationFailed);
     } else response = resumed.success;
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
@@ -2179,6 +2188,10 @@ export class ThreadLifecycle {
     const session = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
     if (session?.externalSessionId !== externalThreadId) return;
     this.#store.database.deactivateProviderSessions(publicThreadId);
+    this.#forgetSession(externalThreadId);
+  }
+
+  #forgetSession(externalThreadId: string): void {
     this.#hooks.endThreadWork(externalThreadId);
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
@@ -2492,6 +2505,22 @@ export class ThreadOperationFailed extends Schema.TaggedError<ThreadOperationFai
 }) {}
 
 const { io: threadIo, sync: threadStep, rewrap: toThreadOperationFailed } = causeHelpers(ThreadOperationFailed);
+
+const requestResume = Effect.fn("ThreadLifecycle.requestResume")(function* (client: AgentClient, params: unknown) {
+  const deadline = (yield* Clock.currentTimeMillis) + CODEX_HISTORY_LOCK_WAIT_MS;
+  let delay = CODEX_HISTORY_LOCK_FIRST_RETRY_MS;
+  while (true) {
+    const resumed = yield* Effect.result(client.request("thread/resume", params, decodeRecordResponse));
+    if (Result.isSuccess(resumed)) return resumed.success;
+    const retries =
+      client.provider === "codex" &&
+      isCodexHistoryLocked(resumed.failure.cause) &&
+      (yield* Clock.currentTimeMillis) + delay <= deadline;
+    if (!retries) return yield* resumed.failure;
+    yield* Effect.sleep(delay);
+    delay *= 2;
+  }
+});
 
 function decodeToolApprovals(value: unknown): CodexToolApprovals | null {
   if (!Array.isArray(value)) return null;

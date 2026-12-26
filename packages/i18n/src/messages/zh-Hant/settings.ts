@@ -87,7 +87,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景未儲存。",
   "settings.chatBackdrop.removeFailed": "背景未移除。",
   "settings.chatColor.title": "聊天顏色",
-  "settings.chatColor.description": "為你的訊息氣泡著色。你伺服器上的成員也能看到。",
+  "settings.chatColor.description":
+    "為你的訊息氣泡著色。你伺服器上的成員也能看到。選擇「無」時，你的氣泡可以使用助手的顏色。",
   "settings.chatColor.yours": "你的聊天顏色",
   "settings.chatColor.agentLabel": "{name} 的聊天顏色",
   "settings.chatColor.none": "無",
@@ -106,7 +107,8 @@ export const messages = {
   "settings.chatColor.green": "綠",
   "settings.chatColor.blue": "藍",
   "settings.bubbleStyle.title": "你的氣泡",
-  "settings.bubbleStyle.description": "在與助手的聊天中，你的氣泡使用助手的顏色。只有你能看到。",
+  "settings.bubbleStyle.description":
+    "在與助手的聊天中，「純色」和「淡色」使用你的聊天顏色。如果選擇「無」，則使用助手的顏色。只有你能看到此樣式。",
   "settings.bubbleStyle.solid": "純色",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "經典",
@@ -447,8 +449,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "關閉",
   "settings.tab.general.title": "常規",
   "settings.tab.general.description": "選擇聊天的工作方式以及 OpenBot 共享的內容。",
-  "settings.tab.agents.title": "智慧體",
-  "settings.tab.agents.description": "當你沒有為某個助手單獨設定時，選擇這台電腦上的助手可以做什麼。",
   "settings.tab.notifications.title": "通知提醒",
   "settings.tab.notifications.description": "選擇 OpenBot 如何提醒你。",
   "settings.tab.voice.title": "語音功能",
@@ -483,8 +483,6 @@ export const messages = {
   "settings.preferences.loadFailed": "你的設定載入失敗。",
   "settings.preferences.saveFailed": "無法儲存此設定。請重試。",
   "settings.agentSelect.placeholder": "選擇智慧體",
-  "settings.agentSelect.empty": "沒有本機智慧體",
-  "settings.agentSelect.label": "安裝給",
   "settings.disconnect.action": "斷開",
   "settings.disconnect.pending": "正在斷開連線…",
   "settings.mobileConnect.phones.title": "你的手機",
@@ -644,7 +642,8 @@ export const messages = {
     other: "你正在為 {count} 個方案付費。請在「帳單」中取消，並等待已付費期限結束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你擁有 {count} 台其他人正在使用的伺服器。請移除其他人，或將伺服器轉讓給新的所有者。",
+    other:
+      "你擁有 {count} 台其他人正在使用的伺服器。請在每台伺服器的伺服器選項 > 成員管理中移除其他人。如果那裡顯示「轉移所有權」，你也可以改為將該伺服器轉讓給新的所有者。",
   },
   "settings.profile.deletion.openBilling": "開啟帳單",
   "settings.profile.deletion.action": "刪除帳號",
@@ -756,9 +755,6 @@ export const messages = {
   "settings.hostedSites.deleting": "移除中…",
   "settings.hostedSites.loadFailed": "託管站點載入失敗。",
   "settings.hostedSites.deleteFailed": "無法刪除該站點。",
-  "settings.hostedSites.reloadFailed": "託管站點重新載入失敗。",
-  "settings.hostedServers.title": "我的伺服器",
-  "settings.hostedServers.description": "每台伺服器都有自己的助手、檔案和自動化任務。",
   "settings.hostedServers.add": "新增伺服器",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU，{memory} GB 記憶體，{disk} GB 儲存",
   "settings.hostedServers.creating": "建立中…",
@@ -841,10 +837,10 @@ export const messages = {
   "settings.voice.language.description": "你所說的語言。「自動」會根據錄音識別語言。",
   "settings.voice.language.modelLanguages": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。聽寫隨後會使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
+    "Parakeet 會自動識別語言。如果它寫成了錯誤的語言，請在這裡選擇你的語言。英語使用 Parakeet Unified EN（{englishSize}）。其他語言使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
   "settings.voice.language.englishOnly": "Bark 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified 只能識別英語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified 只能識別英語。「自動」使用 Parakeet TDT（{automaticSize}）。其他語言使用 Whisper large-v3 turbo（{size}），文字只在你停止後顯示。",
   "settings.voice.language.automatic": "自動識別",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":
@@ -987,6 +983,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "沒有與搜尋匹配的模型。",
   "settings.voice.model.noSuggested": "這裡沒有能很好支援你所有語言的模型。",
+  "settings.voice.model.noneKnowsWell": "這裡還沒有能很好支援這些語言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等級是 OpenBot 對模型掌握你每種語言程度的估計，從 A（最好）到 C。有 3 種或更多語言時，該行顯示最低的等級。短橫線表示模型不支援該語言。",
   "settings.voice.model.parakeetUltra.description":

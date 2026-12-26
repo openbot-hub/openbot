@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, decodeHostProviderAccounts } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
@@ -15,6 +15,7 @@ import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
+import { sharedLoginAccountId } from "@openbot/team-client/plan-limits";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { StoredProviderAccount } from "../src/backend/agent/provider-account-store";
@@ -318,6 +319,11 @@ async function call(path: string, body: unknown) {
 const rows = () => agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts ?? [];
 const row = (id: string) => rows().find((account) => account.id === id);
 
+async function clientSharedAccount(): Promise<string | null> {
+  const listed = decodeHostProviderAccounts(await call(PROVIDER_ACCOUNTS_ROUTES.list, {}));
+  return sharedLoginAccountId(listed.providers.find((provider) => provider.provider === "codex")?.accounts);
+}
+
 async function endedSignIn(path: string, body: unknown): Promise<string | null> {
   const result = await waitFor("the sign-in to end", async () => {
     const status = await call(path, body);
@@ -575,9 +581,12 @@ try {
   assert.equal(row(expired.id)?.state, "connected");
   assert.equal(store.get(agent.id)?.providerAccountId, expired.id);
   pass("The first account keeps a login that another row has, and names that row", row("default"));
+  assert.equal(await clientSharedAccount(), expired.id);
+  pass("A client of the Team API finds the row that shares the login by its name", expired.id);
 
   await runCauseEffect(agents.renameProviderAccount("codex", expired.id, EXPIRED_LOGIN));
   assert.equal(row("default")?.message, shared("#2"));
+  assert.equal(await clientSharedAccount(), expired.id);
   await runCauseEffect(agents.renameProviderAccount("codex", expired.id, "Work"));
   pass("The status does not name an email address", shared("#2"));
 
@@ -586,6 +595,7 @@ try {
   await waitFor("the different login", () => row("default")?.email === OWN_LOGIN);
   await waitFor("the other row", () => row(expired.id)?.state === "connected");
   assert.equal(row("default")?.message, null);
+  assert.equal(await clientSharedAccount(), null);
   pass("The status goes away when the first account has a different login", row("default"));
 
   await writeFile(join(codexHome, "auth.json"), JSON.stringify({ email: EXPIRED_LOGIN }));

@@ -63,6 +63,8 @@ export interface BrowserHostTab {
   pendingOperations: number;
   opening?: boolean;
   crashes?: number;
+  crashProcessLimit?: number | null;
+  processLimitHits?: number | null;
   endingSilentPage?: boolean;
   documents: number;
   challengeWait?: { document: number; waitedMs: number };
@@ -128,6 +130,11 @@ export function restoreWebContentsFocus(previous: WebContents | null, controlled
     if (window && !window.isDestroyed()) window.focus();
     previous.focus();
   }
+}
+
+export function restoreFocusTakenByPage(previous: WebContents | null, page: WebContents): void {
+  if (previous && !page.isDestroyed() && page.isFocused() && BrowserWindow.getFocusedWindow())
+    restoreWebContentsFocus(previous, page);
 }
 
 export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean {

@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Bu ana makineyi oluşturan OpenBot e-postasıyla oturum açın.",
   "error.team.hostNotConfigured": "Ekip ana makinesi yapılandırılmadı.",
   "error.team.alreadyConfigured": "Ekip sunucusu zaten yapılandırıldı.",
-  "error.team.identityCreateFailed": "Ekip kimliği oluşturulurken bir sorun çıktı.",
   "error.team.accountChangedDuringCreate": "Bu sunucu oluşturulurken oturum açılan hesap değişti.",
-  "error.team.notConfigured": "Bu OpenBot yapılandırılmadı.",
   "error.team.keyRotationMissing": "Bekleyen bir sunucu anahtarı değişikliği yok.",
   "error.team.serverNotActive": "Bu sunucu artık oturum açılan hesap için etkin sunucu değil.",
   "error.team.newServerHasWallet":
@@ -81,6 +79,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Bu bağlantı rutin kontrol betiklerini desteklemiyor.",
   "error.team.routineEndTimesUnsupported": "Bu bağlantı rutin bitiş zamanlarını desteklemiyor.",
   "error.team.routineModelsUnsupported": "Bu bağlantı rutin modellerini desteklemiyor.",
+  "error.team.threadModelsUnsupported": "Bu bağlantı, mesaj dizisi modellerini desteklemiyor.",
   "error.team.historyDeleteUnsupported": "Geçmiş silme bu bağlantı tarafından desteklenmiyor.",
   "error.team.channelTaskCancelUnsupported": "Kanal görevlerini iptal etme bu bağlantı tarafından desteklenmiyor.",
   "error.team.membersCannotDeleteChannels": "Kanalları silme yetkisi üyelerde yok.",

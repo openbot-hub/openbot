@@ -17,6 +17,7 @@ import {
   type VaultLogin,
   type VaultLoginReport,
   websiteMatchesOrigin,
+  websiteOnSite,
   websiteUrl,
 } from "../backend/password-vault";
 import { stopWindowsProcessTree } from "../backend/windows-process-tree";
@@ -218,16 +219,12 @@ function defaultMatch(match: number | null): boolean {
   return match === null || match === 0 || match === 1;
 }
 
-function sameSite(website: URL, origin: string): boolean {
-  return websiteMatchesOrigin({ url: `https://${website.host}`, autofill: "anywhere" }, origin);
-}
-
 function uriSkipReason(
   entry: { uri: string; match: number | null },
   origin: string,
 ): SkippedVaultLogin["reason"] | null {
   const website = websiteUrl(entry.uri);
-  if (!website || !isWebProtocol(website) || !sameSite(website, origin)) return null;
+  if (!website || !isWebProtocol(website) || !websiteOnSite(website, origin)) return null;
   if (entry.match === 2 || entry.match === 3 || entry.match === 4) return "matchRule";
   return website.protocol === "http:" && (entry.match === null || entry.match === 0) ? "httpWebsite" : null;
 }
@@ -247,10 +244,6 @@ function itemFit(item: Item, folderId: string, origin: string): "fits" | Skipped
     skipReason ??= uriSkipReason({ uri: entry.uri, match }, origin);
   }
   return skipReason && item.reprompt !== undefined && item.reprompt !== 0 ? "reprompt" : skipReason;
-}
-
-function matches(item: Item, folderId: string, origin: string): boolean {
-  return itemFit(item, folderId, origin) === "fits";
 }
 
 export class BitwardenConnectorService implements PasswordVault {
@@ -468,7 +461,7 @@ export class BitwardenConnectorService implements PasswordVault {
           try: () => Schema.decodeUnknownSync(itemSchema)(JSON.parse(output)),
           catch: failure,
         });
-        if (item.id !== id || !matches(item, session.folderId, origin)) return null;
+        if (item.id !== id || itemFit(item, session.folderId, origin) !== "fits") return null;
         if (kind === "password") return item.login?.password ?? null;
         const savedKey = item.login?.totp;
         if (!savedKey) return null;

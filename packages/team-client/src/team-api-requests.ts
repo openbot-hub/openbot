@@ -25,6 +25,7 @@ import {
   type CancelQueuedMessageInput,
   type ConversationSnapshot,
   type CreateRoutineInput,
+  copyRoutineModel,
   decodeChannel,
   decodeChannelMemories,
   decodeChannelMemory,
@@ -83,9 +84,11 @@ import {
   remoteBrowserSecretResponse,
   type SetAgentMemoryInclusionInput,
   type SetMessagePinnedInput,
+  type SetThreadModelInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
   type StopRoutineRunInput,
+  type ThreadModelChoice,
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -156,6 +159,7 @@ import {
 } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import {
   decodeLiveVoiceSessionResponse,
+  decodeLiveVoiceStopResponse,
   LIVE_VOICE_ROUTES,
   type LiveVoiceSessionResponse,
   type LiveVoiceStartRequest,
@@ -190,9 +194,9 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
   type RoutineRunPlaceEntry,
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
+import { decodeThreadModel, THREAD_MODELS_ROUTES } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VOICE_AGENT_PREPARE_ROUTE } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
-import { WORKFLOW_BUILDER_ROUTES } from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
@@ -210,7 +214,6 @@ import {
   updateAgentRoutineOnce,
   updateChannelRoutineOnce,
 } from "./routines-once";
-import { decodeRemoteWorkflowBuilderSession } from "./workflow-decoding";
 
 export class TeamRequestError extends Schema.TaggedError<TeamRequestError>()("TeamRequestError", {
   cause: Schema.Defect(),
@@ -338,8 +341,8 @@ export const startLiveVoice = Effect.fn("TeamClient.startLiveVoice")(function* (
 export const stopLiveVoice = Effect.fn("TeamClient.stopLiveVoice")(function* (
   request: TeamApiRequest,
   sessionId: string,
-): Effect.fn.Return<void, TeamRequestError> {
-  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, ignoreResponse, { sessionId }));
+): Effect.fn.Return<string | undefined, TeamRequestError> {
+  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, decodeLiveVoiceStopResponse, { sessionId }));
 });
 
 export const getGeminiLiveVoiceStatus = Effect.fn("TeamClient.getGeminiLiveVoiceStatus")(function* (
@@ -473,8 +476,18 @@ export const setMessagePinned = Effect.fn("TeamClient.setMessagePinned")(functio
 
 export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   request: TeamApiRequest,
-  { agentId, text, attachmentDraftIds, clientMessageId }: StartAgentTaskInput,
+  { agentId, text, attachmentDraftIds, clientMessageId, model }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
+  if (model)
+    return yield* teamCall(() =>
+      request("POST", THREAD_MODELS_ROUTES.start, decodeAgentTask, {
+        agentId,
+        text,
+        attachmentDraftIds: attachmentDraftIds ?? [],
+        model: copyRoutineModel(model),
+        ...(clientMessageId === undefined ? {} : { clientMessageId }),
+      }),
+    );
   return yield* teamCall(() =>
     attachmentDraftIds?.length
       ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
@@ -491,22 +504,18 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   );
 });
 
-export function workflowBuilderRequests(
+export const setThreadModel = Effect.fn("TeamClient.setThreadModel")(function* (
   request: TeamApiRequest,
-  supported: () => boolean,
-): Pick<OpenBotDesktopApi["workflows"], "builderOpen" | "builderSend" | "builderRuntime"> {
-  const post = <T>(path: string, decode: (value: unknown) => T, body: TeamProtocolV2Json): Promise<T> => {
-    if (!supported()) return Promise.reject(new Error(sourceText("error.workflow.serverTooOld")));
-    return request("POST", path, decode, body);
-  };
-  return {
-    builderOpen: ({ workflowId }) =>
-      post(WORKFLOW_BUILDER_ROUTES.open, decodeRemoteWorkflowBuilderSession, { workflowId }),
-    builderSend: (input) => post(WORKFLOW_BUILDER_ROUTES.send, decodeAgentTask, decodeTeamProtocolV2Json(input)),
-    builderRuntime: (input) =>
-      post(WORKFLOW_BUILDER_ROUTES.runtime, decodeRemoteWorkflowBuilderSession, decodeTeamProtocolV2Json(input)),
-  };
-}
+  { agentId, taskId, model }: SetThreadModelInput,
+): Effect.fn.Return<ThreadModelChoice | null, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", THREAD_MODELS_ROUTES.set, decodeThreadModel, {
+      agentId,
+      taskId,
+      model: model && copyRoutineModel(model),
+    }),
+  );
+});
 
 export const runQueuedMessageAsAgentTask = Effect.fn("TeamClient.runQueuedMessageAsAgentTask")(function* (
   request: TeamApiRequest,
@@ -1187,10 +1196,10 @@ export function withRoutineEndTime<R extends { active: boolean; endsAt?: string;
 export function routineEndTimeInput(
   schedule: RoutineSchedule | undefined,
   endsAt: string | null | undefined,
-  now = Date.now(),
 ): string | null | undefined {
   if (endsAt === undefined || isOnceSchedule(schedule)) return undefined;
-  if (endsAt !== null && Date.parse(endsAt) <= now) throw new Error(sourceText("error.backend.routineEndTimePassed"));
+  if (endsAt !== null && Date.parse(endsAt) <= Date.now())
+    throw new Error(sourceText("error.backend.routineEndTimePassed"));
   return endsAt;
 }
 

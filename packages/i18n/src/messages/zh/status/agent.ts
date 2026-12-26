@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "允许 {name} 的这次请求。",
   "status.agent.mcpConsentAllowAlways": "始终允许",
   "status.agent.mcpConsentAllowAlwaysDetail": "为以后的 {name} 请求记住此访问权限。",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "不再为此工具询问。{name} 的其他工具仍可能询问。",
   "status.agent.mcpConsentDecline": "不允许",
   "status.agent.mcpConsentDeclineDetail": "继续阻止访问。",
   "status.agent.claudeWriteOutside": "写入 {path}，它位于助手的工作区、共享文件夹和临时文件夹之外。",
@@ -32,9 +33,16 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
   "status.agent.routineSkippedNotRunning": "已跳过：OpenBot 当时未在运行",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
+  "status.agent.modelSwitchedForErrorReason": "服务商出错，已切换到 {model}：{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "模型的回复三次超出了输出上限。",
+  "status.agent.modelSwitchCauseContextFull": "该对话已占满模型的上下文窗口，模型没有空间回复。",
+  "status.agent.modelSwitchCauseStalled": "{provider} 停止了响应。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} 的连接已断开。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google 已停用此 Google 账户的 Gemini 使用权限。已切换到 {model}。要请 Google 重新启用该账户：{link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google 表示你的账户无法使用 {previous}。已切换到 {model}。要再次尝试，请选择它。",
   "status.agent.modelReturnedAfterError": "服务商出错后，已切换回 {model}。",
@@ -91,6 +99,8 @@ export const messages = {
     "将 {agents} 移到浏览器配置文件 {profile}。它们会使用其中的登录信息和 Cookie。它们打开的标签页会关闭。",
   "status.agent.commitCoAuthorOff": "不再将 OpenBot 作为共同作者添加到所有智能体的提交中。",
   "status.agent.commitCoAuthorOn": "重新将 OpenBot 作为共同作者添加到所有智能体的提交中。",
+  "status.agent.whatsappReadOnly":
+    "将 WhatsApp 号码 {number} 上的 {place} 设为只读。OpenBot 会继续读取，但不再在那里发帖或回复。",
   "status.agent.browserProfileNew":
     "新建浏览器配置文件 {profile} 并将 {agents} 移到其中。它没有登录信息。它们打开的标签页会关闭。",
   "status.agent.browserProfileShared":
@@ -143,6 +153,7 @@ export const messages = {
   "status.agent.browserActing": "正在使用网页…",
   "status.agent.browserPaying": "正在发送付款…",
   "status.agent.browserReviewing": "正在查看网页…",
+  "status.agent.sharedComputerWaiting": "正在等待 {computer}。如果它询问，请在那台电脑上允许此操作。",
   "status.agent.memoriesSearching": "正在搜索它的记忆…",
   "status.agent.chatsSearching": "正在搜索以往的对话…",
   "status.agent.memoriesSearched": {
@@ -168,7 +179,12 @@ export const messages = {
   "status.agent.agentCoordinating": "正在与另一个智能体协调…",
   "status.agent.agentResponseReviewing": "正在查看另一个智能体的回复…",
   "status.agent.commandRunningUnnamed": "正在运行命令…",
+  "status.agent.stepsRunning": { other: "正在运行 {count} 个步骤…" },
   "status.agent.toolStepWorking": "正在处理下一个借助工具的步骤…",
+  "status.agent.toolsFinding": "正在查找合适的工具…",
+  "status.agent.toolsReading": "正在阅读工具的用法…",
+  "status.agent.toolUsing": "正在使用工具“{tool}”…",
+  "status.agent.appToolUsing": "正在使用 {app} 中的“{tool}”…",
   "status.agent.webSearching": "正在网上搜索“{query}”…",
   "status.agent.urlFetching": "正在打开 {host}…",
   "status.agent.fileReading": "正在读取 {name}…",

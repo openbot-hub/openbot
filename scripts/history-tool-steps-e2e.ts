@@ -38,6 +38,7 @@ const agent = {
 } satisfies AgentSummary;
 
 const traces = new TurnTraces();
+const maskAppNames = (value: string) => value.replaceAll("privateName", "•••");
 function reply(turnId: string, createdAt: string, text: string, names: ToolFixture[]): ConversationMessage {
   traces.begin(turnId, createdAt, "claude");
   for (const [index, fixture] of names.entries()) {
@@ -46,8 +47,8 @@ function reply(turnId: string, createdAt: string, text: string, names: ToolFixtu
     const item = typeof fixture === "string" ? { type: "toolCall", name } : { type: "toolCall", ...fixture };
     traces.observe(turnId, id, "tool", {
       completed: false,
-      text: toolProgressText(item, false),
-      ...toolTraceDetail(item, (value) => value.replaceAll("privateName", "•••")),
+      text: toolProgressText(item, false, maskAppNames),
+      ...toolTraceDetail(item, maskAppNames),
     });
     if (name.endsWith("pending")) continue;
     const failed = name.endsWith("quote_generation") || name.endsWith("long_error");
@@ -201,6 +202,43 @@ try {
     damagedCursor: "cursor",
   });
   assert.equal((await page("history_search", { query: "youart", after: agent.updatedAt })).messages.length, 0);
+  const afterResults: Record<string, string> = {};
+  for (const after of [
+    "2025-02-29",
+    "2025-02-29T12:00:00Z",
+    "2025-02-29T12:00",
+    "2026-04-31T00:00-04:00",
+    "2024-02-29",
+    "2024-02-29T12:00:00Z",
+    "2026-04-30T00:00",
+    "2026-04-30T00:00-04:00",
+    "2026-04-30T00:00:00+0200",
+    "2026-04-30T24:00:00Z",
+    "2026-04-30T10:00:00.123456+02:00",
+  ]) {
+    afterResults[after] = await page("history_search", { query: "youart", after }).then(
+      ({ messages }) => `found ${messages.length}`,
+      (error: unknown) => (error instanceof z.ZodError ? `refused ${error.issues[0]?.path.join(".")}` : String(error)),
+    );
+  }
+  process.stdout.write(`${JSON.stringify(afterResults, null, 2)}\n`);
+  assert.deepEqual(
+    afterResults,
+    {
+      "2025-02-29": "refused after",
+      "2025-02-29T12:00:00Z": "refused after",
+      "2025-02-29T12:00": "refused after",
+      "2026-04-31T00:00-04:00": "refused after",
+      "2024-02-29": "found 1",
+      "2024-02-29T12:00:00Z": "found 1",
+      "2026-04-30T00:00": "found 1",
+      "2026-04-30T00:00-04:00": "found 1",
+      "2026-04-30T00:00:00+0200": "found 1",
+      "2026-04-30T24:00:00Z": "found 1",
+      "2026-04-30T10:00:00.123456+02:00": "found 1",
+    },
+    "A date window accepts each time on a real day and refuses a day that does not exist (#41321).",
+  );
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
   assert.equal((await page("history_read", { messageId: image.id })).messages[0]?.matchedTools, undefined);
@@ -321,7 +359,11 @@ try {
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),
-    JSON.stringify({ workflow, avatar, both, hiddenSteps, cursorRefusals, oneWord, unread, passed: true }, null, 2),
+    JSON.stringify(
+      { workflow, avatar, both, hiddenSteps, cursorRefusals, afterResults, oneWord, unread, passed: true },
+      null,
+      2,
+    ),
   );
 } finally {
   database.close();

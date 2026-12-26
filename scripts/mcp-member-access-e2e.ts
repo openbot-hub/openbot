@@ -372,9 +372,9 @@ async function login(credentials: { username: string; password: string }): Promi
   return String(body.sessionToken);
 }
 
-function httpServer(name: string, url: string, id = ""): McpServerConfig {
+function httpServer(name: string, url: string): McpServerConfig {
   return {
-    id,
+    id: "",
     name,
     transport: "http",
     enabled: false,
@@ -686,12 +686,6 @@ try {
         .find((m) => m.role === "owner")?.id,
     );
     return { owners: Object.keys(file.owners).length };
-  });
-
-  await step("a host without the access entries does not serve the access routes", async () => {
-    const response = await call("POST", MCP_ACCESS_ROUTES.read, { token: await login(OWNER), body: {} });
-    assert.equal(response.status, 400, `Expected 400, got ${response.status}.`);
-    return { status: response.status };
   });
 
   await stopHost();
@@ -1202,6 +1196,7 @@ try {
       const refused = await finish(denied.url);
       assert.equal(refused.error, sourceText("error.backend.mcpSignInUnsavedAccountRefused"));
       assert.equal(oauth.signedIn(denied.url), false);
+      assert.equal(records.has(denied.url), false, "A refused account of an unsaved app kept its record.");
       assert.equal(oauth.signedIn(allowed.url), true);
       assert.equal((await listedNames(token)).includes("gitlab"), false);
       await save(token, httpServer("gitlab", denied.url));

@@ -26,6 +26,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
+const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
@@ -45,6 +46,7 @@ const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-driver
 
 const CALL_MARK = "PROFILE-CALL";
 const HOLD_MARK = "PROFILE-HOLD";
+const KEY_HOME_MARK = "e2e-api-key-account";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
@@ -74,9 +76,13 @@ const ENDPOINT = {
 } as const;
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
+  process.exit(0);
+}
+if (process.argv.includes("--with-api-key")) {
+  writeFileSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}", "");
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
@@ -100,7 +106,7 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
+    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
@@ -196,6 +202,7 @@ interface UsageToolAccount {
   providerAccountId: string;
   label?: string;
   yours?: boolean;
+  sharesQuotaWith?: string;
   windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
 }
 
@@ -233,6 +240,11 @@ const report: {
     personChoice: { model: string; account: string | null; pin: string | null };
     pinnedBefore: string | null;
     created: { model: string; account: string | null; pin: string | null };
+  };
+  keyAccount?: {
+    id: string;
+    poolAccount: string;
+    choices: { strategy: string; picked: string | null; afterMessage: string | null; backInPool: string | null }[];
   };
   liveVoice?: { saved: string | null; afterRemove: string | null; automatic: string | null };
   checks: { name: string; passed: boolean }[];
@@ -526,6 +538,49 @@ try {
     JSON.stringify(privateCard),
   );
 
+  const ownRow = () =>
+    agents
+      .getStatus()
+      .providers?.find((provider) => provider.id === "codex")
+      ?.accounts?.find((account) => account.id === "default");
+  await writeFile(sharedLoginFile, "");
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to share the login", () => ownRow()?.message);
+  const sharedUsage = await callTool("read usage of one login in two accounts", coordinator.id, "read_usage");
+  pass(
+    "read_usage says that the second account shares the quota of the first one, and shows no email",
+    sharedUsage.body?.accounts?.length === 2 &&
+      sharedUsage.body.accounts[0]?.sharesQuotaWith === undefined &&
+      sharedUsage.body.accounts[1]?.providerAccountId === second.id &&
+      sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
+      !sharedUsage.text.includes("@"),
+    sharedUsage.text,
+  );
+  const sharedMemberUsage = await callTool(
+    "read usage of one login for a member",
+    coordinator.id,
+    "read_usage",
+    {},
+    MEMBER,
+  );
+  pass(
+    "read_usage for a member does not name an account that the member does not see",
+    sharedMemberUsage.body?.accounts?.length === 1 && !sharedMemberUsage.text.includes("sharesQuotaWith"),
+    sharedMemberUsage.text,
+  );
+  await rm(sharedLoginFile);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to have its own login", () => ownRow()?.email === "codex@example.com");
+  const separateUsage = await callTool("read usage of two logins", coordinator.id, "read_usage");
+  pass(
+    "read_usage has no shared quota after the first account has a different login",
+    usage.text.includes(second.id) &&
+      !usage.text.includes("sharesQuotaWith") &&
+      separateUsage.body?.accounts?.length === 2 &&
+      !separateUsage.text.includes("sharesQuotaWith"),
+    separateUsage.text,
+  );
+
   const turnedOffReason =
     "These models are turned off, so the model picker does not show them. An admin turns them on in Server settings > Providers > ChatGPT > Models.";
   const turnedOffOrder = [...EXTRA_MODELS, OTHER_MODEL];
@@ -703,19 +758,31 @@ try {
     agentId: worker.id,
     fallbackModels: [MODEL],
   });
+  const tokenField = `ghp_${"a1".repeat(18)}`;
+  const secretToolField = await callTool("secret-shaped update_profile field", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    fallbackModels: [MODEL],
+    [tokenField]: true,
+  });
   const entryFields = "Each backupModels.order entry takes only: provider, model, providerAccountId, reasoningEffort.";
   pass(
-    "A field that update_profile does not take is refused with the fields that its object takes",
+    "A field that update_profile does not take is refused with the fields that its object takes and the refused field name, not its value",
     refused(
       extraBackupField,
       `Remove unsupported profile fields. backupModels takes only: automatic, order, switchAtPercentLeft. ${entryFields}`,
     ) &&
       refused(extraEntryField, `Remove unsupported profile fields. ${entryFields}`) &&
       refused(extraToolField, "Remove unsupported profile fields. update_profile takes only: agentId, name,") &&
-      [extraBackupField, extraEntryField, extraToolField].every(
-        (call) => !call.text.includes("effortLevel") && !call.text.includes("fallbackModels"),
-      ),
+      refused(extraBackupField, "Refused fields: models.") &&
+      refused(extraEntryField, "Refused fields: effortLevel.") &&
+      refused(extraToolField, "Refused fields: fallbackModels.") &&
+      [extraBackupField, extraEntryField, extraToolField].every((call) => !call.text.includes(MODEL)),
     [extraBackupField, extraEntryField, extraToolField].map((call) => call.text).join("\n"),
+  );
+  pass(
+    "A refused field name that looks like a secret is only counted",
+    refused(secretToolField, "Refused fields: fallbackModels and 1 more.") && !secretToolField.text.includes("ghp_"),
+    secretToolField.text,
   );
   const hueChoices =
     "avatarHue: Invalid avatar hue. Use the nearest of 0 red, 30 orange, 55 yellow, 100 lime, 150 green, 185 cyan, 215 blue, 245 indigo, 280 violet, 320 magenta, or null for automatic. Correct the arguments and retry.";
@@ -1097,7 +1164,46 @@ try {
     personChoice.model === ACCOUNT_MODEL && personChoice.account === second.id && personChoice.pin === null,
     JSON.stringify(personChoice),
   );
+  await runCauseEffect(agents.connectProviderAccountKey("codex", null, "sk-e2e-account-key-2290"));
+  const keyAccount = accounts.list("codex").find((account) => account.id !== second.id);
+  assert.ok(keyAccount, "The API key account was not created.");
+  await waitFor("the API key account to connect", () =>
+    agents
+      .getStatus()
+      .providers?.find((row) => row.id === "codex")
+      ?.accounts?.some(
+        (account) => account.id === keyAccount.id && account.state === "connected" && account.usesApiKey,
+      ),
+  );
+  const afterMessage = async (agentId: string) => {
+    const sent = await runCauseEffect(agents.sendMessage({ agentId, text: "Hello again." }));
+    const sentId = sent.deliveries[0]?.id;
+    assert.ok(sentId, "pool strategy turn: no delivery");
+    await waitFor("the pool strategy turn to end", () => mailbox.getDelivery(sentId)?.delivery.status === "completed");
+    return choiceOf(agentId).account;
+  };
+  const keyChoices: NonNullable<typeof report.keyAccount>["choices"] = [];
+  for (const strategy of ["fillFirst", "spread"] as const) {
+    await runCauseEffect(accounts.setPool("codex", { leftOut: ["default"], strategy }));
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: keyAccount.id }));
+    const picked = choiceOf(pooled.id).account;
+    const kept = await afterMessage(pooled.id);
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: null }));
+    keyChoices.push({ strategy, picked, afterMessage: kept, backInPool: await afterMessage(pooled.id) });
+  }
+  report.keyAccount = { id: keyAccount.id, poolAccount: second.id, choices: keyChoices };
+  pass(
+    "With Pool accounts on, an agent that a person puts on an API key account stays on it",
+    keyChoices.every((choice) => choice.picked === keyAccount.id && choice.afterMessage === keyAccount.id),
+    JSON.stringify(report.keyAccount),
+  );
+  pass(
+    "With Pool accounts on, a person can move an agent from an API key account back to the pool",
+    keyChoices.every((choice) => choice.backInPool === second.id),
+    JSON.stringify(report.keyAccount),
+  );
   await runCauseEffect(accounts.setPool("codex", null));
+  await runCauseEffect(agents.removeProviderAccount("codex", keyAccount.id));
 
   await runCauseEffect(accounts.setLiveVoiceAccount(second.id));
   const reloaded = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
@@ -1192,7 +1298,6 @@ try {
         .join(",") === `${MODEL}@default,${OTHER_MODEL}@${second.id}`,
     keptOutgoing.text,
   );
-  const queuedEffort = storedAgent(busy.id).pendingRuntime?.reasoningEffort;
   const modelWhileQueued = await callTool(
     "change the model while an account change waits",
     coordinator.id,
@@ -1204,19 +1309,12 @@ try {
     },
   );
   const mergedQueue = storedAgent(busy.id).pendingRuntime;
-  const mergedModel = agents
-    .listModels()
-    .find((option) => option.provider === "codex" && option.id === EXTRA_MODELS[0]);
-  const expectedEffort =
-    queuedEffort && mergedModel?.supportedReasoningEfforts.includes(queuedEffort)
-      ? queuedEffort
-      : mergedModel?.defaultReasoningEffort;
   pass(
     "A model change while an account change waits joins the waiting change and keeps its account",
     modelWhileQueued.success &&
       mergedQueue?.providerAccountId === second.id &&
       mergedQueue.model === EXTRA_MODELS[0] &&
-      mergedQueue.reasoningEffort === expectedEffort &&
+      mergedQueue.reasoningEffort === "medium" &&
       storedAgent(busy.id).model === MODEL &&
       storedAgent(busy.id).providerAccountId === undefined,
     `${modelWhileQueued.text} ${JSON.stringify(mergedQueue)}`,

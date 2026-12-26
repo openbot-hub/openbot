@@ -90,7 +90,7 @@ import {
   Trash2,
   UserPlus,
   UserRound,
-  Users,
+  UsersRound,
   Variable,
   X,
 } from "@/shared/ui/icons";
@@ -141,7 +141,8 @@ export function ServerProviderScreen() {
   const serverId = params.serverId;
   const provider = isAgentProvider(params.provider) ? params.provider : null;
   const providers = useServerProviders(serverId);
-  const { available, admin, status, runtimes, rows, applyRuntimes, refreshStatus } = providers;
+  const { available, admin, status, runtimes, offProviders, rows, applyRuntimes, applyOffProviders, refreshStatus } =
+    providers;
   const accounts = useServerProviderAccounts(serverId, admin);
   const row = rows.find((candidate) => candidate.id === provider);
   const models = useProviderModels(serverId, row?.status?.off ? null : provider, admin);
@@ -240,6 +241,7 @@ export function ServerProviderScreen() {
   const keyAccounts = providerAccountsAreKeys(provider);
   const connectKey = admin.accounts?.connectKey ?? null;
   const providerUse = provider !== "acp" ? admin.providerUse : null;
+  const useUnknown = providerUse !== null && offProviders.data === undefined;
   const addWithKey = connectable && apiKeyAccountsOffered(provider, admin.accounts);
   const claudePlanHint =
     provider === "claude" && state === "sign-in-required" && !keySaved
@@ -252,9 +254,8 @@ export function ServerProviderScreen() {
   const providerName = row.name;
   function setProviderOn(on: boolean) {
     if (!providerUse || !provider) return;
-    const target = provider;
     void run("use", async () => {
-      await providerUse.set(target, on);
+      await applyOffProviders(await providerUse.set(provider, on));
       await Promise.all([refreshStatus(), accounts.refresh()]);
     });
   }
@@ -262,7 +263,6 @@ export function ServerProviderScreen() {
   const downloadBytes = off && isManagedRuntimeProvider(provider) ? (download.data?.bytes ?? 0) : 0;
   function deleteDownload() {
     if (!providerDownload || !provider || !isManagedRuntimeProvider(provider)) return;
-    const target = provider;
     const { t, format } = currentText();
     showConfirmSheet(
       t("mobile.server.providers.deleteTitle", { name: providerName }),
@@ -274,7 +274,7 @@ export function ServerProviderScreen() {
           style: "destructive",
           onPress: () =>
             void run("delete-download", async () => {
-              await providerDownload.remove(target);
+              await providerDownload.remove(provider);
               await Promise.all([download.refetch(), runtimes.refetch(), refreshStatus()]);
             }),
         },
@@ -284,7 +284,6 @@ export function ServerProviderScreen() {
   const signedInAs = row.status?.email ?? row.name;
   function disconnect() {
     if (!signOut || !provider) return;
-    const target = provider;
     const blocked =
       users.length > 0
         ? currentText().t("mobile.server.providers.disconnectBlocked", {
@@ -303,7 +302,7 @@ export function ServerProviderScreen() {
           style: "destructive",
           onPress: () =>
             void run("sign-out", async () => {
-              await signOut(target);
+              await signOut(provider);
               await Promise.all([refreshStatus(), accounts.refresh()]);
             }),
         },
@@ -324,7 +323,6 @@ export function ServerProviderScreen() {
           </View>
         }
         name={row.name}
-        nameLabel={row.name}
         subtitle={
           <View className="items-start gap-1.5">
             <Chip size="sm" variant="soft" color={providerStatusColor(row)} accessibilityRole="text">
@@ -454,7 +452,7 @@ export function ServerProviderScreen() {
           footer={
             off
               ? t("mobile.server.providers.turnOnToUse", { name: row.name })
-              : !admin.defaultProvider
+              : useUnknown || !admin.defaultProvider
                 ? undefined
                 : isDefault
                   ? t("mobile.server.providers.startsWith", { name: row.name })
@@ -463,14 +461,17 @@ export function ServerProviderScreen() {
                     : undefined
           }
           loadFailed={
-            defaultProvider.current.isError
-              ? errorMessage(defaultProvider.current.error, t("mobile.server.providers.loadFailed"))
-              : models.list.isError
-                ? errorMessage(models.list.error, t("mobile.server.providers.modelsLoadFailed"))
-                : null
+            offProviders.isError
+              ? errorMessage(offProviders.error, t("mobile.server.providers.loadFailed"))
+              : defaultProvider.current.isError
+                ? errorMessage(defaultProvider.current.error, t("mobile.server.providers.loadFailed"))
+                : models.list.isError
+                  ? errorMessage(models.list.error, t("mobile.server.providers.modelsLoadFailed"))
+                  : null
           }
-          retrying={defaultProvider.current.isFetching || models.list.isFetching}
+          retrying={offProviders.isFetching || defaultProvider.current.isFetching || models.list.isFetching}
           onRetry={() => {
+            if (offProviders.isError) void offProviders.refetch();
             if (defaultProvider.current.isError) void defaultProvider.current.refetch();
             if (models.list.isError) void models.list.refetch();
           }}
@@ -480,8 +481,8 @@ export function ServerProviderScreen() {
           {providerUse ? (
             <SettingsRow leading={<RowIcon icon={Power} />}>
               <SettingsSwitch
-                value={!off}
-                disabled={busy}
+                value={useUnknown ? state === "available" : !off}
+                disabled={busy || useUnknown}
                 label={t("mobile.server.providers.useProvider", { name: row.name })}
                 dark={theme === "dark"}
                 onValueChange={setProviderOn}
@@ -984,7 +985,7 @@ function ProviderAccountsSection({
       )}
     >
       {poolOffered ? (
-        <SettingsRow leading={<RowIcon icon={Users} />} supportingText={t("mobile.server.providers.poolHint")}>
+        <SettingsRow leading={<RowIcon icon={UsersRound} />} supportingText={t("mobile.server.providers.poolHint")}>
           <SettingsSwitch
             value={Boolean(pool)}
             disabled={busy}

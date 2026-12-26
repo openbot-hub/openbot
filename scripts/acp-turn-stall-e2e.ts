@@ -9,8 +9,8 @@ import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
   type AcpFlavor,
+  CURSOR_ACP_FLAVOR,
   customAgentFlavor,
-  DEFAULT_ACP_FLAVOR,
   DEVIN_ACP_FLAVOR,
   GROK_ACP_FLAVOR,
   HERMES_ACP_FLAVOR,
@@ -49,6 +49,7 @@ interface Report {
   answerAfterCancel?: { status: string | null; reply: string; error: string | null };
   confirmedCancel?: { status: string | null; error: string | null; elapsedMs: number };
   toolAfterCancel?: { status: string | null; error: string | null };
+  sameStep?: Record<string, { status: string | null; reply: string; error: string | null }>;
   hermesStallNotice?: { notice: string; status: string | null; reply: string; error: string | null }[];
   retry?: { status: string | null; reply: string; elapsedMs: number };
   retryForever?: { status: string | null; error: string | null; elapsedMs: number };
@@ -67,6 +68,16 @@ interface Report {
     hangElapsedMs: number;
   }[];
   slowFlavor?: { quietStatus: string | null; hangStatus: string | null; hangElapsedMs: number };
+  cursorWait?: {
+    provider: string;
+    waitStatus: string | null;
+    waitReply: string;
+    waitCancels: number;
+    waitElapsedMs: number;
+    hangStatus: string | null;
+    hangError: string | null;
+    hangElapsedMs: number;
+  }[];
   grokCompaction?: {
     slowStatus: string | null;
     slowReply: string;
@@ -97,6 +108,7 @@ interface Report {
     error: string | null;
     elapsedMs: number;
   };
+  antigravityCommand?: Record<string, StepEnd>;
   antigravityLogged?: { status: string | null; error: string | null; elapsedMs: number };
   antigravityLoggedForbidden?: {
     status: string | null;
@@ -119,6 +131,12 @@ interface Report {
   failure?: string;
 }
 
+interface StepEnd {
+  status: string | null;
+  error: string | null;
+  elapsedMs: number;
+}
+
 interface ActiveSessionReport {
   stalledStatus: string | null;
   busyWhileOpen?: boolean;
@@ -131,12 +149,13 @@ interface ActiveSessionReport {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
+process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 const openServers = new Set<Server>();
 
 async function open(
-  provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral" | "hermes",
+  provider: "opencode" | "antigravity" | "cline" | "cursor" | "grok" | "mistral" | "hermes",
   flavor: AcpFlavor,
   log: string,
   env: Readonly<Record<string, string>> = {},
@@ -345,6 +364,24 @@ try {
     sourceText("error.agent.turnStalled", { provider: "OpenCode" }),
     "A stalled turn with only a tool update after the cancel names the stall.",
   );
+
+  const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
+  report.sameStep = {};
+  for (const input of ["empty", "input"]) {
+    for (const [shape, stopped] of [
+      ["1x6", false],
+      ["7x1", true],
+      ["7x2", true],
+    ] as const) {
+      const repeatThread = await startThread(repeating, { cwd: workspace });
+      const text = `same-step:${input}:${shape}`;
+      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+      report.sameStep[text] = { status, reply, error };
+      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
+      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
+    }
+  }
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
   report.hermesStallNotice = [];
@@ -640,6 +677,48 @@ try {
   );
   assert.ok(slowHang.elapsedMs >= STALL_MS * 3, "The silent prompt was ended at the flavor's limit, not before.");
 
+  report.cursorWait = [];
+  for (const [provider, flavor] of [
+    ["cursor", CURSOR_ACP_FLAVOR],
+    ["cline", customAgentFlavor("cursor-agent")],
+  ] as const) {
+    assert.equal(flavor.turnStallMs, 30 * 60_000, "Cursor can wait 30 minutes for a background job without updates.");
+    const cursorLog = join(root, `${provider}-hidden-wait.jsonl`);
+    const cursor = await open(
+      provider,
+      { ...flavor, turnStallMs: STALL_MS * 3 },
+      cursorLog,
+      { FAKE_QUIET_MS: String(STALL_MS * 2) },
+      undefined,
+      undefined,
+      null,
+    );
+    const cursorThread = await startThread(cursor, { cwd: workspace });
+    const waited = await timed(() => runTurn(cursor, cursorThread, { text: "hidden-wait", timeoutMs: STALL_MS * 10 }));
+    const waitCancels = (await readJsonl<LogEntry>(cursorLog)).filter((entry) => entry.event === "cancel").length;
+    const hung = await timed(() => runTurn(cursor, cursorThread, { text: "hang", timeoutMs: STALL_MS * 10 }));
+    report.cursorWait.push({
+      provider,
+      waitStatus: waited.value.status,
+      waitReply: waited.value.reply,
+      waitCancels,
+      waitElapsedMs: waited.elapsedMs,
+      hangStatus: hung.value.status,
+      hangError: hung.value.error,
+      hangElapsedMs: hung.elapsedMs,
+    });
+    assert.equal(waited.value.status, "completed", "A Cursor turn that waits for a background job is not ended.");
+    assert.equal(waited.value.reply, "job done", "The answer after the wait is the turn's answer.");
+    assert.equal(waitCancels, 0, "OpenBot does not cancel a Cursor turn that waits for a background job.");
+    assert.equal(hung.value.status, "failed", "A Cursor turn that hangs still fails.");
+    assert.equal(
+      hung.value.error,
+      sourceText("error.agent.turnStalled", { provider: provider === "cursor" ? "Cursor" : "Cline" }),
+      "A Cursor turn that hangs names the stall.",
+    );
+    assert.ok(hung.elapsedMs >= STALL_MS * 3, "The turn that hangs ends at the Cursor limit, not before.");
+  }
+
   const grok = await open("grok", GROK_ACP_FLAVOR, join(root, "grok-compaction.jsonl"), {
     FAKE_COMPACT_MS: String(STALL_MS * 3),
   });
@@ -896,6 +975,43 @@ try {
     "The open Antigravity step was ended at the open tool limit, not before.",
   );
 
+  const commandLimitMs = TOOL_MS * 2;
+  const awaitedFlavor: AcpFlavor = {
+    ...silentFlavor,
+    openToolStallMs: STALL_MS * 2,
+    awaitedCommandStallMs: commandLimitMs,
+  };
+  const awaited = await open("antigravity", awaitedFlavor, join(root, "antigravity-command.jsonl"));
+  const awaitedTurn = async (text: string): Promise<[string, StepEnd]> => {
+    const awaitedThread = await startThread(awaited, { cwd: workspace });
+    const turn = await timed(() => runTurn(awaited, awaitedThread, { text, timeoutMs: TOOL_MS * 10 }));
+    return [text, { status: turn.value.status, error: turn.value.error, elapsedMs: turn.elapsedMs }];
+  };
+  const [longCommand, hungCommands, otherSteps] = await Promise.all([
+    awaitedTurn("tool"),
+    Promise.all(["open-steps:command", "open-steps:daemon+command"].map(awaitedTurn)),
+    Promise.all(
+      ["open-steps:daemon", "open-steps:unstarted-command", "open-steps:app", "open-steps:command+app"].map(
+        awaitedTurn,
+      ),
+    ),
+  ]);
+  report.antigravityCommand = Object.fromEntries([longCommand, ...hungCommands, ...otherSteps]);
+  assert.equal(longCommand[1].status, "completed", "A Gemini command that runs past the open tool limit completes.");
+  for (const [name, turn] of hungCommands) {
+    assert.equal(turn.status, "failed", `A Gemini command that never ends fails the turn (${name}).`);
+    assert.equal(
+      turn.error,
+      sourceText("error.agent.stepStalled", { detail: sourceText("status.agent.commandRunningUnnamed") }),
+      `The failure names the command (${name}).`,
+    );
+    assert.ok(turn.elapsedMs >= commandLimitMs, `The command had the longer limit (${name}).`);
+  }
+  for (const [name, turn] of otherSteps) {
+    assert.equal(turn.status, "failed", `A step that Gemini does not wait for as a command fails the turn (${name}).`);
+    assert.ok(turn.elapsedMs < commandLimitMs, `The step kept the open tool limit (${name}).`);
+  }
+
   const geminiDir = join(root, "gemini");
   const agyLogs = join(geminiDir, "antigravity-acp", "log");
   await mkdir(agyLogs, { recursive: true });
@@ -1054,7 +1170,7 @@ try {
   assert.equal(report.slowResume.resumes, 1, "The session is resumed once.");
 
   const noLoadLog = join(root, "no-load.jsonl");
-  const noLoad = await open("cline", DEFAULT_ACP_FLAVOR, noLoadLog, { FAKE_NO_LOAD: "1" });
+  const noLoad = await open("cline", {}, noLoadLog, { FAKE_NO_LOAD: "1" });
   const noLoadThread = await startThread(noLoad, { cwd: workspace });
   const noLoadTurn = runTurn(noLoad, noLoadThread, { text: "hang", timeoutMs: 30_000 });
   await waitForEntry(noLoadLog, (entry) => entry.event === "prompt" && entry.text === "hang");
@@ -1074,7 +1190,7 @@ try {
   assert.equal(report.noLoad.sessionsOpened, 0, "The agent keeps its session.");
   assert.equal(report.noLoad.loads, 0, "OpenBot does not try to open the session again.");
 
-  const silentNew = await open("cline", DEFAULT_ACP_FLAVOR, join(root, "silent-new.jsonl"), { FAKE_SILENT_NEW: "1" });
+  const silentNew = await open("cline", {}, join(root, "silent-new.jsonl"), { FAKE_SILENT_NEW: "1" });
   const silentStart = await timed(() =>
     startThread(silentNew, { cwd: workspace }).then(
       () => "",

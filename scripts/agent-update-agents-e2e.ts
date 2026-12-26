@@ -79,6 +79,7 @@ try {
   const hooks = {
     listAgents: () => store.list(),
     listModels: () => models,
+    hiddenModels: () => undefined,
     agentModels: () => models,
     providerAccounts: () => undefined,
     providerStatuses: () => [],
@@ -268,7 +269,11 @@ try {
       ["agentIds", "model", "notifications"].every((field) => unknownField.includes(field)),
       "The refusal lists the fields that update_agents takes.",
     );
-    assert.ok(!unknownField.includes("providerAccountId"), "The refusal does not name the field that the call sent.");
+    assert.ok(
+      unknownField.includes("Refused fields: providerAccountId."),
+      "The refusal names the field that the call sent.",
+    );
+    assert.ok(!unknownField.includes("default"), "The refusal does not repeat the value that the call sent.");
     return Object.fromEntries(Object.entries(refusals).map(([name, refusal]) => [name, refusal.value.error]));
   });
 

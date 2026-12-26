@@ -18,6 +18,7 @@ import {
   type CreateChannelMemoryInput,
   type CreateChannelRoutineInput,
   type CreateRoutineInput,
+  copyRoutineModel,
   type DeleteAgentMemoryInput,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -31,6 +32,7 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentBackupModelChoice,
   isAgentBackupModels,
   isAgentModel,
   isAgentModelChoice,
@@ -48,6 +50,7 @@ import {
   isReasoningEffort,
   isRoutineEndTime,
   isRoutineSchedule,
+  isSetThreadModelInput,
   isSpeechVoice,
   type ListArchivedAgentTasksInput,
   type ListChannelRoutineRunsInput,
@@ -88,6 +91,7 @@ import {
   type SetChannelImageInput,
   type SetMessagePinnedInput,
   type SetMessageReactionInput,
+  type SetThreadModelInput,
   type SidebarLayoutAction,
   SPREADSHEET_CELL_LIMITS,
   SPREADSHEET_PREVIEW_LIMITS,
@@ -99,8 +103,6 @@ import {
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
   type StopRoutineRunInput,
-  type TestChannelRoutineInput,
-  type TestRoutineInput,
   type UpdateAgentInput,
   type UpdateAgentMemoryInput,
   type UpdateChannelMemoryInput,
@@ -423,7 +425,7 @@ function optionalRunPlace(value: unknown): { runIn?: RoutineRunPlace } {
   return { runIn: value };
 }
 
-export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
+export function parseRoutineTarget(value: unknown): DeleteRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine deletion request.");
   return {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
@@ -433,11 +435,7 @@ export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
 
 export function parseStopRoutineRun(value: unknown): StopRoutineRunInput {
   if (!isObject(value)) throw new Error("Invalid routine run request.");
-  return { ...parseDeleteRoutine(value), runId: requireString(value.runId, "runId", INPUT_LIMITS.identifier) };
-}
-
-export function parseTestRoutine(value: unknown): TestRoutineInput {
-  return parseDeleteRoutine(value);
+  return { ...parseRoutineTarget(value), runId: requireString(value.runId, "runId", INPUT_LIMITS.identifier) };
 }
 
 export function parseRoutineCalendar(value: unknown): RoutineCalendarInput {
@@ -452,7 +450,7 @@ export function parseRoutineCalendar(value: unknown): RoutineCalendarInput {
 }
 
 export function parseListRoutineRuns(value: unknown): ListRoutineRunsInput {
-  const input = parseDeleteRoutine(value);
+  const input = parseRoutineTarget(value);
   if (!isObject(value)) throw new Error("Invalid routine history request.");
   const limit = value.limit ?? 50;
   if (!isNumber(limit) || !Number.isInteger(limit) || limit < 1 || limit > INPUT_LIMITS.routineRunsPage) {
@@ -526,7 +524,7 @@ export function parseUpdateChannelRoutine(value: unknown): UpdateChannelRoutineI
   return parsed;
 }
 
-export function parseDeleteChannelRoutine(value: unknown): DeleteChannelRoutineInput {
+export function parseChannelRoutineTarget(value: unknown): DeleteChannelRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine deletion request.");
   return {
     channelId: requireString(value.channelId, "channelId", INPUT_LIMITS.identifier),
@@ -534,12 +532,8 @@ export function parseDeleteChannelRoutine(value: unknown): DeleteChannelRoutineI
   };
 }
 
-export function parseTestChannelRoutine(value: unknown): TestChannelRoutineInput {
-  return parseDeleteChannelRoutine(value);
-}
-
 export function parseListChannelRoutineRuns(value: unknown): ListChannelRoutineRunsInput {
-  const input = parseDeleteChannelRoutine(value);
+  const input = parseChannelRoutineTarget(value);
   if (!isObject(value)) throw new Error("Invalid routine history request.");
   const limit = value.limit ?? 50;
   if (!isNumber(limit) || !Number.isInteger(limit) || limit < 1 || limit > INPUT_LIMITS.routineRunsPage) {
@@ -550,11 +544,9 @@ export function parseListChannelRoutineRuns(value: unknown): ListChannelRoutineR
 
 export function parseReadConversationPage(value: unknown): ReadConversationPageInput {
   if (!isObject(value)) throw new Error("Invalid conversation page request.");
-  const agentId = requireString(value.agentId, "agentId", INPUT_LIMITS.identifier);
-  const anchor = parsePageAnchor(value.anchor);
   return {
-    agentId,
-    ...(anchor === undefined ? {} : { anchor }),
+    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+    anchor: parsePageAnchor(value.anchor),
     ...(value.openingChat === true ? { openingChat: true } : {}),
     limit: parsePageLimit(value.limit),
   };
@@ -608,7 +600,7 @@ export function parseSearchConversationFiles(value: unknown): SearchConversation
   };
 }
 
-function parsePageAnchor(value: unknown): ReadConversationPageInput["anchor"] {
+function parsePageAnchor(value: unknown): NonNullable<ReadConversationPageInput["anchor"]> {
   if (value === undefined) return { type: "latest" };
   if (!isObject(value) || !isString(value.type)) throw new Error("Invalid conversation page anchor.");
   if (value.type === "latest") return { type: "latest" };
@@ -684,11 +676,23 @@ export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   if (!text.trim() && !attachmentDraftIds?.length)
     throw new Error(sourceText("error.agent.messageOrAttachmentRequired"));
+  const model = isObject(value) ? value.model : undefined;
+  if (model !== undefined && !isAgentBackupModelChoice(model)) throw new Error("Invalid thread model.");
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
+    ...(model ? { model: copyRoutineModel(model) } : {}),
+  };
+}
+
+export function parseSetThreadModel(value: unknown): SetThreadModelInput {
+  if (!isSetThreadModelInput(value)) throw new Error("Invalid thread model.");
+  return {
+    agentId: value.agentId,
+    taskId: value.taskId,
+    model: value.model ? copyRoutineModel(value.model) : null,
   };
 }
 
