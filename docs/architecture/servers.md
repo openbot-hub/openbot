@@ -1394,8 +1394,18 @@ A released client reads the message as its fallback: a `subagents` message whose
 subagents by title. A host without the capability never sends `subagents`, so a client keeps it
 whenever it is present, and a list that the contract refuses fails closed. The host sends each list
 through `clampConversationSubagents`, so only known keys go out, and the lists of one page share a
-wire budget, newest first. The task conversations of `agent-tasks-v1` do not carry it. The WebRTC
-host peer encodes the local response and the events again with the same option.
+wire budget, newest first. The WebRTC host peer encodes the local response and the events again with
+the same option.
+
+Side threads carry the same field (`team-protocol/agent-task-subagents-v1.ts`) in the answers of
+`/v1/agent-tasks/read`, `/v1/agent-threads/read-older` and `/v1/message-pins/read-thread`, and in the
+`agent-task-conversation` and `agent-task-conversation-change` events. There is no capability of its
+own, because the capability list of protocol 10 is full. The host adds the field for a client that has
+`subagents-v1` and `agent-task-conversation-changes-v1`: such a client gets a full thread only once, so
+the field does not go out again with each update. Released clients that have both ignore the field.
+The host does not send an event above 1 MB, so the field uses only the space that is left. The newest
+subagents keep their prompt and steps up to 256 KB, and older ones keep only their title, state and
+times. A client keeps the field whenever it is present.
 
 ### Video generation
 

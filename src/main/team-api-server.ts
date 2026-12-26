@@ -72,6 +72,11 @@ import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-s
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
+import {
+  isThreadConversationRoute,
+  takesThreadSubagents,
+  withThreadSubagentsWithin,
+} from "@openbot/contracts/team-protocol/agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-ui-blocks-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
@@ -2576,7 +2581,8 @@ export class TeamApiServer {
     encoded: string,
     source: unknown,
     capabilities: ReadonlySet<string>,
-    replyStepsLimit: number,
+    bytesLimit: number,
+    isThread = false,
   ): string {
     const answered = capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)
       ? withUiBlockAutoAnswers(encoded, source)
@@ -2620,9 +2626,13 @@ export class TeamApiServer {
     const withDimensions = capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)
       ? withAttachmentDimensions(withVoice, source, this.#attachmentSizes, this.#thumbhashesFor(capabilities))
       : withVoice;
+    const withSubagents =
+      isThread && takesThreadSubagents(capabilities)
+        ? withThreadSubagentsWithin(withDimensions, source, bytesLimit)
+        : withDimensions;
     return capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)
-      ? withReplySteps(withDimensions, source, replyStepsLimit)
-      : withDimensions;
+      ? withReplySteps(withSubagents, source, bytesLimit)
+      : withSubagents;
   }
 
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
@@ -2980,6 +2990,7 @@ export class TeamApiServer {
             threadUpdate?.change ?? event,
             connection.capabilities,
             JSON_LIMIT,
+            true,
           );
         else if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           outgoing = withAttachmentDimensions(
@@ -3876,7 +3887,8 @@ export class TeamApiServer {
     const encoded = sideRoute
       ? JSON.stringify(sideRoute.response(route.path, status, effortValue, options))
       : teamHttpCodec(route.protocol).encodeResponse(route.method, route.path, status, effortValue, options);
-    return this.#withMessageExtensions(encoded, effortValue, route.capabilities, replyStepsLimit);
+    const isThread = status < 400 && isThreadConversationRoute(route.path);
+    return this.#withMessageExtensions(encoded, effortValue, route.capabilities, replyStepsLimit, isThread);
   }
 
   #unrepresentableAgentIds(

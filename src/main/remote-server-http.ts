@@ -195,6 +195,7 @@ const SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   channelAttention: true,
   routineCards: true,
   agentTaskUiBlocks: true,
+  threadSubagents: true,
   promptMultiSelect: true,
   channelIsolation: true,
   channelPicture: true,

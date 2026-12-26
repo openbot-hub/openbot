@@ -59,6 +59,7 @@ import {
   type ChannelTask,
   type ConversationMessage,
   type ConversationSnapshot,
+  type ConversationSubagent,
   type CustomAgentResult,
   type CustomAgentSummary,
   type CustomProviderResult,
@@ -291,6 +292,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
+import { THREAD_SUBAGENT_STEPS_BYTES_LIMIT } from "@openbot/contracts/team-protocol/agent-task-subagents-v1";
 import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
 import {
@@ -480,6 +482,7 @@ import {
   TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
   TEAM_AGENT_ACTIVITY_CAPABILITY,
+  TEAM_SUBAGENTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -3344,7 +3347,8 @@ const fakeAgentTasks: TeamApiAgentTasks = {
         activeTurnId: null,
         revision: 3,
         messages:
-          input.beforeMessageId === "message-7"
+          threadChats.get(input.taskId)?.messages.slice(-2) ??
+          (input.beforeMessageId === "message-7"
             ? [
                 {
                   id: "message-older",
@@ -3354,7 +3358,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
                   status: "completed",
                 },
               ]
-            : [],
+            : []),
       },
       hasOlder: false,
     };
@@ -3368,17 +3372,19 @@ const fakeAgentTasks: TeamApiAgentTasks = {
         threadId: `thread-${input.taskId}`,
         activeTurnId: null,
         revision: 3,
-        messages: held
-          ? [
-              {
-                id: "message-old",
-                author: "user",
-                text: "Old pinned question",
-                createdAt: "2026-10-01T07:00:00.000Z",
-                status: "completed",
-              },
-            ]
-          : [],
+        messages:
+          threadChats.get(input.taskId)?.messages.slice(-2) ??
+          (held
+            ? [
+                {
+                  id: "message-old",
+                  author: "user",
+                  text: "Old pinned question",
+                  createdAt: "2026-10-01T07:00:00.000Z",
+                  status: "completed",
+                },
+              ]
+            : []),
       },
       hasOlder: held,
       hasNewer: held,
@@ -29122,6 +29128,139 @@ try {
       assert.throws(() => optionalTeamEvent({ ...threadChange, change }));
     olderThreads.socket.close();
     changedThreads.socket.close();
+    threadChats.clear();
+    const subagentRounds = 70;
+    const subagentsOf = (round: number, status: ConversationSubagent["status"]): ConversationSubagent[] =>
+      ["Check the prices", "Check the stock", "Check the orders"].map((title, index) => ({
+        id: `subagent-${round}-${index}`,
+        title,
+        agentType: "general",
+        prompt: "Compare the saved list with the current list. ".repeat(10).trim(),
+        status,
+        startedAt: "2026-12-24T08:00:00.000Z",
+        endedAt: status === "running" ? null : "2026-12-24T08:00:10.000Z",
+        steps: Array.from({ length: 30 }, (_, step) => ({
+          id: `step-${step}`,
+          kind: "command",
+          text: `Read page ${step} of the list. `.repeat(5).trim(),
+        })),
+        error: null,
+      }));
+    const subagentText = "- Check the prices\n- Check the stock\n- Check the orders";
+    const subagentMessage = (
+      round: number,
+      status: ConversationSubagent["status"] = "completed",
+    ): ConversationMessage => ({
+      ...threadMessage(`subagents-${round}`, subagentText, status === "running" ? "streaming" : "completed"),
+      itemType: "subagents",
+      subagents: subagentsOf(round, status),
+    });
+    threadChats.set("task-idle", {
+      agentId: "agent-ada",
+      threadId: "thread-task-idle",
+      activeTurnId: "turn-long",
+      revision: 1,
+      messages: Array.from({ length: subagentRounds }, (_, round) => [
+        threadMessage(`reply-${round}`, "The lists are the same. ".repeat(20), "completed"),
+        subagentMessage(round),
+      ]).flat(),
+    });
+    const showsSubagents = [TEAM_SUBAGENTS_CAPABILITY, AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY];
+    const asJson = (value: unknown) => parseJson(JSON.stringify(value ?? null));
+    const sentSubagents = (conversation: Json | undefined) =>
+      list(field(conversation, "messages")).filter((message) => field(message, "itemType") === "subagents");
+    const hasNoList = (messages: Json[]) =>
+      messages.length > 0 &&
+      messages.every(
+        (message) => field(message, "subagents") === undefined && field(message, "text") === subagentText,
+      );
+    const threadRoutes = [
+      { path: AGENT_TASKS_ROUTES.read, capability: AGENT_TASKS_CAPABILITY, json: {} },
+      {
+        path: AGENT_THREAD_PAGES_ROUTES.readOlder,
+        capability: AGENT_THREAD_PAGES_CAPABILITY,
+        json: { beforeMessageId: "message-7", limit: 50 },
+      },
+      {
+        path: MESSAGE_PINS_ROUTES.readThread,
+        capability: MESSAGE_PINS_CAPABILITY,
+        json: { messageId: "message-old", limit: 50 },
+      },
+    ];
+    for (const { path, capability, json } of threadRoutes) {
+      const readWith = (capabilities: string[]) =>
+        call("POST", path, {
+          token: bobToken,
+          protocol: TEAM_PROTOCOL_V10,
+          capabilities: [capability, ...capabilities],
+          json: { agentId: "agent-ada", taskId: "task-idle", ...json },
+        });
+      const [current, older] = await Promise.all([readWith(showsSubagents), readWith([TEAM_SUBAGENTS_CAPABILITY])]);
+      const conversationOf = (body: Json | undefined) =>
+        path === AGENT_TASKS_ROUTES.read ? body : field(body, "conversation");
+      const decode = (options: { threadSubagents?: boolean }) =>
+        conversationOf(asJson(teamSideRouteCodec(path)?.response(path, current.status, current.body, options)));
+      check(
+        `${path} sends the subagents of a side thread, the client keeps them, and an older client or host works without them`,
+        current.status === 200 &&
+          older.status === 200 &&
+          isDeepStrictEqual(
+            field(sentSubagents(conversationOf(current.body)).at(-1), "subagents"),
+            subagentsOf(subagentRounds - 1, "completed"),
+          ) &&
+          isDeepStrictEqual(
+            sentSubagents(decode({ threadSubagents: true })),
+            sentSubagents(conversationOf(current.body)),
+          ) &&
+          hasNoList(sentSubagents(decode({}))) &&
+          hasNoList(sentSubagents(conversationOf(older.body))) &&
+          Buffer.byteLength(current.text) <= WEBRTC_FRAME_BODY_BUDGET,
+        [summary(current), summary(older)],
+      );
+    }
+    const subagentClient = await openRequestsSocket([AGENT_TASKS_CAPABILITY, ...showsSubagents], true);
+    const plainClient = await openRequestsSocket([AGENT_TASKS_CAPABILITY, TEAM_SUBAGENTS_CAPABILITY], true);
+    saveThread("task-idle", (messages) => [...messages, subagentMessage(subagentRounds, "running")]);
+    saveThread("task-idle", (messages) => [...messages.slice(0, -1), subagentMessage(subagentRounds)]);
+    emitAgentEvent({ type: "conversation-invalidated", agentId: "agent-ada", revision: 91_300 });
+    const subagentsSettled = (await subagentClient.barrier(91_300)) && (await plainClient.barrier(91_300));
+    subagentClient.socket.close();
+    plainClient.socket.close();
+    const threadEvents = (seen: unknown[]) =>
+      seen.filter(
+        (value) =>
+          isDynamicRecord(value) &&
+          (value.type === "agent-task-conversation" || value.type === "agent-task-conversation-change"),
+      );
+    const [fullThread, changedThread] = threadEvents(subagentClient.seen);
+    const fullList = sentSubagents(field(asJson(fullThread), "snapshot"));
+    const stepsSent = fullList.filter((message) => list(field(message, "subagents", 0, "steps")).length > 0);
+    const fullBytes = Buffer.byteLength(JSON.stringify(fullThread));
+    const allBytes = Buffer.byteLength(JSON.stringify(threadChats.get("task-idle")));
+    check(
+      "a side thread whose subagents are larger than one event still reaches the client below the event limit, with each subagent group and the steps of the newest ones",
+      subagentsSettled &&
+        allBytes > 1_024 * 1_024 &&
+        fullBytes <= 1_024 * 1_024 &&
+        fullList.length === subagentRounds + 1 &&
+        fullList.every((message) => list(field(message, "subagents")).length === 3) &&
+        isDeepStrictEqual(field(fullList.at(-1), "subagents"), subagentsOf(subagentRounds, "running")) &&
+        stepsSent.length < fullList.length &&
+        isDeepStrictEqual(stepsSent, fullList.slice(-stepsSent.length)) &&
+        Buffer.byteLength(JSON.stringify(stepsSent.map((message) => field(message, "subagents")))) <=
+          THREAD_SUBAGENT_STEPS_BYTES_LIMIT,
+      { allBytes, fullBytes, groups: fullList.length, withSteps: stepsSent.length },
+    );
+    const changed = optionalTeamEvent(changedThread, { threadSubagents: true });
+    check(
+      "a change of a running subagent reaches the client with its new state, and an older client gets the thread with no subagents",
+      changed?.type === "agent-task-conversation-change" &&
+        changed.snapshot.messages.length === 1 &&
+        isDeepStrictEqual(changed.snapshot.messages[0]?.subagents, subagentsOf(subagentRounds, "completed")) &&
+        threadEvents(plainClient.seen).length === 2 &&
+        threadEvents(plainClient.seen).every((event) => hasNoList(sentSubagents(field(asJson(event), "snapshot")))),
+      changedThread,
+    );
     threadChats.clear();
     accessLevels = { revision: 99, everyone: { "agent-ada": "view" }, roles: [] };
     const viewOnly = await openRequestsSocket([

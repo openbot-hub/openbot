@@ -942,6 +942,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelAttention: true,
                     routineCards: true,
                     agentTaskUiBlocks: true,
+                    threadSubagents: true,
                     promptMultiSelect: true,
                     channelIsolation: true,
                     channelPicture: true,
@@ -2204,6 +2205,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       const optional = optionalTeamEvent(frame.payload, {
         routineCards: true,
         agentTaskUiBlocks: true,
+        threadSubagents: true,
         promptMultiSelect: true,
         deltaItemType: true,
       });
