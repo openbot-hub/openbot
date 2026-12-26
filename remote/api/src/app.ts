@@ -99,6 +99,7 @@ import {
 } from "./ingress-forward";
 import type { IngressHome } from "./ingress-queue";
 import { SLACK_DELIVERY_BODY_BYTES_LIMIT, type SlackDeliveryKind } from "./protocol";
+import { sameSecret } from "./same-secret";
 import {
   AUTHENTICATION_FAILURE_REASONS,
   AUTHENTICATION_UNAVAILABLE_REASONS,
@@ -126,6 +127,9 @@ const TICKET_BEARER_PATTERN = /^Bearer ([A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,2
 const DISCORD_JSON_BODY_BYTES_LIMIT = 512 * 1024;
 const DISCORD_UPLOAD_BODY_BYTES_LIMIT = DISCORD_UPLOAD_BYTES_LIMIT + 64 * 1024;
 const AUTH_EVENT_BODY_BYTES_LIMIT = 64 * 1024;
+const CONNECTED_HOSTS_PATH = "/internal/connected-hosts";
+const CONNECTED_HOSTS_BODY_BYTES_LIMIT = 256 * 1024;
+const connectedHostsRequestSchema = z.strictObject({ hostIds: z.array(z.string().min(1).max(128)).max(2_000) });
 const WATCH_TICKET_PATTERN = /^Bearer ([A-Za-z0-9._-]{1,8192})$/u;
 const DIRECT_REQUEST: ForwardCheck = { kind: "direct" };
 
@@ -489,6 +493,18 @@ export function createRemoteApiApp(
         status: 204,
         ...(stored ? { headers: { [AUTH_EVENT_STORED_HEADER]: AUTH_EVENT_STORE_VERSION } } : {}),
       });
+    })
+    .post(CONNECTED_HOSTS_PATH, async ({ request }) => {
+      const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+      if (!config.fleetToken || !sameSecret(token, config.fleetToken)) return emptyResponse(404);
+      const body = await readBody(request, CONNECTED_HOSTS_BODY_BYTES_LIMIT);
+      if (!body) return emptyResponse(413);
+      const hostIds = connectedHostsRequest(body);
+      if (!hostIds) return emptyResponse(400);
+      return Response.json(
+        { connected: signal.connectedHosts(hostIds), single: !handoff.linked() },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     })
     .post(
       SLACK_EVENTS_PATH,
@@ -981,6 +997,14 @@ function slackResponse(response: SlackDeliveryResponse | { status: 413 | 415 | 4
     return new Response(response.body, { status: response.status, headers });
   }
   return new Response(null, { status: response.status, headers });
+}
+
+function connectedHostsRequest(body: Uint8Array): string[] | null {
+  try {
+    return connectedHostsRequestSchema.safeParse(JSON.parse(new TextDecoder().decode(body))).data?.hostIds ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function emptyResponse(status: number): Response {

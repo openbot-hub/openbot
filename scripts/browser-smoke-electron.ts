@@ -3030,7 +3030,10 @@ const receiverObservation = z.object({
 const suggestedWords = ["ติดขัด", "ที่นี่", "น้ำผึ้ง", "สำเร็จ", "हिन्दी", "مُحَمَّد"];
 
 function typingAtFocusPage(frame: string | null, port: number | undefined): string {
-  const frameOrigin = frame === "cross-origin" ? `http://localhost:${port}` : "";
+  if (frame === "nested")
+    return `<!doctype html><iframe src="http://localhost:${port}/typing-at-focus?frame=inner" width="740" height="540"></iframe>`;
+  const crossOriginHost = frame === "inner" ? "editor.localhost" : "localhost";
+  const frameOrigin = frame === "same-origin" ? "" : `http://${crossOriginHost}:${port}`;
   if (frame)
     return `<!doctype html><iframe id="frame" src="${frameOrigin}/typing-at-focus" width="700" height="500"></iframe>`;
   return `<!doctype html><style>
@@ -3114,7 +3117,7 @@ const typingAtFocusObservation = z.object({
   enterWhileComposing: z.boolean(),
 });
 
-const typingAtFocusFrames = ["none", "same-origin", "cross-origin"] as const;
+const typingAtFocusFrames = ["none", "same-origin", "cross-origin", "nested"] as const;
 
 const typingAtFocusTrials: ReadonlyArray<{
   name: string;
@@ -3183,7 +3186,16 @@ const typingAtFocusTrials: ReadonlyArray<{
     sent: ["สวัสดี ok ครับ"],
     left: "",
   },
-  ...(["same-origin", "cross-origin"] as const).map((frame) => ({
+  { name: "nested frame", field: "textarea", frame: "nested", text: "one\ntwo", sent: [], left: "one\ntwo" },
+  {
+    name: "date in a nested frame",
+    field: "textarea",
+    frame: "nested",
+    text: "2026-01-02",
+    sent: [],
+    left: "2026-01-02",
+  },
+  ...(["same-origin", "cross-origin", "nested"] as const).map((frame) => ({
     name: `suggested words in a ${frame} frame`,
     field: "suggestingSheet",
     frame,
@@ -3212,7 +3224,7 @@ async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): P
     );
     try {
       await waitForKeyInput(browser, tab.id, contents);
-      const page = frame === "none" ? contents.mainFrame : contents.mainFrame.frames[0];
+      const page = contents.mainFrame.framesInSubtree.at(-1);
       assert.ok(page, `No ${frame} frame`);
       for (const trial of typingAtFocusTrials.filter((candidate) => (candidate.frame ?? "none") === frame)) {
         const prepared = [trial.field, trial.before ?? "", trial.caret ?? 0].map((value) => JSON.stringify(value));

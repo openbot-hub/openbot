@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentModelOption,
@@ -123,6 +124,7 @@ const instructions = new Map<string, string>([["agent-ada", "# Ada\nBe brief."]]
 let busy = false;
 let approvalCommand: string | null = null;
 let openQuestion: { detached?: true } | null = null;
+let activity: ReturnType<AutomationServerOptions["agentActivity"]> = new Map();
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 let turnedOff: ReadonlySet<string> | undefined;
 let atLimit = false;
@@ -222,6 +224,7 @@ const options: AutomationServerOptions = {
       messageId: `message-${key}`,
     });
   },
+  agentActivity: () => activity,
   getLocalAttention: (agentId) => {
     const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
@@ -438,6 +441,56 @@ try {
     const { ok, agents: rows } = parsed(output);
     return ok === true && rows.length === 2 && rows[0].name === "Ada" && rows[1].name === "Cy";
   });
+  const turnStartedAt = "2026-12-26T09:00:00.000Z";
+  const statusCase = (
+    name: string,
+    expected: { status: string; turnStartedAt: string | null; queuedMessages: number },
+  ) =>
+    check(name, ["list", "--json"], 0, (run) => {
+      const { status, turnStartedAt, queuedMessages } = parsed(run).agents[0];
+      return isDeepStrictEqual({ status, turnStartedAt, queuedMessages }, expected);
+    });
+  await statusCase("The list shows an idle agent as ready", {
+    status: "ready",
+    turnStartedAt: null,
+    queuedMessages: 0,
+  });
+  activity = new Map([["agent-ada", { working: false, turnStartedAt: null, queuedMessages: 2 }]]);
+  await statusCase("The list shows an agent with only waiting messages as queued", {
+    status: "queued",
+    turnStartedAt: null,
+    queuedMessages: 2,
+  });
+  activity = new Map([["agent-ada", { working: true, turnStartedAt: Date.parse(turnStartedAt), queuedMessages: 1 }]]);
+  await statusCase("The list shows a working agent with its start time and queue", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = { detached: true };
+  await statusCase("A question that the agent went on without does not hide its work", {
+    status: "working",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = {};
+  await statusCase("The list shows an agent that waits for an answer as needs-person", {
+    status: "needs-person",
+    turnStartedAt,
+    queuedMessages: 1,
+  });
+  openQuestion = null;
+  await check(
+    "Another command does not repeat the status from before it",
+    ["run", "Ada", "status", "--json"],
+    0,
+    (run) => {
+      const { agent, status } = parsed(run);
+      return agent.id === "agent-ada" && !("status" in agent) && !("turnStartedAt" in agent) && status === "queued";
+    },
+  );
+  activity = new Map();
+  deliveries.clear();
   const answer = (index: number) => `Answer of turn-delivery-${index}`;
   await jsonCase("Queue a message by name", ["run", "ada", "first"], 0, { deliveryId: "delivery-1", status: "queued" });
   await check(

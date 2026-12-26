@@ -13,6 +13,13 @@ const LEAK_DIRECTORY = `/usr/local/lib/openbot-${NAME}`;
 const LEAK_PROGRAM = `${LEAK_DIRECTORY}/leak.py`;
 const GROWN_MB = 1024;
 const UNIT = `openbot-${NAME}.service`;
+const OUTSIDE_UNIT = `openbot-${NAME}-outside.service`;
+const OUTSIDE_PROGRAM = `${LEAK_DIRECTORY}/outside.py`;
+const IDLE_PROGRAM = `${LEAK_DIRECTORY}/idle.py`;
+const CRON_TABLE = `/etc/cron.d/openbot-${NAME}`;
+const CRON_JOB = `${LEAK_DIRECTORY}/cron-job.sh`;
+const CRON_NEIGHBOR = `${LEAK_DIRECTORY}/neighbor.py`;
+const CRON_CGROUP = "/sys/fs/cgroup/system.slice/cron.service";
 const GUARD_CONFIG = "/etc/systemd/oomd.conf.d/50-openbot.conf";
 const SSH_OPTIONS = [
   "-o",
@@ -30,6 +37,8 @@ const SSH_OPTIONS = [
 ];
 const COMMAND_DEADLINE_MS = 600_000;
 const LEAK_DEADLINE_MS = 900_000;
+const OUTSIDE_LEAK_DEADLINE_MS = 240_000;
+const OPENBOT_START_MS = 4_000;
 const RESTART_DEADLINE_MS = 60_000;
 const POLL_MS = 2_000;
 const RESPONSIVE_MS = 10_000;
@@ -59,6 +68,37 @@ while True:
     time.sleep(0.5)
 `;
 
+const IDLE = `import os, time
+block = bytearray((os.urandom(1536) + bytes(2560)) * (600 * 256))
+while True:
+    time.sleep(5)
+`;
+
+const NEIGHBOR = `import time
+time.sleep(600)
+`;
+
+const OUTSIDE_LEAK = `import os, time
+held = []
+last_touch = 0.0
+while True:
+    held.append(bytearray((os.urandom(1536) + bytes(2560)) * (48 * 256)))
+    if time.time() - last_touch > 3:
+        for block in held:
+            bytes(block[::4096])
+        last_touch = time.time()
+    time.sleep(0.2)
+`;
+
+const CRON_SCRIPT = `#!/bin/sh
+exec 9>/run/openbot-${NAME}.lock
+flock -n 9 || exit 0
+[ ! -e ${LEAK_DIRECTORY}/cron-done ] || exit 0
+touch ${LEAK_DIRECTORY}/cron-done
+/usr/bin/python3 ${CRON_NEIGHBOR} 9>&- &
+exec /usr/bin/python3 ${OUTSIDE_PROGRAM}
+`;
+
 interface Options {
   host: string;
   fresh: boolean;
@@ -82,10 +122,10 @@ async function main(): Promise<void> {
   const guardConfig = await readFile(join(HOSTING, "openbot-oomd.conf"), "utf8");
   const serviceUnit = await readFile(join(HOSTING, "openbot.service"), "utf8");
   const guardedSettings = serviceUnit.split("\n").filter((line) => GUARDED_SETTINGS.test(line));
-  let leak: LeakResult | undefined;
+  let leaks: Leaks | undefined;
   let error: string | undefined;
   try {
-    leak = await runSteps(expect, guardConfig, guardedSettings);
+    leaks = await runSteps(expect, guardConfig, guardedSettings);
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
     await ssh(`rm -rf ${REMOTE}`).catch(() => undefined);
@@ -98,7 +138,7 @@ async function main(): Promise<void> {
     fresh: options.fresh,
     at: new Date().toISOString(),
     guardedSettings,
-    leak,
+    ...leaks,
     error,
     failed: failed.length,
     checks,
@@ -114,7 +154,7 @@ async function runSteps(
   expect: Expect,
   guardConfig: string,
   guardedSettings: readonly string[],
-): Promise<LeakResult | undefined> {
+): Promise<Leaks | undefined> {
   const installed = await ssh("test -e /opt/OpenBot && echo yes || echo no");
   if (installed.stdout.trim() !== "no") {
     throw new Error("The host has OpenBot installed. Run this test only on a test machine.");
@@ -122,6 +162,10 @@ async function runSteps(
   await upload("openbot-hosted-update", await readFile(join(HOSTING, "openbot-hosted-update"), "utf8"));
   await upload("openbot-oomd.conf", guardConfig);
   await upload("leak.py", LEAK);
+  await upload("idle.py", IDLE);
+  await upload("neighbor.py", NEIGHBOR);
+  await upload("outside.py", OUTSIDE_LEAK);
+  await upload("cron-job.sh", CRON_SCRIPT);
 
   if (options.fresh) {
     await sshOk(`apt-get -o DPkg::Lock::Timeout=600 purge -y systemd-oomd >/dev/null && rm -f ${GUARD_CONFIG}`);
@@ -139,10 +183,24 @@ async function runSteps(
     return undefined;
   }
 
+  const limits = await cronLimits();
+  expect("install: cron can use half of the memory", limits.memory, "0.50");
+  expect("install: the swap limit of cron is a quarter of the memory", limits.swap, "0.25");
+  expect("install: cron continues after a kill", await property("cron.service", "OOMPolicy"), "continue");
+  expect("install: the swap rule is on the whole machine", await property("-.slice", "ManagedOOMSwap"), "kill");
+
   const started = await oomdStart();
   const second = await installGuard();
   expect("second install: exit code", String(second.code), "0");
   expect("second install: systemd-oomd is not restarted", await oomdStart(), started);
+
+  const cronLeak = await runOutsideLeak("cron", guardedSettings);
+  expect("cron leak: the leak is stopped", String(cronLeak.leakStopped), "true");
+  expect("cron leak: OpenBot is not stopped", cronLeak.openBot, "active, 0 restarts");
+  expect("cron leak: the other cron processes continue", String(cronLeak.neighborRuns), "true");
+  const serviceLeak = await runOutsideLeak("service", guardedSettings);
+  expect("service leak: the leak is stopped", String(serviceLeak.leakStopped), "true");
+  expect("service leak: OpenBot is not stopped", serviceLeak.openBot, "active, 0 restarts");
 
   const leak = await runLeak(guardedSettings);
   expect("leak: the unit grows past 1 GB", String(leak.peakMb > GROWN_MB), "true");
@@ -150,7 +208,7 @@ async function runSteps(
   expect("leak: the unit starts again", String(leak.restarts > 0), "true");
   expect("leak: the kernel OOM killer does not act", String(leak.kernelKills), "0");
   expect("leak: SSH stays responsive", String(leak.slowestSshMs < RESPONSIVE_MS), "true");
-  return leak;
+  return { cronLeak, serviceLeak, leak };
 }
 
 async function installGuard(): Promise<CommandResult> {
@@ -159,6 +217,105 @@ async function installGuard(): Promise<CommandResult> {
   );
   if (result.code !== 0) logger.error("The guard install failed.", { stderr: result.stderr.slice(-2000) });
   return result;
+}
+
+interface Leaks {
+  cronLeak: OutsideLeakResult;
+  serviceLeak: OutsideLeakResult;
+  leak: LeakResult;
+}
+
+interface OutsideLeakResult {
+  seconds: number;
+  leakStopped: boolean;
+  openBot: string;
+  neighborRuns: boolean;
+  kills: string[];
+}
+
+async function runOutsideLeak(
+  place: "cron" | "service",
+  guardedSettings: readonly string[],
+): Promise<OutsideLeakResult> {
+  const openBotUnit = [
+    "[Service]",
+    `ExecStart=/usr/bin/python3 ${IDLE_PROGRAM}`,
+    "Restart=always",
+    "RestartSec=10",
+    ...guardedSettings,
+    "",
+  ].join("\n");
+  await upload(UNIT, openBotUnit);
+  await upload(OUTSIDE_UNIT, `[Service]\nExecStart=/usr/bin/python3 ${OUTSIDE_PROGRAM}\n`);
+  await sshOk(
+    [
+      "set -e",
+      `install -d -m 0755 ${LEAK_DIRECTORY}`,
+      `install -m 0755 ${REMOTE}/idle.py ${REMOTE}/neighbor.py ${REMOTE}/outside.py ${REMOTE}/cron-job.sh ${LEAK_DIRECTORY}/`,
+      `install -m 0644 ${REMOTE}/${UNIT} ${REMOTE}/${OUTSIDE_UNIT} /etc/systemd/system/`,
+      `systemctl daemon-reload; systemctl reset-failed; systemctl start ${UNIT}`,
+    ].join("\n"),
+  );
+  await delay(OPENBOT_START_MS);
+  const since = (await sshOk("date +%s")).trim();
+  const start = Date.now();
+  let leakStarted = false;
+  let leakStopped = false;
+  try {
+    await sshOk(
+      place === "cron"
+        ? `printf '* * * * * root ${CRON_JOB}\\n' >${CRON_TABLE}; chmod 0644 ${CRON_TABLE}`
+        : `systemctl start ${OUTSIDE_UNIT}`,
+    );
+    while (Date.now() - start < OUTSIDE_LEAK_DEADLINE_MS && !leakStopped) {
+      await delay(POLL_MS);
+      const runs = await processRuns(OUTSIDE_PROGRAM);
+      leakStarted ||= runs;
+      leakStopped = leakStarted && !runs;
+    }
+    const state = await active(UNIT);
+    const restarts = await property(UNIT, "NRestarts");
+    const kills = await sshOk(`journalctl --since @${since} -o cat | grep -E "^Killed|ut of memory: Killed" || true`);
+    return {
+      seconds: Math.round((Date.now() - start) / 1000),
+      leakStopped,
+      openBot: `${state}, ${restarts} restarts`,
+      neighborRuns: await processRuns(CRON_NEIGHBOR),
+      kills: kills.trim().split("\n"),
+    };
+  } finally {
+    await ssh(
+      [
+        `rm -f ${CRON_TABLE}`,
+        `systemctl stop ${UNIT} ${OUTSIDE_UNIT}`,
+        `pkill -9 -f ^/usr/bin/python3.${OUTSIDE_PROGRAM}`,
+        `pkill -9 -f ^/usr/bin/python3.${CRON_NEIGHBOR}`,
+        `rm -f /etc/systemd/system/${UNIT} /etc/systemd/system/${OUTSIDE_UNIT} /run/openbot-${NAME}.lock`,
+        `rm -rf ${LEAK_DIRECTORY}`,
+        "systemctl daemon-reload",
+      ].join("; "),
+    );
+  }
+}
+
+async function processRuns(program: string): Promise<boolean> {
+  return (await ssh(`pgrep -f ^/usr/bin/python3.${program}`)).code === 0;
+}
+
+async function property(unit: string, name: string): Promise<string> {
+  return (await sshOk(`systemctl show -p ${name} --value -- ${unit}`)).trim();
+}
+
+async function cronLimits(): Promise<{ memory: string; swap: string }> {
+  const [memory = 0, swap = 0, total = 1] = (
+    await sshOk(
+      `cat ${CRON_CGROUP}/memory.max ${CRON_CGROUP}/memory.swap.max; awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo`,
+    )
+  )
+    .trim()
+    .split("\n")
+    .map(Number);
+  return { memory: (memory / total).toFixed(2), swap: (swap / total).toFixed(2) };
 }
 
 interface LeakResult {

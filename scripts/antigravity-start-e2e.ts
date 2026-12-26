@@ -19,7 +19,8 @@ import {
   requireProviderDriver,
 } from "../src/backend/provider-drivers";
 import { sweepProviderTemp } from "../src/backend/provider-temp";
-import { isProcessRunning, readJsonl, startThread } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { readJsonl, startThread } from "./provider-fakes/host";
 import { waitFor as waitForLabel } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-start-e2e");
@@ -603,7 +604,7 @@ try {
   };
   for (const client of left) await runCauseEffect(client.stop());
   assert.equal(left.length, 0, "the disposed runtime holds no client");
-  await waitFor("the key change's process to stop", async () => !isProcessRunning(keyChangeStart.pid));
+  await waitFor("the key change's process to stop", async () => !isProcessAlive(keyChangeStart.pid));
   report.disposeDuringKeyChange.processStopped = true;
 
   process.env.FAKE_AGY_UNPACK_MS = "0";
@@ -649,9 +650,9 @@ try {
     previousProcessStopped: false,
   };
   assert.equal(refreshLeft.length, 0, "the disposed runtime holds no client");
-  await waitFor("the new process to stop", async () => !isProcessRunning(newStart.pid));
+  await waitFor("the new process to stop", async () => !isProcessAlive(newStart.pid));
   report.disposeDuringCatalogRefresh.newProcessStopped = true;
-  await waitFor("the previous process to stop", async () => !isProcessRunning(previousStart.pid));
+  await waitFor("the previous process to stop", async () => !isProcessAlive(previousStart.pid));
   report.disposeDuringCatalogRefresh.previousProcessStopped = true;
 
   process.env.FAKE_AGY_UNPACK_MS = String(FIRST_INSTALL_UNPACK_MS);
@@ -820,7 +821,7 @@ try {
 
   report.passed = true;
 } finally {
-  for (const entry of await starts()) if (isProcessRunning(entry.pid)) process.kill(entry.pid);
+  for (const entry of await starts()) if (isProcessAlive(entry.pid)) process.kill(entry.pid);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
