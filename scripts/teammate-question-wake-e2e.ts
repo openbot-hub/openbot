@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type AgentExchangeSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -67,7 +67,7 @@ const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const finish = (threadId, turnId, text = "Done.") => {
   const item = { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
+  if (text) write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
 const reachLimit = (threadId, turnId) => {
@@ -186,7 +186,10 @@ process.stdin.on("data", (chunk) => {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         log({ kind: "tool", step: turn.step, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
+        const { silent, tool } = read(PLAN)[turn.step];
+        const item = { type: "dynamicToolCall", id: "item-" + turn.turnId, namespace: "openbot", tool, arguments: {}, status: "completed", success: true, contentItems: [] };
+        if (silent) write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
+        finish(turn.threadId, turn.turnId, silent ? "" : undefined);
       }
     }
     newline = buffer.indexOf("\\n");
@@ -198,6 +201,7 @@ interface InputLog {
   kind: "input";
   step: string | null;
   text: string;
+  turnId: string;
 }
 interface ToolLog {
   kind: "tool";
@@ -266,12 +270,16 @@ const inputsWith = (text: string) =>
 const stepInput = (step: string) =>
   logs().find((item): item is InputLog => item.kind === "input" && item.step === step)?.text ?? null;
 
+const stepTurn = (step: string) =>
+  logs().find((item): item is InputLog => item.kind === "input" && item.step === step)?.turnId ?? "";
+
 interface ToolStep {
   tool: string;
   args: unknown;
   hold?: true;
   holdSteer?: true;
   refuseStart?: true;
+  silent?: true;
 }
 const plan: Record<string, { hold: true; text?: string; usageLimit?: true } | ToolStep> = {};
 const released: string[] = [];
@@ -333,6 +341,8 @@ function createService() {
   });
 }
 
+type RequestStatus = AgentExchangeSummary["deliveries"][number]["status"];
+const shownRequests = new Map<string, RequestStatus>();
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 const prompts: PromptEvent[] = [];
 const resolved = new Set<string | number>();
@@ -341,6 +351,11 @@ const watch = () =>
   agents.on("event", (event) => {
     if (event.type === "prompt") prompts.push(event);
     if (event.type === "agent-input-resolved") resolved.add(event.requestId);
+    if (event.type === "conversation")
+      for (const { exchange } of event.snapshot.messages)
+        if (exchange?.direction === "outgoing")
+          for (const { recipientAgentId, status } of exchange.deliveries)
+            shownRequests.set(`${exchange.senderAgentId}:${recipientAgentId}`, status);
   });
 watch();
 
@@ -865,6 +880,137 @@ try {
       );
       await closeCards(worker.id);
       await idle(worker.id);
+      await idle(lead.id);
+    }),
+  ]);
+
+  const shows = (lead: { id: string }, teammate: { id: string }, status: RequestStatus) =>
+    waitFor(`the ${status} row`, () => shownRequests.get(`${lead.id}:${teammate.id}`) === status, WAIT_MS).then(
+      () => true,
+      () => false,
+    );
+  const shown = (lead: { id: string }, teammate: { id: string }) => shownRequests.get(`${lead.id}:${teammate.id}`);
+  const passOn = async (key: string, index: number) => {
+    const [lead, middle, worker, other] = [
+      await create(`Lead${index}`),
+      await create(`Middle${index}`),
+      await create(`Worker${index}`),
+      await create(`Other${index}`),
+    ];
+    plan[`${key}-lead`] = {
+      tool: "send_message",
+      args: { recipientAgentIds: [other.id], text: `Paint the door. STEP:${key}-other` },
+    };
+    plan[`${key}-lead2`] = ask(middle.id, `${key}-middle`);
+    plan[`${key}-other`] = { hold: true, text: "The door is blue." };
+    plan[`${key}-middle`] = { ...ask(worker.id, `${key}-worker`), silent: true };
+    plan[`${key}-worker`] = { hold: true, text: `The wall is blue. STEP:${key}-next` };
+    savePlan();
+    await send(lead.id, `STEP:${key}-lead`);
+    await stepResult(`${key}-lead`);
+    await idle(lead.id);
+    await send(lead.id, `STEP:${key}-lead2`);
+    await waitFor("the worker's turn", () => stepInput(`${key}-worker`));
+    await stepResult(`${key}-middle`);
+    await idle(middle.id);
+    await idle(lead.id);
+    return { lead, middle, worker, other };
+  };
+
+  await Promise.all([
+    scenario("request passed on", async (check) => {
+      const { lead, middle, worker, other } = await passOn("passed", 30);
+      check("The other teammate shows as working", await shows(lead, other, "running"), shown(lead, other));
+      check(
+        "A teammate that passed its request on shows as working",
+        await shows(lead, middle, "running"),
+        shown(lead, middle),
+      );
+      const helper = await create("Helper30");
+      plan["passed-next"] = { ...ask(helper.id, "passed-helper"), silent: true };
+      plan["passed-helper"] = { hold: true, text: "Checked. STEP:passed-report" };
+      savePlan();
+      release("passed-worker");
+      await waitFor("the helper's turn", () => stepInput("passed-helper"));
+      await stepResult("passed-next");
+      await idle(middle.id);
+      check(
+        "It still works after it asks one more teammate",
+        await shows(lead, middle, "running"),
+        shown(lead, middle),
+      );
+      plan["passed-report"] = {
+        tool: "send_message",
+        args: {
+          recipientAgentIds: [lead.id],
+          text: "Status: done",
+          replyToMessageId: fromAgent(middle.id, lead.id)[0]?.messageId,
+          expectsReply: false,
+        },
+      };
+      savePlan();
+      release("passed-helper");
+      await stepResult("passed-report");
+      for (const agent of [helper, worker, middle, lead]) await idle(agent.id);
+      check("The request ends after its report", await shows(lead, middle, "completed"), shown(lead, middle));
+      check("The other request stays open", shown(lead, other) === "running", shown(lead, other));
+      release("passed-other");
+      await idle(other.id);
+      await idle(lead.id);
+    }),
+
+    scenario("passed on, no report", async (check) => {
+      const { lead, middle, worker, other } = await passOn("unreported", 31);
+      check("The teammate shows as working", await shows(lead, middle, "running"), shown(lead, middle));
+      release("unreported-worker");
+      await waitFor("the answer to reach the teammate", () =>
+        fromAgent(middle.id, worker.id).some((delivery) => delivery.status === "completed"),
+      );
+      await idle(middle.id);
+      check("The request ends with the teammate's last turn", await shows(lead, middle, "completed"));
+      release("unreported-other");
+      await idle(other.id);
+      await idle(lead.id);
+    }),
+
+    scenario("passed on, work stopped", async (check) => {
+      const { lead, middle, worker, other } = await passOn("stopped", 32);
+      check("The teammate shows as working", await shows(lead, middle, "running"), shown(lead, middle));
+      await runCauseEffect(agents.interrupt(worker.id, stepTurn("stopped-worker")));
+      await idle(worker.id);
+      await idle(middle.id);
+      check("The request ends after the stopped work", await shows(lead, middle, "completed"), shown(lead, middle));
+      release("stopped-other");
+      await idle(other.id);
+      await idle(lead.id);
+    }),
+
+    scenario("passed on in a side thread", async (check) => {
+      const [lead, middle, worker] = [await create("Lead33"), await create("Middle33"), await create("Worker33")];
+      plan["passed-side-lead"] = {
+        tool: "start_task",
+        args: { title: "Paint", brief: "Use blue. STEP:passed-side-task" },
+      };
+      plan["passed-side-task"] = ask(middle.id, "passed-side-middle");
+      plan["passed-side-middle"] = { ...ask(worker.id, "passed-side-worker"), silent: true };
+      plan["passed-side-worker"] = { hold: true, text: "The wall is blue." };
+      savePlan();
+      await send(lead.id, "STEP:passed-side-lead");
+      await waitFor("the worker's turn", () => stepInput("passed-side-worker"));
+      await stepResult("passed-side-middle");
+      await idle(middle.id);
+      const awaited = () => agents.listTasks(lead.id).tasks.flatMap((task) => task.awaitedReplies ?? []);
+      check(
+        "The thread shows the teammate as working",
+        awaited().some((reply) => reply.recipientAgentId === middle.id && reply.status === "running"),
+        JSON.stringify(awaited()),
+      );
+      release("passed-side-worker");
+      await waitFor("the answer to reach the teammate", () =>
+        fromAgent(middle.id, worker.id).some((delivery) => delivery.status === "completed"),
+      );
+      await idle(middle.id);
+      check("The thread stops waiting", awaited().length === 0, JSON.stringify(awaited()));
       await idle(lead.id);
     }),
   ]);

@@ -307,7 +307,7 @@ export class AgentTasks implements TaskLanes {
   snapshot(agentId: string): AgentTasksSnapshot {
     const tasks = this.#store.list(agentId);
     const work = tasks.some((task) => task.closedAt === null) ? this.#mailbox.taskWork(agentId) : new Map();
-    const awaited = this.#mailbox.awaitedThreadRequests();
+    const awaited = this.#mailbox.shownThreadRequests();
     return {
       agentId,
       tasks: tasks.map((task) => this.#publicTask(task, work, awaited)),
@@ -317,7 +317,7 @@ export class AgentTasks implements TaskLanes {
 
   archivedPage(agentId: string, before: ArchivedAgentTasksCursor | null): ArchivedAgentTasksPage {
     const rows = this.#store.archivedPage(agentId, before, INPUT_LIMITS.agentTasks + 1);
-    const awaited = this.#mailbox.awaitedThreadRequests();
+    const awaited = this.#mailbox.shownThreadRequests();
     return {
       tasks: rows.slice(0, INPUT_LIMITS.agentTasks).map((task) => this.#publicTask(task, new Map(), awaited)),
       hasMore: rows.length > INPUT_LIMITS.agentTasks,
@@ -1992,7 +1992,7 @@ export class AgentTasks implements TaskLanes {
   #publicTask(
     task: AgentThreadRecord,
     work: ReadonlyMap<string, TaskWork>,
-    awaited = this.#mailbox.awaitedThreadRequests(),
+    awaited = this.#mailbox.shownThreadRequests(),
   ): AgentTask {
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const taskWork = task.closedAt === null ? work.get(task.taskId) : undefined;

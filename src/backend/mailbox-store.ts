@@ -323,6 +323,13 @@ interface KeptIndex<Item, Index> {
 
 type AwaitedThreadRequest = AgentTaskAwaitedReply & { deliveryId: string; senderAgentId: string; taskId: string };
 
+interface AwaitedRequest {
+  requesterId: string;
+  delivery: StoredDelivery;
+}
+
+type PassedOnCheck = (deliveryId: string) => boolean;
+
 interface AwaitedThreadCandidate {
   request: AwaitedThreadRequest;
   completed: boolean;
@@ -1373,11 +1380,23 @@ export class MailboxStore {
   }
 
   awaitedThreadRequests(): AwaitedThreadRequest[] {
+    return this.#openThreadRequests(() => false);
+  }
+
+  shownThreadRequests(): AwaitedThreadRequest[] {
+    return this.#openThreadRequests(this.#passedOnCheck());
+  }
+
+  #openThreadRequests(isPassedOn: PassedOnCheck): AwaitedThreadRequest[] {
     let holders: ReadonlyMap<string, ReadonlySet<string>> | undefined;
     return this.#awaitedThreadCandidates().flatMap(({ request, completed }) => {
       if (completed) {
         holders ??= this.#requestHolders();
-        if (!this.#heldByOwnWork(request.recipientAgentId, request.messageId, holders)) return [];
+        if (
+          !this.#heldByOwnWork(request.recipientAgentId, request.messageId, holders) &&
+          !isPassedOn(request.deliveryId)
+        )
+          return [];
       }
       return [{ ...request }];
     });
@@ -1837,8 +1856,34 @@ export class MailboxStore {
   }
 
   awaitedTeammates(): Map<string, Set<string>> {
-    const messages = this.#messagesById();
     const awaited = new Map<string, Set<string>>();
+    for (const { requesterId, delivery } of this.#awaitedRequests())
+      awaited.set(requesterId, (awaited.get(requesterId) ?? new Set()).add(delivery.recipientAgentId));
+    return awaited;
+  }
+
+  passedOnRequests(): Map<string, string[]> {
+    const passedOn = new Map<string, string[]>();
+    for (const { requesterId, delivery } of this.#awaitedRequests()) {
+      if (delivery.status !== "completed" || this.hasReplyFrom(delivery.recipientAgentId, delivery.messageId)) continue;
+      const deliveryIds = passedOn.get(requesterId);
+      if (deliveryIds) deliveryIds.push(delivery.id);
+      else passedOn.set(requesterId, [delivery.id]);
+    }
+    return passedOn;
+  }
+
+  #passedOnCheck(): PassedOnCheck {
+    let deliveryIds: ReadonlySet<string> | undefined;
+    return (deliveryId) => {
+      deliveryIds ??= new Set([...this.passedOnRequests().values()].flat());
+      return deliveryIds.has(deliveryId);
+    };
+  }
+
+  #awaitedRequests(): AwaitedRequest[] {
+    const messages = this.#messagesById();
+    const awaited: AwaitedRequest[] = [];
     const followed = new Set<string>();
     const waitingTurns: { agentId: string; turnId: string }[] = [];
     const follow = (messageId: string) => {
@@ -1848,9 +1893,9 @@ export class MailboxStore {
       followed.add(turnId);
       waitingTurns.push({ agentId: sender.agentId, turnId });
     };
-    const add = (requesterId: string, { recipientAgentId, messageId }: StoredDelivery) => {
-      awaited.set(requesterId, (awaited.get(requesterId) ?? new Set()).add(recipientAgentId));
-      follow(messageId);
+    const add = (requesterId: string, delivery: StoredDelivery) => {
+      awaited.push({ requesterId, delivery });
+      follow(delivery.messageId);
     };
     for (const delivery of this.#openDeliveries()) {
       const request = messages.get(delivery.messageId);
@@ -1864,9 +1909,12 @@ export class MailboxStore {
       if (requesterId) add(requesterId, delivery);
     }
     for (const { agentId, turnId } of waitingTurns)
-      for (const delivery of this.#deliveriesFor(agentId)) {
-        if (delivery.turnId !== turnId || (delivery.status !== "completed" && !isActiveDelivery(delivery))) continue;
-        const requesterId = teammateRequester(messages.get(delivery.messageId), delivery);
+      for (const delivery of this.#deliveriesOfTurn(agentId, turnId)) {
+        if (delivery.status !== "completed" && !isActiveDelivery(delivery)) continue;
+        const message = messages.get(delivery.messageId);
+        const startedByAnswer = delivery.steeredAt === undefined && message !== undefined && isAnswer(message);
+        if (startedByAnswer && this.#answeredRequestOf(agentId, message)) follow(message.replyToMessageId);
+        const requesterId = teammateRequester(message, delivery);
         if (requesterId && !this.#answeredByTeammate(delivery)) add(requesterId, delivery);
       }
     return awaited;
@@ -2496,6 +2544,7 @@ export class MailboxStore {
     selectedStoredMessages.reverse();
     const messages: ConversationMessage[] = [];
     const holders = this.#requestHolders();
+    const isPassedOn = this.#passedOnCheck();
     for (const message of selectedStoredMessages) {
       const deliveries = deliveriesByMessage.get(message.id) ?? [];
       const onlyToSelf = deliveries.length > 0 && deliveries.every((delivery) => delivery.recipientAgentId === agentId);
@@ -2522,7 +2571,7 @@ export class MailboxStore {
               return {
                 id: delivery.id,
                 recipientAgentId: delivery.recipientAgentId,
-                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders),
+                status: this.outgoingRequestStatus(delivery, message.expectsReply !== false, holders, isPassedOn),
                 position: delivery.position,
                 error: delivery.error,
               };
@@ -4247,12 +4296,16 @@ export class MailboxStore {
     delivery: Pick<QueueDelivery, "id" | "messageId" | "recipientAgentId" | "status">,
     expectsReply: boolean,
     holders: ReadonlyMap<string, ReadonlySet<string>> = this.#requestHolders(),
+    isPassedOn: PassedOnCheck = this.#passedOnCheck(),
   ): QueueDeliveryStatus {
     if (!expectsReply) return delivery.status;
-    if (delivery.status === "completed")
-      return this.heldByTask(delivery.recipientAgentId, delivery.messageId, undefined, holders)
-        ? "running"
-        : "completed";
+    if (delivery.status === "completed") {
+      const { id, messageId, recipientAgentId } = delivery;
+      const open =
+        this.heldByTask(recipientAgentId, messageId, undefined, holders) ||
+        (!this.hasReplyFrom(recipientAgentId, messageId) && isPassedOn(id));
+      return open ? "running" : "completed";
+    }
     const working = delivery.status === "starting" || delivery.status === "running";
     return working && this.#answeredRequest(delivery.id) ? "completed" : delivery.status;
   }

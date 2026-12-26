@@ -2288,7 +2288,14 @@ does not count. An agent with no turn and no queue that waits for a teammate's r
 status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
 (`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
 and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
-result. `turnStartedAt` and `lastActivityAt` come from the provider
+result. The chain goes on through a turn that Worker's answer started, so Lead still waits
+when Middle then asks one more agent. An answer that was steered into a turn for other work does not
+extend it. The same chain keeps the row of Middle in Lead's "Waiting for replies" list on "Working"
+when Middle ended its turn with no answer (`MailboxStore.passedOnRequests`, #13097): the host reports
+the completed request as `running` until Worker answered and Middle ended its next turn. An answer or
+an automatic result from Middle ends the row. A side thread shows the same rows
+(`shownThreadRequests`), and a client does not offer that thread as finished while it has one.
+`awaitedThreadRequests` still decides on the host when a thread has finished. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)

@@ -59,6 +59,7 @@ export class MailboxSync {
   readonly #scope: () => Scope.Scope;
   readonly #hooks: MailboxSyncHooks;
   #threadRequests = new Map<string, string>();
+  #passedOnRequests = new Map<string, string>();
   readonly #reconciledThreads = new Map<string, ReconciledThreadKey>();
 
   constructor(options: MailboxSyncOptions) {
@@ -155,14 +156,21 @@ export class MailboxSync {
 
   #emitThreadRequests(): void {
     const requests = new Map<string, string>();
-    for (const request of this.#mailbox.awaitedThreadRequests()) {
+    for (const request of this.#mailbox.shownThreadRequests()) {
       const key = `${request.deliveryId}:${request.status};`;
       requests.set(request.senderAgentId, (requests.get(request.senderAgentId) ?? "") + key);
     }
     const before = this.#threadRequests;
     this.#threadRequests = requests;
-    for (const agentId of new Set([...before.keys(), ...requests.keys()]))
-      if (before.get(agentId) !== requests.get(agentId)) this.#hooks.threadRequestsChanged(agentId);
+    for (const agentId of changedKeys(before, requests)) this.#hooks.threadRequestsChanged(agentId);
+  }
+
+  #requestersOfChangedPassedOnRequests(): string[] {
+    const before = this.#passedOnRequests;
+    this.#passedOnRequests = new Map(
+      [...this.#mailbox.passedOnRequests()].map(([agentId, deliveryIds]) => [agentId, deliveryIds.sort().join(";")]),
+    );
+    return changedKeys(before, this.#passedOnRequests);
   }
 
   refreshPage(page: Pick<ConversationPage, "agentId" | "threadId" | "activeTurnId" | "revision" | "messages">): void {
@@ -287,7 +295,11 @@ export class MailboxSync {
     this.#hooks.emit({ type: "queue-changed", snapshot: queue });
     if (routinesChanged) this.#routines.stateChanged(agentId);
     this.#emitThreadRequests();
-    const affectedAgents = new Set([agentId, ...this.#mailbox.senderAgentIdsForRecipient(agentId)]);
+    const affectedAgents = new Set([
+      agentId,
+      ...this.#mailbox.senderAgentIdsForRecipient(agentId),
+      ...this.#requestersOfChangedPassedOnRequests(),
+    ]);
     for (const affectedAgentId of affectedAgents) {
       const snapshot = this.#conversation.snapshotToUpdate(affectedAgentId);
       if (!snapshot) continue;
@@ -329,6 +341,10 @@ export class MailboxSync {
       );
     });
   }
+}
+
+function changedKeys(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): string[] {
+  return [...new Set([...before.keys(), ...after.keys()])].filter((key) => before.get(key) !== after.get(key));
 }
 
 function keepPlacedTime(placed: ConversationMessage, mailboxMessage: ConversationMessage): ConversationMessage {
