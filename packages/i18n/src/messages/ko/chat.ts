@@ -185,6 +185,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "소유자나 관리자에게 한도를 올려 달라고 요청하거나 다음 달까지 기다리세요.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar, Google Drive는 매월 무료 호출 {free}회 이후에 크레딧이 필요합니다.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar, Google Drive는 매월 무료 호출 이후에 크레딧이 필요합니다.",
+  "chat.googleAppsStop.search": "검색은 {search}회로 계산합니다.",
+  "chat.googleAppsStop.resets": "새 무료 호출은 {date}에 시작됩니다.",
   "chat.googleAppsStop.balance": "이 서버에는 {amount}이(가) 있습니다.",
   "chat.googleAppsStop.creditsMember": "소유자나 관리자에게 크레딧 구매를 요청하세요.",
   "chat.googleAppsStop.thanks": "감사합니다!",

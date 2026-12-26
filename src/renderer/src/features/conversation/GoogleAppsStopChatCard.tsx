@@ -1,9 +1,10 @@
 import {
   GOOGLE_APP_NAMES,
   GOOGLE_APPS_BLOCK_CREDITS,
-  GOOGLE_APPS_FREE_CALLS,
+  googleAppsCallsRemain,
   googleAppsLimitReached,
   googleAppsMonth,
+  googleAppsMonthEnd,
 } from "@openbot/contracts/google-apps-usage";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import type { ChatActionMarkerModel } from "@openbot/ui/data";
@@ -46,12 +47,13 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
   };
   const balance = () => view.mediaApproval?.hold?.balance();
   const stopState = (): StopState => {
+    const current = usage();
     if (props.marker.stop === "credits") {
+      if (current && googleAppsCallsRemain(current)) return "clear";
       const credits = balance();
       if (typeof credits !== "number") return "unknown";
       return credits < GOOGLE_APPS_BLOCK_CREDITS ? "stopped" : "clear";
     }
-    const current = usage();
     if (!current) return "unknown";
     return googleAppsLimitReached(current) ? "stopped" : "clear";
   };
@@ -66,7 +68,7 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
     props.latest && thisMonth() && phase() !== "resolved" && !googleAppsStopDismissed(props.messageId);
   const usageServerId = () => {
     const serverId = server()?.id;
-    return shown() && admin() && props.marker.stop === "limit" ? serverId : undefined;
+    return shown() && admin() ? serverId : undefined;
   };
   createEffect(usageServerId, (serverId) => {
     const calls = untrack(() => view.googleAppsUsageCalls);
@@ -100,7 +102,8 @@ export function GoogleAppsStopChatCard(props: GoogleAppsStopChatCardProps) {
         app={props.marker.app}
         admin={admin()}
         phase={phase() === "thanks" ? "thanks" : "stopped"}
-        freeCalls={usage()?.freeCalls ?? GOOGLE_APPS_FREE_CALLS}
+        freeCalls={usage()?.freeCalls}
+        resetsAt={googleAppsMonthEnd(googleAppsMonth(new Date()))}
         limitCredits={usage()?.limitCredits}
         balance={admin() ? balance() : undefined}
         onClose={() => dismissGoogleAppsStop(props.messageId)}

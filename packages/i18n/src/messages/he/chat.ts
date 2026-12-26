@@ -189,6 +189,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "בקש מבעלים או ממנהל להעלות אותה, או המתן לחודש הבא.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar ו-Google Drive צריכים קרדיטים אחרי {free} הקריאות החינמיות בכל חודש.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar ו-Google Drive צריכים קרדיטים אחרי הקריאות החינמיות בכל חודש.",
+  "chat.googleAppsStop.search": "חיפוש נספר כ-{search} קריאות.",
+  "chat.googleAppsStop.resets": "קריאות חינמיות חדשות מתחילות ב-{date}.",
   "chat.googleAppsStop.balance": "לשרת הזה יש {amount}.",
   "chat.googleAppsStop.creditsMember": "בקש מבעלים או ממנהל לקנות קרדיטים.",
   "chat.googleAppsStop.thanks": "תודה!",

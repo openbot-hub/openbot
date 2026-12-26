@@ -9,7 +9,7 @@ export const GOOGLE_APP_NAMES: Readonly<Record<GoogleApp, string>> = {
   drive: "Google Drive",
 };
 
-export const GOOGLE_APPS_FREE_CALLS = 5_000;
+export const GOOGLE_APPS_FREE_CALLS = 50_000;
 export const GOOGLE_APPS_CALLS_PER_CREDIT = 50;
 export const GOOGLE_APPS_SEARCH_CALLS = 10;
 export const GOOGLE_APPS_BLOCK_CREDITS = 1;
@@ -125,10 +125,14 @@ export function googleAppsAllowance(usage: Pick<GoogleAppsUsage, "freeCalls" | "
   return usage.freeCalls + usage.paidCredits * usage.callsPerCredit;
 }
 
+export function googleAppsCallsRemain(usage: GoogleAppsUsage): boolean {
+  return googleAppsAllowance(usage) - googleAppsCallTotal(usage.calls) >= GOOGLE_APPS_SEARCH_CALLS;
+}
+
 export function googleAppsLimitReached(usage: GoogleAppsUsage): boolean {
   if (usage.stopped === "limit") return true;
   if (usage.limitCredits === null || usage.paidCredits + GOOGLE_APPS_BLOCK_CREDITS <= usage.limitCredits) return false;
-  return googleAppsAllowance(usage) - googleAppsCallTotal(usage.calls) < GOOGLE_APPS_SEARCH_CALLS;
+  return !googleAppsCallsRemain(usage);
 }
 
 function parseCalls(value: unknown): GoogleAppCalls | null {
