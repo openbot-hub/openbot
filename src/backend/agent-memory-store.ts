@@ -28,11 +28,17 @@ import type { OpenBotDatabase } from "./openbot-database";
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
-function unindexedTermMatcher(term: string): { term: string; pattern: RegExp } {
+function unindexedTermMatcher(term: string): { like: string; pattern: RegExp } {
   const unspaced = UNSPACED_SCRIPT.source;
   const edge = `${unspaced}|[^\\p{L}\\p{N}\\p{M}]`;
   const touchingUnspacedText = `(?<=${unspaced})${term}(?=${edge}|$)|(?<=${edge}|^)${term}(?=${unspaced})`;
-  return { term, pattern: new RegExp(UNSPACED_SCRIPT.test(term) ? term : touchingUnspacedText, "iu") };
+  const asciiCaseInsensitiveCandidate = term.replace(/\P{ASCII}/gu, (letter) =>
+    /\p{Cased}/u.test(letter) ? "_" : letter,
+  );
+  return {
+    like: `%${asciiCaseInsensitiveCandidate}%`,
+    pattern: new RegExp(UNSPACED_SCRIPT.test(term) ? term : touchingUnspacedText, "iu"),
+  };
 }
 
 export class AgentMemorySelectionError extends Schema.TaggedError<AgentMemorySelectionError>()(
@@ -547,7 +553,7 @@ export class AgentMemoryStore extends MemoryStore {
   #matchingIds(
     agentId: string,
     expression: string,
-    unindexed: readonly { term: string; pattern: RegExp }[],
+    unindexed: readonly { like: string; pattern: RegExp }[],
     archived: boolean,
     limit: number,
   ): string[] {
@@ -570,9 +576,10 @@ export class AgentMemoryStore extends MemoryStore {
             .prepare(
               `SELECT m.memory_id, m.text FROM projection_agent_memories m
        WHERE m.agent_id = ? AND ${state} AND (${unindexed.map(() => "m.text LIKE ?").join(" OR ")})
+       AND m.text GLOB '*[^ -~]*'
        ORDER BY m.updated_at DESC, m.memory_id`,
             )
-            .all(agentId, ...unindexed.map(({ term }) => `%${term}%`)),
+            .all(agentId, ...unindexed.map(({ like }) => like)),
         )
           .filter((row) => unindexed.some(({ pattern }) => pattern.test(requiredStringColumn(row, "text"))))
           .map((row) => requiredStringColumn(row, "memory_id")),
