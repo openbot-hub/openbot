@@ -935,6 +935,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #usageReports = new Map<string, HostAnalytics>();
   readonly #messageReads = Semaphore.makeUnsafe(1);
   readonly #serverRecapReads = Semaphore.makeUnsafe(1);
+  readonly #leftFolderCheck = Semaphore.makeUnsafe(1);
   readonly #backfillProviderHistory = coalescedPasses(() =>
     this.#boot.backfillProviderHistory().pipe(
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void)),
@@ -1881,7 +1882,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderAssigned: (provider) => this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => this.#usesProvider(agent, provider)),
-        afterIdleCheck: () => this.#removeLeftFolders(),
+        afterIdleCheck: () => this.#leftFolderCheck.withPermitsIfAvailable(1)(this.#removeLeftFolders()),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) =>

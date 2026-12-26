@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import fsPromises, { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
@@ -32,6 +32,16 @@ process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
+
+const removeFiles = fsPromises.rm;
+let refusedFolderId: string | null = null;
+let refusedRemovals = 0;
+fsPromises.rm = async (path, options) => {
+  if (refusedFolderId === null || !String(path).endsWith(join("Agents", refusedFolderId)))
+    return removeFiles(path, options);
+  refusedRemovals += 1;
+  throw Object.assign(new Error("EPERM: operation not permitted, unlink"), { code: "EPERM" });
+};
 
 const { AgentLifecycleFailed, AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -605,7 +615,39 @@ try {
       "OpenBot removes the files by itself when the system permits it, with no second notice",
       !existsSync(agentFolder(refused.id)) && folderNotices.length === 1,
     );
+
+    const locked = await profile("Locked File");
+    refusedFolderId = locked.id;
+    const lockedStarted = Date.now();
+    await runCauseEffect(agents.deleteAgent(locked.id));
+    const lockedMs = Date.now() - lockedStarted;
+    pass(
+      "On Windows, an agent with a locked file goes away after one short series of tries",
+      !exists(locked.id) && existsSync(agentFolder(locked.id)) && refusedRemovals === 11 && lockedMs < 15_000,
+      `${refusedRemovals} tries, ${lockedMs} ms`,
+    );
+    await waitFor("the next try to remove the locked file", () => refusedRemovals > 11);
+    const createStarted = Date.now();
+    const created = await profile("Made Meanwhile");
+    const createMs = Date.now() - createStarted;
+    pass(
+      "A new agent does not wait for the locked file",
+      exists(created.id) && createMs < 2_000 && folderNotices.length === 1,
+      `${createMs} ms`,
+    );
+    await waitFor("the notice about the locked file", () => folderNotices.length > 1, 40_000);
+    const triesAtNotice = refusedRemovals;
+    await waitFor("two more checks of the locked file", () => refusedRemovals >= triesAtNotice + 2);
+    pass(
+      "Checks that start during a long check show no second notice",
+      folderNotices.length === 2 && triesAtNotice === 33,
+      `${folderNotices.length} notices, ${triesAtNotice} tries`,
+    );
+    refusedFolderId = null;
+    await waitFor("the locked file to go", () => !existsSync(join(removals, `${locked.id}.json`)));
+    pass("OpenBot removes the locked file by itself later", !existsSync(agentFolder(locked.id)));
   } finally {
+    refusedFolderId = null;
     restorePlatform();
     if (existsSync(refusedFolder)) chmodSync(refusedFolder, 0o700);
   }

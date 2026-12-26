@@ -3194,6 +3194,10 @@ saves the folder that is left in `agent-folder-removals/` in the user data folde
 can hold the folder. When a different program holds the folder, or Windows still refuses access, it shows
 one `agent_folder_held` error with the text for that cause and goes on. It never removes the folder of an
 agent that is in the list again. The `delete_agent` result marks such an agent with `folderLeft: true`.
+`AgentStore` tries a held folder 11 times in about 8 seconds, each time as a whole. It does not use the
+retries of `rm`, because they multiply at each folder level: one locked file took 100 seconds, and 18
+minutes one folder deeper. A later removal holds the lock for new agents only during a try, and a new idle
+check skips the folders while an earlier check still tries them.
 An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
 any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
 execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). It deletes them
