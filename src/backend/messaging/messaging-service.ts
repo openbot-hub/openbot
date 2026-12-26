@@ -2237,7 +2237,7 @@ export class MessagingService {
   ) {
     const live = this.#live.get(connectionId);
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING };
-    const { adapter, record } = live;
+    const { adapter, identity, record } = live;
     if (!adapter.messageWithFiles) return { error: FILES_OF_TELEGRAM_ONLY };
     const readMessage = adapter.messageWithFiles(messageId);
     return yield* Effect.gen(function* () {
@@ -2253,7 +2253,11 @@ export class MessagingService {
           error:
             "The saved history of this chat has no message with the id in filesOf. Use the id of a message from openbot.messaging_history.",
         };
-      if (!message.files) return { error: "The message in filesOf has no files." };
+      if (!message.files)
+        return {
+          error:
+            message.authorId === identity.botUserId ? FILES_OF_OWN_MESSAGE : "The message in filesOf has no files.",
+        };
       return { history: { platform: record.platform, place: place.name, messages: [message] } };
     }).pipe(Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })));
   });
@@ -3412,6 +3416,8 @@ function postChangeRefusal(failure: MessagingAdapterError): string {
 
 const FILES_OF_TELEGRAM_ONLY =
   "filesOf works only for a Telegram chat. A WhatsApp message already shows the path of each saved file.";
+const FILES_OF_OWN_MESSAGE =
+  'OpenBot sent the message in filesOf. filesOf downloads only files that other people sent. When Telegram accepted files with this message, the "Files:" line at the end of its text in openbot.messaging_history names them.';
 const TELEGRAM_RELAY_OFFLINE =
   "OpenBot on this computer is not connected to the OpenBot service now. Telegram calls go through that service, so Telegram did not refuse this call, and the connection and place ids are not the cause. OpenBot connects again by itself. When a Telegram call fails again in a few minutes, tell the user that OpenBot on this computer cannot connect to its service, and that the computer must be online and signed in to OpenBot.";
 const TELEGRAM_RELAY_TIMEOUT =

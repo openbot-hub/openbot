@@ -257,7 +257,9 @@ export interface MessagingAdapter {
   ): Effect.Effect<RecentMessages, MessagingAdapterError>;
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError>;
   completeFiles?(files: readonly InboundFile[]): Effect.Effect<InboundFile[]>;
-  messageWithFiles?(messageId: string): Effect.Effect<ContextEntry | null, MessagingAdapterError>;
+  messageWithFiles?(
+    messageId: string,
+  ): Effect.Effect<(ContextEntry & { authorId: string }) | null, MessagingAdapterError>;
   authorName(userId: string): Effect.Effect<string, MessagingAdapterError>;
   placeName(platformChannelId: string): Effect.Effect<string, MessagingAdapterError>;
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError>;

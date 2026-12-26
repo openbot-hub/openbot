@@ -337,7 +337,8 @@ end, the result has a note that newer messages are missing. Discord gives the te
 mention OpenBot, and of bot posts. Discord messages name their files. Telegram gives the messages
 that this computer saw in the last 90 days. A Telegram file has only its name until an agent asks for
 it: with `filesOf` and the ID of a message, the tool downloads the files of that message (up to 20 MB
-each) and gives their paths. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
+each) and gives their paths. It does not download a file that OpenBot sent: the `Files:` line in the text
+of that message names the files that Telegram accepted. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
 after a restart and also those that do not mention the number. It also keeps the messages that the
 user sends to an allowed chat from the phone or another linked device. Each WhatsApp message has a
 `direction`: `outgoing` when it is from the linked number (the user or OpenBot), `incoming` when it is
