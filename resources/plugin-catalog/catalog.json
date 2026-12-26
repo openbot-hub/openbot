@@ -1407,6 +1407,12 @@
       "detailSha256": "ca091f0776664146c2fd19f1aebd66af1908286306f26af177dd68ebd09e201d"
     },
     {
+      "slug": "strata-solana-tools",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "b6b211fae62607bf6fdee1abb66ec23b16a6e2735cf8669be15b3d7a134817ff"
+    },
+    {
       "slug": "sunsama",
       "version": "1.0.0",
       "featured": false,
