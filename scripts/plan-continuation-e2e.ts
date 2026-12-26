@@ -1580,7 +1580,11 @@ try {
     return { lead, worker, turnsOfWorker, toLead, idle };
   }
 
-  for (const acknowledgement of ["Understood. I will do it now.", "Recebido. Vou corrigir o parser agora."])
+  for (const acknowledgement of [
+    "Understood. I will do it now.",
+    "Recebido. Vou corrigir o parser agora.",
+    "¡Entendido! Voy a corregir el parser ahora.",
+  ])
     await check(
       `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
       async () => {
@@ -1705,6 +1709,9 @@ try {
       [passesOn, true],
       [{ ...passesOn, showsCalls: true }, true],
       [{ steps: [], answer: "Understood." }, false],
+      [{ steps: [], answer: "Entendido. El parser falla en la línea 40." }, true],
+      [{ steps: [], answer: "Entendido. Ya corregido el parser." }, true],
+      [{ steps: [], answer: "Recibido. No voy a borrar esa base de datos: es la de producción." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
       request: "What are you working on?",
@@ -6797,6 +6804,65 @@ try {
       "Each request with only promises continues once and then stops, also after many requests with no tool.",
     );
     return { unfinished: unfinished.length, ended: ended.length, requests };
+  });
+
+  await check("a Spanish promise or admission with no tool gets a finish check", async () => {
+    const unfinished = [
+      "Voy a corregir el archivo y continuar.",
+      "Entendido, ahora mismo lo corrijo.",
+      "Dejame revisar el archivo primero.",
+      "Voy a empezar con tu archivo.",
+      "¡Me pongo con ello!",
+      "Voy a comprobar si las pruebas pasan.",
+      "Voy a revisar los correos de hoy.",
+      "Claro, me pongo con ello enseguida.",
+      "Estoy revisando los registros del servidor.",
+      "Todavía no he corregido el archivo.",
+      "Perdona, no he modificado nada aún. Empiezo por la configuración.",
+      "Procedo a:\n- Corregir el archivo\n- Pasar las pruebas",
+    ];
+    const ended = [
+      "¡De nada! Voy a estar aquí si necesitas algo más.",
+      "Ya corregí el archivo y las pruebas pasan.",
+      "Ahora mismo no hay nada pendiente.",
+      "No voy a borrar esos archivos.",
+      "Voy a publicarlo cuando me confirmes el precio.",
+      "Si quieres, ahora preparo otra versión.",
+      "Mañana reviso tu correo y te aviso.",
+      "Todavía no he enviado nada. El correo está en borradores, esperando tu visto bueno.",
+      "De ahora en adelante voy a escribir en español.",
+      "Voy a enviarlo si quieres.",
+      "¿Voy a corregir los dos archivos?",
+      "Enregistré. Les tests passent.",
+    ];
+    const agent = await createAgent("Spanish");
+    const ask = async (answer: string, verdict: Verdict) => {
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `Corrige el archivo. ${verdicts(verdict)} ${plan(
+          { steps: [], answer },
+          { steps: [], answer: "El archivo está corregido." },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      return [turnsSince(mark).length, loggedChecks().length - checks];
+    };
+    const missing = (answer: string): Verdict => ({
+      verdict: "continue",
+      missing: `The file is not corrected. ${answer}`,
+    });
+    for (const answer of unfinished)
+      assert.deepEqual(await ask(answer, missing(answer)), [2, 1], `The request continues after: ${answer}`);
+    for (const answer of ended)
+      assert.deepEqual(await ask(answer, missing(answer)), [1, 0], `No check starts after: ${answer}`);
+    assert.deepEqual(
+      await ask("Voy a corregirlo ahora.", { verdict: "done" }),
+      [1, 1],
+      "The finish check decides, so a done verdict ends the request.",
+    );
+    return { unfinished: unfinished.length, ended: ended.length };
   });
 
   await check("a text-only reply after tool work in this or the previous request gets a finish check", async () => {

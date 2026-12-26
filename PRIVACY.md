@@ -954,6 +954,9 @@ server is deleted, its record stays so that the service never loses track of a s
 stores the ID and receive time of each boat webhook delivery for 7 days. The account service does
 not receive the server's conversations, files or commands, and its boat key cannot read them.
 
+A hosted server sends its OpenBot version to Signal when it connects. Signal keeps it in memory only while
+the server is connected, so that the operators can see how many servers use each version.
+
 The account service gives each sandbox a name in boat, so that an operator can find a server in the
 boat dashboard: `openbot-`, the plan, your account email with each other character as `-`, and the
 first 8 characters of the server ID, such as `openbot-starter-ada-example-com-1a2b3c4d`. boat keeps
@@ -1660,6 +1663,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   It deletes only the sessions that it recorded for that agent. Codex chats stay archived in Codex,
   and a session that a provider cannot delete at that time stays. When you delete the agent from an
   older app that is connected to a server, the server keeps this history, as that app says.
+- "Delete history" of an agent chat or a channel deletes the same provider history, only for that chat
+  or for the members' sessions in that channel. Side threads and tasks keep theirs. From an older app
+  that is connected to a server, the server keeps this history.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or
@@ -2139,9 +2145,9 @@ Network traffic can also occur when:
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
   PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
   computer. It does not store or log them. With each of these requests the computer also sends, for
-  the daily OpenBot limit of that Google app, a hash of the app and the account (not the email address),
+  the daily OpenBot limit of that Google app, a hash of the app and the sign-in (not the email address),
   the day and the number of calls on that day. Signal keeps the highest number for each computer and
-  account in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
+  sign-in in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
   Drive, the computer also sends the month, the number of calls of the server in that month and a
   receipt that the account service signed with the credits that the server paid this month. Signal
   uses them only to answer that request and does not keep them. The tokens stay on the computer, and the emails, files and

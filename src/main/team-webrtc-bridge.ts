@@ -57,6 +57,7 @@ interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
   iceTransportPolicy?: "all" | "relay";
   prepareWindow?: () => void;
+  hostedAppVersion?: string | undefined;
 }
 
 const iceServerSchema = z
@@ -132,6 +133,7 @@ type BridgeCommand =
       iceTransportPolicy: "all" | "relay";
       privateNetwork?: boolean;
       waitForHost?: boolean;
+      appVersion?: string;
     }
   | { type: "prepare-signal"; peerId: string; signalUrl: string; iceTransportPolicy: "all" | "relay" }
   | { type: "move-signal"; peerId: string; signalUrl: string; token: string }
@@ -208,7 +210,13 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   ) {
     yield* this.start();
     this.#peers.add(input.peerId);
-    yield* this.#command({ type: "connect", ...input, iceTransportPolicy: this.#options.iceTransportPolicy ?? "all" });
+    const { hostedAppVersion, iceTransportPolicy = "all" } = this.#options;
+    yield* this.#command({
+      type: "connect",
+      ...input,
+      iceTransportPolicy,
+      ...(input.peer === "host" && hostedAppVersion ? { appVersion: hostedAppVersion } : {}),
+    });
   }).bind(this);
 
   readonly moveSignal = Effect.fn("TeamWebRtcBridge.moveSignal")(function* (

@@ -46,6 +46,7 @@ interface Report {
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
+  limits?: { name: string; notice: string; texts: string[] }[];
   fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
   vibeOwnWork?: Record<string, { disabledTools: string; held: boolean[]; seen: Seen[] }>;
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
@@ -490,8 +491,8 @@ function steer(own: { client: AgentClient; thread: string; turnId: string }, tex
   return runCauseEffect(own.client.request("turn/steer", params, () => true));
 }
 
-async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
-  const folder = join(root, "full-chat");
+async function openService(name: string, env: Record<string, string>) {
+  const folder = join(root, name);
   const executable = join(folder, "bin", "antigravity");
   const log = join(folder, "agent.jsonl");
   await installFakeAgent(executable, "antigravity-background-command", {
@@ -499,7 +500,7 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     FAKE_FINISH_DIR: finishDir,
     FAKE_HOLD_PROMPT: "1",
     FAKE_VERSION: "1.5.10",
-    FAKE_USED: "900",
+    ...env,
   });
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
   const { AgentService } = await import("../src/backend/agent-service");
@@ -517,6 +518,61 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     preferredProvider: "antigravity",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
   });
+  const close = async () => {
+    await runCauseEffect(service.stop());
+    database.close();
+  };
+  return { service, store, database, log, close };
+}
+
+async function limitAfterCommand(name: string, notice: string): Promise<NonNullable<Report["limits"]>[number]> {
+  const { service, store, database, log, close } = await openService(name, { FAKE_BACKUP_MODEL: "1" });
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Limited",
+        description: "Reaches a usage limit after a command.",
+        avatarSeed: name,
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const messages = () =>
+      database.readConversationPage(agent.id, store.get(agent.id)?.threadId ?? "", { type: "latest" }, 50).messages;
+    const shows = (text: string) =>
+      waitFor(() => messages().some((message) => message.text.trim() === text), `${name}: the chat shows "${text}"`);
+    await shows("The report is ready.");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-backup" }] },
+      }),
+    );
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "second" }));
+    await shows("Answer to second.");
+    const prompts = async () => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "prompt");
+    const before = await prompts();
+    await writeFile(join(finishDir, `${before[0]?.sessionId}.limit-end`), notice);
+    await shows("The backup finished the work.");
+    const continuation = (await prompts()).slice(before.length).map((entry) => entry.text ?? "");
+    const texts = messages().map((message) => message.text);
+    assert.equal(store.get(agent.id)?.model, "gemini-backup", `${name}: the agent is on its backup model.`);
+    assert.equal(continuation.length, 1, `${name}: only one request continues.`);
+    assert.match(continuation[0] ?? "", /\blinger\s*$/u, `${name}: the request that started the command continues.`);
+    assert.ok(!texts.some((text) => text.includes(notice.trim())), `${name}: the raw limit text is not a reply.`);
+    const switched = texts.filter((text) => text.startsWith("Usage limit reached. Switched to"));
+    assert.equal(switched.length, 1, `${name}: the chat says why the model changed.`);
+    return { name, notice, texts };
+  } finally {
+    await close();
+  }
+}
+
+async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
+  const { service, store, database, log, close } = await openService("full-chat", { FAKE_USED: "900" });
   try {
     await runCauseEffect(service.initialize());
     const agent = await runCauseEffect(
@@ -549,9 +605,20 @@ async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
     await waitFor(() => sessions() === 2, "the full chat compacts after the report of the command");
     return { answers: answers(), sessionsWhileCommandRan, sessionsAfterReport: sessions() };
   } finally {
-    await runCauseEffect(service.stop());
-    database.close();
+    await close();
   }
+}
+
+async function serviceCases() {
+  report.fullChat = await commandInFullChat();
+  const limited = "RESOURCE_EXHAUSTED (code 429): 5-hour third-party usage limit reached.";
+  report.limits = [
+    await limitAfterCommand(
+      "five-hour-limit",
+      `\n\u26A0 ${limited} Switch to Gemini models or wait for your limit to reset.\n`,
+    ),
+    await limitAfterCommand("spent-quota", "\n\u26A0 You have exhausted your quota on this model.\n"),
+  ];
 }
 
 try {
@@ -577,11 +644,10 @@ try {
     messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
   };
-  const [fullChat, ...openPrompt] = await Promise.all([
-    commandInFullChat(),
+  const [, ...openPrompt] = await Promise.all([
+    serviceCases(),
     ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
   ]);
-  report.fullChat = fullChat;
   report.openPrompt = Object.fromEntries(openPrompt);
 
   const own = await open("own-chat");
@@ -748,6 +814,7 @@ try {
       scheduleAll: () => {},
       retryWaiting: () => {},
       releaseIdleThreads: () => lowOnMemory.client.releaseIdleThreads?.() ?? Effect.void,
+      releaseExtraIdleThreads: () => lowOnMemory.client.releaseExtraIdleThreads?.() ?? Effect.void,
       releaseQuietBackgroundThreads: () => {
         quietReleases += 1;
         return lowOnMemory.client.releaseQuietBackgroundThreads?.() ?? Effect.void;

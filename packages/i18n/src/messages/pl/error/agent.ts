@@ -54,6 +54,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Nie udało się odczytać pliku instrukcji.",
   "error.agent.instructionsSaveFailed": "Nie udało się zapisać pliku instrukcji.",
   "error.agent.profileGenerationBusy": "Generowanie profilu już trwa. Spróbuj ponownie za chwilę.",
+  "error.agent.routineHiddenText":
+    "Ta rutyna ma fragmenty, których skrypty nie widzą, takie jak adresy e-mail lub klucze, a ta zmiana by je usunęła. Wyślij tekst z prawdziwymi wartościami albo zmień rutynę w OpenBot.",
   "error.agent.instructionsChanged":
     "Agent zmienił plik instrukcji. Twoja ostatnia zmiana nie została zapisana. Wprowadź ją ponownie.",
   "error.agent.initialMessageRequired": "Wymagana jest wiadomość początkowa.",
@@ -185,6 +187,8 @@ export const messages = {
     "OpenBot nie ma uprawnień do usunięcia niektórych plików w folderze tego agenta. Poproś administratora komputera, na którym działa ten agent, o ich usunięcie, a potem usuń agenta ponownie.",
   "error.agent.deletedFolderHeld":
     "Inny program nadal używa folderu usuniętego agenta. Zamknij ten program, a OpenBot sam usunie folder.",
+  "error.agent.deletedFolderRefused":
+    "System Windows odmówił usunięcia niektórych plików usuniętego agenta. Zamknij programy uruchomione przez agenta albo uruchom ponownie jego komputer, a OpenBot sam usunie te pliki. Jeśli pliki zostaną w folderze Agents aplikacji OpenBot, poproś administratora o ich usunięcie.",
   "error.agent.deleteWhenFolderFree":
     "Inna praca w OpenBot nadal używa folderu tego agenta. OpenBot usunie tego agenta, gdy ta praca się zakończy. Jeśli OpenBot zostanie wcześniej zamknięty lub uruchomiony ponownie, usuń tego agenta ponownie.",
   "error.agent.duplicationBusy": "Ten agent jest już duplikowany.",

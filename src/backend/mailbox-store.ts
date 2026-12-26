@@ -584,7 +584,7 @@ export class MailboxStore {
       yield* Effect.all(
         [
           storedIO(() => mkdir(dirname(this.#statePath), { recursive: true, mode: 0o700 })),
-          this.#files.initialize().pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause }))),
+          this.#files.initialize().pipe(toStoredStateFailure),
         ],
         { concurrency: "unbounded" },
       );
@@ -624,7 +624,7 @@ export class MailboxStore {
       }
       yield* this.#files
         .resetDrafts([...retainedDrafts.map((draft) => draft.id), ...skippedDraftIds])
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        .pipe(toStoredStateFailure);
       yield* this.#drainFileDeletionOutboxEffect();
       this.#initialized = true;
     } catch (cause) {
@@ -653,9 +653,7 @@ export class MailboxStore {
       if (this.#state.drafts.length + paths.length + data.length > INPUT_LIMITS.draftAttachments) {
         throw new Error(sourceText("error.backend.draftAttachmentLimit", { limit: INPUT_LIMITS.draftAttachments }));
       }
-      const prepared = yield* this.#files
-        .prepareDrafts(paths, data, options)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      const prepared = yield* this.#files.prepareDrafts(paths, data, options).pipe(toStoredStateFailure);
       if (options.preserveOnRestart) for (const draft of prepared) draft.preserveOnRestart = true;
       this.#state.drafts.push(...prepared);
       for (const draft of prepared) this.#changes.draftIds.add(draft.id);
@@ -665,9 +663,7 @@ export class MailboxStore {
       } catch (error) {
         const preparedIds = new Set(prepared.map((draft) => draft.id));
         this.#state.drafts = this.#state.drafts.filter((draft) => !preparedIds.has(draft.id));
-        yield* this.#files
-          .removeAttachmentDirectories(prepared.map((draft) => draft.path))
-          .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        yield* this.#files.removeAttachmentDirectories(prepared.map((draft) => draft.path)).pipe(toStoredStateFailure);
         throw error;
       }
     } catch (cause) {
@@ -683,9 +679,7 @@ export class MailboxStore {
     const draft = this.#state.drafts.find((candidate) => candidate.id === id);
     if (!draft) return "missing";
     if (!types.has(draft.mimeType)) return "type";
-    const source = yield* this.#files
-      .resolveDraft(draft)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    const source = yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
     if (!source) return "missing";
     const kept = yield* this.storeGeneratedAttachment({
       sourcePath: source.path,
@@ -702,9 +696,7 @@ export class MailboxStore {
   ): Effect.fn.Return<{ path: string; name: string; mimeType: string; size: number } | null, StoredStateFailure> {
     const draft = this.#state.drafts.find((candidate) => candidate.id === id);
     if (!draft) return null;
-    const source = yield* this.#files
-      .resolveDraft(draft)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    const source = yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
     return source ? { path: source.path, name: source.name, mimeType: source.mimeType, size: draft.size } : null;
   }).bind(this);
 
@@ -724,9 +716,7 @@ export class MailboxStore {
         this.#state.drafts.splice(index, 0, draft);
         throw error;
       }
-      yield* this.#files
-        .removeAttachmentDirectories([draft.path])
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      yield* this.#files.removeAttachmentDirectories([draft.path]).pipe(toStoredStateFailure);
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -1072,7 +1062,7 @@ export class MailboxStore {
       const messageId = randomUUID();
       const attachments = yield* this.#files
         .commitMessageTransfer(messageId, input.sender, recipients, messageId, createdAt, sourcePaths)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        .pipe(toStoredStateFailure);
       const voiceTransferId = voiceRecordingTransferId(messageId);
       const removeTransfers = Effect.all(
         [
@@ -1080,13 +1070,13 @@ export class MailboxStore {
           this.#files.remove(this.#files.transferRoot(voiceTransferId)),
         ],
         { discard: true },
-      ).pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      ).pipe(toStoredStateFailure);
       const voiceRecording = voiceDraft
         ? yield* this.#files
             .commitMessageTransfer(voiceTransferId, input.sender, recipients, messageId, createdAt, [voiceDraft.path])
             .pipe(
               Effect.map(([committed]) => committed && { ...committed, mimeType: voiceDraft.mimeType }),
-              Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
+              toStoredStateFailure,
               Effect.tapError(() => removeTransfers),
             )
         : undefined;
@@ -1214,10 +1204,8 @@ export class MailboxStore {
       const createdAt = new Date().toISOString();
       const attachments = yield* this.#files
         .commitMessageTransfer(input.messageId, sender, [], input.messageId, createdAt, sourcePaths)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
-      const discard = this.#files
-        .remove(this.#files.transferRoot(input.messageId))
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        .pipe(toStoredStateFailure);
+      const discard = this.#files.remove(this.#files.transferRoot(input.messageId)).pipe(toStoredStateFailure);
       yield* storedSync(() => input.assertOpen?.()).pipe(Effect.tapError(() => discard));
       const committedByDraftId = new Map(drafts.map((draft, index) => [draft.id, attachments[index]] as const));
       const message: StoredMessage = {
@@ -1639,6 +1627,23 @@ export class MailboxStore {
       : new Map<string, number>();
     const messages = this.#messagesById();
     return deliveries.map((delivery) => this.#context(delivery, positions, messages));
+  }
+
+  queuedThreadDeliveryIds(agentId: string): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => {
+        const message = messages.get(delivery.messageId);
+        return (
+          Boolean(message?.taskId) &&
+          !message?.channelId &&
+          !message?.messaging &&
+          !(message && isHiddenTrigger(message)) &&
+          !waitsForPlanContinuation(delivery) &&
+          !this.#isHeldReply(delivery, messages)
+        );
+      })
+      .map((delivery) => delivery.id);
   }
 
   queuedTaskIds(agentId: string): string[] {
@@ -2826,6 +2831,11 @@ export class MailboxStore {
     );
   }
 
+  hasConversationActivity(agentId: string): boolean {
+    if (this.#conversationEntries(this.#conversationIndex().structure, agentId).length > 0) return true;
+    return this.#state.reactions.some((reaction) => reaction.agentId === agentId);
+  }
+
   reactionsFor(agentId: string): Map<string, ConversationReaction[]> {
     const result = new Map<string, ConversationReaction[]>();
     for (const reaction of this.#state.reactions) {
@@ -3945,7 +3955,7 @@ export class MailboxStore {
     const deliveries = this.#deliveriesFor(delivery.recipientAgentId);
     const position = deliveries.indexOf(delivery);
     if (position <= 0) return false;
-    const failedRequestNotes = this.#failedRequestNoteIds();
+    const failedRequestNotes = this.#messageIdsWithKeyPrefix(FAILED_REQUEST_KEY_PREFIX);
     return deliveries.slice(0, position).some((earlier) => {
       if (earlier.status !== "completed" || earlier.turnId === null || earlier.turnId === delivery.turnId) return false;
       const answer = messages.get(earlier.messageId);
@@ -3957,14 +3967,6 @@ export class MailboxStore {
         !isAcknowledgement(answer)
       );
     });
-  }
-
-  #failedRequestNoteIds(): Set<string> {
-    return new Set(
-      Object.entries(this.#state.idempotency)
-        .filter(([key]) => key.startsWith(FAILED_REQUEST_KEY_PREFIX))
-        .map(([, messageId]) => messageId),
-    );
   }
 
   hasSentResultFor(deliveryId: string): boolean {
@@ -4472,7 +4474,7 @@ export class MailboxStore {
   }
 
   #answeredBesideFailedNote(requestId: string, teammateId: string): boolean {
-    const failedNotes = this.#failedRequestNoteIds();
+    const failedNotes = this.#messageIdsWithKeyPrefix(FAILED_REQUEST_KEY_PREFIX);
     return this.#state.messages.some(
       (message) =>
         isAnswer(message) &&
@@ -4742,7 +4744,7 @@ export class MailboxStore {
                     new Date().toISOString(),
                     draftAttachmentPaths,
                   )
-                  .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })))
+                  .pipe(toStoredStateFailure)
               : [];
             const replacementAttachments = [...keptAttachments, ...committedDrafts];
             const replacementByReferenceId = new Map([
@@ -4801,14 +4803,10 @@ export class MailboxStore {
             this.#state.drafts.push(draft);
           }
         }
-        yield* this.#files
-          .removeAttachmentDirectories(newAttachmentPaths)
-          .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        yield* this.#files.removeAttachmentDirectories(newAttachmentPaths).pipe(toStoredStateFailure);
         throw error;
       }
-      yield* this.#files
-        .removeAttachmentDirectories(drafts.map((draft) => draft.path))
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      yield* this.#files.removeAttachmentDirectories(drafts.map((draft) => draft.path)).pipe(toStoredStateFailure);
       yield* this.#drainFileDeletionOutboxEffect();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -4854,7 +4852,7 @@ export class MailboxStore {
         new Date().toISOString(),
         [...input.sourcePaths],
       )
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      .pipe(toStoredStateFailure);
     const previous = { text: message.text, attachments: message.attachments, messaging: message.messaging };
     message.text = text;
     message.attachments = [...message.attachments, ...added];
@@ -5299,15 +5297,10 @@ export class MailboxStore {
     id: string,
   ): Effect.fn.Return<{ path: string; mimeType: string; name: string } | null, StoredStateFailure> {
     const draft = this.#state.drafts.find((candidate) => candidate.id === id);
-    if (draft)
-      return yield* this.#files
-        .resolveDraft(draft)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    if (draft) return yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
     const attachment = this.#storedFile(id, true)?.attachment;
     if (!attachment || attachment.deletedAt) return null;
-    return yield* this.#files
-      .resolveTransfer(attachment)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    return yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
   }, Effect.uninterruptible).bind(this);
 
   #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
@@ -5462,9 +5455,7 @@ export class MailboxStore {
       if (!delivery) throw new Error(`Unknown delivery: ${deliveryId}`);
       const message = this.#requireMessage(delivery.messageId);
       for (const attachment of message.attachments) {
-        const resolved = yield* this.#files
-          .resolveTransfer(attachment)
-          .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        const resolved = yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
         if (!resolved) throw new Error(sourceText("error.backend.managedAttachmentChanged", { name: attachment.name }));
       }
     } catch (cause) {
@@ -5480,9 +5471,7 @@ export class MailboxStore {
       ownerThreadId?: string | null;
     },
   ): Effect.fn.Return<AttachmentSummary[], StoredStateFailure> {
-    const attachments = yield* this.#files
-      .stageGenerated(input)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    const attachments = yield* this.#files.stageGenerated(input).pipe(toStoredStateFailure);
     for (const attachment of attachments) this.#stagedGeneratedAttachments.set(attachment.id, attachment);
     return attachments.map(toAttachmentSummary);
   }, Effect.uninterruptible).bind(this);
@@ -5558,9 +5547,7 @@ export class MailboxStore {
     if (removed.length === 0) return;
 
     for (const id of ids) this.#stagedGeneratedAttachments.delete(id);
-    yield* this.#files
-      .discardGenerated(removed)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    yield* this.#files.discardGenerated(removed).pipe(toStoredStateFailure);
   }, Effect.uninterruptible).bind(this);
 
   attachmentSha256(attachmentId: string): string | null {
@@ -5615,9 +5602,7 @@ export class MailboxStore {
     },
   ): Effect.fn.Return<AttachmentSummary, StoredStateFailure> {
     try {
-      const attachment = yield* this.#files
-        .storeGenerated(input)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      const attachment = yield* this.#files.storeGenerated(input).pipe(toStoredStateFailure);
       this.#state.generatedAttachments.push(attachment);
       this.#changes.generatedAttachmentIds.add(attachment.id);
       try {
@@ -5627,9 +5612,7 @@ export class MailboxStore {
         this.#state.generatedAttachments = this.#state.generatedAttachments.filter(
           (candidate) => candidate.id !== attachment.id,
         );
-        yield* this.#files
-          .removeAttachmentDirectories([attachment.path])
-          .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+        yield* this.#files.removeAttachmentDirectories([attachment.path]).pipe(toStoredStateFailure);
         throw error;
       }
     } catch (cause) {
@@ -5637,36 +5620,14 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  stageGeneratedBytes = Effect.fn("MailboxStore.stageGeneratedBytes")(function* (
+  stageGenerated = Effect.fn("MailboxStore.stageGenerated")(function* (
     this: MailboxStore,
-    input: {
-      bytes: Uint8Array;
-      name: string;
-      mimeType: string;
-      ownerAgentId?: string;
-      ownerThreadId?: string | null;
-    },
+    input: { name: string; mimeType: string } & (
+      | { bytes: Uint8Array; ownerAgentId?: string; ownerThreadId?: string | null }
+      | { sourcePath: string; ownerAgentId: string; ownerThreadId: string }
+    ),
   ): Effect.fn.Return<AttachmentSummary, StoredStateFailure> {
-    const attachment = yield* this.#files
-      .storeGenerated(input)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
-    this.#stagedGeneratedAttachments.set(attachment.id, attachment);
-    return toAttachmentSummary(attachment);
-  }, Effect.uninterruptible).bind(this);
-
-  stageGeneratedCopy = Effect.fn("MailboxStore.stageGeneratedCopy")(function* (
-    this: MailboxStore,
-    input: {
-      sourcePath: string;
-      name: string;
-      mimeType: string;
-      ownerAgentId: string;
-      ownerThreadId: string;
-    },
-  ): Effect.fn.Return<AttachmentSummary, StoredStateFailure> {
-    const attachment = yield* this.#files
-      .storeGenerated(input)
-      .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+    const attachment = yield* this.#files.storeGenerated(input).pipe(toStoredStateFailure);
     this.#stagedGeneratedAttachments.set(attachment.id, attachment);
     return toAttachmentSummary(attachment);
   }, Effect.uninterruptible).bind(this);
@@ -5680,15 +5641,13 @@ export class MailboxStore {
         if (attachment.deletedAt) continue;
         const file = yield* this.#files
           .exportAttachment(attachment, { id: message.id, index })
-          .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+          .pipe(toStoredStateFailure);
         if (file) files.push(file);
       }
     }
     for (const attachment of this.#state.generatedAttachments) {
       if (attachment.deletedAt) continue;
-      const file = yield* this.#files
-        .exportAttachment(attachment)
-        .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+      const file = yield* this.#files.exportAttachment(attachment).pipe(toStoredStateFailure);
       if (file) files.push(file);
     }
     return files;
@@ -5990,7 +5949,7 @@ export class MailboxStore {
     for (const item of pending) {
       const removed = yield* Effect.result(
         Effect.gen({ self: this }, function* () {
-          yield* this.#files.remove(item.path).pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
+          yield* this.#files.remove(item.path).pipe(toStoredStateFailure);
           yield* storedSync(() => this.#database.completeFileDeletion(item.id));
         }),
       );

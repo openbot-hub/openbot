@@ -49,10 +49,14 @@ import {
   type RequestId,
   type ResponseDecoder,
   type RpcError,
-  type ThreadItem,
 } from "./protocol";
 import { ProviderClientOperationError, toProviderClientOperationError } from "./provider-client-effects";
-import type { ProviderHistoryConsumer, ProviderHistoryFragment, ProviderHistoryRequest } from "./provider-history";
+import {
+  collectHistoryTurns,
+  type ProviderHistoryConsumer,
+  type ProviderHistoryFragment,
+  type ProviderHistoryRequest,
+} from "./provider-history";
 import { WindowsBlockedStartError } from "./windows-file-block";
 
 const { sync: customStep } = causeHelpers(ProviderClientOperationError);
@@ -197,6 +201,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   runsBackgroundWork(): boolean {
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
+  }
+
+  backgroundWorkThreads(): string[] {
+    return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
+      child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],
+    );
   }
 
   readonly readHistory = Effect.fn("CustomAcp.readHistory")(function* (
@@ -411,10 +421,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly releaseThread = Effect.fn("CustomAcp.releaseThread")(function* (
     this: CustomAcpAgentsClient,
     externalThreadId: string,
+    resumes = false,
   ) {
     const held = this.#sessions.get(externalThreadId);
     const release = held?.child.releaseThread?.bind(held.child);
-    if (held && release) yield* release(held.sessionId).pipe(toProviderClientOperationError);
+    if (held && release) yield* release(held.sessionId, resumes).pipe(toProviderClientOperationError);
   });
 
   readonly deleteThread = Effect.fn("CustomAcp.deleteThread")(function* (
@@ -552,42 +563,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         case "thread/read": {
           const threadId = getString(params, "threadId") ?? "";
           if (isRecord(params) && params.includeTurns === true) {
-            const turns = new Map<string, { id: string; status?: string; startedAt?: number; items: ThreadItem[] }>();
-            const seenItems = new Map<string, Set<string>>();
-            const cwd = getString(params, "cwd");
-            yield* this.readHistory(
-              {
-                threadId,
-                items: "full",
-                ...(cwd === null ? {} : { cwd }),
-              },
-              (fragment) =>
-                Effect.sync(() => {
-                  let turn = turns.get(fragment.turnId);
-                  if (!turn) {
-                    turn = { id: fragment.turnId, items: [] };
-                    turns.set(fragment.turnId, turn);
-                  }
-                  if (fragment.status !== undefined) turn.status = fragment.status;
-                  if (fragment.startedAt !== undefined) turn.startedAt = fragment.startedAt;
-                  const ids = seenItems.get(fragment.turnId) ?? new Set<string>();
-                  for (const item of fragment.items) {
-                    if (item.id && ids.has(item.id)) continue;
-                    if (item.id) ids.add(item.id);
-                    turn.items.push(item);
-                  }
-                  seenItems.set(fragment.turnId, ids);
-                  return true;
-                }),
-            );
-            return yield* customStep(() =>
-              decoder({
-                thread: {
-                  id: threadId,
-                  turns: [...turns.values()].reverse(),
-                },
-              }),
-            );
+            const turns = yield* collectHistoryTurns(this.readHistory.bind(this), threadId, getString(params, "cwd"));
+            return yield* customStep(() => decoder({ thread: { id: threadId, turns } }));
           }
           const agentId = sessionAgent(threadId);
           if (!agentId || !this.#source().some((config) => config.id === agentId)) {

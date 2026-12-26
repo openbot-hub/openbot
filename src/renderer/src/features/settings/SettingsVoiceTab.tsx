@@ -26,6 +26,7 @@ import {
   type VoiceModelId,
 } from "@openbot/contracts/ipc";
 import { serverAddressHost, shortVoiceServerModel } from "@openbot/contracts/voice-server";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Button,
   buttonVariants,
@@ -73,7 +74,6 @@ import {
   SPEAK_MODELS,
   SPEECH_VOICE_OPTIONS,
   shownVoiceLanguage,
-  VOICE_LANGUAGE_NAME,
 } from "./voice-model-catalog";
 
 type LiveVoiceChoice = CodexLiveVoice | "automatic";
@@ -268,7 +268,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     if (languageChoosesModel()) props.store.useModelForLanguage(parakeetLanguageModel(language), language);
     else props.store.setLanguage(language);
   };
-  const preferredText = () => format.list(preferredLanguages().map((language) => t(VOICE_LANGUAGE_NAME[language])));
+  const preferredText = () => format.list(preferredLanguages().map((language) => t(LANGUAGE_NAMES[language])));
 
   const speech = () => props.store.state.speech;
   const elevenLabsKeySaved = () => props.store.state.statuses[ELEVENLABS_VOICE_MODEL_ID]?.phase === "ready";

@@ -50,6 +50,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "อ่านไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.instructionsSaveFailed": "บันทึกไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.profileGenerationBusy": "การสร้างโปรไฟล์ไม่ว่างอยู่ ลองอีกครั้งในอีกสักครู่",
+  "error.agent.routineHiddenText":
+    "งานประจำนี้มีส่วนที่สคริปต์มองไม่เห็น เช่น ที่อยู่อีเมลหรือคีย์ และการเปลี่ยนแปลงนี้จะลบส่วนเหล่านั้น ส่งข้อความที่มีค่าจริง หรือเปลี่ยนงานประจำใน OpenBot",
   "error.agent.instructionsChanged": "เอเจนต์ได้เปลี่ยนไฟล์คำสั่ง การเปลี่ยนแปลงล่าสุดของคุณไม่ได้ถูกบันทึก ให้เปลี่ยนอีกครั้ง",
   "error.agent.initialMessageRequired": "ต้องมีข้อความเริ่มต้น",
   "error.agent.initialMessageTooLong": "ข้อความเริ่มต้นยาวเกินไป",
@@ -160,6 +162,8 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot ไม่มีสิทธิ์ลบไฟล์บางไฟล์ในโฟลเดอร์ของเอเจนต์นี้ ขอให้ผู้ดูแลระบบของคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้ลบไฟล์เหล่านั้น แล้วลบเอเจนต์อีกครั้ง",
   "error.agent.deletedFolderHeld": "โปรแกรมอื่นยังใช้โฟลเดอร์ของเอเจนต์ที่ลบแล้วอยู่ ปิดโปรแกรมนั้น แล้ว OpenBot จะลบโฟลเดอร์ให้เอง",
+  "error.agent.deletedFolderRefused":
+    "Windows ไม่ยอมให้ลบไฟล์บางไฟล์ของเอเจนต์ที่ลบแล้ว ปิดโปรแกรมที่เอเจนต์เปิดไว้ หรือรีสตาร์ทคอมพิวเตอร์ที่เอเจนต์เคยทำงาน แล้ว OpenBot จะลบไฟล์ให้เอง หากยังมีไฟล์เหลืออยู่ในโฟลเดอร์ Agents ของ OpenBot ให้ขอให้ผู้ดูแลระบบลบไฟล์",
   "error.agent.deleteWhenFolderFree":
     "งานอื่นใน OpenBot ยังใช้โฟลเดอร์ของเอเจนต์นี้อยู่ OpenBot จะลบเอเจนต์นี้เมื่องานนั้นเสร็จ หาก OpenBot ปิดหรือเริ่มใหม่ก่อนหน้านั้น ให้ลบเอเจนต์นี้อีกครั้ง",
   "error.agent.duplicationBusy": "กำลังทำสำเนาเอเจนต์นี้อยู่แล้ว",

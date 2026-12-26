@@ -3937,12 +3937,7 @@ export class BrowserCdpEngine {
     send: SendCommand,
     node: { backendNodeId: number; sessionId: string | undefined; contextId: number },
   ) {
-    const resolved = yield* send(
-      "DOM.resolveNode",
-      { backendNodeId: node.backendNodeId, executionContextId: node.contextId },
-      node.sessionId,
-    );
-    const objectId = stringValue(recordValue(resolved.object)?.objectId);
+    const objectId = yield* this.#resolveObject(send, node.backendNodeId, node.sessionId, node.contextId);
     if (!objectId) return undefined;
     return yield* Effect.gen(function* () {
       const result = yield* send(
@@ -4906,9 +4901,7 @@ export class BrowserCdpEngine {
     backendNodeId: number,
     sessionId?: string,
   ): Effect.fn.Return<number[], BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
-    const resolved = yield* send("DOM.resolveNode", { backendNodeId, executionContextId }, sessionId);
-    const objectId = stringValue(recordValue(resolved.object)?.objectId);
+    const objectId = yield* this.#resolveObject(send, backendNodeId, sessionId, undefined);
     if (!objectId) return [];
     return yield* Effect.gen(function* () {
       const collection = yield* send(
@@ -5142,13 +5135,7 @@ export class BrowserCdpEngine {
     requested: RequestedOption,
     sessionId?: string,
   ): Effect.fn.Return<number, BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
-    const select = yield* send(
-      "DOM.resolveNode",
-      { backendNodeId: selectBackendNodeId, executionContextId },
-      sessionId,
-    );
-    const selectObjectId = stringValue(recordValue(select.object)?.objectId);
+    const selectObjectId = yield* this.#resolveObject(send, selectBackendNodeId, sessionId, undefined);
     if (!selectObjectId)
       return yield* browserFailure(new Error("Select element is no longer attached to the document."));
     let optionObjectId = "";

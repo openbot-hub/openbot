@@ -117,6 +117,30 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
   return { content: [text(line)], isError: true };
 }
 
+const KDE_HELPER = "polkit-kde-authentication-agent-1";
+const PROMPT_HINT = "tell the user what it asks and wait.";
+const HELPER_ADVICE =
+  "Call list_windows now, after this refusal and before you answer, and read the entry of the helper. Do this after each refusal";
+const HELPER_LATER_ADVICE = "asks about this later, call list_windows again before you answer";
+
+function promptRefusal(tool: string, owner: string): DynamicRecord {
+  const message = `That window is a system security or consent prompt (${owner}), so nothing was sent. Answering it grants or refuses access on the user's behalf: leave it to the user.`;
+  if (tool === "run_steps") {
+    const step = { index: 1, tool: "click", ok: false, phase: "action", message, hint: PROMPT_HINT };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${message}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  const refusal = { code: "security_prompt_protected", message, owner };
+  return {
+    content: [text(`${message}\nNext: ${PROMPT_HINT}`)],
+    structuredContent: { status: "refused", hint: PROMPT_HINT, refusal },
+    isError: true,
+  };
+}
+
 const MENU_STOP = "input interrupted: target opened a menu";
 const SECOND_PRESS_STOP = `double_click failed: ${MENU_STOP}`;
 const PLACED_CLICK_STOP = `${MENU_STOP} [window_point=(240, 246) screen_point=(340, 306)]`;
@@ -424,6 +448,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
+  if (typeof tool === "string" && typeof args.prompt_owner === "string") return promptRefusal(tool, args.prompt_owner);
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
   if (typeof tool === "string" && typeof args.interrupted === "string")
@@ -664,6 +689,33 @@ async function checkUnlistedApps(gnome: LineClient, other: LineClient): Promise<
     assert.ok(advised ? first.endsWith(`\nDriver message: ${driverText}`) : first === driverText, `${name}: text`);
     assert.equal(String(answer.structured.message).includes(OPEN_AGAIN), advised, `${name}: structured message`);
     if (!failed) assert.ok(Array.isArray(answer.structured.windows), `${name}: keeps the window list`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkPasswordHelper(kde: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, LineClient, string, string, boolean]> = [
+    ["a click that the KDE password helper stops says how to check it", kde, "click", KDE_HELPER, true],
+    ["typing that the KDE password helper stops says it too", kde, "type_text", `org.kde.${KDE_HELPER}`, true],
+    ["a step that the KDE password helper stops says it too", kde, "run_steps", KDE_HELPER, true],
+    ["another password window on KDE keeps the driver answer", kde, "click", "pinentry-qt", false],
+    ["another desktop keeps the driver answer", other, "click", KDE_HELPER, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, client, tool, owner, advised] of cases) {
+    const answer = read(await client.call(tool, { prompt_owner: owner, text: "a" }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.includes(HELPER_ADVICE), advised, `${name}: advice`);
+    assert.equal(first.includes(HELPER_LATER_ADVICE), advised, `${name}: advice for a later question`);
+    assert.ok(first.includes(`consent prompt (${owner}), so nothing was sent`), `${name}: keeps the driver text`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    assert.equal((steps[1] ?? answer.structured).hint === PROMPT_HINT, !advised, `${name}: hint`);
+    const { refusal } = answer.structured;
+    if (steps.length > 0) assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    else assert.ok(isDynamicRecord(refusal) && refusal.owner === owner, `${name}: keeps the refusal`);
     results.push({ name, text: first });
   }
   return results;
@@ -1064,7 +1116,8 @@ async function main(): Promise<void> {
   const unguarded = new CuaDriverActionTap();
   const windowsTap = new CuaDriverActionTap(Date.now, null, false, "win32");
   const linuxTap = new CuaDriverActionTap(Date.now, null, false, "linux");
-  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, true);
+  const gnomeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, "gnome");
+  const kdeTap = new CuaDriverActionTap(Date.now, null, false, "linux", undefined, null, "kde");
   const opened: string[][] = [];
   let openFails = false;
   const recordOpen: OpenFinderFolders = (folders) => {
@@ -1089,11 +1142,14 @@ async function main(): Promise<void> {
     );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
     await Effect.runPromise(gnomeTap.listen({ upstream: address("driver"), tap: address("gnome-tap") }));
+    await Effect.runPromise(kdeTap.listen({ upstream: address("driver"), tap: address("kde-tap") }));
     const gnomeClient = new LineClient(address("gnome-tap"));
+    const kdeClient = new LineClient(address("kde-tap"));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
-    clients.push(gnomeClient, windowsClient, linuxClient);
+    clients.push(gnomeClient, kdeClient, windowsClient, linuxClient);
     results.push(...(await checkUnlistedApps(gnomeClient, linuxClient)));
+    results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
@@ -1170,6 +1226,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(windowsTap.close());
     await Effect.runPromise(linuxTap.close());
     await Effect.runPromise(gnomeTap.close());
+    await Effect.runPromise(kdeTap.close());
     await Effect.runPromise(macTap.close());
     await new Promise<void>((closed) => driver.close(() => closed()));
     await rm(work, { recursive: true, force: true });

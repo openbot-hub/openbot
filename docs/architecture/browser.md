@@ -963,6 +963,8 @@ the crash and says that refs from before it are stale. A `run_script` that runs 
 stops at once with `page_crashed`, and its final snapshot loads the page again. Before, the step
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
+A close waits 10 seconds for earlier calls and then forces the page closed. From then on, the tab
+refuses the calls that still wait: a load in a closing page whose renderer crashed stops the whole app.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
 `.openbot-build/browser-steps-e2e/report.json`.
 
@@ -1280,7 +1282,10 @@ version (`apps/auth-api/src/server/mobile-features-config.ts`).
 
 Before the first ordinary `request_takeover` on a tab, the host checks for saved logins that
 the agent can use on the current origin. It skips this check if the agent already called
-`list_logins` or `submit_secret` there in this turn. If a login matches, the host tells the
+`list_logins` or `submit_secret` there in this turn. It also skips the check, in later turns
+too, after it filled a saved login in the tab, until the tab closes, changes its owner agent or
+goes to another site. So a code or another step after the password goes to the user at the
+first request. If a login matches, the host tells the
 agent to use `list_logins` and `submit_secret`. The check itself returns no account details
 and fills no fields. The host waits up to 15 seconds or the remaining provider time, whichever
 is shorter. If the check times out, the user can take over. During a login lookup the host

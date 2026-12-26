@@ -17,6 +17,7 @@ import {
   requestedToolModel,
   requireRunnableChange,
 } from "./model-tools";
+import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
   profileToolErrorMessage,
@@ -24,7 +25,6 @@ import {
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 

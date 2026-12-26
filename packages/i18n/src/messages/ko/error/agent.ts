@@ -53,6 +53,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "지침 파일을 읽지 못했어요.",
   "error.agent.instructionsSaveFailed": "지침 파일을 저장하지 못했어요.",
   "error.agent.profileGenerationBusy": "프로필 생성이 바빠요. 잠시 후 다시 시도해 주세요.",
+  "error.agent.routineHiddenText":
+    "이 루틴에는 이메일 주소나 키처럼 스크립트가 볼 수 없는 부분이 있고, 이대로 변경하면 지워져요. 실제 값을 넣은 텍스트를 보내거나 OpenBot에서 루틴을 변경해 주세요.",
   "error.agent.instructionsChanged":
     "에이전트가 지침 파일을 변경했습니다. 마지막 변경 사항이 저장되지 않았습니다. 다시 변경하세요.",
   "error.agent.initialMessageRequired": "첫 메시지가 필요해요.",
@@ -181,6 +183,8 @@ export const messages = {
     "OpenBot에 이 에이전트 폴더의 일부 파일을 삭제할 권한이 없어요. 이 에이전트가 실행되는 컴퓨터의 관리자에게 그 파일을 삭제해 달라고 요청한 뒤에 에이전트를 다시 삭제해 주세요.",
   "error.agent.deletedFolderHeld":
     "삭제한 에이전트의 폴더를 다른 프로그램이 아직 사용하고 있어요. 그 프로그램을 닫으면 OpenBot이 폴더를 자동으로 삭제해요.",
+  "error.agent.deletedFolderRefused":
+    "삭제한 에이전트의 일부 파일을 Windows가 삭제하지 못하게 했어요. 에이전트가 시작한 프로그램을 닫거나 에이전트가 실행되던 컴퓨터를 다시 시작하면 OpenBot이 파일을 자동으로 삭제해요. OpenBot의 Agents 폴더에 파일이 남아 있으면 관리자에게 삭제해 달라고 요청해 주세요.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot의 다른 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나면 OpenBot이 이 에이전트를 삭제해요. 그 전에 OpenBot이 종료되거나 다시 시작되면 이 에이전트를 다시 삭제해 주세요.",
   "error.agent.duplicationBusy": "이 에이전트를 이미 복제하는 중이에요.",

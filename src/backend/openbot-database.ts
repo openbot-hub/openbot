@@ -756,6 +756,10 @@ export class OpenBotDatabase {
     this.#providerHistory.markImportState(sessionId, state);
   }
 
+  closeDeletedProviderSessions(sessions: readonly ProviderSession[]): void {
+    this.#providerHistory.closeDeletedSessions(sessions);
+  }
+
   saveThreadSummary(
     threadId: string,
     throughMessageId: string | null,

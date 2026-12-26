@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Não foi possível ler o arquivo de instruções.",
   "error.agent.instructionsSaveFailed": "Não foi possível salvar o arquivo de instruções.",
   "error.agent.profileGenerationBusy": "A geração de perfil já está em andamento. Tente novamente em instantes.",
+  "error.agent.routineHiddenText":
+    "Esta rotina tem partes que os scripts não conseguem ver, como endereços de e-mail ou chaves, e a alteração as apagaria. Envie o texto com os valores reais ou altere a rotina no OpenBot.",
   "error.agent.instructionsChanged":
     "O agente alterou o arquivo de instruções. Sua última alteração não foi salva. Faça-a novamente.",
   "error.agent.initialMessageRequired": "A mensagem inicial é obrigatória.",
@@ -188,6 +190,8 @@ export const messages = {
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
   "error.agent.deletedFolderHeld":
     "Outro programa ainda usa a pasta de um agente excluído. Feche esse programa e o OpenBot removerá a pasta automaticamente.",
+  "error.agent.deletedFolderRefused":
+    "O Windows recusou a remoção de alguns arquivos de um agente excluído. Feche os programas que o agente iniciou ou reinicie o computador dele, e o OpenBot removerá os arquivos automaticamente. Se restarem arquivos na pasta Agents do OpenBot, peça ao administrador para removê-los.",
   "error.agent.deleteWhenFolderFree":
     "Outro trabalho no OpenBot ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar. Se o OpenBot fechar ou reiniciar antes disso, exclua este agente de novo.",
   "error.agent.duplicationBusy": "Este agente já está em duplicação.",

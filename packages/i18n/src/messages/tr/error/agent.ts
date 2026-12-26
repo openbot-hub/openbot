@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Talimat dosyası okunamadı.",
   "error.agent.instructionsSaveFailed": "Talimat dosyası kaydedilemedi.",
   "error.agent.profileGenerationBusy": "Profil oluşturma meşgul. Birazdan tekrar deneyin.",
+  "error.agent.routineHiddenText":
+    "Bu rutinde e-posta adresleri veya anahtarlar gibi betiklerin göremediği bölümler var ve bu değişiklik onları silerdi. Metni gerçek değerlerle gönderin veya rutini OpenBot'ta değiştirin.",
   "error.agent.instructionsChanged":
     "Ajan talimat dosyasını değiştirdi. Son değişikliğiniz kaydedilmedi. Lütfen tekrar yapın.",
   "error.agent.initialMessageRequired": "İlk mesaj gerekli.",
@@ -183,6 +185,8 @@ export const messages = {
     "OpenBot'un bu ajanın klasöründeki bazı dosyaları kaldırma izni yok. Bu ajanın çalıştığı bilgisayarın yöneticisinden bu dosyaları kaldırmasını isteyin, sonra ajanı tekrar silin.",
   "error.agent.deletedFolderHeld":
     "Başka bir program, silinen bir ajanın klasörünü hâlâ kullanıyor. O programı kapatın; OpenBot klasörü kendiliğinden kaldırır.",
+  "error.agent.deletedFolderRefused":
+    "Windows, silinen bir ajanın bazı dosyalarının kaldırılmasını reddetti. Ajanın başlattığı programları kapatın veya bilgisayarını yeniden başlatın; OpenBot dosyaları kendiliğinden kaldırır. OpenBot'un Agents klasöründe dosya kalırsa yöneticiden bunları kaldırmasını isteyin.",
   "error.agent.deleteWhenFolderFree":
     "OpenBot'taki başka bir iş bu ajanın klasörünü hâlâ kullanıyor. Bu iş bittiğinde OpenBot bu ajanı siler. OpenBot daha önce kapanır veya yeniden başlarsa bu ajanı yeniden silin.",
   "error.agent.duplicationBusy": "Bu ajan zaten çoğaltılıyor.",

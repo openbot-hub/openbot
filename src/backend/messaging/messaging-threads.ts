@@ -20,7 +20,7 @@ import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-ap
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
 import { cleanReplyReference, type DeliveryContext, type MailboxStore, type MessagingOrigin } from "../mailbox-store";
@@ -120,7 +120,7 @@ export type MessagingReceiveResult =
   | { status: "duplicate" }
   | { status: "busy"; link: MessagingLink };
 
-export interface MessagingPromptContext {
+interface MessagingPromptContext {
   workspaceName: string | null;
   place: string;
   messages: MessagingContextMessage[];
@@ -394,6 +394,18 @@ export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   "whatsapp-agent": "WhatsApp",
 };
 
+type MessagingContextSource = (
+  link: MessagingLink,
+  origin: MessagingOrigin,
+) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>;
+
+type MessagingHistorySource = (
+  link: MessagingLink,
+  scope: MessagingHistoryScope,
+  limit: number,
+  filter: HistoryFilter,
+) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>;
+
 export class MessagingThreads {
   readonly store: MessagingStore;
   readonly memories: MessagingMemoryStore;
@@ -413,22 +425,10 @@ export class MessagingThreads {
     string,
     { linkId: string; memories: string; delta?: { sessionId: string; text: string } }
   >();
-  #contextSource:
-    | ((
-        link: MessagingLink,
-        origin: MessagingOrigin,
-      ) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>)
-    | null = null;
+  #contextSource: MessagingContextSource | null = null;
   #ownerPosts: ((link: MessagingLink) => boolean) | null = null;
   #everyMessage: ((link: MessagingLink) => boolean) | null = null;
-  #historySource:
-    | ((
-        link: MessagingLink,
-        scope: MessagingHistoryScope,
-        limit: number,
-        filter: HistoryFilter,
-      ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
-    | null = null;
+  #historySource: MessagingHistorySource | null = null;
   #outbound: MessagingOutbound | null = null;
   readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
   #mentionHandler: ((mention: MessagingDiscordMention) => Effect.Effect<MessagingMentionResult>) | null = null;
@@ -449,14 +449,7 @@ export class MessagingThreads {
     return () => this.#listeners.delete(listener);
   }
 
-  setContextSource(
-    source:
-      | ((
-          link: MessagingLink,
-          origin: MessagingOrigin,
-        ) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>)
-      | null,
-  ): void {
+  setContextSource(source: MessagingContextSource | null): void {
     this.#contextSource = source;
   }
 
@@ -468,16 +461,7 @@ export class MessagingThreads {
     this.#everyMessage = source;
   }
 
-  setHistorySource(
-    source:
-      | ((
-          link: MessagingLink,
-          scope: MessagingHistoryScope,
-          limit: number,
-          filter: HistoryFilter,
-        ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
-      | null,
-  ): void {
+  setHistorySource(source: MessagingHistorySource | null): void {
     this.#historySource = source;
   }
 
@@ -527,17 +511,22 @@ export class MessagingThreads {
     return this.#slackMentionHandler ? this.#slackMentionHandler(mention) : Effect.succeed("none");
   }
 
-  readonly discordSend = Effect.fn("MessagingThreads.discordSend")(function* (
+  readonly #platformSend = Effect.fn("MessagingThreads.platformSend")(function* (
     this: MessagingThreads,
     connectionId: string,
-    send: MessagingDiscordSend,
+    platform: MessagingPlatform,
+    send: (outbound: MessagingOutbound) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>,
   ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
     const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "discord") return { failure: "gone" };
+    if (!record?.enabled || record.platform !== platform) return { failure: "gone" };
     const outbound = this.#outbound;
     if (!outbound) return { failure: "not-running" };
-    return yield* outbound.discord(connectionId, send);
+    return yield* send(outbound);
   });
+
+  discordSend(connectionId: string, send: MessagingDiscordSend) {
+    return this.#platformSend(connectionId, "discord", (outbound) => outbound.discord(connectionId, send));
+  }
 
   setTelegramMentionHandler(
     handler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null,
@@ -549,29 +538,13 @@ export class MessagingThreads {
     return this.#telegramMentionHandler ? this.#telegramMentionHandler(mention) : Effect.succeed("none");
   }
 
-  readonly telegramSend = Effect.fn("MessagingThreads.telegramSend")(function* (
-    this: MessagingThreads,
-    connectionId: string,
-    send: MessagingTelegramSend,
-  ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
-    const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "telegram") return { failure: "gone" };
-    const outbound = this.#outbound;
-    if (!outbound) return { failure: "not-running" };
-    return yield* outbound.telegram(connectionId, send);
-  });
+  telegramSend(connectionId: string, send: MessagingTelegramSend) {
+    return this.#platformSend(connectionId, "telegram", (outbound) => outbound.telegram(connectionId, send));
+  }
 
-  readonly slackSend = Effect.fn("MessagingThreads.slackSend")(function* (
-    this: MessagingThreads,
-    connectionId: string,
-    send: MessagingSlackSend,
-  ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
-    const record = this.store.connection(connectionId);
-    if (!record?.enabled || record.platform !== "slack") return { failure: "gone" };
-    const outbound = this.#outbound;
-    if (!outbound) return { failure: "not-running" };
-    return yield* outbound.slack(connectionId, send);
-  });
+  slackSend(connectionId: string, send: MessagingSlackSend) {
+    return this.#platformSend(connectionId, "slack", (outbound) => outbound.slack(connectionId, send));
+  }
 
   readonly slackFiles = Effect.fn("MessagingThreads.slackFiles")(function* (
     this: MessagingThreads,

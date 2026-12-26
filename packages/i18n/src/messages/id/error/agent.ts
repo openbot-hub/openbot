@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.profileGenerationBusy": "Pembuatan profil sedang sibuk. Coba lagi sebentar lagi.",
   "error.agent.instructionsHiddenSecrets":
     "Instruksi berisi rahasia yang tidak dapat dilihat skrip. Ubah instruksi di pengaturan agen di OpenBot.",
+  "error.agent.routineHiddenText":
+    "Rutinitas ini memiliki bagian yang tidak dapat dilihat skrip, seperti alamat email atau kunci, dan perubahan ini akan menghapusnya. Kirim teks dengan nilai aslinya, atau ubah rutinitas di OpenBot.",
   "error.agent.instructionsChanged":
     "Agen mengubah file instruksi. Perubahan terakhir Anda tidak tersimpan. Ulangi perubahan itu.",
   "error.agent.initialMessageRequired": "Masukkan pesan awal.",
@@ -190,6 +192,8 @@ export const messages = {
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
   "error.agent.deletedFolderHeld":
     "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
+  "error.agent.deletedFolderRefused":
+    "Windows menolak penghapusan beberapa file agen yang sudah dihapus. Tutup program yang dimulai agen itu, atau mulai ulang komputernya, lalu OpenBot akan menghapus filenya secara otomatis. Jika masih ada file di folder Agents milik OpenBot, minta administrator menghapusnya.",
   "error.agent.deleteWhenFolderFree":
     "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",

@@ -235,7 +235,7 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "wi
       platform,
       undefined,
       null,
-      false,
+      null,
       INPUT_TICK_MS,
     ),
     spawnProcess: (_command, args, options) => {

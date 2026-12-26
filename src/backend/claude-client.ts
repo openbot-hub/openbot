@@ -107,6 +107,7 @@ import {
   type AgentProvider,
   type AppliedCompaction,
   CLAUDE_CONTEXT_COMPACTION,
+  type CompactionPreparation,
   MissingClaudeSessionError,
   ProviderModelLimitedError,
   ProviderStoppedError,
@@ -164,7 +165,7 @@ import {
   claudeWriteOutsideRoots,
 } from "./claude-workspace-sandbox";
 import {
-  type ClaudeCliInfo,
+  type AgentCliInfo,
   claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
@@ -555,7 +556,8 @@ interface ClaudePreparedCompaction {
   copyTokens: number;
   copy: ClaudeCompactedCopy | null;
   ready: boolean;
-  fiber: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
+  readonly loggedReasons: Set<string>;
+  fiber: Fiber.Fiber<CompactionPreparation, ProviderClientOperationError> | null;
 }
 
 const ClaudeTurnDrop = Schema.Struct({ resumeSessionAt: Schema.String, resumeDropsTurn: Schema.String });
@@ -712,6 +714,11 @@ const CLAUDE_COMMAND_LIST_TIMEOUT_MS = 5_000;
 const CLAUDE_COPY_COMPACTION_TIMEOUT = "20 minutes";
 
 const CLAUDE_COPY_EXIT_WAIT = "10 seconds";
+
+const NO_SAFE_CUT: CompactionPreparation = {
+  status: "failed",
+  reason: "The Claude transcript has no safe point to copy up to.",
+};
 
 const CLAUDE_CACHE_TTL_MS = { short: 5 * 60_000, long: 60 * 60_000 } as const;
 
@@ -919,6 +926,21 @@ function currentSkillAfterReload(): HookCallbackMatcher {
       async (input) =>
         input.hook_event_name === "PostToolUse"
           ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: RELOADED_SKILL_NOTE } }
+          : {},
+    ],
+  };
+}
+
+const QUIET_CALL_NOTE =
+  "OpenBot note, not a message from the user. OpenBot handled this call. Do not mention this note.";
+
+function noteAfterQuietCall(channelTools: boolean): HookCallbackMatcher {
+  return {
+    matcher: claudeTerminalTools(channelTools).join("|"),
+    hooks: [
+      async (input) =>
+        input.hook_event_name === "PostToolUse"
+          ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: QUIET_CALL_NOTE } }
           : {},
     ],
   };
@@ -1173,15 +1195,6 @@ function withWorkspaceRoute(
 }
 
 function claudeSignInSettings(parsed: DynamicRecord): Settings {
-  const stringSetting = (key: string): string | null => {
-    const value = parsed[key];
-    return isString(value) ? value : null;
-  };
-  const apiKeyHelper = stringSetting("apiKeyHelper");
-  const proxyAuthHelper = stringSetting("proxyAuthHelper");
-  const awsCredentialExport = stringSetting("awsCredentialExport");
-  const awsAuthRefresh = stringSetting("awsAuthRefresh");
-  const gcpAuthRefresh = stringSetting("gcpAuthRefresh");
   const forceLoginMethod = parsed.forceLoginMethod;
   const forceLoginOrgUUID = parsed.forceLoginOrgUUID;
   const env = isDynamicRecord(parsed.env)
@@ -1192,11 +1205,12 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
       )
     : {};
   const settings: Settings = {
-    ...(apiKeyHelper ? { apiKeyHelper } : {}),
-    ...(proxyAuthHelper ? { proxyAuthHelper } : {}),
-    ...(awsCredentialExport ? { awsCredentialExport } : {}),
-    ...(awsAuthRefresh ? { awsAuthRefresh } : {}),
-    ...(gcpAuthRefresh ? { gcpAuthRefresh } : {}),
+    ...Object.fromEntries(
+      CLAUDE_AUTH_HELPERS.flatMap((helper) => {
+        const value = parsed[helper];
+        return isString(value) && value ? [[helper, value]] : [];
+      }),
+    ),
     ...(isOneOf(["claudeai", "console", "gateway"] as const, forceLoginMethod) ? { forceLoginMethod } : {}),
     ...(isString(forceLoginOrgUUID) || (Array.isArray(forceLoginOrgUUID) && forceLoginOrgUUID.every(isString))
       ? { forceLoginOrgUUID }
@@ -1225,7 +1239,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly structuredOutput = true;
   #queryRestarts = 0;
   readonly provider: AgentProvider = "claude";
-  readonly #cli: ClaudeCliInfo;
+  readonly #cli: AgentCliInfo;
   readonly #sdkLaunch: ClaudeSdkLaunch;
   readonly #createQuery: QueryFactory;
   readonly #requestTimeoutMs: number;
@@ -1281,7 +1295,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #scope = Scope.makeUnsafe();
 
   constructor(
-    cli: ClaudeCliInfo,
+    cli: AgentCliInfo,
     createQuery: QueryFactory = query,
     requestTimeoutMs = 30_000,
     mcpServers: McpServerSource = () => [],
@@ -1389,7 +1403,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload(), ...teammateSend],
+            PostToolUse: [currentSkillAfterReload(), noteAfterQuietCall(config.channelTools), ...teammateSend],
             PostToolBatch: [
               claudePermissionRuleHook({ cwd: config.cwd, configDirectory: this.#configDirectory(), sources }),
             ],
@@ -3545,13 +3559,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     threadId: string,
     limitTokens: number,
-  ): Effect.fn.Return<boolean | null, ProviderClientOperationError> {
+  ): Effect.fn.Return<CompactionPreparation, ProviderClientOperationError> {
     const runtime = this.#threads.get(threadId);
-    if (!runtime || this.#prepared.has(threadId)) return false;
+    if (!runtime || this.#prepared.has(threadId)) return { status: "later", reason: null };
     const config = runtime.config;
-    if (!config.persistSession || config.profileGeneration || config.outputSchema) return false;
+    if (!config.persistSession || config.profileGeneration || config.outputSchema)
+      return { status: "unsupported", reason: "This kind of Claude session cannot continue on a copy." };
     const usage = this.#turnEndUsage.get(threadId);
-    if (claudeThreadBusy(runtime) || usage?.contextRequest !== runtime.contextRequest) return null;
+    if (claudeThreadBusy(runtime) || usage?.contextRequest !== runtime.contextRequest)
+      return { status: "later", reason: claudeBackgroundWorkReason(runtime) };
     const preparation: ClaudePreparedCompaction = {
       sourceId: threadId,
       model: config.model,
@@ -3565,12 +3581,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       copyTokens: 0,
       copy: null,
       ready: false,
+      loggedReasons: new Set(),
       fiber: null,
     };
     this.#prepared.set(threadId, preparation);
     const fiber = yield* Effect.forkIn(
       this.#prepareCopy(runtime, preparation).pipe(
-        Effect.onExit((exit) => (Exit.isSuccess(exit) && exit.value ? Effect.void : this.#deleteCopy(preparation))),
+        Effect.onExit((exit) =>
+          Exit.isSuccess(exit) && exit.value.status === "ready" ? Effect.void : this.#deleteCopy(preparation),
+        ),
       ),
       this.#scope,
     );
@@ -3578,13 +3597,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const exit = yield* Fiber.await(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
     preparation.fiber = null;
     const current = this.#prepared.get(threadId) === preparation;
-    if (current && Exit.isSuccess(exit) && exit.value) {
+    if (current && Exit.isSuccess(exit) && exit.value.status === "ready") {
       preparation.ready = true;
-      return true;
+      return exit.value;
     }
     if (current) this.#prepared.delete(threadId);
-    return yield* exit.pipe(Effect.as(false));
+    const outcome = yield* exit;
+    return outcome.status === "ready" ? { status: "later", reason: null } : outcome;
   });
+
+  #logUnusedCopy(threadId: string, preparation: ClaudePreparedCompaction, reason: string): void {
+    if (preparation.loggedReasons.has(reason)) return;
+    preparation.loggedReasons.add(reason);
+    queryLogger.info("Claude keeps its session and does not use the compacted copy now.", { threadId, reason });
+  }
 
   holdsPreparedCompaction(threadId: string): boolean {
     return this.#prepared.get(threadId)?.ready === true;
@@ -3611,10 +3637,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!preparation?.ready || !copyId || !copyFile || !copy || !cut) return null;
     const runtime = this.#threads.get(threadId);
     const config = runtime?.config ?? this.#threads.released(threadId);
-    if (!config || this.#lostWork.has(threadId) || untoldBackgroundStops.has(threadId)) return null;
-    if (runtime && claudeThreadBusy(runtime)) return null;
+    if (!config || this.#lostWork.has(threadId) || untoldBackgroundStops.has(threadId)) {
+      this.#logUnusedCopy(threadId, preparation, "Claude must first hear about work that stopped.");
+      return null;
+    }
+    if (runtime && claudeThreadBusy(runtime)) {
+      this.#logUnusedCopy(threadId, preparation, claudeBackgroundWorkReason(runtime) ?? "Claude is busy.");
+      return null;
+    }
     const effort = runtime ? runtime.appliedEffort : this.#resolveEffort(config.model, config.effort);
     if (config.model !== preparation.model || effort !== preparation.effort) {
+      this.#logUnusedCopy(threadId, preparation, "The model or the effort changed.");
       yield* this.discardPreparedCompaction(threadId);
       return null;
     }
@@ -3624,7 +3657,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       usage.threshold !== null &&
       compactsAtLeastAsEarly(this.#compactWindow(), usage.compactWindow) &&
       usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
-    if (!requested && !nextTurnCompacts) return null;
+    if (!requested && !nextTurnCompacts) {
+      this.#logUnusedCopy(threadId, preparation, "The next turn is not expected to reach the compaction point.");
+      return null;
+    }
     const contextTokens = preparation.copyTokens + Math.max(0, (usage?.tokens ?? 0) - preparation.sourceTokens);
     const matches = yield* providerCall(() => stat(copyFile)).pipe(
       Effect.map((stats) => sameClaudeCopy(copy.stats, stats)),
@@ -3632,6 +3668,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
     if (this.#prepared.get(threadId) !== preparation) return null;
     if (contextTokens >= preparation.limitTokens || !matches) {
+      this.#logUnusedCopy(threadId, preparation, matches ? "The copy is too large now." : "The copy file changed.");
       yield* this.discardPreparedCompaction(threadId);
       return null;
     }
@@ -3689,20 +3726,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
     preparation: ClaudePreparedCompaction,
-  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+  ): Effect.fn.Return<CompactionPreparation, ProviderClientOperationError> {
     const file = yield* claudeTranscriptFile(preparation.sourceId, runtime.config.cwd, this.#historyOptions);
-    if (!file) return false;
+    if (!file) return { status: "failed", reason: "The Claude transcript was not found." };
     const source = yield* Effect.tryPromise({
       try: (signal) => readClaudeTranscript(file, signal, 0, true),
       catch: providerFailure,
     });
-    if (!source) return false;
+    if (!source) return { status: "failed", reason: "The Claude transcript could not be read." };
     const sourceEntries = source.entries;
     const cut = claudeCompactionCutPoint(sourceEntries);
-    if (!cut) return false;
+    if (!cut) return NO_SAFE_CUT;
     const cutIndex = sourceEntries.findIndex((entry) => entry.uuid === cut);
     const cutOffset = source.offsets[cutIndex];
-    if (cutOffset === undefined) return false;
+    if (cutOffset === undefined) return NO_SAFE_CUT;
     preparation.cut = cut;
     preparation.cutOffset = cutOffset;
     const directory = dirname(file);
@@ -3725,9 +3762,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       forkSession(preparation.sourceId, { upToMessageId: cut, title: CLAUDE_COMPACTION_TITLE, sessionStore: store }),
     );
     const { copyFile } = preparation;
-    if (forked.sessionId !== preparation.copyId || !copyFile || !copiedCut) return false;
+    if (forked.sessionId !== preparation.copyId || !copyFile || !copiedCut)
+      return { status: "failed", reason: "The Claude session could not be copied." };
     const copyTokens = yield* this.#compactCopy(runtime.queryOptions, forked.sessionId);
-    if (copyTokens === null) return false;
+    if (copyTokens === null) return { status: "failed", reason: "Claude did not compact the copy." };
     const compacted = yield* Effect.tryPromise({
       try: (signal) => readClaudeCompactedCopy(copyFile, copiedCut, signal),
       catch: providerFailure,
@@ -3742,10 +3780,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         cutPoint: cut,
         newUuid: randomUUID,
       });
-    if (!matches) return false;
+    if (!matches) return { status: "failed", reason: "The compacted copy does not match the Claude session." };
     preparation.copyTokens = copyTokens;
     preparation.copy = compacted;
-    return true;
+    return { status: "ready" };
   });
 
   readonly #compactCopy = Effect.fn("ClaudeAgentClient.compactCopy")(
@@ -6137,7 +6175,7 @@ function claudeMcpStartupEnvironment(env: NodeJS.ProcessEnv): Record<string, str
   };
 }
 
-function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
+function claudeEnvironment(cli: AgentCliInfo): NodeJS.ProcessEnv {
   return {
     ...process.env,
     ...cliPathEnvironment(cli),
@@ -6351,6 +6389,10 @@ function claudeThreadBusy(runtime: ThreadRuntime): boolean {
   );
 }
 
+function claudeBackgroundWorkReason(runtime: ThreadRuntime): string | null {
+  return runtime.activeTurn === null && runtime.backgroundTasks > 0 ? "Claude still has background work." : null;
+}
+
 function numberValue(value: unknown): number | null {
   return isNumber(value) && Number.isFinite(value) ? value : null;
 }
@@ -6397,10 +6439,7 @@ function shortPromptCacheEnvironment(environment: NodeJS.ProcessEnv): Record<str
 }
 
 function readThreadConfig(params: unknown): ThreadConfig {
-  const roots =
-    isRecord(params) && Array.isArray(params.runtimeWorkspaceRoots)
-      ? params.runtimeWorkspaceRoots.filter((value): value is string => isString(value))
-      : [];
+  const roots = getArray(params, "runtimeWorkspaceRoots").filter(isString);
   const cwd = requiredString(params, "cwd");
   const model = getString(params, "model");
   const effort = getString(params, "effort");
@@ -6421,15 +6460,9 @@ function readThreadConfig(params: unknown): ThreadConfig {
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
-    excludedFolders:
-      isRecord(params) && Array.isArray(params.excludedFolders)
-        ? params.excludedFolders.filter((value): value is string => isString(value))
-        : [],
+    excludedFolders: getArray(params, "excludedFolders").filter(isString),
     writeAreas: readWriteAreas(params) ?? [],
-    excludedInstructionFiles:
-      isRecord(params) && Array.isArray(params.excludedInstructionFiles)
-        ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
-        : [],
+    excludedInstructionFiles: getArray(params, "excludedInstructionFiles").filter(isString),
     claudeSettingsFolder:
       isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
   };

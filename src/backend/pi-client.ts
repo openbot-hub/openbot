@@ -28,6 +28,7 @@ import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-ite
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
+  type CompactionPreparation,
   type DiagnosticOrigin,
   MissingPiSessionError,
   ProviderTurnActiveError,
@@ -36,7 +37,7 @@ import {
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   claudeMcpServers,
   type McpDropReporter,
@@ -1042,7 +1043,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const mcp = yield* this.#bridge
       .createSession(
         requestedId ?? randomUUID(),
-        getArray(params, "dynamicTools").filter(isNamespace),
+        getArray(params, "dynamicTools").filter(isDynamicToolNamespace),
         () => thread?.turn?.id ?? null,
         (call, signal, detachAfterMs) => this.#callTool(call, signal, detachAfterMs),
       )
@@ -2040,12 +2041,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this: PiAgentClient,
     id: string,
     limitTokens: number,
-  ) {
+  ): Effect.fn.Return<CompactionPreparation, ProviderClientOperationError> {
     const thread = this.#threads.get(id);
-    if (!thread || thread.closed || thread.preparing || this.options.profileGeneration) return false;
+    if (this.options.profileGeneration) return { status: "unsupported", reason: "This session writes a profile." };
+    if (!thread || thread.closed || thread.preparing) return { status: "later", reason: null };
     const fiber = yield* Effect.forkIn(this.#prepareOnCopy(thread, limitTokens), this.#scope);
     thread.preparing = fiber;
-    return yield* Fiber.join(fiber).pipe(
+    const prepared = yield* Fiber.join(fiber).pipe(
       Effect.onInterrupt(() => Fiber.interrupt(fiber)),
       Effect.ensuring(
         Effect.sync(() => {
@@ -2053,6 +2055,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         }),
       ),
     );
+    return prepared
+      ? { status: "ready" }
+      : { status: "failed", reason: "Pi did not make a compacted copy that fits the session." };
   });
 
   readonly discardPreparedCompaction = Effect.fn("PiAgentClient.discardPreparedCompaction")(function* (
@@ -2392,17 +2397,6 @@ function keepEmptySession(sessionFile: string): Effect.Effect<void> {
   return providerCall(() => writeFile(sessionFile, "", { flag: "wx", mode: 0o600 })).pipe(Effect.ignore);
 }
 
-function isNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
-}
 function isToolResult(value: unknown): value is DynamicToolResult {
   return (
     isRecord(value) &&

@@ -52,6 +52,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "無法讀取指令檔案。",
   "error.agent.instructionsSaveFailed": "無法儲存指令檔案。",
   "error.agent.profileGenerationBusy": "資料生成正忙，請稍後再試。",
+  "error.agent.routineHiddenText":
+    "這個自動化任務包含指令碼看不到的內容，例如電子郵件地址或金鑰，此次更改會將其抹掉。請傳送包含真實值的文字，或在 OpenBot 中更改該任務。",
   "error.agent.instructionsChanged": "智慧體已更改指令檔案。你的最後一次更改未儲存。請重新更改。",
   "error.agent.initialMessageRequired": "需要初始訊息。",
   "error.agent.initialMessageTooLong": "初始訊息太長。",
@@ -164,6 +166,8 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "OpenBot 沒有權限刪除此助手資料夾中的部分檔案。請讓執行此助手的電腦的管理員刪除這些檔案，然後再次刪除此助手。",
   "error.agent.deletedFolderHeld": "另一個程式仍在使用已刪除助手的資料夾。請關閉該程式，OpenBot 會自動刪除該資料夾。",
+  "error.agent.deletedFolderRefused":
+    "Windows 拒絕刪除已刪除助手的部分檔案。請關閉該助手啟動的程式，或重新啟動執行過它的電腦，OpenBot 會自動刪除這些檔案。如果 OpenBot 的 Agents 資料夾中仍有檔案，請讓管理員刪除它們。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的資料夾。該工作結束後，OpenBot 會刪除此助手。如果 OpenBot 在此之前關閉或重新啟動，請再次刪除此助手。",
   "error.agent.duplicationBusy": "該智慧體正在複製中。",

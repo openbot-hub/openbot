@@ -1,5 +1,49 @@
 [
   {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.8 pour utiliser les corrections du serveur."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Les réponses longues des agents utilisent moins de processeur pendant leur arrivée. OpenBot écrit aussi moins de données sur le disque."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ne s’arrête plus lorsqu’un agent ferme un onglet du navigateur qui a planté. Auparavant, cela pouvait interrompre le travail en cours dans toutes les discussions actives.",
+          "Un agent Gemini passe à son modèle de secours lorsqu’il atteint une limite d’utilisation après une commande en arrière-plan. Le modèle de secours poursuit la même requête.",
+          "« Supprimer l’historique » supprime aussi la copie de la discussion conservée par OpenCode, Claude Code ou Pi. Si vous avez poursuivi la discussion dans l’application du fournisseur, elle y est aussi supprimée.",
+          "Les agents voient désormais pourquoi une étape d’un workflow attend. Auparavant, un agent pouvait relancer le même travail."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.7 pour utiliser les corrections du serveur."
+    ],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Les agents peuvent de nouveau lire les PDF. La version 0.96.6 ne pouvait lire aucun PDF.",
+          "Les cellules de tableur et App Studio refonctionnent. Vous pouvez modifier des cellules, revenir à une version antérieure d’une application et ouvrir un modèle de départ d’App Studio.",
+          "Un nouveau fil dans un canal d’un serveur rejoint s’ouvre de nouveau. Votre premier message est envoyé.",
+          "ChatGPT et Gemini reviennent d’eux-mêmes après une longue panne réseau. OpenBot réessaie toutes les 5 minutes.",
+          "Les agents conservent toute leur conversation lorsqu’une mise à jour apporte une nouvelle version de Bun. Les agents ChatGPT et Kimi continuent malgré tout à partir d’un historique court.",
+          "Une dictée qui s’arrête d’elle-même joue désormais un son et affiche la raison."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.6",
     "date": "2026-12-26",
     "notices": [

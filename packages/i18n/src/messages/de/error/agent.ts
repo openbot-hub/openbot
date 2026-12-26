@@ -62,6 +62,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Die Anweisungsdatei konnte nicht gelesen werden.",
   "error.agent.instructionsSaveFailed": "Die Anweisungsdatei konnte nicht gespeichert werden.",
   "error.agent.profileGenerationBusy": "Die Profilerstellung ist ausgelastet. Versuche es gleich noch einmal.",
+  "error.agent.routineHiddenText":
+    "Diese Routine enthält Teile, die Skripte nicht sehen können, etwa E-Mail-Adressen oder Schlüssel. Die Änderung würde sie löschen. Sende den Text mit den echten Werten oder ändere die Routine in OpenBot.",
   "error.agent.instructionsChanged":
     "Der Agent hat die Anweisungsdatei geändert. Ihre letzte Änderung wurde nicht gespeichert. Nehmen Sie sie erneut vor.",
   "error.agent.initialMessageRequired": "Eine erste Nachricht ist erforderlich.",
@@ -210,6 +212,8 @@ export const messages = {
     "OpenBot hat keine Berechtigung, einige Dateien im Ordner dieses Agenten zu entfernen. Bitte den Administrator des Computers, auf dem dieser Agent läuft, sie zu entfernen, und lösche den Agenten dann erneut.",
   "error.agent.deletedFolderHeld":
     "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
+  "error.agent.deletedFolderRefused":
+    "Windows hat das Entfernen einiger Dateien eines gelöschten Agenten verweigert. Schließe Programme, die der Agent gestartet hat, oder starte seinen Computer neu, dann entfernt OpenBot die Dateien selbst. Bleiben Dateien im OpenBot-Ordner „Agents“, bitte den Administrator, sie zu entfernen.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",

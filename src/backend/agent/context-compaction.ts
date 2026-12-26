@@ -461,7 +461,7 @@ export class ContextCompaction {
     this.#display.set(threadId, display);
     this.#emitChanged();
     if (status === "completed") {
-      this.#background.drop(threadId);
+      this.#background.compacted(threadId);
       this.#compacted(threadId);
     }
   }
@@ -570,21 +570,7 @@ export class ContextCompaction {
     if (this.#estimating.has(threadId)) return;
 
     const compactionWindow = compactionWindowFor(contextWindow, provider ? this.#compactionSize(provider) : null);
-    const budget = this.#budgets.get(threadId) ?? {
-      usedTokens,
-      contextWindow,
-      compactionWindow,
-      pending: false,
-      phase: "idle" as const,
-      compactionTurnId: null,
-      lastCompactedTokens: null,
-      ineffectiveCompactions: 0,
-      failedCompactions: 0,
-      awaitingUsage: false,
-      compactionResultTokens: null,
-      repeatedCompactions: 0,
-      refusal: null,
-    };
+    const budget = this.#budgets.get(threadId) ?? unknownBudget();
     budget.usedTokens = usedTokens;
     budget.contextWindow = contextWindow;
     budget.compactionWindow = compactionWindow;
@@ -595,7 +581,7 @@ export class ContextCompaction {
       budget.compactionResultTokens = usedTokens;
       this.#checkCompaction(budget, agentId);
     }
-    if (agentId && client && budget.phase === "idle" && !this.#compacting.has(threadId) && !stopped(budget))
+    if (agentId && client && this.#mayPrepare(threadId, budget))
       this.#background.observe(agentId, threadId, client, {
         usedTokens,
         compactAtTokens: compactionWindow * CONTEXT_COMPACTION_THRESHOLD,
@@ -958,7 +944,7 @@ export class ContextCompaction {
     budget.pending = false;
     budget.lastCompactedTokens = budget.usedTokens;
     budget.awaitingUsage = true;
-    this.#background.drop(threadId);
+    this.#background.compacted(threadId);
   }
 
   preparedReady(threadId: string): boolean {
@@ -1036,7 +1022,7 @@ export class ContextCompaction {
     this.#estimating.delete(threadId);
     this.#retriedThreads.delete(threadId);
     this.#cacheExpiry.cancel(threadId);
-    this.#background.drop(threadId);
+    this.#background.forgetThread(threadId);
     if (displayed) this.#emitChanged();
     this.#clearTimer(threadId);
   }
@@ -1063,7 +1049,13 @@ export class ContextCompaction {
     this.#refusals.set(threadId, { agentId, client, timer });
   }
 
+  #mayPrepare(threadId: string, budget: ThreadContextBudget): boolean {
+    return budget.phase === "idle" && !this.#compacting.has(threadId) && !stopped(budget);
+  }
+
   threadTurnEnded(threadId: string): void {
+    const budget = this.#budgets.get(threadId);
+    this.#background.turnEnded(threadId, budget !== undefined && this.#mayPrepare(threadId, budget));
     this.#endRefusal(threadId);
   }
 

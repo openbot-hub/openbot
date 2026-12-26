@@ -1,10 +1,10 @@
 {
-  "version": "0.96.6",
+  "version": "0.96.8",
   "highlights": [
-    "Update your joined server to 0.96.6 to use the new server features and fixes.",
-    "Each server now gets 50,000 free Gmail, Google Calendar and Google Drive calls each month.",
-    "A Claude agent no longer stays at \"working\" after it finishes.",
-    "Your unsent text now comes back after a crash or a forced quit.",
-    "The Computer view of a joined server now opens faster."
+    "Update your joined server to 0.96.8 to use the server fixes.",
+    "OpenBot no longer stops when an agent closes a browser tab that crashed.",
+    "A Gemini agent moves to its backup model when a usage limit comes after a background command.",
+    "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps.",
+    "Long agent replies use less CPU while they arrive."
   ]
 }

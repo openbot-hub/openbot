@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Impossible de lire le fichier d’instructions.",
   "error.agent.instructionsSaveFailed": "Impossible d’enregistrer le fichier d’instructions.",
   "error.agent.profileGenerationBusy": "La génération de profil est occupée. Réessayez dans un instant.",
+  "error.agent.routineHiddenText":
+    "Cette routine contient des parties que les scripts ne peuvent pas voir, comme des adresses e-mail ou des clés, et la modification les effacerait. Envoyez le texte avec les vraies valeurs ou modifiez la routine dans OpenBot.",
   "error.agent.instructionsChanged":
     "L'agent a modifié le fichier d'instructions. Votre dernière modification n'a pas été enregistrée. Refaites-la.",
   "error.agent.initialMessageRequired": "Le message initial est requis.",
@@ -200,6 +202,8 @@ export const messages = {
     "OpenBot n’a pas l’autorisation de supprimer certains fichiers du dossier de cet agent. Demandez à l’administrateur de l’ordinateur sur lequel cet agent fonctionne de les supprimer, puis supprimez à nouveau l’agent.",
   "error.agent.deletedFolderHeld":
     "Un autre programme utilise encore le dossier d’un agent supprimé. Fermez ce programme et OpenBot supprimera le dossier automatiquement.",
+  "error.agent.deletedFolderRefused":
+    "Windows a refusé de supprimer certains fichiers d’un agent supprimé. Fermez les programmes lancés par l’agent ou redémarrez son ordinateur, et OpenBot supprimera les fichiers. S’il en reste dans le dossier Agents d’OpenBot, demandez à l’administrateur de les supprimer.",
   "error.agent.deleteWhenFolderFree":
     "Un autre travail dans OpenBot utilise encore le dossier de cet agent. OpenBot supprime cet agent quand ce travail se termine. Si OpenBot se ferme ou redémarre avant, supprimez à nouveau cet agent.",
   "error.agent.duplicationBusy": "Cet agent est déjà en cours de duplication.",

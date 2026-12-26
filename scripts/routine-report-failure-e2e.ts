@@ -2174,6 +2174,60 @@ try {
       }),
     failedListed,
   );
+  const notStarted = { agentId: finisher.id, agentName: finisher.name, error: NO_REPORT, more: 0 };
+  const skippedFlow = await quietFlow("Linked step ends quiet", finalAnswer("The draft is ready."), [noUpdate]);
+  const skippedRun = newestRun(skippedFlow.routine.id);
+  const skippedRecord = agents.routineRecords.listRuns({ kind: "agent", id: relay.id }, skippedFlow.routine.id, 10)[0];
+  pass(
+    "The run history names the linked agent that did not start and keeps the status of the first agent (#42020)",
+    skippedFlow.last?.status === "skipped" &&
+      skippedRun?.status === "succeeded" &&
+      skippedRun.linkedFailure === undefined &&
+      isDeepStrictEqual(skippedRun.linkedSkip, notStarted) &&
+      isDeepStrictEqual(skippedRecord?.linkedSkip, notStarted),
+    { skippedRun, skippedRecord },
+  );
+  const skippedListed = await listedLastRun("Skipreader", skippedFlow.routine.id);
+  pass(
+    "list_routines names the linked agent that did not start, with the reason (#42020)",
+    isDeepStrictEqual(skippedListed?.linkedAgents, {
+      status: "succeeded",
+      notStarted: [{ agentId: finisher.id, name: finisher.name, reason: NO_REPORT }],
+    }),
+    skippedListed,
+  );
+  pass(
+    "A run whose first agent had nothing new does not name the agents after it in the history (#42020)",
+    newestRun(quietOwner.routine.id)?.quiet === true && newestRun(quietOwner.routine.id)?.linkedSkip === undefined,
+    newestRun(quietOwner.routine.id),
+  );
+  const quietListed = await listedLastRun("Quietreader", quietOwner.routine.id);
+  pass(
+    "list_routines does not say that the linked agents succeeded when none of them started (#42020)",
+    quietListed?.linkedAgents?.status === "skipped" &&
+      isDeepStrictEqual(
+        quietListed.linkedAgents.notStarted.map((entry: { agentId: string }) => entry.agentId),
+        [responder.id, finisher.id],
+      ),
+    quietListed,
+  );
+  const handedOn = await quietFlow(
+    "Quiet owner passes on, linked step ends quiet",
+    `${calls(noUpdate)} NO-FINAL`,
+    [],
+    `Check the mail. ${calls(passOn("Two new mails."))} NO-FINAL`,
+  );
+  pass(
+    "A quiet first agent that handed on its result does not hide a later agent that did not start (#42020)",
+    handedOn.linked?.status === "succeeded" &&
+      isDeepStrictEqual(newestRun(handedOn.routine.id)?.linkedSkip, notStarted),
+    { handedOn, run: newestRun(handedOn.routine.id) },
+  );
+  pass(
+    "A run with a linked failure or with no skipped agent has no line for a skipped agent (#42020)",
+    failedRun?.linkedSkip === undefined && newestRun(ownerPasses.routine.id)?.linkedSkip === undefined,
+    { failedRun, ownerPasses: newestRun(ownerPasses.routine.id) },
+  );
   const hangingRoutine = createRoutine(relay.id, "Stopped linked step", "Report and hand on.");
   await connect(hangingRoutine.id, relay.id, responder.id, "QUIET-HANG");
   const hanging = await automationRun("Stopped linked step", hangingRoutine.id, { agentId: relay.id });

@@ -34,23 +34,6 @@ export function nextUnansweredQuestion(
   return null;
 }
 
-export function answeredPromptResolution(
-  questions: AgentPromptQuestion[],
-  answers: Record<string, string[]>,
-): AgentPromptResolution {
-  if (Object.keys(answers).length === 0) return { status: "cancelled" };
-  return {
-    status: "answered",
-    responses: Object.fromEntries(
-      questions.map((question) => {
-        const values = answers[question.id] ?? [];
-        if (!values.length) return [question.id, { status: "skipped" }];
-        return [question.id, question.isSecret ? { status: "answered" } : { status: "answered", answers: values }];
-      }),
-    ),
-  };
-}
-
 export function promptAnswerLabel(
   question: AgentPromptQuestion,
   resolution: AgentPromptResolution,

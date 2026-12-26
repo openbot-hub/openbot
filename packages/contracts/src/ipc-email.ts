@@ -1,7 +1,15 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
 import { isAgentModel } from "./ipc-agent-identity";
-import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
+import { integerInRange, isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
+import {
+  type DynamicRecord,
+  hasOnly,
+  isBoolean,
+  isDynamicRecord,
+  isNullable,
+  isOneOf,
+  isString,
+} from "./runtime-values";
 
 export const EMAIL_LIMITS = {
   address: 320,
@@ -221,10 +229,6 @@ export interface EmailListInput {
 
 export const EMAIL_LIST_FLAGS = ["starred", "unread"] as const;
 export type EmailListFlag = (typeof EMAIL_LIST_FLAGS)[number];
-
-function isEmailListFlag(value: unknown): value is EmailListFlag {
-  return EMAIL_LIST_FLAGS.some((flag) => flag === value);
-}
 
 export interface EmailListPage {
   threads: EmailThreadSummary[];
@@ -596,24 +600,12 @@ const DOMAIN_PATTERN = /^[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/u;
 const HELP_URL_PATTERN = /^https:\/\/[^\s]+$/u;
 
-function hasOnly(value: DynamicRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
-}
-
-function isNullable<T>(value: unknown, guard: (value: unknown) => value is T): value is T | null {
-  return value === null || guard(value);
-}
-
 function isOptional<T>(value: unknown, guard: (value: unknown) => value is T): value is T | undefined {
   return value === undefined || guard(value);
 }
 
 function isListOf<T>(value: unknown, maximum: number, guard: (value: unknown) => value is T): value is T[] {
   return Array.isArray(value) && value.length <= maximum && value.every(guard);
-}
-
-function isCount(value: unknown): value is number {
-  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function isFilledText(value: unknown, maximum: number): value is string {
@@ -944,7 +936,7 @@ export function isEmailListInput(value: unknown): value is EmailListInput {
     isOptional(value.query, (query): query is string => isBoundedString(query, EMAIL_LIMITS.query)) &&
     isOptional(value.before, (before): before is number => integerInRange(before, 1, EMAIL_LIMITS.uid)) &&
     isOptional(value.tagId, isIdentifier) &&
-    isOptional(value.flag, isEmailListFlag)
+    (value.flag === undefined || isOneOf(EMAIL_LIST_FLAGS, value.flag))
   );
 }
 
@@ -1205,26 +1197,9 @@ const CHANGE_KEYS: Record<EmailChangeKind, readonly string[]> = {
   "default-account": ["accountId"],
 };
 
-const CHANGE_KINDS: readonly EmailChangeKind[] = [
-  "flags",
-  "tags",
-  "move",
-  "archive",
-  "trash",
-  "folder-create",
-  "folder-rename",
-  "folder-delete",
-  "folder-icon",
-  "folder-read",
-  "tag-create",
-  "tag-update",
-  "tag-delete",
-  "tag-order",
-  "folder-order",
-  "rule-set",
-  "domain-rule-set",
-  "default-account",
-];
+function isChangeKind(value: unknown): value is EmailChangeKind {
+  return isString(value) && Object.hasOwn(CHANGE_KEYS, value);
+}
 
 function isFolderName(value: unknown): value is string {
   return isFilledText(value, EMAIL_LIMITS.folderName);
@@ -1283,7 +1258,7 @@ function isChangeBody(value: DynamicRecord, kind: EmailChangeKind): boolean {
 }
 
 export function isEmailChange(value: unknown): value is EmailChange {
-  if (!isDynamicRecord(value) || !isOneOf(CHANGE_KINDS, value.kind)) return false;
+  if (!isDynamicRecord(value) || !isChangeKind(value.kind)) return false;
   return hasOnly(value, ["kind", ...CHANGE_KEYS[value.kind]]) && isChangeBody(value, value.kind);
 }
 
@@ -1622,15 +1597,11 @@ export function isEmailSuggestInput(value: unknown): value is EmailSuggestInput 
     isEmailAddress(value.from) &&
     isBoundedString(value.instruction, EMAIL_LIMITS.instruction) &&
     isBoundedString(value.draft, EMAIL_LIMITS.dictation) &&
-    isNullable(value.rewrite, isEmailRewrite) &&
+    (value.rewrite === null || isOneOf(EMAIL_REWRITES, value.rewrite)) &&
     hasRewriteText(value.rewrite, value.draft, value.instruction) &&
     isNullable(value.provider, isAgentProviderRef) &&
     isNullable(value.model, isAgentModel)
   );
-}
-
-function isEmailRewrite(value: unknown): value is EmailRewrite {
-  return EMAIL_REWRITES.some((rewrite) => rewrite === value);
 }
 
 function hasRewriteText(rewrite: EmailRewrite | null, draft: string, instruction: string): boolean {
