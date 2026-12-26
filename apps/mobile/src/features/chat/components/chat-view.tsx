@@ -1155,8 +1155,8 @@ export function ChatView({
           message,
           online: serverOnline,
           heldByFailed,
-          heldBy,
-          showStatus: message.state === "failed" || message === lastWaiting,
+          heldBy: message === lastWaiting ? heldBy : null,
+          showStatus: heldByFailed || message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
           retryHeld: () => {
             if (heldBy) outbox.retry(heldBy.clientMessageId);
