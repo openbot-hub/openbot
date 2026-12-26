@@ -68,6 +68,16 @@ import { conversationOwnerId } from "./composer-store";
 const PROMPT_SEND_HOLD_MS = 2000;
 const LATEST_REST_MS = 1500;
 const UNREAD_DIVIDER_DRAW_FRAMES = 4;
+const OLDER_PAGE_SETTLE_FRAMES = 2;
+
+function afterFrames(frames: number, run: () => void): () => void {
+  let frame = requestAnimationFrame(function next() {
+    frames -= 1;
+    if (frames > 0) frame = requestAnimationFrame(next);
+    else run();
+  });
+  return () => cancelAnimationFrame(frame);
+}
 
 interface ScrollElements {
   scrollElement: () => HTMLDivElement | undefined;
@@ -463,8 +473,13 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       !deps.props.olderError,
     (needsOlderPage) => {
       if (!needsOlderPage) return;
-      if (untrack(() => timelineMessages().length) > 0 && !updateHistoryBoundary()) return;
-      deps.props.onLoadOlder?.();
+      if (untrack(() => timelineMessages().length) === 0) {
+        deps.props.onLoadOlder?.();
+        return;
+      }
+      return afterFrames(OLDER_PAGE_SETTLE_FRAMES, () => {
+        if (updateHistoryBoundary()) deps.props.onLoadOlder?.();
+      });
     },
   );
 
