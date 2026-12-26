@@ -1580,9 +1580,9 @@ server, and a Contabo machine that is not paid.
   OpenBot. The status counts it, but it sends no alert. `--dry-run` lists these servers.
 - **Restart**: the machine answers, but OpenBot is not connected. An update restart looks like this, and
   the watch cannot see the update itself. The check at a start (see [Lifecycle](#lifecycle)) of a
-  large database can take more than 10 minutes, so the alert comes after 10 runs. When more than 10 servers are not
-  connected in the same run, it is not a normal restart, and the alert comes after 2 runs. A restart that
-  ends sooner is not in the daily status.
+  large database can take more than 10 minutes, so the alert comes after 10 runs. When more than
+  3% of the hosted servers, and more than 10, are not connected in the same run, it is not a normal
+  restart, and the alert comes after 2 runs. A restart that ends sooner is not in the daily status.
 - **OpenBot versions**: a hosted server gives its version when it connects to Signal, and the Signal home
   gives it to the watch. The status shows the 6 newest versions and the sum of the others. A server with a
   release that does not send its version, or on a Signal home without this field, is "not known". The table

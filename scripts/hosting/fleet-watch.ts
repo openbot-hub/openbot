@@ -17,7 +17,7 @@ const CONNECT_TIMEOUT_MS = 8_000;
 const SSH_PORT = 22;
 const HOSTS_PER_REQUEST = 1_000;
 const FAILURES_BEFORE_ALERT = { server: 2, restart: 10, signal: 2, unused: 10, list: 15 };
-const RESTARTS_AT_ONCE = 10;
+const RESTARTS_AT_ONCE = { minimum: 10, share: 0.03 };
 const ALERT_LINES = 10;
 const OPEN_LINES = 8;
 const FIXED_LINES = 5;
@@ -359,9 +359,10 @@ async function checkFleet(state: State, environment: NodeJS.ProcessEnv): Promise
     }
   };
   const lost = disconnected.filter((row) => seen.has(serverKey(row)));
+  const restartsAtOnce = Math.max(RESTARTS_AT_ONCE.minimum, running.length * RESTARTS_AT_ONCE.share);
   const notConnected: Fault = {
     reason: "OpenBot is not connected to Signal",
-    group: lost.length > RESTARTS_AT_ONCE ? "server" : "restart",
+    group: lost.length > restartsAtOnce ? "server" : "restart",
   };
   const disconnectedFault = (host: string | null): Fault => {
     if (host === null) return notConnected;
