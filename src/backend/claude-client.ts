@@ -145,6 +145,15 @@ import {
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
 import {
+  type ClaudeShellSearch,
+  isSkillHookPlugin,
+  type OpenedSkills,
+  REOPENED_SKILLS_VARIABLE,
+  readOpenedSkills,
+  reopenedSkillHooks,
+  restoredSkills,
+} from "./claude-skill-hooks";
+import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
   findClaudeConfigFolderProblem,
@@ -170,6 +179,7 @@ import {
   cliLaunchPath,
   cliPathEnvironment,
   cliSpawnTarget,
+  windowsPathName,
 } from "./cli";
 import { LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
@@ -343,6 +353,10 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
     customApiHost,
     accountSetsApiHost: customApiHost !== sharedApiHost,
     showsReasoning: ownSettings.some((file) => file.showThinkingSummaries === true),
+    shellSearch: {
+      gitBash: environmentValue("CLAUDE_CODE_GIT_BASH_PATH"),
+      path: environmentValue(windowsPathName(process.env)),
+    },
   };
 });
 
@@ -619,6 +633,7 @@ interface ThreadRuntime {
   streamMessage: { id: string | null; sendsUpdates: boolean; thinkingBlocks: Map<number, string> };
   mcpConfigFile: string | null;
   settingsFile: string | null;
+  reopenedSkills: string | null;
   closeMcpRelays: Effect.Effect<void>;
   stderr: ClaudeStderrTail;
   refusedTurn: { turnId: string; promptUuid: string } | null;
@@ -1275,6 +1290,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
   readonly #prepared = new Map<string, ClaudePreparedCompaction>();
   readonly #adoptedCopies = new Set<string>();
+  readonly #openedSkills = new Map<string, OpenedSkills>();
   readonly #skillsNoticeThreads = new Set<string>();
   #sideloadFlagsRefused = false;
   #running = false;
@@ -1364,6 +1380,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     config: ThreadConfig,
     threadId: string,
     sources: NonNullable<Options["settingSources"]>,
+    reopened: NonNullable<Options["hooks"]>,
   ): Pick<Options, "hooks"> {
     const { agentId } = config;
     const teammateSend =
@@ -1388,8 +1405,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ? {}
         : {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
-            UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload(), ...teammateSend],
+            ...reopened,
+            UserPromptSubmit: [backgroundTaskLanguage(config.channelTools), ...(reopened.UserPromptSubmit ?? [])],
+            PostToolUse: [currentSkillAfterReload(), ...teammateSend, ...(reopened.PostToolUse ?? [])],
             PostToolBatch: [
               claudePermissionRuleHook({ cwd: config.cwd, configDirectory: this.#configDirectory(), sources }),
             ],
@@ -1455,6 +1473,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         Effect.all([
           removeClaudeQueryFile(runtime.mcpConfigFile),
           removeClaudeQueryFile(runtime.settingsFile),
+          removeClaudeQueryFile(runtime.reopenedSkills),
           runtime.closeMcpRelays,
         ]),
       { concurrency: "unbounded", discard: true },
@@ -1751,6 +1770,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#cacheTtls.delete(threadId);
       this.#adoptedCopies.delete(threadId);
       this.#turnEndUsage.delete(threadId);
+      this.#openedSkills.delete(threadId);
     }
     if (!runtime) return;
     yield* this.#threads.close(runtime).pipe(toProviderClientOperationError);
@@ -1782,6 +1802,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.query.close();
     yield* removeClaudeQueryFile(runtime.mcpConfigFile);
     yield* removeClaudeQueryFile(runtime.settingsFile);
+    yield* removeClaudeQueryFile(runtime.reopenedSkills);
     yield* runtime.closeMcpRelays;
     for (const change of stopSubagents(runtime.subagents, new Date().toISOString()))
       this.#emitSubagents(runtime, change);
@@ -2679,6 +2700,30 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (file) yield* providerCall(() => rm(file, { force: true })).pipe(Effect.ignore);
   });
 
+  readonly #restoredSkills = Effect.fn("ClaudeAgentClient.restoredSkills")(function* (
+    this: ClaudeAgentClient,
+    stateDirectory: string,
+    threadId: string,
+    cwd: string,
+    shell: ClaudeShellSearch,
+  ) {
+    const skipped = (error: unknown) =>
+      queryLogger.warn("Claude resumes without the hooks of a skill that this chat opened.", { threadId, error });
+    const restore = async (transcript: string, signal: AbortSignal) => {
+      const opened = await readOpenedSkills(transcript, this.#openedSkills.get(threadId), signal);
+      this.#openedSkills.set(threadId, opened);
+      return restoredSkills(stateDirectory, this.#configDirectory(), shell, opened, skipped);
+    };
+    const transcript = yield* claudeTranscriptFile(threadId, cwd, this.#historyOptions).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (!transcript) return [];
+    return yield* Effect.tryPromise((signal) => restore(transcript, signal)).pipe(
+      Effect.tapError((error) => Effect.sync(() => skipped(error.cause))),
+      Effect.orElseSucceed(() => []),
+    );
+  });
+
   readonly #startThread = Effect.fn("ClaudeAgentClient.startThread")(function* (
     this: ClaudeAgentClient,
     threadId: string,
@@ -2806,9 +2851,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       customApiHost,
       accountSetsApiHost,
       showsReasoning,
+      shellSearch,
     } = config.profileGeneration
       ? {
           settings: {},
+          shellSearch: {},
           firstPartyApi: CLAUDE_OTHER_API_VARIABLES.every(
             (name) => !(signInSettings.env?.[name] ?? cliEnvironment[name]),
           ),
@@ -2826,6 +2873,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           cliEnvironment,
           config.excludedInstructionFiles,
         );
+    const restored =
+      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration
+        ? yield* this.#restoredSkills(stateDirectory, threadId, config.cwd, shellSearch)
+        : [];
+    skillPlugins.push(...restored.map(({ plugin }) => plugin));
+    const reopenedSkills =
+      stateDirectory && restored.length > 0
+        ? join(stateDirectory, "claude-reopened-skills", `${threadId}-${randomUUID()}`)
+        : null;
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
       ...openBotSettings,
@@ -2890,6 +2946,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const removeQueryFiles = Effect.all([
       removeClaudeQueryFile(mcpConfigFile),
       removeClaudeQueryFile(settingsFile),
+      removeClaudeQueryFile(reopenedSkills),
       closeMcpRelays,
     ]);
     if (!this.#running) {
@@ -2936,7 +2993,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ? { settings: flagSettings }
           : {}),
       ...(sandbox && !settingsFile ? { sandbox } : {}),
-      ...this.#queryHooks(config, threadId, settingSources),
+      ...this.#queryHooks(
+        config,
+        threadId,
+        settingSources,
+        reopenedSkills ? reopenedSkillHooks(reopenedSkills, restored, this.#openedSkills.get(threadId)) : {},
+      ),
       ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
       ...(plugins.length ? { plugins } : {}),
       mcpServers,
@@ -2945,6 +3007,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(handoff ? claudeMcpStartupEnvironment(cliEnvironment) : {}),
         ...(config.shortPromptCache ? shortPromptCacheEnvironment(cliEnvironment) : {}),
         ...(config.promptCache ? {} : { DISABLE_PROMPT_CACHING: "1" }),
+        ...(reopenedSkills ? { [REOPENED_SKILLS_VARIABLE]: reopenedSkills.replaceAll("\\", "/") } : {}),
         CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
         CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
         ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
@@ -3008,6 +3071,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       streamMessage: { id: null, sendsUpdates: false, thinkingBlocks: new Map<number, string>() },
       mcpConfigFile,
       settingsFile,
+      reopenedSkills,
       closeMcpRelays,
       stderr,
       refusedTurn: null,
@@ -3751,8 +3815,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         promptSuggestions: _promptSuggestions,
         includePartialMessages: _includePartialMessages,
         extraArgs,
+        plugins = [],
         ...options
       } = live;
+      const copyPlugins = plugins.filter((plugin) => !isSkillHookPlugin(plugin));
       const { "mcp-config": _mcpConfig, ...args } = extraArgs ?? {};
       const input = new AsyncMessageQueue();
       const claudeQuery = yield* Effect.acquireRelease(
@@ -3762,6 +3828,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             options: {
               ...options,
               ...(Object.keys(args).length > 0 ? { extraArgs: args } : {}),
+              ...(copyPlugins.length > 0 ? { plugins: copyPlugins } : {}),
               resume: copyId,
               persistSession: true,
               hooks: { SessionStart: [lostSkillsAfterCompaction()] },
@@ -5874,7 +5941,7 @@ const clearClaudeNeedsAuthMarks = Effect.fn("ClaudeAgentClient.clearNeedsAuthMar
 );
 
 function removeClaudeQueryFile(file: string | null): Effect.Effect<void> {
-  return file ? providerCall(() => rm(file, { force: true })).pipe(Effect.ignore) : Effect.void;
+  return file ? providerCall(() => rm(file, { recursive: true, force: true })).pipe(Effect.ignore) : Effect.void;
 }
 
 const CLAUDE_SIDELOAD_FLAGS_REFUSED = /managed settings \(disableSideloadFlags\)/;

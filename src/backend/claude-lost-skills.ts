@@ -20,7 +20,7 @@ function skillRecord(line: string): DynamicRecord | null {
   return isRecord(entry) && entry.isSidechain !== true ? entry : null;
 }
 
-function openedSkill(entry: DynamicRecord): string | null {
+export function openedSkill(entry: DynamicRecord): string | null {
   const result = entry.toolUseResult;
   if (isRecord(result))
     return result.success === true && result.status !== "forked" ? getString(result, "commandName") : null;
