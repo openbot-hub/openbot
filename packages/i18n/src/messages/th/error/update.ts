@@ -34,6 +34,8 @@ export const messages = {
     "OpenBot ไม่สามารถติดตั้งอัปเดตได้เพราะไฟล์ AppImage ถูกย้าย เปลี่ยนชื่อ หรือแทนที่ ปิด OpenBot แล้วเปิดไฟล์ AppImage อีกครั้ง",
   "error.update.appImageReadOnly":
     "OpenBot ไม่สามารถติดตั้งอัปเดตในโฟลเดอร์ของไฟล์ AppImage ได้ ปิด OpenBot ย้ายไฟล์ AppImage ไปไว้ในโฟลเดอร์ภายในโฟลเดอร์หลักของคุณ แล้วเปิดไฟล์และติดตั้งอัปเดตอีกครั้ง",
+  "error.update.serverFolderReadOnly":
+    "{name} ติดตั้งอัปเดตไม่สำเร็จ เพราะ OpenBot แทนที่ไฟล์ AppImage ในโฟลเดอร์ที่ไฟล์อยู่ไม่ได้ บนคอมพิวเตอร์เครื่องนั้น ให้ปิด OpenBot ย้ายไฟล์ AppImage ไปไว้ในโฟลเดอร์ภายในโฟลเดอร์หลักของคุณ เปิดไฟล์ แล้วอัปเดตอีกครั้ง หากมีคนอื่นดูแลคอมพิวเตอร์เครื่องนั้น ให้ขอให้คนนั้นอัปเดต OpenBot",
   "error.update.remoteDisabled": "อัปเดตจากผู้ดูแลเซิร์ฟเวอร์ถูกปิดอยู่บนคอมพิวเตอร์เครื่องนี้",
   "error.update.restartStarted": "OpenBot กำลังรีสตาร์ตเพื่อติดตั้งอัปเดตอยู่แล้ว",
   "error.update.alreadyRestarting": "OpenBot กำลังรีสตาร์ตอยู่แล้ว",

@@ -242,7 +242,7 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
     if (status.availableVersion) current.version = status.availableVersion;
   });
   if (status.errorCode === "install_failed") {
-    finish(id, "failed", "install");
+    finish(id, "failed", status.errorReason ?? "install");
     return;
   }
   const started = flow.startedAt !== null;
@@ -379,6 +379,8 @@ function failureText(flow: Flow): string | undefined {
       return t("server.update.status.downloadFailed", { name: flow.name });
     case "install":
       return t("server.update.status.installFailed", { name: flow.name });
+    case "read-only-folder":
+      return t("error.update.serverFolderReadOnly", { name: flow.name });
     case "version":
       return t("server.update.dialog.notInstalled", { name: flow.name, current: flow.status.currentVersion });
     case "restart":

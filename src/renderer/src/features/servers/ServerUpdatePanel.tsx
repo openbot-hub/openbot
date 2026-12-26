@@ -243,6 +243,7 @@ export function ServerUpdatePanel(
       }
     }
     if (current.phase === "unsupported") return t("server.update.releaseUnavailable");
+    if (current.errorReason === "read-only-folder") return t("error.update.serverFolderReadOnly", { name });
     if (current.errorCode === "install_failed") return t("server.update.status.installFailed", { name });
     switch (current.phase) {
       case "checking":

@@ -38,6 +38,8 @@ export const messages = defineMessages("error.update", {
     "OpenBot cannot install the update because its AppImage file was moved, renamed or replaced. Quit OpenBot, then open the AppImage file again.",
   "error.update.appImageReadOnly":
     "OpenBot cannot install updates in the folder of its AppImage file. Quit OpenBot, move the AppImage file to a folder in your home folder, then open it and install the update again.",
+  "error.update.serverFolderReadOnly":
+    "{name} could not install the update, because OpenBot cannot replace its AppImage file in the folder where it is. On that computer, quit OpenBot, move the AppImage file to a folder in your home folder, open it, then update again. If someone else manages that computer, ask them to update OpenBot.",
   "error.update.remoteDisabled": "Updates from server admins are turned off on this computer.",
   "error.update.restartStarted": "OpenBot is already restarting to install the update.",
   "error.update.alreadyRestarting": "OpenBot is already restarting.",

@@ -94,6 +94,10 @@ export const NotInstalled: Story = {
   render: () => <DialogStory update={{ stage: "failed", download: "done", failure: "version", elapsedSeconds: 170 }} />,
 };
 
+export const ReadOnlyFolder: Story = {
+  render: () => <DialogStory update={{ stage: "failed", download: "done", failure: "read-only-folder" }} />,
+};
+
 export const DownloadFailed: Story = {
   render: () => <DialogStory update={{ stage: "failed", download: "failed", failure: "download" }} />,
 };

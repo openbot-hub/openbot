@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { decodeHostUpdateStatus } from "@openbot/contracts/ipc";
 import {
   createTeamProtocolV2Event,
   decodeTeamProtocolSupportV1,
@@ -14,6 +15,11 @@ import {
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import {
+  HOST_UPDATE_STATUS_V2_CODECS,
+  HOST_UPDATE_STATUS_V2_ROUTES,
+} from "@openbot/contracts/team-protocol/host-update-status-v2";
+import { HOST_UPDATE_CODECS, HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
 import { decodeTeamProtocolV4BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v4-base-adapter";
 import { decodeTeamProtocolV5BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v5-base-adapter";
 import {
@@ -145,6 +151,30 @@ step("parallel call fields of turn progress stay optional", () => {
     assert.equal(decodeTeamProtocolV8BaseCurrentEvent({ ...parallel, openCalls }).kind, "invalid");
   assert.deepEqual(shownTurnProgress(plain), { detail: plain.detail, activity: "running" });
   assert.equal(shownTurnProgress(parallel).detail, "Running 3 steps…");
+});
+
+step("the reason of a failed host update stays optional", () => {
+  const plain = {
+    phase: "ready",
+    currentVersion: "0.95.0",
+    availableVersion: "0.96.5",
+    progress: 100,
+    errorCode: "install_failed",
+    remoteUpdates: "allowed",
+    autoDownload: false,
+    autoInstall: false,
+    restart: null,
+  } as const;
+  const known = { ...plain, errorReason: "read-only-folder" } as const;
+  for (const codec of [
+    HOST_UPDATE_CODECS.get(HOST_UPDATE_ROUTES.status),
+    HOST_UPDATE_STATUS_V2_CODECS.get(HOST_UPDATE_STATUS_V2_ROUTES.admin),
+    HOST_UPDATE_STATUS_V2_CODECS.get(HOST_UPDATE_STATUS_V2_ROUTES.member),
+  ]) {
+    assert.ok(codec);
+    for (const status of [plain, known]) assert.deepEqual(decodeHostUpdateStatus(codec.response(200, status)), status);
+    assert.deepEqual(decodeHostUpdateStatus(codec.response(200, { ...plain, errorReason: "future-reason" })), plain);
+  }
 });
 
 step("malformed known fields fail closed", () => {

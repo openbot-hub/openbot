@@ -40,6 +40,8 @@ export const messages = {
     "AppImage dosyası taşındığı, yeniden adlandırıldığı veya değiştirildiği için OpenBot güncellemeyi yükleyemiyor. OpenBot'tan çıkın, sonra AppImage dosyasını yeniden açın.",
   "error.update.appImageReadOnly":
     "OpenBot, AppImage dosyasının bulunduğu klasöre güncelleme yükleyemiyor. OpenBot'tan çıkın, AppImage dosyasını ana klasörünüzdeki bir klasöre taşıyın, sonra dosyayı açıp güncellemeyi yeniden yükleyin.",
+  "error.update.serverFolderReadOnly":
+    "{name} güncellemeyi kuramadı, çünkü OpenBot, AppImage dosyasını bulunduğu klasörde değiştiremiyor. O bilgisayarda OpenBot'tan çıkın, AppImage dosyasını ana klasörünüzdeki bir klasöre taşıyın, dosyayı açın ve yeniden güncelleyin. O bilgisayarı başka biri yönetiyorsa OpenBot'u güncellemesini isteyin.",
   "error.update.remoteDisabled": "Bu bilgisayarda sunucu yöneticilerinin gönderdiği güncellemeler kapatılmış.",
   "error.update.restartStarted": "OpenBot, güncellemeyi kurmak için zaten yeniden başlıyor.",
   "error.update.alreadyRestarting": "OpenBot zaten yeniden başlıyor.",

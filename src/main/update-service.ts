@@ -11,7 +11,7 @@ import type {
   UpdateFailureCode,
   UpdateStatus,
 } from "@openbot/contracts/ipc";
-import { isUpdateBusyPhase } from "@openbot/contracts/ipc";
+import { isUpdateBusyPhase, UPDATE_FAILURE_REASONS } from "@openbot/contracts/ipc";
 import { isNewerRelease } from "@openbot/contracts/release-version";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -802,7 +802,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       }
       if (appImageProblem === "readOnly") {
         logger.warn("OpenBot update install refused: the AppImage folder is not writable.");
-        return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.appImageReadOnly")) });
+        return yield* new UpdateOperationFailure({
+          cause: new Error(sourceText("error.update.appImageReadOnly")),
+          reason: "read-only-folder",
+        });
       }
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (!this.#canInstall() || this.#installStarted)
@@ -1320,6 +1323,7 @@ function clampProgress(value: number): number | null {
 
 export class UpdateOperationFailure extends Schema.TaggedError<UpdateOperationFailure>()("UpdateOperationFailure", {
   cause: Schema.Defect(),
+  reason: Schema.optionalKey(Schema.Literals(UPDATE_FAILURE_REASONS)),
 }) {}
 
 const { io: updateIO, sync: updateSync } = causeHelpers(UpdateOperationFailure);

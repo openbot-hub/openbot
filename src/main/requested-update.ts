@@ -5,6 +5,7 @@ import type {
   HostUpdateStatus,
   ScheduledUpdateRestart,
   UpdateFailureCode,
+  UpdateFailureReason,
   UpdatePreference,
   UpdatePreferenceChange,
   UpdateRestartMode,
@@ -75,6 +76,11 @@ export interface RequestedUpdateMaximumIdleWait {
 
 export const HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS = 24 * 60 * 60 * 1000;
 
+interface InstallFailure {
+  readonly cause: unknown;
+  readonly reason?: UpdateFailureReason;
+}
+
 interface Schedule {
   memberId: string | null;
   requestedBy: string | null;
@@ -111,6 +117,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #spreadTimer: ReturnType<typeof setTimeout> | null = null;
   #spreadVersion: string | null = null;
   #installError: UpdateFailureCode | null = null;
+  #installErrorReason: UpdateFailureReason | undefined;
   #installing = false;
   #publishing = false;
   readonly #workScope = Scope.makeUnsafe();
@@ -147,6 +154,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       availableVersion: status.availableVersion,
       progress: status.progress === null ? null : Math.min(100, Math.max(0, Math.round(status.progress))),
       errorCode: status.errorCode ?? this.#installError,
+      ...(status.errorCode === null && this.#installErrorReason ? { errorReason: this.#installErrorReason } : {}),
       remoteUpdates: status.managedByHost ? "managed" : this.#allowed ? "allowed" : "disabled",
       autoDownload: this.#updater.getAutoDownload(),
       autoInstall: this.#installsAutomatically(),
@@ -172,6 +180,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (this.#restarting()) return yield* new RemoteWorkflowError({ cause: new RequestedUpdateRefusal("restarting") });
     if (status.phase === "error" && status.errorCode === "install_failed") return this.snapshot();
     this.#installError = null;
+    this.#installErrorReason = undefined;
     this.#declinedVersion = null;
     this.#schedule = newSchedule(member.id, member.name, mode);
     this.#log(`Member ${member.id} asked for an update restart (${mode}).`);
@@ -339,7 +348,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const unattended = yield* Effect.result(this.#updater.assertUnattendedInstall());
     if (this.#schedule !== schedule || this.#installing) return;
     if (Result.isFailure(unattended)) {
-      this.#installFailed(schedule, unattended.failure.cause);
+      this.#installFailed(schedule, unattended.failure);
       return;
     }
     const staged = yield* Effect.result(this.#updater.stageUpdate());
@@ -354,7 +363,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       return;
     }
     if (Result.isFailure(staged)) {
-      this.#installFailed(schedule, staged.failure.cause);
+      this.#installFailed(schedule, staged.failure);
       return;
     }
     const waitingFor = this.#readyIgnoring(schedule);
@@ -373,7 +382,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#announceState("restarting");
     this.#installing = true;
     yield* this.#updater.installUpdate().pipe(
-      Effect.catch((failure) => Effect.sync(() => this.#installFailed(schedule, failure.cause))),
+      Effect.catch((failure) => Effect.sync(() => this.#installFailed(schedule, failure))),
       Effect.ensuring(
         Effect.sync(() => {
           this.#installing = false;
@@ -395,10 +404,11 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     return null;
   }
 
-  #installFailed(schedule: Schedule, error: unknown): void {
-    this.#log(`The requested update restart failed: ${error instanceof Error ? error.message : String(error)}`);
+  #installFailed(schedule: Schedule, { cause, reason }: InstallFailure): void {
+    this.#log(`The requested update restart failed: ${cause instanceof Error ? cause.message : String(cause)}`);
     if (this.#schedule !== schedule) return;
     this.#installError = "install_failed";
+    this.#installErrorReason = reason;
     if (schedule.memberId === null) this.#declinedVersion = this.#updater.getStatus().availableVersion;
     this.#clear();
   }
