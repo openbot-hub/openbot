@@ -153,6 +153,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       restart: schedule
         ? { requestedBy: schedule.requestedBy, mode: schedule.mode, waitingFor: [...schedule.waitingFor] }
         : null,
+      ...(status.missingDiskBytes === undefined ? {} : { missingDiskBytes: status.missingDiskBytes }),
     };
   }
 

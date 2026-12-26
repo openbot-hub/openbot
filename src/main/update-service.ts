@@ -13,6 +13,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isUpdateBusyPhase } from "@openbot/contracts/ipc";
 import { isNewerRelease } from "@openbot/contracts/release-version";
+import { createFormat } from "@openbot/i18n/format";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
@@ -202,6 +203,12 @@ export function isNixStoreInstall(executablePath: string = process.execPath): bo
 
 function unsupportedMessage(): string {
   return sourceText(isNixStoreInstall() ? "error.update.managedByNix" : "error.update.unsupported");
+}
+
+export class UpdateDiskSpaceError extends Error {
+  constructor(readonly missingBytes: number) {
+    super(sourceText("error.update.downloadSpace", { size: createFormat("en").fileSize(missingBytes) }));
+  }
 }
 
 export class UpdateService extends EventEmitter<UpdateServiceEvents> {
@@ -596,7 +603,12 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         if (Result.isFailure(result) && this.#downloadGeneration === generation) {
           logUpdateFailure("OpenBot update download failed.", result.failure.cause);
           this.#activeDownload = null;
-          this.#setError("download_failed", downloadFailureMessage(result.failure.cause));
+          const { cause } = result.failure;
+          this.#setError(
+            "download_failed",
+            downloadFailureMessage(cause),
+            cause instanceof UpdateDiskSpaceError ? cause.missingBytes : undefined,
+          );
         }
       }).pipe(
         Effect.ensuring(
@@ -1106,18 +1118,20 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     }
   }
 
-  #setError(errorCode: UpdateFailureCode, message?: string): void {
+  #setError(errorCode: UpdateFailureCode, message?: string, missingDiskBytes?: number): void {
     this.#setStatus({
       phase: "error",
       progress: null,
       checkedAt: new Date().toISOString(),
       message: message ?? errorMessage(errorCode),
       errorCode,
+      ...(missingDiskBytes === undefined ? {} : { missingDiskBytes }),
     });
   }
 
   #setStatus(patch: Partial<UpdateStatus>): void {
-    this.#status = { ...this.#status, ...patch };
+    const { missingDiskBytes: _previous, ...current } = this.#status;
+    this.#status = { ...current, ...patch };
     this.#recordStatus();
     this.#armPhaseTimer();
     this.emit("status", this.getStatus());
@@ -1239,6 +1253,7 @@ function isMissingPathError(cause: unknown): boolean {
 
 /** The download finished, but the Windows signature check did not accept the installer (`NsisUpdater`). */
 function downloadFailureMessage(error: unknown): string | undefined {
+  if (error instanceof UpdateDiskSpaceError) return error.message;
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   return code === "ERR_UPDATER_INVALID_SIGNATURE" ? sourceText("error.update.signatureNotConfirmed") : undefined;
 }

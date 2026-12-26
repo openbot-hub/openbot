@@ -652,8 +652,13 @@ On a server, root runs `openbot-hosted-update`:
    or when it needs a removal. `stage` runs the installed
    script with the list of the new release, so a package that conflicts with a host package must
    not be in `packages.txt`: an older script would remove the host package or stop.
-   `staged.ready` comes after the last file. OpenBot keeps running. The download and unpack use
-   idle CPU and disk priority.
+   `staged.ready` comes after the last file. A failed `stage` removes its partial copy.
+   Before the download, `stage` checks the free disk space. It needs two times the unpacked release
+   (the size of the installed release, or the real size when an earlier `stage` unpacked this version:
+   `/run/openbot-update.size`) and 100 MB more. It checks the real size again before the copy. When the
+   space is short, it writes the missing bytes to `/run/openbot-update.failed`. OpenBot sends them to
+   the clients as `missingDiskBytes` in the `host-update-v1` status.
+   OpenBot keeps running. The download and unpack use idle CPU and disk priority.
 2. `apply` copies `staged` to `app`, and then installs the scripts, AppArmor profile and units of
    the new release. `.applying` and `staged` stay until all of this is complete, so after a stop or
    a failure the next start does it again, and `stage` does nothing until then.

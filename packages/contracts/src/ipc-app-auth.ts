@@ -75,6 +75,7 @@ export interface UpdateStatus {
   idleRestart?: IdleRestart;
   stagedVersion?: string;
   requiredVersion?: string;
+  missingDiskBytes?: number;
 }
 
 export const IDLE_RESTART_TARGETS = ["relaunch", "update"] as const;
@@ -120,6 +121,7 @@ export interface HostUpdateStatus {
   autoDownload: boolean;
   autoInstall: boolean;
   restart: ScheduledUpdateRestart | null;
+  missingDiskBytes?: number;
 }
 
 export type HostUpdateSettingsChange = Partial<Pick<UpdatePreference, "autoDownload" | "autoInstall">>;

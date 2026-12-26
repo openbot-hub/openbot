@@ -21,6 +21,7 @@ export interface ServerUpdateView {
   restartMode: UpdateRestartMode | null;
   waitingFor: readonly string[];
   failure: ServerUpdateFailure | null;
+  missingDiskBytes?: number | undefined;
   elapsedSeconds: number;
 }
 
@@ -50,6 +51,11 @@ export function ServerUpdateDialog(props: {
   const progressText = () => {
     const progress = view()?.progress;
     return progress === null || progress === undefined ? null : format.percent(progress / 100);
+  };
+
+  const missingSpace = () => {
+    const missing = view()?.missingDiskBytes;
+    return missing === undefined ? null : t("error.update.downloadSpace", { size: format.fileSize(missing) });
   };
 
   createEffect(
@@ -89,7 +95,7 @@ export function ServerUpdateDialog(props: {
       case "failed":
         switch (current?.failure) {
           case "download":
-            return t("server.update.status.downloadFailed", { name: name() });
+            return missingSpace() ?? t("server.update.status.downloadFailed", { name: name() });
           case "install":
             return t("server.update.status.installFailed", { name: name() });
           case "version":
@@ -152,7 +158,7 @@ export function ServerUpdateDialog(props: {
       case "done":
         return t("server.update.dialog.downloadDone");
       case "failed":
-        return t("server.update.dialog.downloadFailed");
+        return (stage() === "offer" && missingSpace()) || t("server.update.dialog.downloadFailed");
       default:
         return t("server.update.dialog.downloadPending");
     }

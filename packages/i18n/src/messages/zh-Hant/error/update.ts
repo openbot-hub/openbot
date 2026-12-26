@@ -14,6 +14,7 @@ export const messages = {
   "error.update.needsAdministrator":
     "OpenBot 無法自行安裝更新，因為 macOS 需要管理員密碼才能替換 OpenBot。請在這台電腦上點選「重新啟動」，然後輸入密碼。",
   "error.update.downloadFailed": "無法下載更新。請重試。",
+  "error.update.downloadSpace": "伺服器還需要 {size} 可用磁碟空間才能下載更新。請釋放一些空間，然後重試。",
   "error.update.signatureNotConfirmed":
     "OpenBot 無法驗證此更新，請重試。如果仍然出錯，請從 openbot.run/download 下載 OpenBot。",
   "error.update.macSignatureRejected": "macOS 無法驗證更新的簽名。請從 openbot.run/download 下載 OpenBot 並手動安裝。",

@@ -38,7 +38,8 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     (value.errorCode !== null && !isOneOf(UPDATE_FAILURE_CODES, value.errorCode)) ||
     !isOneOf(REMOTE_UPDATES_STATES, value.remoteUpdates) ||
     !isBoolean(value.autoDownload) ||
-    !isBoolean(value.autoInstall)
+    !isBoolean(value.autoInstall) ||
+    (value.missingDiskBytes !== undefined && !isNumber(value.missingDiskBytes))
   ) {
     throw new Error("Invalid host update status.");
   }
@@ -52,5 +53,6 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     autoDownload: value.autoDownload,
     autoInstall: value.autoInstall,
     restart: value.restart === null ? null : decodeScheduledUpdateRestart(value.restart),
+    ...(value.missingDiskBytes === undefined ? {} : { missingDiskBytes: value.missingDiskBytes }),
   };
 }

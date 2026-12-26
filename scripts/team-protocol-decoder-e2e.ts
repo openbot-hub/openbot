@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { decodeHostUpdateStatus } from "@openbot/contracts/ipc";
 import {
   createTeamProtocolV2Event,
   decodeTeamProtocolSupportV1,
@@ -14,6 +15,7 @@ import {
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import { HOST_UPDATE_CODECS, HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
 import { decodeTeamProtocolV4BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v4-base-adapter";
 import { decodeTeamProtocolV5BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v5-base-adapter";
 import {
@@ -176,6 +178,20 @@ step("capability and absent lists enforce released limits", () => {
   assert.throws(() =>
     decodeTeamCapabilitiesV10(fixture.v10.capabilities, oversized(TEAM_PROTOCOL_V10_ABSENT_LIMIT + 1)),
   );
+});
+
+step("host update status keeps the missing disk space optional", () => {
+  const codec = HOST_UPDATE_CODECS.get(HOST_UPDATE_ROUTES.status);
+  assert.ok(codec);
+  const { released, missingDiskBytes } = fixture.hostUpdate;
+  const current = { ...released, missingDiskBytes };
+  assert.deepEqual(codec.response(200, released), released);
+  assert.deepEqual(codec.response(200, current), current);
+  assert.deepEqual(codec.response(200, { ...released, futureOptional: 1 }), released);
+  assert.deepEqual(decodeHostUpdateStatus(released), released);
+  assert.deepEqual(decodeHostUpdateStatus(current), current);
+  assert.throws(() => codec.response(200, { ...released, missingDiskBytes: "1" }));
+  assert.throws(() => codec.response(200, { ...released, errorCode: "disk_full" }));
 });
 
 await mkdir(resolve(ROOT, ".openbot-build/team-protocol-decoder-e2e"), { recursive: true });

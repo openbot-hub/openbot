@@ -16,6 +16,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "OpenBot не смог сам установить обновление, потому что macOS запрашивает пароль администратора для замены OpenBot. Нажмите «Перезапустить» на этом компьютере, затем введите пароль.",
   "error.update.downloadFailed": "Не удалось скачать обновление. Повторите попытку.",
+  "error.update.downloadSpace":
+    "Серверу нужно ещё {size} свободного места на диске, чтобы скачать обновление. Освободите место и повторите попытку.",
   "error.update.signatureNotConfirmed":
     "OpenBot не удалось проверить обновление. Повторите попытку. Если ошибка повторяется, скачайте OpenBot на openbot.run/download.",
   "error.update.macSignatureRejected":

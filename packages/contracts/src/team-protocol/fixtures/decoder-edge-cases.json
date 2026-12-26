@@ -21,6 +21,20 @@
     "futureOptional": true
   },
   "malformedEvent": { "type": "conversation-invalidated", "botId": 7, "revision": 7 },
+  "hostUpdate": {
+    "released": {
+      "phase": "error",
+      "currentVersion": "0.92.0",
+      "availableVersion": "0.95.0",
+      "progress": null,
+      "errorCode": "download_failed",
+      "remoteUpdates": "allowed",
+      "autoDownload": true,
+      "autoInstall": false,
+      "restart": null
+    },
+    "missingDiskBytes": 734003200
+  },
   "v10": {
     "capabilities": ["future-capability"],
     "absent": ["agent-runtime-snapshots"],

@@ -13,6 +13,8 @@ export const messages = defineMessages("error.update", {
   "error.update.needsAdministrator":
     "OpenBot could not install the update by itself, because macOS asks for an administrator password to replace OpenBot. Click Restart on this computer, then enter the password.",
   "error.update.downloadFailed": "Could not download the update. Try again.",
+  "error.update.downloadSpace":
+    "The server needs {size} more free disk space to download the update. Free some space, then try again.",
   "error.update.signatureNotConfirmed":
     "OpenBot could not verify the update. Try again. If this error continues, download OpenBot from openbot.run/download.",
   "error.update.macSignatureRejected":

@@ -231,8 +231,8 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
       const current = draft[id];
       if (current) current.status = status;
     });
-    if (status.currentVersion === flow.version) finish(id, "online", null);
-    else finish(id, "failed", "version");
+    if (status.currentVersion === flow.version) finish(id, "online", null, status);
+    else finish(id, "failed", "version", status);
     return;
   }
   setFlows((draft) => {
@@ -242,12 +242,12 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
     if (status.availableVersion) current.version = status.availableVersion;
   });
   if (status.errorCode === "install_failed") {
-    finish(id, "failed", "install");
+    finish(id, "failed", "install", status);
     return;
   }
   const started = flow.startedAt !== null;
   if (status.phase === "error" && started) {
-    finish(id, "failed", "download");
+    finish(id, "failed", "download", status);
     return;
   }
   if (!running(flow) && !offerable(status) && status.phase !== "error") {
@@ -343,7 +343,12 @@ function stopTimers(runtime: Runtime): void {
   runtime.limit = undefined;
 }
 
-function finish(id: string, result: "online" | "failed", failure: ServerUpdateFailure | null): void {
+function finish(
+  id: string,
+  result: "online" | "failed",
+  failure: ServerUpdateFailure | null,
+  status?: HostUpdateStatus,
+): void {
   const runtime = runtimes.get(id);
   const flow = flows[id];
   if (!runtime || !flow) return;
@@ -359,7 +364,7 @@ function finish(id: string, result: "online" | "failed", failure: ServerUpdateFa
   if (openId() === id) return;
   const name = flow.name;
   const version = flow.version;
-  const description = failureText({ ...flow, failure });
+  const description = failureText({ ...flow, status: status ?? flow.status, failure });
   end(id);
   setTimeout(() => {
     const { t } = currentText();
@@ -373,10 +378,13 @@ function finish(id: string, result: "online" | "failed", failure: ServerUpdateFa
 }
 
 function failureText(flow: Flow): string | undefined {
-  const { t } = currentText();
+  const { t, format } = currentText();
+  const { missingDiskBytes } = flow.status;
   switch (flow.failure) {
     case "download":
-      return t("server.update.status.downloadFailed", { name: flow.name });
+      return missingDiskBytes === undefined
+        ? t("server.update.status.downloadFailed", { name: flow.name })
+        : t("error.update.downloadSpace", { size: format.fileSize(missingDiskBytes) });
     case "install":
       return t("server.update.status.installFailed", { name: flow.name });
     case "version":
@@ -562,6 +570,7 @@ function viewOf(flow: Flow): ServerUpdateView {
     restartMode: flow.status.restart?.mode ?? null,
     waitingFor: flow.status.restart?.waitingFor ?? [],
     failure: flow.failure,
+    missingDiskBytes: flow.status.missingDiskBytes,
     elapsedSeconds: flow.elapsedSeconds,
   };
 }

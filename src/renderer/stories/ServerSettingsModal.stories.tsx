@@ -532,6 +532,21 @@ export const RemoteUpdateAutomatic: Story = {
   ),
 };
 
+export const RemoteUpdateNeedsDiskSpace: Story = {
+  args: remoteUpdateArgs,
+  render: (args) => (
+    <ServerSettingsStory
+      settings={args}
+      hostUpdate={{
+        ...STORY_HOST_UPDATE,
+        phase: "error",
+        errorCode: "download_failed",
+        missingDiskBytes: 734_003_200,
+      }}
+    />
+  ),
+};
+
 export const RemoteUpdateDisabled: Story = {
   args: remoteUpdateArgs,
   render: (args) => (

@@ -97,3 +97,13 @@ export const NotInstalled: Story = {
 export const DownloadFailed: Story = {
   render: () => <DialogStory update={{ stage: "failed", download: "failed", failure: "download" }} />,
 };
+
+export const DownloadNeedsDiskSpace: Story = {
+  render: () => (
+    <DialogStory update={{ stage: "failed", download: "failed", failure: "download", missingDiskBytes: 734_003_200 }} />
+  ),
+};
+
+export const OfferNeedsDiskSpace: Story = {
+  render: () => <DialogStory update={{ download: "failed", missingDiskBytes: 734_003_200 }} />,
+};

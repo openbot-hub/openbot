@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import type { ScheduledUpdateRestart, UpdatePreference, UpdateStatus } from "@openbot/contracts/ipc";
 import type { HostRestartState } from "@openbot/contracts/team-protocol/host-update-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
+import { HostedUpdateAdapter } from "../src/main/hosted-update-adapter";
 import { IdleRestart } from "../src/main/idle-restart";
 import { RequestedUpdate } from "../src/main/requested-update";
 import { checkRestartReadiness, type RestartReadinessInput } from "../src/main/update-readiness";
+import { UpdateService } from "../src/main/update-service";
 
 const logger = createOpenBotLogger("hosted-update-idle-wait-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/hosted-update-idle-wait-e2e");
@@ -333,6 +336,163 @@ assert.deepEqual(spread.announced, ["waiting", "restarting"]);
 await Effect.runPromise(spread.requested.dispose());
 await Effect.runPromise(control.requested.dispose());
 
+const HOSTING = resolve(import.meta.dirname, "hosting");
+const UNPACKED_KB = 4096;
+const RESERVE_KB = 102_400;
+const STAGE_ON_SMALL_DISK = `
+source "$1"
+R=$2
+INSTALL=$R/install SCRATCH=$R/scratch
+STATE=$R/state FAILURE=$R/failed RELEASE_SIZE=$R/size
+uname() { echo x86_64; }
+df() { printf 'Filesystem\\n/dev/disk 0 0 %s\\n' "$(<"$R/free")"; }
+du() { if [ "$2" = "$INSTALL/app" ]; then cat "$R/installed"; else echo ${UNPACKED_KB}; fi; }
+install_packages() { :; }
+prepare_release() { :; }
+fetch() {
+  case "$*" in
+    *latest-linux.yml) cat "$R/manifest" ;;
+    *) echo download >>"$R/downloads"; cp "$R/release" "$2" ;;
+  esac
+}
+cp() {
+  if [ -e "$R/copy-fails" ] && [ "$1" = -a ]; then mkdir -p "$4"; touch "$4/partial"; return 1; fi
+  command cp "$@"
+}
+stage
+`;
+
+function smallDisk() {
+  const root = mkdtempSync(join(tmpdir(), "hosted-update-disk-"));
+  const path = (name: string) => join(root, name);
+  for (const folder of ["install/app", "scratch", "requests"]) mkdirSync(path(folder), { recursive: true });
+  writeFileSync(path("install/app/openbot"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(path("install/app/openbot.desktop"), "X-AppImage-Version=0.98.0\n");
+  const release = `#!/bin/bash
+mkdir -p squashfs-root/resources
+cp -r ${JSON.stringify(HOSTING)} squashfs-root/resources/hosting
+echo X-AppImage-Version=${RELEASE} >squashfs-root/openbot.desktop
+`;
+  writeFileSync(path("release"), release);
+  const sha512 = new Bun.CryptoHasher("sha512").update(release).digest("base64");
+  const file = `OpenBot-${RELEASE}-x86_64.AppImage`;
+  writeFileSync(
+    path("manifest"),
+    [
+      `version: ${RELEASE}`,
+      "files:",
+      `  - url: ${file}`,
+      `    sha512: ${sha512}`,
+      `    size: ${release.length}`,
+      `path: ${file}`,
+      `sha512: ${sha512}`,
+      "releaseDate: '2026-12-24T00:00:00.000Z'",
+    ].join("\n"),
+  );
+  const stage = (freeKb: number, installedKb = UNPACKED_KB) => {
+    writeFileSync(path("free"), String(freeKb));
+    writeFileSync(path("installed"), String(installedKb));
+    rmSync(path("downloads"), { force: true });
+    const { exitCode, stderr } = Bun.spawnSync([
+      "bash",
+      "-c",
+      STAGE_ON_SMALL_DISK,
+      "stage",
+      join(HOSTING, "openbot-hosted-update"),
+      root,
+    ]);
+    return {
+      exitCode,
+      stderr: stderr.toString(),
+      downloads: existsSync(path("downloads")) ? readFileSync(path("downloads"), "utf8").split("\n").length - 1 : 0,
+      failure: existsSync(path("failed")) ? readFileSync(path("failed"), "utf8").trim() : null,
+      partial: existsSync(path("install/staged")) && !existsSync(path("install/staged.ready")),
+      ready: existsSync(path("install/staged.ready")),
+      scratch: readdirSync(path("scratch")).length,
+    };
+  };
+  return { root, path, stage };
+}
+
+const disk = smallDisk();
+const enoughKb = UNPACKED_KB * 2 + RESERVE_KB;
+const beforeDownload = disk.stage(enoughKb - 1);
+assert.deepEqual(
+  { ...beforeDownload, stderr: "" },
+  { exitCode: 1, stderr: "", downloads: 0, failure: "disk-space 1024", partial: false, ready: false, scratch: 0 },
+  "A disk that is too small did not stop the update before the download.",
+);
+
+const service = new UpdateService(
+  new HostedUpdateAdapter({
+    currentVersion: "0.98.0",
+    arch: "x64",
+    pollIntervalMs: POLL_MS,
+    fetch: Object.assign(async () => new Response(readFileSync(disk.path("manifest"), "utf8")), { preconnect() {} }),
+    paths: {
+      requests: disk.path("requests"),
+      state: disk.path("state"),
+      stagedReady: disk.path("install/staged.ready"),
+      failure: disk.path("failed"),
+    },
+  }),
+  {
+    currentVersion: "0.98.0",
+    enabled: true,
+    autoDownload: false,
+    beforeInstall: async () => undefined,
+    platform: "linux",
+    initialCheckDelayMs: 3_600_000,
+    checkIntervalMs: 3_600_000,
+  },
+);
+service.start();
+const smallHost = new RequestedUpdate({
+  updater: service,
+  describeReadiness: () => ({ safeToRestart: false, reasons: ["agent-turn"] }),
+  preference: { autoDownload: false, allowRemoteUpdates: true, autoInstall: false, earlyAccess: false },
+  savePreference: () => Effect.die("No preference changes in this case."),
+  log: () => undefined,
+});
+const download = async (stage: () => unknown) => {
+  const finished = Effect.runPromise(service.downloadUpdate());
+  await until("the request for root", () => existsSync(disk.path("requests/update-stage")));
+  stage();
+  rmSync(disk.path("requests/update-stage"));
+  await finished;
+  return smallHost.snapshot();
+};
+await Effect.runPromise(service.checkForUpdates());
+assert.equal(service.getStatus().phase, "available");
+const refused = await download(() => disk.stage(enoughKb - 1));
+assert.equal(refused.errorCode, "download_failed");
+assert.equal(refused.missingDiskBytes, 1024);
+assert.match(service.getStatus().message ?? "", /needs 1 KB more free disk space/u);
+
+const afterUnpack = disk.stage(UNPACKED_KB + RESERVE_KB - 1, 1);
+assert.equal(afterUnpack.downloads, 1);
+assert.equal(afterUnpack.failure, "disk-space 1024");
+assert.equal(afterUnpack.partial, false, "A refused copy left a partial release.");
+const remembered = disk.stage(UNPACKED_KB + RESERVE_KB - 1, 1);
+assert.equal(remembered.downloads, 0, "The next run downloaded a release that is known to be too large.");
+
+writeFileSync(disk.path("copy-fails"), "");
+const failedCopy = disk.stage(enoughKb);
+assert.equal(failedCopy.exitCode, 1);
+assert.equal(failedCopy.partial, false, "A failed copy left a partial release.");
+const otherFailure = await download(() => disk.stage(enoughKb));
+assert.equal(otherFailure.errorCode, "download_failed");
+assert.equal(otherFailure.missingDiskBytes, undefined, "Another failure kept the old disk space reason.");
+rmSync(disk.path("copy-fails"));
+
+await download(() => disk.stage(enoughKb));
+await until("the staged release", () => service.getStatus().phase === "ready");
+const staged = smallHost.snapshot();
+assert.equal(staged.missingDiskBytes, undefined);
+await Effect.runPromise(smallHost.dispose());
+await Effect.runPromise(service.stop());
+rmSync(disk.root, { recursive: true, force: true });
+
 const report = {
   ok: true,
   checkedAt: new Date().toISOString(),
@@ -352,6 +512,7 @@ const report = {
     idleRestart: { relaunches, routinesHeldAtRelaunch },
   },
   withoutMaximum: { installs: unlimited.updater.installs, log: unlimited.log },
+  smallDisk: { beforeDownload, refused, afterUnpack, remembered, failedCopy, otherFailure, staged },
   spread: { spreadMs: SPREAD_MS, installs: spread.updater.installs, log: spread.log },
 };
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

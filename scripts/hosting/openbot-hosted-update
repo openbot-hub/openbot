@@ -11,6 +11,9 @@ RESTORE=/var/lib/ascii-lazy
 HOSTED_FILES=(openbot-hosted-server openbot-hosted-env openbot-hosted-update openbot-hosted-keyring openbot)
 REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
+FAILURE=/run/openbot-update.failed
+RELEASE_SIZE=/run/openbot-update.size
+SPACE_RESERVE_KB=102400
 UNIT_DIRECTORY=/etc/systemd/system
 MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
@@ -220,6 +223,49 @@ stage_release() {
   copy_release "$1" "$INSTALL/staged"
   version_of "$INSTALL/staged" >"$INSTALL/staged.ready"
   sync -f "$INSTALL"
+}
+
+clean_stage() {
+  rm -rf "$work"
+  [ -f "$INSTALL/staged.ready" ] || rm -rf "$INSTALL/staged"
+  rm -f "$STATE"
+}
+
+disk_field() {
+  df -Pk "$1" 2>/dev/null | awk -v field="$2" 'NR == 2 { print $field }' || true
+}
+
+size_kb() {
+  du -sk "$1" 2>/dev/null | cut -f1 || true
+}
+
+require_space() {
+  local free missing
+  free=$(disk_field "$1" 4)
+  [[ $free =~ ^[0-9]+$ ]] || return 0
+  missing=$(($2 + SPACE_RESERVE_KB - free))
+  [ "$missing" -gt 0 ] || return 0
+  printf 'disk-space %s\n' "$((missing * 1024))" >"$FAILURE"
+  fail "The disk of $1 needs $((missing / 1024 + 1)) MB more free space for the update."
+}
+
+expected_release_kb() {
+  local version='' size=''
+  if [ -r "$RELEASE_SIZE" ]; then read -r version size <"$RELEASE_SIZE" || true; fi
+  if [ "$version" = "$1" ]; then echo "$size"; else size_kb "$INSTALL/app"; fi
+}
+
+require_download_space() {
+  local archive=0 unpacked
+  unpacked=$(expected_release_kb "$1")
+  [[ $unpacked =~ ^[0-9]+$ ]] || return 0
+  if [[ $2 =~ ^[1-9][0-9]{0,11}$ ]]; then archive=$(($2 / 1024)); fi
+  if [ "$(disk_field "$SCRATCH" 1)" = "$(disk_field "$INSTALL" 1)" ]; then
+    require_space "$INSTALL" $((unpacked * 2))
+  else
+    require_space "$SCRATCH" $((archive + unpacked))
+    require_space "$INSTALL" "$unpacked"
+  fi
 }
 
 recover() {
@@ -448,7 +494,8 @@ remove_lazy_harnesses() {
 }
 
 stage() {
-  local architecture manifest version path sha512 size current
+  local architecture manifest version path sha512 size current unpacked
+  rm -f "$FAILURE"
   case $(uname -m) in
     x86_64) architecture=x86_64 manifest=latest-linux.yml ;;
     aarch64) architecture=arm64 manifest=latest-linux-arm64.yml ;;
@@ -472,14 +519,16 @@ stage() {
   [ -n "$current" ] || fail "The installed version is not known."
   newer "$version" "$current" || return 0
   [ -d "$INSTALL/staged" ] && return 0
+  require_download_space "$version" "$size"
   echo "Staging OpenBot $version (installed: ${current:-unknown})."
   work=$(mktemp -d "$SCRATCH/openbot-update.XXXXXX")
-  trap 'rm -rf "$work"; rm -f "$STATE"' EXIT
+  trap clean_stage EXIT
   download "$RELEASES/download/v$version/$path" "$work/OpenBot.AppImage" "$size"
   set_state preparing
   [ "$(openssl dgst -sha512 -binary "$work/OpenBot.AppImage" | openssl base64 -A)" = "$sha512" ] ||
     fail "The AppImage does not match the release manifest."
   unpack "$work/OpenBot.AppImage"
+  rm -f "$work/OpenBot.AppImage"
   [ "$(version_of "$work/squashfs-root")" = "$version" ] || fail "The AppImage has another version."
   local file
   for file in "${RELEASE_FILES[@]}"; do
@@ -488,6 +537,9 @@ stage() {
   prepare_release "$work/squashfs-root"
   install_packages "$work/squashfs-root/resources/hosting/packages.txt"
   install_optional_packages "$work/squashfs-root/resources/hosting/optional-packages.txt"
+  unpacked=$(size_kb "$work/squashfs-root")
+  echo "$version $unpacked" >"$RELEASE_SIZE"
+  require_space "$INSTALL" "$unpacked"
   stage_release "$work/squashfs-root"
   echo "OpenBot $version starts at the next start of the server."
 }

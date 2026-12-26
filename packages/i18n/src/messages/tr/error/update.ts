@@ -15,6 +15,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "macOS, OpenBot'u değiştirmek için yönetici parolası istediğinden OpenBot güncellemeyi kendisi yükleyemedi. Bu bilgisayarda Yeniden başlat'a tıklayın, ardından parolayı girin.",
   "error.update.downloadFailed": "Güncelleme indirilemedi. Yeniden deneyin.",
+  "error.update.downloadSpace":
+    "Sunucunun güncellemeyi indirmek için {size} daha boş disk alanına ihtiyacı var. Yer açıp yeniden deneyin.",
   "error.update.signatureNotConfirmed":
     "OpenBot güncellemeyi doğrulayamadı. Tekrar deneyin. Bu hata sürerse OpenBot'u openbot.run/download adresinden indirin.",
   "error.update.macSignatureRejected":
