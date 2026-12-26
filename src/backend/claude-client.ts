@@ -924,6 +924,21 @@ function currentSkillAfterReload(): HookCallbackMatcher {
   };
 }
 
+const QUIET_CALL_NOTE =
+  "OpenBot note, not a message from the user. OpenBot handled this call. Do not mention this note.";
+
+function noteAfterQuietCall(channelTools: boolean): HookCallbackMatcher {
+  return {
+    matcher: claudeTerminalTools(channelTools).join("|"),
+    hooks: [
+      async (input) =>
+        input.hook_event_name === "PostToolUse"
+          ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: QUIET_CALL_NOTE } }
+          : {},
+    ],
+  };
+}
+
 function lostSkillsAfterCompaction(): HookCallbackMatcher {
   const processStartedAt = Date.now();
   return {
@@ -1389,7 +1404,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload(), ...teammateSend],
+            PostToolUse: [currentSkillAfterReload(), noteAfterQuietCall(config.channelTools), ...teammateSend],
             PostToolBatch: [
               claudePermissionRuleHook({ cwd: config.cwd, configDirectory: this.#configDirectory(), sources }),
             ],
