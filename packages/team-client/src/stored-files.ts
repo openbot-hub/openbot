@@ -1,3 +1,4 @@
+import { attachmentFileExtension } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary, StoredFileRow } from "@openbot/contracts/ipc";
 
 export type FileType = "images" | "documents" | "code" | "spreadsheets" | "media" | "other";
@@ -13,7 +14,19 @@ export const FILE_TYPE_FILTER_VALUES: readonly FileTypeFilter[] = [
   "other",
 ];
 
-const DOCUMENT_EXTENSIONS = new Set(["doc", "docx", "md", "odt", "pdf", "ppt", "pptx", "rtf", "txt"]);
+const DOCUMENT_EXTENSIONS = new Set([
+  "doc",
+  "docx",
+  "markdown",
+  "md",
+  "odp",
+  "odt",
+  "pdf",
+  "ppt",
+  "pptx",
+  "rtf",
+  "txt",
+]);
 const CODE_EXTENSIONS = new Set([
   "c",
   "cc",
@@ -45,7 +58,7 @@ const MEDIA_EXTENSIONS = new Set(["aac", "flac", "m4a", "mov", "mp3", "mp4", "og
 
 export function fileTypeOf(file: Pick<AttachmentSummary, "name" | "kind" | "mimeType" | "previewKind">): FileType {
   if (file.kind === "image" || file.previewKind === "image" || file.mimeType.startsWith("image/")) return "images";
-  const extension = file.name.split(".").at(-1)?.toLocaleLowerCase() ?? "";
+  const extension = attachmentFileExtension(file.name) ?? "";
   if (file.mimeType.startsWith("audio/") || file.mimeType.startsWith("video/") || MEDIA_EXTENSIONS.has(extension))
     return "media";
   if (SPREADSHEET_EXTENSIONS.has(extension)) return "spreadsheets";
