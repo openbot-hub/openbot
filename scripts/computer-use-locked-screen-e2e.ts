@@ -119,7 +119,9 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
 
 const KDE_HELPER = "polkit-kde-authentication-agent-1";
 const PROMPT_HINT = "tell the user what it asks and wait.";
-const HELPER_ADVICE = "Call list_windows once and read the entry of the helper.";
+const HELPER_ADVICE =
+  "Call list_windows now, after this refusal and before you answer, and read the entry of the helper. Do this after each refusal";
+const HELPER_LATER_ADVICE = "asks about this later, call list_windows again before you answer";
 
 function promptRefusal(tool: string, owner: string): DynamicRecord {
   const message = `That window is a system security or consent prompt (${owner}), so nothing was sent. Answering it grants or refuses access on the user's behalf: leave it to the user.`;
@@ -707,6 +709,7 @@ async function checkPasswordHelper(kde: LineClient, other: LineClient): Promise<
     const [first = ""] = answer.texts;
     assert.equal(answer.isError, true, `${name}: stays an error`);
     assert.equal(first.includes(HELPER_ADVICE), advised, `${name}: advice`);
+    assert.equal(first.includes(HELPER_LATER_ADVICE), advised, `${name}: advice for a later question`);
     assert.ok(first.includes(`consent prompt (${owner}), so nothing was sent`), `${name}: keeps the driver text`);
     assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
     assert.equal((steps[1] ?? answer.structured).hint === PROMPT_HINT, !advised, `${name}: hint`);

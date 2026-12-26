@@ -788,10 +788,12 @@ password prompt was open. `withPasswordHelperLead` (`src/main/cua-driver-structu
 before such a refusal, only on KDE Wayland: the agent reads the helper's entry in `list_windows`. A width and
 a height mean a real prompt, and the user answers it. For 0x0 the agent says that it sees no open prompt, and
 asks the user to look at the screen and to do the step by hand. A real window can also be 0x0 in that list,
-so the text does not say that no prompt is open. The input stays refused, and the refusal of the driver
-does not change. Do not turn on the KWin window list of the driver (`cua-driver kwin-capture on`) as a way
-around this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with no GPU, and other
-apps with the same driver share the setting.
+so the text does not say that no prompt is open. The refusal is the same for the idle helper and for a real
+prompt, so the text asks for a new `list_windows` after each refusal and when the user asks later. With "once"
+in the text, agents used the 0x0 of an earlier turn when a real prompt had opened in the same chat. The input
+stays refused, and the refusal of the driver does not change. Do not turn on the KWin window list of the
+driver (`cua-driver kwin-capture on`) as a way around this: with it, a window or screen picture crashed
+KWin 6.8.4 on a computer with no GPU, and other apps with the same driver share the setting.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the text when the pinned driver
 does not count a helper with no window.
 
