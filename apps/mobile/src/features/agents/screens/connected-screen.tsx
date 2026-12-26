@@ -1088,7 +1088,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   }
                   className={homeCard ? "flex-1" : "flex-1 bg-background"}
                   style={{ marginLeft: insets.left, marginRight: insets.right }}
-                  alwaysBounceVertical={false}
+                  alwaysBounceVertical
                   contentContainerStyle={{
                     paddingTop: scroll.ownsInset ? headerHeight : 0,
                     paddingBottom: insets.bottom + HOME_SEARCH_HEIGHT + 24,
