@@ -22,6 +22,9 @@ const CASES = [
   "idle-still-listed",
   "idle-still-listed-added",
   "restart-fails",
+  "one-account-error",
+  "added-accounts-error",
+  "idle-error",
 ] as const;
 type Case = (typeof CASES)[number];
 type CaseDetails = Record<string, object | string | number | null | undefined>;
@@ -35,6 +38,7 @@ const endedFile = join(home, "ended");
 const ended = () => (fs.existsSync(endedFile) ? fs.readFileSync(endedFile, "utf8") : null);
 const record = (entry) => fs.appendFileSync(join(home, "calls.jsonl"), JSON.stringify(entry) + "\\n");
 let refused = ended() === "refused";
+const startedEnded = ended() !== null;
 const startedOffline = fs.existsSync(join(home, "offline"));
 record({ started: process.pid });
 const resetsAt = Math.floor(Date.now() / 1000) + 5 * 86400;
@@ -42,6 +46,8 @@ const account = () => (refused && ended() ? null : { type: "chatgpt", email: bas
   cases: `    case "account/read": {
       if (startedOffline) return write({ id: message.id, error: { code: -32603, message: "error sending request for url (https://chatgpt.com/backend-api/wham/accounts/check)" } });
       record({ accountRead: params.refreshToken === true });
+      if (ended() === "refused-error" && (params.refreshToken || startedEnded))
+        return write({ id: message.id, error: { code: -32603, message: "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again." } });
       if (params.refreshToken && ended() === "renewed") fs.rmSync(endedFile);
       if (params.refreshToken && (ended() === "refused" || ended() === "still-listed")) refused = true;
       return reply(message, { account: account(), requiresOpenaiAuth: true });
@@ -92,7 +98,7 @@ async function runCase(name: Case): Promise<CaseDetails> {
   const accounts = new ProviderAccountStore(join(userData, "provider-accounts.json"), join(root, "provider-accounts"));
   await runCauseEffect(accounts.load());
   const added =
-    name === "added-accounts" || name === "idle-still-listed-added"
+    name.startsWith("added-accounts") || name === "idle-still-listed-added"
       ? await runCauseEffect(accounts.create("codex"))
       : null;
   const addedHome = added ? accounts.home(added) : null;
@@ -153,19 +159,20 @@ async function runCase(name: Case): Promise<CaseDetails> {
       "The first read shows the limit.",
     );
 
-    if (name === "one-account") {
+    const refusal = name.endsWith("-error") ? "refused-error" : "refused";
+    if (name === "one-account" || name === "one-account-error") {
       const agent = await create("Work");
       await waitFor("the first turn", () => unfinished(agent.id).length === 0);
-      end("refused");
+      end(refusal);
       const shown = await poll(5);
       assert.ok(!shown.some((row) => row.used !== null), `The old numbers go away: ${JSON.stringify(shown)}`);
       await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
       const turns = calls().filter((call) => call.turn).length;
-      const refusal = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "No sign-in." })).then(
+      const answer = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "No sign-in." })).then(
         () => null,
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
       );
-      assert.equal(refusal, provider()?.message, "A message names the missing sign-in.");
+      assert.equal(answer, provider()?.message, "A message names the missing sign-in.");
       assert.equal(calls().filter((call) => call.turn).length, turns, "No turn starts without a sign-in.");
       await runCauseEffect(agents.connectProvider("codex", async () => undefined));
       await waitFor("the new sign-in", () => provider()?.state === "available");
@@ -173,7 +180,7 @@ async function runCase(name: Case): Promise<CaseDetails> {
       await waitFor("a turn after the sign-in", () => calls().filter((call) => call.turn).length > turns);
       const after = await poll(5);
       assert.deepEqual(after, [own], "The usage returns after the sign-in.");
-      return { shown, refusal, after };
+      return { shown, answer, after };
     }
 
     if (name === "running-work") {
@@ -193,10 +200,10 @@ async function runCase(name: Case): Promise<CaseDetails> {
       return { shown, later, state: provider()?.state };
     }
 
-    if (name === "added-accounts") {
+    if (name === "added-accounts" || name === "added-accounts-error") {
       assert.ok(added && addedHome);
       await waitFor("the added account", () => account(added.id)?.state === "connected");
-      end("refused");
+      end(refusal);
       await poll(5);
       await waitFor("the first account to be signed out", () => account("default")?.state === "signed-out");
       assert.equal(provider()?.state, "available");
@@ -211,7 +218,7 @@ async function runCase(name: Case): Promise<CaseDetails> {
         agents.listQueue(agent.id).deliveries.every(({ status }) => !["starting", "running"].includes(status)),
       );
       const starts = calls(addedHome).filter((call) => call.started).length;
-      end("refused", addedHome);
+      end(refusal, addedHome);
       await poll(5);
       await waitFor("the added account to be signed out", () => account(added.id)?.state === "signed-out");
       assert.equal(
@@ -222,14 +229,14 @@ async function runCase(name: Case): Promise<CaseDetails> {
       return { shown, first: account("default"), added: account(added.id)?.state };
     }
 
-    if (name === "idle" || name === "idle-still-listed") {
+    if (name === "idle" || name === "idle-error" || name === "idle-still-listed") {
       const agent = await create("Idle");
       await waitFor("the first turn", () => unfinished(agent.id).length === 0);
       const settled = () => calls().filter((call) => call.started).length;
       skewMs += 60 * 60_000;
       await new Promise((done) => setTimeout(done, 500));
       const before = settled();
-      end(name === "idle" ? "refused" : "still-listed");
+      end(name === "idle-still-listed" ? "still-listed" : refusal);
       await poll(5);
       await waitFor("the sign-in request", () => provider()?.state === "sign-in-required");
       assert.ok(settled() > before, "The stopped Codex was started for the read.");

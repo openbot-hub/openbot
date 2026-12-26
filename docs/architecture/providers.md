@@ -3360,8 +3360,9 @@ usage could not be read while the token is expired.
 
 When ChatGPT refuses a read because of the sign-in, `ProviderRuntime.#checkRefusedSignIn` asks the Codex that runs
 to renew it (`account/read` with `refreshToken: true`), because that process still lists an account whose sign-in
-ended. The state changes only when Codex then lists no account. A renewal that works, a server error and a 403 change
-nothing. OpenBot never sends the refresh token itself. For the first account, the old reading goes away at once and
+ended. The state changes only when Codex then lists no account, or says that the sign-in was refused. A renewal that
+works, a server error and a 403 change nothing. A new Codex process can give the same refusal as an error of its first
+`account/read` in place of an empty account, so a start reads both as no sign-in (`codexRefusedSignIn`). OpenBot never sends the refresh token itself. For the first account, the old reading goes away at once and
 Codex starts again when its work ends (`#leaveEndedSignIn`). A restart that fails is tried again at the next refused
 read. When the new process still lists the account, its own refused read ends the sign-in with no other start, so
 there is no restart loop; with added accounts the row then stays without numbers. The new process finds no

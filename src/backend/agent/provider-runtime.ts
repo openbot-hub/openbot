@@ -4573,7 +4573,11 @@ export class ProviderRuntime implements ProviderPort {
                 Effect.mapError((failure) =>
                   provider === "codex" && isCodexServiceUnreachable(failure.cause)
                     ? codexServiceUnreachableFailure(failure)
-                    : signInForMissingCodexWorkspace(failure),
+                    : codexRefusedSignIn(provider, failure)
+                      ? new ProviderOperationFailed({
+                          cause: new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
+                        })
+                      : signInForMissingCodexWorkspace(failure),
                 ),
               );
             const account = response.account;
@@ -5241,7 +5245,14 @@ export class ProviderRuntime implements ProviderPort {
                 provider === "codex" ? CODEX_START_ACCOUNT_READ_TIMEOUT_MS : START_ACCOUNT_READ_TIMEOUT_MS,
               ),
             )
-            .pipe(toProviderOperationFailed, Effect.mapError(signInForMissingCodexWorkspace));
+            .pipe(
+              toProviderOperationFailed,
+              Effect.catchIf(
+                (failure) => codexRefusedSignIn(provider, failure) && this.#runsWithoutOwnSignIn(provider),
+                () => Effect.succeed({ account: null }),
+              ),
+              Effect.mapError(signInForMissingCodexWorkspace),
+            );
           if (!account.account && candidate.withoutModelsReason && !this.#runsWithoutOwnSignIn(provider)) {
             stage = "initialize";
             return yield* new ProviderOperationFailed({
@@ -6472,7 +6483,7 @@ export class ProviderRuntime implements ProviderPort {
     const { provider } = client;
     const own = released || this.#clients.get(provider) === client;
     const signedIn = own ? !this.#ownSignedOut.has(provider) : this.#clientAccount(client) !== null;
-    if (provider !== "codex" || !signedIn || classifyUserError(failure.cause) !== "auth") return yield* failure;
+    if (!signedIn || !codexRefusedSignIn(provider, failure)) return yield* failure;
     const renewed = yield* Effect.result(
       client.request(
         "account/read",
@@ -6481,7 +6492,10 @@ export class ProviderRuntime implements ProviderPort {
         CODEX_START_ACCOUNT_READ_TIMEOUT_MS,
       ),
     );
-    if (Result.isFailure(renewed) || renewed.success.account) return yield* failure;
+    const ended = Result.isFailure(renewed)
+      ? codexRefusedSignIn(provider, renewed.failure)
+      : renewed.success.account === null;
+    if (!ended) return yield* failure;
     if (this.#clients.get(provider) === client) yield* this.#leaveEndedSignIn(provider);
     return yield* new ProviderOperationFailed({
       cause: new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
@@ -6696,6 +6710,10 @@ function accountChanged(
     previous.planType !== next.planType ||
     previous.apiHost !== next.apiHost
   );
+}
+
+function codexRefusedSignIn(provider: AgentProvider, failure: { readonly cause: unknown }): boolean {
+  return provider === "codex" && classifyUserError(failure.cause) === "auth";
 }
 
 function usageReadRefused(error: { readonly cause: unknown }): boolean {
