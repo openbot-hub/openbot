@@ -57,6 +57,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.routine.interrupted": "Routine interrupted",
   "mobile.chat.routine.cancelled": "Cancelled routine",
   "mobile.chat.routine.openThread": "Open thread",
+  "mobile.chat.routine.report": "Routine · {name}",
   "mobile.chat.routine.created": "Created routine",
   "mobile.chat.routine.updated": "Updated routine",
   "mobile.chat.routine.deleted": "Deleted routine",

@@ -21,8 +21,15 @@ export function routineCardMessageId(runId: string): string {
   return `routine-card:${runId}`;
 }
 
+const ROUTINE_REPORT_MESSAGE_ID_PREFIX = "routine-report:";
+
 export function routineReportMessageId(runId: string): string {
-  return `routine-report:${runId}`;
+  return `${ROUTINE_REPORT_MESSAGE_ID_PREFIX}${runId}`;
+}
+
+export function routineReportRunId(messageId: string): string | null {
+  if (!messageId.startsWith(ROUTINE_REPORT_MESSAGE_ID_PREFIX)) return null;
+  return messageId.slice(ROUTINE_REPORT_MESSAGE_ID_PREFIX.length).split(":", 1)[0] || null;
 }
 
 export type RoutineRunConversationEventStatus = Exclude<RoutineRunStatus, "queued">;

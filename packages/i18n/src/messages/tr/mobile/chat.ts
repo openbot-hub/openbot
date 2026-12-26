@@ -30,6 +30,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "Rutin yarıda kesildi",
   "mobile.chat.routine.cancelled": "Rutin iptal edildi",
   "mobile.chat.routine.openThread": "Diziyi aç",
+  "mobile.chat.routine.report": "Rutin · {name}",
   "mobile.chat.routine.created": "Rutin oluşturuldu",
   "mobile.chat.routine.updated": "Rutin güncellendi",
   "mobile.chat.routine.deleted": "Rutin silindi",

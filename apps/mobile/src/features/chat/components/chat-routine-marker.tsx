@@ -1,8 +1,9 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import type { AgentTask } from "@openbot/contracts/ipc";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { routineRunDetails } from "@openbot/team-client/agent-tasks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { createContext, useContext, useState } from "react";
 import { View } from "react-native";
@@ -133,6 +134,97 @@ export function RoutineMarkerRow({ message }: { message: RoutineMarker }) {
   );
 }
 
+function useRoutineThreadOpener({ agentId, serverId, canControlRuns }: RoutineChat) {
+  const { t, errorMessage } = useText();
+  const { controlAgentTask } = useMobileWorkspaceActions();
+  const navigation = useNavigation();
+  const [opening, setOpening] = useState(false);
+  const openThread = async (
+    findThread: () => Promise<AgentTask | null>,
+    focus: { messageId?: string; routineRunId?: string },
+  ) => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      const thread = await findThread();
+      if (!thread) throw new Error(t("mobile.server.threads.notFound"));
+      if (thread.state === "closed" && canControlRuns)
+        await controlAgentTask("reopen", { agentId, taskId: thread.id }, serverId);
+      if (navigation.isFocused())
+        router.push({ pathname: "/task/[taskId]", params: { agentId, serverId, taskId: thread.id, ...focus } });
+    } catch (error) {
+      const title = t("mobile.server.threads.error.reopen");
+      showFailureAlert(error, "team", title, errorMessage(error, title));
+    } finally {
+      setOpening(false);
+    }
+  };
+  return { opening, openThread };
+}
+
+export function RoutineReportLabel({ runId, routine }: { runId: string; routine: RoutineMarker | undefined }) {
+  const { t } = useText();
+  const chat = useContext(RoutineOpenContext);
+  const name = routine ? t("mobile.chat.routine.report", { name: routine.routineName }) : t("mobile.app.route.routine");
+  if (routine && chat?.canReadRuns)
+    return <OpenableReportLabel name={name} runId={runId} routineId={routine.routineId} chat={chat} />;
+  return <ReportLabelLine name={name} opening={false} />;
+}
+
+function OpenableReportLabel({
+  name,
+  runId,
+  routineId,
+  chat,
+}: {
+  name: string;
+  runId: string;
+  routineId: string;
+  chat: RoutineChat;
+}) {
+  const { agentId, serverId } = chat;
+  const scope = useQueryScope();
+  const queryClient = useQueryClient();
+  const { loadAgentTasks, loadArchivedRoutineTask } = useMobileWorkspaceActions();
+  const { opening, openThread } = useRoutineThreadOpener(chat);
+  const findThread = async () => {
+    const { tasks } = await queryClient.fetchQuery({
+      queryKey: queryKeys.agentTasks(scope, serverId, agentId),
+      queryFn: () => loadAgentTasks(agentId, serverId),
+      staleTime: 0,
+    });
+    const recent = tasks.find((task) => task.routineId === routineId);
+    if (recent) return recent;
+    return tasks.length >= INPUT_LIMITS.agentTasks ? loadArchivedRoutineTask(agentId, { routineId }, serverId) : null;
+  };
+  return (
+    <ReportLabelLine
+      name={name}
+      opening={opening}
+      onPress={() => void openThread(findThread, { routineRunId: runId })}
+    />
+  );
+}
+
+function ReportLabelLine({ name, opening, onPress }: { name: string; opening: boolean; onPress?: () => void }) {
+  const { t } = useText();
+  const colors = useActivityColors();
+  return (
+    <ChatActivityLine
+      icon={
+        opening ? (
+          <Spinner color={colors.muted} size={ACTIVITY_ICON_SIZE} />
+        ) : (
+          <CalendarClock size={ACTIVITY_ICON_SIZE} color={colors.muted} />
+        )
+      }
+      name={name}
+      accessibilityLabel={name}
+      {...(onPress ? { accessibilityHint: t("mobile.chat.routine.openThread"), onPress } : {})}
+    />
+  );
+}
+
 function RoutineRunRow({
   message,
   card,
@@ -147,12 +239,12 @@ function RoutineRunRow({
   const colors = useActivityColors();
   const scope = useQueryScope();
   const queryClient = useQueryClient();
-  const { loadAgentTasks, loadArchivedRoutineTask, loadAgentTaskConversation, controlAgentTask, stopRoutineRun } =
+  const { loadAgentTasks, loadArchivedRoutineTask, loadAgentTaskConversation, stopRoutineRun } =
     useMobileWorkspaceActions();
+  const { opening, openThread } = useRoutineThreadOpener(chat);
   const available = chat.canReadRuns;
   const { open: expanded, toggle } = useChatFold(`run:${card.runId}`, false);
   const [stopping, setStopping] = useState(false);
-  const [opening, setOpening] = useState(false);
   const recent = useQuery({
     queryKey: queryKeys.agentTasks(scope, serverId, agentId),
     enabled: available && expanded,
@@ -214,24 +306,14 @@ function RoutineRunRow({
           ? t("mobile.agent.list.waiting.action.approval")
           : t("mobile.chat.routine.openThread");
   const open = async () => {
-    if (!taskId || opening) return;
-    setOpening(true);
-    try {
-      if (task?.state === "closed" && chat.canControlRuns)
-        await controlAgentTask("reopen", { agentId, taskId }, serverId);
-      const focus =
-        running || message.event === "queued"
-          ? {}
-          : details?.messageId
-            ? { messageId: details.messageId }
-            : { routineRunId: card.runId };
-      router.push({ pathname: "/task/[taskId]", params: { agentId, serverId, taskId, ...focus } });
-    } catch (error) {
-      const title = t("mobile.server.threads.error.reopen");
-      showFailureAlert(error, "team", title, errorMessage(error, title));
-    } finally {
-      setOpening(false);
-    }
+    if (!task) return;
+    const focus =
+      running || message.event === "queued"
+        ? {}
+        : details?.messageId
+          ? { messageId: details.messageId }
+          : { routineRunId: card.runId };
+    await openThread(async () => task, focus);
   };
   const question = prompt?.question && !prompt.isSecret ? prompt.question : null;
   const progress = running && !needsAttention ? task?.progress : null;

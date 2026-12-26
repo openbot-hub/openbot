@@ -30,6 +30,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "השגרה הופסקה",
   "mobile.chat.routine.cancelled": "שגרה שבוטלה",
   "mobile.chat.routine.openThread": "פתיחת השרשור",
+  "mobile.chat.routine.report": "שגרה · {name}",
   "mobile.chat.routine.created": "שגרה שנוצרה",
   "mobile.chat.routine.updated": "שגרה שעודכנה",
   "mobile.chat.routine.deleted": "שגרה שנמחקה",

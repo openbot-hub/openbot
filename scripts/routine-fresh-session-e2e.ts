@@ -20,8 +20,11 @@ import {
 import { isAgentTaskListed, routineRunDetails } from "@openbot/team-client/agent-tasks";
 import { Effect } from "effect";
 import {
+  chatMessageSource,
   groupActivityRows,
   groupRoutineRunMarkers,
+  indexChatMessages,
+  namesRoutineReport,
   projectChatMessages,
 } from "../apps/mobile/src/features/chat/model/chat-messages";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -1015,6 +1018,33 @@ try {
         row.event === "succeeded" &&
         row.id === served?.replyToMessageId,
     ) && phone.filter((row) => row.kind === "message" && row.id === served?.id).length === 1,
+  );
+  const reportRow = phone.find((row) => row.id === served?.id);
+  const cardRow = phone.find((row) => row.id === routineCardMessageId(chatRun.id));
+  assert.ok(served && reportRow?.kind === "message" && cardRow?.kind === "routine", "phone: no report or card row");
+  const phoneMessages = indexChatMessages(projectChatMessages(await mainMessages()), new Map());
+  const reportSource = chatMessageSource(reportRow, phoneMessages);
+  pass(
+    "Mobile names the routine above a report that comes after another message",
+    namesRoutineReport(reportRow, phone[phone.indexOf(reportRow) - 1]) &&
+      reportSource?.kind === "routine" &&
+      reportSource.routineId === chatRoutine.id,
+  );
+  pass("Mobile does not repeat the name directly below the card", !namesRoutineReport(reportRow, cardRow));
+  const [unlinked] = projectChatMessages([{ ...served, replyToMessageId: null }]);
+  pass(
+    "Mobile names the routine when the host sent no link to the card",
+    unlinked?.kind === "message" &&
+      namesRoutineReport(unlinked, undefined) &&
+      chatMessageSource(unlinked, phoneMessages) === reportSource,
+  );
+  pass(
+    "Mobile marks a report whose card is not loaded",
+    namesRoutineReport(reportRow, undefined) && chatMessageSource(reportRow, new Map()) === undefined,
+  );
+  pass(
+    "Mobile adds no routine name to other messages",
+    phone.every((row) => row.kind !== "message" || row.id === served.id || !namesRoutineReport(row, undefined)),
   );
   const details = routineRunDetails(agents.readTask(agent.id, workerFor(chatRoutine.id).id).messages, chatRun.id);
   pass(

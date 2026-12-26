@@ -65,6 +65,7 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routineReportRunId,
   routineRunConversationEvent,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   settingLinkEvent,
@@ -213,6 +214,7 @@ export type ChatMessage =
       shortened?: true;
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null | undefined;
+      routineRunId?: string;
       attachments?: AttachmentSummary[] | undefined;
       agentFiles?: true;
       visual?: { height?: number };
@@ -285,6 +287,25 @@ export function indexChatMessages(
     if (message) index.set(hostId, message);
   }
   return index;
+}
+
+export function chatMessageSource(
+  message: ChatBubbleMessage,
+  messagesById: ReadonlyMap<string, ChatMessage>,
+): ChatMessage | undefined {
+  const id = message.routineRunId ? routineCardMessageId(message.routineRunId) : message.replyToMessageId;
+  return id ? messagesById.get(id) : undefined;
+}
+
+export function namesRoutineReport(message: ChatBubbleMessage, previous: ChatRow | undefined): boolean {
+  if (!message.routineRunId) return false;
+  const shownRunId =
+    previous?.kind === "routine"
+      ? previous.card?.runId
+      : previous?.kind === "message"
+        ? previous.routineRunId
+        : undefined;
+  return shownRunId !== message.routineRunId;
 }
 
 export function presentChatMessages(
@@ -1140,6 +1161,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
   const sender = message.author === "user" ? message.senderMember : undefined;
   const ownSender = sender !== undefined && (sender.id === reader.member || sender.id === reader.account);
   const otherMember = sender !== undefined && reader.member !== null && !ownSender;
+  const routineRunId = message.author === "assistant" ? routineReportRunId(message.id) : null;
   const bubble: ChatMessage = projectPlan(message, replaced) ??
     projectSubagents(message) ?? {
       id: message.id,
@@ -1158,6 +1180,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
       imageGeneration: message.imageGeneration,
       videoGeneration: message.videoGeneration,
       replyToMessageId: message.replyToMessageId,
+      ...(routineRunId ? { routineRunId } : {}),
       createdAt: message.createdAt,
       reactions: messageReactions(message),
     };

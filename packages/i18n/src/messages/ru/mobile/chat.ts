@@ -29,6 +29,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "Выполнение регулярной задачи прервано",
   "mobile.chat.routine.cancelled": "Выполнение регулярной задачи отменено",
   "mobile.chat.routine.openThread": "Открыть ветку",
+  "mobile.chat.routine.report": "Регулярная задача · {name}",
   "mobile.chat.routine.created": "Регулярная задача создана",
   "mobile.chat.routine.updated": "Обновлена регулярная задача",
   "mobile.chat.routine.deleted": "Удалена регулярная задача",

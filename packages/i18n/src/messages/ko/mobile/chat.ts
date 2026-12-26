@@ -29,6 +29,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "루틴 중단됨",
   "mobile.chat.routine.cancelled": "루틴을 취소함",
   "mobile.chat.routine.openThread": "스레드 열기",
+  "mobile.chat.routine.report": "루틴 · {name}",
   "mobile.chat.routine.created": "루틴을 만듦",
   "mobile.chat.routine.updated": "루틴을 수정함",
   "mobile.chat.routine.deleted": "루틴을 삭제함",

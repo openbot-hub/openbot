@@ -27,6 +27,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "自动化任务已中断",
   "mobile.chat.routine.cancelled": "自动化任务已取消",
   "mobile.chat.routine.openThread": "打开话题",
+  "mobile.chat.routine.report": "例行任务 · {name}",
   "mobile.chat.routine.created": "新建了自动化任务",
   "mobile.chat.routine.updated": "修改了自动化任务",
   "mobile.chat.routine.deleted": "删除了自动化任务",

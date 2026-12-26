@@ -58,6 +58,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "Rutinitas terputus",
   "mobile.chat.routine.cancelled": "Rutinitas dibatalkan",
   "mobile.chat.routine.openThread": "Buka utas",
+  "mobile.chat.routine.report": "Rutinitas · {name}",
   "mobile.chat.routine.created": "Membuat rutinitas",
   "mobile.chat.routine.updated": "Memperbarui rutinitas",
   "mobile.chat.routine.deleted": "Menghapus rutinitas",

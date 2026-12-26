@@ -28,6 +28,7 @@ export const messages = {
   "mobile.chat.routine.interrupted": "งานประจำถูกขัดจังหวะ",
   "mobile.chat.routine.cancelled": "ยกเลิกงานประจำแล้ว",
   "mobile.chat.routine.openThread": "เปิดเธรด",
+  "mobile.chat.routine.report": "งานประจำ · {name}",
   "mobile.chat.routine.created": "สร้างงานประจำแล้ว",
   "mobile.chat.routine.updated": "อัปเดตงานประจำแล้ว",
   "mobile.chat.routine.deleted": "ลบงานประจำแล้ว",

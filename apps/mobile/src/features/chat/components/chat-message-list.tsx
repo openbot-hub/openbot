@@ -88,6 +88,7 @@ import {
   type RoutineGroupsState,
   RoutineMarkerRow,
   RoutineOpenContext,
+  RoutineReportLabel,
   RoutineRunGroupRow,
   routineGroupKind,
 } from "@/features/chat/components/chat-routine-marker";
@@ -115,10 +116,12 @@ import {
   type ChatBubbleMessage,
   type ChatMarkerGroup,
   type ChatMessage,
+  chatMessageSource,
   chatRowHolding,
   chatRowIndex,
   firstChatRowOf,
   indexChatMessages,
+  namesRoutineReport,
   stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
 import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
@@ -652,6 +655,7 @@ function isBareReply(message: VisibleMessage): boolean {
     !message.speaker &&
     !message.sender &&
     !message.replyToMessageId &&
+    !message.routineRunId &&
     !message.attachments?.length &&
     !message.imageGeneration &&
     !message.videoGeneration
@@ -689,6 +693,7 @@ const MessageRow = memo(function MessageRow({
   message,
   isFirstUser,
   source,
+  namesRoutine,
   questionForm,
   upload,
   outbox,
@@ -718,6 +723,7 @@ const MessageRow = memo(function MessageRow({
   branchable: boolean;
   canAnswer: boolean;
   source?: ChatMessage;
+  namesRoutine: boolean;
   questionForm?: QuestionPromptController;
   upload?: ChatUpload;
   outbox?: OutboxRowStatus;
@@ -1263,7 +1269,13 @@ const MessageRow = memo(function MessageRow({
             : "max-w-[92%] self-end gap-1"
       }
     >
-      {message.replyToMessageId ? (
+      {namesRoutine && message.routineRunId ? (
+        <RoutineReportLabel
+          runId={message.routineRunId}
+          routine={source?.kind === "routine" && source.card ? source : undefined}
+        />
+      ) : null}
+      {message.replyToMessageId && !message.routineRunId ? (
         <View className={`flex-row items-center gap-1 ${message.author === "user" ? "self-end" : "self-start"}`}>
           <CornerUpRight size={14} color={themeMuted} style={MIRROR_IN_RTL} />
           <Typography.Paragraph
@@ -1466,6 +1478,7 @@ interface ChatRowBodyProps {
   branchDivider: RowContextValue["branchDivider"];
   isFirstUser: boolean;
   source: ChatMessage | undefined;
+  namesRoutine: boolean;
   questionForm: QuestionPromptController | undefined;
   upload: ChatUpload | undefined;
   outbox: OutboxRowStatus | undefined;
@@ -1495,6 +1508,7 @@ const ChatRowBody = memo(function ChatRowBody({
   branchDivider,
   isFirstUser,
   source,
+  namesRoutine,
   questionForm,
   upload,
   outbox,
@@ -1520,6 +1534,7 @@ const ChatRowBody = memo(function ChatRowBody({
         message={message}
         isFirstUser={isFirstUser}
         source={source}
+        namesRoutine={namesRoutine}
         questionForm={questionForm}
         upload={upload}
         outbox={outbox}
@@ -1585,11 +1600,8 @@ function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
       onOpenTurn={row.onOpenTurn}
       branchDivider={row.branchDivider?.rowId === message.id ? row.branchDivider : null}
       isFirstUser={message.id === row.firstUserId}
-      source={
-        message.kind === "message" && message.replyToMessageId
-          ? row.messagesById.get(message.replyToMessageId)
-          : undefined
-      }
+      source={message.kind === "message" ? chatMessageSource(message, row.messagesById) : undefined}
+      namesRoutine={message.kind === "message" && namesRoutineReport(message, row.rows[index - 1])}
       questionForm={message.id === row.promptController?.messageId ? row.promptController : undefined}
       upload={row.upload?.messageId === message.id ? row.upload : undefined}
       outbox={row.outboxStatuses?.get(message.id)}
