@@ -1,6 +1,7 @@
 import { chmod, copyFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
-import { cutMessagingName, MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
+import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { sourceText } from "@openbot/i18n/source";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { WhatsAppStoreUnreadable } from "@openbot/whatsapp/auth-store";
@@ -141,8 +142,8 @@ function maskedNumber(number: string): string {
 export function whatsAppWorkspaceName(profileName: string | undefined, number: string): string {
   const masked = maskedNumber(number);
   const trimmed = profileName?.trim();
-  const name = trimmed ? cutMessagingName(trimmed, Math.max(0, MESSAGING_LIMITS.name - masked.length - 3)).trim() : "";
-  return name ? `${name} (${masked})` : cutMessagingName(masked);
+  const name = trimmed ? cutText(trimmed, Math.max(0, MESSAGING_LIMITS.name - masked.length - 3)).trim() : "";
+  return name ? `${name} (${masked})` : cutText(masked, MESSAGING_LIMITS.name);
 }
 
 class WhatsAppAdapter implements MessagingAdapter {

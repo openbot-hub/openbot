@@ -35,12 +35,12 @@ import type {
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import {
-  cutMessagingName,
   MESSAGING_CONNECTION_STATES,
   MESSAGING_LIMITS,
   MESSAGING_STATUS_LIMIT,
   WHATSAPP_AGENT_LIMIT,
 } from "@openbot/contracts/ipc";
+import { cutText } from "@openbot/contracts/ipc-bounded-values";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-api";
 import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@openbot/contracts/signal-protocol/telegram-route";
@@ -1080,7 +1080,7 @@ export class MessagingService {
             ),
           });
         }),
-      )).map((role) => ({ id: role.id, name: cutMessagingName(role.name, MESSAGING_LIMITS.roleName) })),
+      )).map((role) => ({ id: role.id, name: cutText(role.name, MESSAGING_LIMITS.roleName) })),
     };
   }).bind(this);
 
@@ -1656,7 +1656,7 @@ export class MessagingService {
       platform: record.platform,
       enabled: record.enabled,
       state,
-      workspaceName: cutMessagingName(record.workspaceName),
+      workspaceName: cutText(record.workspaceName, MESSAGING_LIMITS.name),
       botUserId: record.botUserId,
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
@@ -2466,6 +2466,18 @@ export class MessagingService {
     );
   });
 
+  #outboundReaction(added: Effect.Effect<void, MessagingAdapterError>) {
+    return added.pipe(
+      Effect.as({ posted: true as const }),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          this.#warn(failure.cause);
+          return { failure: "refused" as const };
+        }),
+      ),
+    );
+  }
+
   readonly #outboundDiscord = Effect.fn("MessagingService.outboundDiscord")(function* (
     this: MessagingService,
     connectionId: string,
@@ -2475,17 +2487,9 @@ export class MessagingService {
     if (!live?.identity || live.record.platform !== "discord" || !live.adapter.addEmoji)
       return { failure: "not-running" as const };
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: send.channelId,
       replyThreadId: send.action === "reply" ? send.messageId : null,
@@ -2504,17 +2508,9 @@ export class MessagingService {
       return { failure: "not-running" as const };
     const chatId = live.identity.workspaceId;
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: chatId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: chatId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: chatId,
       replyThreadId: send.action === "reply" ? `${send.threadKey}:${send.messageId}` : null,
@@ -2532,17 +2528,9 @@ export class MessagingService {
     if (!live?.identity || live.record.platform !== "slack" || !live.adapter.addEmoji)
       return { failure: "not-running" as const };
     if (send.action === "react")
-      return yield* live.adapter
-        .addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji)
-        .pipe(
-          Effect.as({ posted: true as const }),
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              this.#warn(failure.cause);
-              return { failure: "refused" as const };
-            }),
-          ),
-        );
+      return yield* this.#outboundReaction(
+        live.adapter.addEmoji({ platformChannelId: send.channelId, replyThreadId: null }, send.messageId, send.emoji),
+      );
     const target = {
       platformChannelId: send.channelId,
       replyThreadId: send.action === "reply" ? send.threadId : null,
