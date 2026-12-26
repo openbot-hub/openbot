@@ -2272,6 +2272,7 @@ function linkedFailureRun(routineId: string, linkedAgentId: string) {
     status: "succeeded" as const,
     error: null,
     linkedFailure: { agentId: linkedAgentId, agentName: "Mail", error: "The mail server is down." },
+    linkedSkip: { agentId: linkedAgentId, agentName: "Publisher", error: null, more: 1 },
     createdAt: "2026-12-21T08:00:00.000Z",
     updatedAt: "2026-12-21T08:01:00.000Z",
     deliveryId: "delivery-linked",
@@ -23641,6 +23642,13 @@ try {
         !list(field(olderPeer.body, "capabilities")).includes(ROUTINE_LINKED_FAILURES_CAPABILITY),
       [summary(linked), summary(older)],
     );
+    check(
+      "the run history names a linked agent that did not start only to a client with routine-linked-failures-v1",
+      isDeepStrictEqual(linkedRun?.linkedSkip, linkedFailureRun("routine-ada", "agent-grace").linkedSkip) &&
+        unlinkedRun !== undefined &&
+        !("linkedSkip" in unlinkedRun),
+      [summary(linked), summary(older)],
+    );
     linkedRunAgents = ["agent-pi"];
     const memberRuns = await call(
       "GET",
@@ -23658,6 +23666,7 @@ try {
       memberRuns.status === 200 &&
         field(memberRun, "status") === "succeeded" &&
         field(memberRun, "linkedFailure") === undefined &&
+        field(memberRun, "linkedSkip") === undefined &&
         !JSON.stringify(memberRuns.body).includes("Mail"),
       summary(memberRuns),
     );

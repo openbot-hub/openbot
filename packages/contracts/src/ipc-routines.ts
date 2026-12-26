@@ -244,6 +244,10 @@ export interface RoutineLinkedFailure {
   error: string | null;
 }
 
+export interface RoutineLinkedSkip extends RoutineLinkedFailure {
+  more: number;
+}
+
 export interface RoutineRunFields {
   id: string;
   routineId: string;
@@ -258,6 +262,7 @@ export interface RoutineRunFields {
   missed?: RoutineMissedRuns;
   quiet?: boolean;
   linkedFailure?: RoutineLinkedFailure;
+  linkedSkip?: RoutineLinkedSkip;
   createdAt: string;
   updatedAt: string;
 }
@@ -283,6 +288,7 @@ export function isRoutineRunFields(value: unknown): value is RoutineRunFields {
     (value.missed === undefined || isRoutineMissedRuns(value.missed)) &&
     (value.quiet === undefined || typeof value.quiet === "boolean") &&
     (value.linkedFailure === undefined || isRoutineLinkedFailure(value.linkedFailure)) &&
+    (value.linkedSkip === undefined || isRoutineLinkedSkip(value.linkedSkip)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );
@@ -295,6 +301,10 @@ function isRoutineLinkedFailure(value: unknown): value is RoutineLinkedFailure {
     isString(value.agentName) &&
     (value.error === null || isString(value.error))
   );
+}
+
+function isRoutineLinkedSkip(value: unknown): value is RoutineLinkedSkip {
+  return isDynamicRecord(value) && Number.isSafeInteger(value.more) && isRoutineLinkedFailure(value);
 }
 
 function isRoutineMissedRuns(value: unknown): value is RoutineMissedRuns {

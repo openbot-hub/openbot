@@ -209,8 +209,8 @@ export class AgentRoutineStore extends RoutineStore {
       `SELECT step.run_id, step.agent_id, step.status, step.error FROM routine_flow_steps AS step
        JOIN projection_routine_runs AS run ON run.run_id = step.run_id
        WHERE step.run_id IN (SELECT value FROM json_each(?))
-         AND step.agent_id <> run.agent_id AND step.status <> 'skipped'
-       ORDER BY step.created_at, step.step_id`,
+         AND step.agent_id <> run.agent_id
+       ORDER BY step.created_at, step.rowid`,
     ).all(JSON.stringify(ended.map((run) => run.id)));
     for (const row of databaseRows(rows)) {
       const runId = requiredStringColumn(row, "run_id");

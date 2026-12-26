@@ -116,10 +116,11 @@ export async function routeEvents(
       const runs = await runEventsEffect(events.listRoutineRuns(input(parseListEventRoutineRuns)));
       return json(
         200,
-        runs.map(({ quiet, linkedFailure, ...run }) => ({
+        runs.map(({ quiet, linkedFailure, linkedSkip, ...run }) => ({
           ...run,
           ...(quiet !== undefined && capabilities.has(ROUTINE_QUIET_RUNS_CAPABILITY) ? { quiet } : {}),
           ...(linkedFailure && capabilities.has(ROUTINE_LINKED_FAILURES_CAPABILITY) ? { linkedFailure } : {}),
+          ...(linkedSkip && capabilities.has(ROUTINE_LINKED_FAILURES_CAPABILITY) ? { linkedSkip } : {}),
         })),
       );
     }
