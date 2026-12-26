@@ -872,10 +872,10 @@ the item. When it was not, Windows can close the menu, and the text also covers 
 happened, do not run the script again, read the same window, then choose the item in a separate call with
 the same `pid` and `window_id`, or with `invoke_menu`. The desktop picture is only the second choice: it is
 scaled, and an agent that used it first missed the item. The code reads the report of each step or script
-call, not the text, so a page that shows the same words does not match. A script that catches the error
-keeps its success answer and gets the text too. OpenBot does not send the remaining steps itself, because a
-click that was planned before the menu opened can hit a wrong item. Remove the text when the pinned driver
-continues after a menu.
+call, not the text, so a page that shows the same words does not match. The driver can put text before the
+reason, or the click position after it. A script that catches the error keeps its success answer and gets
+the text too. OpenBot does not send the remaining steps itself, because a click that was planned before the
+menu opened can hit a wrong item. Remove the text when the pinned driver continues after a menu.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for

@@ -207,7 +207,7 @@ function hasMenuStop(reports: unknown, field: "message" | "detail"): boolean {
   return reports.some((report) => {
     if (!isDynamicRecord(report) || report.ok !== false) return false;
     const said = report[field];
-    return typeof said === "string" && said.endsWith(MENU_STOPPED_REPORT);
+    return typeof said === "string" && said.includes(MENU_STOPPED_REPORT);
   });
 }
 

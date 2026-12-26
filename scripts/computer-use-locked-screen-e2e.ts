@@ -119,6 +119,7 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
 
 const MENU_STOP = "input interrupted: target opened a menu";
 const SECOND_PRESS_STOP = `double_click failed: ${MENU_STOP}`;
+const PLACED_CLICK_STOP = `${MENU_STOP} [window_point=(240, 246) screen_point=(340, 306)]`;
 const MODAL_STOP = "input interrupted: target opened a modal window";
 const MENU_ADVICE = "choose the item in a separate call";
 
@@ -706,6 +707,8 @@ async function checkMenuStops(client: LineClient): Promise<DynamicRecord[]> {
     ["a step list that a menu stopped says how to continue", "run_steps", { interrupted: MENU_STOP }, true],
     ["a script that caught the menu stop says it too", "run_script", { interrupted: MENU_STOP, caught: true }, true],
     ["a second press that a menu stopped says it too", "run_steps", { interrupted: SECOND_PRESS_STOP }, true],
+    ["a click by position that a menu stopped says it too", "run_steps", { interrupted: PLACED_CLICK_STOP }, true],
+    ["a script click by position that a menu stopped says it", "run_script", { interrupted: PLACED_CLICK_STOP }, true],
     ["a script that a dialog stopped keeps the driver answer", "run_script", { interrupted: MODAL_STOP }, false],
     ["a step list that a dialog stopped keeps the driver answer", "run_steps", { interrupted: MODAL_STOP }, false],
   ];
