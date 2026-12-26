@@ -569,7 +569,13 @@ import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import { ChannelLeadCannotRoute, ChannelService, channelLeadFailureText, channelResultId } from "./channel-service";
+import {
+  ChannelLeadCannotRoute,
+  ChannelService,
+  type ChannelWorkFailure,
+  channelLeadFailureText,
+  channelResultId,
+} from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { coalescedPasses } from "./coalesced-passes";
 import {
@@ -708,6 +714,7 @@ interface AgentServiceEvents {
   liveVoice: [event: VoiceLiveEvent, memberId: string | null];
   taskReportShown: [report: ShownTaskReport];
   requestAnswered: [requestId: string | number];
+  channelWorkFailed: [failure: ChannelWorkFailure];
   geminiLive: [event: GeminiLiveEvent, memberId: string | null];
 }
 
@@ -2849,6 +2856,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
           pauseMs,
         }),
+      workFailed: (failure) => this.emit("channelWorkFailed", failure),
     });
     this.#channelRequestReturns = new ChannelRequestReturns(this.channels, mailbox, {
       agentExists: (agentId) => this.#store.has(agentId),

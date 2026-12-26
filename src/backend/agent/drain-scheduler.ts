@@ -2317,6 +2317,7 @@ export class DrainScheduler {
               .deliveryFailed(
                 delivery.id,
                 !startReason && blockedBackups ? usageLimitBackupsText(blockedBackups, plainReason) : plainReason,
+                { startErrorShown: !ref && !reported },
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(delivery.id, "failed", startReason);

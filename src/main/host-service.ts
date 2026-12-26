@@ -80,7 +80,7 @@ import {
   Semaphore,
 } from "effect";
 import type { AgentService } from "../backend/agent-service";
-import type { ChannelService } from "../backend/channel-service";
+import type { ChannelService, ChannelWorkFailure } from "../backend/channel-service";
 import { errorCode } from "../backend/database/database-rows";
 import type { TeamChatStore } from "../backend/team-chat-store";
 import type { AgentAccessStore } from "./agent-access-store";
@@ -97,6 +97,8 @@ import { notificationRulesQuietAgents } from "./notification-rule-filters";
 import type { NotificationRulesStore } from "./notification-rules-store";
 import type { PushNotificationStore } from "./push-notification-store";
 import {
+  type ChannelFailureSource,
+  type FailedChannelWork,
   type NotificationRelayRequest,
   PushNotificationSendFailure,
   PushNotificationService,
@@ -312,6 +314,7 @@ interface HostServiceOptions {
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
   workflowNotices?: WorkflowNoticeSource;
   taskReports?: TaskReportSource;
+  channelFailures?: ChannelFailureSource;
   awayAfterMs?: number;
   verifyRemoteSessionTicket?: (ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>;
   teamHostLink?: TeamHostLink;
@@ -516,6 +519,8 @@ export class HostService extends EventEmitter<HostEvents> {
             ...(options.workflowNotices === undefined ? {} : { workflowNotices: options.workflowNotices }),
             ...(options.agents.followUps && { followUps: options.agents.followUps }),
             ...(options.taskReports === undefined ? {} : { taskReports: options.taskReports }),
+            ...(options.channelFailures === undefined ? {} : { channelFailures: options.channelFailures }),
+            failedChannelWork: (failure) => this.failedChannelWork(failure),
             workflowDetail: (workflowId) => this.#workflowDetail(workflowId),
             workflowAllows: (viewer, graph, need) => this.#workflowAllows(viewer, graph, need),
             store: pushNotificationStore,
@@ -2481,6 +2486,16 @@ export class HostService extends EventEmitter<HostEvents> {
 
   remindPhones(reminder: RequestReminder): void {
     this.#pushNotifications?.remind(reminder);
+  }
+
+  failedChannelWork({ channelId, taskId, agentId, at }: ChannelWorkFailure): FailedChannelWork | null {
+    const store = this.#options.channels?.store;
+    if (!store?.exists(channelId) || store.get(channelId).archived) return null;
+    const task = store.task(channelId, taskId);
+    if (task?.state !== "failed" || task.failure?.at !== at) return null;
+    const threadId = store.contexts(channelId).find((context) => context.agentId === agentId)?.threadId;
+    const channel = threadId === undefined ? null : this.channelForThread(threadId);
+    return threadId !== undefined && channel ? { channel, threadId } : null;
   }
 
   channelForThread(threadId: string): { id: string; name: string; sideThreadId?: string } | null {

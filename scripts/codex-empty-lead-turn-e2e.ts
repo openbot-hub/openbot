@@ -304,6 +304,7 @@ const decide = (text, model) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = inputText(message);
+      if (text.includes("mode:channel-start-refused")) return write({ id: message.id, error: { code: -32600, message: "The start was refused." } });
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
       if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
       startTurn(message, turnId);
@@ -856,6 +857,12 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
   return {
     task,
     stoppedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.stoppedWork,
+    failedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.failedWork,
+    startErrors: () =>
+      events
+        .slice(since)
+        .filter((event) => event.type === "error" && event.code === "delivery_start_failed" && event.agentId === leadId)
+        .length,
     resume: (taskId: string) =>
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
@@ -2584,6 +2591,21 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {
+    let reported = 0;
+    const count = () => {
+      reported += 1;
+    };
+    agents.on("channelWorkFailed", count);
+    const channel = await stepsInChannel(lead.id, "channel-start-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    await waitFor("the start error", () => channel.startErrors() > 0);
+    agents.off("channelWorkFailed", count);
+    const outcome = { startErrors: channel.startErrors(), reported, failedWork: channel.failedWork() ?? null };
+    assert.deepEqual(outcome, { startErrors: 1, reported: 0, failedWork: null }, JSON.stringify(outcome));
+    return { ...outcome, error: failed.error };
   });
 
   await check("in a channel, work stops and is marked when the provider does not come back (#6741)", async () => {
