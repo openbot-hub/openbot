@@ -819,8 +819,9 @@ for data sent to providers and retention periods.
 
 On desktop and web, open Primary agent below the topic switches to select one agent per server.
 The picker shows the background model next to each agent name. A change to the model or provider
-account stops new reviews until the user confirms the choice. The main Proactivity switch, server
-selections, allowed agents, topics, alert hours and source permissions still apply.
+account stops new reviews until the user confirms the choice. The closed Primary agent row then shows
+"Select again", not "Off". The main Proactivity switch, server selections, allowed agents, topics,
+alert hours and source permissions still apply.
 The selection grants no new access.
 
 When you select a new agent, suggestions stay in Follow-ups. Turn on Send me suggestions

@@ -876,6 +876,12 @@ export function followUpSummary(groups: readonly FollowUpGroup[], view: FollowUp
   };
 }
 
+export function needsPrimaryAgent({ assistance }: Pick<FollowUpGroup, "assistance">) {
+  return (
+    !!assistance && !assistance.settings.agentId && (assistance.issue === "access" || assistance.issue === "model")
+  );
+}
+
 export const assistanceIssueLabel = {
   access: "followUps.modelPause",
   model: "followUps.modelPause",

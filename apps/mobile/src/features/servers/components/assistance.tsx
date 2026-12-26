@@ -21,6 +21,7 @@ import {
   followUpSnoozeText,
   formatAlertHour,
   frequencyLabel,
+  needsPrimaryAgent,
   offerLabel,
   primarySelection,
   unavailableReason,
@@ -115,6 +116,7 @@ export function primaryAgentSummary(
   t: MobileText["t"],
   format: MobileText["format"],
 ) {
+  if (groups.some(needsPrimaryAgent)) return t("followUps.selectAgain");
   if (groups.some((group) => !group.assistance)) return undefined;
   const chosen = groups.filter((group) => group.assistance?.settings.agentId);
   if (!chosen.length) return t("followUps.off");
@@ -144,7 +146,8 @@ export function PrimaryAgentList() {
                 <Typography.Paragraph>{name}</Typography.Paragraph>
               </SettingsRow>
             );
-          const chosen = assistance?.settings.agentId ? "followUps.agent" : "followUps.off";
+          const unset = needsPrimaryAgent(group) ? "followUps.selectAgain" : "followUps.off";
+          const chosen = assistance?.settings.agentId ? "followUps.agent" : unset;
           return (
             <SettingsRow
               key={id}

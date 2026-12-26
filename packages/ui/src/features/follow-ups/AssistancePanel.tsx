@@ -19,6 +19,7 @@ import {
   followUpDateFormat,
   followUpSnoozeText,
   formatAlertHour,
+  needsPrimaryAgent,
   offerLabel,
   primarySelection,
 } from "@openbot/team-client/follow-ups";
@@ -177,6 +178,7 @@ function PrimaryAgents(props: PanelProps & { multipleServers: boolean }) {
   );
   const chosen = createMemo(() => {
     const loaded = props.groups.filter((group) => group.assistance && group.snapshot);
+    if (loaded.some(needsPrimaryAgent)) return t("followUps.selectAgain");
     const names = loaded.flatMap(({ assistance, snapshot }) => {
       const id = assistance?.settings.agentId;
       return snapshot?.agents.find((agent) => agent.id === id)?.name ?? [];

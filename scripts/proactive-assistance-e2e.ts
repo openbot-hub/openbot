@@ -11,7 +11,12 @@ import {
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
+import {
+  followUpSourceStatus,
+  needsPrimaryAgent,
+  primaryAgentChoice,
+  primaryAgentUndo,
+} from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
@@ -700,9 +705,11 @@ try {
   loaded = false;
   service.reconcile();
   assert.equal((await snapshot()).issue, "model");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers.length, 0);
   loaded = true;
   service.reconcile();
+  assert.ok(!needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers[0]?.id, offer.id);
   pass("A temporarily unavailable model list cannot erase a prepared draft");
   model = "other-model";
@@ -744,6 +751,7 @@ try {
   hook = () => {};
   assert.equal((await snapshot()).settings.agentId, null);
   assert.equal((await snapshot()).issue, "access");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal(await sourceStatus(), translateFor("en")("followUps.modelPause"));
   allowed = true;
   service.reconcile();
