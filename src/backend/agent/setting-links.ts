@@ -620,6 +620,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     words: "quit exit joined membership",
   },
   {
+    title: "Server member roles",
+    place: `In the desktop or web app, open ${SERVER_SETTINGS} > Members. For a joined server, connect first. In Server members, open the role menu next to the person's name. Under Server role, select Admin or Member, then confirm with Make admin or Make member. In the phone app, open Server settings > Members, tap the person's name, then select Admin or Member under Role.`,
+    about:
+      "Only the owner or an admin can change an active member's server role. You cannot change the owner's role here. On the phone, you cannot change your own role. The member may need to reconnect.",
+    words: "team admin promote demote",
+    matchesQuery: (query) =>
+      (query.includes("member") || query.includes("members")) &&
+      query.some((term) => ["role", "roles", "admin", "admins", "promote", "demote"].includes(term)),
+  },
+  {
     title: "Publish this server",
     section: MEMBERS_SECTION,
     place: `On the computer that runs the server: ${SERVER_SETTINGS} > Members > Access > Publish this server.`,
