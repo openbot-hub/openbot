@@ -3972,7 +3972,7 @@ export class MailboxStore {
     const teammateId = delivery.recipientAgentId;
     const { turnId } = delivery;
     const noteKey = (requestId: string) =>
-      `${FAILED_REQUEST_KEY_PREFIX}${(turnId ?? deliveryId).replaceAll(":", "-")}-${requestId}`;
+      `${FAILED_REQUEST_KEY_PREFIX}${turnId?.replaceAll(":", "-") ?? "start"}-${requestId}`;
     if (isAnswer(request)) {
       const handedOn = this.handedOnResults(teammateId, [request.id]).filter(
         ({ requestId, requesterId: askingId }) =>

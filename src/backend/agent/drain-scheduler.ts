@@ -137,7 +137,7 @@ const STOPPED_TURN_RECHECK_MS = 5_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
 const PROVIDER_RESTART_POLL_MS = 100;
 const REPLY_RETRY_AFTER_RESTART_MS = 60 * 60_000;
-const REPLY_NOTE_AFTER_RESTART_MS = 24 * 60 * 60_000;
+const REPLY_NOTE_AFTER_RESTART_MS = 7 * 24 * 60 * 60_000;
 
 interface SessionRetry {
   refusals: number;
@@ -2313,9 +2313,11 @@ export class DrainScheduler {
 
   retryRecentReplies(): void {
     const since = (ageMs: number) => new Date(Date.now() - ageMs).toISOString();
+    const recent = this.#mailbox.unreadRepliesSince(since(REPLY_RETRY_AFTER_RESTART_MS));
+    for (const { delivery } of recent) this.#scheduleReplyRetry(delivery);
+    const recentIds = new Set(recent.map(({ delivery }) => delivery.id));
     for (const { delivery } of this.#mailbox.unreadRepliesSince(since(REPLY_NOTE_AFTER_RESTART_MS)))
-      if (delivery.createdAt >= since(REPLY_RETRY_AFTER_RESTART_MS)) this.#scheduleReplyRetry(delivery);
-      else Effect.runFork(this.#giveUpStart(delivery.id, delivery.recipientAgentId));
+      if (!recentIds.has(delivery.id)) Effect.runFork(this.#giveUpStart(delivery.id, delivery.recipientAgentId));
   }
 
   readonly #retryReplyStart = Effect.fn("DrainScheduler.retryReplyStart")(
