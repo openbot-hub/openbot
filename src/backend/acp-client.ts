@@ -4699,7 +4699,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const previous = thread.bookedTotals;
     const totals = previous && (this.options.storedSessionTotals?.(thread.id) ?? null);
-    thread.bookedTotals = totals && totals.totalTokens > 0 ? totals : null;
+    thread.bookedTotals = previous && totals && totals.totalTokens > previous.totalTokens ? totals : null;
     if (previous && thread.bookedTotals) {
       this.#emitUsage(thread, turn, thread.bookedTotals, turn.reportedCost, previous);
       return;

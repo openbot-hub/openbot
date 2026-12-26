@@ -231,11 +231,12 @@ OpenCode's prompt result leaves out the requests that compact the session, but i
 model steps have the same total as the prompt result, and for a failed turn or a `/compact` turn, which have no
 prompt usage. Otherwise it books the prompt result, so a compaction is never counted twice.
 Hermes sends session totals that start again at 0 when it makes a new agent for the session: after an idle stop, a
-restart, a model change or one hour without a message. `readHermesSessionTotals` reads the durable totals of the session
-from the `sessions` table of Hermes' `state.db`, before the prompt and after the reply. OpenBot books the growth since the
-last booked reply, or since the start of the prompt when it has just opened the session. Thus tokens from before that
-prompt are not booked on it. When the row cannot be read, or when Hermes moved the chat to a new session (only with
-`compression.in_place: false`), OpenBot books the totals that Hermes sent, on the same counter, so the counts can be too
+restart, a model change or one hour without a message. `readHermesSessionTotals` reads the durable totals of the chat
+from the `sessions` table of Hermes' `state.db`, before the prompt and after the reply. Hermes continues a chat in a new
+row after `/new`, `/clear` or a compaction with `compression.in_place: false`, so the totals are the sum of all rows of the
+chat, without the rows of subagents. OpenBot books the growth since the last booked reply, or since the start of the prompt
+when it has just opened the session. Thus tokens from before that prompt are not booked on it. When the rows cannot be read
+or did not grow, OpenBot books the totals that Hermes sent, on the same counter, so the counts can be too
 low but no token counts twice. Hermes' `inputTokens` leave out the cache, so OpenBot subtracts it only when `totalTokens`
 is lower than the sum of the parts, as in the older in-process Hermes server.
 The session cost of a custom agent stays cumulative in a separate counter, which keeps the ID of the old session
