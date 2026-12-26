@@ -280,7 +280,10 @@ answers one GET with that exact path and `state` with a 303 to `openbot://mcp-si
 the auth session takes as it does for the hosted return. It refuses all other requests and logs
 nothing. The app starts it again when it comes back to the foreground, because iOS can close the
 socket of a suspended app. The phone uses the external browser and the paste field when the binary has
-no such module, the port is in use, or the user closes the session. Meta Ads returns through
+no such module, the port is in use, or the user closes the session. When the operating system refuses
+the auth session, the app clears it and opens the page in the external browser: the hosted return then
+arrives as the `openbot://mcp-sign-in` link, and a loopback return uses the paste field. The support
+log gets only the error code, because the error text can hold the page address. Meta Ads returns through
 `openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
 drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
