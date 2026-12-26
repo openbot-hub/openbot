@@ -132,6 +132,7 @@ interface Report {
   thirdDelivery?: { status: string; shownError: string | null; startsAfter: number } | null;
   refusedAfterStep?: Record<string, RefusedAfterStep>;
   agentsInTurn?: { name: string; keptProcess: boolean }[];
+  oldestKeptProcessAfterFourth?: boolean;
   error?: string;
 }
 
@@ -199,28 +200,23 @@ async function promptPid(agentId: string, text: string): Promise<number> {
   return prompt.pid;
 }
 
-async function answerInTurn(names: readonly string[]): Promise<{ name: string; keptProcess: boolean }[]> {
-  const opened: { id: string; name: string; pid: number }[] = [];
-  for (const name of names) {
-    const initialMessage = `Opening of ${name}.`;
-    const { id } = await runCauseEffect(
-      agents.createAgent({
-        name,
-        description: "Answers in turn with other agents.",
-        avatarSeed: name.toLowerCase(),
-        avatarHue: null,
-        initialMessage,
-      }),
-    );
-    opened.push({ id, name, pid: await promptPid(id, initialMessage) });
-  }
-  const answered: { name: string; keptProcess: boolean }[] = [];
-  for (const { id, name, pid } of opened) {
-    const text = `Next question for ${name}.`;
-    await runCauseEffect(agents.sendMessage({ agentId: id, text }));
-    answered.push({ name, keptProcess: (await promptPid(id, text)) === pid });
-  }
-  return answered;
+async function openAgent(name: string): Promise<{ id: string; name: string; pid: number }> {
+  const initialMessage = `Opening of ${name}.`;
+  const { id } = await runCauseEffect(
+    agents.createAgent({
+      name,
+      description: "Answers in turn with other agents.",
+      avatarSeed: name.toLowerCase(),
+      avatarHue: null,
+      initialMessage,
+    }),
+  );
+  return { id, name, pid: await promptPid(id, initialMessage) };
+}
+
+async function keepsProcess(agent: { id: string; pid: number }, text: string): Promise<boolean> {
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  return (await promptPid(agent.id, text)) === agent.pid;
 }
 
 function continuedOnce(refused: RefusedAfterStep | undefined): boolean {
@@ -301,10 +297,19 @@ try {
   const refused: Record<string, RefusedAfterStep> = {};
   for (const word of Object.keys(REFUSALS)) refused[word] = await refusedAfterStep(agent.id, word);
   report.refusedAfterStep = refused;
-  report.agentsInTurn = await answerInTurn(["Ada", "Bob", "Cid"]);
+  const opened = [await openAgent("Ada"), await openAgent("Bob"), await openAgent("Cid")] as const;
+  report.agentsInTurn = [];
+  for (const other of opened)
+    report.agentsInTurn.push({
+      name: other.name,
+      keptProcess: await keepsProcess(other, `Next question for ${other.name}.`),
+    });
+  await openAgent("Dot");
+  report.oldestKeptProcessAfterFourth = await keepsProcess(opened[0], "Last question for Ada.");
   report.passed =
     Object.values(refused).every(continuedOnce) &&
     report.agentsInTurn.every(({ keptProcess }) => keptProcess) &&
+    report.oldestKeptProcessAfterFourth !== COMPUTER_USE &&
     refused.GENERAL?.status === "completed" &&
     refused.REJECTED?.status === "completed" &&
     refused.STUBBORN?.status === "failed" &&

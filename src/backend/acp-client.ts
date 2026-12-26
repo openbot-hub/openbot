@@ -606,6 +606,7 @@ interface AcpThread {
   outlivingPrompt: Deferred.Deferred<void> | null;
   responseEndedAt: number | null;
   transport: AcpConnection | null;
+  computerUseProcess: boolean;
   dynamicTools: DynamicToolNamespace[];
   workspaceRoots: string[];
   computerUse: boolean;
@@ -978,8 +979,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     idleLimit: ACP_IDLE_SESSION_LIMIT,
     separateIdle: {
       limit: ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT,
-      holds: (thread) =>
-        this.#flavor.computerUseSessionProcesses === true && thread.computerUse && thread.transport !== null,
+      holds: (thread) => thread.computerUseProcess && thread.transport !== null,
     },
     canRelease: (thread) =>
       this.#loadsSessions &&
@@ -3316,6 +3316,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               outlivingPrompt: null,
               responseEndedAt: null,
               transport: sessionTransport,
+              computerUseProcess: this.#handsOffComputerUse(usable, handoff.servers),
               dynamicTools,
               workspaceRoots: additionalDirectories,
               ...mcpScope,
