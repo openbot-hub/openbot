@@ -118,11 +118,11 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
       </View>
     );
   }
-  const text = !online
-    ? t("mobile.chat.outbox.sendsWhenOnline")
-    : heldByFailed
-      ? t("mobile.chat.outbox.waitingForFailed")
-      : t("mobile.chat.outbox.waiting");
+  const text = heldByFailed
+    ? t("mobile.chat.outbox.waitingForFailed")
+    : online
+      ? t("mobile.chat.outbox.waiting")
+      : t("mobile.chat.outbox.sendsWhenOnline");
   const retryHeld =
     online && status.heldBy !== null && !status.heldBy.expired && outboxRetrySafe(status.heldBy, Date.now());
   return (
