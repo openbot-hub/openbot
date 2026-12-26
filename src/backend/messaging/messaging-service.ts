@@ -78,6 +78,8 @@ import {
   type MessagingTelegramSend,
   type MessagingThreads,
   type MessagingTriggerFile,
+  noAnswerCauses,
+  stoppedConnectionText,
   TELEGRAM_LINKED_CHATS,
 } from "./messaging-threads";
 import {
@@ -2131,7 +2133,7 @@ export class MessagingService {
     const note = PLACES_NOTES[live.record.platform];
     return yield* live.adapter.places().pipe(
       Effect.map((list) => (note ? { ...list, note: list.note ? `${list.note} ${note}` : note } : list)),
-      Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })),
+      Effect.catch((failure) => Effect.succeed({ error: refusal(failure, live.record.platform) })),
     );
   });
 
@@ -2161,7 +2163,8 @@ export class MessagingService {
         Effect.succeed({
           error:
             discordRelayRefusal(failure) ??
-            `${refusal(failure, DISCORD_READ_PERMISSIONS)} When the platform limits reads, try again in a minute.`,
+            slackCallProblem(failure, platform) ??
+            `${refusal(failure, platform, DISCORD_READ_PERMISSIONS)} When the platform limits reads, try again in a minute.`,
         }),
       ),
     );
@@ -2193,7 +2196,7 @@ export class MessagingService {
         };
       if (!message.files) return { error: "The message in filesOf has no files." };
       return { history: { platform: record.platform, place: place.name, messages: [message] } };
-    }).pipe(Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })));
+    }).pipe(Effect.catch((failure) => Effect.succeed({ error: refusal(failure, record.platform) })));
   });
 
   readonly #outboundPost = Effect.fn("MessagingService.outboundPost")(function* (
@@ -2251,7 +2254,7 @@ export class MessagingService {
       if (Result.isFailure(result)) {
         this.#warn(result.failure.cause, "A messaging post was not sent.");
         return {
-          error: `${refusal(result.failure)} A file can be in the place already. Do not post it again only because of this error.`,
+          error: `${refusal(result.failure, live.record.platform)} A file can be in the place already. Do not post it again only because of this error.`,
           failure: postFailure(result.failure),
         };
       }
@@ -2269,7 +2272,7 @@ export class MessagingService {
                 .map(([name, text]) => `${name}: ${text}`)
                 .join(" ")}`
             : failure && kind !== "unknown"
-              ? refusal(failure)
+              ? refusal(failure, live.record.platform)
               : "No file was sent: a file can be empty, too large for the platform or not readable, or its send failed on the way. A file can be in the place already. Do not post it again only because of this error.",
           failure: kind,
         };
@@ -2289,10 +2292,10 @@ export class MessagingService {
         const unconfirmed = captioned.failure.cause;
         this.#warn(unconfirmed, "A messaging post was not sent.");
         if (!(unconfirmed instanceof WhatsAppPostUnconfirmed))
-          return { error: refusal(captioned.failure), failure: postFailure(captioned.failure) };
+          return { error: refusal(captioned.failure, live.record.platform), failure: postFailure(captioned.failure) };
         live.adapter.rememberPost?.(target, unconfirmed.messageId, `${text}\nFiles: ${single.name}`);
         return {
-          error: refusal(captioned.failure),
+          error: refusal(captioned.failure, live.record.platform),
           failure: "unknown" as const,
           ...directPing(`${text}\nFiles: ${single.name}`),
         };
@@ -2319,7 +2322,7 @@ export class MessagingService {
           Effect.catch((failure) =>
             Effect.sync(() => {
               this.#warn(failure.cause);
-              const reason = refusal(failure);
+              const reason = refusal(failure, live.record.platform);
               return {
                 skipped: files.map((file) => file.name),
                 reasons: { skippedReasons: Object.fromEntries(files.map((file) => [file.name, reason])) },
@@ -2343,12 +2346,13 @@ export class MessagingService {
         ...(pinged.length ? { ping: { userIds: pinged, text } } : directPing(text)),
       })),
       Effect.catch((failure) => {
-        const error = `${refusal(failure)} A long text goes in more than one post, so a part of it can be posted already. Do not post it again only because of this error.`;
+        const reason = refusal(failure, live.record.platform);
+        const error = `${reason} A long text goes in more than one post, so a part of it can be posted already. Do not post it again only because of this error.`;
         this.#warn(failure.cause, "A messaging post was not sent.");
         if (!(failure.cause instanceof WhatsAppPostUnconfirmed)) {
           const kind =
             sentIds.length > sentBefore ? "unknown" : telegramKnownRefusal(failure) ? "refused" : postFailure(failure);
-          return Effect.succeed({ error: kind === "unknown" ? error : refusal(failure), failure: kind });
+          return Effect.succeed({ error: kind === "unknown" ? error : reason, failure: kind });
         }
         return uploadFiles.pipe(
           Effect.map((upload) => ({
@@ -3345,7 +3349,9 @@ function passingFailure(failure: MessagingAdapterError): boolean {
 function postChangeRefusal(failure: MessagingAdapterError): string {
   const cause = failure.cause;
   if (cause instanceof PostTagsRefused) return cause.message;
-  return (cause instanceof DiscordApiError ? POST_CHANGE_REFUSALS.get(cause.code) : undefined) ?? refusal(failure);
+  return (
+    (cause instanceof DiscordApiError ? POST_CHANGE_REFUSALS.get(cause.code) : undefined) ?? refusal(failure, "discord")
+  );
 }
 
 const FILES_OF_TELEGRAM_ONLY =
@@ -3478,7 +3484,32 @@ function filesFailure(
   return kinds.length < files.length || kinds.includes("unknown") ? "unknown" : (kinds[0] ?? "unknown");
 }
 
-function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_POST_PERMISSIONS): string {
+const SLACK_SIDE_ERRORS = new Set(["internal_error", "fatal_error", "service_unavailable", "request_timeout"]);
+const SLACK_LIMIT_CODES = new Set(["ratelimited", "rate_limited", "http_429"]);
+const SLACK_CALL_NEXT =
+  "Slack did not refuse this call, and the connection and place ids are not the cause. When the call was a post, it can be done already: check the place before you post it again. Tell the user that Slack does not work now, why, and that they can try again in a few minutes.";
+
+function slackCallProblem(failure: MessagingAdapterError, platform: MessagingPlatform): string | null {
+  if (platform !== "slack") return null;
+  const cause = failure.cause;
+  if (cause instanceof MessagingConnectionError)
+    return cause.state === "invalid_token" ? stoppedConnectionText(platform, { kind: "access" }) : null;
+  if (!(cause instanceof SlackApiError))
+    return `This call got no answer from Slack: ${noAnswerCauses(platform)}. ${SLACK_CALL_NEXT}`;
+  if (SLACK_LIMIT_CODES.has(cause.code))
+    return "Slack limits how often OpenBot can call it now. The connection and place ids are not the cause. Wait a minute before you call Slack again.";
+  if (SLACK_SIDE_ERRORS.has(cause.code))
+    return `Slack had an error on its side (${cause.code}) and did not finish this call. ${SLACK_CALL_NEXT}`;
+  if (cause.code.startsWith("http_"))
+    return `This call got no usable answer from Slack (${cause.code}): Slack can be down, or the network of the computer that runs OpenBot can block Slack. ${SLACK_CALL_NEXT}`;
+  return null;
+}
+
+function refusal(
+  failure: MessagingAdapterError,
+  platform: MessagingPlatform,
+  discordPermissions = DISCORD_POST_PERMISSIONS,
+): string {
   const cause = failure.cause;
   if (cause instanceof WhatsAppRefusedError)
     return `WhatsApp refused the message: ${cause.code}. It was not delivered. Do not post it again: tell the user that WhatsApp did not deliver it.`;
@@ -3489,6 +3520,7 @@ function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_PO
   if (cause instanceof DiscordApiError && cause.code === "forbidden") return discordForbidden(discordPermissions);
   const relay =
     discordRelayRefusal(failure) ??
+    slackCallProblem(failure, platform) ??
     (cause instanceof TelegramCallError ? TELEGRAM_RELAY_REFUSALS.get(`${cause.code} ${cause.message}`) : undefined);
   if (relay) return relay;
   const known = telegramKnownRefusal(failure);

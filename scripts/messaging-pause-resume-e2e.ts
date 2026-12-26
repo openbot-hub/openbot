@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,6 +21,7 @@ import {
   type MessagingDriver,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
+import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
 import { SlackApiError } from "../src/backend/messaging/slack/slack-web-api";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
@@ -207,7 +209,10 @@ interface Booted {
   relay: () => IngressHandler | null;
 }
 
-async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
+async function boot<T>(
+  use: (services: Booted) => Promise<T>,
+  slackAt: ((ingress: MessagingIngress) => MessagingDriver) | null = null,
+): Promise<T> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -235,7 +240,7 @@ async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
       sidebarChatIds: () => agents.sidebarChatIds(),
     },
     credentials,
-    drivers: [fakeDriver("slack", logs.slack), fakeDriver("discord", logs.discord)],
+    drivers: [slackAt?.(ingress) ?? fakeDriver("slack", logs.slack), fakeDriver("discord", logs.discord)],
     downloadsRoot: join(userData, "messaging-downloads"),
     ingress,
     sidebar,
@@ -296,6 +301,70 @@ async function slackProblem({ agents }: Booted): Promise<string | null> {
   assert.ok(slack, "Slack is not in the list of the agent.");
   return slack.stopped ?? null;
 }
+
+const ONE_CHANNEL = { id: "C-general", name: "general", is_member: true };
+const SLACK_ANSWERS = new Map<string | undefined, object>([
+  ["/api/auth.test", { team: "Acme", team_id: SLACK, user_id: "UBOT", bot_id: "BBOT" }],
+  ["/api/bots.info", { bot: { app_id: "A1" } }],
+  ["/api/conversations.info", { channel: ONE_CHANNEL }],
+  ["/api/conversations.list", { channels: [ONE_CHANNEL] }],
+  ["/api/users.conversations", { channels: [ONE_CHANNEL] }],
+  ["/api/conversations.history", { messages: [] }],
+  ["/api/chat.postMessage", { ts: "1.1" }],
+]);
+
+type SlackOutage = "network" | { status: number; body: string };
+
+async function slackServer() {
+  let outage: SlackOutage | null = null;
+  const server = createServer((request, response) => {
+    request.resume();
+    if (outage === "network") {
+      request.socket.destroy();
+      return;
+    }
+    response.setHeader("content-type", "application/json");
+    if (outage) response.statusCode = outage.status;
+    response.end(outage?.body ?? JSON.stringify({ ok: true, ...SLACK_ANSWERS.get(request.url) }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The Slack server has no port.");
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    fail: (next: SlackOutage | null) => {
+      outage = next;
+    },
+    close: () => new Promise<void>((done) => server.close(() => done())),
+  };
+}
+
+async function slackTool(
+  { agents }: Booted,
+  name: string,
+  args: Record<string, string> = {},
+): Promise<{ success: boolean; text: string }> {
+  const slack = agents.messaging.store.connections().find((record) => record.platform === "slack");
+  assert.ok(slack, "The store has no Slack connection.");
+  const response = await runCauseEffect(
+    agents.messaging.outboundTool(
+      "agent-e2e",
+      { threadId: "t", turnId: "u" },
+      name,
+      { connection: slack.connectionId, ...args },
+      () => Effect.succeed([]),
+    ),
+  );
+  const item = response.contentItems[0];
+  assert.ok(item && "text" in item, `${name} has no result.`);
+  return { success: response.success, text: item.text };
+}
+
+const SLACK_CALLS: [string, Record<string, string>][] = [
+  ["messaging_list_places", {}],
+  ["messaging_history", { place: ONE_CHANNEL.id }],
+  ["messaging_post", { place: ONE_CHANNEL.id, text: "The report is ready." }],
+];
 
 async function slackProblemWith(services: Booted, text: string): Promise<string> {
   const deadline = Date.now() + 5_000;
@@ -467,6 +536,47 @@ try {
       return { limited };
     });
   });
+
+  const slack = await slackServer();
+  await boot(
+    async (services) => {
+      await step("outage of a connected Slack: the agent gets the cause, and the ids are not blamed", async () => {
+        assert.equal(connection(services.messaging, "slack").state, "connected");
+        const outages: [SlackOutage, RegExp][] = [
+          ["network", /got no answer from Slack: the computer that runs OpenBot can be offline/u],
+          [{ status: 503, body: "<html>down</html>" }, /no usable answer from Slack \(http_503\)/u],
+          [{ status: 200, body: '{"ok":false,"error":"internal_error"}' }, /error on its side \(internal_error\)/u],
+          [{ status: 200, body: '{"ok":false,"error":"ratelimited"}' }, /Slack limits how often/u],
+          [{ status: 200, body: '{"ok":false,"error":"token_revoked"}' }, /Slack no longer accepts OpenBot here/u],
+        ];
+        const texts: string[] = [];
+        for (const [outage, cause] of outages) {
+          slack.fail(outage);
+          for (const [name, args] of SLACK_CALLS) {
+            const failed = await slackTool(services, name, args);
+            assert.equal(failed.success, false, `${name} did not fail.`);
+            assert.match(failed.text, cause);
+            assert.doesNotMatch(failed.text, /The platform refused the call|Check the connection and place ids/u);
+            if (name === "messaging_post") assert.match(failed.text, /Do not post it again only because/u);
+            texts.push(`${name}: ${failed.text}`);
+          }
+        }
+        return { texts };
+      });
+
+      await step("a real refusal keeps its code, and Slack works again after the outage", async () => {
+        slack.fail({ status: 200, body: '{"ok":false,"error":"channel_not_found"}' });
+        const refused = await slackTool(services, "messaging_post", { place: "C-none", text: "Hi." });
+        assert.match(refused.text, /The platform refused the call: channel_not_found\. Check the connection/u);
+        slack.fail(null);
+        for (const [name, args] of SLACK_CALLS)
+          assert.equal((await slackTool(services, name, args)).success, true, `${name} still fails.`);
+        return { refused: refused.text };
+      });
+    },
+    (ingress) => slackDriver({ ingress, origin: slack.origin }),
+  );
+  await slack.close();
 
   await boot(async (services) => {
     await step("restart: the resume stays, and each connection starts once", async () => {

@@ -12,6 +12,7 @@ const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "tok
 const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_NOTICE_MS = 5_000;
 const REDIRECT_LIMIT = 3;
+const CALL_TIMEOUT_MS = 60_000;
 
 const SlackEnvelope = Schema.Record(Schema.String, Schema.Unknown);
 type SlackResponse = typeof SlackEnvelope.Type & { ok: true };
@@ -96,6 +97,11 @@ export class SlackWebApi {
             const payload = yield* slackPayload(method, response);
             return { retry: false as const, payload, response };
           }),
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: CALL_TIMEOUT_MS,
+          orElse: () => slackFailure(new DOMException(`Slack ${method} did not answer in time`, "TimeoutError")),
+        }),
       );
       if (!result.retry) return { payload: result.payload, response: result.response };
       if (result.waitMs > RATE_LIMIT_NOTICE_MS) this.#rateLimited(new Date(Date.now() + result.waitMs).toISOString());
