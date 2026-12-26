@@ -66,6 +66,7 @@ import { BROWSER_SIGN_IN_STORAGE_CODECS } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CODECS } from "./browser-site-data-v1";
 import { BROWSER_TEACH_CODECS } from "./browser-teach-v1";
+import { BROWSER_ULTRAFAST_CODECS } from "./browser-ultrafast-v1";
 import { BROWSER_USER_CONTROL_CODECS } from "./browser-user-control-v1";
 import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CODECS } from "./cache-expiry-compaction-v1";
@@ -562,6 +563,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_CALENDAR_WORKFLOWS_CODECS,
   ...AGENT_BACKGROUND_WORK_STOP_CODECS,
   ...PROVIDER_DOWNLOAD_CODECS,
+  ...BROWSER_ULTRAFAST_CODECS,
 ]);
 
 export function optionalRouteCodec(path: string): OptionalRouteCodec | undefined {

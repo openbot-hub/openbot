@@ -11,6 +11,8 @@ export const messages = {
   "error.app.remoteIdentityUnavailable": "Uzak ana makinenin kimlik bilgisine ulaşılamıyor.",
   "error.app.iceServersMissing": "Uzak Signal ICE sunucularını henüz vermedi.",
   "error.app.finishLocalTest": "Ekran değiştirmeden önce yerel testi tamamlayın.",
+  "error.app.browserUltrafastDecisionApiRequired":
+    "Browser Ultrafast özelliğini etkinleştirmeden önce hızlı karar modeli için çalışan bir API yapılandırın.",
   "error.app.windowBlockedBySecuritySoftware":
     "Bu bilgisayardaki güvenlik yazılımı muhtemelen OpenBot penceresini durdurdu. Güvenlik yazılımınızda, örneğin Kaspersky'de, OpenBot.exe dosyasını güvenilir uygulama olarak ekleyin. Ardından OpenBot'u yeniden başlatın.",
   "error.app.fileWindowUnavailable":

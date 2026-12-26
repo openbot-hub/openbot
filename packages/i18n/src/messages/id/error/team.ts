@@ -181,6 +181,7 @@ export const messages = {
   "error.team.memoryReviewUnsupported": "Koneksi ini tidak mendukung peninjauan memori.",
   "error.team.skillLearningUnsupported": "Koneksi ini tidak mendukung pembelajaran keahlian.",
   "error.team.browsingMemoryUnsupported": "Koneksi ini tidak mendukung pembelajaran dari penelusuran web.",
+  "error.team.browserUltrafastUnsupported": "Koneksi ini tidak mendukung Browser Ultrafast Loop.",
   "error.team.promptCacheTtlUnsupported": "Koneksi ini tidak mendukung durasi cache prompt.",
   "error.team.claudeUserSetupUnsupported": "Koneksi ini tidak mendukung sakelar penyiapan Claude Code.",
   "error.team.claudeCompactWindowUnsupported": "Koneksi ini tidak mendukung ukuran pemadatan Claude.",

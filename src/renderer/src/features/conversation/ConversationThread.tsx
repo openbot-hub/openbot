@@ -22,6 +22,7 @@ import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createAnsweredPrompt } from "./answered-prompt";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
+import { ConversationBrowserActivity } from "./ConversationBrowserActivity";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
@@ -467,6 +468,7 @@ export function ConversationThread() {
             queue={threadQueue.view(current().threads.open, threadComposer.openDraftKey())}
             awaiting={awaiting()}
             onOpenWaitingChannel={props.onOpenChannel}
+            browserActivity={<ConversationBrowserActivity />}
             selectionActions={selectionActions(current().threads)}
             subagents={{ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }}
           />

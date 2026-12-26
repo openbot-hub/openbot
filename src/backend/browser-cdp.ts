@@ -148,6 +148,7 @@ import {
 import { elementBody } from "./browser-snapshot-delivery";
 import { CLICK_READ_TIMEOUT_MS, readClickTarget } from "./browser-user-click";
 import { BROWSER_VALUE_TOO_LARGE } from "./model-text-limit";
+import type { UltrafastCdpClient, UltrafastCdpParams } from "./ultrafast/ultrafast-types";
 import type { VaultCardSecret } from "./vault-items";
 
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
@@ -3056,6 +3057,21 @@ export class BrowserCdpEngine {
 
   readonly observeDialogs = Effect.fn("BrowserCdp.observeDialogs")(function* (this: BrowserCdpEngine) {
     yield* this.#leaseEffect(() => Effect.void, false);
+  });
+
+  readonly withUltrafastCdpLease = Effect.fn("BrowserCdpEngine.withUltrafastCdpLease")(function* <A>(
+    this: BrowserCdpEngine,
+    operation: (cdp: UltrafastCdpClient) => Promise<A>,
+  ): Effect.fn.Return<A, BrowserOperationError> {
+    return yield* this.#leaseEffect((send) => {
+      class UltrafastCdpBridge implements UltrafastCdpClient {
+        sendCommand<T = UltrafastCdpParams>(method: string, params?: UltrafastCdpParams): Promise<T>;
+        sendCommand(method: string, params?: UltrafastCdpParams) {
+          return Effect.runPromise(send(method, params));
+        }
+      }
+      return browserCall(() => operation(new UltrafastCdpBridge()));
+    }, false);
   });
 
   get dialog(): BrowserDialog | undefined {

@@ -11,6 +11,8 @@ export const messages = {
   "error.app.remoteIdentityUnavailable": "Die Identität des entfernten Hosts ist nicht verfügbar.",
   "error.app.iceServersMissing": "Remote Signal hat noch keine ICE-Server bereitgestellt.",
   "error.app.finishLocalTest": "Beende den lokalen Test, bevor du den Bildschirm wechselst.",
+  "error.app.browserUltrafastDecisionApiRequired":
+    "Konfiguriere vor dem Aktivieren von Browser Ultrafast eine verfügbare API für ein schnelles Entscheidungsmodell.",
   "error.app.windowBlockedBySecuritySoftware":
     "Sicherheitssoftware auf diesem Computer hat wahrscheinlich das OpenBot-Fenster gestoppt. Füge OpenBot.exe in deiner Sicherheitssoftware, zum Beispiel Kaspersky, als vertrauenswürdige Anwendung hinzu. Starte OpenBot dann erneut.",
   "error.app.fileWindowUnavailable":

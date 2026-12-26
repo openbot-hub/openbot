@@ -112,6 +112,7 @@ import { BROWSER_SIGN_IN_STORAGE_CAPABILITY } from "./browser-sign-in-storage-v1
 import { BROWSER_SIGN_IN_CAPABILITY } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CAPABILITY } from "./browser-site-data-v1";
 import { BROWSER_TEACH_CAPABILITY } from "./browser-teach-v1";
+import { BROWSER_ULTRAFAST_CAPABILITY } from "./browser-ultrafast-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "./browser-user-control-v1";
 import { BROWSER_VAULT_SKIP_CAPABILITY } from "./browser-vault-skip-v1";
 import {
@@ -1366,6 +1367,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
   [AGENT_BACKUP_HOLD_CAPABILITY, V10],
+  [BROWSER_ULTRAFAST_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -70,6 +70,7 @@ import {
   parseProviderModelVisibilityChange,
   parseProviderModelVisibilityProvider,
   parseSignalHomeChoice,
+  parseUpdateBrowserUltrafastSettingsInput,
   type RetentionPolicy,
   type ServerAuditLog,
   type ServerAuditName,
@@ -100,6 +101,12 @@ import {
   BACKGROUND_COMPACTION_ROUTES,
   decodeBackgroundCompactionResponse,
 } from "@openbot/contracts/team-protocol/background-compaction-v1";
+import {
+  BROWSER_ULTRAFAST_CAPABILITY,
+  BROWSER_ULTRAFAST_ROUTES,
+  decodeBrowserUltrafastSettingsResponse,
+  decodeBrowserUltrafastTestResultResponse,
+} from "@openbot/contracts/team-protocol/browser-ultrafast-v1";
 import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
@@ -227,13 +234,17 @@ import {
   VOICE_MESSAGE_AUDIO_ROUTES,
 } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { redactText } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { testUltrafastPolicyConfig } from "../../backend/ultrafast/ultrafast-policy";
+import type { OpenBotTextGenerator } from "../../backend/ultrafast/ultrafast-types";
 import { type AgentAccessStore, agentAccessSnapshot } from "../agent-access-store";
 import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-store";
 import type { AgentSkillLimitPreferenceStore } from "../agent-skill-limit-preference-store";
 import type { AppStudioControl } from "../app-studio-preference-store";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
+import type { BrowserUltrafastSettingsStore } from "../browser-ultrafast-settings-store";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
@@ -312,6 +323,8 @@ interface HostAdminIpcDependencies {
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
   browsingMemory: BrowsingMemoryPreferenceStore;
+  browserUltrafast: BrowserUltrafastSettingsStore;
+  testBrowserUltrafastText?: OpenBotTextGenerator | null;
   remoteChatContent: RemoteChatContentPreferenceStore;
   machineAlerts: Pick<MachineAlertMonitor, "alerts" | "setAlerts" | "canBeResponsible">;
   promptCacheTtl: Pick<PromptCacheTtlPreferenceStore, "get" | "set">;
@@ -354,6 +367,8 @@ export function hostAdminIpcHandlers({
   memoryReview,
   skillLearning,
   browsingMemory,
+  browserUltrafast,
+  testBrowserUltrafastText,
   remoteChatContent,
   machineAlerts,
   promptCacheTtl,
@@ -893,6 +908,49 @@ export function hostAdminIpcHandlers({
       setBrowsingMemory: scopedHandler(parseBrowsingMemoryEnabled, {
         local: async (enabled) => hostBrowsingMemory(await runCauseEffect(browsingMemory.set({ enabled }))),
         remote: (enabled, serverId) => remoteBrowsingMemory(serverId, BROWSING_MEMORY_ROUTES.update, { enabled }),
+      }),
+      getBrowserUltrafastSettings: scopedQueryHandler({
+        local: () => browserUltrafast.getPublic(),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, BROWSER_ULTRAFAST_CAPABILITY))
+            throw new Error(sourceText("error.team.browserUltrafastUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, BROWSER_ULTRAFAST_ROUTES.settings, decodeBrowserUltrafastSettingsResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      updateBrowserUltrafastSettings: scopedHandler(parseUpdateBrowserUltrafastSettingsInput, {
+        local: (input) => runCauseEffect(browserUltrafast.update(input)),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, BROWSER_ULTRAFAST_CAPABILITY))
+            throw new Error(sourceText("error.team.browserUltrafastUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, BROWSER_ULTRAFAST_ROUTES.update, decodeBrowserUltrafastSettingsResponse, {
+              method: "POST",
+              body: input,
+            }),
+          );
+        },
+      }),
+      testBrowserUltrafastSettings: scopedHandler(parseUpdateBrowserUltrafastSettingsInput, {
+        local: (input) =>
+          testUltrafastPolicyConfig(browserUltrafast.previewRuntimeConfig(input), {
+            openBotTextGenerator: testBrowserUltrafastText ?? null,
+            scrubText: redactText,
+          }),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, BROWSER_ULTRAFAST_CAPABILITY))
+            throw new Error(sourceText("error.team.browserUltrafastUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, BROWSER_ULTRAFAST_ROUTES.test, decodeBrowserUltrafastTestResultResponse, {
+              method: "POST",
+              body: input,
+            }),
+          );
+        },
       }),
       getRemoteChatContent: scopedQueryHandler({
         local: () => hostRemoteChatContent(remoteChatContent.get()),

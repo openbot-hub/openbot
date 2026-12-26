@@ -11,6 +11,8 @@ export const messages = {
   "error.app.remoteIdentityUnavailable": "リモートホストの ID を利用できません。",
   "error.app.iceServersMissing": "Remote Signal からまだ ICE サーバーが提供されていません。",
   "error.app.finishLocalTest": "ディスプレイを切り替える前に、ローカルテストを終了してください。",
+  "error.app.browserUltrafastDecisionApiRequired":
+    "Browser Ultrafast を有効にする前に、利用可能な高速判断モデルの API を設定してください。",
   "error.app.windowBlockedBySecuritySoftware":
     "このコンピューターのセキュリティソフトが OpenBot のウィンドウを停止した可能性があります。セキュリティソフト（Kaspersky など）で OpenBot.exe を信頼するアプリケーションに追加してから、OpenBot をもう一度起動してください。",
   "error.app.fileWindowUnavailable":

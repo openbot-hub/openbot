@@ -5343,6 +5343,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             }),
                         }}
                         browserProfiles={browserProfileSettings()}
+                        textHelperModels={{ modelOptions: models(), agentStatus: providerAdmin.status() }}
                         vault={vaultSettings()}
                         crm={crmHost}
                         email={emailHost}

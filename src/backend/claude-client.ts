@@ -98,7 +98,7 @@ import {
 import { toolActivity, toolProgressText } from "./agent/thread-items";
 import {
   claudeBridgedToolName,
-  DIRECT_BROWSER_TOOL_DEFINITIONS,
+  directBrowserToolDefinitions,
   resolveDeferredTool,
   visibleToolDefinitions,
 } from "./agent/tool-catalog";
@@ -5979,7 +5979,7 @@ export function claudeOpenBotTools(
 }
 
 export function claudeBrowserTools(call: (name: string, args: unknown) => Promise<CallToolResult>) {
-  return DIRECT_BROWSER_TOOL_DEFINITIONS.map((definition) =>
+  return directBrowserToolDefinitions().map((definition) =>
     tool(definition.name, definition.description, advertisedZodShape(definition.schema), (args) =>
       call(definition.name, args),
     ),
