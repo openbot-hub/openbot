@@ -43,6 +43,7 @@ const STATIC_CHAT_RETURN = 10;
 const LATEST_ROWS_FIRST = 10;
 const EARLIER_ROWS_PER_FRAME = 5;
 const SCROLL_END_THRESHOLD = 80;
+const SMOOTH_JUMP_SETTLE_FRAMES = 4;
 
 export function createChatVirtualizer<TScrollElement extends Element, TItemElement extends Element>(
   options: ChatVirtualizerOptions<TScrollElement, TItemElement>,
@@ -130,6 +131,37 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
+  let smoothJumpPending = false;
+  let wasScrolling = false;
+  let settleFrame: number | undefined;
+  const measureRenderedRows = (): void => {
+    syncScrollEndThreshold(virtualizer);
+    const sizes = [...virtualizer.elementsCache.values()]
+      .filter((element) => element.isConnected)
+      .map((element) => [virtualizer.indexFromElement(element), element.getBoundingClientRect().height] as const);
+    for (const [index, size] of sizes) virtualizer.resizeItem(index, Math.round(size));
+  };
+  const settleSmoothJump = (frames: number): void => {
+    settleFrame = requestAnimationFrame(() => {
+      settleFrame = undefined;
+      if (virtualizer.isScrolling) return;
+      if (frames > 1) {
+        settleSmoothJump(frames - 1);
+        return;
+      }
+      smoothJumpPending = false;
+      virtualizer.cancelScroll();
+      if (untrack(virtualized)) measureRenderedRows();
+    });
+  };
+  const measureRowsAfterSmoothJump = (): void => {
+    const ended = wasScrolling && !virtualizer.isScrolling;
+    wasScrolling = virtualizer.isScrolling;
+    if (smoothJumpPending && ended && settleFrame === undefined) settleSmoothJump(SMOOTH_JUMP_SETTLE_FRAMES);
+  };
+  onCleanup(() => {
+    if (settleFrame !== undefined) cancelAnimationFrame(settleFrame);
+  });
 
   const stopDrawingEarlierRows = (): void => {
     if (drawFrame !== undefined) cancelAnimationFrame(drawFrame);
@@ -345,6 +377,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           scrollMargin,
           rangeExtractor: (range) => drawnIndexes(range),
           onChange: (instance) => {
+            measureRowsAfterSmoothJump();
             scheduleRefresh();
             untrack(() => options.onChange?.(instance));
           },
@@ -388,9 +421,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     scrollMargin: options.scrollMargin,
     itemStart: (index) => virtualizer.measurementsCache[index]?.start,
     scrollToIndex: (index, scroll) =>
-      drawAllRows(() =>
-        virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" }),
-      ),
+      drawAllRows(() => {
+        if (scroll?.smooth) smoothJumpPending = true;
+        virtualizer.scrollToIndex(index, { align: "start", behavior: scroll?.smooth ? "smooth" : "auto" });
+      }),
     scrollToOffset: (offset) => virtualizer.scrollToOffset(offset, { align: "start", behavior: "auto" }),
     firstDrawnIndex: () => drawFrom,
     drawAllRows: () => drawAllRows(),
