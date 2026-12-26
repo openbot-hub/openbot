@@ -2475,7 +2475,10 @@ completed task that attached no files with the key `skippable-task-report:<turnI
 `MailboxStore.isSkippableTaskReport` finds it by that key, so the rule uses the outcome of that report
 and also works after a restart. The turn ends quietly only when each of its deliveries is such a
 report and the agent writes no answer text. It then starts no plan continuation, and the history
-import adds no answer. For the report of a failed or stopped task, or of a task with files, the tool
+import adds no answer. The checklist of the turn stays in the chat (#41267): it continues the work of
+an earlier turn, whose older checklist would else look like the current state. The same applies to a
+late teammate result and a channel result that end this way. A quiet turn for a routine run, a
+teammate update or an open wait still drops its checklist. For the report of a failed or stopped task, or of a task with files, the tool
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
 way gets the hint in its prompt.
 

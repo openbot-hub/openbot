@@ -259,6 +259,7 @@ export function settleQuietRoutineTurn(
   provider: AgentProviderRef | undefined,
   routineRun = false,
   callTextEndsRun = false,
+  keepsPlan = false,
 ): boolean {
   const own = (message: ConversationMessage) => message.turnId === turnId && message.author === "assistant";
   const isMarker = (text: string) => isNoUpdateAnswer(text) || (routineRun && isRoutinePlaceholderAnswer(text));
@@ -285,7 +286,7 @@ export function settleQuietRoutineTurn(
   const narration = quietNarration(provider);
   let kept = 0;
   for (const message of snapshot.messages) {
-    if (!reported && own(message)) {
+    if (!reported && own(message) && !(keepsPlan && message.itemType === CONVERSATION_PLAN_ITEM_TYPE)) {
       if ((keptQuietAnswer(message) && !isMarker(message.text)) || narration(message)) {
         snapshot.messages[kept++] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
       }
