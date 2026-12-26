@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import type { HookCallback, Options, SdkPluginConfig } from "@anthropic-ai/claude-agent-sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { readTranscriptLines } from "./claude-history";
@@ -20,6 +20,8 @@ export interface RestoredSkill {
   readonly names: readonly string[];
   readonly plugin: SdkPluginConfig;
 }
+
+export type ClaudeShellSearch = Readonly<Partial<Record<"gitBash" | "path", string | undefined>>>;
 
 interface SkillHookTarget {
   readonly id: string;
@@ -74,11 +76,7 @@ export async function readOpenedSkills(
   return { transcript, readBytes, names, folders };
 }
 
-const exists = (path: string) =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
+const exists = (path: string) => stat(path).then(Boolean, () => false);
 
 async function skillHookRoot(folder: string, configDirectory: string): Promise<string> {
   const installedPlugin = INSTALLED_PLUGIN.exec(folder)?.[0];
@@ -91,13 +89,16 @@ async function skillHookRoot(folder: string, configDirectory: string): Promise<s
   return basename(skills) === "skills" ? dirname(skills) : folder;
 }
 
-async function windowsShell(): Promise<"bash" | "powershell"> {
-  const { CLAUDE_CODE_GIT_BASH_PATH, ProgramFiles = "", LOCALAPPDATA = "", PATH = "" } = process.env;
-  const programs = [ProgramFiles, process.env["ProgramFiles(x86)"] ?? "", join(LOCALAPPDATA, "Programs")];
-  const roots = programs.map((folder) => join(folder, "Git"));
-  for (const folder of PATH.split(delimiter)) if (await exists(join(folder, "git.exe"))) roots.push(dirname(folder));
-  for (const bash of [CLAUDE_CODE_GIT_BASH_PATH, ...roots.map((root) => join(root, "bin", "bash.exe"))])
-    if (bash && (await exists(bash))) return "bash";
+async function windowsShell({ gitBash = "", path = "" }: ClaudeShellSearch): Promise<"bash" | "powershell"> {
+  const candidates = /^(?:ba)?sh(?:\.exe)?$/iu.test(basename(gitBash)) ? [gitBash] : [];
+  candidates.push("C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files (x86)\\Git\\bin\\bash.exe");
+  for (const folder of path.split(delimiter)) {
+    const found = await Promise.all(["git.exe", "git.cmd", "git.bat"].map((name) => exists(join(folder, name))));
+    if (!found.includes(true)) continue;
+    candidates.push(join(folder, "..", "bin", "bash.exe"));
+    break;
+  }
+  for (const bash of candidates) if (await exists(bash)) return "bash";
   return "powershell";
 }
 
@@ -190,9 +191,11 @@ export function isSkillHookPlugin({ path }: SdkPluginConfig): boolean {
 export async function restoredSkills(
   stateDirectory: string,
   configDirectory: string,
+  shell: ClaudeShellSearch,
   opened: OpenedSkills,
   skipped: (error: unknown) => void,
 ): Promise<RestoredSkill[]> {
+  const defaultShell = process.platform === "win32" ? await windowsShell(shell) : "bash";
   const skills = new Map<string, Set<string>>();
   for (const [opening, folder] of opened.folders) {
     const names = skills.get(folder) ?? new Set();
@@ -205,7 +208,8 @@ export async function restoredSkills(
     try {
       const id = createHash("sha256").update(folder).digest("hex");
       const path = join(stateDirectory, PLUGIN_FOLDER, id);
-      if (await writeSkillHookPlugin(path, id, configDirectory, folder))
+      const root = (await skillHookRoot(folder, configDirectory)).replaceAll(sep, "/");
+      if (await writeSkillHookPlugin(path, folder, { id, root, defaultShell, scripts: [] }))
         restored.push({ id, names: [...names], plugin: { type: "local", path } });
     } catch (error) {
       skipped(error);
@@ -214,24 +218,11 @@ export async function restoredSkills(
   return restored;
 }
 
-async function writeSkillHookPlugin(
-  path: string,
-  id: string,
-  configDirectory: string,
-  folder: string,
-): Promise<boolean> {
+async function writeSkillHookPlugin(path: string, folder: string, skill: SkillHookTarget): Promise<boolean> {
   const metadata = lenientSkillMetadata(await readFile(join(folder, "SKILL.md"), "utf8"));
   if (!metadata) throw new Error("The header of an opened skill is not valid.");
   const declared = getRecord(metadata, "hooks");
   if (!declared || metadata.context === "fork") return false;
-  const windows = process.platform === "win32";
-  const root = await skillHookRoot(folder, configDirectory);
-  const skill: SkillHookTarget = {
-    id,
-    root: windows ? root.replaceAll("\\", "/") : root,
-    defaultShell: windows ? await windowsShell() : "bash",
-    scripts: [],
-  };
   const hooks: Record<string, DynamicRecord[]> = {};
   for (const event of Object.keys(declared).filter((name) => !EVENTS_WITHOUT_SKILL_HOOKS.test(name))) {
     const groups = getArray(declared, event).flatMap((group) => {
@@ -242,7 +233,7 @@ async function writeSkillHookPlugin(
     if (groups.length > 0) hooks[event] = groups;
   }
   if (Object.keys(hooks).length === 0) return false;
-  const manifest = { name: `openbot-skill-hooks-${id.slice(0, 12)}` };
+  const manifest = { name: `openbot-skill-hooks-${skill.id.slice(0, 12)}` };
   for (const directory of [".claude-plugin", "hooks"])
     await mkdir(join(path, directory), { recursive: true, mode: 0o700 });
   await replaceFile(join(path, ".claude-plugin", "plugin.json"), JSON.stringify(manifest));
@@ -251,13 +242,17 @@ async function writeSkillHookPlugin(
   return true;
 }
 
-export function reopenedSkillHooks(directory: string, skills: readonly RestoredSkill[]): NonNullable<Options["hooks"]> {
-  let typed: string | null = null;
-  const reopened = async (name: string | null) => {
+export function reopenedSkillHooks(
+  directory: string,
+  skills: readonly RestoredSkill[],
+  before: OpenedSkills | undefined,
+): NonNullable<Options["hooks"]> {
+  let typed: { readonly name: string; readonly prompt: string | undefined } | null = null;
+  const reopened = async (name: string | null, open = true) => {
     for (const { id, names } of skills) {
       if (!name || !names.includes(name)) continue;
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      await writeFile(join(directory, id), "", { mode: 0o600 });
+      await (open ? writeFile(join(directory, id), "", { mode: 0o600 }) : rm(join(directory, id), { force: true }));
     }
     return {};
   };
@@ -266,13 +261,17 @@ export function reopenedSkillHooks(directory: string, skills: readonly RestoredS
       ? reopened(openedSkill({ toolUseResult: input.tool_response }))
       : {};
   const expansion: HookCallback = async (input) => {
-    typed = input.hook_event_name === "UserPromptExpansion" ? input.command_name : null;
-    return {};
+    if (input.hook_event_name !== "UserPromptExpansion") return {};
+    typed = { name: input.command_name, prompt: input.prompt_id };
+    return reopened(typed.name);
   };
-  const submit: HookCallback = () => {
-    const name = typed;
+  const submit: HookCallback = async (input, _toolUseId, { signal }) => {
+    if (!typed || input.prompt_id === typed.prompt) return {};
+    const { name } = typed;
     typed = null;
-    return reopened(name);
+    const opened = await readOpenedSkills(input.transcript_path, before, signal).catch(() => null);
+    const isOpen = [...(opened?.names ?? [])].some(([id, value]) => value === name && !before?.names.has(id));
+    return isOpen ? {} : reopened(name, false);
   };
   return {
     PostToolUse: [{ matcher: "Skill", hooks: [toolUse] }],

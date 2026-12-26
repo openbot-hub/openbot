@@ -145,6 +145,7 @@ import {
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
 import {
+  type ClaudeShellSearch,
   isSkillHookPlugin,
   type OpenedSkills,
   REOPENED_SKILLS_VARIABLE,
@@ -178,6 +179,7 @@ import {
   cliLaunchPath,
   cliPathEnvironment,
   cliSpawnTarget,
+  windowsPathName,
 } from "./cli";
 import { LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
@@ -351,6 +353,10 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
     customApiHost,
     accountSetsApiHost: customApiHost !== sharedApiHost,
     showsReasoning: ownSettings.some((file) => file.showThinkingSummaries === true),
+    shellSearch: {
+      gitBash: environmentValue("CLAUDE_CODE_GIT_BASH_PATH"),
+      path: environmentValue(windowsPathName(process.env)),
+    },
   };
 });
 
@@ -2699,13 +2705,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     stateDirectory: string,
     threadId: string,
     cwd: string,
+    shell: ClaudeShellSearch,
   ) {
     const skipped = (error: unknown) =>
       queryLogger.warn("Claude resumes without the hooks of a skill that this chat opened.", { threadId, error });
     const restore = async (transcript: string, signal: AbortSignal) => {
       const opened = await readOpenedSkills(transcript, this.#openedSkills.get(threadId), signal);
       this.#openedSkills.set(threadId, opened);
-      return restoredSkills(stateDirectory, this.#configDirectory(), opened, skipped);
+      return restoredSkills(stateDirectory, this.#configDirectory(), shell, opened, skipped);
     };
     const transcript = yield* claudeTranscriptFile(threadId, cwd, this.#historyOptions).pipe(
       Effect.orElseSucceed(() => null),
@@ -2818,20 +2825,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
     const sideloadFlagsRefused = this.#sideloadFlagsRefused;
-    const restored =
-      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration
-        ? yield* this.#restoredSkills(stateDirectory, threadId, config.cwd)
-        : [];
-    const reopenedSkills =
-      stateDirectory && restored.length > 0
-        ? join(stateDirectory, "claude-reopened-skills", `${threadId}-${randomUUID()}`)
-        : null;
-    const skillPlugins = [
-      skillPlugin,
-      homeSkillPlugin,
-      ...(homeSetup?.plugins ?? []),
-      ...restored.map(({ plugin }) => plugin),
-    ].filter((plugin) => plugin !== null);
+    const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
+      (plugin) => plugin !== null,
+    );
     const plugins = sideloadFlagsRefused ? [] : skillPlugins;
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
@@ -2855,9 +2851,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       customApiHost,
       accountSetsApiHost,
       showsReasoning,
+      shellSearch,
     } = config.profileGeneration
       ? {
           settings: {},
+          shellSearch: {},
           firstPartyApi: CLAUDE_OTHER_API_VARIABLES.every(
             (name) => !(signInSettings.env?.[name] ?? cliEnvironment[name]),
           ),
@@ -2875,6 +2873,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           cliEnvironment,
           config.excludedInstructionFiles,
         );
+    const restored =
+      resume && stateDirectory && !config.workspaceOnly && !config.profileGeneration
+        ? yield* this.#restoredSkills(stateDirectory, threadId, config.cwd, shellSearch)
+        : [];
+    skillPlugins.push(...restored.map(({ plugin }) => plugin));
+    const reopenedSkills =
+      stateDirectory && restored.length > 0
+        ? join(stateDirectory, "claude-reopened-skills", `${threadId}-${randomUUID()}`)
+        : null;
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
       ...openBotSettings,
@@ -2990,7 +2997,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         config,
         threadId,
         settingSources,
-        reopenedSkills ? reopenedSkillHooks(reopenedSkills, restored) : {},
+        reopenedSkills ? reopenedSkillHooks(reopenedSkills, restored, this.#openedSkills.get(threadId)) : {},
       ),
       ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
       ...(plugins.length ? { plugins } : {}),

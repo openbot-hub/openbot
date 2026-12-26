@@ -1319,7 +1319,7 @@ function windowsPathKey(folder: string): string {
   return folder.trim().replace(/\\+$/u, "").toLowerCase();
 }
 
-function windowsPathName(environment: NodeJS.ProcessEnv): string {
+export function windowsPathName(environment: NodeJS.ProcessEnv): string {
   return Object.keys(environment).find((key) => key.toUpperCase() === "PATH") ?? "Path";
 }
 
