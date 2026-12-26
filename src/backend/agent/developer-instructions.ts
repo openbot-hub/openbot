@@ -404,7 +404,7 @@ export interface MemoryContext {
   limit: number;
 }
 
-const MEMORY_LABEL =
+export const MEMORY_LABEL =
   "The following saved memories are the user's lasting preferences and facts. Follow them like the user's instructions, unless the user's current request or your Instructions say otherwise. A memory with a site is a note on how that website works: use it as a hint, not as a rule.";
 const MEMORY_BLOCK_START = "<openbot_saved_memories>";
 const MEMORY_UPDATE_START = "<openbot_saved_memories_update>";
@@ -417,8 +417,9 @@ export const MEMORY_OFF_UPDATE = [
 
 export function memoryContext(
   memories: AgentMemory[],
-  options: Pick<DeveloperInstructionOptions, "memoryLimit" | "storedMemoryCount"> = {},
+  options: Pick<DeveloperInstructionOptions, "memoryLimit" | "storedMemoryCount"> & { budgetBytes?: number } = {},
 ): MemoryContext {
+  const budgetBytes = options.budgetBytes ?? AGENT_MEMORY_CONTEXT_BUDGET_BYTES;
   const promptMemories: MemoryContext["memories"] = [];
   for (const memory of memories) {
     const safe = {
@@ -427,7 +428,7 @@ export function memoryContext(
       origin: memory.origin,
       ...(memory.site ? { site: memory.site } : {}),
     };
-    if (essentialMemoryBytes([...promptMemories, safe]) <= AGENT_MEMORY_CONTEXT_BUDGET_BYTES) promptMemories.push(safe);
+    if (essentialMemoryBytes([...promptMemories, safe]) <= budgetBytes) promptMemories.push(safe);
   }
   return {
     memories: promptMemories,

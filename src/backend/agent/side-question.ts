@@ -3,6 +3,7 @@ import { claudeAsideNotesWithLaterNote, isNarrationItemId } from "@openbot/contr
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_WELCOME_ITEM_TYPE,
+  type AgentMemory,
   type AgentSummary,
   type AskSideQuestionInput,
   CHANNEL_RESUME_ITEM_TYPE,
@@ -13,7 +14,13 @@ import {
   type HostSharedInstructions,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
-import { instructionsFileSection, sharedInstructionsSection, tagSafe } from "./developer-instructions";
+import {
+  instructionsFileSection,
+  MEMORY_LABEL,
+  memoryContext,
+  sharedInstructionsSection,
+  tagSafe,
+} from "./developer-instructions";
 import { openBotSideQuestionPersonality } from "./openbot-personality";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 
@@ -22,6 +29,7 @@ export const SIDE_QUESTION_PROGRESS_STEPS = 30;
 const MESSAGE_CHARACTERS = INPUT_LIMITS.sideQuestionEarlierText;
 const CHAT_CHARACTERS = 60_000;
 const EARLIER_CHARACTERS = 60_000;
+const MEMORY_BUDGET_BYTES = 48 * 1024;
 const PROGRESS_NOTE_LIMIT = 20;
 const PROGRESS_NOTE_CHARACTERS = 600;
 const PROGRESS_COMMAND_CHARACTERS = 200;
@@ -142,6 +150,17 @@ function currentWorkSection(
   ];
 }
 
+function memoriesSection(memories: AgentMemory[]): string[] {
+  const sent = memoryContext(memories, { budgetBytes: MEMORY_BUDGET_BYTES }).memories;
+  if (sent.length === 0) return [];
+  return [
+    MEMORY_LABEL,
+    "<saved_memories>",
+    promptJson(sent.map(({ text, site }) => ({ text, ...(site ? { site } : {}) }))),
+    "</saved_memories>",
+  ];
+}
+
 export function sideQuestionPrompt(
   agent: AgentSummary,
   messages: readonly ConversationMessage[],
@@ -149,10 +168,11 @@ export function sideQuestionPrompt(
   instructionsFile?: PromptInstructionsFile | null,
   sharedInstructions?: HostSharedInstructions,
   running: RunningTurnProgress | null = null,
+  memories: AgentMemory[] = [],
 ): string {
   const earlier = earlierTurns(input);
   return [
-    openBotSideQuestionPersonality(agent.name, agent.title),
+    openBotSideQuestionPersonality(agent.name, agent.title, input.taskId !== undefined),
     "<agent_profile>",
     promptJson({
       name: agent.name,
@@ -162,6 +182,7 @@ export function sideQuestionPrompt(
     "</agent_profile>",
     ...instructionsFileSection(instructionsFile),
     ...sharedInstructionsSection(sharedInstructions, instructionsFile?.fileName ?? "AGENTS.md"),
+    ...memoriesSection(memories),
     "<chat>",
     promptJson(chatTranscript(agent, messages)),
     "</chat>",
