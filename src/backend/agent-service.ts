@@ -290,7 +290,13 @@ import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
-import { AgentRemoval, AgentRemovalFailed, type DeletedChat, type ProviderHistoryChoice } from "./agent/agent-removal";
+import {
+  AgentRemoval,
+  AgentRemovalFailed,
+  type DeletedChat,
+  isFolderAccessRefused,
+  type ProviderHistoryChoice,
+} from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
@@ -8924,7 +8930,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (Result.isSuccess(second)) return;
     yield* this.#store.leftFolders.save({ ...folder, noticeShown: true });
     logger.warn("Could not remove the folder of a deleted agent.", toLogValue(second.failure.cause));
-    this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld")));
+    this.#emitError(
+      "agent_folder_held",
+      new Error(
+        sourceText(
+          isFolderAccessRefused(second.failure) ? "error.agent.deletedFolderRefused" : "error.agent.deletedFolderHeld",
+        ),
+      ),
+    );
   });
 
   deleteChannel(channelId: string): Effect.Effect<void, AgentLifecycleFailed> {

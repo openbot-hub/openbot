@@ -417,8 +417,8 @@ export class AgentRemoval {
               : Effect.fail(failure),
           ),
           Effect.catch((failure) =>
-            process.platform === "win32" && removalErrorCode(failure).code === "EBUSY"
-              ? this.#deleteBeforeFolder(agent.id)
+            process.platform === "win32" && leavesFolder(removalErrorCode(failure).code)
+              ? this.#deleteBeforeFolder(agent.id, failure)
               : Effect.fail(failure),
           ),
         );
@@ -476,14 +476,20 @@ export class AgentRemoval {
     });
   });
 
-  #deleteBeforeFolder(agentId: string): Effect.Effect<AgentSummary | null, AgentRemovalFailed> {
+  #deleteBeforeFolder(
+    agentId: string,
+    failure: AgentRemovalFailed,
+  ): Effect.Effect<AgentSummary | null, AgentRemovalFailed> {
     return removalStep(() => this.#hooks.folderProviders(agentId)).pipe(
       Effect.flatMap((providers) =>
         this.#store.deleteAgentBeforeItsFolder(agentId, providers).pipe(toAgentRemovalFailed),
       ),
       Effect.tap(() =>
         Effect.sync(() =>
-          this.#logger.info("Deleted an agent whose folder is still in use. The folder is removed later.", { agentId }),
+          this.#logger.info("Deleted an agent whose folder could not be removed now. The folder is removed later.", {
+            agentId,
+            ...removalErrorCode(failure),
+          }),
         ),
       ),
     );
@@ -555,6 +561,11 @@ const isDamagedIndex = (failure: AgentRemovalFailed): boolean =>
   removalErrorCode(failure).errcode === SQLITE_CORRUPT_INDEX;
 
 const isPermissionRefusal = (code: string | undefined): boolean => code === "EACCES" || code === "EPERM";
+
+const leavesFolder = (code: string | undefined): boolean =>
+  code === "EBUSY" || code === "ENOTEMPTY" || isPermissionRefusal(code);
+
+export const isFolderAccessRefused = (failure: unknown): boolean => isPermissionRefusal(removalErrorCode(failure).code);
 
 function removalErrorCode(failure: unknown): { code?: string; errcode?: number } {
   let cause = failure;

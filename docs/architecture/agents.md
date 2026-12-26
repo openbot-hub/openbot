@@ -3186,13 +3186,14 @@ the sidebar or Library cleanup fails after an agent is deleted, the tool logs it
 agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
 checks these rules.
 On Windows, a program that uses the agent's folder keeps the folder from removal, for example the
-provider process that this agent shares with others. `AgentRemoval` then removes the agent and its
-record at once, and `LeftAgentFolders` saves the folder that is left in `agent-folder-removals/` in the
-user data folder (#40165). After each idle check of the providers, also after a restart,
+provider process that this agent shares with others. Windows can also refuse access to a file in the
+folder (`EPERM`, `EACCES`) or keep a folder from removal because it is not empty yet (`ENOTEMPTY`, #42014).
+In each of these cases `AgentRemoval` removes the agent and its record at once, and `LeftAgentFolders`
+saves the folder that is left in `agent-folder-removals/` in the user data folder (#40165). After each idle check of the providers, also after a restart,
 `AgentService` tries to remove these folders again. It waits while work uses a provider process that
-can hold the folder. When a different program holds the folder, it shows one `agent_folder_held` error and
-goes on. It never removes the folder of an agent that is in the list again. The `delete_agent` result
-marks such an agent with `folderLeft: true`.
+can hold the folder. When a different program holds the folder, or Windows still refuses access, it shows
+one `agent_folder_held` error with the text for that cause and goes on. It never removes the folder of an
+agent that is in the list again. The `delete_agent` result marks such an agent with `folderLeft: true`.
 An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
 any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
 execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). It deletes them

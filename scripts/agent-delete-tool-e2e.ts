@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -108,7 +108,9 @@ const agents = new AgentService({
 
 const approvals: { requestId: string | number; reason: string | null }[] = [];
 const queueEvents: { agentId: string; senders: string[] }[] = [];
+const folderNotices: string[] = [];
 agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "agent_folder_held") folderNotices.push(event.message);
   if (event.type === "approval") approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
   if (event.type === "queue-changed")
     queueEvents.push({
@@ -182,6 +184,16 @@ const callFromRoutine = (name: string, agentId: string, agentIds: string[]) =>
   routineCall(name, agentId, callText(agentIds));
 
 const heldReleases = () => readJsonLines<{ threadId: string; at: number }>(heldLog);
+
+function useWindowsFolderRemoval(): () => void {
+  const platform = process.platform;
+  const removalCode = /\/agent-(?:removal|store)\.ts/u;
+  Object.defineProperty(process, "platform", {
+    configurable: true,
+    get: () => (removalCode.test(new Error().stack?.split("\n").slice(2, 4).join("\n") ?? "") ? "win32" : platform),
+  });
+  return () => Object.defineProperty(process, "platform", { configurable: true, value: platform });
+}
 
 let outside: Awaited<ReturnType<typeof openOutsideAccess>> | null = null;
 const exists = (agentId: string) => agents.listAgents().some((agent) => agent.id === agentId);
@@ -560,6 +572,43 @@ try {
     "A saved folder removal does not touch the folder of an agent in the list",
     exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
+
+  const refused = await profile("Refused Folder");
+  const refusedFolder = join(agentFolder(refused.id), "tmp");
+  mkdirSync(refusedFolder);
+  writeFileSync(join(refusedFolder, "notes.txt"), "refused");
+  chmodSync(refusedFolder, 0o500);
+  const restorePlatform = useWindowsFolderRemoval();
+  try {
+    const cards = approvals.length;
+    const refusedCall = callFromChat("delete an agent with a refused folder", chief.id, [refused.id]);
+    const refusedCard = await waitFor("the card for the refused folder", () => approvals[cards]);
+    await runCauseEffect(agents.respondToApproval({ requestId: refusedCard.requestId, decision: "accept" }));
+    const refusedResult = await refusedCall;
+    const refusedRow = JSON.parse(refusedResult.text).results?.[0];
+    pass(
+      "On Windows, an agent goes away also when the system refuses to remove its files",
+      !exists(refused.id) && refusedRow?.ok === true && refusedRow.folderLeft === true && existsSync(refusedFolder),
+      refusedResult.text,
+    );
+    await waitFor("the notice about the refused files", () => folderNotices.length > 0);
+    pass(
+      "One notice says that Windows refused to remove the files, and the removal stays saved",
+      folderNotices.length === 1 &&
+        folderNotices[0] === sourceText("error.agent.deletedFolderRefused") &&
+        existsSync(join(removals, `${refused.id}.json`)),
+      JSON.stringify(folderNotices),
+    );
+    chmodSync(refusedFolder, 0o700);
+    await waitFor("the refused folder to go", () => !existsSync(join(removals, `${refused.id}.json`)));
+    pass(
+      "OpenBot removes the files by itself when the system permits it, with no second notice",
+      !existsSync(agentFolder(refused.id)) && folderNotices.length === 1,
+    );
+  } finally {
+    restorePlatform();
+    if (existsSync(refusedFolder)) chmodSync(refusedFolder, 0o700);
+  }
 
   report.passed = true;
 } catch (error) {

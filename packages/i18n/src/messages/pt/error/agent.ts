@@ -190,6 +190,8 @@ export const messages = {
     "O OpenBot não tem permissão para remover alguns arquivos da pasta deste agente. Peça ao administrador do computador em que este agente roda para removê-los e exclua o agente novamente.",
   "error.agent.deletedFolderHeld":
     "Outro programa ainda usa a pasta de um agente excluído. Feche esse programa e o OpenBot removerá a pasta automaticamente.",
+  "error.agent.deletedFolderRefused":
+    "Um agente foi excluído, mas o Windows recusou a remoção de alguns arquivos dele. Feche os programas que o agente iniciou ou reinicie o computador em que ele rodava, e o OpenBot removerá os arquivos automaticamente. Se restarem arquivos na pasta Agents do OpenBot, peça ao administrador desse computador para removê-los.",
   "error.agent.deleteWhenFolderFree":
     "Outro trabalho no OpenBot ainda usa a pasta deste agente. O OpenBot exclui este agente quando esse trabalho terminar. Se o OpenBot fechar ou reiniciar antes disso, exclua este agente de novo.",
   "error.agent.duplicationBusy": "Este agente já está em duplicação.",

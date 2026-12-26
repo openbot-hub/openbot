@@ -187,6 +187,8 @@ export const messages = {
     "OpenBot nie ma uprawnień do usunięcia niektórych plików w folderze tego agenta. Poproś administratora komputera, na którym działa ten agent, o ich usunięcie, a potem usuń agenta ponownie.",
   "error.agent.deletedFolderHeld":
     "Inny program nadal używa folderu usuniętego agenta. Zamknij ten program, a OpenBot sam usunie folder.",
+  "error.agent.deletedFolderRefused":
+    "Agent został usunięty, ale system Windows odmówił usunięcia niektórych jego plików. Zamknij programy uruchomione przez agenta albo uruchom ponownie komputer, na którym działał, a OpenBot sam usunie te pliki. Jeśli pliki zostaną w folderze Agents aplikacji OpenBot, poproś administratora tego komputera o ich usunięcie.",
   "error.agent.deleteWhenFolderFree":
     "Inna praca w OpenBot nadal używa folderu tego agenta. OpenBot usunie tego agenta, gdy ta praca się zakończy. Jeśli OpenBot zostanie wcześniej zamknięty lub uruchomiony ponownie, usuń tego agenta ponownie.",
   "error.agent.duplicationBusy": "Ten agent jest już duplikowany.",
