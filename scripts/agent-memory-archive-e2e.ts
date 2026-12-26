@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { redactText, registerSecretValue } from "@openbot/logging";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-memory-archive-e2e");
@@ -731,6 +732,34 @@ try {
       "No row is left.",
     );
     return {};
+  });
+
+  await check("a saved secret in one memory stays masked and the agent can still read every memory", async () => {
+    const secret = "juniper-lantern-42";
+    registerSecretValue(secret);
+    const plainId = service.createMemory({ agentId, text: "Router model is Juniper." }).id;
+    const secretId = service.createMemory({ agentId, text: `Router login:\n${secret}` }).id;
+    const bodies: Record<string, string> = {};
+    for (const [tool, call] of [
+      ["list_memories", listAll()],
+      ["search_memories", search("Router")],
+    ] as const) {
+      await send(agentId, `Read them. ${call}`);
+      const { success, body } = lastToolResult(tool);
+      assert.ok(success);
+      const { memories }: { memories: { id: string; text: string; revision: number }[] } = JSON.parse(body);
+      assert.deepEqual(
+        new Map(memories.map((memory) => [memory.id, memory.text])),
+        new Map([
+          [plainId, "Router model is Juniper."],
+          [secretId, "Router login:\n[redacted]"],
+        ]),
+      );
+      assert.ok(memories.every((memory) => Number.isInteger(memory.revision)));
+      bodies[tool] = body;
+    }
+    assert.ok(!redactText(`Router login:\n${secret}`).includes(secret), "Logs still mask the secret.");
+    return bodies;
   });
 
   report.passed = true;

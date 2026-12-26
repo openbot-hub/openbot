@@ -49,7 +49,10 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. The replies of `search_memories` and `list_memories` mask the text and the site of
+  each memory (`memoryRecallResult`), not the finished JSON: the IDs, dates, revisions and flags that
+  OpenBot makes stay readable. Logs, exports and the other send paths do not change. Decided by the
+  automation under the maintainer's delegation of 2026-12-21 (#11757).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust

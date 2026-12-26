@@ -15,7 +15,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets } from "@openbot/logging";
+import { redactSecrets, redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { z } from "zod";
 import {
   type AgentMemoryListPage,
@@ -945,12 +945,21 @@ export class AgentMemories {
   }
 }
 
-function memoryRecallResult(
-  result: AgentMemorySearchResult | AgentMemoryListPage,
+export function memoryRecallResult(
+  found: AgentMemorySearchResult | AgentMemoryListPage,
   redact: (value: string) => string,
 ): { response: OpenBotToolResponse; count: number } {
+  const mask = (value: string) => redactSecretsKeepingUnscanned(redact(value));
+  const result = {
+    ...found,
+    memories: found.memories.map((memory) => ({
+      ...memory,
+      text: mask(memory.text),
+      ...(memory.site === undefined ? {} : { site: mask(memory.site) }),
+    })),
+  };
   while (
-    Buffer.byteLength(redact(JSON.stringify(result)), "utf8") > AGENT_MEMORY_CONTEXT_BUDGET_BYTES &&
+    Buffer.byteLength(JSON.stringify(result), "utf8") > AGENT_MEMORY_CONTEXT_BUDGET_BYTES &&
     result.memories.length > 0
   ) {
     result.memories.pop();
@@ -958,7 +967,7 @@ function memoryRecallResult(
     if ("nextCursor" in result) result.nextCursor = result.memories.at(-1)?.id ?? null;
   }
   return {
-    response: { success: true, contentItems: [{ type: "inputText", text: redact(JSON.stringify(result)) }] },
+    response: { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(result) }] },
     count: result.memories.length,
   };
 }

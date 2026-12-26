@@ -2,11 +2,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue } from "@openbot/logging";
+import { redactSecrets, redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { memoryRecallResult } from "./agent/agent-memories";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  redactMcpModelText,
+  redactMcpRecord,
+  redactMcpValues,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -169,6 +176,88 @@ describe("redactMcpRecord", () => {
     expect(named).not.toContain("plain-value-1");
     for (const tail of ['"tokens": {\n  "prod": "plain-value-2"\n}', "tokens = {'prod': 'plain-value-2'}"])
       expect(JSON.stringify(redactMcpRecord(record(tail), []))).not.toContain("plain-value-2");
+  });
+});
+
+describe("memoryRecallResult", () => {
+  const memoryId = (index: number) => `4096c0de-0000-4000-8000-${String(index).padStart(12, "0")}`;
+
+  function recalled(texts: readonly string[], appValues: readonly string[], site?: string) {
+    const { response, count } = memoryRecallResult(
+      {
+        memories: texts.map((text, index) => ({
+          id: memoryId(index),
+          agentId: "agent",
+          text,
+          origin: "automatic",
+          sourceTurnId: null,
+          createdAt: "2026-12-24T00:00:00.000Z",
+          updatedAt: "2026-12-24T00:00:00.000Z",
+          inclusion: "searchable",
+          userControlled: false,
+          revision: 4096,
+          ...(site === undefined ? {} : { site }),
+        })),
+        hasMore: false,
+        nextCursor: null,
+      },
+      (text) => redactMcpValues(text, appValues, redactSecrets),
+    );
+    const body = response.contentItems[0]?.type === "inputText" ? response.contentItems[0].text : "";
+    return { body, count, page: JSON.parse(body) };
+  }
+
+  it("keeps the memories, IDs and revisions readable when a masked value would break the JSON (#11757)", () => {
+    registerSecretValue("juniper-lantern-42");
+    const { page } = recalled(
+      ["Likes tea.", "Router login:\njuniper-lantern-42 is the code", "The port is 4096."],
+      ["4096"],
+    );
+    expect(page.memories.map(({ text }: { text: string }) => text)).toEqual([
+      "Likes tea.",
+      "Router login:\n[redacted] is the code",
+      "The port is •••.",
+    ]);
+    expect(page.memories[0]).toMatchObject({ id: memoryId(0), revision: 4096, userControlled: false });
+    expect(page.hasMore).toBe(false);
+  });
+
+  it("masks a saved secret, a known key format and an app value in the text and the site", () => {
+    registerSecretValue("juniper-lantern-42");
+    const { body } = recalled(
+      ["Key:\nsk-ant-api03-abcdefghijkl", "Code juniper-lantern-42", 'App value mag"pie\\77'],
+      ['mag"pie\\77', "magpie-host"],
+      "magpie-host.example",
+    );
+    for (const secret of ["sk-ant-api03", "juniper", "pie", "magpie-host"]) expect(body).not.toContain(secret);
+    expect(redactText("Key:\nsk-ant-api03-abcdefghijkl, code juniper-lantern-42")).toBe(
+      "Key:\n[redacted], code [redacted]",
+    );
+  });
+
+  it("masks a secret after many brackets and keeps ordinary text there", () => {
+    const brackets = "[x] ".repeat(16);
+    const { page } = recalled(
+      [
+        `${brackets}{"headers":{"X-Custom":"hunter2horse"}}`,
+        `${brackets}{"name":"X-Api-Key","value":"hunter2horse"}`,
+        `${brackets}[docs](https://example.com) stay`,
+      ],
+      [],
+    );
+    expect(JSON.stringify(page)).not.toContain("hunter2horse");
+    expect(page.memories[2].text).toBe(`${brackets}[docs](https://example.com) stay`);
+  });
+
+  it("leaves out whole memories when the masked reply is over the size limit", () => {
+    const { body, count, page } = recalled(
+      Array.from({ length: 20 }, () => "x".repeat(1_000)),
+      [],
+    );
+    expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(8_192);
+    expect(count).toBe(page.memories.length);
+    expect(count).toBeGreaterThan(0);
+    expect(page).toMatchObject({ hasMore: true, nextCursor: memoryId(count - 1) });
   });
 });
 
