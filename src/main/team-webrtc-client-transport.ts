@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { SIGNAL_GO_AWAY_WITHIN_MS_LIMIT } from "@openbot/contracts/signal-protocol/messages";
 import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
@@ -77,7 +78,6 @@ import {
 import { type RemoteRequestProfile, startRemoteRequest } from "@openbot/team-client/sync-profile";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
-import type { RemoteConnectionBootstrap } from "./central-auth-manager";
 import type {
   RemoteHostSummary,
   RemoteInvitePreview,
@@ -146,13 +146,13 @@ interface TeamWebRtcClientTransportOptions {
     hostId: string,
     clientPublicKey: string,
   ) => Effect.Effect<
-    { sessionId: string; hostId: string; expiresAt: number; ticket?: RemoteConnectionBootstrap | null },
+    { sessionId: string; hostId: string; expiresAt: number; ticket?: RemoteSessionTicket | null },
     CentralAuthOperationError
   >;
   issueTicket: (
     sessionId: string,
     clientPublicKey: string,
-  ) => Effect.Effect<RemoteConnectionBootstrap, CentralAuthOperationError>;
+  ) => Effect.Effect<RemoteSessionTicket, CentralAuthOperationError>;
   endSession: (sessionId: string) => Effect.Effect<void, CentralAuthOperationError>;
   createInvite: (
     hostId: string,
@@ -1389,7 +1389,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     });
   });
 
-  #rememberSession(hostId: string, active: ActiveHost, bootstrap: RemoteConnectionBootstrap): Effect.Effect<void> {
+  #rememberSession(hostId: string, active: ActiveHost, bootstrap: RemoteSessionTicket): Effect.Effect<void> {
     this.#previousSignal = bootstrap.signalUrl;
     if (active.cancelled || this.#active.get(hostId) !== active) return Effect.void;
     const { connectTrace, sessionCache } = this.#options;
@@ -1418,7 +1418,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     let sessionId = existingSessionId;
     let startedNewSession = false;
     const bootstrap = yield* Effect.gen({ self: this }, function* () {
-      let startedTicket: RemoteConnectionBootstrap | null = null;
+      let startedTicket: RemoteSessionTicket | null = null;
       if (!sessionId) {
         const session = yield* this.#options.startSession(hostId, clientPublicKey).pipe(toRemoteWorkflowError);
         sessionId = session.sessionId;
@@ -2172,7 +2172,6 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         this.#scheduleEventAck(hostId);
         this.#sendRecoverable(
           hostId,
-          "events",
           encodeTeamProtocolV2Frame({
             version: 2,
             type: "event-control",
@@ -2202,15 +2201,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         this.emit("sync", hostId, sync);
         return;
       }
-      const optional =
-        frame.type === "event"
-          ? optionalTeamEvent(frame.payload, {
-              routineCards: true,
-              agentTaskUiBlocks: true,
-              promptMultiSelect: true,
-              deltaItemType: true,
-            })
-          : null;
+      const optional = optionalTeamEvent(frame.payload, {
+        routineCards: true,
+        agentTaskUiBlocks: true,
+        promptMultiSelect: true,
+        deltaItemType: true,
+      });
       const decoded = optional
         ? { status: "known" as const, event: optionalTeamEventToCurrent(optional) }
         : decodeTeamProtocolV8CurrentEvent(frame);
@@ -2256,7 +2252,6 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   #sendEventAck(hostId: string): void {
     this.#sendRecoverable(
       hostId,
-      "events",
       encodeTeamProtocolV2Frame({
         version: 2,
         type: "event-ack",
@@ -2302,10 +2297,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     else this.emit("error", hostId, code, message);
   };
 
-  #sendRecoverable(hostId: string, channel: "events", data: string): void {
+  #sendRecoverable(hostId: string, data: string): void {
     void Effect.runPromise(
       this.#owned(
-        TeamClientBridge.use((bridge) => bridge.send(hostId, channel, data)).pipe(Effect.catch(() => Effect.void)),
+        TeamClientBridge.use((bridge) => bridge.send(hostId, "events", data)).pipe(Effect.catch(() => Effect.void)),
       ),
     );
   }

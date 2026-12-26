@@ -22,6 +22,7 @@ import {
   decodeChannelPage,
   decodeChannelSummaries,
   decodeCreditsAskMuted,
+  decodeMediaApprovalRead,
   decodeSaveAgentProfileResult,
   decodeSaveSkillSuggestionResult,
   decodeServerRecap,
@@ -36,7 +37,6 @@ import {
   parseChannelCommand,
   parseChannelRead,
   parseChannelThreadCommand,
-  parseCreditsAskMutedInput,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
   parseMeetModelRequest,
@@ -222,7 +222,6 @@ import {
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   decodeCreditsHoldResponse,
-  decodeMediaApprovalReadResponse,
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
@@ -2367,7 +2366,7 @@ export function agentIpcHandlers({
           if (!remoteServers.supportsCapability(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY))
             return { media: null, hold: null };
           return runCauseEffect(
-            remoteServers.request(serverId, MEDIA_APPROVAL_CHOICE_ROUTES.read, decodeMediaApprovalReadResponse, {
+            remoteServers.request(serverId, MEDIA_APPROVAL_CHOICE_ROUTES.read, decodeMediaApprovalRead, {
               method: "POST",
               body: { ...parsed },
             }),
@@ -2408,7 +2407,7 @@ export function agentIpcHandlers({
           );
         },
       }),
-      setCreditsAskMuted: scopedHandler(parseCreditsAskMutedInput, {
+      setCreditsAskMuted: scopedHandler(decodeCreditsAskMuted, {
         local: ({ muted }) => runCauseEffect(creditAsks.setMuted(null, muted)),
         remote: ({ muted }, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY))

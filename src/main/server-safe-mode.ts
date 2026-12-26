@@ -10,7 +10,7 @@ import { app } from "electron";
 import { createCentralAuthManager } from "./account-service-access";
 import { isFinalClientError } from "./central-auth-manager";
 import { readSignalHomeChoice, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal-home";
-import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER } from "./hosted-update-adapter";
+import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER, usesHostedRuntimeDirectory } from "./hosted-update-adapter";
 import { listenLoopback } from "./listen-loopback";
 import { toRemoteWorkflowError } from "./remote-service-effects";
 import { ensureDefaultSessionConfigured } from "./session-configuration";
@@ -38,7 +38,7 @@ export interface ServerSafeMode {
 }
 
 export function safeModeMarkerDirectory(environment: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
-  if (platform !== "linux" || environment.XDG_RUNTIME_DIR?.trim() !== HOSTED_RUNTIME_DIRECTORY) return null;
+  if (platform !== "linux" || !usesHostedRuntimeDirectory(environment)) return null;
   return existsSync(HOSTED_UPDATE_TRIGGER) ? HOSTED_RUNTIME_DIRECTORY : null;
 }
 

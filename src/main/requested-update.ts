@@ -419,22 +419,19 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
-    yield* this.#updater
-      .installUpdate(policy ? { silent: true } : {})
-      .pipe(Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause })))
-      .pipe(
-        Effect.catch((failure) =>
-          Effect.sync(() => {
-            policy?.recordInstallFailure();
-            this.#installFailed(schedule, failure.cause);
-          }),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            this.#installing = false;
-          }),
-        ),
-      );
+    yield* this.#updater.installUpdate(policy ? { silent: true } : {}).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          policy?.recordInstallFailure();
+          this.#installFailed(schedule, failure.cause);
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#installing = false;
+        }),
+      ),
+    );
   });
 
   readonly #passesPolicy = Effect.fn("RequestedUpdate.passesPolicy")(function* (

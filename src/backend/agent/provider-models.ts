@@ -8,7 +8,7 @@ export function modelDisplayName(name: string): string {
   return name.slice(0, INPUT_LIMITS.modelName);
 }
 
-function opencodeModelRank(model: AgentModelOption): number {
+export function opencodeModelRank(model: AgentModelOption): number {
   const recommended = OPENCODE_RECOMMENDED_FREE_MODELS.length;
   if (isFreeOpencodeModel(model.id, model.name)) {
     const place = OPENCODE_RECOMMENDED_FREE_MODELS.indexOf(model.id.toLowerCase());
@@ -27,10 +27,6 @@ export function modelsOnSharedLimit(provider: AgentProvider, limited: string, mo
   const free = models.filter((model) => model.provider === provider && onOpencodeFreeLimit(model));
   return free.some((model) => model.id === limited) ? free.map((model) => model.id) : [];
 }
-
-export const PREFERRED_MODEL_ORDER: ReadonlyMap<AgentProvider, (model: AgentModelOption) => number> = new Map([
-  ["opencode", opencodeModelRank],
-]);
 
 const THINKING_VARIANT_SUFFIX = ",thinking";
 
@@ -93,14 +89,14 @@ export function newestOfFamily(models: readonly AgentModelOption[], modelId: str
   const family = modelFamily(modelId);
   if (!family) return null;
   const variant = modelVariant(modelId);
-  const sameVariant = (model: AgentModelOption) => Number(modelVariant(model.id) !== variant);
+  const otherVariant = (model: AgentModelOption) => Number(modelVariant(model.id) !== variant);
   return (
     models
       .filter((model) => modelFamily(model.id) === family)
       .map((model) => ({ model, version: { ...model, name: model.name.slice(model.name.lastIndexOf("/") + 1) } }))
       .sort(
         (left, right) =>
-          compareModelVersions(left.version, right.version) || sameVariant(left.model) - sameVariant(right.model),
+          compareModelVersions(left.version, right.version) || otherVariant(left.model) - otherVariant(right.model),
       )[0]?.model ?? null
   );
 }

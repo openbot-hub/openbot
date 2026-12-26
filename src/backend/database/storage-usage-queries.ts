@@ -70,7 +70,6 @@ export function storagePlacementPage(
   db: DatabaseSync,
   afterId: string,
   threadId?: string,
-  limit = STORAGE_PLACEMENT_PAGE,
 ): { placements: StoragePlacement[]; nextId: string | null } {
   const upperBound = threadId === undefined ? [] : [`${threadId};`];
   const rows = databaseRows(
@@ -80,7 +79,7 @@ export function storagePlacementPage(
          WHERE owner_kind = 'thread-message' AND attachment_id > ? ${threadId === undefined ? "" : "AND attachment_id < ?"}
          ORDER BY attachment_id LIMIT ?`,
       )
-      .all(afterId, ...upperBound, limit),
+      .all(afterId, ...upperBound, STORAGE_PLACEMENT_PAGE),
   );
   const placements: StoragePlacement[] = [];
   for (const row of rows) {
@@ -88,7 +87,10 @@ export function storagePlacementPage(
     if (placement) placements.push(placement);
   }
   const last = rows.at(-1);
-  return { placements, nextId: rows.length < limit || !last ? null : requiredStringColumn(last, "attachment_id") };
+  return {
+    placements,
+    nextId: rows.length < STORAGE_PLACEMENT_PAGE || !last ? null : requiredStringColumn(last, "attachment_id"),
+  };
 }
 
 export function storagePlacement(row: DynamicRecord): StoragePlacement | null {
