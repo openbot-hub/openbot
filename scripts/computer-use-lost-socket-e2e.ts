@@ -75,6 +75,7 @@ const server = createServer((socket) => {
       const result = request.method === "list" ? { tools: [] } : answerOf(request.name, request.args ?? {});
       const send = () => socket.write(JSON.stringify({ ok: true, result }) + "\\n");
       if (request.args?.hangs) desktopHeld = true;
+      if (request.args?.half) socket.write('{"ok":true,');
       if (request.name === "run_script" && desktopHeld) {
         socket.write(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "script timed out" }], isError: true } }) + "\\n");
         continue;
@@ -106,6 +107,7 @@ interface DriverCallArguments {
   other_error?: string;
   include_screenshot?: boolean;
   hangs?: boolean;
+  half?: boolean;
   refused?: boolean;
   shows_refusal?: boolean;
   takes_ms?: number;
@@ -171,6 +173,20 @@ function callDriver(address: string, name: string, args: DriverCallArguments = {
       socket.destroy();
     });
     socket.write(`${JSON.stringify({ method: "call", name, args })}\n`);
+  });
+}
+
+function callInARow(address: string, calls: { name: string; args: DriverCallArguments }[]): Promise<string[]> {
+  return new Promise((done, fail) => {
+    const socket = connect(address);
+    let received = "";
+    socket.on("error", fail);
+    socket.on("close", () => done(received.split("\n").filter(Boolean)));
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString("utf8");
+      if (received.split("\n").length > calls.length) socket.end();
+    });
+    socket.write(calls.map((call) => `${JSON.stringify({ method: "call", ...call })}\n`).join(""));
   });
 }
 
@@ -532,7 +548,14 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     await delay(CHECK_MS * 5);
     assert(rig.spawns() === 1, "A slow action or a window text restarted the driver.");
 
-    const stuck = callDriver(address, "press_key", { hangs: true });
+    const queued = await callInARow(address, [
+      { name: "browser_prepare", args: { takes_ms: 700 } },
+      { name: "click", args: { takes_ms: 900 } },
+    ]);
+    assert(queued.length === 2 && queued.every((line) => line.includes(`pid ${firstPid}`)), "A queued click failed.");
+    assert(rig.spawns() === 1, "A click behind a call that waits for the user restarted the driver.");
+
+    const stuck = callDriver(address, "press_key", { hangs: true, half: true });
     const waiting = callDriver(otherAddress, "press_key");
     const reading = callDriver(otherAddress, "get_window_state", { takes_ms: 60_000 });
     for (const answer of await Promise.all([stuck, waiting, reading]))
@@ -551,10 +574,16 @@ async function inputChecks(): Promise<Record<string, boolean>> {
     rig.skew(130_000);
     const refused = await callDriver(address, "press_key", { refused: true });
     assert(refused.includes("still holds the desktop"), "The refusal of the driver did not reach the agent.");
+    await delay(CHECK_MS * 5);
+    assert(rig.spawns() === 2, "The first refusal restarted the driver.");
+    rig.skew(31_000);
+    await callDriver(address, "press_key", { refused: true });
     await restarted(2);
 
     rig.skew(600_000);
     await callDriver(address, "run_script", { hangs: true });
+    await callDriver(address, "press_key", { refused: true });
+    rig.skew(31_000);
     await callDriver(address, "press_key", { refused: true });
     await restarted(3);
     assert((await callDriver(address, "press_key")).includes("pid "), "Input did not work after a stuck script.");
@@ -570,6 +599,8 @@ async function inputChecks(): Promise<Record<string, boolean>> {
       slowInputAndTheCallBehindItKeepTheirAnswers: true,
       windowTextDoesNotRestartDriver: true,
       repeatedInputRestartsWaitForTheGap: true,
+      clickBehindACallThatWaitsForTheUserKeepsItsAnswer: true,
+      oneRefusalDoesNotRestartDriver: true,
       refusedInputAfterAStuckScriptRestartsDriver: true,
       inputRestartIsWindowsOnly: true,
     };

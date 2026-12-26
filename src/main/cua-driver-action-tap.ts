@@ -34,6 +34,7 @@ import {
   type OpenFinderFolders,
 } from "./cua-driver-finder-folders";
 import {
+  INPUT_LIMIT_MS,
   InputWatch,
   inputLimitMs,
   saysDesktopIsHeld,
@@ -646,13 +647,13 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
-  limited: boolean;
   atPoint: boolean;
   openAppsCanBeUnlisted: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
   onAnswer?: ((answer: DynamicRecord) => void) | undefined;
+  onInputLine?: ((line: Buffer) => void) | undefined;
   sessionRefused?: ((heldByOther: boolean) => void) | undefined;
   sessionEnded?: (() => void) | undefined;
   launchAsAsked?: (() => boolean) | undefined;
@@ -841,8 +842,8 @@ class CallAnswerLines extends Transform {
           : null;
       this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
-      if (call?.limited && isFailedAnswer(line) && saysDesktopIsHeld(line)) this.#inputAnswered("stuck");
-      else if (call?.input) this.#inputAnswered(inputOutcome(line));
+      call?.onInputLine?.(line);
+      if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
       if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
@@ -1060,6 +1061,7 @@ export class CuaDriverActionTap {
   readonly #limitsRecoveryReads: boolean;
   readonly #openAppsCanBeUnlisted: boolean;
   readonly #inputWatch: InputWatch | null;
+  #desktopHeldSince: number | null = null;
 
   constructor(
     now: () => number = Date.now,
@@ -1106,6 +1108,14 @@ export class CuaDriverActionTap {
       await Promise.all([...this.#connections].map((connection) => connection.giveUp()));
     });
   }
+
+  readonly #inputLine = (line: Buffer): void => {
+    if (!isFailedAnswer(line)) this.#desktopHeldSince = null;
+    else if (saysDesktopIsHeld(line)) {
+      this.#desktopHeldSince ??= this.#now();
+      if (this.#now() - this.#desktopHeldSince >= INPUT_LIMIT_MS) this.#onInputAnswered?.("stuck");
+    }
+  };
 
   get lastAnswerAt(): number | null {
     return this.#lastAnswerAt;
@@ -1310,6 +1320,7 @@ export class CuaDriverActionTap {
     this.#actionAgent = null;
     this.#pointer = null;
     this.#pointerAgent = null;
+    this.#desktopHeldSince = null;
     this.#screenshotWidths.clear();
     this.#picturedWindows.clear();
     this.#agents.clear();
@@ -1478,8 +1489,9 @@ export class CuaDriverActionTap {
       client.destroy();
       daemon.destroy();
     };
-    const giveUp = () =>
-      new Promise<void>((done) => {
+    let givingUp: Promise<void> | null = null;
+    const giveUp = () => {
+      givingUp ??= new Promise<void>((done) => {
         const flushed = () => {
           clearTimeout(flushLimit);
           end();
@@ -1497,6 +1509,8 @@ export class CuaDriverActionTap {
         }
         answers.giveUp(refusedAnswer(UNFINISHED_INPUT_ANSWER), unsent);
       });
+      return givingUp;
+    };
     const connection: TapConnection = { busy, giveUp };
     this.#connections.add(connection);
     client.on("error", end);
@@ -1532,10 +1546,14 @@ export class CuaDriverActionTap {
       const stopWatch =
         request.limitMs === null
           ? undefined
-          : this.#inputWatch?.add(request.limitMs, () => {
-              void giveUp();
-              this.#onInputAnswered?.("stuck");
-            });
+          : this.#inputWatch?.add(
+              request.limitMs,
+              () => answers.unanswered()[0] === call,
+              () => {
+                void giveUp();
+                this.#onInputAnswered?.("stuck");
+              },
+            );
       const keptSession = this.#keepConnectionSession(upstream, request, settle);
       const settled = stopWatch
         ? () => {
@@ -1589,13 +1607,13 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
-              limited: request.limitMs !== null,
               atPoint: pointer !== null,
               openAppsCanBeUnlisted: this.#openAppsCanBeUnlisted,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,
               onAnswer,
+              onInputLine: stopWatch ? this.#inputLine : undefined,
               sessionRefused,
               sessionEnded,
             };
@@ -1690,6 +1708,7 @@ export class CuaDriverActionTap {
     let skipping = false;
     const decoder = new StringDecoder("utf8");
     client.on("data", (chunk: Buffer) => {
+      if (givingUp) return;
       pending += decoder.write(chunk);
       let newline = pending.indexOf("\n");
       while (newline >= 0) {

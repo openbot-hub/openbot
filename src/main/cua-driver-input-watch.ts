@@ -1,7 +1,8 @@
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { parseAnswerLine } from "./cua-driver-structured-text";
 
 const TICK_MS = 1_000;
-const INPUT_LIMIT_MS = 30_000;
+export const INPUT_LIMIT_MS = 30_000;
 const MENU_LIMIT_MS = 60_000;
 const STEPS_LIMIT_MS = 120_000;
 const LONGEST_LIMIT_MS = 135_000;
@@ -35,7 +36,18 @@ export const UNFINISHED_INPUT_ANSWER =
 const HELD_DESKTOP = "its worker still holds the desktop";
 
 export function saysDesktopIsHeld(line: Buffer): boolean {
-  return line.includes(HELD_DESKTOP);
+  if (!line.includes(HELD_DESKTOP)) return false;
+  const answer = parseAnswerLine(line.toString("utf8"));
+  if (typeof answer?.error === "string") return answer.error.includes(HELD_DESKTOP);
+  const content = isDynamicRecord(answer?.result) ? answer.result.content : null;
+  return (
+    Array.isArray(content) &&
+    content
+      .slice(0, 1)
+      .some(
+        (item: unknown) => isDynamicRecord(item) && typeof item.text === "string" && item.text.includes(HELD_DESKTOP),
+      )
+  );
 }
 
 function numberOr(value: unknown, fallback: number): number {
@@ -60,6 +72,7 @@ export function stepsLimitMs(tools: readonly string[]): number | null {
 
 interface WatchedInput {
   leftMs: number;
+  runs: () => boolean;
   stuck: () => void;
 }
 
@@ -72,8 +85,8 @@ export class InputWatch {
     this.#tickEveryMs = tickEveryMs;
   }
 
-  add(limitMs: number, stuck: () => void): () => void {
-    const input = { leftMs: limitMs, stuck };
+  add(limitMs: number, runs: () => boolean, stuck: () => void): () => void {
+    const input = { leftMs: limitMs, runs, stuck };
     this.#inputs.add(input);
     if (!this.#timer) {
       this.#timer = setInterval(() => this.#tick(), this.#tickEveryMs);
@@ -83,7 +96,7 @@ export class InputWatch {
   }
 
   #tick(): void {
-    const [first] = this.#inputs;
+    const first = [...this.#inputs].find((input) => input.runs());
     if (!first) return;
     first.leftMs -= TICK_MS;
     if (first.leftMs > 0) return;
