@@ -47,6 +47,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     composerFocusRequest,
     installedSkills,
     mcpServers,
+    composerMcpServers,
     presentedQueueDeliveries,
     queueWait,
     editingDeliveryId,
@@ -458,7 +459,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             agent={agent()}
             agents={props.agents}
             skills={installedSkills()}
-            mcpServers={mcpServers()}
+            mcpServers={composerMcpServers()}
             value={currentDraft().text}
             focusRequest={composerFocusRequest() > shownAt ? composerFocusRequest() : undefined}
             sendShortcut={deviceSendShortcut(props.platform)}
