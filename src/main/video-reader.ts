@@ -20,6 +20,7 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { fileResponse } from "./file-response";
 import { downloadArchive } from "./onepassword-cli-installer";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
+import { hasTextRepeatLoop } from "./voice-repeat-loop";
 
 const logger = createOpenBotLogger("video-reader");
 const execFileAsync = promisify(execFile);
@@ -739,7 +740,12 @@ export class VideoReader implements VideoReaderHost {
           break;
         }
         const heardPart = yield* this.#options.transcribe(wav(Buffer.from(encoded, "base64"))).pipe(
-          Effect.map(({ text }) => ({ text: text.trim(), note: null, speechNotUnderstood: false })),
+          Effect.map(({ text }) => {
+            const trimmed = text.trim();
+            return hasTextRepeatLoop(trimmed)
+              ? { text: "", note: null, speechNotUnderstood: true }
+              : { text: trimmed, note: null, speechNotUnderstood: false };
+          }),
           Effect.catch((error) =>
             Effect.succeed(
               notUnderstood(error.cause)

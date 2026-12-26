@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { deflateSync } from "node:zlib";
+import { type DecodedTranscript, isDecodedRepeatLoop, WHISPER_TOKENS_PER_SECOND } from "./voice-repeat-loop";
 import type {
   VoiceSpeechCheckRequest,
   VoiceTranscriptionEngine,
@@ -36,12 +36,6 @@ const SPEECH_BELOW_PEAK_DB = 40;
 const SPEECH_MARGIN_SAMPLES = (450 * SAMPLE_RATE) / 1_000;
 const SPEECH_END_SILENCE_SAMPLES = SAMPLE_RATE;
 const DIGITAL_SILENCE_DB = -90;
-const WHISPER_TOKENS_PER_SECOND = 15;
-const WHISPER_MAXIMUM_TOKENS = 224;
-const TOKEN_LIMIT_SHARE = 0.9;
-const REPEAT_LOOP_COMPRESSION_RATIO = 2.4;
-const REPEATED_LETTER_RUN = 10;
-const REPEATED_LETTER_SHARE = 0.6;
 const MAXIMUM_LEADING_SILENCE_SAMPLES = SAMPLE_RATE;
 const MAXIMUM_THREADS = 64;
 const SESSION_CONFIG_PATTERN = /^(?:[a-z0-9-]+\.cfg)?$/u;
@@ -132,11 +126,6 @@ interface LoadedRecognizer {
   language: string;
   numThreads: number;
   provider: string;
-}
-
-interface Decoded {
-  text: string;
-  tokens: number;
 }
 
 class HostFailure extends Error {
@@ -440,7 +429,7 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
     if (parts.length > 1 && isSilentWhisperPart(request, loaded, part)) continue;
     const audio = speech ? withEndSilence(part) : part;
     const decoded = await decode(loaded, audio);
-    if (loaded.engine === "whisper" && isRepeatLoop(decoded, audio.length)) looped = true;
+    if (isDecodedRepeatLoop(loaded.engine, decoded, audio.length)) looped = true;
     else text = joinText(text, decoded.text);
   }
   if (looped && !text) throw new HostFailure("not-understood");
@@ -455,37 +444,10 @@ function isSilentWhisperPart(
   return loaded.engine === "whisper" && !hasSpeech(request.addonPath, request.speechDetector, part);
 }
 
-function isRepeatLoop({ text, tokens }: Decoded, samples: number): boolean {
-  const tokenLimit = Math.min(Math.floor((samples / SAMPLE_RATE) * WHISPER_TOKENS_PER_SECOND), WHISPER_MAXIMUM_TOKENS);
-  const stoppedAtLimit = tokens >= tokenLimit * TOKEN_LIMIT_SHARE;
-  return (stoppedAtLimit && compressionRatio(text) > REPEAT_LOOP_COMPRESSION_RATIO) || isMostlyOneRepeatedLetter(text);
-}
-
-function isMostlyOneRepeatedLetter(text: string): boolean {
-  const letters = Array.from(text).filter((character) => /\p{L}/u.test(character));
-  let longestRun = 0;
-  let run = 0;
-  letters.forEach((letter, index) => {
-    run = letter === letters[index - 1] ? run + 1 : 1;
-    longestRun = Math.max(longestRun, run);
-  });
-  return longestRun >= REPEATED_LETTER_RUN && longestRun >= letters.length * REPEATED_LETTER_SHARE;
-}
-
-function compressionRatio(text: string): number {
-  const codes = new Map<string, number>();
-  const characters = Uint8Array.from(text, (character) => {
-    const code = codes.get(character) ?? codes.size % 256;
-    codes.set(character, code);
-    return code;
-  });
-  return characters.byteLength === 0 ? 0 : characters.byteLength / deflateSync(characters).byteLength;
-}
-
 async function decode(
   { addon, recognizer, engine, language }: LoadedRecognizer,
   samples: Float32Array,
-): Promise<Decoded> {
+): Promise<DecodedTranscript> {
   try {
     const stream = addon.createOfflineStream(recognizer);
     if (engine === "cohere-transcribe") {
@@ -574,7 +536,7 @@ function joinText(left: string, right: string): string {
   return noSpace ? `${left}${right}` : `${left} ${right}`;
 }
 
-function decodedResult(result: unknown): Decoded {
+function decodedResult(result: unknown): DecodedTranscript {
   if (typeof result !== "object" || result === null || !("text" in result) || typeof result.text !== "string") {
     throw new HostFailure("inference-failed");
   }
