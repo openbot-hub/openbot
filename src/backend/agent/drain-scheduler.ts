@@ -1396,7 +1396,7 @@ export class DrainScheduler {
           transientRoutineId = yield* this.#threads.startTransientRoutine(agent, client).pipe(toDeliveryStartFailed);
       }
       const channelRoutineRun = this.#channels?.runsRoutine(delivery.id) === true;
-      const replacesHeldSession = ownSession || channelRoutineRun;
+      const replacesHeldSession = ownSession || this.#channels?.runsRoutineWithoutPerson(delivery.id) === true;
       let threadId =
         transientRoutineId ??
         (yield* this.#threads

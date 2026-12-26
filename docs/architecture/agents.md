@@ -1165,8 +1165,9 @@ compaction turn. A message that a person types, in a routine thread or in anothe
 replace the session: it fails with the reason, so the chat does not split from the one in the other
 program.
 
-A run of a channel routine, with its handoffs to other members (`ChannelService.runsRoutine`), also
-starts a new session in this case (#41418). A member has one session for each channel, so a message
+A run of a channel routine, with its handoffs to other members, also starts a new session in this
+case (#41418). A reply that a person types to a task of the run does not
+(`ChannelService.runsRoutineWithoutPerson`). A member has one session for each channel, so a message
 that a person types in the channel fails until a routine run replaced the session. The new session
 gets the complete channel packet, not a delta.
 

@@ -2622,6 +2622,13 @@ export class ChannelService {
     return this.#routineRequestOf(deliveryId) !== null;
   }
 
+  runsRoutineWithoutPerson(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    if (!task || !this.runsRoutine(deliveryId)) return false;
+    return requestPerson(this.store.message(task.channelId, task.requestMessageId)) === null;
+  }
+
   fromScheduledRun(deliveryId: string): boolean {
     const request = this.#routineRequestOf(deliveryId);
     return request !== null && this.hooks.scheduledRoutineRequest?.(request.id) === true;

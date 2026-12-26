@@ -160,7 +160,8 @@ const answer = (message) => {
         setTimeout(endChild, 25);
       }
       const complete = () => {
-        if (control().holdTurns) return setTimeout(complete, 25);
+        const holdsAssignment = control().holdAssignments && JSON.stringify(params.input).includes("Current assignment");
+        if (control().holdTurns || holdsAssignment) return setTimeout(complete, 25);
         fs.writeFileSync(rolloutsPath, JSON.stringify([...rollouts(), { threadId: params.threadId, turnId, startedAt: Math.floor(Date.now() / 1000) }]));
         if (control().usage) {
           const tokens = { totalTokens: 21000, inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 0 };
@@ -298,6 +299,9 @@ interface Report {
     typedMessageAfterRunWorks: boolean;
     oldChatArchivedWhenFree: boolean;
     continuedChatKept: boolean;
+    handoffRanInNewSession: boolean;
+    typedReplyToHandoffRefused: boolean;
+    typedReplyToHandoffKeptSession: boolean;
   };
   statusReads?: { threadsWithUsage: number; stoppedDuringReads: boolean; next: ResumedTurn };
   errors?: { agentId: string; code: string; message: string }[];
@@ -351,6 +355,7 @@ const control = (value: {
   terminals?: boolean;
   holdList?: boolean;
   holdTurns?: boolean;
+  holdAssignments?: boolean;
   otherWriter?: boolean;
   heldThread?: string;
   subagent?: boolean;
@@ -805,6 +810,7 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
   const { agentId } = await createAgent(app, "Channels");
   const person = { id: "local", name: "Alex" };
   const { channels } = app.agents;
+  const { agentId: helperId } = await createAgent(app, "Helper");
   const create = async (name: string) => {
     const channelId = crypto.randomUUID();
     await runCauseEffect(
@@ -813,7 +819,13 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
           type: "save",
           operationId: crypto.randomUUID(),
           channelId,
-          draft: { name, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+          draft: {
+            name,
+            title: "",
+            instructions: "",
+            members: [{ agentId }, { agentId: helperId }],
+            leadAgentId: agentId,
+          },
         },
         person,
       ),
@@ -829,8 +841,8 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
     return { channelId, routineId: routine.id };
   };
   type Channel = Awaited<ReturnType<typeof create>>;
-  const sessionOf = ({ channelId }: Channel) =>
-    app.database.activeProviderSession(channels.store.context(channelId, agentId).threadId, "codex")
+  const sessionOf = ({ channelId }: Channel, member = agentId) =>
+    app.database.activeProviderSession(channels.store.context(channelId, member).threadId, "codex")
       ?.externalSessionId ?? "";
   const run = async (channel: Channel) => {
     const from = protocol().length;
@@ -842,7 +854,35 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
       await waitFor("the release of the channel session", () => count("thread/unsubscribe", session, from) > 0);
     return { status: status(), session, from };
   };
-  const type = async ({ channelId }: Channel, text: string) => {
+  const runWithHandoff = async (channel: Channel, heldThread?: string) => {
+    const { channelId } = channel;
+    const held = heldThread ? { heldThread } : {};
+    control({ ...held, holdAssignments: true });
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testChannelRoutine(channel));
+    const { taskId, turnId } = await waitFor("the turn of the lead", () => {
+      const lead = channels.store.assignments(channelId).find((entry) => entry.state === "running");
+      return lead?.turnId ? { taskId: lead.taskId, turnId: lead.turnId } : null;
+    });
+    await runCauseEffect(
+      channels.tool(channelId, agentId, turnId, crypto.randomUUID(), "channel_assign", {
+        recipientAgentId: helperId,
+        task: "Check one part.",
+        expectedResult: "One word.",
+        sourceMessageIds: channels.store.task(channelId, taskId)?.sourceMessageIds ?? [],
+      }),
+    );
+    control(held);
+    await waitFor("the run with a handoff to end", () =>
+      ["succeeded", "failed"].includes(
+        app.agents.listChannelRoutineRuns(channel).find((entry) => entry.id === id)?.status ?? "",
+      ),
+    );
+    const session = sessionOf(channel, helperId);
+    await waitFor("the release of the helper session", () => count("thread/unsubscribe", session, from) > 0);
+    return session;
+  };
+  const type = async ({ channelId }: Channel, text: string, replyToMessageId: string | null = null) => {
     const known = new Map(channels.store.tasks(channelId).map((task) => [task.id, task.revision]));
     await runCauseEffect(
       channels.command(
@@ -851,8 +891,8 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
           operationId: crypto.randomUUID(),
           channelId,
           text,
-          recipientAgentId: agentId,
-          replyToMessageId: null,
+          recipientAgentId: replyToMessageId ? null : agentId,
+          replyToMessageId,
           attachmentDraftIds: [],
         },
         person,
@@ -898,6 +938,21 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
   await run(continued);
   await waitFor("the end of the saved channel archive", () => !pendingArchives().includes(continuedRun.session));
 
+  const shared = await create("pier");
+  const firstHelper = await runWithHandoff(shared);
+  const secondHelper = await runWithHandoff(shared, firstHelper);
+  control({ heldThread: secondHelper });
+  const helperAnswer = channels.store
+    .messages(shared.channelId)
+    .findLast(({ author }) => author.kind === "agent" && author.id === helperId);
+  if (!helperAnswer) throw new Error("The helper gave no answer.");
+  const replyErrorsFrom = app.errors.length;
+  const reply = await type(shared, "Check it again.", helperAnswer.id);
+  await waitFor("the refused reply to the handoff", () => app.errors.length > replyErrorsFrom);
+  const replyRefusals = app.errors.splice(replyErrorsFrom);
+  const typedReplyToHandoffKeptSession = sessionOf(shared, helperId) === secondHelper;
+  control({});
+
   return {
     typedMessageRefused:
       refused.state !== "completed" &&
@@ -913,6 +968,12 @@ async function runHeldChannelRoutine(): Promise<NonNullable<Report["heldChannelR
     oldChatArchivedWhenFree,
     continuedChatKept:
       replacing.session !== continuedRun.session && count("thread/archive", continuedRun.session, replacing.from) === 0,
+    handoffRanInNewSession: firstHelper !== "" && secondHelper !== firstHelper,
+    typedReplyToHandoffRefused:
+      reply.ownerAgentId === helperId &&
+      reply.state !== "completed" &&
+      replyRefusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedReplyToHandoffKeptSession,
   };
 }
 
