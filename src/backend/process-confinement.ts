@@ -6,7 +6,7 @@ import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { antigravityAppDataDir, antigravityGeminiHome } from "./antigravity-app-data";
-import { isPathInside, realPaths } from "./path-containment";
+import { folderRealPaths, isPathInside, realPaths } from "./path-containment";
 
 export interface ProcessConfinement {
   readonly writableRoots: readonly string[];
@@ -547,7 +547,7 @@ function seatbeltProfile(
   const writableReal = unique(writable.flatMap(realPaths));
   const allowed = writableReal.map((path) => `(subpath ${sbplString(path)})`);
   const holders = unique(
-    held.flatMap(realPaths).flatMap((folder) => writableReal.flatMap((root) => holderFolders(root, folder))),
+    held.flatMap(folderRealPaths).flatMap((folder) => writableReal.flatMap((root) => holderFolders(root, folder))),
   ).map((path) => `(literal ${sbplString(path)})`);
   const files = unique(contents.flatMap(realPaths)).map((path) => `(literal ${sbplString(path)})`);
   const locks = unique(lockFolders.flatMap(realPaths)).map((path) => `(literal ${sbplString(path)})`);
@@ -558,7 +558,7 @@ function seatbeltProfile(
   ]);
   const names = inProjects?.names.map(regexText).join("|");
   const denied = [
-    ...unique(protectedPaths.flatMap(realPaths)).map(
+    ...unique(protectedPaths.flatMap(folderRealPaths)).map(
       (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
     ),
     ...(names

@@ -73,10 +73,8 @@ export function createMockTeam(
   let remoteDesktopSessions = clone(options.remoteDesktopSessions ?? [STORY_REMOTE_DESKTOP_SESSION]);
   let directMessageCounter = 10;
   const serverListeners = new Set<Listener<ServerSummary[]>>();
-  const presenceListeners = new Set<Listener<TeamPresenceSnapshot>>();
   const directMessageListeners = new Set<Listener<DirectMessageRealtimeEvent>>();
   const directTypingListeners = new Set<Listener<DirectTypingRealtimeEvent>>();
-  const inviteListeners = new Set<Listener<string>>();
   const hostListeners = new Set<Listener<HostStatus>>();
   const remoteDesktopListeners = new Set<Listener<RemoteDesktopSession[]>>();
   const latestDirectConversationListeners = new Set<Listener<string>>();
@@ -279,18 +277,7 @@ export function createMockTeam(
       ownerTransfers.delete(serverId);
     },
     setTyping: async (_input: SetTeamTypingInput) => undefined,
-    onPresence: (listener, serverId) => {
-      const receive = (snapshot: TeamPresenceSnapshot) => {
-        if (
-          !serverId ||
-          snapshot.serverId === serverId ||
-          (serverId === "local" && snapshot.serverId === hostStatus.serverId)
-        )
-          listener(snapshot);
-      };
-      presenceListeners.add(receive);
-      return () => presenceListeners.delete(receive);
-    },
+    onPresence: () => () => undefined,
     listDirectThreads: async () => clone(directThreads),
     readDirectConversationPage: async (input) => {
       if (!input.anchor || input.anchor.type === "latest") {
@@ -361,10 +348,7 @@ export function createMockTeam(
       serverListeners.add(listener);
       return () => serverListeners.delete(listener);
     },
-    onInvite: (listener) => {
-      inviteListeners.add(listener);
-      return () => inviteListeners.delete(listener);
-    },
+    onInvite: () => () => undefined,
   };
 
   const host: OpenBotDesktopApi["host"] = {
@@ -566,10 +550,8 @@ export function createMockTeam(
       return () => latestDirectConversationListeners.delete(listener);
     },
     dispose: () => {
-      presenceListeners.clear();
       directMessageListeners.clear();
       directTypingListeners.clear();
-      inviteListeners.clear();
       hostListeners.clear();
       remoteDesktopListeners.clear();
       latestDirectConversationListeners.clear();

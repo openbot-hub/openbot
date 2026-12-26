@@ -466,11 +466,20 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
+function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
+  if (provider !== "opencode" || refusedFailure === null) return false;
+  return (
+    refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
+    sourceTextValues(refusedFailure, "error.provider.opencodeRequestRefused") !== null
+  );
+}
+
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
+    isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
-    (runsOnPiClient(provider) &&
+    ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );
 }
@@ -965,6 +974,18 @@ export function toolResultText(
   const parts = resultParts(item);
   const summarized = summary(parts.join("\n"));
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
+}
+
+const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
+
+export const holdsPicture = (parts: unknown): boolean =>
+  Array.isArray(parts) && parts.some((part) => isRecord(part) && PICTURE_PART_TYPES.has(getString(part, "type") ?? ""));
+
+export function toolReturnedPicture(item: ThreadItem): boolean {
+  if (toolFailed(item)) return false;
+  return (
+    item.returnedPicture === true || holdsPicture(item.contentItems) || holdsPicture(getRecord(item, "result")?.content)
+  );
 }
 
 export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {

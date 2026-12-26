@@ -27,7 +27,10 @@ export function storageThreads(db: DatabaseSync, agentId?: string, threadId?: st
   const agentFilter = agentId === undefined ? "" : "AND agent_id = ?";
   const threadFilter = threadId === undefined ? "" : "AND thread_id = ?";
   const statement = db.prepare(
-    `SELECT thread_id, agent_id, title FROM projection_threads
+    `SELECT thread_id, agent_id, COALESCE(
+       (SELECT side.title FROM projection_agent_threads AS side WHERE side.thread_id = projection_threads.thread_id),
+       title
+     ) AS title FROM projection_threads
      WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts) ${agentFilter} ${threadFilter}
      ORDER BY thread_id`,
   );

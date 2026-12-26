@@ -1,5 +1,5 @@
 import type { ChartSeries } from "../src/chart-types";
-import type { GanttTask } from "../src/GanttChart";
+import type { GanttTask } from "../src/gantt-rows";
 
 export const projectGroups: readonly ChartSeries[] = [
   { key: "research", label: "Research" },

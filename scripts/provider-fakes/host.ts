@@ -25,6 +25,16 @@ export async function prepareLoginShell(home: string, profile: string) {
   });
 }
 
+export function providerExited(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    if (getString(error, "code") !== "ESRCH") throw error;
+    return true;
+  }
+}
+
 export async function linkedServerSender(mcpRoot: string, agentId: string): Promise<{ id: string; name: string }> {
   const name = `peer-${agentId.slice(-8)}`;
   const token = `linked-server-token-${agentId}`;

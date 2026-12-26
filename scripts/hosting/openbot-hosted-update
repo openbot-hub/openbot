@@ -557,8 +557,7 @@ trigger() {
   fi
   (repair_packages "$source") || echo "The missing packages that OpenBot needs are not installed." >&2
   [ -e "$UNIT_DIRECTORY/openbot-update-request.path" ] || return 0
-  systemctl is-active --quiet openbot-update-request.path ||
-    systemctl start --no-block openbot-update-request.path
+  systemctl restart --no-block openbot-update-request.path
 }
 
 request() {

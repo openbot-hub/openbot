@@ -78,6 +78,7 @@ const waits = new AgentWaits({
       conversation.requireKnownAgent(agentId);
     },
     isSideThread: () => false,
+    wokenWaitClosed: () => null,
   },
 });
 

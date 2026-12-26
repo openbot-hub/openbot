@@ -24,6 +24,7 @@ import { readBodyWithin } from "./http-body";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
 import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
+import { VIEWER_PAGE_POLICY } from "./remote-viewer-page";
 import { refuseViewerRequest } from "./remote-viewer-refusal";
 import { rawDataBytes, rawDataSize, rawDataText, sendableCloseCode } from "./ws-raw-data";
 
@@ -37,8 +38,6 @@ const VIEWER_FILE_PATH = new RegExp(
 );
 const HOST_WRITTEN_VIEWER_FILES = new Set(["/config.js", "/openbot-paste.js"]);
 const MAX_KEPT_VIEWER_BYTES = 32 * 1024 * 1024;
-const VIEWER_PAGE_POLICY =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:";
 
 interface RemoteViewerTransport {
   sendDesktop(serverId: string, data: string | ArrayBuffer): Effect.Effect<void, RemoteWorkflowError>;

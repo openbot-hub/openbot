@@ -65,6 +65,11 @@ import {
 } from "./database/retention-pruner";
 import { withTransaction } from "./database/sqlite-transaction";
 import { storedMessageId, withStoredIds } from "./database/stored-message-ids";
+import {
+  activeThreadContextUsage,
+  type StoredContextUsage,
+  saveThreadContextUsage,
+} from "./database/thread-context-usage";
 import { ThreadEventCompaction, type ThreadEventCompactionBatch } from "./database/thread-event-compaction";
 import {
   agentThreadFileHistory,
@@ -500,6 +505,14 @@ export class OpenBotDatabase {
     return new Set([...deletedThreadMessageIds(this.connection, threadId)].map(shortMessageId));
   }
 
+  saveThreadContextUsage(threadId: string, externalSessionId: string, stored: StoredContextUsage | null): void {
+    saveThreadContextUsage(this.connection, threadId, externalSessionId, stored);
+  }
+
+  activeThreadContextUsage(): Map<string, StoredContextUsage> {
+    return activeThreadContextUsage(this.connection);
+  }
+
   saveThreadFileHistory(history: StoredThreadFileHistory): void {
     saveThreadFileHistory(this.connection, history, new Date().toISOString());
   }
@@ -584,24 +597,6 @@ export class OpenBotDatabase {
         this.#providerHistory.markItemsImportedThrough(input.sessionId, input.turnId, input.throughItemIndex);
       }
       if (input.complete) this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
-    });
-  }
-
-  persistConversationAndMailbox(
-    snapshot: ConversationSnapshot,
-    eventType: string,
-    payload: unknown,
-    mailboxState: MailboxProjectionState,
-    mailboxEventType: string,
-  ): ConversationSnapshot {
-    return withTransaction(this.connection, () => {
-      this.replaceMailboxState(`mailbox:${mailboxEventType}:${randomUUID()}`, mailboxState, mailboxEventType);
-      return this.#conversationWrites.persistConversation(
-        snapshot,
-        eventType,
-        payload,
-        `conversation:${eventType}:${randomUUID()}`,
-      );
     });
   }
 

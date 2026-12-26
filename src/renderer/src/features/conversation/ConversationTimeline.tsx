@@ -451,6 +451,7 @@ export function ConversationTimeline() {
         onToggle: () => toggleRecording(message.id, url),
         onSeek: (seconds: number) => seekRecording(message.id, url, seconds),
         levels: undefined,
+        waiting: undefined,
       };
     }
     const agentId = props.agent?.id;
@@ -460,6 +461,7 @@ export function ConversationTimeline() {
       kind: "reply" as const,
       state,
       levels: own?.levels,
+      waiting: own?.waiting === true && !own.paused,
       peaks: summary?.peaks,
       duration: summary?.duration ?? own?.duration ?? undefined,
       elapsed: own?.elapsed,
@@ -2040,6 +2042,7 @@ export function ConversationTimeline() {
                                   list={!channel && turnSteps.stepsAbove(message()?.id) !== undefined}
                                   onReveal={revealSteps}
                                   trace={stepsTrace()}
+                                  facts={turnSteps.factsAbove(message()?.id)}
                                 />
                               </Show>
                             }
@@ -2186,6 +2189,7 @@ export function ConversationTimeline() {
                                   duration={player()?.duration}
                                   elapsed={player()?.elapsed}
                                   levels={player()?.levels}
+                                  waiting={player()?.waiting}
                                   onToggle={() => player()?.onToggle()}
                                   onSeek={(seconds) => player()?.onSeek(seconds)}
                                   speed={replySpeed()}

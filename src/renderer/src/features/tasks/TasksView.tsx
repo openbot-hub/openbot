@@ -63,7 +63,12 @@ import { agentConversationKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { droppedFiles } from "../conversation/dropped-files";
 import { classicThreadRows, naturalThreadRows } from "../conversation/narration-rows";
-import { importPastedFiles, type PastePreview, pastePreviewTracker } from "../conversation/stores/composer-actions";
+import {
+  importPastedFiles,
+  type PastePreview,
+  pastePreviewTracker,
+  withoutUploadingFiles,
+} from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
 import { createTurnSteps } from "../conversation/turn-steps";
@@ -253,12 +258,17 @@ export function TasksView(props: TasksViewProps) {
     };
     const port = props.files;
     if (!port || !filesAccepted()) return fallback();
+    const added = withoutUploadingFiles(
+      files,
+      untrack(() => pendingImagesOf(key)),
+    );
+    if (!added.length) return;
     const current = generation;
     const serverId = untrack(() => props.serverId);
     const previews = pastePreviewTracker(key, setPastePreviews);
     try {
       const imported = await importPastedFiles(
-        files,
+        added,
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
@@ -732,6 +742,7 @@ export function TasksView(props: TasksViewProps) {
         draft.took = null;
         draft.agentId = "";
       });
+      setPastePreviews([]);
       listRequests.clear();
       readRequests.clear();
       untrack(() => loadLists(props.agents.map((agent) => agent.id)));

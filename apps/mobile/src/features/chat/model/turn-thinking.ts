@@ -21,9 +21,14 @@ export function turnThinkingSteps(
   const thoughts = messages.filter((message) => message.turnId === turnId && isTurnThought(message));
   const hidden = lines.length > 0 || thoughts.some((message) => !bubbles.has(message.id)) ? bubbles : NO_IDS;
   const known = new Set(thoughts.map((message) => message.id));
+  const thoughtBefore = (line: TurnStepLine) => {
+    if (line.startedAt === undefined) return line.after !== null && known.has(line.after) ? line.after : null;
+    const startedAt = messageTime(line.startedAt);
+    return thoughts.findLast((message) => messageTime(message.createdAt) <= startedAt)?.id ?? null;
+  };
   const byThought = new Map<string | null, TurnThinkingStep[]>();
   for (const line of lines) {
-    const after = line.after !== null && known.has(line.after) ? line.after : null;
+    const after = thoughtBefore(line);
     const group = byThought.get(after) ?? [];
     group.push({ id: line.id, kind: "progress", text: line.text, error: line.error });
     byThought.set(after, group);

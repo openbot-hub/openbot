@@ -16,7 +16,7 @@ import { AgentTaskMark, type AgentTaskWait, agentTaskStatus } from "@openbot/ui/
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
-  type ComposerPendingImage,
+  type ComposerPendingFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
   ComposerEditor,
@@ -69,7 +69,7 @@ interface TasksPageProps {
   onDraftChange: (text: string) => void;
   files?: readonly DraftAttachment[] | undefined;
   rowFiles?: readonly DraftAttachment[] | undefined;
-  pendingImages?: readonly ComposerPendingImage[] | undefined;
+  pendingImages?: readonly ComposerPendingFile[] | undefined;
   onRemoveFile?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?:
     | ((files: File[], selection: ComposerSelection, text?: string) => Promise<ComposerPasteResult | undefined>)

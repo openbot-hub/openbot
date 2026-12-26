@@ -180,19 +180,12 @@ export interface ThreadItem {
   text?: string;
   content?: Array<{ type: string; text?: string }>;
   status?: string;
+  returnedPicture?: boolean;
   [key: string]: unknown;
-}
-
-interface TurnRecord {
-  id: string;
-  status?: string;
-  startedAt?: number;
-  items?: ThreadItem[];
 }
 
 interface ThreadRecord {
   id: string;
-  turns?: TurnRecord[];
 }
 
 export interface ThreadResponse {

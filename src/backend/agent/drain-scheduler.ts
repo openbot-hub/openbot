@@ -79,7 +79,7 @@ import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
-import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./mcp-task-access";
+import { isMcpTaskSender, permitsMcpTasks, personWritesInMcpTask, readMcpTaskGrant } from "./mcp-task-access";
 import { savedMeetingContext } from "./meet-notes";
 import type { MemoryHold } from "./memory-hold";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
@@ -96,6 +96,7 @@ import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { REPLY_DELAYS_MS, RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
+import type { StoppedProgramsNote } from "./stopped-programs";
 import {
   isCodexCompactionRefusal,
   isCodexHistoryLocked,
@@ -193,6 +194,8 @@ export interface DrainHooks {
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
   clearStopNote(threadId: string, sent: StopNote | undefined): void;
+  stoppedProgramsNote(agentId: string): StoppedProgramsNote | undefined;
+  stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   startRequestedChannelContext(agentId: string, channelId: string): Effect.Effect<void>;
@@ -1129,7 +1132,7 @@ export class DrainScheduler {
             ? this.#store.database.activeProviderSession(publicThreadId, agent.provider)
             : null;
         if (session) this.#compaction.expectInput(session.externalSessionId, context.delivery.text.length);
-        if (session && this.#compaction.reserve(agentId, session.externalSessionId)) {
+        if (session && (yield* this.#compaction.reserveAtLimit(agentId, session.externalSessionId))) {
           yield* this.#compaction.request(agentId, session.externalSessionId);
           return;
         }
@@ -1370,9 +1373,13 @@ export class DrainScheduler {
         if (!taskThreadId)
           transientRoutineId = yield* this.#threads.startTransientRoutine(agent, client).pipe(toDeliveryStartFailed);
       }
+      const channelRoutineRun = this.#channels?.runsRoutine(delivery.id) === true;
+      const replacesHeldSession = ownSession || this.#channels?.runsRoutineWithoutPerson(delivery.id) === true;
       let threadId =
         transientRoutineId ??
-        (yield* this.#threads.ensureThread(agent, client, execution?.threadId, ownSession).pipe(toDeliveryStartFailed));
+        (yield* this.#threads
+          .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
+          .pipe(toDeliveryStartFailed));
       if (!transientRoutineId && !this.#hooks.stopNote(threadId) && this.#compaction.preparedReady(threadId)) {
         const adopted = yield* Effect.result(this.#threads.adoptCompactedSession(agent.id, client, threadId, false));
         if (Result.isSuccess(adopted)) threadId = adopted.success ?? threadId;
@@ -1382,11 +1389,11 @@ export class DrainScheduler {
             error: String(adopted.failure.cause),
           });
           threadId = yield* this.#threads
-            .ensureThread(agent, client, execution?.threadId, ownSession)
+            .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
             .pipe(toDeliveryStartFailed);
         }
       }
-      const routineRun = delivery.sender.kind === "routine" || this.#channels?.runsRoutine(delivery.id) === true;
+      const routineRun = delivery.sender.kind === "routine" || channelRoutineRun;
       const refreshAppTools = (providerThreadId: string) =>
         routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
       yield* refreshAppTools(threadId);
@@ -1506,6 +1513,7 @@ export class DrainScheduler {
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
+              personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
@@ -1556,23 +1564,24 @@ export class DrainScheduler {
       const sentHandoffs = new Map<string, string>();
       let acceptRoutineContext: (() => void) | undefined;
       const sentStopNotes = new Map<string, StopNote>();
-      if (
+      const startsOwnThreadTurn =
         !reminder &&
         planNote === undefined &&
         !channelDelivery &&
         !messagingDelivery &&
         !ownSession &&
-        !batch.some((item) => isSlashCommand(item.delivery.text))
-      )
+        !batch.some((item) => isSlashCommand(item.delivery.text));
+      const stoppedPrograms = startsOwnThreadTurn ? this.#hooks.stoppedProgramsNote(agent.id) : undefined;
+      if (startsOwnThreadTurn)
         unreadReplies = this.#mailbox
           .unreadReplies(agent.id, laneId)
           .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
           .slice(0, UNREAD_REPLIES_IN_TURN);
       const stopNoteFor = (providerThreadId: string) => {
-        const stopNote = this.#hooks.stopNote(providerThreadId);
-        if (!stopNote || reminder) return {};
-        sentStopNotes.set(providerThreadId, stopNote);
-        return { openBotStopNote: stopNote.text };
+        const stopNote = reminder ? undefined : this.#hooks.stopNote(providerThreadId);
+        if (stopNote) sentStopNotes.set(providerThreadId, stopNote);
+        const notes = [stopNote, stoppedPrograms].flatMap((note) => (note ? [note.text] : []));
+        return notes.length > 0 ? { openBotStopNote: notes.join("\n") } : {};
       };
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
@@ -1769,7 +1778,7 @@ export class DrainScheduler {
           this.#conversation.unloadThread(unavailableThreadId);
         }
         threadId = yield* this.#threads
-          .ensureThread(agent, client, execution?.threadId, ownSession)
+          .ensureThread(agent, client, execution?.threadId, replacesHeldSession)
           .pipe(toDeliveryStartFailed);
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)
@@ -1784,6 +1793,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
+      if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

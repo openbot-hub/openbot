@@ -49,7 +49,7 @@ mkdirSync(projectsDir, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
-const { claudeHistoryFromMessages, claudeHistoryReader } = await import("../src/backend/claude-history");
+const { claudeHistoryReader } = await import("../src/backend/claude-history");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -244,7 +244,6 @@ interface CaseResult {
 interface ReaderResult {
   none: string[];
   full: string[];
-  messages: string[];
   fullFragments: number;
 }
 
@@ -395,7 +394,8 @@ async function readStatuses(name: string, steps: readonly StepKind[]): Promise<R
     join(projectsDir, `${sessionId}.jsonl`),
     entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""),
   );
-  const collect = async (read: ReadProviderHistory, items: "none" | "full") => {
+  const read = claudeHistoryReader({ configDirectory: claudeConfig, indexDirectory: join(root, `index-${name}`) });
+  const collect = async (items: "none" | "full") => {
     const statuses: string[] = [];
     await Effect.runPromise(
       read({ threadId: sessionId, items }, (fragment) =>
@@ -407,22 +407,10 @@ async function readStatuses(name: string, steps: readonly StepKind[]): Promise<R
     );
     return statuses;
   };
-  const reader = claudeHistoryReader({ configDirectory: claudeConfig, indexDirectory: join(root, `index-${name}`) });
-  const fromMessages = claudeHistoryFromMessages(async () =>
-    entries.map((entry) => ({
-      type: entry.type,
-      uuid: entry.uuid,
-      session_id: sessionId,
-      message: entry.message,
-      timestamp: entry.timestamp,
-      ...("error" in entry ? { error: String(entry.error), is_api_error_message: true } : {}),
-    })),
-  );
-  const full = await collect(reader, "full");
+  const full = await collect("full");
   return {
-    none: await collect(reader, "none"),
+    none: await collect("none"),
     full: [...new Set(full)],
-    messages: await collect(fromMessages, "full"),
     fullFragments: full.length,
   };
 }
@@ -474,7 +462,7 @@ try {
   for (const { name, steps, expected } of READER_CASES) {
     const result = await readStatuses(name, steps);
     report.readers[name] = result;
-    for (const mode of ["none", "full", "messages"] as const)
+    for (const mode of ["none", "full"] as const)
       pass(`Reader ${name}, ${mode}`, result[mode].join() === expected.join(), result[mode].join());
     if (name.startsWith("long"))
       pass(`Reader ${name} sends pages`, result.fullFragments > 1, String(result.fullFragments));

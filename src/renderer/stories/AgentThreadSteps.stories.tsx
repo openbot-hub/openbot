@@ -53,6 +53,7 @@ function ThreadSteps(props: ThreadStepsArgs) {
         traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
         stepsOpenByDefault
         approval={props.approval}
+        subagents={{ selectedId: null, onOpen: noAction }}
         onCopyMessage={noAction}
         onDraftChange={noAction}
         onSend={async () => true}

@@ -41,7 +41,7 @@ export function sourceRevision(message = "Unable to read fixture source SHA.") {
 class DeadlineExceeded extends Error {}
 
 interface ProcessPolicy {
-  timeoutMs?: number;
+  timeoutMs: number;
   timeoutMessage?: string;
   failure: (code: number | null, signal: NodeJS.Signals | null, executable: string) => string;
 }
@@ -56,7 +56,7 @@ export function browserLauncher(policy: ProcessPolicy) {
       child.kill("SIGTERM");
       escalation = setTimeout(() => child.kill("SIGKILL"), 3000);
     }
-    const deadline = policy.timeoutMs === undefined ? undefined : setTimeout(terminate, policy.timeoutMs);
+    const deadline = setTimeout(terminate, policy.timeoutMs);
     try {
       const [code, signal] = await once(child, "exit");
       if (expired && policy.timeoutMessage) throw new DeadlineExceeded(policy.timeoutMessage);

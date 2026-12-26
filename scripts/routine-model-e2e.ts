@@ -616,6 +616,49 @@ try {
   let own = "";
   let plain = "";
 
+  await check("steps of two agents in one workflow keep their own models, and Stop reaches each step", async () => {
+    const stepAgent = async (name: string, provider: "codex" | "claude", model: string) => {
+      const { id } = await runCauseEffect(
+        service.createAgentProfile({ name, description: "Runs steps.", avatarSeed: "chief", avatarHue: null }),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: id, provider, model, reasoningEffort: "medium" }));
+      return id;
+    };
+    const coder = await stepAgent("Coder", "codex", BIG);
+    const writer = await stepAgent("Writer", "claude", OPUS);
+    const runStep = (stepAgentId: string, text: string) =>
+      runCauseEffect(
+        service.enqueueRoutineHandoff({
+          run: {
+            id: "workflow-run",
+            routineId: "workflow",
+            routineName: "Release",
+            scheduledFor: "2026-12-26T00:00:00Z",
+          },
+          agentId: stepAgentId,
+          text,
+          inThread: true,
+          idempotencyKey: text,
+        }),
+      );
+    const savedModel = (turn: Turn) =>
+      database.connection
+        .prepare("SELECT provider, model FROM agent_usage_activity WHERE turn_id = ? AND kind = 'turn'")
+        .get(turn.turnId);
+    const from = turns.length;
+    holdText = "CHAT-STEP-CODER";
+    const [coderDelivery] = await Promise.all([runStep(coder, "CHAT-STEP-CODER"), runStep(writer, "CHAT-STEP-WRITER")]);
+    const coderTurn = await waitFor("the Codex step", () => turnsSince(from, "CHAT-STEP-CODER")[0]);
+    const writerTurn = await waitFor("the Claude step", () => turnsSince(from, "CHAT-STEP-WRITER")[0]);
+    await waitFor("the end of the Claude step", () => writerTurn.ended);
+    await waitFor("the usage of both steps", () => savedModel(coderTurn) && savedModel(writerTurn));
+    assert.deepEqual({ ...savedModel(coderTurn) }, { provider: "codex", model: BIG });
+    assert.deepEqual({ ...savedModel(writerTurn) }, { provider: "claude", model: OPUS });
+    await runCauseEffect(service.interruptHandoff(coder, coderDelivery, coderTurn.turnId));
+    assert.equal(await waitFor("the stop of the Codex step", () => coderTurn.ended), "interrupted");
+    holdText = null;
+  });
+
   await check("a new thread runs on its own model, and other threads and the main chat do not", async () => {
     const chosen = await startThread("CHAT-THREAD-OWN", smallLow);
     const other = await startThread("CHAT-THREAD-PLAIN");

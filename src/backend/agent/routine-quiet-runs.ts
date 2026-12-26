@@ -12,6 +12,7 @@ import {
   type RoutineRun,
   routineQuietStepsItemId,
 } from "@openbot/contracts/ipc";
+import { CLOSE_WAIT_TOOL } from "../agent-waits/agent-waits";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
 import { isNoUpdateCallText } from "./no-update-call-text";
@@ -105,6 +106,10 @@ export function saysNothingFailed(reason: string): boolean {
 
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
   return callsOpenBotTool(item, ROUTINE_NO_UPDATE_TOOL);
+}
+
+export function isCloseWaitCall(item: ThreadItem): boolean {
+  return callsOpenBotTool(item, CLOSE_WAIT_TOOL);
 }
 
 export function isAcceptedFailureReport(item: ThreadItem): boolean {

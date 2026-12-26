@@ -12,10 +12,8 @@ import { parseWebAppEmailUrl } from "@openbot/contracts/email-links";
 import {
   type AgentModelChoice,
   type AttachmentImportEvent,
-  AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
   isCustomProviderHarness,
-  type LocalVoiceModelId,
   type McpSignInRelayPage,
   multilingualVoiceModelId,
   type RetryTurnInput,
@@ -70,7 +68,6 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
-import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 import { announceVoiceSettings } from "../settings/voice-settings-channel";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import {
@@ -1610,11 +1607,7 @@ export function createConversationViewScope(props: ConversationProps) {
     );
   };
   const dismissVoiceLanguageNotice = () => setVoiceLanguageChoice(null);
-  const otherVoiceLanguageModelId = (preferredLanguages: VoiceSettings["preferredLanguages"] = null) =>
-    multilingualVoiceModelId(
-      preferredLanguages ?? defaultPreferredLanguages([currentText().format.locale, ...navigator.languages]),
-    );
-  const chooseOtherVoiceLanguage = async () => {
+  const chooseOtherVoiceLanguage = async (language: WhisperLanguage) => {
     const target = voiceLanguageChoice();
     setVoiceLanguageChoice(null);
     if (!target) return;
@@ -1622,14 +1615,12 @@ export function createConversationViewScope(props: ConversationProps) {
     const { t, errorMessage } = currentText();
     const inVoiceConversation = voiceConversationOpen();
     if (inVoiceConversation) forgetVoiceLanguageNotice();
-    let modelId: LocalVoiceModelId;
+    const modelId = multilingualVoiceModelId([language]);
     let replaced: VoiceSettings;
     try {
       replaced = await voice.getSettings();
       const { preferredLanguages } = replaced;
-      modelId = otherVoiceLanguageModelId(preferredLanguages);
-      if (!inVoiceConversation)
-        await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+      if (!inVoiceConversation) await voice.setSettings({ modelId, language, preferredLanguages });
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
       return;
@@ -1651,7 +1642,7 @@ export function createConversationViewScope(props: ConversationProps) {
       const current = await voice.getSettings();
       if (current.modelId === replaced.modelId && current.language === replaced.language) {
         const { preferredLanguages } = current;
-        await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+        await voice.setSettings({ modelId, language, preferredLanguages });
         announceVoiceSettings();
       }
       markVoiceLanguageNoticeShown();
@@ -1770,6 +1761,7 @@ export function createConversationViewScope(props: ConversationProps) {
     uploadFailed,
     refuseUpload: attachmentUploads.refuse,
     syncAttachmentImports,
+    currentPastePreviews,
     setPastePreviews,
     attachmentImports,
     agentReady: () => agentReady() && !providerUpdateRequired(),
@@ -4022,7 +4014,6 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
-    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase,

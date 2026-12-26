@@ -1343,6 +1343,8 @@ function childEnded(child: WatchedChild | null | undefined): boolean {
   return child !== null && child !== undefined && (child.exitCode !== null || child.signalCode !== null);
 }
 
+const READINESS_CHECK_MS = 40;
+
 const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
   port: number,
   certificatePath: string,
@@ -1380,7 +1382,7 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
     );
     if (Result.isSuccess(ready)) return;
     lastError = ready.failure.cause;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   const message =
     lastError instanceof Error
@@ -1427,7 +1429,7 @@ const waitForHttpEffect = Effect.fn("RemoteDesktop.waitForHttp")(function* (
       ),
     );
     if (Result.isSuccess(ready) && ready.success) return;
-    yield* Effect.sleep(200);
+    yield* Effect.sleep(READINESS_CHECK_MS);
   }
   return yield* desktopFailure(new Error(sourceText("error.backend.moonlightWebNotReady")));
 });

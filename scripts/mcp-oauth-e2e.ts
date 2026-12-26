@@ -1454,6 +1454,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
           tool: "test_mcp_server",
           agentId: "chief",
           threadId: "chief",
+          inMcpTask: false,
           inAgentTask: false,
           arguments: { name: config.name },
           approve: () => Effect.succeed(false),
