@@ -191,6 +191,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "Pide a un propietario o administrador que lo aumente, o espera al próximo mes.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar y Google Drive necesitan créditos después de las {free} llamadas gratis de cada mes.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar y Google Drive necesitan créditos después de las llamadas gratis de cada mes.",
+  "chat.googleAppsStop.search": "Una búsqueda cuenta como {search} llamadas.",
+  "chat.googleAppsStop.resets": "Las nuevas llamadas gratis empiezan el {date}.",
   "chat.googleAppsStop.balance": "Este servidor tiene {amount}.",
   "chat.googleAppsStop.creditsMember": "Pide a un propietario o administrador que compre créditos.",
   "chat.googleAppsStop.thanks": "¡Gracias!",

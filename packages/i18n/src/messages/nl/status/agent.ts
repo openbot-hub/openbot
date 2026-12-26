@@ -266,6 +266,7 @@ export const messages = {
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",
   "status.agent.vaultDeleted": "Verwijderd uit de Kluis: {name}",
+  "status.agent.vaultPasswordNotSaved": "Wachtwoord niet opgeslagen in de Kluis: {name}",
   "status.agent.vaultSave": "Opslaan in de Kluis",
   "status.agent.apiKeyScope.label": "Opslaan voor",
   "status.agent.apiKeyScope.vault": "Alle agents (Kluis)",

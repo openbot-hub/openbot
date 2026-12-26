@@ -515,18 +515,26 @@ try {
         const paidTwo = await appsReceipt({ paid: 2 });
         const results = {
           earlierMonth: await outcome({ month: "2027-03", calls: 100_000 }),
-          free: await outcome({ month, calls: 5000 }),
-          overFree: await outcome({ month, calls: 5001 }),
-          paid: await outcome({ month, calls: 5100, receipt: paidTwo }),
-          overPaid: await outcome({ month, calls: 5101, receipt: paidTwo }),
-          otherHost: await outcome({ month, calls: 5100, receipt: await appsReceipt({ hid: "host-other", paid: 2 }) }),
-          otherMonth: await outcome({ month, calls: 5100, receipt: await appsReceipt({ month: "2020-01", paid: 2 }) }),
+          free: await outcome({ month, calls: 50_000 }),
+          overFree: await outcome({ month, calls: 50_001 }),
+          paid: await outcome({ month, calls: 50_100, receipt: paidTwo }),
+          overPaid: await outcome({ month, calls: 50_101, receipt: paidTwo }),
+          otherHost: await outcome({
+            month,
+            calls: 50_100,
+            receipt: await appsReceipt({ hid: "host-other", paid: 2 }),
+          }),
+          otherMonth: await outcome({
+            month,
+            calls: 50_100,
+            receipt: await appsReceipt({ month: "2020-01", paid: 2 }),
+          }),
           ticketAudience: await outcome({
             month,
-            calls: 5100,
+            calls: 50_100,
             receipt: await appsReceipt({ paid: 2 }, { audience: REMOTE_TICKET_AUDIENCE }),
           }),
-          expired: await outcome({ month, calls: 5100, receipt: await appsReceipt({ paid: 2 }, { expiresIn: -60 }) }),
+          expired: await outcome({ month, calls: 50_100, receipt: await appsReceipt({ paid: 2 }, { expiresIn: -60 }) }),
           badMonth: await outcome({ month: "2026-13", calls: 1 }),
           extraKey: await outcome({ month, calls: 1, account: "someone@gmail.com" }),
         };
@@ -572,10 +580,10 @@ try {
         }
       };
       const calls = googleCalls.length;
-      const paid = await refresh({ month, calls: 5050, receipt: await appsReceipt({ paid: 1 }) });
+      const paid = await refresh({ month, calls: 50_050, receipt: await appsReceipt({ paid: 1 }) });
       expect(paid === "token", `with a receipt: ${paid}`);
       expect(googleCalls.length === calls + 1, "Google got no code exchange with a receipt.");
-      const refused = await refresh({ month, calls: 5001 });
+      const refused = await refresh({ month, calls: 50_001 });
       expect(
         charged ? refused.includes(sourceText("error.backend.googleAppsMonthlyLimit")) : refused === "token",
         `over the free calls in ${month}: ${refused}`,
@@ -584,7 +592,7 @@ try {
         googleCalls.length === calls + (charged ? 1 : 2),
         "Google got a code exchange over the free calls, or none in a free month.",
       );
-      return `${month}: 5050 calls with 1 paid credit: ${paid}; 5001 calls with no receipt: ${refused}`;
+      return `${month}: 50050 calls with 1 paid credit: ${paid}; 50001 calls with no receipt: ${refused}`;
     });
 
     await check("A Signal that does not know the use report still gives tokens", async () => {

@@ -246,6 +246,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} bu soruyu yanıtladı.",
   "status.agent.uiBlockClosedByMessage": "Yeni bir mesajla kapatıldı",
   "status.agent.emailClosedByMessage": "E-posta gönderilmedi. Yeni bir mesajla kapatıldı.",
+  "status.agent.vaultPasswordNotSaved": "Parola Vault’a kaydedilmedi: {name}",
   "status.agent.apiKeyScope.label": "Şunun için kaydet",
   "status.agent.apiKeyScope.vault": "Tüm ajanlar (Vault)",
   "status.agent.apiKeyScope.agent": "Yalnızca bu ajan",

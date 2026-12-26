@@ -260,6 +260,7 @@ export const messages = {
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",
+  "status.agent.vaultPasswordNotSaved": "لم تُحفظ كلمة المرور في الخزنة: {name}",
   "status.agent.vaultSave": "حفظ في الخزنة",
   "status.agent.apiKeyScope.label": "الحفظ لـ",
   "status.agent.apiKeyScope.vault": "كل الوكلاء (الخزنة)",

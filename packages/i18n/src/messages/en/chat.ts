@@ -217,6 +217,10 @@ export const messages = defineMessages("chat", {
   "chat.googleAppsStop.limitMember": "Ask an owner or admin to raise it, or wait until next month.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar and Google Drive need credits after the {free} free calls each month.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar and Google Drive need credits after the free calls each month.",
+  "chat.googleAppsStop.search": "A search counts as {search} calls.",
+  "chat.googleAppsStop.resets": "New free calls start on {date}.",
   "chat.googleAppsStop.balance": "This server has {amount}.",
   "chat.googleAppsStop.creditsMember": "Ask an owner or admin to buy credits.",
   "chat.googleAppsStop.thanks": "Thank you!",

@@ -256,6 +256,10 @@ export const messages = {
     "Попросите владельца или администратора увеличить его или подождите до следующего месяца.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar и Google Drive требуют кредиты после {free} бесплатных вызовов в месяц.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar и Google Drive требуют кредиты после бесплатных вызовов за месяц.",
+  "chat.googleAppsStop.search": "Поиск считается как {search} вызовов.",
+  "chat.googleAppsStop.resets": "Новые бесплатные вызовы начнутся {date}.",
   "chat.googleAppsStop.balance": "На этом сервере {amount}.",
   "chat.googleAppsStop.creditsMember": "Попросите владельца или администратора купить кредиты.",
   "chat.googleAppsStop.thanks": "Спасибо!",

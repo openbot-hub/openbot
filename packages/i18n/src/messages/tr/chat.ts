@@ -192,6 +192,10 @@ export const messages = {
     "Bir sahip veya yöneticiden sınırı artırmasını isteyin ya da gelecek ayı bekleyin.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar ve Google Drive her ay {free} ücretsiz çağrıdan sonra kredi gerektirir.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar ve Google Drive her ay ücretsiz çağrılardan sonra kredi gerektirir.",
+  "chat.googleAppsStop.search": "Bir arama {search} çağrı sayılır.",
+  "chat.googleAppsStop.resets": "Yeni ücretsiz çağrılar {date} tarihinde başlar.",
   "chat.googleAppsStop.balance": "Bu sunucuda {amount} var.",
   "chat.googleAppsStop.creditsMember": "Bir sahip veya yöneticiden kredi satın almasını isteyin.",
   "chat.googleAppsStop.thanks": "Teşekkürler!",

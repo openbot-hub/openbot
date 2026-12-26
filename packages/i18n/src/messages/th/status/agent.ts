@@ -252,6 +252,7 @@ export const messages = {
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",
+  "status.agent.vaultPasswordNotSaved": "ไม่ได้บันทึกรหัสผ่านในห้องนิรภัย: {name}",
   "status.agent.vaultSave": "บันทึกในห้องนิรภัย",
   "status.agent.apiKeyScope.label": "บันทึกสำหรับ",
   "status.agent.apiKeyScope.vault": "เอเจนต์ทั้งหมด (ห้องนิรภัย)",

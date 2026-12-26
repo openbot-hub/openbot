@@ -597,7 +597,7 @@ next token request. `bun run test:mcp-google-broker` checks this with a real Sig
 Gmail, Calendar and Drive are the Google servers that Google bills. For them, a host that has
 [`google-apps-allowance.ts`](../../src/main/google-apps-allowance.ts) uses a monthly meter in place of
 the daily one: `GoogleMcpUsage.useAppsMeter`. The counts use the same rule (a Gmail search counts 10).
-Each server gets `GOOGLE_APPS_FREE_CALLS` (5,000) calls each UTC month, then 1 credit for each
+Each server gets `GOOGLE_APPS_FREE_CALLS` (50,000) calls each UTC month, then 1 credit for each
 `GOOGLE_APPS_CALLS_PER_CREDIT` (50) calls (`packages/contracts/src/google-apps-usage.ts`). The host
 keeps the count of each app, the paid credits and the monthly credit limit
 (`GOOGLE_APPS_DEFAULT_LIMIT`, 5,000 credits at the start) in
@@ -631,7 +631,7 @@ tool error and does not go to Google. An owner or admin reads the counts and set
 `google-apps-usage-v1` (`/v1/admin/host/google-apps-usage`). With each Google token request for
 Gmail, Calendar or Drive, the host also sends `apps`: the month, its call count and its last receipt.
 Signal verifies the receipt with the account service JWKS, the ticket host ID and the month; a
-receipt that is not valid counts as 0 paid credits. When the count is more than 5,000 + 50 × paid
+receipt that is not valid counts as 0 paid credits. When the count is more than 50,000 + 50 × paid
 credits, Signal answers 429 `monthly_limit`, and the host shows
 `error.backend.googleAppsMonthlyLimit`. This stops a changed usage file or transfer file, but not a
 changed host that sends a false count. A Signal that does not know `apps` refuses it as
@@ -652,9 +652,13 @@ The item type does not count as unread and search skips it. The desktop and the 
 the newest one as a card (`GoogleAppsStopChatCard.tsx`) until the user sends a message, the month
 ends, or the user closes it (a per-viewer list in `localStorage`). An owner or admin gets Buy for
 `credits` and Raise limit (Server Settings > Google apps) for `limit`; a member gets the text only.
+For `credits`, the card also says how many calls a search counts and when new free calls start. It
+shows the number of free calls that the host sends (`freeCalls`); without it, as for a member, the
+text has no number, because an older host can give fewer free calls.
 When the balance or the usage store shows that the stop no longer applies, the card says thank you
-and Try again sends a message to the agent. The mobile app hides the system message; the agent's
-reply carries the refusal there.
+and Try again sends a message to the agent. When the usage that the card read after the stop has free
+or paid calls left, a `credits` card becomes the small marker instead. The mobile app hides the system
+message; the agent's reply carries the refusal there.
 
 Two OpenBot tools use the Gmail REST API (`gmail.googleapis.com`) with the token of the Gmail MCP
 sign-in, on the host, so they also work on a joined server: `send_gmail_draft`

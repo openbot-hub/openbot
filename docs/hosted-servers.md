@@ -897,10 +897,13 @@ entrypoint (`scripts/hosting/openbot-container`) starts the same watchdog; there
 and its restart policy starts it again. The watchdog does nothing:
 
 - before the first change of the file in this run;
-- until the start finishes: `openbot-start-attempts-v1.json` in the same folder has
-  `"attempt":null` only after the migrations, the services and the renderer load. Migrations run on
-  the main thread, and the database `quick_check` runs off it; together they can take longer than
-  10 minutes on a large database;
+- while a start does work. `openbot-start-attempts-v1.json` in the same folder has `"attempt":null`
+  only after the migrations, the services and the renderer load. Migrations run on the main thread and
+  can take longer than 10 minutes on a large database, so the watchdog has no time limit for a start.
+  Until the start finishes, a read counts only when the main thread sleeps (state `S`) and its CPU
+  time and context switches in `/proc/<pid>/task/<pid>` are the same as at the last read. A migration
+  or a slow disk changes these values or the state. After 20 such reads the watchdog logs "OpenBot did
+  not finish its start, and its main thread did nothing for 600 seconds" and stops OpenBot;
 - while the run marker does not have `"state":"running"`. Quitting and the server safe mode stop the
   heartbeat, and the safe mode stays alive to keep the host reachable;
 - when the folder of the file has less than 1 MB free, because main ignores a failed write;
@@ -916,9 +919,15 @@ main crashed it. The main thread then stopped in a blocking read of a Unix socke
 (`unix_seqpacket_recvmsg`, probably the reply of the zygote) and never returned. Main wrote no log
 line and used no CPU, and the host stayed off Signal for 24 hours until a restart. The Chromium call
 that blocked is not confirmed: the processes were gone after the restart.
+
+On 2026-12-25 a server (0.96.4) stopped in the same read during a start, after `systemd-oomd` killed
+OpenBot. The watchdog then ignored each start that was not finished, so the server stayed offline for
+20 hours. Since then, the watchdog also stops a blocked start.
+
 `scripts/hosted-watchdog-e2e.ts` (`bun run test:hosted-watchdog`) runs the watchdog with a 1 s
-interval against fake apps that write, stop writing or never write the file, that did not finish
-their start, that quit, or that are not `openbot`.
+interval against fake apps that write, stop writing or never write the file, that work or block
+before their start finishes, that quit, or that are not `openbot`. The case of a blocked start needs
+Linux, because macOS has no `/proc`.
 
 ## Stuck agent setup
 

@@ -2992,7 +2992,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
         requeueChannelDelivery: (deliveryId, continueWork, backupWait) =>
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
-        blockedBackups: (agentId) => this.#retryBlockedBackups(agentId),
+        blockedBackups: (agentId) => this.#retryBlockedBackups(agentId, null),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         runAgent: (agent, taskId) => this.#laneRunAgent(agent, taskId),
         runStarted: (agent, taskId, run, messageIds) => {
@@ -3285,7 +3285,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runsOnBackup: (agentId, model) => this.#runsOnBackup(agentId, model),
         automaticBackupReady: (agentId) => this.#automaticBackupReady(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
-        blockedBackups: (agentId) => this.#retryBlockedBackups(agentId),
+        blockedBackups: (agentId, turnId) => this.#retryBlockedBackups(agentId, turnId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
         poolMovesOffAccount: (agentId) => this.#poolMovesOffAccount(agentId),
         mayContinueOnBackup: (agentId, turnId) =>
@@ -7215,25 +7215,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #blockedBackups(agentId: string): BlockedBackups | null {
+  #blockedBackups(agentId: string, turnId: string | null): BlockedBackups | null {
     const agent = this.#store.get(agentId);
-    if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return null;
-    const current = agentModelChoice(agent);
+    if (!agent?.backupModels?.automatic || (this.#turnFailsOver(agentId, turnId) ?? this.#mayFailOver(agentId)))
+      return null;
+    const current = this.#turnChoice(agent, turnId);
     const backups = agent.backupModels.order.filter((choice) => !sameAgentModelChoice(choice, current));
     const workspaceOnly = (choice: AgentModelChoice) =>
       workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider);
-    const spent = (choice: AgentModelChoice) => {
-      const limit = usageLimitOf(choice);
-      return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agentId);
-    };
-    const paused = (choice: AgentModelChoice) => this.#providers.startPausedAfterFailures(choice.provider);
-    if (backups.some((choice) => paused(choice) && !workspaceOnly(choice) && !spent(choice))) return "provider-paused";
-    if (backups.length === 0 || !backups.every((choice) => workspaceOnly(choice) || spent(choice))) return null;
-    return backups.some(workspaceOnly) ? "workspace-only" : "at-limit";
+    const spent = (choice: AgentModelChoice) => this.#usageLimitHolds(choice, agentId);
+    const open = backups.filter((choice) => !workspaceOnly(choice) && !spent(choice));
+    if (open.some((choice) => this.#providers.startPausedAfterFailures(choice.provider))) return "provider-paused";
+    if (backups.length === 0) return null;
+    if (open.length === 0) return backups.some(workspaceOnly) ? "workspace-only" : "at-limit";
+    if (open.some((choice) => this.#modelChoiceReady(choice))) return null;
+    const waits = open.map((choice) => this.#backupWaitsFor(choice));
+    return waits.find((wait) => wait === "starting") ?? waits.find((wait) => wait === "sign-in") ?? "unavailable";
   }
 
-  #retryBlockedBackups(agentId: string): BlockedBackups | null {
-    const blocked = this.#blockedBackups(agentId);
+  #turnChoice(agent: AgentSummary, turnId: string | null): AgentModelChoice {
+    const lane = turnId === null ? null : this.#laneOfTask(this.#drain.taskForTurn(agent.id, turnId));
+    const own = lane?.models.lastRanOwnModel(agent, lane.key) ? lane.models.lastRunModel(agent, lane.key) : null;
+    return own ?? agentModelChoice(agent);
+  }
+
+  #backupWaitsFor(choice: AgentModelChoice): "starting" | "sign-in" | null {
+    const row = this.getStatus().providers?.find(({ id }) => id === choice.provider);
+    if (!row || row.off) return null;
+    const account = this.#addedAccount(choice)?.state;
+    if (row.state === "not-started" || row.state === "checking" || row.connectionState === "connecting")
+      return "starting";
+    if (account === "checking" || account === "connecting") return "starting";
+    return row.state === "sign-in-required" ||
+      account === "signed-out" ||
+      (!choice.providerAccountId && this.#providers.ownSignedOut(choice.provider))
+      ? "sign-in"
+      : null;
+  }
+
+  #retryBlockedBackups(agentId: string, turnId: string | null): BlockedBackups | null {
+    const blocked = this.#blockedBackups(agentId, turnId);
     if (blocked === "provider-paused") this.#startPausedBackups([agentId]);
     return blocked;
   }
