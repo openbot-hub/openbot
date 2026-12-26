@@ -4,7 +4,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -135,7 +137,17 @@ interface StepReport {
   passed: boolean;
 }
 
-const report: { steps: StepReport[]; passed: boolean; error?: string } = { steps: [], passed: false };
+interface TranslatedNotice {
+  locale: string;
+  text: string;
+  passed: boolean;
+}
+
+const report: { steps: StepReport[]; translatedNotices: TranslatedNotice[]; passed: boolean; error?: string } = {
+  steps: [],
+  translatedNotices: [],
+  passed: false,
+};
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -200,6 +212,9 @@ agents.on("event", (event: AgentEvent) => {
 const SHORT = "This content was flagged for possible cybersecurity risk.";
 const LONG =
   "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. To get authorized for security work, join the Trusted Access for Cyber program: https://chatgpt.com/cyber. Learn more about how cyber safety checks work and what you can do next at https://developers.openai.com/codex/concepts/cyber-safety";
+const LONG_REASON =
+  "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.";
+const LONG_KEPT = { provider: "ChatGPT", reason: LONG_REASON };
 const PHONE_FALLBACK = "The phone shows its generic failure text.";
 const HISTORY_FALLBACK = sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" });
 const SAFETY = "blocked this message because of its safety rules";
@@ -313,6 +328,18 @@ try {
       failures.push(error instanceof Error ? error.message : String(error));
     }
   }
+  const keptNotice = sourceText("error.provider.codexSafetyBlockedKept", LONG_KEPT);
+  const longBlock = report.steps.find((result) => result.name === "a block with the full provider text after a step");
+  assert.equal(longBlock?.deliveryError, keptNotice);
+  report.translatedNotices = TRANSLATED_LOCALES.map((locale) => {
+    const text = localizeSourceText(keptNotice, locale);
+    const expected = sourceTranslateFor(locale)("error.provider.codexSafetyBlockedKept", LONG_KEPT);
+    return { locale, text, passed: text === expected };
+  });
+  for (const notice of report.translatedNotices) {
+    if (!notice.passed) failures.push(`${notice.locale}: the translated notice shows ${notice.text}`);
+  }
+
   const refused = { block: USAGE_POLICY, info: "other" };
   const refusals: Array<[string, Control, string, number]> = [
     ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL_REMOVED, 1],

@@ -43,8 +43,13 @@ function compile(key: string, text: string): Template {
   for (const match of text.matchAll(/\{(\w+)\}/g)) {
     const name = match[1] ?? "";
     pattern += escapeRegExp(text.slice(last, match.index));
-    pattern += placeholderPattern(name);
-    names.push(name);
+    const group = names.indexOf(name) + 1;
+    if (group > 0) {
+      pattern += `\\${group}`;
+    } else {
+      pattern += placeholderPattern(name);
+      names.push(name);
+    }
     last = match.index + match[0].length;
   }
   pattern += escapeRegExp(text.slice(last));
