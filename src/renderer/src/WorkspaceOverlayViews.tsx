@@ -145,9 +145,18 @@ export function MarketplaceOverlay(props: {
     props.onOpenChange(false);
   };
 
+  const changeOpen = (open: boolean) => {
+    if (!open) {
+      props.onPluginSlugConsumed();
+      props.onMarketplaceListingConsumed?.();
+      props.onMcpInstallConsumed?.();
+    }
+    props.onOpenChange(open);
+  };
+
   return (
     <Show when={props.open}>
-      <LatePage onClose={() => props.onOpenChange(false)}>
+      <LatePage onClose={() => changeOpen(false)}>
         <MarketplaceModal
           open={true}
           calls={props.calls}
@@ -163,14 +172,7 @@ export function MarketplaceOverlay(props: {
           githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
           skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
           newAgentSkills={manage() && serverCanAdminister(props.server, "new-agent-skills-v1")}
-          onOpenChange={(open) => {
-            if (!open) {
-              props.onPluginSlugConsumed();
-              props.onMarketplaceListingConsumed?.();
-              props.onMcpInstallConsumed?.();
-            }
-            props.onOpenChange(open);
-          }}
+          onOpenChange={changeOpen}
           onBack={props.onBack}
           onTrySkill={
             composerFree()
