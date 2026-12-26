@@ -299,7 +299,7 @@ const WORKS_ON_REQUEST =
 const PROMISES_REQUEST =
   /^(?:(?:i['’]ll|i will|let me)\s+(?:now\s+)?(?:(?:do|handle|take care of|start(?: on| with)?|work on|look into|get on)\s+(?:it|this|that)|start|get (?:started|going|to work|right on it))(?:\s+(?:now|right now|right away|immediately))?|(?:eu\s+)?(?:vou|irei)\s+(?:já\s+)?(?:fazer isso|cuidar disso|tratar disso|resolver isso|trabalhar nisso|ver isso|começar)(?:\s+(?:agora(?: mesmo)?|já|imediatamente))?)$/iu;
 const ASKS_FOR_WORK =
-  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue)|¿?\s*(?:me\s+)?(?:puedes?|pod[eé]s|podr[ií]as?))(?!\p{L})/iu;
+  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|hola|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue)|¿?\s*(?:(?:me|l[oa]s?)\s+)?(?:puedes?|pod[eé]s|podr[ií]as?))(?!\p{L})/iu;
 
 const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
@@ -341,13 +341,12 @@ const ES_START = String.raw`(?:^(?:y\s+)?|[,;:(–—]\s*|\s(?:y|pero|e|así\s+q
 const ES_NOW = String.raw`(?:ahora(?:\s+mismo)?|(?:ah)?orita(?:\s+mismo)?|en\s*seguida|ya(?:\s+mismo)?|de\s+inmediato|inmediatamente|a\s+continuaci[oó]n|en\s+este\s+momento|en\s+breve|en\s+un\s+momento)`;
 const ES_PRONOUNS = String.raw`(?:(?:me|te|se|le|les|os|lo|la|los|las)\s+){0,2}`;
 const ES_NOT_WORK = String.raw`(?!(?:esper|aguard|qued|estar|ser(?!\p{L}|v)|seguir\s+(?:esperando|pendiente)|par(?:ar|o)(?!\p{L})|deten|necesit|ten(?:er|go|dr)|encuentr|obteng|recib|devuelv|pued|poder|entiend|comprend|recuerd|recorda|quier|uso(?!\p{L})|cre[eo](?!\p{L})|veo(?!\p{L})|sab|record(?:ar|o)|dej(?:o|ar(?:l[oa]s?)?)(?!\p{L})|todo|solo|s[oó]lo|mismo|eso|esto|otro|nuestro|cuando|como|quedo|avis))`;
-const ES_FIRST_PERSON = String.raw`(?:${ES_NOT_WORK}\p{L}{2,}o|voy|doy)(?!\p{L})`;
+const ES_FIRST_PERSON = String.raw`(?:${ES_NOT_WORK}(?!\p{L}*(?:ad|id|ch)o(?!\p{L}))\p{L}{2,}o|voy|doy)(?!\p{L})`;
 const ES_STARTS = String.raw`(?:me\s+(?:pongo|encargo|encargar[eé]|ocupo|ocupar[eé]|lanzo|meto|dispongo|dedico)|(?:empiezo|comienzo|arranco|empezar[eé]|comenzar[eé])(?!\s+cuando)|proced(?:o|er[eé])\s+(?:a|con|de)|inicio\s+(?:(?:ya|ahora)\s+)?(?:la|el|los|las)|voy\s+con\s+(?:el|la|los|las|eso|ello))(?!\p{L})`;
 const ES_INFINITIVE = String.raw`\p{L}*[aeiáéí]r(?:(?:me|te|se|nos|l[oae]s?){1,2})?(?!\p{L})`;
 const ES_GOING_TO = String.raw`(?:voy|vamos)\s+(?:a\s+por\s+\p{L}|a\s+${ES_NOT_WORK}${ES_INFINITIVE}|(?!esperando)\p{L}+ndo(?!\p{L}))`;
 const ES_LET_ME = String.raw`(?:d[eé]j[ae]|perm[ií]t[ae]|d[eé]j[ae]n|perm[ií]t[ae]n)me\s+(?:que\s+)?${ES_NOT_WORK}(?!un\s|decir|saber)\p{L}`;
 const ES_WORKING = String.raw`estoy\s+(?:ya\s+)?(?:(?!esperando|quedando)\p{L}+[aeiy]ndo|(?:por|a\s+punto\s+de)\s+\p{L}+r)(?!\p{L})`;
-const ES_STARTS_WITH_STATUS = new RegExp(`^${ES_WORKING}`, "iu");
 const ES_FUTURE = String.raw`(?:(?:me|lo|los|las)\s+${ES_NOT_WORK}\p{L}+[aei]ré(?!\p{L})|${ES_NOT_WORK}\p{L}+[aei]ré\s+(?:el|los|las|una|tu|su|tus|sus)(?!\p{L}))`;
 const ES_PROMISES_WORK = [
   String.raw`(?<!(?:^|[^\p{L}])(?:no|nunca|tampoco|que|donde|si)\s+${ES_PRONOUNS})(?<!\p{L})(?:${ES_GOING_TO}|${ES_LET_ME})`,
@@ -377,15 +376,24 @@ function leavesSpanishWorkUndone(sentence: string): boolean {
   });
 }
 
+const ES_WORK_INFINITIVE =
+  "(?:revisar|corregir|arreglar|buscar|preparar|crear|escribir|redactar|leer|mirar|ver|comprobar|verificar|probar|ejecutar|analizar|investigar|actualizar|editar|instalar|configurar|abrir|descargar|traducir|resumir|ordenar|organizar|limpiar|migrar|implementar|programar|hacer|empezar|comenzar|iniciar|consultar|recopilar|comparar|clasificar|extraer|generar|compilar|refactorizar|depurar|reproducir|completar|renombrar|rellenar|filtrar|echar)(?:l[oae]s?)?";
+const ES_WORK_FIRST_PERSON =
+  "(?:reviso|corrijo|arreglo|busco|preparo|escribo|redacto|leo|miro|compruebo|verifico|pruebo|ejecuto|analizo|investigo|actualizo|edito|instalo|configuro|abro|descargo|traduzco|resumo|ordeno|organizo|migro|implemento|programo|hago|consulto|comparo|clasifico|genero|compilo|depuro|reproduzco|atiendo|checo)";
+const ES_PROMISES_REQUEST = [
+  String.raw`^(?:yo\s+)?(?:${ES_NOW}\s+)?(?:me\s+(?:pongo|encargo|ocupo|lanzo|meto|encargar[eé]|ocupar[eé]|dispongo\s+a)|empiezo|comienzo|arranco|(?:empezar|comenzar|iniciar)[eé]|inicio\s+(?:la|el|los|las)|(?:procedo|proceder[eé]|voy)\s+a\s+${ES_WORK_INFINITIVE}|d[eé]j[ae]me\s+${ES_WORK_INFINITIVE}|${ES_WORK_INFINITIVE}é)(?!\p{L})`,
+  String.raw`^(?:yo\s+)?${ES_NOW}\s+${ES_PRONOUNS}${ES_WORK_FIRST_PERSON}(?!\p{L})`,
+  String.raw`^(?:yo\s+)?${ES_PRONOUNS}${ES_WORK_FIRST_PERSON}(?!\p{L}).{0,60}\s${ES_NOW}$`,
+].map((pattern) => new RegExp(pattern, "iu"));
+
 function promisesSpanishWork(clause: string): boolean {
   const request = clause.replace(/\s+que\s+(?:me|nos)\s+\p{L}+$/iu, "");
   return (
     !PORTUGUESE_WORDS.test(clause) &&
     !ES_FACT.test(request) &&
-    !ES_STARTS_WITH_STATUS.test(request) &&
     !ES_LATER.test(request) &&
     !ES_CONDITION.test(request) &&
-    ES_PROMISES_WORK.some((pattern) => pattern.exec(request)?.index === 0)
+    ES_PROMISES_REQUEST.some((pattern) => pattern.test(request))
   );
 }
 

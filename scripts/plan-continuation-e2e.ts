@@ -1710,6 +1710,7 @@ try {
       [{ ...passesOn, showsCalls: true }, true],
       [{ steps: [], answer: "Understood." }, false],
       [{ steps: [], answer: "Entendido. El parser falla en la línea 40." }, true],
+      [{ steps: [], answer: "Entendido. Ya corregido el parser." }, true],
       [{ steps: [], answer: "Recibido. No voy a borrar esa base de datos: es la de producción." }, true],
     ];
     const question = await delegate("Asked", [{ steps: [], answer: "I'm fixing the login bug." }], true, {
