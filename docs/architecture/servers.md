@@ -590,6 +590,13 @@ changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence
 The host uses the order in which the user and voice started to speak. A progress update for an
 earlier request does not end a new request.
 
+The voice can invent an answer to a question of the agent and hand it over as a request (#39769). The
+host sends a handoff only when the transcript of the user has its words, in the lines since the
+previous request or in the lines of that request. It waits up to 2 seconds for a late transcript. When
+the user said something else, the user's own words go to the agent. When the user said nothing, the
+host sends nothing, and the voice asks the user one time to say it again. In 909 recorded calls, the
+transcript always had the words before the handoff.
+
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
@@ -626,10 +633,8 @@ make a handoff, and it can promise work without one (#39102). The client puts th
 chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
 lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
 goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
-(`promptCallLines`). When a request reaches the host before
-its transcript, the host removes it from the later transcript only when the line starts with exactly
-these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
-the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+(`promptCallLines`). A request that is not sent yet when the user ends the call is in the words when the transcript
+of the user has it, and does not go to the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
 The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
 (`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
 and only with chat access to the agent. The client asks the server of the call, also when the user
@@ -693,6 +698,10 @@ route. The new session does not know the earlier spoken turns.
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
 request. The host sends the request to the agent as the member's message, as Codex live voice does.
+When the previous request has its answer, the member said nothing since, and the request is not in the
+earlier words of the member, the host does not send it. The tool response then asks the member to say it
+again (#39769). A call that never had a transcript of the member is not checked, because Google can send
+transcripts late.
 When the delivery settles, the host sends the redacted answer in the `gemini-live-voice` event
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
