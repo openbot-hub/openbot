@@ -43,6 +43,7 @@ const EMPTY_WORKFLOW_TABLES = {
   proactive_assistance: [],
   agent_routine_models: [],
   agent_thread_models: [],
+  thread_context_usage: [],
   proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
@@ -314,6 +315,7 @@ const EMPTY_V54_TABLES = {
   proactive_assistance: [],
   agent_routine_models: [],
   agent_thread_models: [],
+  thread_context_usage: [],
   proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
@@ -757,6 +759,7 @@ describe("workflow email migration", () => {
       proactive_assistance: [],
       agent_routine_models: [],
       agent_thread_models: [],
+      thread_context_usage: [],
       proactive_assistance_accounts: [],
     });
     expectHealthy(db);

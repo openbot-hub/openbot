@@ -11,7 +11,13 @@ import {
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
+import {
+  followUpSourceStatus,
+  needsPrimaryAgent,
+  primaryAgentChoice,
+  primaryAgentUndo,
+  proposedPrimarySelection,
+} from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
@@ -700,9 +706,11 @@ try {
   loaded = false;
   service.reconcile();
   assert.equal((await snapshot()).issue, "model");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers.length, 0);
   loaded = true;
   service.reconcile();
+  assert.ok(!needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers[0]?.id, offer.id);
   pass("A temporarily unavailable model list cannot erase a prepared draft");
   model = "other-model";
@@ -744,6 +752,7 @@ try {
   hook = () => {};
   assert.equal((await snapshot()).settings.agentId, null);
   assert.equal((await snapshot()).issue, "access");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal(await sourceStatus(), translateFor("en")("followUps.modelPause"));
   allowed = true;
   service.reconcile();
@@ -3176,6 +3185,29 @@ try {
   assert.deepEqual(undone.settings, { ...beforePrimary.settings, reservePercent: reserve });
   assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
   pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
+
+  const pricedModel = model;
+  assert.equal(proposedPrimarySelection(undone, second.id), null);
+  model = "other-model";
+  const contacted = await choose({ allowUnpriced: true, contact: true });
+  assert.equal(proposedPrimarySelection(contacted, contacted.settings.agentId ?? ""), null);
+  assert.equal(proposedPrimarySelection(contacted, "missing-agent"), null);
+  const proposed = proposedPrimarySelection(contacted, second.id);
+  assert.ok(proposed);
+  const propose = (allowUnpriced: boolean) =>
+    snapshot(owner, {
+      kind: "settings",
+      revision: contacted.revision,
+      settings: { ...contacted.settings, ...proposed, allowUnpriced },
+    });
+  assert.equal(proposed.allowUnpriced, false);
+  await assert.rejects(propose(false));
+  const accepted = await propose(true);
+  assert.equal(accepted.settings.agentId, second.id);
+  assert.equal(accepted.settings.contact, true);
+  model = pricedModel;
+  await choose({ ...beforePrimary.settings, reservePercent: reserve, selection: undone.settings.selection });
+  pass("A proposed primary agent with no known price needs consent and keeps the choice to send suggestions");
 
   const goals = (term: string) => service.list(owner).items.filter((item) => item.evidence.includes(term)).length;
   const reviewedText = () => prompts.at(-1) ?? "";

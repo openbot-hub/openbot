@@ -1,24 +1,22 @@
 import type {
   MessagingDesktopApi,
+  MessagingOverview,
   StartWhatsAppLinkInput,
-  WhatsAppAgentOverview,
   WhatsAppLinkState,
   WhatsAppOverview,
   WhatsAppPairingRequest,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { toast } from "@openbot/ui";
+import { channelReconnecting } from "@openbot/ui/features/settings/messaging-reconnect";
 import type { WhatsAppAgentSetupProps } from "@openbot/ui/features/settings/WhatsAppAgentPanel";
-import {
-  WHATSAPP_LINK_IDLE,
-  whatsAppRequestName,
-  whatsappReconnecting,
-} from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
+import { WHATSAPP_LINK_IDLE, whatsAppRequestName } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
+  createConnectionWatch,
   createConnectorActions,
 } from "./connector-controller";
 import type { MessagingConnectorOptions } from "./messaging-connector";
@@ -127,7 +125,6 @@ export function hostWhatsAppAgentPort(
   return () => (serverId() ? port : null);
 }
 
-const POLL_MS = 3_000;
 const LINK_POLL_MS = 1_000;
 
 interface ServerRead<T> {
@@ -149,7 +146,7 @@ export function createWhatsAppConnector(
   agentPort: () => WhatsAppAgentPort | null = () => null,
 ): ConnectorController {
   const [loaded, setLoaded] = createSignal<ServerRead<WhatsAppOverview> | null>(null);
-  const [agentLoaded, setAgentLoaded] = createSignal<ServerRead<WhatsAppAgentOverview> | null>(null);
+  const [agentLoaded, setAgentLoaded] = createSignal<ServerRead<MessagingOverview> | null>(null);
   const ofServer = <T>(last: ServerRead<T> | null, serverId: string | undefined) =>
     last && last.serverId === serverId ? last : null;
   const current = () => ofServer(loaded(), options.serverId?.());
@@ -250,13 +247,6 @@ export function createWhatsAppConnector(
   };
 
   const connections = () => overview()?.connections ?? [];
-  const [watchers, setWatchers] = createSignal(0);
-  const polling = createMemo(() => watchers() > 0 || whatsappReconnecting(connections()));
-  createEffect(polling, (active) => {
-    if (!active) return;
-    const timer = setInterval(reload, POLL_MS);
-    return () => clearInterval(timer);
-  });
   const withAgentPort = (call: (agents: WhatsAppAgentPort) => Promise<unknown>) => () => {
     const agents = untrack(agentPort);
     return agents ? call(agents) : Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));
@@ -292,11 +282,7 @@ export function createWhatsAppConnector(
     available: () => true,
     busy: actions.busy,
     reload,
-    watch: () => {
-      setWatchers((count) => count + 1);
-      reload();
-      return () => setWatchers((count) => count - 1);
-    },
+    watch: createConnectionWatch(reload, () => channelReconnecting(connections())),
     detail: {
       id: "whatsapp",
       props: {

@@ -19,7 +19,7 @@ import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
-import { toolActivity, toolProgressText } from "./agent/thread-items";
+import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -1761,7 +1761,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         arguments: args,
         ...piShellCommand(tool, args),
         status: done ? (record.isError === true ? "failed" : "completed") : "inProgress",
-        ...(done ? { contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }] } : {}),
+        ...(done
+          ? {
+              contentItems: [{ type: "inputText", text: piText(getRecord(record, "result")?.content) }],
+              returnedPicture: holdsPicture(getRecord(record, "result")?.content),
+            }
+          : {}),
       };
       turn.items.set(id, item);
       this.#notify(done ? "item/completed" : "item/started", thread, {

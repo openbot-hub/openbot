@@ -769,6 +769,11 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- `email_read` counts the inline pictures of each message (`EmailMessage.inline`) in `pictures`.
+  `saveFiles` saves them after the attachments of all conversations in the call, so a picture never
+  takes the place of a document in the limit of 10 files. `savedPictures` gives the `Content-ID` and
+  the path of each one. Equal pictures, such as a logo in each reply, share one file. The tool loads at
+  most 30 pictures in a call and gives the number of the others in `notSavedPictures`.
 - Some emails have only a short note such as "view this email online" as plain text, and all of
   their content in the HTML part. `text` is always the plain text. When the HTML text of a received
   message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
@@ -792,7 +797,9 @@ and no capability or client change is needed. `application-services.ts` gives th
   a system folder, and to delete a folder that has mail or subfolders. It also refuses an icon or an
   order for a system folder: the Email page shows the system folders first, in a fixed order and
   with their own icons, so `email_mailboxes` shows icons only on the other folders. A new rule moves
-  only new mail; the answer says so.
+  only new mail; the answer says so. The watcher applies the rules only to mail in the inbox, so a rule
+  to the inbox never takes mail out of Spam. It only keeps mail in the inbox that a wider domain rule
+  would move. The answer to such a rule says this and tells the agent to look in the junk folder.
 - `email_templates` shows the full text of a signature or template, makes, edits and deletes them,
   and sets or removes the default signature of a mailbox. It uses the `EmailService` template store
   and checks the input with `isEmailSignatureInput` and `isEmailTemplateInput`; `redactPostText`

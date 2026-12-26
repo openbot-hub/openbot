@@ -118,6 +118,8 @@ export const messages = {
     "De runtime kon niet worden geïnstalleerd, omdat een ander programma de bestanden open heeft. Sluit het en probeer het opnieuw.",
   "error.provider.runtimeInstallFailed":
     "De download is voltooid, maar OpenBot kon de bestanden niet installeren. Antivirussoftware of een ander programma kan ze blokkeren. Probeer het opnieuw.",
+  "error.provider.runtimeStartTimedOut":
+    "De download is voltooid, maar het programma startte niet op tijd. De computer is misschien bezet. Probeer het opnieuw. Gebeurt dit weer, start dan de computer waarop OpenBot draait opnieuw op.",
   "error.provider.runtimeFilesNotInstalled":
     "De download is voltooid, maar OpenBot kon de bestanden niet op deze computer installeren. Probeer het opnieuw. Als de fout blijft, meld het probleem dan aan OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot kon het instellen niet voltooien. Probeer het opnieuw.",

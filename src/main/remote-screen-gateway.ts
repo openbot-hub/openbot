@@ -33,7 +33,9 @@ import {
   readRuntimeMinimumMacosVersion,
 } from "./remote-desktop-runtime-artifact";
 import { remoteDesktopStreamWatchScript } from "./remote-desktop-stream-watch";
+import { MAX_PENDING_STREAM_BYTES, RemoteScreenStream, streamSettingsSchema } from "./remote-screen-stream";
 import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
+import { remoteViewerPage, VIEWER_PAGE_POLICY } from "./remote-viewer-page";
 import { refuseViewerRequest } from "./remote-viewer-refusal";
 import {
   RemoteRuntimeStartError,
@@ -43,25 +45,24 @@ import {
   type SunshineMoonlightRuntimeState,
 } from "./sunshine-moonlight-runtime";
 import { HttpError } from "./team-api/http-error";
-import { rawDataSize, rawDataText } from "./ws-raw-data";
 
 const GRANT_TTL_MS = 60_000;
 const VIEWER_RECONNECT_GRACE_MS = 60_000;
 const REMOTE_DESKTOP_MAX_SESSIONS = 4;
 const VIEWER_COOKIE = "openbotRemoteViewer";
-const MAX_PENDING_STREAM_FRAMES = 32;
-const MAX_PENDING_STREAM_BYTES = 1_048_576;
 const MAX_TIMER_DELAY_MS = 2_147_000_000;
 const MAX_CLIPBOARD_BYTES = 1_048_576;
 export const LOCAL_TEST_MEMBER_ID = "local-setup";
-const PASTE_SCRIPT_PATH = "/openbot-paste.js";
 const CLIPBOARD_PATH = "/openbot-clipboard";
 const RUNTIME_START_FAILURE = {
   sunshine: "error.remote.sunshineStartFailed",
   moonlight: "error.remote.moonlightStartFailed",
   pairing: "error.remote.pairingFailed",
 } as const satisfies Record<RemoteRuntimeStartStage, string>;
-const viewerGrantSchema = z.object({ grant: z.string().min(1).max(256) });
+const viewerGrantSchema = z.object({
+  grant: z.string().min(1).max(256),
+  stream: streamSettingsSchema.nullish().catch(null),
+});
 const viewerStateSchema = z.object({
   source: z.literal("openbot-moonlight"),
   type: z.literal("viewer-state"),
@@ -135,7 +136,8 @@ interface ManagedRemoteScreenSession {
   viewerGrantUsed: boolean;
   viewerCookieHash: Buffer | null;
   clientSocket: Ws.WebSocket | null;
-  upstreamSocket: Ws.WebSocket | null;
+  stream: RemoteScreenStream | null;
+  leftStream: RemoteScreenStream | null;
 }
 
 interface CancellableTimer {
@@ -648,8 +650,10 @@ export class RemoteScreenGateway {
       viewerGrantUsed: false,
       viewerCookieHash: null,
       clientSocket: null,
-      upstreamSocket: null,
+      stream: null,
+      leftStream: null,
     });
+    this.#prepareStream(id);
     return structuredClone(snapshot);
   });
 
@@ -721,7 +725,8 @@ export class RemoteScreenGateway {
             this.#selectedDisplayId = displayId;
             for (const session of this.#sessions.values()) {
               session.snapshot.selectedDisplayId = displayId;
-              session.clientSocket?.close(4410, "display changed");
+              if (session.clientSocket) session.clientSocket.close(4410, "display changed");
+              else session.stream?.close();
             }
           }),
         () =>
@@ -756,7 +761,7 @@ export class RemoteScreenGateway {
       if (request.method === "GET" && route === "viewer") {
         if (!this.#runtimeState)
           return refuseViewerRequest(request, response, url.pathname, 503, "Moonlight runtime is unavailable.");
-        return sendViewer(response, session.snapshot.id, session.streamerSlot, this.#runtimeState);
+        return yield* this.#sendViewerPage(request, response, session, this.#runtimeState, "", true);
       }
       if (request.method === "POST" && route === "viewer-state") {
         if (!this.#viewerAuthorized(request, session))
@@ -811,6 +816,7 @@ export class RemoteScreenGateway {
         session.grantExpirationTimer = null;
         this.#closeWhenViewerStaysAway(session);
         session.viewerCookieHash = secretHash(cookie);
+        if (body?.stream) session.stream?.start(body.stream);
         const cookiePolicy =
           this.#localTestServers.has(session.snapshot.id) || request.headers["x-forwarded-proto"] === "https"
             ? "; Secure; SameSite=None"
@@ -849,94 +855,74 @@ export class RemoteScreenGateway {
       socket.destroy();
       return;
     }
-    const authHeader = this.#runtimeState.authHeader;
     this.#webSockets.handleUpgrade(request, socket, head, (client) => {
-      const upstreamUrl = new URL("/api/host/stream", this.#runtimeState?.baseUrl);
-      upstreamUrl.protocol = "ws:";
-      const upstream = new webSockets.WebSocket(upstreamUrl, {
-        headers: { [authHeader]: moonlightRuntimeUser(session) },
-      });
-      const pendingClientFrames: Array<{ data: Ws.RawData; binary: boolean }> = [];
-      let pendingClientBytes = 0;
-      let streamStartAllowed = false;
-      session.clientSocket?.close(4409, "viewer replaced");
-      session.upstreamSocket?.close();
+      if (session.clientSocket) {
+        session.clientSocket.close(4409, "viewer replaced");
+        session.stream?.leave();
+      }
+      session.leftStream?.endForNextViewer();
+      session.leftStream = null;
+      const stream = session.stream ?? this.#openStream(session);
+      if (!stream) {
+        client.close(1011, "Moonlight stream failed");
+        return;
+      }
       session.clientSocket = client;
-      session.upstreamSocket = upstream;
+      session.stream = stream;
       session.viewerAbsenceTimer?.cancel();
       session.viewerAbsenceTimer = null;
-      upstream.once("open", () => {
-        this.#queueStreamStart(session.snapshot.id, () => {
-          if (
-            client.readyState !== webSockets.WebSocket.OPEN ||
-            upstream.readyState !== webSockets.WebSocket.OPEN ||
-            session.clientSocket !== client
-          ) {
-            this.#finishStreamStart(session.snapshot.id);
-            upstream.close();
-            return;
-          }
-          streamStartAllowed = true;
-          for (const frame of pendingClientFrames.splice(0)) upstream.send(frame.data, { binary: frame.binary });
-          pendingClientBytes = 0;
-          recordRestartActivity();
-          session.snapshot.phase = "connected";
-          session.snapshot.message = sourceText("status.remote.controlConnected");
-          this.#audit(session, "started");
-        });
-      });
-      client.on("message", (data, binary) => {
-        if (upstream.readyState === webSockets.WebSocket.OPEN && streamStartAllowed) {
-          upstream.send(data, { binary });
-          return;
-        }
-        if (
-          upstream.readyState !== webSockets.WebSocket.CONNECTING &&
-          !(upstream.readyState === webSockets.WebSocket.OPEN && !streamStartAllowed)
-        ) {
-          return;
-        }
-        const frameBytes = rawDataSize(data);
-        if (
-          pendingClientFrames.length >= MAX_PENDING_STREAM_FRAMES ||
-          pendingClientBytes + frameBytes > MAX_PENDING_STREAM_BYTES
-        ) {
-          client.close(1009, "Moonlight stream initialization is too large");
-          upstream.close();
-          return;
-        }
-        pendingClientFrames.push({ data, binary });
-        pendingClientBytes += frameBytes;
-      });
-      upstream.on("message", (data, binary) => {
-        if (!binary) {
-          const message = rawDataText(data);
-          if (message.includes("FatalDescription")) {
-            this.#options.onDiagnostic?.(
-              "moonlight",
-              `OpenBot: Moonlight rejected remote session ${session.snapshot.id}: ${message.slice(0, 500)}\n`,
-            );
-            this.#audit(session, "error", "moonlight_stream_rejected");
-          }
-        }
-        if (client.readyState === webSockets.WebSocket.OPEN) client.send(data, { binary });
-      });
-      const close = () => {
-        this.#finishStreamStart(session.snapshot.id);
-        if (session.clientSocket === client) session.clientSocket = null;
-        if (session.upstreamSocket === upstream) session.upstreamSocket = null;
-        client.close();
-        upstream.close();
-        if (this.#testSessionId === session.snapshot.id)
-          Effect.runFork(this.closeSession(session.snapshot.id, "connection_failed"));
-        else if (!session.clientSocket && this.#sessions.get(session.snapshot.id) === session)
-          this.#closeWhenViewerStaysAway(session);
-      };
-      client.once("close", close);
-      upstream.once("close", close);
-      client.on("error", () => client.close(1011, "Moonlight stream failed"));
-      upstream.on("error", () => client.close(1011, "Moonlight stream failed"));
+      stream.attach(client);
     });
+  }
+
+  #openStream(session: ManagedRemoteScreenSession): RemoteScreenStream | null {
+    const runtime = this.#runtimeState;
+    if (!runtime) return null;
+    const { id } = session.snapshot;
+    const url = new URL("/api/host/stream", runtime.baseUrl);
+    url.protocol = "ws:";
+    const stream: RemoteScreenStream = new RemoteScreenStream({
+      url,
+      headers: { [runtime.authHeader]: moonlightRuntimeUser(session) },
+      queueStart: (start) => this.#queueStreamStart(id, start),
+      onStarted: () => {
+        recordRestartActivity();
+        session.snapshot.phase = "connected";
+        session.snapshot.message = sourceText("status.remote.controlConnected");
+        this.#audit(session, "started");
+      },
+      onRefused: (message) => {
+        this.#options.onDiagnostic?.(
+          "moonlight",
+          `OpenBot: Moonlight rejected remote session ${id}: ${message.slice(0, 500)}\n`,
+        );
+        this.#audit(session, "error", "moonlight_stream_rejected");
+      },
+      onStartFailed: (step) => {
+        this.#options.onDiagnostic?.("moonlight", `OpenBot: remote session ${id} had no video in time (${step}).\n`);
+        this.#audit(session, "error", "stream_start_timeout");
+        this.#finishStreamStart(id);
+      },
+      onClose: (client) => {
+        if (session.stream !== stream) return;
+        session.stream = null;
+        this.#finishStreamStart(id);
+        if (!client) return;
+        session.clientSocket = null;
+        session.leftStream = stream;
+        if (this.#testSessionId === id) Effect.runFork(this.closeSession(id, "connection_failed"));
+        else if (this.#sessions.get(id) === session) this.#closeWhenViewerStaysAway(session);
+      },
+    });
+    return stream;
+  }
+
+  #prepareStream(sessionId: string): void {
+    const session = this.#sessions.get(sessionId);
+    const runtime = this.#runtimeState;
+    if (!session || !runtime) return;
+    session.stream = this.#openStream(session);
+    session.stream?.prepare(streamerHostId(runtime, session.streamerSlot), runtime.desktopAppId);
   }
 
   readonly closeSession = Effect.fn("RemoteScreenGateway.closeSession")(
@@ -964,7 +950,8 @@ export class RemoteScreenGateway {
       session.teamSessionExpirationTimer.cancel();
       session.snapshot.phase = "disconnecting";
       session.clientSocket?.close(4403, reason);
-      session.upstreamSocket?.close();
+      session.stream?.close();
+      session.leftStream?.close();
       this.#audit(session, "ended", reason);
       if (this.#sessions.size === 0 && !this.#setupCheck && this.#startingSessions === 0) yield* this.#stopRuntime();
     },
@@ -1239,19 +1226,8 @@ export class RemoteScreenGateway {
       response.end();
       return;
     }
-    if (upstreamPath === PASTE_SCRIPT_PATH) {
-      response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" });
-      response.end(
-        remoteDesktopStreamWatchScript(session.snapshot.serverId, {
-          switchesEncoder: this.#sessions.size === 1 && this.#runtime?.canSwitchToSoftwareEncoder?.() === true,
-          changesRoute: this.#testSessionId !== session.snapshot.id,
-        }) +
-          (writeClipboard ? remoteDesktopPasteScript(this.#options.platform) : "") +
-          remoteDesktopKeyboardScript(),
-      );
-      return;
-    }
-    const addViewerScript = upstreamPath === "/stream.html" && request.method === "GET";
+    if (upstreamPath === "/stream.html" && request.method === "GET")
+      return yield* this.#sendViewerPage(request, response, session, this.#runtimeState, search, false);
     const target = new URL(`${upstreamPath}${search}`, this.#runtimeState.baseUrl);
     const authHeader = this.#runtimeState.authHeader;
     yield* Effect.callback<void>((resume) => {
@@ -1269,26 +1245,9 @@ export class RemoteScreenGateway {
         (upstreamResponse) => {
           const headers = { ...upstreamResponse.headers };
           delete headers["set-cookie"];
-          if (addViewerScript && upstreamResponse.statusCode === 200 && !headers["content-encoding"]) {
-            const chunks: Buffer[] = [];
-            upstreamResponse.on("data", (chunk: Buffer) => chunks.push(chunk));
-            upstreamResponse.once("end", () => {
-              const page = Buffer.from(
-                Buffer.concat(chunks)
-                  .toString("utf8")
-                  .replace("<head>", `<head><script type="module" src="${PASTE_SCRIPT_PATH.slice(1)}"></script>`),
-              );
-              delete headers["content-length"];
-              delete headers["transfer-encoding"];
-              response.writeHead(200, { ...headers, "content-length": String(page.byteLength) });
-              response.end(page);
-              resolve();
-            });
-          } else {
-            response.writeHead(upstreamResponse.statusCode ?? 502, headers);
-            upstreamResponse.pipe(response);
-            upstreamResponse.once("end", resolve);
-          }
+          response.writeHead(upstreamResponse.statusCode ?? 502, headers);
+          upstreamResponse.pipe(response);
+          upstreamResponse.once("end", resolve);
           upstreamResponse.once("error", () => {
             response.destroy();
             resolve();
@@ -1313,6 +1272,51 @@ export class RemoteScreenGateway {
         upstream.destroy();
       });
     });
+  });
+
+  readonly #sendViewerPage = Effect.fn("RemoteScreenGateway.sendViewerPage")(function* (
+    this: RemoteScreenGateway,
+    request: IncomingMessage,
+    response: ServerResponse,
+    session: ManagedRemoteScreenSession,
+    runtime: SunshineMoonlightRuntimeState,
+    search: string,
+    authorizes: boolean,
+  ): Effect.fn.Return<void, RemoteWorkflowError> {
+    const { id, serverId } = session.snapshot;
+    const streamPage = yield* remoteCall((signal) =>
+      fetch(new URL("/stream.html", runtime.baseUrl), {
+        headers: { [runtime.authHeader]: moonlightRuntimeUser(session) },
+        signal,
+      }).then((page) => (page.ok ? page.text() : null)),
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (streamPage === null)
+      return refuseViewerRequest(
+        request,
+        response,
+        `${TEAM_API_ROUTES.remoteScreen.viewer(id)}`,
+        502,
+        "Moonlight runtime request failed.",
+      );
+    const query = search || `?hostId=${streamerHostId(runtime, session.streamerSlot)}&appId=${runtime.desktopAppId}`;
+    const page = remoteViewerPage({
+      streamPage,
+      sessionId: id,
+      hostScript:
+        remoteDesktopStreamWatchScript(serverId, {
+          switchesEncoder: this.#sessions.size === 1 && this.#runtime?.canSwitchToSoftwareEncoder?.() === true,
+          changesRoute: this.#testSessionId !== id,
+        }) +
+        (this.#options.writeClipboard ? remoteDesktopPasteScript(this.#options.platform) : "") +
+        remoteDesktopKeyboardScript(),
+      entry: authorizes ? { streamPath: `moonlight/stream.html${query}` } : null,
+    });
+    response.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": VIEWER_PAGE_POLICY,
+      "Cache-Control": "no-store",
+    });
+    response.end(page);
   });
 
   #provide<A>(
@@ -1426,23 +1430,8 @@ function isX11Session(environment: Readonly<Record<string, string | undefined>>)
   return Boolean(environment.DISPLAY) && !environment.WAYLAND_DISPLAY && environment.XDG_SESSION_TYPE !== "wayland";
 }
 
-function sendViewer(
-  response: ServerResponse,
-  sessionId: string,
-  streamerSlot: number,
-  runtime: SunshineMoonlightRuntimeState,
-): void {
-  const sessionPath = TEAM_API_ROUTES.remoteScreen.session(sessionId);
-  const hostId = runtime.hostIds[streamerSlot - 1] ?? runtime.hostId;
-  const target = `${sessionPath}/moonlight/stream.html?hostId=${hostId}&appId=${runtime.desktopAppId}`;
-  const html = `<!doctype html><meta charset="utf-8"><title>OpenBot Moonlight Remote</title><meta name="color-scheme" content="dark"><style>html,body{margin:0;width:100%;height:100%;background:#090b0c;color:#fff;font:14px system-ui}main{display:grid;place-items:center;height:100%}</style><main>Connecting…</main><script type="module">const grant=new URL(location.href).hash.slice(1);history.replaceState(null,"",location.pathname);const response=await fetch(${JSON.stringify(`${sessionPath}/authorize`)},{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({grant})});if(!response.ok){document.querySelector("main").textContent="Remote access expired";const refused=()=>parent.postMessage(${JSON.stringify({ source: "openbot-moonlight", type: "viewer-state", sessionId, state: "error" })},"*");document.readyState==="complete"?refused():addEventListener("load",refused);throw new Error("grant rejected")}location.replace(${JSON.stringify(target)});</script>`;
-  response.writeHead(200, {
-    "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy":
-      "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'",
-    "Cache-Control": "no-store",
-  });
-  response.end(html);
+function streamerHostId(runtime: SunshineMoonlightRuntimeState, streamerSlot: number): number {
+  return runtime.hostIds[streamerSlot - 1] ?? runtime.hostId;
 }
 
 function allowedMoonlightPath(path: string): boolean {

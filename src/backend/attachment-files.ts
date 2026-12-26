@@ -31,7 +31,7 @@ import { isHeldTargetError } from "./atomic-json-file";
 import { type AttachmentOperationError, attachmentCall, attachmentFailure, attachmentSync } from "./attachment-effects";
 import { sha256File } from "./file-hash";
 import { ImageSizeMemory } from "./image-header-size";
-import { isWithin } from "./workspace-paths";
+import { isWithin, isWrittenWithin } from "./workspace-paths";
 
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
@@ -577,7 +577,7 @@ const resolveManagedAttachmentEffect = Effect.fn("Attachments.resolveManagedAtta
       const [canonicalRoot, canonicalPath] = yield* attachmentCall(() =>
         Promise.all([realpath(root), realpath(attachment.path)]),
       );
-      if (!isWithin(canonicalRoot, canonicalPath)) return null;
+      if (!isWithin(canonicalRoot, canonicalPath) && !isWrittenWithin([root], attachment.path)) return null;
       const metadata = yield* attachmentCall(() => stat(canonicalPath, { bigint: true }));
       if (!metadata.isFile() || metadata.size !== BigInt(attachment.size)) return null;
       const fingerprint = fileFingerprint(canonicalPath, attachment.sha256, metadata);

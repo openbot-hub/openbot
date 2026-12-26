@@ -365,7 +365,10 @@ import {
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import {
+  GEMINI_LIVE_VOICE_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/hermes-import-v1";
@@ -953,6 +956,9 @@ interface EventClientState {
   snapshotRequestQueued: boolean;
   nextSnapshotRequestAt: number;
   chatColorsSent: string | null;
+  runningTurnStepsSent: boolean;
+  runningTurnStepsTimer: ReturnType<typeof setTimeout> | null;
+  nextRunningTurnStepsAt: number;
   heldStates: Map<AgentEvent["type"], string>;
   drainPending: boolean;
   threadConversations: ThreadConversationChanges;
@@ -3354,6 +3360,9 @@ export class TeamApiServer {
       snapshotRequestQueued: false,
       nextSnapshotRequestAt: 0,
       chatColorsSent: null,
+      runningTurnStepsSent: false,
+      runningTurnStepsTimer: null,
+      nextRunningTurnStepsAt: 0,
       heldStates: new Map(),
       drainPending: false,
       threadConversations: new ThreadConversationChanges(),
@@ -3411,6 +3420,7 @@ export class TeamApiServer {
         const event = decodeTeamProtocolV1CurrentClientEvent(parsed);
         if (event.type === "runtime-snapshot-request" && connection.capabilities.has("agent-runtime-snapshots")) {
           this.#sendRuntimeSnapshot(client, connection, true);
+          this.#answerRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "agent-event-scope" && supportsSnapshotTransport) {
@@ -3472,6 +3482,7 @@ export class TeamApiServer {
           }
           connection.includeConversationEvents = event.includeConversations;
           connection.threadConversations.clear();
+          if (!connection.runningTurnStepsSent) this.#sendRunningTurnSteps(client, connection);
           return;
         }
         if (event.type === "team-direct-typing") {
@@ -3503,6 +3514,7 @@ export class TeamApiServer {
       this.#sync.close(client);
       if (connection.typingTimer) clearTimeout(connection.typingTimer);
       if (connection.directTypingTimer) clearTimeout(connection.directTypingTimer);
+      if (connection.runningTurnStepsTimer) clearTimeout(connection.runningTurnStepsTimer);
       const directTypingRecipientId = connection.directTypingRecipientId;
       connection.directTypingRecipientId = null;
       this.#eventClients.delete(client);
@@ -3582,6 +3594,44 @@ export class TeamApiServer {
     } catch {
       connection.snapshotResponsePending = false;
       client.close(1011, "Runtime snapshot could not be created");
+    }
+  }
+
+  #answerRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    if (connection.runningTurnStepsTimer) return;
+    const answer = () => {
+      connection.runningTurnStepsTimer = null;
+      connection.nextRunningTurnStepsAt = this.#now() + RUNTIME_SNAPSHOT_REQUEST_INTERVAL_MS;
+      this.#sendRunningTurnSteps(client, connection);
+    };
+    const wait = connection.nextRunningTurnStepsAt - this.#now();
+    if (wait > 0) connection.runningTurnStepsTimer = setTimeout(answer, wait);
+    else answer();
+  }
+
+  #sendRunningTurnSteps(client: Ws.WebSocket, connection: EventClientState): void {
+    const { capabilities } = connection;
+    if (
+      !capabilities.has(AGENT_TASK_STEPS_CAPABILITY) ||
+      !connection.includeConversationEvents ||
+      client.readyState !== webSockets.WebSocket.OPEN ||
+      client.bufferedAmount > EVENT_PAYLOAD_LIMIT
+    )
+      return;
+    connection.runningTurnStepsSent = true;
+    const { agents } = this.#options;
+    const listed = agents.listAgents();
+    const member = this.#connectionMember(connection);
+    const hidden = this.#hiddenAgentIdsOf(listed, eventProtocol(capabilities), capabilities, member);
+    const visible = new Set(listed.flatMap(({ id }) => (hidden.has(id) ? [] : [id])));
+    for (const turn of agents.runningTurnSteps?.() ?? []) {
+      if (!visible.has(turn.agentId)) continue;
+      let payload = JSON.stringify(turn);
+      for (let { steps } = turn; Buffer.byteLength(payload) > EVENT_PAYLOAD_LIMIT; ) {
+        steps = steps.slice(Math.ceil(steps.length / 2));
+        payload = JSON.stringify({ ...turn, steps });
+      }
+      client.send(payload);
     }
   }
 
@@ -4270,7 +4320,8 @@ export class TeamApiServer {
           capability === VOICE_AGENT_PREPARE_CAPABILITY
         )
           return this.#options.liveVoice !== undefined;
-        if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
+        if (capability === GEMINI_LIVE_VOICE_CAPABILITY || capability === GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY)
+          return this.#options.geminiLive !== undefined;
         if (capability === LIVE_VOICE_THREADS_CAPABILITY)
           return this.#options.liveVoice !== undefined || this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;
@@ -5027,7 +5078,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     event.type === "agent-task-conversation-delta"
   )
     return AGENT_TASKS_CAPABILITY;
-  if (event.type === "agent-task-step") return AGENT_TASK_STEPS_CAPABILITY;
+  if (event.type === "agent-task-step" || event.type === "running-turn-steps") return AGENT_TASK_STEPS_CAPABILITY;
   if (event.type === "skills-changed") return SKILLS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-reads-changed") return AGENT_THREAD_READS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-requests-changed") return AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY;

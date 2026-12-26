@@ -98,6 +98,7 @@ export const messages = {
     many: "{count} سلسلةً",
     other: "{count} سلسلة",
   },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "السلاسل المفتوحة",
   "conversation.threads.current": "السلسلة: {title}",
   "conversation.threads.actions": "إجراءات السلسلة",

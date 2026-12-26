@@ -1001,6 +1001,7 @@ const openbotApi: OpenBotDesktopApi = {
     getSentMessageStats: decodeSentMessageStats,
     fileWindowsWork: decodeFileWindowsWork,
     openUrl: decodeVoid,
+    saveLocalStorage: decodeVoid,
     getExternalLinkPreference: decodeExternalLinkPreference,
     setExternalLinkPreference: decodeExternalLinkPreference,
     listExternalLinkBrowsers: decodeExternalLinkBrowsers,

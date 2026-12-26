@@ -87,6 +87,7 @@ export const messages = {
   "chat.subagents.done": {
     other: "完成 {count} 个",
   },
+  "chat.subagents.stopped": { other: "已停下 {count} 个" },
   "chat.subagents.failed": {
     other: "失败 {count} 个",
   },
@@ -572,7 +573,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "在市场中打开 {name}",
   "chat.suggestion.dismissed": "已忽略 {name} 的建议。",
   "chat.suggestion.undo": "撤回",
-  "chat.suggestion.localOnly": "请在你自己电脑上的 OpenBot 中连接 {name}。",
   "chat.suggestion.unavailable": "此服务器无法连接 {name}。",
   "chat.suggestion.notAllowed": "只有服务器所有者或管理员可以连接 {name}。",
   "chat.mcpSignIn.signIn": "登录",

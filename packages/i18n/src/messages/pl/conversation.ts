@@ -96,6 +96,7 @@ export const messages = {
     many: "{count} wątków",
     other: "Wątki: {count}",
   },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Otwarte wątki",
   "conversation.threads.current": "Wątek: {title}",
   "conversation.threads.actions": "Działania wątku",

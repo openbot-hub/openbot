@@ -144,6 +144,13 @@ lets the saved login fill, and a scheduled routine has nobody to answer a card (
 `loginId`, the card opens instead, so the agent can still let the user type the password. In a routine
 turn, a call that names a `loginId` never opens a card: when OpenBot skips the saved login for any
 reason, or its fill does not finish, the agent gets the reason at once and reports the sign-in (#16283).
+In a chat, a call with a `loginId` that `list_logins` does not show for the site also gets an error at once, with no
+card, because the agent can correct the id (#41419). A login of the OpenBot Vault that is for another site has a
+correct id, so it opens the card.
+A reload can remove the form of a page from a one-time link, such as a password reset. On such a page the
+skip text tells the agent not to reload, but to call `submit_secret` without `loginId`, so that the user
+types the password. In a routine or an external chat, the agent stops and reports. The card of a
+new-password form does not show the `agent-script` reason, because that text asks for a reload (#41037).
 The mark is per document, and it stays until a main-frame navigation, a close, or an idle unload.
 A main-frame load that fails and shows an error page also ends it, when no frame of the tab still shows a marked origin: Electron reports that load only with `did-fail-load`, not `did-navigate`.
 A script can also write Cache Storage that a service worker serves as page code, also to a page that

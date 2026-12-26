@@ -976,6 +976,18 @@ export function toolResultText(
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
 }
 
+const PICTURE_PART_TYPES: ReadonlySet<string> = new Set(["image", "inputImage"]);
+
+export const holdsPicture = (parts: unknown): boolean =>
+  Array.isArray(parts) && parts.some((part) => isRecord(part) && PICTURE_PART_TYPES.has(getString(part, "type") ?? ""));
+
+export function toolReturnedPicture(item: ThreadItem): boolean {
+  if (toolFailed(item)) return false;
+  return (
+    item.returnedPicture === true || holdsPicture(item.contentItems) || holdsPicture(getRecord(item, "result")?.content)
+  );
+}
+
 export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {
   if (isShellCommand(item)) return null;
   const acp = acpCall(item);

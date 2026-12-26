@@ -109,6 +109,7 @@ interface Report {
     error: string | null;
     elapsedMs: number;
   };
+  antigravityCommand?: Record<string, StepEnd>;
   antigravityLogged?: { status: string | null; error: string | null; elapsedMs: number };
   antigravityLoggedForbidden?: {
     status: string | null;
@@ -129,6 +130,12 @@ interface Report {
   heldSession?: Record<string, ActiveSessionReport>;
   closedHeldSession?: ActiveSessionReport;
   failure?: string;
+}
+
+interface StepEnd {
+  status: string | null;
+  error: string | null;
+  elapsedMs: number;
 }
 
 interface ActiveSessionReport {
@@ -968,6 +975,43 @@ try {
     hungStep.elapsedMs >= TOOL_MS * 2,
     "The open Antigravity step was ended at the open tool limit, not before.",
   );
+
+  const commandLimitMs = TOOL_MS * 2;
+  const awaitedFlavor: AcpFlavor = {
+    ...silentFlavor,
+    openToolStallMs: STALL_MS * 2,
+    awaitedCommandStallMs: commandLimitMs,
+  };
+  const awaited = await open("antigravity", awaitedFlavor, join(root, "antigravity-command.jsonl"));
+  const awaitedTurn = async (text: string): Promise<[string, StepEnd]> => {
+    const awaitedThread = await startThread(awaited, { cwd: workspace });
+    const turn = await timed(() => runTurn(awaited, awaitedThread, { text, timeoutMs: TOOL_MS * 10 }));
+    return [text, { status: turn.value.status, error: turn.value.error, elapsedMs: turn.elapsedMs }];
+  };
+  const [longCommand, hungCommands, otherSteps] = await Promise.all([
+    awaitedTurn("tool"),
+    Promise.all(["open-steps:command", "open-steps:daemon+command"].map(awaitedTurn)),
+    Promise.all(
+      ["open-steps:daemon", "open-steps:unstarted-command", "open-steps:app", "open-steps:command+app"].map(
+        awaitedTurn,
+      ),
+    ),
+  ]);
+  report.antigravityCommand = Object.fromEntries([longCommand, ...hungCommands, ...otherSteps]);
+  assert.equal(longCommand[1].status, "completed", "A Gemini command that runs past the open tool limit completes.");
+  for (const [name, turn] of hungCommands) {
+    assert.equal(turn.status, "failed", `A Gemini command that never ends fails the turn (${name}).`);
+    assert.equal(
+      turn.error,
+      sourceText("error.agent.stepStalled", { detail: sourceText("status.agent.commandRunningUnnamed") }),
+      `The failure names the command (${name}).`,
+    );
+    assert.ok(turn.elapsedMs >= commandLimitMs, `The command had the longer limit (${name}).`);
+  }
+  for (const [name, turn] of otherSteps) {
+    assert.equal(turn.status, "failed", `A step that Gemini does not wait for as a command fails the turn (${name}).`);
+    assert.ok(turn.elapsedMs < commandLimitMs, `The step kept the open tool limit (${name}).`);
+  }
 
   const geminiDir = join(root, "gemini");
   const agyLogs = join(geminiDir, "antigravity-acp", "log");

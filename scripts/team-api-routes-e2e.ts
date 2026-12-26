@@ -290,6 +290,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
+import type { RunningTurnStepsEvent } from "@openbot/contracts/team-protocol/running-turn-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -301,6 +302,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-hold-v1";
 import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -564,6 +566,7 @@ import {
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
   GEMINI_LIVE_VOICE_CAPABILITY,
+  GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
   GEMINI_LIVE_VOICE_EVENT,
   GEMINI_LIVE_VOICE_ROUTES,
   type GeminiLiveVoiceEvent,
@@ -2383,7 +2386,10 @@ const SERVER_RECAP_FIXTURE: ServerRecap = {
   ],
 };
 
+let runningTurns: RunningTurnStepsEvent[] = [];
+
 const fakeAgents: TeamApiAgents = {
+  runningTurnSteps: () => runningTurns,
   on: (_event, listener) => {
     agentEventListeners.add(listener);
   },
@@ -2580,6 +2586,7 @@ const fakeAgents: TeamApiAgents = {
       { agentId: "agent-pi", provider: "claude", model: "claude-sonnet-4-5" },
     ],
     agentsWithPoolRoom: ["agent-ada", "agent-pi"],
+    agentsWaitingForBackup: ["agent-ada", "agent-pi"],
   }),
   getUsage: () =>
     Effect.succeed({
@@ -4216,6 +4223,7 @@ const geminiReplies = new Map<string, LiveVoiceReply>();
 const geminiTurns = new Map<string, string>();
 const geminiEarlierTurns = new Map<string, string[]>();
 const geminiTurnAnswers = new Map<string, string>();
+const geminiInFinishCheck = new Set<string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -4240,6 +4248,7 @@ const geminiVoice = new GeminiLiveVoice({
       ),
     ),
   reply: (_agentId, deliveryId) => geminiReplies.get(deliveryId) ?? null,
+  inFinishCheck: (deliveryId) => geminiInFinishCheck.has(deliveryId),
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
@@ -4256,7 +4265,7 @@ const geminiLive: TeamApiGeminiLiveVoice = {
       record("setGeminiLiveKey", key === null ? null : "saved");
       geminiKey = key;
     }),
-  start: (input, owner) => geminiVoice.start(input, owner),
+  start: (input, owner, earlyAnswers) => geminiVoice.start(input, owner, earlyAnswers),
   ask: (input, memberId) => geminiVoice.ask(input, memberId),
   stop: (sessionId, memberId) =>
     Effect.sync(() => {
@@ -26815,6 +26824,85 @@ try {
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: sharedSessionId } });
     }
+    {
+      const checkedAnswers = async (declared: string[], requests: [string, string, string][]) => {
+        const peer = { ...v10, capabilities: declared };
+        const started = await call("POST", route.start, { token: bobToken, ...peer, json: start });
+        const checkedSessionId = String(field(started.body, "sessionId"));
+        const answers = () =>
+          bobSocket.events.flatMap((event) =>
+            event.kind === "answer" && event.sessionId === checkedSessionId
+              ? [[event.callId, event.text, event.more ?? null]]
+              : [],
+          );
+        const settle = () => geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+        const deliveries: string[] = [];
+        for (const [callId, request, text] of requests) {
+          await call("POST", route.ask, {
+            token: bobToken,
+            ...peer,
+            json: { sessionId: checkedSessionId, callId, request, heard: [] },
+          });
+          const deliveryId = `gemini-delivery-${geminiSends.length}`;
+          deliveries.push(deliveryId);
+          geminiTurns.set(deliveryId, `${checkedSessionId}-${callId}-first`);
+          geminiReplies.set(deliveryId, { success: true, text });
+          geminiInFinishCheck.add(deliveryId);
+          settle();
+          settle();
+        }
+        return { answers, settle, deliveries, sessionId: checkedSessionId, peer };
+      };
+      const requests: [string, string, string][] = [
+        ["checked-1", "Fix both files", "I fixed a.ts with secret-in-answer."],
+        ["checked-2", "Read my mail", "You have two mails."],
+        ["checked-3", "Open the page", "I will open the page now."],
+      ];
+      const finish = async (voice: Awaited<ReturnType<typeof checkedAnswers>>, count: number) => {
+        const [continued = "", , announced = ""] = voice.deliveries;
+        const firstTurn = `${voice.sessionId}-checked-1-first`;
+        geminiTurnAnswers.set(firstTurn, "I fixed a.ts with secret-in-answer.");
+        geminiVoice.keepAnswerOf(firstTurn);
+        geminiEarlierTurns.set(continued, [firstTurn]);
+        geminiTurns.set(continued, `${voice.sessionId}-checked-1-second`);
+        geminiReplies.set(continued, { success: true, text: "I fixed b.ts." });
+        geminiReplies.set(announced, { success: true, text: "The page is empty." });
+        for (const deliveryId of voice.deliveries) geminiInFinishCheck.delete(deliveryId);
+        voice.settle();
+        await bobSocket.until(() => voice.answers().length >= count);
+        await call("POST", route.stop, { token: bobToken, ...voice.peer, json: { sessionId: voice.sessionId } });
+        return voice.answers();
+      };
+      const early = await checkedAnswers([...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY], requests);
+      await bobSocket.until(() => early.answers().length >= 2);
+      const duringCheck = early.answers();
+      const afterCheck = (await finish(early, 5)).slice(duringCheck.length);
+      check(
+        "with gemini-live-voice-early-answers-v1, a redacted answer arrives during its finish check, and the call then gets only the new part or the mark",
+        isDeepStrictEqual(duringCheck, [
+          ["checked-1", "I fixed a.ts with REDACTED.", true],
+          ["checked-2", "You have two mails.", true],
+        ]) &&
+          isDeepStrictEqual(afterCheck, [
+            ["checked-1", "I fixed b.ts.", null],
+            ["checked-2", GEMINI_LIVE_ANSWERED_MARK, null],
+            ["checked-3", "The page is empty.", null],
+          ]),
+        [duringCheck, afterCheck],
+      );
+      const older = await checkedAnswers(capabilities, requests);
+      const olderDuringCheck = older.answers();
+      check(
+        "a client without gemini-live-voice-early-answers-v1 still gets one answer for each call, after the finish check",
+        olderDuringCheck.length === 0 &&
+          isDeepStrictEqual(await finish(older, 3), [
+            ["checked-1", "I fixed a.ts with REDACTED. I fixed b.ts.", null],
+            ["checked-2", "You have two mails.", null],
+            ["checked-3", "The page is empty.", null],
+          ]),
+        [olderDuringCheck, older.answers()],
+      );
+    }
     await call("POST", route.key, { token: adaToken, json: { key: "rejected-key" }, ...v10 });
     const rejected = await call("POST", route.start, { token: bobToken, ...v10, json: start });
     check(
@@ -28592,6 +28680,7 @@ try {
           isDynamicRecord(value) &&
           (value.type === "agent-thread-requests-changed" ||
             value.type === "agent-task-step" ||
+            value.type === "running-turn-steps" ||
             value.type === "agent-task-conversation" ||
             value.type === "agent-task-conversation-change" ||
             value.type === "turn-progress" ||
@@ -28778,6 +28867,85 @@ try {
       "a member with no access to the agent gets no step of its threads",
       hiddenSettled && stepEvents(withSteps.seen).length === stepsBefore.length,
       withSteps.seen,
+    );
+    const runningTurn: RunningTurnStepsEvent = {
+      type: "running-turn-steps",
+      agentId: "agent-ada",
+      threadId: "thread-ada",
+      turnId: "turn-running-ada",
+      steps: [
+        { callId: "call-1", detail: "Run the tests", startedAt: "2026-12-26T05:00:00.000Z", error: "Exit code 1" },
+        { callId: "call-2", detail: "Read the log", startedAt: "2026-12-26T05:01:00.000Z" },
+      ],
+    };
+    const longTurn: RunningTurnStepsEvent = {
+      ...runningTurn,
+      turnId: "turn-long-ada",
+      steps: Array.from({ length: 200 }, (_, index) => ({
+        callId: `call-${index}`,
+        detail: "語".repeat(500),
+        startedAt: "2026-12-26T05:00:00.000Z",
+        error: "語".repeat(500),
+      })),
+    };
+    const hiddenTurn = { ...runningTurn, agentId: "agent-oc", threadId: "thread-oc", turnId: "turn-oc" };
+    runningTurns = [hiddenTurn, runningTurn, longTurn];
+    accessLevels = { revision: 102, everyone: { "agent-oc": "none" }, roles: [] };
+    const joined = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY], true);
+    const olderClient = await openRequestsSocket(stepClient, true);
+    const chatless = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY]);
+    const runningSockets = [joined, olderClient, chatless];
+    const reachRunningSockets = async (revision: number) => {
+      emitAgentEvent({ type: "conversation-invalidated", agentId: "agent-ada", revision });
+      return (await Promise.all(runningSockets.map((opened) => opened.barrier(revision)))).every(Boolean);
+    };
+    const runningEvents = (seen: unknown[]) =>
+      seen.flatMap((value) => {
+        const event = optionalTeamEvent(value);
+        return event?.type === "running-turn-steps" ? [event] : [];
+      });
+    const joinedSettled = await reachRunningSockets(91_020);
+    const firstEvents = runningEvents(joined.seen);
+    const otherEvents = [olderClient, chatless].map((opened) => runningEvents(opened.seen).length);
+    joined.socket.send(
+      JSON.stringify({
+        type: "agent-event-scope",
+        includeConversations: true,
+        capabilities: [...stepClient, AGENT_TASK_STEPS_CAPABILITY, "agent-runtime-snapshots"],
+      }),
+    );
+    for (let request = 0; request < 5; request += 1)
+      joined.socket.send(JSON.stringify({ type: "runtime-snapshot-request" }));
+    for (let attempt = 0; attempt < 100 && runningEvents(joined.seen).length < 6; attempt += 1)
+      await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    const requestedSettled = await reachRunningSockets(91_021);
+    const allEvents = runningEvents(joined.seen);
+    for (const opened of runningSockets) opened.socket.close();
+    runningTurns = [];
+    accessLevels = { revision: 104, everyone: {}, roles: [] };
+    const shortened = firstEvents[1];
+    check(
+      "a socket that declares agent-task-steps-v1 and shows chats gets the steps of each running turn once, and two times more after five snapshot requests in one second",
+      joinedSettled &&
+        requestedSettled &&
+        firstEvents.length === 2 &&
+        isDeepStrictEqual(firstEvents[0], runningTurn) &&
+        allEvents.length === 6,
+      { first: firstEvents[0], count: firstEvents.length, all: allEvents.length },
+    );
+    check(
+      "the steps of a long running turn keep the newest steps below the event limit",
+      shortened !== undefined &&
+        shortened.steps.at(-1)?.callId === "call-199" &&
+        Buffer.byteLength(JSON.stringify(shortened)) <= 256 * 1_024,
+      { steps: shortened?.steps.length },
+    );
+    check(
+      "an older peer and a socket without chats get no steps of a running turn, and a member gets none of an agent with no access",
+      joinedSettled &&
+        otherEvents.every((count) => count === 0) &&
+        allEvents.every((event) => event.agentId === "agent-ada"),
+      otherEvents,
     );
     const openThreadClient = async (capabilities: string[]) => {
       const opened = await openRequestsSocket([AGENT_TASKS_CAPABILITY, ...capabilities], true);
@@ -29163,6 +29331,25 @@ try {
           withPoolRoom.body,
         ),
       [summary(listed), summary(withPoolRoom)],
+    );
+    const withBackupHold = await call("POST", AGENT_USAGE_LIMIT_ROUTES.list, {
+      token: bobToken,
+      capabilities: [...capabilities, AGENT_BACKUP_HOLD_CAPABILITY],
+      protocol: 6,
+      json: {},
+    });
+    check(
+      "a peer without agent-backup-hold gets no list of the agents that start by themselves on a held backup model, and a peer with it gets the list without an agent that it cannot see",
+      isDynamicRecord(listed.body) &&
+        !("agentsWaitingForBackup" in listed.body) &&
+        withBackupHold.status === 200 &&
+        isAgentUsageLimits(withBackupHold.body) &&
+        isDeepStrictEqual(field(withBackupHold.body, "agentsWaitingForBackup"), ["agent-ada"]) &&
+        isDeepStrictEqual(
+          AGENT_USAGE_LIMIT_CODECS.get(AGENT_USAGE_LIMIT_ROUTES.list)?.response(200, withBackupHold.body),
+          withBackupHold.body,
+        ),
+      [summary(listed), summary(withBackupHold)],
     );
     const olderHostAnswer = Object.fromEntries(
       Object.entries(isDynamicRecord(listed.body) ? listed.body : {}).filter(([key]) => key !== "agentFailedModels"),
@@ -31205,6 +31392,7 @@ try {
         !missingResult.success &&
         text(missingResult).includes("/Users/bob/nothing.txt") &&
         !timedOut.success &&
+        text(timedOut).includes(`only on the screen of "${computer.name}", not in this chat`) &&
         isDeepStrictEqual(
           bobSocket.events.map((event) => event.command.kind),
           ["run", "screenshot", "read_file", "list_directory"],
@@ -31313,19 +31501,23 @@ try {
     const waitingFrom = bobSocket.events.length;
     const waiting = runTool([bobId], { action: "open", target: "https://example.com/" });
     await bobSocket.until(() => bobSocket.events.length === waitingFrom + 1);
+    const lostName = sharedComputer(bobId)?.name ?? "no computer";
     const stopped = await call("POST", CLIENT_COMPUTER_ROUTES.presence, {
       token: bobToken,
       ...v10,
       json: { sharing: false },
     });
     const stoppedResult = await waiting;
+    const notLost = await runTool([adaId], { action: "list_machines" });
     check(
-      "a member who stops sharing ends the waiting command, and the computer goes away",
+      "a member who stops sharing ends the waiting command, the computer goes away, and only that member's agent learns that it was lost",
       stopped.status === 200 &&
         !stoppedResult.success &&
-        text(stoppedResult) === text(notRequester) &&
+        text(stoppedResult).includes("cannot reach a computer of the person") &&
+        text(stoppedResult).includes(`"${lostName}" less than a minute ago`) &&
+        !text(notLost).includes(lostName) &&
         sharedComputer(bobId) === null,
-      [summary(stopped), stoppedResult],
+      [summary(stopped), stoppedResult, notLost],
     );
 
     await call("POST", CLIENT_COMPUTER_ROUTES.presence, { token: bobToken, ...v10, json: { sharing: true, computer } });

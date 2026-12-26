@@ -515,17 +515,19 @@ sends the request only when the host advertises the capability.
 
 ### Side questions
 
-`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
-`{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
-chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
-no results), so the agent can say how far it is. The question and the
-answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
-questions and answers of the side question. An earlier answer has at most 32,000 characters. A
-failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
-member. The capability is advertised only to protocol 7
-clients. The desktop on a joined server and the web client show the side question only when the host
-advertises it.
+`side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and
+answers `{ answer }`. Any member with the `chat` level on the agent can send it. The host answers
+with the agent's provider and model, from the agent's profile, its saved memories and the end of its
+chat, with no tools. The memories are the essential ones first, then the newest others, up to 48
+KiB, with secrets masked, and only while the agent uses OpenBot memory. When the answer needs a
+tool, or a memory that is not in the prompt, the prompt tells the agent to send the user to the main
+chat or the open side thread. While a turn runs in that chat, the prompt also has the progress notes
+and the tool steps of the turn (label, command and state, no results), so the agent can say how far
+it is. The question and the answer do not go into the chat, and the host keeps nothing, so `earlier`
+carries at most 20 earlier questions and answers of the side question. An earlier answer has at most
+32,000 characters. A failed generation, such as a busy provider or a usage limit, answers 409 with a
+sentence for the member. The capability is advertised only to protocol 7 clients. The desktop on a
+joined server and the web client show the side question only when the host advertises it.
 
 `side-question-threads-v1` (protocol 10) adds an optional `taskId` to the same request. The host then
 answers from the end of that side thread, not from the agent's chat, and answers 409 when the agent has
@@ -697,13 +699,23 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
 
-The chat shows a request as done before its finish check ends, but this voice waits for the check. When
-the check sends the agent back to work, the voice also waits for that work. The one answer event then
-has the earlier answers of the request that the agent is told not to repeat, and the last answer, in
-order. An earlier text that only announces the next step is left out. A text that broke off, for example
+The chat shows a request as done before its finish check ends. With `gemini-live-voice-early-answers-v1`, the
+voice gets the answer at the same time. The answer event then has `more: true`, and the call stays open. The
+client sends it to Google with `willContinue: true` on the `FunctionResponse`. When the check sends the agent
+back to work, the next event of the same call has only the new part. The last event has no `more`, and the
+client closes the call with `willContinue: false`. It has the last part, or
+`[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) when nothing new came, and then the voice says
+nothing. An answer that only announces the next step is not sent early. In a side thread, the request stays
+open until the check ends, so the voice waits there.
+When Google refuses `willContinue`, the client resumes the session, keeps the parts and sends each answer as
+one result after the check. This was not tested with a real `gemini-4-live` call.
+
+A client without the capability gets one answer event, after the check and the work that follows it. That event has
+the earlier answers of the request that the agent is told not to repeat, and the last answer, in order. For
+each client, an earlier text that only announces the next step is left out. A text that broke off, for example
 when the stream dropped or the provider exited, is also left out, because the agent then gives the
-complete answer again. After a Stop, the event has the answers so far and says that the user stopped the
-agent.
+complete answer again. After a Stop, the event has the answers that the voice did not get yet and says that the
+user stopped the agent.
 
 Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
 cancelled. The same request again while the first waits is not sent again: the earlier call gets
@@ -1861,6 +1873,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
+| `gemini-live-voice-early-answers-v1` | Get an answer of Gemini live voice before its finish check ends (`more` in the `gemini-live-voice` event), and later only the new part. Protocol 10 only | Each member who can chat with the agent |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |
@@ -3290,6 +3303,10 @@ A client connects to a live host with as few serial round trips as it can.
   (`BUSY_HOST_WAIT_MS`, the same limit as the web and phone clients). It sends an `event-ack` in each
   round, so a live WebRTC link always has new bytes. The encrypted WebSocket relay answers a PING.
   The event reconnect backoff starts at 0.5 s with 20% jitter.
+- A request that times out on a connected WebRTC host starts the same check. A wake and a
+  timeout share one running check for each link (`#probeLink` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
+  link while large packets are lost. When the check closes the link, all requests that still wait on it
+  end, and the client connects again. The web and phone clients check the path after a timeout too.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

@@ -103,6 +103,8 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "无法安装运行环境，因为另一个程序正打开着它的文件。请关闭该程序后重试。",
   "error.provider.runtimeInstallFailed":
     "下载已完成，但 OpenBot 无法安装这些文件。杀毒软件或其他程序可能阻止了它们。请重试。",
+  "error.provider.runtimeStartTimedOut":
+    "下载已完成，但程序未能及时启动。电脑可能正忙。请重试。如果再次出现此问题，请重启运行 OpenBot 的电脑。",
   "error.provider.runtimeFilesNotInstalled":
     "下载已完成，但 OpenBot 无法在这台电脑上安装这些文件。请重试。如果错误仍然出现，请向 OpenBot 报告问题。",
   "error.provider.runtimeSetupFailed": "OpenBot 无法完成设置。请重试。",

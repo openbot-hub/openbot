@@ -1047,7 +1047,16 @@ const teammateToolResult = z.object({
   deliveries: z
     .array(z.object({ id: z.string(), queuedBecause: z.string().optional(), note: z.string().optional() }))
     .default([]),
-  agents: z.array(z.object({ id: z.string(), status: z.string(), queuedBecause: z.string().optional() })).default([]),
+  agents: z
+    .array(
+      z.object({
+        id: z.string(),
+        status: z.string(),
+        queuedBecause: z.string().optional(),
+        limitResetsAt: z.string().optional(),
+      }),
+    )
+    .default([]),
 });
 let codexTools: ((tool: string, args: unknown) => Promise<z.infer<typeof teammateToolResult>>) | null = null;
 
@@ -5841,6 +5850,81 @@ try {
     await restart();
     return { note: receipt.note };
   });
+
+  for (const [name, resetKnown] of [
+    ["LimitedKnown", true],
+    ["LimitedUnknown", false],
+  ] as const)
+    await check(`a message to an agent at a usage limit tells the sender why (${name})`, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      const limitEnd = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
+      try {
+        await createCodex(`${name} Lead`);
+        const callTool = codexTools;
+        assert.ok(callTool, "The Codex agent ran a turn.");
+        const agent = await create(name);
+        await waitFor(`the first turn of ${name} to end`, () =>
+          service.listQueue(agent.id).deliveries.every(({ status }) => status === "completed"),
+        );
+        const other = await createCodex(`${name} Other`);
+        if (resetKnown) writeFileSync(usageWindowFile, String(limitEnd));
+        else writeFileSync(usageReadModeFile, "fail");
+        await submit(other.id, `usage-empty case:${name.toLowerCase()}`);
+        await waitFor("the usage limit to hold the model", () =>
+          service
+            .getRuntimeSnapshot()
+            .usageLimits?.some(({ agentId, resetsAt }) => agentId === other.id && (resetsAt !== null) === resetKnown),
+        );
+        const sendWork = async (text: string) => {
+          const { deliveries } = await callTool("send_message", {
+            recipientAgentIds: [agent.id],
+            text,
+            expectsReply: false,
+          });
+          assert.ok(deliveries[0], "The message has a delivery.");
+          return deliveries[0];
+        };
+        const listed = async () => (await callTool("list_agents", {})).agents.find(({ id }) => id === agent.id);
+        const completed = (deliveryId: string) => () =>
+          mailbox.getDelivery(deliveryId)?.delivery.status === "completed";
+
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+        const waiting = await sendWork("waits for the reset");
+        assert.equal(waiting.queuedBecause, "usage-limit");
+        const row = await listed();
+        assert.equal(row?.status, "queued");
+        assert.equal(row?.queuedBecause, "usage-limit");
+        if (resetKnown) {
+          const until = Date.parse(row?.limitResetsAt ?? "");
+          assert.ok(until >= limitEnd * 1_000 && until <= limitEnd * 1_000 + 60_000, "The row gives the reset time.");
+          assert.ok(waiting.note?.includes(row?.limitResetsAt ?? "none"), "The note gives the reset time.");
+        } else assert.equal(row?.limitResetsAt, undefined, "An unknown reset gives no time.");
+
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "claude", model: PRIMARY }));
+        await waitFor("the message to run on the other provider", completed(waiting.id));
+        assert.equal((await listed())?.queuedBecause, undefined, "No reason stays.");
+
+        await runCauseEffect(
+          service.updateAgent({
+            agentId: agent.id,
+            provider: "codex",
+            model: CODEX_MODEL,
+            backupModels: { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+          }),
+        );
+        const moved = await sendWork("runs on the backup");
+        assert.equal(moved.queuedBecause, undefined, "The sender gets no reason, because the backup takes over.");
+        await waitFor("the message to run on the backup", completed(moved.id));
+        return { note: waiting.note, limitResetsAt: row?.limitResetsAt ?? null };
+      } finally {
+        writeFileSync(usageWindowFile, "");
+        await rm(usageReadModeFile, { force: true });
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
 
   failing([]);
   const idleAgents = service

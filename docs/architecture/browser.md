@@ -1178,6 +1178,11 @@ not count toward the limits. The tool result tells the agent to keep the files a
 finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
 original file. `bun run test:browser --scenario=upload-quota` covers both paths.
 
+The target can be a point, for a drop area that has no ref in the snapshot. OpenBot clicks the point and
+catches the file window in every frame of the page, because a frame of another site reports it in its own
+debugger session. Such an upload belongs to the top document of the tab, not to one file input (#41085).
+`bun run test:browser --scenario=file-input-pages` covers the frame types.
+
 ### Several live views of one tab
 
 A tab can have more than one live view, for example on a phone and on a desktop. Chromium 156 refuses a

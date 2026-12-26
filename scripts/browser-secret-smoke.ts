@@ -938,13 +938,123 @@ const TRANSLATED_CODE_FIELDS = [
   ["pt-comment", "Comentário", "Abra o aplicativo de autenticação.", false],
 ] as const;
 
+const SECOND_FACTOR_TEXT = "Your second factor is required to complete the login.";
+const SECOND_FACTOR_INPUT = '<input type="text" name="key" maxlength="6">';
+
+const SECOND_FACTOR_FIELDS = [
+  ["whmcs", `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</form>`, true],
+  ["text-outside-form", `<section><p>${SECOND_FACTOR_TEXT}</p><form>${SECOND_FACTOR_INPUT}</form></section>`, true],
+  [
+    "backup-link",
+    `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<a href="#">Login using a backup code</a></form>`,
+    true,
+  ],
+  ["two-factor", `<form><h2>Two-factor authentication</h2>${SECOND_FACTOR_INPUT}</form>`, true],
+  ["no-size", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="text" name="key"></form>`, false],
+  ["masked", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="password" name="key" maxlength="6"></form>`, false],
+  ["coupon-name", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="text" name="couponKey" maxlength="6"></form>`, false],
+  ["other-text", `<form><p>Enter your license key.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "second-input",
+    `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<input type="text" name="pet"></form>`,
+    false,
+  ],
+  ["email", `<form><p>${SECOND_FACTOR_TEXT} We emailed you a code.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["text-message", `<form><p>${SECOND_FACTOR_TEXT} Check your text message.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["sent", `<form><p>Two-step verification. Enter the code we sent you.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["phone", `<form><p>${SECOND_FACTOR_TEXT} Use the code from your phone.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["backup-text", `<form><p>Enter a backup code for your second factor.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["footer", `<form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}<p>All rights reserved.</p></form>`, true],
+  [
+    "dialog",
+    `<p>We sent the report.</p><div role="dialog"><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</div>`,
+    true,
+  ],
+  [
+    "email-outside-form",
+    `<p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  [
+    "backup-tab",
+    `<form><p>${SECOND_FACTOR_TEXT}</p><button aria-selected="true">Backup code</button>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  [
+    "hidden-backup-link",
+    `<form><h2>Recovery code</h2><p>${SECOND_FACTOR_TEXT}</p><a href="#" hidden>Recovery code</a>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  ["pin-name", `<form><p>${SECOND_FACTOR_TEXT}</p><input type="tel" name="pin" maxlength="6"></form>`, false],
+  ["pin-text", `<form><p>Two-step verification. Enter your account PIN.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "newsletter-form",
+    `<section><form><p>${SECOND_FACTOR_TEXT}</p>${SECOND_FACTOR_INPUT}</form><form><input name="news"></form></section>`,
+    true,
+  ],
+  [
+    "email-beside-forms",
+    `<section><p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form><form><input name="news"></form></section>`,
+    false,
+  ],
+  [
+    "text-messages",
+    `<form><p>Two-step verification. Check your text messages for the code.</p>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+  ["text-you", `<form><p>Two-step verification. We will text you a code.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  ["inbox", `<form><p>Two-step verification. Check your inbox.</p>${SECOND_FACTOR_INPUT}</form>`, false],
+  [
+    "component-email",
+    `<div><template shadowrootmode="open"><p>We emailed you a code.</p><form><h2>Two-step verification</h2>${SECOND_FACTOR_INPUT}</form></template></div>`,
+    false,
+  ],
+  [
+    "component-inputs",
+    `<form><p>${SECOND_FACTOR_TEXT}</p><div><template shadowrootmode="open">${SECOND_FACTOR_INPUT}</template></div><div><template shadowrootmode="open"><input name="pet"></template></div></form>`,
+    false,
+  ],
+  [
+    "whatsapp",
+    `<form><p>Two-step verification. Enter the 6-digit code from WhatsApp.</p>${SECOND_FACTOR_INPUT}</form>`,
+    false,
+  ],
+] as const;
+
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
-  const tab = await runCauseEffect(
-    browser.open("https://authentication.openbot.test/translated-codes", "secret-thread", "secret-agent"),
+  const fields = await fillableCodeFields(
+    browser,
+    "translated-codes",
+    TRANSLATED_CODE_FIELDS.map((_, index) => `#field-${index}`),
   );
-  const fields: Record<string, boolean> = {};
+  await reportCodeFields(
+    "translated-codes",
+    TRANSLATED_CODE_FIELDS.map(([id, , , expected], index) => ({ id, expected, fillable: fields[index] })),
+  );
+}
+
+async function runSecondFactorFieldScenario(browser: BrowserHost): Promise<void> {
+  const results: CodeFieldResult[] = [];
+  for (const [index, [id, , expected]] of SECOND_FACTOR_FIELDS.entries()) {
+    const [fillable] = await fillableCodeFields(browser, `second-factor-codes?field=${index}`, ["#field"]);
+    results.push({ id, expected, fillable });
+  }
+  await reportCodeFields("second-factor-codes", results);
+}
+
+interface CodeFieldResult {
+  id: string;
+  expected: boolean;
+  fillable: boolean | undefined;
+}
+
+async function fillableCodeFields(browser: BrowserHost, path: string, selectors: string[]): Promise<boolean[]> {
+  const tab = await runCauseEffect(
+    browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
+  );
+  const fillable: boolean[] = [];
   try {
-    for (const [index, [id]] of TRANSLATED_CODE_FIELDS.entries()) {
+    for (const selector of selectors) {
       const handoff = await runCauseEffect(
         browser.prepareSecret({
           namespace: "openbot_browser",
@@ -952,28 +1062,33 @@ async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<voi
           threadId: "secret-thread",
           ownerAgentId: "secret-agent",
           turnId: "secret-turn",
-          callId: `translated-code-${id}`,
+          callId: `${path}-${selector}`,
           arguments: {
             tabId: tab.id,
             method: "authenticator",
-            targets: [{ kind: "css", selector: `#field-${index}` }],
+            targets: [{ kind: "css", selector }],
             submission: "enter",
           },
         }),
       );
       handoff.cancel();
-      fields[id] = handoff.vaultFillable;
+      fillable.push(handoff.vaultFillable);
     }
   } finally {
     await runCauseEffect(browser.close(tab.id));
   }
+  return fillable;
+}
+
+async function reportCodeFields(name: string, results: CodeFieldResult[]): Promise<void> {
+  const wrong = results.filter(({ expected, fillable }) => fillable !== expected).map(({ id }) => id);
+  const fields = Object.fromEntries(results.map(({ id, fillable }) => [id, fillable]));
   await mkdir(".openbot-build", { recursive: true });
-  const wrong = TRANSLATED_CODE_FIELDS.filter(([id, , , fillable]) => fields[id] !== fillable).map(([id]) => id);
   await writeFile(
-    ".openbot-build/browser-secret-translated-codes.json",
+    `.openbot-build/browser-secret-${name}.json`,
     JSON.stringify({ status: wrong.length === 0 ? "passed" : "issues_found", wrong, fields }, null, 2),
   );
-  if (wrong.length > 0) throw new Error(`Translated code fields were classified wrongly: ${wrong.join(", ")}.`);
+  if (wrong.length > 0) throw new Error(`Fields of ${name} were classified wrongly: ${wrong.join(", ")}.`);
 }
 
 async function runNewPasswordFieldScenario(browser: BrowserHost): Promise<void> {
@@ -1272,6 +1387,13 @@ export async function runSecretHandoffScenario(
         ).join("")}</body>`,
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
+    if (url.pathname === "/second-factor-codes") {
+      const html = SECOND_FACTOR_FIELDS[Number(url.searchParams.get("field"))]?.[1] ?? "";
+      return new Response(
+        `<!doctype html><meta charset="utf-8"><body>${html.replace("<input", '<input id="field"')}</body>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
     if (url.pathname === "/signup")
       return new Response(
         `<!doctype html><body>
@@ -1367,6 +1489,7 @@ export async function runSecretHandoffScenario(
   try {
     if (runs("captcha")) {
       await runTranslatedCodeFieldScenario(browser);
+      await runSecondFactorFieldScenario(browser);
       await runStayedCodeScenario(browser);
       await runCaptchaAfterPasswordScenario(browser);
     }

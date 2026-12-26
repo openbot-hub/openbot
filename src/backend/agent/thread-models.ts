@@ -15,11 +15,11 @@ export class ThreadModels extends LaneModels {
     });
   }
 
-  leavesAgent(threadId: string): boolean {
-    return this.lastRanOwnModel(threadId) || this.choice(threadId) !== null;
+  leavesAgent(agent: AgentSummary, threadId: string): boolean {
+    return this.lastRanOwnModel(agent, threadId) || this.choice(threadId) !== null;
   }
 
   override lastRunAgent(agent: AgentSummary, threadId: string, sessionThreadId: string | null): AgentSummary {
-    return this.leavesAgent(threadId) ? super.lastRunAgent(agent, threadId, sessionThreadId) : agent;
+    return this.leavesAgent(agent, threadId) ? super.lastRunAgent(agent, threadId, sessionThreadId) : agent;
   }
 }

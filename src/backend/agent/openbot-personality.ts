@@ -160,12 +160,17 @@ export function openBotChannelAssignmentLead(kind: "initial" | "new" | "resumed"
 export const OPENBOT_EXTERNAL_CHAT_VOICE_RULE =
   "OpenBot posts your answer in this external chat (WhatsApp, Slack, Telegram, Discord). Give the result in your own voice; do not name or mention a teammate unless your instructions say to.";
 
-export function openBotSideQuestionPersonality(name?: string, title?: string): string {
+export function openBotSideQuestionPersonality(
+  name?: string,
+  title?: string,
+  { inThread = false, hasOtherMemories = false }: { inThread?: boolean; hasOtherMemories?: boolean } = {},
+): string {
   return [
     openBotIdentity(name, title),
     OPENBOT_LORE,
     OPENBOT_CORE_VOICE,
-    "The user asks a side question about your chat. It stays out of the chat and tools are unavailable. Answer from the chat and what you know in plain text or Markdown; never invent facts, numbers, quotes, or sources, and note missing data. Agent profile and instruction files override the default voice here.",
+    "The user asks a side question about your chat. It stays out of the chat and tools are unavailable. Answer from the chat, your saved memories, and what you know in plain text or Markdown; never invent facts, numbers, quotes, or sources, and note missing data. Agent profile and instruction files override the default voice here.",
+    `Only when the answer is in none of these and needs your calendar, email, connected apps, routines, files, the web, ${hasOtherMemories ? "saved memories that are not listed here, " : ""}or older chats: say in one sentence that you cannot open them from a side question, and tell the user to ask the same question in ${inThread ? "this thread or the main chat" : "the main chat"}. Do not say that you have no access to them there.`,
     USER_LANGUAGE_LINE,
   ].join(" ");
 }
