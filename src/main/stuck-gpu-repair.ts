@@ -30,15 +30,10 @@ export function createStuckGpuRepair(): Effect.Effect<boolean> {
           );
           const before = gpuProcess();
           if (!loaded || !before) return false;
-          let answered = false;
-          const settled = () => {
-            answered = true;
-          };
-          view.webContents.executeJavaScript(REQUEST_GRAPHICS).then(settled, settled);
-          if (!(yield* staysSilent(before, () => answered))) return false;
+          if (!(yield* staysSilent(before, graphicsAnswer(view)))) return false;
           repairs.push(performance.now());
           process.kill(before.pid, "SIGKILL");
-          for (let check = 0; check < ANSWER_WAIT_CHECKS && !answered; check += 1) yield* Effect.sleep(ANSWER_CHECK_MS);
+          const answered = yield* answersAfterRestart(before, view);
           logger.warn(
             answered
               ? "The GPU process did not answer, so OpenBot restarted it."
@@ -58,6 +53,29 @@ export function createStuckGpuRepair(): Effect.Effect<boolean> {
   );
   return Effect.runSync(Effect.cachedWithTTL(repair, RESULT_KEPT_MS));
 }
+
+function graphicsAnswer(view: WebContentsView): () => boolean {
+  let answered = false;
+  const settled = () => {
+    answered = true;
+  };
+  view.webContents.executeJavaScript(REQUEST_GRAPHICS).then(settled, settled);
+  return () => answered;
+}
+
+const answersAfterRestart = Effect.fn("StuckGpuRepair.answersAfterRestart")(function* (
+  before: ProcessMetric,
+  view: WebContentsView,
+) {
+  let answered: (() => boolean) | undefined;
+  for (let check = 0; check < ANSWER_WAIT_CHECKS; check += 1) {
+    yield* Effect.sleep(ANSWER_CHECK_MS);
+    if (answered?.()) return true;
+    const current = gpuProcess();
+    if (!answered && current && current.pid !== before.pid) answered = graphicsAnswer(view);
+  }
+  return false;
+});
 
 const staysSilent = Effect.fn("StuckGpuRepair.staysSilent")(function* (before: ProcessMetric, answered: () => boolean) {
   let checkedAt = performance.now();

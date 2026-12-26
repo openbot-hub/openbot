@@ -6285,7 +6285,9 @@ export class BrowserHost {
     if (direction === "forward" && !hasHistoryEntry(tab.contents, 1)) return false;
     const pageAnswers = tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true));
     if (yield* pageAnswers) return false;
-    if ((yield* tab.restartStuckGraphics) && (yield* pageAnswers)) return false;
+    const checkedAt = Date.now();
+    const restarted = yield* tab.restartStuckGraphics;
+    if ((restarted || Date.now() - checkedAt >= SILENT_PAGE_RECHECK_MS) && (yield* pageAnswers)) return false;
     if (blockedBySignIn() || tab.closing || tab.contents.isDestroyed()) return false;
     logger.warn("Ending the renderer of a browser tab whose page does not answer before it navigates");
     const contents = tab.contents;
@@ -6584,6 +6586,8 @@ const SAVED_PAGE_ENVIRONMENT_TIMEOUT_MS = 10_000;
 const SAVED_PAGE_NAVIGATE_TIMEOUT_MS = 45_000;
 
 const SILENT_PAGE_EXIT_WAIT_MS = 5_000;
+
+const SILENT_PAGE_RECHECK_MS = 1_000;
 
 const STOPPED_PAGE_ERROR =
   "Browser navigate timed out. The page did not answer, so OpenBot stopped the page. Open another page or close the tab.";

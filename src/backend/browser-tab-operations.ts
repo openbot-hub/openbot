@@ -39,7 +39,7 @@ const paintNudgesInFlight = new WeakMap<WebContents, number>();
 const SILENT_PAGE_ADVICE =
   "The page does not answer because a script on it keeps running. Reload the tab with navigate direction=reload, which ends the stuck page first, or close the tab.";
 const GRAPHICS_RESTARTED_ADVICE =
-  "The graphics of OpenBot stopped, not the page, so OpenBot restarted them. Take a fresh snapshot, then continue. Reload the tab if its 3D content is missing.";
+  "The graphics of OpenBot stopped, not the page, so OpenBot restarted them. Take a fresh snapshot and check the page before you repeat the last step, because it can still be running. Reload the tab if its 3D content is missing.";
 
 export const BrowserToolHold = Context.Reference<(tabId: string) => boolean>("openbot/BrowserToolHold", {
   defaultValue: () => () => false,
