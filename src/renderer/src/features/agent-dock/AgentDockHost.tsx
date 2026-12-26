@@ -1353,7 +1353,8 @@ function withStoppedTasks(
 
 function holdsWork(task: ChannelTask, tasks: readonly ChannelTask[]): boolean {
   const parent = tasks.find((item) => item.id === task.parentTaskId);
-  return !parent || (parent.state === "waiting" && parent.dependencies.includes(task.id));
+  if (!parent) return true;
+  return (parent.state === "waiting" || parent.state === "queued") && parent.dependencies.includes(task.id);
 }
 
 function belongsToTask(entry: ChannelMessage, task: ChannelTask): boolean {
