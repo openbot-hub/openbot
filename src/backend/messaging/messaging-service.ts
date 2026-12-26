@@ -9,6 +9,7 @@ import type {
   AgentApproval,
   AgentEvent,
   AgentSummary,
+  ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
   ConnectWhatsAppAgentResult,
@@ -29,7 +30,6 @@ import type {
   SidebarLayoutSnapshot,
   SidebarSection,
   StartWhatsAppLinkInput,
-  WhatsAppAgentOverview,
   WhatsAppFailureNotices,
   WhatsAppLinkState,
   WhatsAppOverview,
@@ -146,7 +146,6 @@ import {
 const logger = createOpenBotLogger("messaging");
 
 export interface MessagingCredentials {
-  keys(): string[];
   status(connectionId: string): MessagingCredentialState;
   get(connectionId: string): Record<string, string> | null;
   set(connectionId: string, values: Record<string, string>): Effect.Effect<void, MessagingOperationFailed>;
@@ -192,13 +191,12 @@ export interface MessagingServiceOptions {
   ingress?: MessagingIngress;
   slackApp?: SlackAppPort;
   discordApp?: DiscordAppPort;
-  slackOrigin?: string;
   telegramApp?: TelegramAppPort;
   whatsapp?: WhatsAppRuntime;
   whatsappLoader?: () => Promise<LazyWhatsAppBundle>;
   whatsappAgent?: WhatsAppAgentRuntime;
   telegramFiles?: SavedMessagingFiles;
-  sidebar?: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
+  sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   statusPath?: string;
 }
 
@@ -272,7 +270,6 @@ export class MessagingService {
   readonly #ingress: MessagingIngress | null;
   readonly #connect: SlackConnect | null;
   readonly #discordConnect: DiscordConnect | null;
-  readonly #slackOrigin: string | undefined;
   readonly #telegramApp: TelegramAppPort | null;
   #whatsapp: WhatsAppConnect | null = null;
   #whatsappRuntime: WhatsAppRuntime | null;
@@ -281,7 +278,7 @@ export class MessagingService {
   #whatsappLoadFailed = false;
   readonly #whatsappAgent: WhatsAppAgentRuntime | null;
   readonly #telegramFiles: SavedMessagingFiles | null;
-  readonly #sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent"> | null;
+  readonly #sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   #started = false;
   #stopped = false;
   #connectionsStarted = false;
@@ -298,7 +295,6 @@ export class MessagingService {
     this.#ingress = options.ingress ?? null;
     this.#connect = options.ingress && options.slackApp ? new SlackConnect(options.slackApp) : null;
     this.#discordConnect = options.ingress && options.discordApp ? new DiscordConnect(options.discordApp) : null;
-    this.#slackOrigin = options.slackOrigin;
     this.#telegramApp = options.ingress && options.telegramApp ? options.telegramApp : null;
     const whatsappRuntime = options.whatsapp ?? null;
     this.#whatsappRuntime = whatsappRuntime;
@@ -314,7 +310,7 @@ export class MessagingService {
     this.#telegramFiles = options.telegramFiles ?? null;
     if (this.#whatsappAgent) this.#whatsappAgent.locale = this.#locale;
     this.#whatsappAgent?.setSave((workspaceId, patch) => this.#saveWhatsAppAgent(workspaceId, patch));
-    this.#sidebar = options.sidebar ?? null;
+    this.#sidebar = options.sidebar;
     this.#status = new MessagingStatusPosts(options.statusPath ?? null);
     this.#posts = this.#status.posts;
     this.#stops = this.#status.stops;
@@ -356,10 +352,6 @@ export class MessagingService {
     );
     this.#threads.setHistorySource((link, scope, limit, filter) => this.#recentMessages(link, scope, limit, filter));
     this.#threads.setOutbound({
-      keysUnreadable: (connectionId) => {
-        const record = this.#threads.store.connection(connectionId);
-        return record ? this.#summary(record).state === "secret_storage_unavailable" : false;
-      },
       liveState: (connectionId) => {
         const record = this.#threads.store.connection(connectionId);
         return record ? this.#summary(record).state : null;
@@ -438,16 +430,8 @@ export class MessagingService {
     for (const live of this.#live.values()) live.transport?.reconnect();
   }
 
-  slackOverview(): MessagingOverview {
-    return this.#overview("slack");
-  }
-
-  discordOverview(): MessagingOverview {
-    return this.#overview("discord");
-  }
-
-  telegramOverview(): MessagingOverview {
-    return this.#overview("telegram");
+  overview(platform: ConnectorMessagingPlatform): MessagingOverview {
+    return this.#overview(platform);
   }
 
   get #translate() {
@@ -666,7 +650,7 @@ export class MessagingService {
     return this.#whatsapp?.postsNotices(connectionId, target.platformChannelId) === false;
   }
 
-  whatsappAgentOverview(): WhatsAppAgentOverview {
+  whatsappAgentOverview(): MessagingOverview {
     return this.#overview("whatsapp-agent");
   }
 
@@ -687,7 +671,7 @@ export class MessagingService {
     const restartExisting = Effect.suspend(() => {
       const current = existing?.enabled ? this.#threads.store.connection(existing.connectionId) : null;
       return current ? this.#startConnection(current) : Effect.void;
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
     return yield* this.#linkWhatsAppAgent(runtime, input, agent, workspaceId).pipe(
       Effect.onError(() => restartExisting),
     );
@@ -758,7 +742,7 @@ export class MessagingService {
         ...(patch.offset !== undefined ? { whatsappAgentOffset: String(patch.offset) } : {}),
         ...(patch.ownerId ? { whatsappAgentOwnerId: patch.ownerId } : {}),
       });
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
   }
 
   #whatsAppAgentTarget(input: ConnectWhatsAppAgentInput): string {
@@ -911,19 +895,15 @@ export class MessagingService {
 
   readonly addOrchestrator = Effect.fn("MessagingService.addOrchestrator")(function* (
     this: MessagingService,
-    platform: MessagingPlatform,
+    platform: "slack" | "discord",
     input: AddMessagingOrchestratorInput,
   ) {
-    return yield* this.#orchestratorLock.withPermit(
-      platform === "whatsapp"
-        ? this.#addSharedOrchestrator(platform, input)
-        : this.#addOwnOrchestrator(platform, input),
-    );
+    return yield* this.#orchestratorLock.withPermit(this.#addOwnOrchestrator(platform, input));
   }, Effect.uninterruptible).bind(this);
 
   readonly #addOwnOrchestrator = Effect.fn("MessagingService.addOwnOrchestrator")(function* (
     this: MessagingService,
-    platform: MessagingPlatform,
+    platform: "slack" | "discord",
     input: AddMessagingOrchestratorInput,
   ) {
     const record = yield* messagingStep(() => this.#requireConnection(platform, input.workspaceId));
@@ -961,7 +941,6 @@ export class MessagingService {
     agentId: string,
   ) {
     const sidebar = this.#sidebar;
-    if (!sidebar) return null;
     const name = sourceText("status.messaging.integrationsSection");
     const agentIds = new Set(this.#agents.listAgents().map((agent) => agent.id));
     const existing = integrationsSection(sidebar.getSnapshot());
@@ -1000,7 +979,6 @@ export class MessagingService {
     yield* Effect.gen({ self: this }, function* () {
       yield* this.#agents.deleteAgent(agentId).pipe(toMessagingOperationFailed);
       const sidebar = this.#sidebar;
-      if (!sidebar) return;
       const layout = yield* sidebar.removeAgent(agentId).pipe(toMessagingOperationFailed);
       const section = integrationsSection(layout);
       const chatIds = this.#agents.sidebarChatIds();
@@ -1059,7 +1037,7 @@ export class MessagingService {
     yield* this.#stopConnection(record.connectionId);
     const botToken = this.#credentials.get(record.connectionId)?.botToken;
     if (botToken)
-      yield* new SlackWebApi({ token: botToken, origin: this.#slackOrigin })
+      yield* new SlackWebApi({ token: botToken })
         .call("auth.revoke")
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
     yield* this.#credentials.clear(record.connectionId);
@@ -1367,8 +1345,8 @@ export class MessagingService {
     const { botId } = delivery;
     const update = parseTelegramUpdate(delivery.body);
     if (!update) return;
-    const link = delivery.linked ? telegramLink(update) : null;
-    if (link) return yield* this.#linkTelegramChat(botId, chatId, link.title);
+    const linkTitle = delivery.linked ? telegramLink(update) : null;
+    if (linkTitle) return yield* this.#linkTelegramChat(botId, chatId, linkTitle);
     const record = this.#threads.store.connectionForWorkspace("telegram", chatId);
     if (!record || (record.appId && record.appId !== botId)) return;
     const transport = yield* this.#transportFor(record, delivery.queued === true);
@@ -2167,7 +2145,7 @@ export class MessagingService {
   ) {
     const live = this.#live.get(link.connectionId);
     const workspaceName = live?.record.workspaceName ?? null;
-    if (!live) return { workspaceName, place: link.title, messages: [], cursor: null, skippedFiles: [] };
+    if (!live) return { workspaceName, place: link.title, messages: [], cursor: null };
     const place = link.isDirect
       ? "direct message"
       : yield* live.adapter.placeName(link.platformChannelId).pipe(toMessagingOperationFailed);
@@ -2186,7 +2164,6 @@ export class MessagingService {
       place,
       messages: messages ?? [],
       cursor: messages ? origin.platformMessageId : null,
-      skippedFiles: [],
     };
   });
 
