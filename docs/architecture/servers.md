@@ -475,7 +475,8 @@ and "Continue" then uses the task text without the earlier messages.
 request has the optional `deleteProviderHistory: true`. A released client does not send it, and its dialog
 does not name the provider history, so the host then deletes only its own copy, as before. A released host
 ignores the field. There is no capability for it: the capability lists of protocol 10 are at their limit
-of 256 names. So the dialog text of each client says that a server with an older version keeps this history.
+of 256 names. So the dialog text of each client says that a server with an older version keeps this history. It also says
+that some providers cannot delete theirs: Hermes, for example, has no `session/delete`.
 
 `channel-compact-availability-v1` adds `POST /v1/channels/context/compact-availability` with
 `{ channelId }`. The host answers `{ available }`: false when no member of the channel can compact on
