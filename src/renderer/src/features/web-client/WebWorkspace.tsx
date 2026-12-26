@@ -3047,6 +3047,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           controller.setConversationErrors,
           controller.setConversationErrorRuns,
         );
+        if (event.status === "failed" && isMainThread(event.agentId, event.threadId))
+          errorBanners.noteTurnFailed(key, event.turnId, controller.setConversationErrorRuns);
         return;
       }
       if (event.type === "runtime-snapshot") {

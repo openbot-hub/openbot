@@ -128,6 +128,7 @@ export function ConversationComposer() {
     currentChatErrorRun,
     currentChatErrorLink,
     currentChatErrorDetails,
+    currentChatErrorFailedTurnId,
     currentChatErrorNotice,
     currentChatErrorCompactionRefusal,
     currentChatErrorRetry,
@@ -427,11 +428,18 @@ export function ConversationComposer() {
     </>
   );
   const errorInChat = (error: string) => {
+    const failedTurnId = currentChatErrorFailedTurnId();
+    let newerRequest = false;
     for (let index = props.messages.length - 1; index >= 0; index -= 1) {
       const message = props.messages[index];
-      if (message?.author === "you") return false;
+      if (message?.author === "you") {
+        if (failedTurnId === null) return false;
+        newerRequest = true;
+        continue;
+      }
       const marker = message?.actionMarker;
       if (
+        (!newerRequest || message?.id.startsWith(`${failedTurnId}:`)) &&
         (marker?.kind === "sign-in-failure" || (marker?.kind === "no-answer" && !errorBannerHasAction())) &&
         readableAgentError(marker.text) === error
       )

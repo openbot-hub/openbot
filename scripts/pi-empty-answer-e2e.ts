@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -158,6 +159,8 @@ interface CaseResult {
 const report: {
   cases: Record<string, CaseResult>;
   failureNotices: { stored: string[]; history: string[]; afterRestart: string[] };
+  mainChatNotices: Record<string, { status: string; notices: string[] }>;
+  queuedOrder: Record<string, { sentBeforeFailure: boolean; live: string[]; stored: string[] }>;
   storedNoUpdateCalls: Record<string, boolean>;
   guardrail: Record<string, { status: string; error: string | null }>;
   failover: Record<string, { status: string; model: string | null; ran: string[] }>;
@@ -167,6 +170,8 @@ const report: {
 } = {
   cases: {},
   failureNotices: { stored: [], history: [], afterRestart: [] },
+  mainChatNotices: {},
+  queuedOrder: {},
   storedNoUpdateCalls: {},
   guardrail: {},
   failover: {},
@@ -361,6 +366,117 @@ try {
         ? [entry.text]
         : [],
     );
+
+  const sendWorkflowStep = (agentId: string, text: string) =>
+    runCauseEffect(
+      agents.enqueueRoutineHandoff({
+        run: {
+          id: randomUUID(),
+          routineId: randomUUID(),
+          routineName: "Workflow",
+          scheduledFor: new Date().toISOString(),
+        },
+        agentId,
+        text,
+        idempotencyKey: randomUUID(),
+      }),
+    );
+  const sendUserMessage = async (agentId: string, text: string) =>
+    (await runCauseEffect(agents.sendMessage({ agentId, text }))).deliveries[0]?.id;
+  const sendTeammateRequest = async (agentId: string, text: string) => {
+    const receipt = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        recipientAgentIds: [agentId],
+        text,
+        draftIds: [],
+        sourcePaths: [],
+        replyToMessageId: null,
+        idempotencyKey: randomUUID(),
+      }),
+    );
+    await sendUserMessage(agentId, "PLAIN");
+    return receipt.deliveries[0]?.id;
+  };
+  for (const [name, send, text, reason] of [
+    ["Workflow", sendWorkflowStep, "EMPTY-TURN", NO_ANSWER],
+    ["Teammate", sendTeammateRequest, "EMPTY-TURN", NO_ANSWER],
+    ["Partial", sendUserMessage, "PARTIAL-REPLY", creditLimit],
+  ] as const) {
+    const recipient = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks the failure row of a main chat turn.",
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: `First message of ${name}.`,
+        provider: PROVIDER,
+        model: MODEL,
+      }),
+    );
+    await waitFor(`the first turn of ${name} to end`, () => idle(recipient.id));
+    const mainThreadId = store.list().find((item) => item.id === recipient.id)?.threadId;
+    const deliveryId = await send(recipient.id, text);
+    if (!deliveryId || !mainThreadId) throw new Error(`${name} has no delivery or no chat.`);
+    const delivery = await waitFor(`the ${name} turn to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && idle(recipient.id) ? found : null;
+    });
+    const result = {
+      status: delivery.status,
+      notices: failureNotices(
+        database.readConversationPage(recipient.id, mainThreadId, { type: "latest" }, 200).messages,
+      ),
+    };
+    report.mainChatNotices[name] = result;
+    if (JSON.stringify(result) !== JSON.stringify({ status: "failed", notices: [reason] }))
+      report.failures.push(`the failure row of a main chat turn (${name}): ${JSON.stringify(result)}.`);
+  }
+
+  for (const [name, failing, expected] of [
+    ["Queued empty", "SLOW-START EMPTY-TURN", ["request", "failure", "request", "Done."]],
+    ["Queued partial", "SLOW-START PARTIAL-REPLY", ["request", "The first half.", "failure", "request", "Done."]],
+  ] as const) {
+    const writer = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks the place of the failure row beside a queued message.",
+        avatarSeed: name.toLowerCase().replace(" ", "-"),
+        avatarHue: null,
+        initialMessage: `First message of ${name}.`,
+        provider: PROVIDER,
+        model: MODEL,
+      }),
+    );
+    await waitFor(`the first turn of ${name} to end`, () => idle(writer.id));
+    const mainThreadId = store.list().find((item) => item.id === writer.id)?.threadId;
+    const failingId = await sendUserMessage(writer.id, failing);
+    const nextId = await sendUserMessage(writer.id, "PLAIN next");
+    if (!mainThreadId || !failingId || !nextId) throw new Error(`${name} has no chat or no delivery.`);
+    await waitFor(
+      `both turns of ${name} to end`,
+      () => mailbox.getDelivery(nextId)?.delivery.status === "completed" && idle(writer.id),
+    );
+    const live = (await runCauseEffect(agents.readConversation(writer.id))).messages;
+    const stored = database.readConversationPage(writer.id, mainThreadId, { type: "latest" }, 200).messages;
+    const rowsFromFailing = (messages: typeof stored) =>
+      messages
+        .slice(messages.findIndex((message) => message.id === failingId))
+        .filter((message) => message.author !== "system" || message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE)
+        .map((message) =>
+          message.author === "user" ? "request" : message.author === "system" ? "failure" : message.text,
+        );
+    const sentAt = stored.find((message) => message.id === nextId)?.createdAt ?? "";
+    const failedAt = stored.find((message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE)?.createdAt ?? "";
+    const result = {
+      sentBeforeFailure: sentAt !== "" && sentAt < failedAt,
+      live: rowsFromFailing(live),
+      stored: rowsFromFailing(stored),
+    };
+    report.queuedOrder[name] = result;
+    if (JSON.stringify(result) !== JSON.stringify({ sentBeforeFailure: true, live: expected, stored: expected }))
+      report.failures.push(`the failure row beside a queued message (${name}): ${JSON.stringify(result)}.`);
+  }
 
   const tooLarge = sourceText("error.provider.requestTooLarge", { provider: DISPLAY_NAME });
   for (const [text, status, expectedErrors, lastAnswer] of [

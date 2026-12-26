@@ -6295,19 +6295,22 @@ export class TurnLifecycle {
       const signInExpired =
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
+      const unanswered = !answerText?.trim();
       const needsFailureNotice =
         outcome === "failed" &&
-        (ownLane || (taskTurn && !this.#hooks.isRoutineThread(publicThreadId))) &&
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
-        !routineRun &&
         !continuation &&
         !limited &&
-        !answerText?.trim() &&
         deliveries.length > 0 &&
-        (deliveries.every(({ delivery }) => delivery.sender.kind === "user") ||
-          this.#briefedThread(agentId, laneTaskId, deliveries));
+        (ownLane ||
+          (taskTurn &&
+            unanswered &&
+            !routineRun &&
+            !this.#hooks.isRoutineThread(publicThreadId) &&
+            (deliveries.every(({ delivery }) => delivery.sender.kind === "user") ||
+              this.#briefedThread(agentId, laneTaskId, deliveries))));
       const failedReminder =
-        needsFailureNotice && deliveries.length === 1 && deliveries[0]
+        needsFailureNotice && unanswered && deliveries.length === 1 && deliveries[0]
           ? this.#mailbox.reminderReference(deliveries[0].delivery.id)
           : undefined;
       if (failedReminder) this.#hooks.reminderFailed(failedReminder);
@@ -8157,6 +8160,7 @@ function turnFailureNotice(turnId: string, failure: string, provider: AgentProvi
   });
   return {
     id: `${turnId}:turn-failure`,
+    turnId,
     author: "system",
     source: "system",
     status: "completed",

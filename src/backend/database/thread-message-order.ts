@@ -1,5 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
-import { type ConversationMessage, NO_ANSWER_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
+import {
+  type ConversationMessage,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
+  TURN_FAILURE_NOTICE_ITEM_TYPE,
+} from "@openbot/contracts/ipc";
 import { databaseRow, optionalStringColumn, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId } from "./stored-message-ids";
@@ -8,7 +12,7 @@ const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
       WHEN author = 'assistant' THEN CASE WHEN item_type IN ('commentary', 'plan') THEN 1 ELSE 3 END
       WHEN json_extract(message_json, '$.exchange.direction') = 'incoming' THEN 0
-      WHEN author = 'system' AND item_type = '${NO_ANSWER_NOTICE_ITEM_TYPE}' THEN 4
+      WHEN author = 'system' AND item_type IN ('${NO_ANSWER_NOTICE_ITEM_TYPE}', '${TURN_FAILURE_NOTICE_ITEM_TYPE}') THEN 4
       ELSE 2
     END`;
 

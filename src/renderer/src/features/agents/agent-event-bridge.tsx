@@ -406,6 +406,8 @@ export function AgentEventBridge() {
           setConversationErrors,
           setConversationErrorRuns,
         );
+        if (event.status === "failed" && isMainThread(event.agentId, event.threadId))
+          errorBanners.noteTurnFailed(bannerKey, event.turnId, setConversationErrorRuns);
         setTurnProgress((current) => {
           if (current[event.agentId]?.turnId === event.turnId) delete current[event.agentId];
         });

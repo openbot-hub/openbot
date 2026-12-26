@@ -5,6 +5,7 @@ import {
   type ConversationTraceStep,
   type ConversationTurnTrace,
   isNoAnswerNotice,
+  isTurnFailureNotice,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -1003,7 +1004,7 @@ export class HistoryTools {
       if (read?.includeWorkSteps) {
         const session = sessions.find((candidate) => candidate.id === row.providerSessionId);
         if (session && !captures.has(session.id)) captures.set(session.id, yield* this.#options.capturedSteps(session));
-        const turnId = isNoAnswerNotice(message) ? undefined : message.turnId;
+        const turnId = isNoAnswerNotice(message) || isTurnFailureNotice(message) ? undefined : message.turnId;
         if (turnId && !turnSteps.has(turnId)) {
           const captured = session ? captures.get(session.id)?.get(turnId) : undefined;
           const steps = yield* toolStep(() => {

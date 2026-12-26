@@ -5,7 +5,6 @@ import type {
   BrowserBounds,
   BrowserTab,
   MarketplaceSkillDetail,
-  TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
@@ -13,6 +12,7 @@ import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import type { ConversationErrorRun } from "../agents/agent-error-text";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -185,20 +185,7 @@ export function createStableConversationState(
   const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
   const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
-  const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
-    Record<
-      string,
-      {
-        message: string;
-        run: string | null;
-        link?: string;
-        details?: string;
-        notice?: true;
-        compactionRefusal?: true;
-        retry?: { offer: TurnRetryOffer; provider: string | null };
-      }
-    >
-  >({});
+  const [conversationErrorRuns, setConversationErrorRuns] = createSignal<Record<string, ConversationErrorRun>>({});
   createEffect(
     () => {
       const agentId = editingAgentId();

@@ -164,6 +164,8 @@ function turn(text: string): void {
     assistant([], "error", "402 Payment Required. Check the key limit or account balance.");
   else if (text.includes("REPLY-COST"))
     assistant([], "error", "402 You requested up to 100 tokens, but can only afford 20");
+  else if (text.includes("PARTIAL-REPLY"))
+    assistant([{ type: "text", text: "The first half." }], "error", "402 Payment Required. Check the account balance.");
   else if (text.includes("REASONING-ONLY"))
     assistant([{ type: "thinking", thinking: "The user wants a short greeting." }]);
   else if (text.includes("STEP-THEN-EMPTY")) {
@@ -202,7 +204,8 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
       return;
     }
     answer(command, { disposition: "started" });
-    turn(text);
+    if (text.includes("SLOW-START")) setTimeout(() => turn(text), 1_500);
+    else turn(text);
   },
   abort: (command) => answer(command),
   clear_queue: (command) => answer(command, { steering: [], followUp: [] }),

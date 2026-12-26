@@ -1,4 +1,9 @@
-import { type AgentRuntimeSnapshot, agentProviderName, isAgentProvider } from "@openbot/contracts/ipc";
+import {
+  type AgentRuntimeSnapshot,
+  agentProviderName,
+  isAgentProvider,
+  type TurnRetryOffer,
+} from "@openbot/contracts/ipc";
 import { matchingSourceKeys } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
@@ -65,6 +70,17 @@ export function isWarningNotice(message: string): boolean {
 
 function isCompactionRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).includes(COMPACTION_RETRY_NOTICE_KEY);
+}
+
+export interface ConversationErrorRun {
+  message: string;
+  run: string | null;
+  link?: string;
+  details?: string;
+  notice?: true;
+  compactionRefusal?: true;
+  retry?: { offer: TurnRetryOffer; provider: string | null };
+  failedTurnId?: string;
 }
 
 export function createTurnErrorBanners() {
@@ -140,6 +156,15 @@ export function createTurnErrorBanners() {
       if (keptThroughNextTurn.delete(key)) return;
       const error = errors.get(key);
       if (error !== undefined) errorsBeforeTurn.set(key, error);
+    },
+    noteTurnFailed(key: string, turnId: string, setRuns: BannerUpdate<ConversationErrorRun>): void {
+      const message = errors.get(key);
+      if (message === undefined || errorsBeforeTurn.has(key)) return;
+      setRuns((current) => {
+        const shown = current[key];
+        const entry = shown?.message === message ? shown : { message, run: null };
+        return { ...current, [key]: { ...entry, failedTurnId: turnId } };
+      });
     },
     clearAfterOutput<Run extends { message: string }>(
       key: string,
