@@ -218,6 +218,8 @@ async function measureGitHubProxy(): Promise<Record<string, number>> {
     secret: () => "bench-secret",
     userToken: () => Effect.succeed(token),
     repositoryToken: (owner, name) => repositoryTokens.get(`${owner}/${name}`.toLowerCase()) ?? null,
+    prepareWrite: () => Effect.void,
+    unexpectedAuthor: () => null,
     canRead: () => Effect.succeed(canRead),
     refused: () =>
       Effect.sync(() => {

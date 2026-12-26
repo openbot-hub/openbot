@@ -9,6 +9,8 @@ const logger = createOpenBotLogger("github-bot-tokens");
 const RENEW_MARGIN_MS = 10 * 60_000;
 const RETRY_MS = 15 * 60_000;
 const EMPTY_RETRY_MS = 60 * 60_000;
+const APP_REPOSITORY_RETRY_MS = 60_000;
+const MISSING_APP_REPOSITORY_MS = 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 const answerSchema = z.object({
@@ -40,6 +42,8 @@ export class GitHubBotTokens {
   readonly #now: () => number;
   #byRepository = new Map<string, GitHubBotToken>();
   #owners: ReadonlySet<string> = new Set();
+  #appRepositoriesUntil: ReadonlyMap<string, number> | null = null;
+  #appRepositoryRetryAt = 0;
   #nextAt = 0;
   #epoch = 0;
   #invalidations = 0;
@@ -75,6 +79,20 @@ export class GitHubBotTokens {
     return this.#now() >= this.#nextAt;
   }
 
+  mayCoverRepository(owner: string, name: string): boolean {
+    if (!this.#appRepositoriesUntil) return true;
+    const until = this.#appRepositoriesUntil.get(`${owner}/${name}`.toLowerCase());
+    return until !== undefined && until > this.#now();
+  }
+
+  claimAppRepositoryRetry(owner: string, name: string): boolean {
+    const now = this.#now();
+    if (!this.mayCoverRepository(owner, name) || now - this.#appRepositoryRetryAt < APP_REPOSITORY_RETRY_MS)
+      return false;
+    this.#appRepositoryRetryAt = now;
+    return true;
+  }
+
   invalidate(): void {
     this.#nextAt = 0;
     this.#invalidations += 1;
@@ -83,6 +101,8 @@ export class GitHubBotTokens {
   clear(): void {
     this.#byRepository = new Map();
     this.#owners = new Set();
+    this.#appRepositoriesUntil = null;
+    this.#appRepositoryRetryAt = 0;
     this.#nextAt = 0;
     this.#epoch += 1;
   }
@@ -94,6 +114,7 @@ export class GitHubBotTokens {
   ): Effect.fn.Return<boolean, GitHubOperationError> {
     const epoch = this.#epoch;
     const invalidations = this.#invalidations;
+    const early = !this.due();
     let refused = false;
     yield* Effect.gen({ self: this }, function* () {
       const response = yield* githubCall((fiberSignal) =>
@@ -107,8 +128,8 @@ export class GitHubBotTokens {
       );
       if (epoch !== this.#epoch) return;
       if (response.status === 503) {
-        this.#byRepository = new Map();
-        this.#nextAt = this.#now() + RETRY_MS;
+        this.#byRepository = early ? this.#unexpired() : new Map();
+        this.#nextAt = Math.min(this.#plannedRetry(), this.#now() + RETRY_MS);
         return;
       }
       refused = response.status === 401;
@@ -119,16 +140,20 @@ export class GitHubBotTokens {
       const json = yield* githubCall(() => response.json());
       const answer = yield* githubDecode(() => answerSchema.parse(json));
       if (epoch !== this.#epoch) return;
-      const next = new Map<string, GitHubBotToken>();
+      const next = early ? this.#unexpired() : new Map<string, GitHubBotToken>();
+      const listed = new Set<string>();
       for (const installation of answer.installations) {
         const expiresAt = Date.parse(installation.expiresAt);
         if (!Number.isFinite(expiresAt)) continue;
         registerSecretValue(installation.token);
         for (const repository of installation.repositories) {
-          next.set(repository.toLowerCase(), { token: installation.token, expiresAt });
+          const key = repository.toLowerCase();
+          listed.add(key);
+          if (!next.has(key)) next.set(key, { token: installation.token, expiresAt });
         }
       }
       this.#byRepository = next;
+      this.#appRepositoriesUntil = this.#appRepositoriesAfter(listed);
       this.#owners = new Set(answer.installations.map((installation) => installation.account.toLowerCase()));
       const firstExpiry = Math.min(...[...next.values()].map((entry) => entry.expiresAt));
       this.#nextAt = next.size > 0 ? firstExpiry - RENEW_MARGIN_MS : this.#now() + EMPTY_RETRY_MS;
@@ -139,7 +164,7 @@ export class GitHubBotTokens {
           if (signal?.aborted || epoch !== this.#epoch) return;
           const now = this.#now();
           const expiries = [...this.#byRepository.values()].map((entry) => entry.expiresAt).filter((at) => at > now);
-          this.#nextAt = Math.min(now + RETRY_MS, ...expiries);
+          this.#nextAt = Math.min(this.#plannedRetry(), now + RETRY_MS, ...expiries);
           if (!this.#failureLogged) {
             this.#failureLogged = true;
             logger.warn("The GitHub App tokens could not be renewed. Agents act on GitHub as the signed-in user.", {
@@ -152,4 +177,23 @@ export class GitHubBotTokens {
     if (invalidations !== this.#invalidations) this.#nextAt = 0;
     return refused;
   });
+
+  #appRepositoriesAfter(listed: ReadonlySet<string>): Map<string, number> {
+    const now = this.#now();
+    const until = new Map<string, number>();
+    for (const [repository, previous] of this.#appRepositoriesUntil ?? []) {
+      if (previous > now) until.set(repository, Math.min(previous, now + MISSING_APP_REPOSITORY_MS));
+    }
+    for (const repository of listed) until.set(repository, Number.POSITIVE_INFINITY);
+    return until;
+  }
+
+  #unexpired(): Map<string, GitHubBotToken> {
+    const now = this.#now();
+    return new Map([...this.#byRepository].filter(([, entry]) => entry.expiresAt > now));
+  }
+
+  #plannedRetry(): number {
+    return this.#nextAt > this.#now() ? this.#nextAt : Number.POSITIVE_INFINITY;
+  }
 }

@@ -311,6 +311,18 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
+  A write tool (a tool whose listed annotations do not have `readOnlyHint: true`) with no valid bot
+  token waits up to 4 seconds for the renewal of each connected account when that renewal is due or
+  running. The limit is low because OpenCode 1.x never gets an answer that comes after about 10 seconds. For a repository that the app can cover, it also renews inside the 15-minute retry interval,
+  at most once a minute. The app can cover a repository that had a bot token in the last successful
+  renewal. A repository that is missing from a new answer stays in this list for one hour, because the
+  account service leaves out an installation that GitHub refuses for a moment. Until the first
+  successful renewal of an account, each repository counts. A renewal of this kind keeps the valid
+  tokens of the other repositories, so calls that wait for a reply go on. When it fails, it also keeps
+  the planned retry time. When the write still runs with a user token on such a repository, the result
+  tells the agent that GitHub shows that user as the author, so the agent tells the user. A write is
+  never sent again under another token. A tool that is not in the cached list makes the proxy read the
+  tool list once, and the call waits up to 2 seconds for it. When that read fails or is late, the tool counts as a write.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account

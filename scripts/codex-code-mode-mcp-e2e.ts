@@ -413,6 +413,8 @@ const github = new GitHubMcpProxy({
   secret: () => "local-page-test",
   userToken: () => Effect.succeed("local-user"),
   repositoryToken: () => null,
+  prepareWrite: () => Effect.void,
+  unexpectedAuthor: () => null,
   canRead: () => Effect.succeed(true),
   refused: () => Effect.void,
 });

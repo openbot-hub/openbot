@@ -17,7 +17,7 @@ import {
 import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
-import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, type Layer, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
@@ -43,6 +43,7 @@ const logger = createOpenBotLogger("github-connector");
 
 const REFRESH_MARGIN_MS = 10 * 60_000;
 const REFRESH_CHECK_MS = 60_000;
+const WRITE_BOT_TOKEN_WAIT_MS = 4_000;
 const GIT_CREDENTIAL_KEY = "credential.https://github.com.helper";
 const GIT_USE_HTTP_PATH_KEY = "credential.https://github.com.useHttpPath";
 const githubUserSchema = z.object({
@@ -907,6 +908,35 @@ export class GitHubConnectorService {
     );
   });
 
+  readonly #prepareWrite = Effect.fn("GitHubConnector.prepareWrite")(function* (
+    this: GitHubConnectorService,
+    owner: string,
+    name: string,
+  ): Effect.fn.Return<void> {
+    if (this.#disposed || this.#botTokenFor(owner, name)) return;
+    const renewed = this.#connectedRecords().filter((record) => {
+      const { botTokens, renewing } = this.#runtime(record.userId);
+      return renewing !== null || botTokens.due() || botTokens.claimAppRepositoryRetry(owner, name);
+    });
+    if (!renewed.length) return;
+    const renewal = yield* Effect.forkIn(
+      Effect.forEach(
+        renewed,
+        (record) => this.#owned(this.#renewBotTokens(record.userId)).pipe(Effect.catch(() => Effect.void)),
+        { concurrency: "unbounded", discard: true },
+      ),
+      this.#scope,
+    );
+    yield* Fiber.await(renewal).pipe(Effect.timeout(WRITE_BOT_TOKEN_WAIT_MS), Effect.ignore);
+  });
+
+  #unexpectedAuthor(owner: string, name: string, token: string): string | null {
+    const connected = this.#connectedRecords();
+    if (!connected.some((record) => this.#runtimes.get(record.userId)?.botTokens.mayCoverRepository(owner, name)))
+      return null;
+    return connected.find((record) => record.accessToken === token)?.login ?? null;
+  }
+
   readonly #renewBotTokens = Effect.fn("GitHubConnector.renewBotTokensAdmission")(function* (
     this: GitHubConnectorService,
     userId: number,
@@ -1181,6 +1211,8 @@ export class GitHubConnectorService {
       secret: () => this.#mcpProxySecret,
       userToken: () => this.accessToken(),
       repositoryToken: (owner, name) => this.#repositoryToken(owner, name),
+      prepareWrite: (owner, name) => this.#prepareWrite(owner, name),
+      unexpectedAuthor: (owner, name, token) => this.#unexpectedAuthor(owner, name, token),
       canRead: (owner, name, signal) => this.#canRead(owner, name, signal),
       refused: (token) => this.#refused(token),
     });
