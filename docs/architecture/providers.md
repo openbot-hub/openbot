@@ -844,7 +844,9 @@ Codex retains the 80% threshold based on its last reported token usage and conte
 Cumulative account usage is not context occupancy. A missing report is not zero usage. No fixed
 200,000-token context window or per-turn model summary is added. Codex 0.174.0 and later also
 prepares its summary in the background (`features.async_compaction`), which only the OpenAI and Azure
-providers support.
+providers support. OpenBot turns this on only when the user's Codex config does not switch it on or off,
+and it keeps the user's `model_async_compact_threshold_percent`. When Codex cannot read its config, OpenBot
+sends the feature as `true`, which replaces the user's value, so an invalid percentage does not stop the chat.
 
 ### Saved context size
 

@@ -23,7 +23,7 @@ import {
   type ResponseStyle,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Clock, Deferred, Effect, Result, Schema, Semaphore } from "effect";
@@ -189,7 +189,7 @@ export const CODEX_FEATURES_CONFIG = {
   "features.request_permissions_tool": false,
   "features.multi_agent_v2_dynamic_tools": true,
   "features.mcp_tool_list_changed": true,
-  "features.async_compaction": true,
+  "features.async_compaction.enabled": true,
 } as const;
 
 const CODEX_MCP_MIXED_OUTPUT_CONFIG = { "features.mcp_direct_call_mixed_output": true } as const;
@@ -205,13 +205,31 @@ export function codexFeaturesConfig(cliVersion: string | undefined) {
       "features.code_mode.default_exec_yield_time_ms": CODEX_NATIVE_WAIT_MS,
     };
   if (cliVersion === undefined || codexCompactsInBackground(cliVersion)) return CODEX_FEATURES_CONFIG;
-  const { "features.async_compaction": _untestedBeforeCodex174, ...featuresBeforeCodex174 } = CODEX_FEATURES_CONFIG;
+  const { "features.async_compaction.enabled": _untestedBeforeCodex174, ...featuresBeforeCodex174 } =
+    CODEX_FEATURES_CONFIG;
   if (codexTakesMcpToolListChanged(cliVersion)) return featuresBeforeCodex174;
   const { "features.mcp_tool_list_changed": _unknownBeforeCodex164, ...featuresBeforeCodex164 } =
     featuresBeforeCodex174;
   if (codexTakesDynamicSubagentTools(cliVersion)) return featuresBeforeCodex164;
   const { "features.multi_agent_v2_dynamic_tools": _unknownBeforeCodex162, ...knownFeatures } = featuresBeforeCodex164;
   return knownFeatures;
+}
+
+type CodexThreadFeatures = Omit<ReturnType<typeof codexFeaturesConfig>, "features.async_compaction.enabled"> & {
+  "features.async_compaction.enabled"?: true;
+  "features.async_compaction"?: true;
+};
+
+function codexUserSwitchesBackgroundCompaction(read: DynamicRecord): boolean {
+  const features = getRecord(getRecord(read, "config"), "features");
+  return isBoolean(features?.async_compaction) || isBoolean(getRecord(features, "async_compaction")?.enabled);
+}
+
+function codexThreadFeatures(cliVersion: string | undefined, read: DynamicRecord | null): CodexThreadFeatures {
+  const features: CodexThreadFeatures = codexFeaturesConfig(cliVersion);
+  if (read && !codexUserSwitchesBackgroundCompaction(read)) return features;
+  const { "features.async_compaction.enabled": enabled, ...otherFeatures } = features;
+  return read || !enabled ? otherFeatures : { ...otherFeatures, "features.async_compaction": enabled };
 }
 
 const CODEX_UNFIT_PLUGINS_OFF = {
@@ -1423,7 +1441,7 @@ export class ThreadLifecycle {
         mcp_optional_startup_grace_ms: number;
         "features.code_mode.direct_only_tool_namespaces": string[];
         [variable: `shell_environment_policy.set.${string}`]: string;
-      } & ReturnType<typeof codexFeaturesConfig> &
+      } & CodexThreadFeatures &
         CodexPromptSettings &
         typeof CODEX_UNFIT_PLUGINS_OFF &
         Partial<typeof CODEX_HOSTED_WEB_SEARCH_OFF> &
@@ -1444,7 +1462,7 @@ export class ThreadLifecycle {
         ...(Object.keys(mcpServers).length > 0 ? { mcp_servers: mcpServers } : {}),
         tools: CODEX_TOOLS_CONFIG,
         model_reasoning_effort: agent.reasoningEffort,
-        ...codexFeaturesConfig(client.cliVersion),
+        ...codexThreadFeatures(client.cliVersion, own.read),
         ...codexPromptSettings(own.read),
         ...CODEX_UNFIT_PLUGINS_OFF,
         ...(route.keepsHostedWebSearch ? {} : CODEX_HOSTED_WEB_SEARCH_OFF),
