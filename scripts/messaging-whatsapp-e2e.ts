@@ -3898,6 +3898,34 @@ async function run() {
       assert.equal(savedText(own.key.id), "@Ana is the build green?");
       assert.equal(savedText(member.key.id), "@Daniel K and @888777 coffee? @9991234");
       assert.equal(savedText(typed.key.id), "@999123 typed", "Typed digits became a mention.");
+      const link = await until(
+        () => agents.messaging.store.linkByKey(id, GROUP, own.key.id ?? ""),
+        "the conversation of the mention",
+      );
+      const readAsAgent = async (args: {
+        scope?: "channel" | "conversation";
+        query?: string;
+      }): Promise<HistoryRead> => {
+        const read = await runCauseEffect(
+          agents.messaging.tool(link, "turn-history-scope", "call-1", "messaging_history", args),
+        );
+        const answer = read.contentItems[0]?.text ?? "";
+        assert.ok(read.success, answer);
+        return JSON.parse(answer);
+      };
+      const narrow = await readAsAgent({ scope: "conversation" });
+      assert.deepEqual(
+        narrow.messages.map((entry) => entry.id),
+        [own.key.id],
+      );
+      for (const read of [narrow, await readAsAgent({ scope: "conversation", query: "hello" })]) {
+        assert.match(read.note, /only this one conversation.*scope "channel"/u, "A narrow read looks complete.");
+        assert.doesNotMatch(read.note, /sends no older messages/u, "A narrow read denies earlier messages.");
+      }
+      const wide = await readAsAgent({ query: "hello" });
+      assert.ok(wide.messages.some((entry) => entry.id === hello.key.id));
+      assert.match(wide.note, /sends no older messages/u);
+      assert.doesNotMatch(wide.note, /only this one conversation/u);
       const found = await readHistory(agents, { place: GROUP, query: "daniel coffee" });
       assert.deepEqual(
         found.messages.map((entry) => entry.id),

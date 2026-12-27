@@ -323,6 +323,8 @@ const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few mi
 const MISSED_TAGS_REASON =
   "The message was posted, but these parts of it are plain text and notified nobody: for each one, OpenBot did not find exactly one member of the group. Do not post the message again only because of this. When one of them was meant to tag a person, tell the user that this person was not notified, and check the number with them. A tag is @ and the full number with its country code, digits only, with no +.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
+const CONVERSATION_READ_NOTE =
+  'This read shows only this one conversation. It leaves out any other messages of this place. When you need another message, or before you say that a message is missing, call openbot.messaging_history again with scope "channel".';
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
 const POST_CHANGE_UNTRACED =
@@ -839,7 +841,10 @@ export class MessagingThreads {
           : null;
         if (!history) return openBotToolFailure(HISTORY_NO_ANSWER);
         if (!history.value) return openBotToolFailure(MESSAGING_NOT_RUNNING);
-        return historyResult(history.value, call.scope);
+        const { value } = history;
+        if (call.scope === "channel" || link.isDirect) return historyResult(value, call.scope);
+        const note = [CONVERSATION_READ_NOTE, value.note].filter(Boolean).join(" ");
+        return historyResult({ ...value, note }, call.scope);
       }
     }
   });

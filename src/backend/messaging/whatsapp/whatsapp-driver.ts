@@ -413,7 +413,8 @@ class WhatsAppAdapter implements MessagingAdapter {
           platformChannelId,
           ownNumber,
         );
-        return messages.length < limit ? { messages, note: SAVED_HISTORY_NOTE } : { messages };
+        const oneOfManyThreads = threadKey !== null && isJidGroup(platformChannelId);
+        return messages.length < limit && !oneOfManyThreads ? { messages, note: SAVED_HISTORY_NOTE } : { messages };
       },
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
