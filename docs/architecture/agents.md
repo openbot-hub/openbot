@@ -2487,7 +2487,8 @@ that writes nothing while a session opens, also for `session/load` or `session/r
 and an external chat message still fail as before. That slow open of a saved session
 (`ProviderSavedSessionOpenTimedOutError`) only gives a routine run the start retry of 5, 15 and 30
 minutes, as `session/new` does, because the run did not send its prompt. The run keeps its session, and
-the last failure shows the same error (#42292). A channel task keeps its assignment
+the last failure shows the same error (#42292). An agent that just moved back up from its backup model
+does not wait: it goes back to the backup at once. A channel task keeps its assignment
 (`requeueForLimit` with `backupWait`), and a model that the provider refuses at the start (at a limit,
 or not offered) moves it the same way. When each other backup is held, the stopped task says that no
 backup model can take over (#28455). `DrainScheduler` holds the model that did not answer

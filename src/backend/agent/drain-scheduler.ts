@@ -2016,7 +2016,7 @@ export class DrainScheduler {
           if (
             (providerStartFailed ||
               sessionOpenTimedOut ||
-              savedSessionOpenTimedOut ||
+              (savedSessionOpenTimedOut && !leavesMoveUp) ||
               sessionSetupFailed ||
               (windowsBlock && !leavesMoveUp) ||
               (signInUnreachable && !leavesMoveUp)) &&
