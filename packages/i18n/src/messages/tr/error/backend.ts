@@ -468,6 +468,8 @@ export const messages = {
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü sunucu şu anda kullanılamıyor. Birkaç dakika bekleyin, ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider}, {name} MCP sunucusuna ulaşamadı. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve adresin doğru olduğunu ve sunucunun çalıştığını kontrol edin. Ardından yeniden denemek için yeni bir sohbet başlatın.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider}, {name} MCP sunucusuna ulaştı ancak kullanabileceği bir araç listesi alamadı. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin, ardından yeni bir mesaj gönderin. Araçlar hâlâ yoksa bir dakika sonra bir mesaj daha gönderin.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü OpenBot sunucunun programını bulamadı. Tekrar denemek için yeni bir sohbet başlatın. Yine başlamazsa Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Düzenle'yi seçin ve komutunu kontrol edin.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -503,6 +505,8 @@ export const messages = {
     "Bu sunucu, çerez ayarlayan bir tarayıcı denetimi istiyor. OpenBot bu çerezi saklayamadığı için bağlanamıyor. Sunucu sahibinden bu adres için denetimi kaldırmasını isteyin veya başka bir adres kullanın.",
   "error.backend.mcpServerIncompatible":
     "Bu adreste bir şey yanıt verdi, ancak Streamable HTTP üzerinden bir MCP sunucusu olarak değil. URL'yi kontrol edin ve sunucuyu çalıştıran uygulamayı güncelleyin.",
+  "error.backend.mcpServerNoToolList":
+    "Sunucu yanıt verdi ancak OpenBot'un kullanabileceği bir araç listesi vermedi. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin, ardından yeniden deneyin.",
   "error.backend.mcpServerKeyNotAccepted": "Sunucu API anahtarını kabul etmedi. Anahtarı kontrol edip yeniden deneyin.",
   "error.backend.mcpRemoteBridge":
     "{reason} Bu komut mcp-remote köprüsünü çalıştırır. Bunun yerine {url} URL'siyle Streamable HTTP'yi seçin; OpenBot oturumunuzu açar.",

@@ -478,6 +478,8 @@ export const messages = {
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ serwer jest teraz niedostępny. Poczekaj kilka minut, a potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} nie może połączyć się z serwerem MCP {name}. Otwórz {name} w Marketplace, Aplikacje, i sprawdź, czy adres jest poprawny i czy serwer działa. Potem rozpocznij nowy czat, aby spróbować ponownie.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} połączył się z serwerem MCP {name}, ale nie otrzymał listy narzędzi, których może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna, a potem wyślij nową wiadomość. Jeśli narzędzi nadal nie ma, po minucie wyślij kolejną wiadomość.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ OpenBot nie znalazł jego programu. Rozpocznij nowy czat, aby spróbować ponownie. Jeśli nadal się nie uruchamia, otwórz {name} w Marketplace, Aplikacje, wybierz Edytuj i sprawdź jego polecenie.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -513,6 +515,8 @@ export const messages = {
     "Ten serwer wymaga sprawdzenia przeglądarki, które zapisuje plik cookie. OpenBot nie może zachować tego pliku cookie, więc nie może się połączyć. Poproś właściciela serwera o wyłączenie tego sprawdzenia dla tego adresu albo użyj innego adresu.",
   "error.backend.mcpServerIncompatible":
     "Pod tym adresem coś odpowiedziało, ale nie jako serwer MCP przez Streamable HTTP. Sprawdź URL i zaktualizuj aplikację, która uruchamia serwer.",
+  "error.backend.mcpServerNoToolList":
+    "Serwer odpowiedział, ale nie podał listy narzędzi, których OpenBot może użyć. Sprawdź, czy aplikacja, która uruchamia serwer, jest otwarta, gotowa i aktualna, a potem przetestuj ponownie.",
   "error.backend.mcpServerKeyNotAccepted": "Serwer nie przyjął klucza API. Sprawdź klucz i spróbuj ponownie.",
   "error.backend.mcpRemoteBridge":
     "{reason} To polecenie uruchamia most mcp-remote. Zamiast tego wybierz Streamable HTTP z URL {url}, a OpenBot cię zaloguje.",

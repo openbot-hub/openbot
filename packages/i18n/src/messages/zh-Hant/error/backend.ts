@@ -414,6 +414,8 @@ export const messages = {
     "{provider} 無法啟動 MCP 伺服器 {name}，因為伺服器現在不可用。請等幾分鐘，然後開始新的聊天再試一次。",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} 無法連線到 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name}，確認地址正確並且伺服器正在執行。然後開始新的聊天再試一次。",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} 已連線到 MCP 伺服器 {name}，但沒有獲得可用的工具清單。請確認執行該伺服器的應用已開啟、準備就緒並且是最新版本，然後傳送一條新訊息。如果仍然沒有工具，請在一分鐘後再發送一條訊息。",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，因為 OpenBot 找不到它的程式。請開始新的對話後重試。如果仍無法啟動，請在 市場、應用 中開啟 {name}，選擇「編輯」，然後檢查它的命令。",
   "error.backend.mcpServerNameConflictForProvider":
@@ -446,6 +448,8 @@ export const messages = {
     "該伺服器要求進行會設定 Cookie 的瀏覽器檢查。OpenBot 無法保留此 Cookie，因此無法連線。請讓伺服器所有者為此地址移除該檢查，或使用其他地址。",
   "error.backend.mcpServerIncompatible":
     "該地址上有響應，但不是透過 Streamable HTTP 的 MCP 伺服器。請檢查 URL，並更新執行該伺服器的應用。",
+  "error.backend.mcpServerNoToolList":
+    "伺服器有響應，但沒有提供 OpenBot 可以使用的工具清單。請確認執行該伺服器的應用已開啟、準備就緒並且是最新版本，然後重新測試。",
   "error.backend.mcpServerKeyNotAccepted": "伺服器沒有接受該 API 金鑰。請檢查金鑰，然後重試。",
   "error.backend.mcpRemoteBridge":
     "{reason} 此命令執行的是 mcp-remote 橋接。請改為選擇 Streamable HTTP 並使用 URL {url}，OpenBot 會幫你登入。",

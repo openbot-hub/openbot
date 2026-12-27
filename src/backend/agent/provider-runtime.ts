@@ -161,6 +161,7 @@ import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
 import {
+  codexMcpFailureKind,
   createAcpRequestEchoReader,
   isAcpHandlerDiagnostic,
   isGlogBelowErrorDiagnostic,
@@ -6643,7 +6644,8 @@ export class ProviderRuntime implements ProviderPort {
     signIn = isMcpSignInDiagnostic(message),
     conversation: string | null = null,
   ): void {
-    const kind = signIn ? "sign_in" : mcpProviderFailureKind(message);
+    const failureKind = provider === "codex" ? codexMcpFailureKind : mcpProviderFailureKind;
+    const kind = signIn ? "sign_in" : failureKind(message);
     const key = mcpFailureReportKey(provider, server, kind, conversation);
     if (this.#reportedMcpFailures.has(key)) return;
     this.#reportedMcpFailures.add(key);

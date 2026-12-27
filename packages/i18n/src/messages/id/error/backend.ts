@@ -481,6 +481,8 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} karena server sedang tidak tersedia. Tunggu beberapa menit, lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru, lalu kirim pesan baru. Jika alatnya masih belum ada, kirim pesan lagi setelah satu menit.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -538,6 +540,8 @@ export const messages = {
     "Server ini meminta pemeriksaan browser yang menyetel cookie. OpenBot tidak dapat menyimpan cookie ini, jadi tidak dapat terhubung. Minta pemilik server menghapus pemeriksaan ini untuk alamat ini, atau gunakan alamat lain.",
   "error.backend.mcpServerIncompatible":
     "Ada respons dari alamat ini, tetapi bukan dari server MCP melalui Streamable HTTP. Periksa URL dan perbarui aplikasi yang menjalankan server.",
+  "error.backend.mcpServerNoToolList":
+    "Server merespons, tetapi tidak memberikan daftar alat yang bisa digunakan OpenBot. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru, lalu uji lagi.",
   "error.backend.mcpServerKeyNotAccepted": "Server tidak menerima kunci API. Periksa kunci, lalu coba lagi.",
   "error.backend.mcpRemoteBridge":
     "{reason} Perintah ini menjalankan penghubung mcp-remote. Pilih Streamable HTTP dengan URL {url} agar OpenBot menangani proses masuk Anda.",

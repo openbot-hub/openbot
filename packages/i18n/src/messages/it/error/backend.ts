@@ -491,6 +491,8 @@ export const messages = {
     "{provider} non è riuscito ad avviare il server MCP {name}, perché il server ora non è disponibile. Attendi qualche minuto, poi avvia una nuova chat per riprovare.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} non è riuscito a raggiungere il server MCP {name}. Apri {name} in Marketplace, App, e verifica che l’indirizzo sia corretto e che il server sia attivo. Poi avvia una nuova chat per riprovare.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} ha raggiunto il server MCP {name}, ma non ha ricevuto un elenco di strumenti utilizzabile. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata, poi invia un nuovo messaggio. Se gli strumenti mancano ancora, invia un altro messaggio dopo un minuto.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} non è riuscito ad avviare il server MCP {name} perché OpenBot non ha trovato il suo programma. Avvia una nuova chat per riprovare. Se ancora non si avvia, apri {name} in Marketplace, App, scegli Modifica e controlla il suo comando.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -527,6 +529,8 @@ export const messages = {
     "Questo server richiede un controllo del browser che imposta un cookie. OpenBot non può conservare questo cookie, quindi non può connettersi. Chiedi al proprietario del server di rimuovere questo controllo per questo indirizzo, oppure usa un altro indirizzo.",
   "error.backend.mcpServerIncompatible":
     "Qualcosa ha risposto a questo indirizzo, ma non come server MCP su Streamable HTTP. Controlla l’URL e aggiorna l’app che esegue il server.",
+  "error.backend.mcpServerNoToolList":
+    "Il server ha risposto, ma non ha fornito un elenco di strumenti che OpenBot può usare. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata, poi ripeti la prova.",
   "error.backend.mcpServerKeyNotAccepted":
     "Il server non ha accettato la chiave API. Controlla la chiave, poi riprova.",
   "error.backend.mcpRemoteBridge":

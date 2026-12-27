@@ -512,6 +512,8 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht starten, weil der Server gerade nicht erreichbar ist. Warte ein paar Minuten und starte dann einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} konnte den MCP-Server {name} nicht erreichen. Öffne {name} unter Marketplace, Apps und prüfe, ob die Adresse stimmt und der Server läuft. Starte dann einen neuen Chat, um es erneut zu versuchen.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} hat den MCP-Server {name} erreicht, aber keine nutzbare Werkzeugliste erhalten. Prüfe, ob die App, die den Server ausführt, geöffnet, bereit und aktuell ist, und sende dann eine neue Nachricht. Wenn die Werkzeuge weiterhin fehlen, sende nach einer Minute noch eine Nachricht.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} konnte den MCP-Server {name} nicht starten, weil OpenBot sein Programm nicht gefunden hat. Starte einen neuen Chat, um es erneut zu versuchen. Wenn er dann immer noch nicht startet, öffne {name} unter Marketplace, Apps, wähle Bearbeiten und prüfe seinen Befehl.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -547,6 +549,8 @@ export const messages = {
     "Dieser Server verlangt eine Browserprüfung, die ein Cookie setzt. OpenBot kann dieses Cookie nicht behalten und sich deshalb nicht verbinden. Bitte den Betreiber des Servers, diese Prüfung für diese Adresse zu entfernen, oder verwende eine andere Adresse.",
   "error.backend.mcpServerIncompatible":
     "Unter dieser Adresse hat etwas geantwortet, aber nicht als MCP-Server über Streamable HTTP. Prüfe die URL und aktualisiere die App, die den Server ausführt.",
+  "error.backend.mcpServerNoToolList":
+    "Der Server hat geantwortet, aber keine Werkzeugliste geliefert, die OpenBot nutzen kann. Prüfe, ob die App, die den Server ausführt, geöffnet, bereit und aktuell ist, und teste dann erneut.",
   "error.backend.mcpServerKeyNotAccepted":
     "Der Server hat den API-Schlüssel nicht akzeptiert. Prüfe den Schlüssel und versuche es erneut.",
   "error.backend.mcpRemoteBridge":

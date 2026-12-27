@@ -495,6 +495,8 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten, omdat de server nu niet beschikbaar is. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen lijst met tools die het kan gebruiken. Controleer of de app die de server draait open, klaar en bijgewerkt is en stuur dan een nieuw bericht. Als de tools nog steeds ontbreken, stuur dan na een minuut nog een bericht.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":
@@ -530,6 +532,8 @@ export const messages = {
     "Deze server vraagt om een browsercontrole die een cookie plaatst. OpenBot kan die cookie niet bewaren en kan daarom geen verbinding maken. Vraag de eigenaar van de server om deze controle voor dit adres uit te zetten, of gebruik een ander adres.",
   "error.backend.mcpServerIncompatible":
     "Er reageerde iets op dit adres, maar niet als MCP-server via Streamable HTTP. Controleer de URL en werk de app bij die de server draait.",
+  "error.backend.mcpServerNoToolList":
+    "De server reageerde, maar gaf geen lijst met tools die OpenBot kan gebruiken. Controleer of de app die de server draait open, klaar en bijgewerkt is en test dan opnieuw.",
   "error.backend.mcpServerKeyNotAccepted":
     "De server heeft de API-sleutel niet geaccepteerd. Controleer de sleutel en probeer het opnieuw.",
   "error.backend.mcpRemoteBridge":
