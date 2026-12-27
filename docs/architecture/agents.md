@@ -1072,7 +1072,9 @@ keeps its message ID for quotes and navigation.
 When an active run or list scrolls out of view, one bar below the header covers all active
 lists in that conversation. A list stays active while a run is queued, running or waiting for
 input. Finished rows in that list count toward its progress. The main chat and each open
-thread have separate bars and scroll positions. Subagents keep their own bar.
+thread have separate bars and scroll positions. Subagents keep their own bar. It covers all
+cards with running subagents in that conversation while one of them is out of view. Select it to
+go to the newest of these cards that is out of view.
 With `routine-cards-v1`, the thread list also carries the active run IDs, names, times,
 states and source thread IDs. This lets the client restore the bar when the chat opens
 on a page after the original card. The bar uses the card when its page is in memory.

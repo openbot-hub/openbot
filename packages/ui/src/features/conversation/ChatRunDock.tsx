@@ -22,11 +22,11 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     const runs = new Map<string, { run: RoutineRunMarkerModel; cardId: string }>();
     const routineIds: string[] = [];
     const loaded = new Set<string>();
-    let subagents: AgentMessage | undefined;
+    const subagentCards: AgentMessage[] = [];
     for (const message of deps.rows()) {
       if (message.kind === "subagents") {
         if (deps.showSubagents?.() !== false && message.subagents?.some((agent) => agent.status === "running"))
-          subagents = message;
+          subagentCards.unshift(message);
         continue;
       }
       const markers = routineCards(message.actionMarker);
@@ -59,7 +59,7 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
         routineIds.push(cardId);
       }
     }
-    return { runs, routineIds, subagents, offPage };
+    return { runs, routineIds, subagentCards, offPage };
   });
   const [routineAway, setRoutineAway] = createSignal(false);
   const [subagentsAway, setSubagentsAway] = createSignal(false);
@@ -77,8 +77,8 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
 
   function update(): void {
     const scroller = deps.scrollElement();
-    const { subagents, routineIds, offPage } = untrack(cards);
-    if (!scroller || (!subagents && !routineIds.length)) {
+    const { subagentCards, routineIds, offPage } = untrack(cards);
+    if (!scroller || (!subagentCards.length && !routineIds.length)) {
       setRoutineAway(false);
       setSubagentsAway(false);
       return;
@@ -92,9 +92,10 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     };
     const away = offPage ?? routineIds.find(outside);
     if (away) routineAnchor = away;
-    if (subagents) subagentAnchor = subagents.id;
+    const awaySubagents = subagentCards.find((card) => outside(card.id));
+    if (awaySubagents) subagentAnchor = awaySubagents.id;
     setRoutineAway(!!away);
-    setSubagentsAway(!!subagents && outside(subagents.id));
+    setSubagentsAway(!!awaySubagents);
   }
 
   function cardHeader(id: string | undefined): DOMRect | undefined {
@@ -120,7 +121,11 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     article,
     header,
     routines: () => (!deps.hidden?.() && routineAway() && cards().runs.size ? cards().runs : undefined),
-    subagents: () => (!deps.hidden?.() && subagentsAway() ? cards().subagents : undefined),
+    subagents: () =>
+      !deps.hidden?.() && subagentsAway() && cards().subagentCards.length
+        ? cards().subagentCards.flatMap((card) => card.subagents ?? [])
+        : undefined,
+    subagentCardId: () => subagentAnchor,
     routineHeader: () => cardHeader(routineAnchor),
     subagentHeader: () => cardHeader(subagentAnchor),
   };
@@ -142,7 +147,7 @@ export function ChatRunDock(props: {
 }) {
   const text = useText();
   const subagents = createMemo(() => {
-    const rows = props.dock.subagents()?.subagents;
+    const rows = props.dock.subagents();
     return rows && subagentGroupModel(rows, text);
   });
   const routines = createMemo(() => {
@@ -189,7 +194,7 @@ export function ChatRunDock(props: {
       <RunDock
         group={subagents()}
         cardHeader={props.dock.subagentHeader}
-        onReveal={() => void reveal(props.dock.subagents()?.id)}
+        onReveal={() => void reveal(props.dock.subagentCardId())}
       />
     </>
   );
