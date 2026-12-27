@@ -230,16 +230,6 @@ export function isRoutineNoUpdateLookalike(text: string): boolean {
   return markerShaped && NO_UPDATE_LOOKALIKE_PHRASES.includes(lookalikePhrase(answer));
 }
 
-export function saysNothingNew(text: string): boolean {
-  return (
-    visibleText(text) === "" ||
-    isEmptyRunAnswer(text) ||
-    isFillerAnswer(text) ||
-    isRoutineNoUpdateLookalike(text) ||
-    isNoUpdateCallText(text)
-  );
-}
-
 export function mayBecomeRoutineNoUpdateLookalike(text: string): boolean {
   if (isInvisibleAnswer(text)) return true;
   const answer = visibleText(text);
@@ -386,7 +376,7 @@ export function keptQuietAnswer(message: ConversationMessage): boolean {
   return isTextAnswer(message) && message.text.trim() !== "" && !isNoUpdateAnswer(message.text);
 }
 
-export function carriesMedia({ attachments, imageGeneration, videoGeneration }: ConversationMessage): boolean {
+function carriesMedia({ attachments, imageGeneration, videoGeneration }: ConversationMessage): boolean {
   return Boolean(attachments?.length || imageGeneration || videoGeneration);
 }
 

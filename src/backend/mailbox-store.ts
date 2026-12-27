@@ -1824,6 +1824,15 @@ export class MailboxStore {
     );
   }
 
+  answerQueuedFor(agentId: string, turnIds: ReadonlySet<string>): boolean {
+    const sourceTurnIds = this.#sourceTurnIds();
+    return this.#queuedFor(agentId).some(({ messageId }) => {
+      const replyToMessageId = this.#messageById(messageId)?.replyToMessageId;
+      const request = replyToMessageId ? this.#answeredRequestOf(agentId, { replyToMessageId }) : undefined;
+      return request !== undefined && turnIds.has(sourceTurnIds.get(request.id) ?? "");
+    });
+  }
+
   teammateStillWorks(agentId: string, taskId: string | null): boolean {
     const messages = this.#messagesById();
     const handedOn = this.#handedOnCheck();

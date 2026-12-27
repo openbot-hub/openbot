@@ -3001,7 +3001,8 @@ export class TurnLifecycle {
     const taskId = this.#taskForThread(agentId, threadId);
     const turnIds = turnIdsOfRequest(turnId, deliveries);
     return (
-      [...turnIds].some((id) => this.#mailbox.hasRequestFromTurn(agentId, id)) ||
+      this.#mailbox.awaitsTeammate(agentId, taskId, turnIds) ||
+      this.#mailbox.answerQueuedFor(agentId, turnIds) ||
       this.#hooks.awaitsChannelResult(agentId, taskId, turnIds) ||
       this.#hooks.briefedTaskWorks(agentId, taskId, turnIds)
     );

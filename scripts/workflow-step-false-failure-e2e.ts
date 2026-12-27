@@ -416,6 +416,13 @@ try {
     JSON.stringify({ call: withdrawn.call, select: withdrawn.select, next: withdrawn.next }),
   );
 
+  const nothingFailed = await runWorkflow("report, then none", agent.id, `${REAL_FAILURE}${THEN}${NOTHING_FAILED}`);
+  pass(
+    "A reason that says nothing failed takes an earlier report of the step back (#42654)",
+    nothingFailed.select?.status === "done" && nothingFailed.next?.status === "done",
+    JSON.stringify({ select: nothingFailed.select, next: nothingFailed.next }),
+  );
+
   const answered = await runWorkflow(
     "answered with the tool",
     agent.id,

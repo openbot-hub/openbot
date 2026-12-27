@@ -166,7 +166,7 @@ const callNext = (turn) => {
   const call = turn.calls.shift();
   if (!call) return setTimeout(() => endTurn(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
-  pending.set(id, { turn, tool: call.tool });
+  pending.set(id, { turn, tool: call.tool, args: call.arguments || {} });
   write({
     id,
     method: "item/tool/call",
@@ -272,10 +272,10 @@ const callNext = (turn) => {
 `,
   onMessage: `
     if (!message.method && pending.has(message.id)) {
-      const { turn, tool } = pending.get(message.id);
+      const { turn, tool, args } = pending.get(message.id);
       pending.delete(message.id);
       log({ method: "tool-result", turnId: turn.turnId, tool, result: message.result ?? null, error: message.error ?? null });
-      keep(turn.threadId, turn.turnId, { type: "dynamicToolCall", id: "call-" + message.id, namespace: "openbot", tool, arguments: {}, status: "completed", success: message.result?.success ?? false, contentItems: message.result?.contentItems ?? [] });
+      keep(turn.threadId, turn.turnId, { type: "dynamicToolCall", id: "call-" + message.id, namespace: "openbot", tool, arguments: args, status: "completed", success: message.result?.success ?? false, contentItems: message.result?.contentItems ?? [] });
       callNext(turn);
       continue;
     }
@@ -1510,6 +1510,19 @@ try {
     "A run that waits for a teammate does not fail after one failure report (#39228)",
     waitsForTeammate.run.status === "succeeded" && waitsForTeammate.run.error === null,
     waitsForTeammate.run,
+  );
+  const noTeammateAnswer = await askedRunOf(
+    "Teammate stopped, then report",
+    `Ask. RUN-STEP ${calls(
+      { ...askResponder, arguments: { ...askResponder.arguments, text: "Check the mirror. QUIET-HANG" } },
+      { tool: "interrupt_agent", arguments: { agentId: responder.id } },
+      reportFailure(REASON),
+    ).replace("QUIET-HANG", "QUIET\\u002dHANG")} ${finalAnswer(incompleteAnswer)}`,
+  );
+  pass(
+    "A failure report stands when the run no longer waits for its teammate (#42654)",
+    noTeammateAnswer.run.status === "failed",
+    noTeammateAnswer.run,
   );
   const unconfirmed = [
     await askedRunOf("Asked, then no answer", `Check. RUN-STEP NO-FINAL ${calls(reportFailure(REASON))}`),
