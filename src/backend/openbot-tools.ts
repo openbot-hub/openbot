@@ -719,7 +719,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .min(1)
         .max(64)
         .describe(
-          "End time of a temporary routine, such as a follow-up. ISO 8601 with offset, e.g. 2026-12-24T18:00:00+01:00. OpenBot then stops it and tells the user, with no model turn. If done earlier, call complete_routine.",
+          "End time of a temporary routine; a once schedule has none. ISO 8601 with offset, e.g. 2026-12-24T18:00:00+01:00. OpenBot then stops it and tells the user. If done earlier, call complete_routine.",
         )
         .optional(),
     },
@@ -781,7 +781,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .max(64)
         .nullable()
         .describe(
-          "End time, ISO 8601 with offset; null removes it. Only a person's message can move it later, remove it, or resume an ended routine.",
+          "ISO 8601 with offset; null removes it. A once schedule has none. Only a person's message can extend or remove it, or resume an ended routine.",
         )
         .optional(),
     },

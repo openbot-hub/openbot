@@ -461,8 +461,10 @@ time and the reason: `done` or `cutoff`.
   the message cannot be added, the routine ends with no message, so the scheduler does not try again.
 - When a routine ends, its runs that wait in the queue are cancelled, so no model turn starts after
   the end. A run that has started can finish.
-- A `once` routine has no end time: a save with a `once` schedule removes it. A copy of a routine keeps
-  the end time only while it is in the future, and a copy of an ended routine is paused.
+- A `once` routine has no end time: a save with a `once` schedule removes it. When an agent
+  gives one to `create_routine` or `update_routine`, the result has `endsAtNote`, so the agent can tell
+  the user. A copy of a routine keeps the end time only while it is in the future, and a copy of an
+  ended routine is paused.
 - Only the local routine IPC accepts `endsAt` in a create or an update. The released Team API routine
   routes and the automation server ignore it; joined servers use `/v1/routine-end-times`.
 - Only a person can move the end time later, remove it, or resume an ended routine: the routine tools
