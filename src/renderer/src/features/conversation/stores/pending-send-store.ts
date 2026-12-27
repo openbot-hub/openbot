@@ -41,16 +41,32 @@ export function pendingSendRetrySafe(send: PendingSend, now = Date.now()): boole
   return send.retrySafe && now - Date.parse(send.createdAt) < RETRY_WINDOW_MS;
 }
 
-export function absentSentMessageIds(
-  page: Pick<ConversationPage, "messages" | "pageInfo">,
+export interface SentMessageCheck {
+  storedIds: readonly string[];
+  absentIds: readonly string[];
+}
+
+export const UNCHECKED_SENT_MESSAGES: SentMessageCheck = { storedIds: [], absentIds: [] };
+
+export async function checkSentMessages(
+  latestPage: Pick<ConversationPage, "messages" | "pageInfo">,
   messageIds: readonly string[],
-  sentSince: number,
-): string[] {
-  const oldest = page.messages[0];
-  const reachesSend = !page.pageInfo.hasOlder || (oldest !== undefined && Date.parse(oldest.createdAt) <= sentSince);
-  if (!reachesSend) return [];
-  const pageIds = new Set(page.messages.map((message) => message.id));
-  return messageIds.filter((messageId) => !pageIds.has(messageId));
+  readPageAround: ((messageId: string) => Promise<Pick<ConversationPage, "messages">>) | undefined,
+): Promise<SentMessageCheck> {
+  const latestIds = new Set(latestPage.messages.map((message) => message.id));
+  const outside = messageIds.filter((messageId) => !latestIds.has(messageId));
+  if (!latestPage.pageInfo.hasOlder) return { storedIds: [], absentIds: outside };
+  if (!readPageAround) return UNCHECKED_SENT_MESSAGES;
+  const storedIds: string[] = [];
+  const absentIds: string[] = [];
+  await Promise.all(
+    outside.map(async (messageId) => {
+      const page = await readPageAround(messageId).catch(() => null);
+      if (page?.messages.some((message) => message.id === messageId)) storedIds.push(messageId);
+      else if (page?.messages.length === 0) absentIds.push(messageId);
+    }),
+  );
+  return { storedIds, absentIds };
 }
 
 export function pendingSendRestorable({ draft }: PendingSend): boolean {
