@@ -17,6 +17,7 @@ import {
   requestedToolModel,
   requireRunnableChange,
 } from "./model-tools";
+import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
   profileToolErrorMessage,
@@ -24,7 +25,6 @@ import {
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -60,6 +60,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "poolModel"
       | "providerAccounts"
       | "providerStatuses"
+      | "customEndpoints"
       | "updateAgent"
       | "redactMcp"
     >,
@@ -67,7 +68,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     const { agentIds, provider, model, reasoningEffort, access, computerUse, notifications } =
       updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
-    const hiddenModels: HiddenModels = (id) => hooks.hiddenModels?.(id);
+    const hiddenModels: HiddenModels = (id) => hooks.hiddenModels(id);
     if ([provider, model, reasoningEffort, access, computerUse, notifications].every((value) => value === undefined)) {
       throw new Error("At least one setting is required.");
     }
@@ -83,6 +84,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         [...hooks.listModels(), ...accountOnly],
         hooks.providerStatuses(),
         hiddenModels,
+        () => hooks.customEndpoints(),
       );
     }
     const failed = (agentId: string, message: string): AgentResult => ({ agentId, ok: false, error: message });
@@ -109,7 +111,14 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         const poolModel = model === undefined ? undefined : hooks.poolModel?.(ownProvider, model);
         const statuses = hooks.providerStatuses();
         const runtime = yield* toolStep(() =>
-          requestedRuntime(target, runtimeRequest, poolModel ? [...models, poolModel] : models, statuses, hiddenModels),
+          requestedRuntime(
+            target,
+            runtimeRequest,
+            poolModel ? [...models, poolModel] : models,
+            statuses,
+            hiddenModels,
+            () => hooks.customEndpoints(),
+          ),
         );
         yield* toolStep(() => requireRunnableChange(target, runtime, statuses));
         const updated = yield* hooks.updateAgent(

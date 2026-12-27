@@ -77,6 +77,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Ta strona informuje",
   "browser.liveView.dialog.waiting": "Strona czeka na Twoją odpowiedź.",
   "browser.liveView.dialog.ok": "OK",
+  "browser.liveView.files.site": "Prześlij do {site}",
+  "browser.liveView.files.page": "Prześlij na tę stronę",
+  "browser.liveView.files.choose": "Wybierz z tego komputera…",
+  "browser.liveView.files.failed": "Nie udało się dodać plików do tej strony. Spróbuj ponownie.",
   "browser.previews.label": "Podglądy przeglądarki",
   "browser.previews.resize": "Zmień rozmiar prawego panelu",
   "browser.previews.empty": "Brak kart przeglądarki",
@@ -159,6 +163,12 @@ export const messages = {
   "browser.dock.held.sending": "Poczekaj, aż ostatnia wiadomość zostanie wysłana. Potem wyślij ponownie.",
   "browser.tab.newRight": "Nowa karta po prawej",
   "browser.tab.duplicate": "Duplikuj",
+  "browser.siteData.action": "Wyczyść dane witryny",
+  "browser.siteData.title": "Wyczyścić dane witryny {site}?",
+  "browser.siteData.description":
+    "Spowoduje to wylogowanie z {site} i usunięcie jej plików cookie oraz zapisanych danych w tym profilu przeglądarki. Inne witryny pozostaną zalogowane. Otwarte strony {site} wczytają się ponownie.",
+  "browser.siteData.confirm": "Wyczyść dane",
+  "browser.siteData.failed": "OpenBot nie mógł wyczyścić danych witryny.",
   "browser.tab.moveLeft": "Przenieś w lewo",
   "browser.tab.moveRight": "Przenieś w prawo",
   "browser.tab.close": "Zamknij kartę",
@@ -192,6 +202,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Okno logowania jest zamknięte. Wybierz Gotowe, aby wysłać logowanie, albo otwórz okno ponownie.",
   "browser.signIn.reopen": "Otwórz okno logowania",
+  "browser.signIn.restart": "Zacznij od nowa",
   "browser.signIn.sending": "Wysyłanie na {server}…",
   "browser.signIn.sent": "Wysłano logowanie do {site} na {server}",
   "browser.signIn.notFound":

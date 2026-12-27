@@ -35,6 +35,7 @@ export const UI_BLOCK_LIMITS = {
   label: 120,
   meta: 60,
   preview: 8_000,
+  archiveThreads: INPUT_LIMITS.agentTasks,
   fieldValue: 8_000,
 } as const;
 
@@ -168,6 +169,11 @@ export interface UiBlockVaultRequest {
   kind: UiVaultRequestKind;
   saved?: UiVaultSavedItem;
 }
+export interface UiArchiveThread {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
 export interface ConversationUiBlock {
   version: typeof UI_BLOCK_VERSION;
   blockId: string;
@@ -178,6 +184,7 @@ export interface ConversationUiBlock {
   location?: true;
   apiKey?: true;
   adminActionIds?: string[];
+  archiveThreads?: UiArchiveThread[];
 }
 
 const limits = UI_BLOCK_LIMITS;
@@ -470,6 +477,17 @@ function parseState(spec: UiBlockSpec, input: unknown): UiBlockState {
   if (autoAnswer !== undefined) state.autoAnswer = timer(spec, autoAnswer);
   return state;
 }
+function parseArchiveThreads(input: unknown): UiArchiveThread[] {
+  const threads = unpack(input, limits.archiveThreads, (item) => {
+    const { id, title, updatedAt } = record(item);
+    requireValid(isIdentifier(id));
+    const at = stringValue(updatedAt, limits.timestamp);
+    requireValid(Number.isFinite(Date.parse(at)));
+    return { id, title: stringValue(title, INPUT_LIMITS.agentTaskTitle), updatedAt: at };
+  });
+  distinct(threads.map((thread) => thread.id));
+  return threads;
+}
 export function normalizeConversationUiBlock(value: unknown): ConversationUiBlock | null {
   return read(() => {
     const raw = record(value);
@@ -492,6 +510,10 @@ export function normalizeConversationUiBlock(value: unknown): ConversationUiBloc
       const listed: readonly unknown[] = raw.adminActionIds;
       const adminActionIds = spec.actions.flatMap(({ id }) => (listed.includes(id) ? [id] : []));
       if (adminActionIds.length > 0) result.adminActionIds = adminActionIds;
+    }
+    if (spec.type === "confirm" && raw.archiveThreads !== undefined) {
+      const archiveThreads = read(() => parseArchiveThreads(raw.archiveThreads));
+      if (archiveThreads) result.archiveThreads = archiveThreads;
     }
     return result;
   });

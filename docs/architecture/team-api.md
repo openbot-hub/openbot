@@ -265,6 +265,32 @@ reconnect cannot leave an invisible gap. Older-page responses do not advance the
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
 the complete history remains in the host database. Connection recovery prioritizes observed chats.
+After recovery, the phone also reads the newest page of saved chats that changed
+(`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
+on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
+
+The list gets its final position before the screen draws it: the rows are measured in the same JavaScript
+step that creates the list. So a chat never opens hidden, and nothing fades in. The patch of
+`@legendapp/list` does this (`placesBeforeDrawing`). `use-list-placement.ts` creates the list again when all
+rows are replaced or when the chat goes to another message, and `chat-list-stage.tsx` shows the old rows
+until the new list is ready. This includes a first unread message that is known only after the first drawing,
+if the reader did not move the list and the new rows do not show that message. A flexible space above the first row (`startSpace`) takes size changes of rows
+above the viewport, because a native scroll correction can show one wrong frame. The space goes away when
+the reader comes near the first row. A scroll without a finger, such as a tap on the iPhone status bar, stops
+at the first row. On Android the first drawing uses scroll offset 0, because Android
+applies a scroll offset before the new layout. A size change of one pixel or less is ignored: it comes from
+the rounding to whole pixels, and with `startSpace` it would start a new layout on every frame.
+
+A thread screen reserves the line for older messages from the start when the first answer of the host is
+full (`CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`), and shows the messages when the thread list is also there, because the
+branch line comes from that list. So neither line appears later and moves the thread. It takes the first unread message from the
+unread list of all threads, so an unread thread is drawn at that message from the start. Its own read state can be
+old until the host answers.
+
+The list measures its footer in the same step in which its content changes (`reportFooterSize`), and the
+activity row takes its space together with the sent message and shows 1-2 frames later. So the blank space under the message is calculated one time, and the scroll to it
+has the correct end. A waiting message has its creation time, so the day line above it does not appear later.
+
 Mobile chat keeps viewport and composer measurements in its motion controller. The last user
 message is the list's `anchoredEndSpace` anchor: the list adds a blank-space inset under it, and
 streamed replies consume that inset without autoscrolling. Initial history positioning and the
@@ -515,8 +541,11 @@ WebRTC, the host reads the protocol of an `http.request` from the capability mar
 with no marker comes from a release before v0.7.0, and the host refuses it with status 426 and
 `client_update_required`, as the HTTP gate refuses a request with no protocol header.
 
-Two optional capabilities make the WebRTC traffic smaller. The client sends each of them only when
-the host declares it, and mobile sends neither.
+Two optional capabilities make the WebRTC traffic smaller. The client uses each of them only when
+the host declares it. The phone app declares `capability-session-v1` on its native transport
+(`wireSavings: "requests"`), and both on its web view transport. The native transport does not declare
+`frame-deflate-v1`, because the Hermes engine inflates on the JavaScript thread: about 7 ms for a 50 KB
+answer on an Apple silicon Mac, and more on a phone. The share extension of the phone declares neither.
 
 - `capability-session-v1` (`capability-session-v1.ts`): the client sends its full `capabilities`
   and `absent` lists in one request, then omits them on the next requests of the same connection.
@@ -744,6 +773,15 @@ status routes leave out `off`, so a client reads it from this list. The host ref
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
 
+The optional `provider-download-v1` capability (protocol 10 only) adds
+`POST /v1/admin/provider-downloads/measure` and `POST /v1/admin/provider-downloads/remove` (`provider`).
+They are the Delete action of the host's provider CLIs in Server Settings > Providers. Only owners and
+admins can use them (else 403). Measure answers `bytes` and `versions` of the copies that Delete can
+remove now, which is 0 while the provider is on. Remove follows the rules of
+[the local Delete](providers.md): it keeps accounts, sign-ins and agents, and the host refuses it with
+409 and its own message while the provider is on or a download runs. A provider with no CLI that
+OpenBot downloads gets 400. Without the capability a client hides Delete for that host.
+
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
 `POST /v1/routines-once/update` (`owner`, `id` and the changed fields). `owner` is
@@ -756,6 +794,10 @@ routes. Run, test and delete stay on the released routes, which take the id of a
 `src/main/team-api/route-routines-once.ts` owns the authorization, which is that of the released
 routes: a visible agent (else 404), and `manage` on it for a save (else 403); a channel that the member
 sees, on a host with `channel-chats-v1`. An unknown routine or a date that has passed gets 400.
+The optional `routines-once-timezone-v1` capability (protocol 10 only) adds an optional `timezone` to
+the update, next to the other changed fields. The host then moves the routine to that zone and
+calculates its next run again. A client sends no `timezone` to a host without it, and that host keeps
+the zone of the routine.
 Without the capability the routes answer 400, and a client hides the `once` option for that host.
 
 The optional `routine-calendar-v1` capability (protocol 10 only) adds `POST /v1/routine-calendar`
@@ -850,6 +892,15 @@ client reads both and puts the models on their account: the model picker of that
 them, as on the host. Only owners and admins can use it (else 403). A client that fails to read it
 keeps the accounts without these models. `src/main/team-api/route-provider-accounts.ts` owns it.
 
+The optional `provider-account-speeds-v1` capability (protocol 10 only) adds
+`POST /v1/admin/providers/accounts/speeds` (empty request). It gives, for each account after the first,
+the speeds (`fastServiceTier`, `ultrafastServiceTier`) of the models that the provider's own sign-in
+also serves. Two ChatGPT plans can have different speeds for one model (#7775), and
+`provider-account-models-v1` leaves these models out. The speed menu of an agent then shows the speeds
+of the account that the agent uses. A model that is not in the list has no known speeds for that
+account, so the menu keeps the speeds of the shared model list. Only owners and admins can use it (else
+403). The host names the part `speeds` in `provider-accounts-changed` when they change.
+
 The optional `provider-model-source-v1` capability (protocol 9 only) adds
 `POST /v1/providers/model-sources` (empty request). It lists, for each provider whose own settings give
 its models from another source than the provider's own list, that source: `{ kind: "provider", name }`
@@ -877,7 +928,11 @@ field is optional and a missing field stays). Both give
 `{ agents, askWhenBlocked, credits, imageModel, videoModel }`; the default is agents on, asks on,
 50 credits and no default model. When `agents` is false, or the balance is less than the price,
 `generate_image` and `generate_video` hold the call with a credits hold (see `media-approval-choice-v1`)
-and spend no credits; `list_media_models` still works. When `askWhenBlocked` is false, the call does
+and spend no credits; `list_media_models` still works. When the provider has a tool
+call limit, a call that waits at a card answers `waiting` before that limit and keeps the card; the same call
+in the same turn joins it (`CreditMediaTools`). A card with no answer for 20 minutes closes and nothing is
+spent. A job that runs at the limit answers `making`, and its result comes as a later message. In a chat
+that takes no later message, such as a routine, it answers `waiting`, and the same call joins the job. When `askWhenBlocked` is false, the call does
 not hold: the tool tells the agent that it skipped the step. When
 one `generate_image` or `generate_video` call costs more credits than this limit, the user must approve
 it. When the agent names no model, the call uses the default model of its kind if that model takes the
@@ -972,6 +1027,43 @@ event, the client keeps the requests of the event. The event goes only to a sock
 capability, and only for an agent on which the member has `chat` (as the list route). `AgentTasks.requestsChanged` sends it. A host
 without the capability does not send it, and the client uses the reads above.
 
+The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running`, `error` and `callId`). The host
+sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
+counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
+error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
+keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
+capability and includes conversations, and only for an agent that the member can see. A client keeps the
+steps in memory, and the desktop and web clients show the full saved trace when the turn ends. A host without the
+capability does not send it, and the thread shows only the `progress` text of `agent-tasks-changed` while it runs.
+
+The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turnId`, `steps` with `callId`,
+`detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
+running turn did before the client connected. The host sends one event for each running turn of a main chat or a
+thread that the member can see: one time for each event socket, when the client declares the capability and
+includes conversations, and again after a `runtime-snapshot-request`. It answers the requests of a socket at most one
+time a second: it answers the first request at once, and all others in that second together when the second ends. An
+event has the newest 200 steps at most and stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
+the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
+the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.
+
+The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
+`agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the
+new and changed messages, with `change` (`baseRevision`, `length`, `removedIds`, `indexes`). `indexes` gives the
+place of each sent message in the new list, and `length` is the size of that list. The host
+(`src/main/team-api/thread-conversation-changes.ts`) keeps, for each event socket, the message digests of the last
+threads that it sent. It sends the full `agent-task-conversation` when it has no base, when messages moved, when all
+messages changed, and when the revision went back. A new `agent-event-scope` clears the bases: the WebRTC host peer
+sends it again after an `event-reset`. The client (`packages/team-client/src/agent-task-conversations.ts`) builds the
+full event again before the app sees it. When the base does not match, it reads the thread with
+`POST /v1/agent-tasks/read` and shows nothing partial. A peer without the capability gets the full event each time.
+
+The optional `agent-task-continued-answer-v1` capability (protocol 10 only) adds `continuedAnswerId` to a
+task: the ID of the main chat message with its newest answer, while the task works in a turn that it started
+itself. The client shows on that message that the task still works. The host leaves the field out for a client
+without the capability, and a client that gets no field shows no mark.
+
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry
@@ -986,6 +1078,24 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-pool-room-v1` capability (protocol 10) adds `agentsWithPoolRoom` to the
+`agent-usage-limit-v1` list: the visible agents whose next message the account pool can run on an
+account that is not spent. An agent that is already on such an account is also in the list, because a
+member's agent list carries no account and the client then checks the provider's own sign-in. The host
+sends the field only to a peer that declares the capability. The desktop, the joined desktop and the web
+client show no "Usage limit reached" and no "Using credits" banner above the message field for these
+agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
+event when the list changes.
+
+The optional `agent-backup-hold-v1` capability (protocol 10) adds `agentsWaitingForBackup` to the
+`agent-usage-limit-v1` list: the visible agents that switch automatically and whose waiting message
+starts by itself on a backup model, because that model is on a hold of at most 10 minutes after a
+passing provider error. A backup model at a usage limit, with no credit, with a longer retry time,
+removed, signed out, refused or blocked by Workspace only does not count.
+A member's agent list carries no backup models, so a client cannot know this by itself. The host sends
+the field only to a peer that declares the capability. A client shows no usage-limit card for these
+agents. Without the field the card shows as before.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,
@@ -1004,7 +1114,9 @@ The optional `agent-pending-runtime-v1` capability, introduced in protocol 9, ad
 runtime as the pickers on the host's computer do. While the agent works, the host keeps the change as
 `pendingRuntime` and applies it before the next turn once active work ends, including when the next
 routine is waiting for a provider-start retry. HTTP 200 can mean that the host accepted a pending
-change. The route needs a visible agent (else 404) and `manage` on it (else 403); another
+change. When the new provider is signed out, off or not downloaded, both routes answer HTTP 409
+with the reason and change nothing; the reason of any other start failure stays hidden (HTTP 500).
+The route needs a visible agent (else 404) and `manage` on it (else 403); another
 account needs an owner or admin (else 403), except the new provider's own sign-in on a provider change. For a peer with the
 capability, the host also adds `pendingRuntime` to each agent of `GET /v1/agents` and of the
 `bots-changed` event, so the "After this turn" badge shows on the client.
@@ -1013,8 +1125,9 @@ and the web client use POST for a runtime change alone when the host has the cap
 sends runtime changes by POST when the host has the capability and sends profile changes separately
 by PATCH. Mobile sends provider and model changes by PATCH when the host lacks the capability.
 The released `PATCH /v1/agents/:agentId` route can switch providers if every queued delivery
-belongs to a routine lane waiting for a provider-start retry, including routine threads. It returns
-409 for active work or other queued work when the idle check applies.
+belongs to a routine that inherits the agent's model and provider and waits for a provider-start retry.
+This includes routine threads. It returns 409 for active work or other queued work when the idle
+check applies.
 
 The optional `hermes-import-v1` capability (protocol 9 only) adds `POST /v1/hermes-import/read` (empty
 body), `POST /v1/hermes-import/apply` (`token`, `profiles` with `key` and `allow`) and

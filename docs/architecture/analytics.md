@@ -104,6 +104,9 @@ clean exit are written to the trace as `crash` spans at once, and counted at the
 utility process with the reason `killed` is neither: OpenBot stops these processes itself. An exit in
 the last minute before a quit is not counted: a stop signal can end the child processes before the
 main process starts its teardown. The trace still has it, after the `exit` span of that quit.
+When the process of an app window goes, `HostAnalytics.handleWindowGone` also sends `system_window_gone`
+10 seconds later, one time per start, when OpenBot does not quit in these seconds: the daily resource event comes too late for the
+[release health check](../RELEASING.md#release-health-after-publishing).
 
 `index.ts` writes one `exit` span and one line in `logs/main/main.log` when OpenBot starts to quit.
 The name is the first reason: `main_window_closed` (Windows and Linux, where closing the main
@@ -220,6 +223,22 @@ total, with one counter for each session. Antigravity (from 1.4.3), OpenCode, Gr
 tokens of one prompt, so each prompt result has its own counter. Antigravity's `outputTokens` already include its `thoughtTokens`.
 Its `inputTokens` leave out the cache reads and writes. A custom agent that runs the Antigravity CLI adds them back
 before the general ACP rule subtracts them, so it books the same tokens as the built-in provider.
+The general ACP rule subtracts the cache reads and writes from `inputTokens`. Some custom agents, such as MiniMax Code,
+omp and OpenCode, send an `inputTokens` that already leaves them out. Their `totalTokens` is the sum of the input, the
+cache and the output, with or without `thoughtTokens`. When the total of a prompt has that sum, OpenBot does not subtract the cache.
+OpenCode's prompt result leaves out the requests that compact the session, but its session cost includes them.
+`readOpenCodeTurnUsage` reads both kinds of request of the turn from OpenCode's database. OpenBot books that sum when its
+model steps have the same total as the prompt result, and for a failed turn or a `/compact` turn, which have no
+prompt usage. Otherwise it books the prompt result, so a compaction is never counted twice.
+Hermes sends session totals that start again at 0 when it makes a new agent for the session: after an idle stop, a
+restart, a model change or one hour without a message. `readHermesSessionTotals` reads the durable totals of the chat
+from the `sessions` table of Hermes' `state.db`, before the prompt and after the reply. Hermes continues a chat in a new
+row after `/new`, `/clear` or a compaction with `compression.in_place: false`, so the totals are the sum of all rows of the
+chat, without the rows of subagents. OpenBot books the growth since the last booked reply, or since the start of the prompt
+when it has just opened the session. Thus tokens from before that prompt are not booked on it. When the rows cannot be read
+or did not grow, OpenBot books the totals that Hermes sent, on the same counter, so the counts can be too
+low but no token counts twice. Hermes' `inputTokens` leave out the cache, so OpenBot subtracts it only when `totalTokens`
+is lower than the sum of the parts, as in the older in-process Hermes server.
 The session cost of a custom agent stays cumulative in a separate counter, which keeps the ID of the old session
 counter, so a session that started before the per-prompt counters keeps its cost history. Completed assistant messages exclude commentary and tool
 output. Only post-install messages enter activity counts.
@@ -236,6 +255,9 @@ values beside the SVG charts. Cost is a USD API-equivalent estimate, not a subsc
 The bundled rates cite official sources and carry a verification date. A rate with a scheduled
 change uses the rate in force when the turn started. Claude list-price estimates
 come from SDK model usage; unknown or managed pricing is not treated as a list-price estimate.
+DeepSeek turns use the cost that Pi reports, which has only DeepSeek's peak rates. OpenBot halves it
+when the turn started outside the peak hours (Monday to Friday, 01:00-04:00 and 06:00-10:00 UTC).
+Remove this rule when Pi prices the time of day itself.
 Codex cache writes use the 30-minute cache-write rate. An update under the provider's long-context
 threshold uses the short rates. An update over it uses the long rates only when it is one request
 (its input equals the `last` prompt); ACP reports no such prompt, so a Grok update over it stays

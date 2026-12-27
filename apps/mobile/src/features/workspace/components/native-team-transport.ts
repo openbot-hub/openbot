@@ -177,6 +177,8 @@ export function createNativeTeamTransport(
     createRemoteTeamPeer(actions, {
       clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
       clientKind: "phone",
+      wireSavings: "requests",
+      conditionalReads: true,
       signalHomes: {
         get: (target) => (target === hostId ? knownSignalHome : undefined),
         set: (target, signalUrl) => {
@@ -245,14 +247,6 @@ export function createNativeTeamTransport(
           result.reference,
         );
       return { kept: result.kept === true };
-    },
-    async disconnect() {
-      const result = await run({ type: "disconnect" });
-      if (!result.ok)
-        throw referencedError(
-          result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
-          result.reference,
-        );
     },
     networkChanged(change) {
       if (closed) return;

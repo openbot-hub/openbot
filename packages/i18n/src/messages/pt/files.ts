@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "Arquivos de servidor em cache",
   "files.category.runtimes": "Runtimes dos provedores",
   "files.category.logs": "Logs",
+  "files.category.shared": "Pasta compartilhada",
   "files.group.workspaces": "Espaços de trabalho de agentes",
   "files.group.files": "Arquivos de chats",
   "files.group.chats": "Histórico dos chats",
@@ -108,7 +109,7 @@ export const messages = {
   "files.folder.changeFailed": "Não foi possível alterar as pastas",
   "files.drag.onlyAgent": "Só pode ser movido dentro de {name}",
   "files.drag.mixedAgents": "Arquivos de mais de um agente não podem ser movidos juntos",
-  "files.action.reveal": "Revelar no Finder",
+  "files.action.reveal": "Mostrar na pasta",
   "files.action.showInChat": "Exibir no chat",
   "files.action.moreActions": "Outras ações para {name}",
   "files.status.missing": "Não localizado",
@@ -142,6 +143,7 @@ export const messages = {
   "files.storage.emptyTitle": "Ainda não há nada armazenado",
   "files.storage.emptyDescription":
     "Espaços de trabalho de agentes, arquivos e histórico de chats aparecem aqui quando você começa a usar o OpenBot.",
+  "files.games": "Apps",
   "files.storage.agents": "Agentes",
   "files.storage.largestChats": "Chats maiores",
   "files.storage.files": "Arquivos",
@@ -184,6 +186,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} podem ser limpos",
   "files.cleanup.description.caches": "Cópias de arquivos do servidor. O OpenBot os baixa de novo quando você os abre.",
   "files.cleanup.description.logs": "Logs de diagnóstico. Novos logs começam na hora.",
+  "files.cleanup.gameEngine": "Ferramentas do App Studio",
+  "files.cleanup.description.gameEngine": "O App Studio baixa as ferramentas de novo quando um app precisa delas.",
   "files.cleanup.description.runtimes":
     "Versões anteriores da CLI dos provedores que nenhum agente usa. O OpenBot mantém a versão em uso.",
   "files.cleanup.description.runtimeDownloads":
@@ -192,6 +196,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Esvaziar {category}",
   "files.cleanup.confirm.caches": "Limpar os arquivos do servidor em cache?",
   "files.cleanup.confirm.logs": "Limpar os logs?",
+  "files.cleanup.confirm.gameEngine": "Remover as ferramentas do App Studio?",
   "files.cleanup.confirm.runtimes": "Remover versões anteriores da CLI dos provedores?",
   "files.cleanup.confirm.runtimeDownloads": "Remover os downloads da CLI dos provedores?",
   "files.cleanup.confirmDescription": "Serão liberados {size}. {description}",

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS, decodeUsageTokens, type UsageTokens } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { AGENT_PROVIDERS, type UsageTokens } from "@openbot/contracts/ipc";
+import { readJsonLines } from "./complete-lines";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { createUsageReader } from "./usage-reader";
+import { isIdle, waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-usage-metering-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-metering-"));
@@ -17,6 +17,8 @@ const fakeOpenCode = join(root, "opencode");
 const logPath = join(root, "opencode.jsonl");
 
 process.env.HOME = home;
+process.env.XDG_DATA_HOME = join(home, ".local/share");
+delete process.env.OPENCODE_DB;
 process.env.OPENBOT_OPENCODE_PATH = fakeOpenCode;
 process.env.FAKE_OPENCODE_LOG = logPath;
 mkdirSync(home, { recursive: true });
@@ -29,6 +31,8 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const FAKE_OPENCODE = `#!/usr/bin/env node
 const fs = require("node:fs");
+const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const NL = String.fromCharCode(10);
 if (process.argv.includes("--version")) { process.stdout.write("1.19.3" + NL); process.exit(0); }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_OPENCODE_LOG, JSON.stringify({ pid: process.pid, ...entry }) + NL);
@@ -37,6 +41,30 @@ const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0",
 const MODEL = "opencode/big-pickle";
 const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
 let sessions = 0;
+let compactions = 0;
+function saveRequests(sessionId, sessionCost, steps, compacted) {
+  const file = path.join(process.env.XDG_DATA_HOME, "opencode", "opencode.db");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const database = new DatabaseSync(file);
+  database.exec("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, cost REAL NOT NULL)");
+  database.exec("CREATE TABLE IF NOT EXISTS session_message (seq INTEGER PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL)");
+  const saveCost = (id, parent, cost) => database.prepare("INSERT INTO session_v2 VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET cost = excluded.cost").run(id, parent, cost);
+  saveCost(sessionId, null, sessionCost - 0.15);
+  saveCost(sessionId + "-subagent", sessionId, 0.1);
+  saveCost(sessionId + "-nested-subagent", sessionId + "-subagent", 0.05);
+  saveCost("another-session", null, 7);
+  const save = (type, data) => database.prepare("INSERT INTO session_message (session_id, type, time_created, data) VALUES (?, ?, ?, ?)").run(sessionId, type, Date.now(), JSON.stringify(data));
+  for (const [input, cached, written, output, thought] of steps)
+    save("assistant", { finish: "tool-calls", tokens: { input, output, reasoning: thought, cache: { read: cached, write: written } } });
+  if (compacted) save("compaction", { status: "completed", tokens: { input: 9000, output: 600, reasoning: 0, cache: { read: 0, write: 0 } } });
+  return { save, close: () => database.close() };
+}
+function saveFailedTurn(sessionId, sessionCost, steps) {
+  const saved = saveRequests(sessionId, sessionCost, steps, steps.length > 0);
+  saved.save("assistant", { finish: "error" });
+  saved.save("idle", { outcome: "failed" });
+  saved.close();
+}
 function handle(message) {
   const params = message.params ?? {};
   if (message.method) log({ method: message.method, sessionId: params.sessionId ?? null });
@@ -48,11 +76,25 @@ function handle(message) {
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: setup(params.sessionId) });
   if (message.method === "session/prompt") {
     const text = params.prompt.map((block) => block.text ?? "").join("");
+    if (text.trim() === "/compact") {
+      compactions += 1;
+      saveRequests(params.sessionId, 0.43 + compactions * 0.02, [], true).close();
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "session_info_update", _meta: { "opencode/compaction": { status: "completed", messageId: "msg-compaction", reason: "manual" } } } } });
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Compacted." } } } });
+      return write({ id: message.id, result: { stopReason: "end_turn" } });
+    }
+    const failed = /failed steps=([\\d,;]*) cost=([\\d.]+)/.exec(text);
+    if (failed) {
+      saveFailedTurn(params.sessionId, Number(failed[2]), failed[1].split(";").filter(Boolean).map((step) => step.split(",").map(Number)));
+      return write({ id: message.id, error: { code: -32603, message: "Internal error: The model server failed.", data: { errorName: "provider.unknown" } } });
+    }
     const match = /tokens=(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)/.exec(text);
     write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
     if (!match) return write({ id: message.id, result: { stopReason: "end_turn" } });
     const [input, cached, written, output, thought] = match.slice(1).map(Number);
     const cost = /cost=([\\d.]+)/.exec(text);
+    const savedStep = /savedStep=([\\d,]+)/.exec(text);
+    if (savedStep) saveRequests(params.sessionId, Number(cost[1]), [savedStep[1].split(",").map(Number)], true).close();
     if (cost)
       write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "usage_update", used: input + cached + written + output + thought, size: 200000, cost: { amount: Number(cost[1]), currency: "USD" } } } });
     return write({ id: message.id, result: { stopReason: "end_turn", usage: {
@@ -85,6 +127,7 @@ interface Turn {
   output: number;
   thought: number;
   sessionCost?: number;
+  savedStep?: Turn;
 }
 
 interface CaseReport {
@@ -105,38 +148,6 @@ const report: {
   error?: string;
 } = { cases: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 interface LogEntry {
   pid: number;
   start?: boolean;
@@ -144,17 +155,7 @@ interface LogEntry {
   sessionId?: string | null;
 }
 
-function protocol(): LogEntry[] {
-  let text = "";
-  try {
-    text = readFileSync(logPath, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const protocol = () => readJsonLines<LogEntry>(logPath);
 
 await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -163,23 +164,11 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: "opencode",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
 });
-let connection: DatabaseSync | null = null;
-const sqlite = () => {
-  connection ??= new DatabaseSync(database.path);
-  return connection;
-};
-const closeReader = () => connection?.close();
-
-function records(turnId: string): UsageTokens[] {
-  return sqlite()
-    .prepare("SELECT tokens_json FROM agent_usage_records WHERE turn_id = ? ORDER BY recorded_at, rowid")
-    .all(turnId)
-    .map((row) => decodeUsageTokens(JSON.parse(String(row.tokens_json))));
-}
+const { closeReader, tokensOf: records, sqlite, turnsOf } = createUsageReader(database.path);
 
 function costOf(turnId: string): number | null {
   const value = sqlite()
@@ -188,19 +177,12 @@ function costOf(turnId: string): number | null {
   return typeof value === "number" ? value : null;
 }
 
-function turnsOf(threadId: string): string[] {
-  return sqlite()
-    .prepare(
-      `SELECT a.turn_id FROM agent_usage_activity a JOIN projection_provider_sessions s ON s.id = a.session_id
-       WHERE a.kind = 'turn' AND s.thread_id = ? ORDER BY a.occurred_at, a.rowid`,
-    )
-    .all(threadId)
-    .map((row) => String(row.turn_id));
-}
+const counts = (turn: Turn) => [turn.input, turn.cached, turn.written, turn.output, turn.thought].join(",");
 
 const message = (turn: Turn) =>
-  `tokens=${turn.input},${turn.cached},${turn.written},${turn.output},${turn.thought}` +
-  (turn.sessionCost === undefined ? "" : ` cost=${turn.sessionCost}`);
+  `tokens=${counts(turn)}` +
+  (turn.sessionCost === undefined ? "" : ` cost=${turn.sessionCost}`) +
+  (turn.savedStep === undefined ? "" : ` savedStep=${counts(turn.savedStep)}`);
 
 async function check(
   name: string,
@@ -237,21 +219,34 @@ async function check(
   result.passed = true;
 }
 
-async function send(agentId: string, turn: Turn, label: string): Promise<void> {
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text: message(turn) }));
+const COMPACTION: Turn = { input: 9_000, cached: 0, written: 0, output: 600, thought: 0 };
+
+const failedMessage = (steps: Turn[], sessionCost: number) =>
+  `failed steps=${steps.map(counts).join(";")} cost=${sessionCost}`;
+
+const sum = (steps: Turn[]): Turn => ({
+  input: steps.reduce((total, step) => total + step.input, 0),
+  cached: steps.reduce((total, step) => total + step.cached, 0),
+  written: steps.reduce((total, step) => total + step.written, 0),
+  output: steps.reduce((total, step) => total + step.output, 0),
+  thought: steps.reduce((total, step) => total + step.thought, 0),
+});
+
+const send = (agentId: string, turn: Turn, label: string) => sendText(agentId, message(turn), label, "completed");
+
+async function sendText(agentId: string, text: string, label: string, expected: "completed" | "failed"): Promise<void> {
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${label}: no delivery`);
   const status = await waitFor(label, () => {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
   });
-  assert.equal(status, "completed", `${label}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
+  assert.equal(status, expected, `${label}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
 }
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const compactionStatus = (agentId: string) =>
+  agents.getRuntimeSnapshot().contextStates?.find((state) => state.agentId === agentId)?.compaction?.status;
 
 try {
   await runCauseEffect(agents.initialize());
@@ -268,7 +263,7 @@ try {
   report.model = agent.model;
   const threadId = await waitFor("the agent's own thread", () => store.list().find((a) => a.id === agent.id)?.threadId);
   await check("first turn", threadId, 0, first, 0.05);
-  await waitFor("the first turn to end", () => idle(agent.id));
+  await waitFor("the first turn to end", () => isIdle(agents, agent.id));
 
   const second: Turn = { input: 1_000, cached: 9_000, written: 0, output: 200, thought: 0 };
   await send(agent.id, second, "smaller second turn");
@@ -306,6 +301,36 @@ try {
   await send(agent.id, sixth, "next cost of an older session");
   await check("next cost of an older session", threadId, 5, sixth, 0.01);
 
+  const savedSteps: Turn[] = [
+    { input: 20_000, cached: 4_000, written: 1_000, output: 300, thought: 50 },
+    { input: 3_000, cached: 2_000, written: 0, output: 10, thought: 0 },
+  ];
+  await sendText(agent.id, failedMessage(savedSteps, 0.34), "failed turn with saved steps", "failed");
+  await check("failed turn with saved steps", threadId, 6, sum([...savedSteps, COMPACTION]), 0.03);
+  await sendText(agent.id, failedMessage([], 0.34), "failed turn with no saved step", "failed");
+  const emptyTurn = await waitFor("the failed turn with no saved step", () => turnsOf(threadId)[7]);
+  assert.equal(records(emptyTurn).length, 0, "A failed turn does not count the steps of an earlier turn.");
+  const ninth: Turn = { input: 400, cached: 8_000, written: 0, output: 90, thought: 0, sessionCost: 0.36 };
+  await send(agent.id, ninth, "turn after the failed turns");
+  await check("turn after the failed turns", threadId, 8, ninth, 0.02);
+
+  const step: Turn = { input: 30_000, cached: 1_000, written: 0, output: 200, thought: 30 };
+  await send(agent.id, { ...step, sessionCost: 0.4, savedStep: step }, "finished turn with a compaction");
+  await check("finished turn with a compaction", threadId, 9, sum([step, COMPACTION]), 0.04);
+  const reportedInFull = sum([step, COMPACTION]);
+  await send(
+    agent.id,
+    { ...reportedInFull, sessionCost: 0.43, savedStep: step },
+    "reply that already counts the compaction",
+  );
+  await check("reply that already counts the compaction", threadId, 10, reportedInFull, 0.03);
+  await waitFor("the agent to be idle", () => isIdle(agents, agent.id));
+  await runCauseEffect(agents.compactAgentContext(agent.id));
+  await check("compaction that the user started", threadId, 11, COMPACTION, 0.02);
+  await waitFor("the compaction to end", () => compactionStatus(agent.id) === "completed");
+  await sendText(agent.id, "/compact", "typed /compact", "completed");
+  await check("typed /compact", threadId, 12, COMPACTION, 0.02);
+
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
   report.analytics = {
@@ -317,8 +342,8 @@ try {
     (sum, { sent: turn }) => sum + turn.input + turn.cached + turn.written + turn.output + turn.thought,
     0,
   );
-  assert.equal(analytics.totals.turns, 6, "Analytics count every turn.");
-  assert.equal(analytics.totals.missingUsageTurns, 0, "Every turn has usage.");
+  assert.equal(analytics.totals.turns, 13, "Analytics count every turn.");
+  assert.equal(analytics.totals.missingUsageTurns, 1, "Only the failed turn with no saved step has no usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
   report.passed = true;
 } catch (error) {

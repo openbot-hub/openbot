@@ -5,6 +5,7 @@ import {
   type ArchivedAgentTasksCursor,
   type ArchivedAgentTasksPage,
   type AvatarColor,
+  agentBackupModelFields,
   agentSpeed,
   assertStorageUsageScope,
   CHANNEL_CHATS_CAPABILITY,
@@ -56,6 +57,7 @@ import {
   STORAGE_CAPABILITY,
   type TeamRole,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withSteeringModels,
   withWhatsAppSettings,
@@ -81,6 +83,7 @@ import {
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
+import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
   AGENT_EMAIL_SEND_ROUTES,
@@ -111,6 +114,10 @@ import {
   AGENT_MEMORY_SOURCE_ROUTES,
   AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY,
 } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import { AGENT_NEW_CHAT_CAPABILITY, AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import {
@@ -120,6 +127,7 @@ import {
 import { AGENT_PUBLISH_CAPABILITY } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -132,6 +140,7 @@ import { AGENT_THREAD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_THREAD_UNREAD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-update-v1";
 import {
@@ -193,6 +202,7 @@ import {
   EMAIL_BCC_CAPABILITY,
   EMAIL_CAPABILITY,
   EMAIL_FILES_CAPABILITY,
+  EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
   EMAIL_ROUTES,
@@ -202,6 +212,7 @@ import {
   EMAIL_TEMPLATES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
+import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_AGENT_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
@@ -214,7 +225,9 @@ import { HOST_SIGNAL_HOME_CAPABILITY } from "@openbot/contracts/team-protocol/ho
 import { HOST_TIMEZONE_CAPABILITY } from "@openbot/contracts/team-protocol/host-timezone-v1";
 import { HOST_TURN_LIMITS_CAPABILITY } from "@openbot/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-status-v2";
 import { HOST_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-v1";
+import { HOST_VOICE_LANGUAGE_CAPABILITY } from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "@openbot/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
@@ -227,7 +240,11 @@ import {
   LIBRARY_FOLDERS_CAPABILITY,
   LIBRARY_FOLDERS_ROUTES,
 } from "@openbot/contracts/team-protocol/library-folders-v1";
-import { LIVE_VOICE_CAPABILITY, LIVE_VOICE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
+import {
+  LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_LANGUAGES_CAPABILITY,
+  LIVE_VOICE_MODEL_CAPABILITY,
+} from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
   MACHINE_RESOURCES_ROUTES,
@@ -240,6 +257,7 @@ import {
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
+import { MEMBER_ACCOUNT_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
@@ -249,6 +267,7 @@ import {
   MODEL_VISIBILITY_KEPT_CAPABILITY,
   MODEL_VISIBILITY_KEPT_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
+import { NEW_AGENT_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
@@ -260,6 +279,7 @@ import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactiv
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
+import { PROVIDER_ACCOUNT_SPEEDS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
@@ -291,9 +311,13 @@ import {
   ROUTINE_END_TIMES_ROUTES,
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import {
@@ -312,6 +336,7 @@ import {
   STORAGE_USER_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { USAGE_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import type { TeamProtocolV1Capability } from "@openbot/contracts/team-protocol/v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
@@ -328,6 +353,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -343,9 +369,10 @@ import {
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
-import { readHostAnalytics } from "@openbot/team-client";
+import { readHostAnalytics, runTeamRequest } from "@openbot/team-client";
 import {
   requestAssistance,
+  requestFollowUpControls,
   requestFollowUpServer,
   requestFollowUpStatus,
   requestFollowUps,
@@ -398,12 +425,14 @@ import {
   getHostAgentBrowserProfile,
   getHostAgentLimit,
   getHostAgentMemoryLimit,
+  getHostAgentSkillLimit,
   getHostAuditLog,
   getHostBrowsingMemory,
   getHostGoogleAppsUsage,
   getHostMcpAccess,
   getHostMediaApprovalCredits,
   getHostMemoryReview,
+  getHostNewAgentSkills,
   getHostPersonality,
   getHostReleaseStatus,
   getHostRemoteChatContent,
@@ -440,6 +469,7 @@ import {
   listMcpSignIns,
   listPasswordManagers,
   listProviderAccountsWithModels,
+  listRoutineModels,
   listRoutineResultOptions,
   listSharedTables,
   manageOpenBotMcp,
@@ -485,12 +515,14 @@ import {
   setHostAgentAccess,
   setHostAgentLimit,
   setHostAgentMemoryLimit,
+  setHostAgentSkillLimit,
   setHostBrowserProfileProxy,
   setHostBrowsingMemory,
   setHostGoogleAppsLimit,
   setHostMcpAccess,
   setHostMediaApprovalCredits,
   setHostMemoryReview,
+  setHostNewAgentSkill,
   setNotificationDefaults as setHostNotificationDefaults,
   setNotificationException as setHostNotificationException,
   setHostPersonality,
@@ -502,8 +534,10 @@ import {
   setHostTurnLimits,
   setHostUpdateEarlyAccess,
   setHostUpdateSettings,
+  setHostVoiceLanguage,
   setMcpServerEnabled,
   setOwnServerNotificationLevel,
+  setRoutineModel,
   setRoutineResultDestination,
   signInRelayStatus,
   signOutMcpServer,
@@ -538,6 +572,7 @@ import {
   whatsappConnectorSetWorkingMessage,
   whatsappConnectorStartLink,
   whatsappConnectorStatusReactions,
+  whatsappConnectorUnlink,
   whatsappConnectorWorkingMessages,
 } from "@openbot/team-client/team-admin-requests";
 import {
@@ -546,6 +581,7 @@ import {
   applyAgentImport,
   applyInstanceTransfer,
   archiveAgentMemory,
+  archiveAgentThreads,
   branchAgentThread,
   clearAgentContext,
   deleteAgentThread,
@@ -575,6 +611,7 @@ import {
   sendAgentTaskMessage,
   setAgentMemoryInclusion,
   setMessagePinned,
+  setThreadModel,
   stageAgentImport,
   stageAgentImportInParts,
   stageInstanceTransfer,
@@ -605,7 +642,6 @@ import {
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
 import { loadNewestAgentTasks } from "@/features/workspace/model/task-cache";
-import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
   MobileWorkspaceActions,
@@ -637,298 +673,6 @@ const REMOTE_DESKTOP_CAPABILITY = "remote-desktop" satisfies TeamProtocolV1Capab
 export type HostRequestChecks = Pick<
   MobileWorkspaceState,
   Exclude<MobileWorkspaceCapabilityCheck, "browserViewSupport">
->;
-
-type HostRequestActions = Pick<
-  MobileWorkspaceActions,
-  | "saveAgentMemory"
-  | "deleteAgentMemory"
-  | "createAgentRoutine"
-  | "updateAgentRoutine"
-  | "deleteAgentRoutine"
-  | "testAgentRoutine"
-  | "loadAgentModels"
-  | "loadAgentMemories"
-  | "loadArchivedAgentMemories"
-  | "archiveAgentMemory"
-  | "restoreAgentMemory"
-  | "loadAgentMemorySelection"
-  | "setAgentMemoryInclusion"
-  | "loadAgentRoutines"
-  | "loadOnceAgentRoutines"
-  | "loadRoutineCalendar"
-  | "loadCompactRoutineCalendar"
-  | "listEventRoutines"
-  | "saveEventRoutine"
-  | "loadRoutineResultOptions"
-  | "loadRoutineResultDestination"
-  | "loadRoutineCheckScripts"
-  | "removeRoutineCheckScript"
-  | "loadRoutineEndTimes"
-  | "setRoutineEndTime"
-  | "setRoutineResultDestination"
-  | "deleteEventRoutine"
-  | "testEventRoutine"
-  | "rotateEventRoutineSecret"
-  | "giveEventRoutineSecretToAgent"
-  | "listEventActivity"
-  | "loadHostAnalytics"
-  | "searchMessages"
-  | "searchFiles"
-  | "loadAgentTasks"
-  | "followUpServer"
-  | "followUpStatus"
-  | "proactiveAssistance"
-  | "followUps"
-  | "loadArchivedRoutineTask"
-  | "loadAttentionQueue"
-  | "loadAgentTaskConversation"
-  | "loadOlderAgentTaskMessages"
-  | "startAgentTask"
-  | "runQueuedMessageAsTask"
-  | "sendAgentTaskMessage"
-  | "stopRoutineRun"
-  | "controlAgentTask"
-  | "renameAgentThread"
-  | "deleteAgentThread"
-  | "branchAgentThread"
-  | "loadAgentThreadReads"
-  | "loadAgentThreadUnread"
-  | "markAgentThreadRead"
-  | "loadMessagePins"
-  | "setMessagePinned"
-  | "askSideQuestion"
-  | "respondToTaskPrompt"
-  | "loadAgentSkills"
-  | "loadSkillLibrary"
-  | "installAgentSkill"
-  | "setAgentSkillEnabled"
-  | "uninstallAgentSkill"
-  | "loadAgentStorage"
-  | "loadServerStorage"
-  | "loadLibraryFolders"
-  | "changeLibraryFolders"
-  | "loadDashboard"
-  | "changeDashboard"
-  | "refreshDashboardCard"
-  | "loadDashboardPages"
-  | "loadDashboardPage"
-  | "changeDashboardPages"
-  | "loadCustomWidgets"
-  | "changeCustomWidget"
-  | "loadCustomWidgetPicture"
-  | "loadServerDisk"
-  | "loadMachineMetrics"
-  | "clearServerStorage"
-  | "loadAgentAdminSettings"
-  | "updateAgentAdminSettings"
-  | "loadAgentHostSettings"
-  | "updateAgentHostSettings"
-  | "loadAgentBackupModels"
-  | "updateAgentBackupModels"
-  | "loadAgentTaskLimit"
-  | "updateAgentTaskLimit"
-  | "loadAgentNewChat"
-  | "updateAgentNewChat"
-  | "loadAgentPlanCard"
-  | "updateAgentPlanCard"
-  | "loadAgentEmailSend"
-  | "updateAgentEmailSend"
-  | "loadAgentBuiltinMemory"
-  | "updateAgentBuiltinMemory"
-  | "loadAgentMemorySource"
-  | "updateAgentMemorySource"
-  | "loadAgentDefaults"
-  | "updateAgentDefaults"
-  | "setAgentDefaultChoice"
-  | "loadBackgroundProcesses"
-  | "stopBackgroundProcess"
-  | "loadAgentSpeed"
-  | "updateAgentSpeed"
-  | "loadAgentInstructions"
-  | "saveAgentInstructions"
-  | "loadProviderAccounts"
-  | "loadPlanLimits"
-  | "setAgentProviderAccount"
-  | "startNewChat"
-  | "loadAgentVoices"
-  | "setAgentLiveVoice"
-  | "startLiveVoice"
-  | "prepareVoiceAgent"
-  | "stopLiveVoice"
-  | "compactContext"
-  | "deleteAgentHistory"
-  | "loadAgentSessionSettings"
-  | "loadAgentFolders"
-  | "addAgentFolder"
-  | "removeAgentFolder"
-  | "excludeAgentFolder"
-  | "includeAgentFolder"
-  | "browseAgentFolders"
-  | "loadChannelFolders"
-  | "addChannelFolder"
-  | "removeChannelFolder"
-  | "browseChannelFolders"
-  | "restartServerItself"
-  | "loadServerTimezone"
-  | "setServerTimezone"
-  | "loadServerTurnLimits"
-  | "setServerTurnLimits"
-  | "loadServerAgentLimit"
-  | "setServerAgentLimit"
-  | "loadServerVoiceModel"
-  | "meetModelSettings"
-  | "changeServerVoiceModel"
-  | "loadServerSignalHome"
-  | "setServerSignalHome"
-  | "loadAgentMemoryLimit"
-  | "setAgentMemoryLimit"
-  | "loadMediaApprovalCredits"
-  | "setMediaApprovalCredits"
-  | "loadGoogleAppsUsage"
-  | "setGoogleAppsLimit"
-  | "loadCreditAsksMuted"
-  | "setCreditAsksMuted"
-  | "loadMemoryReview"
-  | "setMemoryReview"
-  | "loadSkillLearning"
-  | "setSkillLearning"
-  | "saveSkillSuggestion"
-  | "loadBrowsingMemory"
-  | "setBrowsingMemory"
-  | "loadRemoteChatContent"
-  | "setRemoteChatContent"
-  | "loadServerPersonality"
-  | "setServerPersonality"
-  | "loadServerSharedInstructions"
-  | "setServerSharedInstructions"
-  | "loadServerRoles"
-  | "setServerRoles"
-  | "loadServerAuditLog"
-  | "loadAgentNotificationLevels"
-  | "setAgentNotificationLevel"
-  | "setOwnServerNotificationLevel"
-  | "loadNotificationRules"
-  | "setNotificationDefaults"
-  | "setNotificationException"
-  | "removeNotificationException"
-  | "githubConnector"
-  | "disconnectGitHubAccount"
-  | "loadGitHubRepositories"
-  | "loadOnePasswordConnector"
-  | "connectOnePassword"
-  | "disconnectOnePassword"
-  | "loadBitwardenConnector"
-  | "connectBitwarden"
-  | "disconnectBitwarden"
-  | "loadPasswordManagers"
-  | "connectPasswordManager"
-  | "cancelPasswordManager"
-  | "disconnectPasswordManager"
-  | "loadVault"
-  | "loadVaultCodes"
-  | "saveVaultItem"
-  | "deleteVaultItem"
-  | "importVaultCsv"
-  | "checkAgentExport"
-  | "stageAgentImport"
-  | "applyAgentImport"
-  | "discardAgentImport"
-  | "loadInstanceTransferSummary"
-  | "downloadInstanceTransfer"
-  | "stageInstanceTransfer"
-  | "stageInstanceTransferFile"
-  | "applyInstanceTransfer"
-  | "discardInstanceTransfer"
-  | "loadBrowserProfiles"
-  | "createBrowserProfile"
-  | "updateBrowserProfile"
-  | "clearBrowserData"
-  | "deleteBrowserProfile"
-  | "loadAgentBrowserProfile"
-  | "updateAgentBrowserProfile"
-  | "loadBrowserProxies"
-  | "saveBrowserProxy"
-  | "deleteBrowserProxy"
-  | "setBrowserProfileProxy"
-  | "loadMessagingConnections"
-  | "connectMessaging"
-  | "completeMessagingInstall"
-  | "reconnectMessaging"
-  | "disconnectMessaging"
-  | "setMessagingEnabled"
-  | "addMessagingOrchestrator"
-  | "loadWhatsAppConnector"
-  | "startWhatsAppLink"
-  | "loadWhatsAppLinkState"
-  | "cancelWhatsAppLink"
-  | "disconnectWhatsAppNumber"
-  | "reconnectWhatsAppNumber"
-  | "setWhatsAppEnabled"
-  | "addWhatsAppOrchestrator"
-  | "loadWhatsAppGroups"
-  | "addWhatsAppSender"
-  | "removeWhatsAppSender"
-  | "answerWhatsAppRequest"
-  | "setWhatsAppOwnNumber"
-  | "statusMessages"
-  | "setWhatsAppWorkingMessage"
-  | "setWhatsAppStatusReactions"
-  | "setWhatsAppFailureNotices"
-  | "setWhatsAppSenderReadOnly"
-  | "setWhatsAppGroupEveryMessage"
-  | "loadServerUpdate"
-  | "checkServerUpdate"
-  | "startServerUpdate"
-  | "cancelServerUpdate"
-  | "setServerUpdateSettings"
-  | "loadServerEarlyAccess"
-  | "setServerEarlyAccess"
-  | "loadServerRelease"
-  | "checkServerRelease"
-  | "loadHostedSites"
-  | "emailHost"
-  | "deleteHostedSite"
-  | "providerAdmin"
-  | "manageOpenBotMcp"
-  | "listMcpServers"
-  | "saveMcpServer"
-  | "removeMcpServer"
-  | "setMcpServerEnabled"
-  | "testMcpServer"
-  | "listMcpSignIns"
-  | "signOutMcpServer"
-  | "loadMcpSignInApp"
-  | "saveMcpSignInApp"
-  | "removeMcpSignInApp"
-  | "loadMcpAccess"
-  | "setMcpAccess"
-  | "setAgentSessionSetting"
-  | "resetAgentSessionSetting"
-  | "listSharedTables"
-  | "deleteSharedTable"
-  | "loadAgentTemplatePreview"
-  | "publishAgentTemplate"
-  | "unpublishAgentTemplate"
-  | "deleteStoredFile"
-  | "installAgentTemplate"
-  | "installMarketplaceAgent"
-  | "mcpSignInRelay"
-  | "loadAgentAvatar"
-  | "duplicateAgent"
-  | "loadQueue"
-  | "loadAgentUsageLimits"
-  | "editQueue"
-  | "changeQueue"
-  | "setMessageReaction"
-  | "deleteMessage"
-  | "downloadAttachment"
-  | "hasAttachmentCopies"
-  | "downloadAttachmentCopy"
-  | "prioritizeAttachmentDownload"
-  | "cancelAttachmentDownload"
-  | "downloadMessageFile"
-  | "findWorkspacePath"
 >;
 
 interface SavedDownload {
@@ -1047,12 +791,16 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUseRoutineCards: (serverId) => has(serverId, ROUTINE_CARDS_CAPABILITY),
     canUseRoutineEndTimes: (serverId) => has(serverId, ROUTINE_END_TIMES_CAPABILITY),
+    canUseRoutineModels: (serverId) => has(serverId, ROUTINE_MODELS_CAPABILITY),
+    canUseThreadModels: (serverId) => has(serverId, THREAD_MODELS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     canUseAssistance: (serverId) => has(serverId, ASSISTANCE_CAPABILITY),
     canUseFollowUps: (serverId) => has(serverId, FOLLOW_UPS_CAPABILITY),
+    canUseFollowUpControls: (serverId) => has(serverId, FOLLOW_UP_CONTROLS_CAPABILITY),
     canUseAttentionQueue: (serverId) => has(serverId, ATTENTION_QUEUE_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
+    canArchiveThreads: (serverId) => has(serverId, AGENT_THREADS_ARCHIVE_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
     canReadThreads: (serverId) => has(serverId, AGENT_THREAD_READS_CAPABILITY),
     canReadThreadUnread: (serverId) =>
@@ -1100,11 +848,13 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canOrderEmail: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_ORDER_CAPABILITY),
     canFollowEmailSync: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_SYNC_CAPABILITY),
     canSendEmailBcc: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_BCC_CAPABILITY),
+    canOpenEmailLinks: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_LINKS_CAPABILITY),
     canUseEmailSignatureCards: (serverId) =>
       has(serverId, EMAIL_CAPABILITY) &&
       has(serverId, EMAIL_TEMPLATES_CAPABILITY) &&
       has(serverId, EMAIL_SIGNATURE_CARDS_CAPABILITY),
     canControlComputer: (serverId) => has(serverId, REMOTE_DESKTOP_CAPABILITY),
+    agentDeleteRemovesProviderHistory: (serverId) => has(serverId, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY),
     canSetAgentNotificationLevel: (serverId) => has(serverId, AGENT_NOTIFICATION_LEVELS_CAPABILITY),
     canSetNotificationRules: (serverId) => has(serverId, NOTIFICATION_RULES_CAPABILITY),
     canSetOnlyMyAgents: (serverId) => has(serverId, NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),
@@ -1157,7 +907,7 @@ export function createHostRequestActions({
   attachmentDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
-}): { checks: HostRequestChecks; actions: HostRequestActions } {
+}) {
   const has = (serverId: string, capability: string) => hasCapability(capabilities, serverId, capability);
   function capabilityApi(
     serverId: string,
@@ -1248,6 +998,10 @@ export function createHostRequestActions({
     capabilityApi(serverId, ROUTINE_CHECK_SCRIPTS_CAPABILITY, "error.team.routineCheckScriptsUnsupported");
   const endTimesApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_END_TIMES_CAPABILITY, "error.team.routineEndTimesUnsupported");
+  const routineModelsApi = (serverId: string) =>
+    capabilityApi(serverId, ROUTINE_MODELS_CAPABILITY, "error.team.routineModelsUnsupported");
+  const threadModelsApi = (serverId: string) =>
+    capabilityApi(serverId, THREAD_MODELS_CAPABILITY, "error.team.threadModelsUnsupported");
   const sessionSettingsAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_SESSION_SETTINGS_CAPABILITY, "mobile.agent.session.unsupported");
   const foldersAdmin = (serverId: string) =>
@@ -1287,8 +1041,14 @@ export function createHostRequestActions({
     capabilityApi(serverId, HOST_SIGNAL_HOME_CAPABILITY, "mobile.server.settings.signalHomeUnsupported");
   const voiceModelAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_VOICE_MODEL_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
+  const voiceLanguageAdmin = (serverId: string) =>
+    capabilityApi(serverId, HOST_VOICE_LANGUAGE_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
   const memoryLimitAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_MEMORY_LIMIT_CAPABILITY, "mobile.server.settings.memoryLimitUnsupported");
+  const skillLimitAdmin = (serverId: string) =>
+    capabilityApi(serverId, AGENT_SKILL_LIMIT_CAPABILITY, "mobile.server.settings.skillLimitUnsupported");
+  const newAgentSkillsAdmin = (serverId: string) =>
+    capabilityApi(serverId, NEW_AGENT_SKILLS_CAPABILITY, "mobile.marketplace.skill.newAgentsUnsupported");
   const mediaApprovalCreditsAdmin = (serverId: string) =>
     capabilityApi(
       serverId,
@@ -1396,7 +1156,7 @@ export function createHostRequestActions({
       void queryClient.invalidateQueries({ queryKey: queryKeys.agentRecord(queryScope, serverId, agentId, part) });
   }
   const checks = createHostRequestChecks(capabilities);
-  const actions: HostRequestActions = {
+  const actions = {
     restartServerItself: async (serverId) => runTeamRequest(requestHostRestart(restartAdmin(serverId))),
     loadServerTimezone: async (serverId) => runTeamRequest(getHostTimezone(timezoneAdmin(serverId))),
     setServerTimezone: async (timezone, serverId) => runTeamRequest(setHostTimezone(timezoneAdmin(serverId), timezone)),
@@ -1416,9 +1176,17 @@ export function createHostRequestActions({
     setServerSignalHome: async (home, serverId) => runTeamRequest(setHostSignalHome(signalHomeAdmin(serverId), home)),
     changeServerVoiceModel: async (change, serverId) =>
       runTeamRequest(changeHostVoiceModel(voiceModelAdmin(serverId), change)),
+    setServerVoiceLanguage: async (input, serverId) =>
+      runTeamRequest(setHostVoiceLanguage(voiceLanguageAdmin(serverId), input)),
     loadAgentMemoryLimit: async (serverId) => runTeamRequest(getHostAgentMemoryLimit(memoryLimitAdmin(serverId))),
     setAgentMemoryLimit: async (limit, serverId) =>
       runTeamRequest(setHostAgentMemoryLimit(memoryLimitAdmin(serverId), limit)),
+    loadAgentSkillLimit: async (serverId) => runTeamRequest(getHostAgentSkillLimit(skillLimitAdmin(serverId))),
+    setAgentSkillLimit: async (limit, serverId) =>
+      runTeamRequest(setHostAgentSkillLimit(skillLimitAdmin(serverId), limit)),
+    loadNewAgentSkills: async (serverId) => runTeamRequest(getHostNewAgentSkills(newAgentSkillsAdmin(serverId))),
+    setNewAgentSkill: async (input, serverId) =>
+      runTeamRequest(setHostNewAgentSkill(newAgentSkillsAdmin(serverId), input)),
     loadMediaApprovalCredits: async (serverId) =>
       runTeamRequest(getHostMediaApprovalCredits(mediaApprovalCreditsAdmin(serverId))),
     setMediaApprovalCredits: async (update, serverId) =>
@@ -1620,15 +1388,27 @@ export function createHostRequestActions({
               : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map((settings) => withWhatsAppSettings(...settings))),
+        ).pipe(
+          Effect.map((settings) => ({
+            ...withWhatsAppSettings(...settings),
+            keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+          })),
+        ),
       );
     },
     startWhatsAppLink: async (input, serverId) =>
       runTeamRequest(whatsappConnectorStartLink(whatsappAdmin(serverId), input)),
     loadWhatsAppLinkState: async (serverId) => runTeamRequest(whatsappConnectorLinkState(whatsappAdmin(serverId))),
     cancelWhatsAppLink: async (serverId) => runTeamRequest(whatsappConnectorCancelLink(whatsappAdmin(serverId))),
-    disconnectWhatsAppNumber: async (input, serverId) =>
-      runTeamRequest(whatsappConnectorDisconnect(whatsappAdmin(serverId), input)),
+    disconnectWhatsAppNumber: async ({ workspaceId, keepOrchestrator }, serverId) =>
+      runTeamRequest(
+        keepOrchestrator
+          ? whatsappConnectorUnlink(
+              capabilityApi(serverId, WHATSAPP_UNLINK_CAPABILITY, "mobile.server.connectors.unsupported"),
+              { workspaceId },
+            )
+          : whatsappConnectorDisconnect(whatsappAdmin(serverId), { workspaceId }),
+      ),
     reconnectWhatsAppNumber: async (input, serverId) =>
       runTeamRequest(whatsappConnectorReconnect(whatsappAdmin(serverId), input)),
     setWhatsAppEnabled: async (input, serverId) =>
@@ -1685,7 +1465,13 @@ export function createHostRequestActions({
         ),
       ),
     loadServerUpdate: async (serverId, access) =>
-      runTeamRequest(getHostUpdateStatus(updateApi(serverId, access), access === "member")),
+      runTeamRequest(
+        getHostUpdateStatus(
+          updateApi(serverId, access),
+          access === "member",
+          has(serverId, HOST_UPDATE_STATUS_V2_CAPABILITY),
+        ),
+      ),
     checkServerUpdate: async (serverId, access) =>
       runTeamRequest(checkHostForUpdate(updateApi(serverId, access), access === "member")),
     startServerUpdate: async (serverId, access, restart) =>
@@ -1773,7 +1559,16 @@ export function createHostRequestActions({
     listEventRoutines: (owner, serverId) =>
       runTeamRequest(listEventRoutines(eventsAdmin(serverId), { owner }, recovery(serverId))),
     saveEventRoutine: (input, serverId) =>
-      runTeamRequest(saveEventRoutine(eventsAdmin(serverId), input, recovery(serverId), false, onceRoutines(serverId))),
+      runTeamRequest(
+        saveEventRoutine(
+          eventsAdmin(serverId),
+          input,
+          recovery(serverId),
+          false,
+          onceRoutines(serverId),
+          has(serverId, ROUTINES_ONCE_TIMEZONE_CAPABILITY),
+        ),
+      ),
     loadRoutineResultOptions: (serverId) => runTeamRequest(listRoutineResultOptions(routineResultsAdmin(serverId))),
     loadRoutineResultDestination: (input, serverId) =>
       runTeamRequest(getRoutineResultDestination(routineResultsAdmin(serverId), input)),
@@ -1787,6 +1582,9 @@ export function createHostRequestActions({
         routineId,
       });
     },
+    loadRoutineModels: (agentId, serverId) =>
+      runTeamRequest(listRoutineModels(routineModelsApi(serverId), { agentId })),
+    setRoutineModel: (input, serverId) => runTeamRequest(setRoutineModel(routineModelsApi(serverId), input)),
     loadRoutineEndTimes: async (agentId, serverId) =>
       endTimesApi(serverId)("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }),
     setRoutineEndTime: async (input, serverId) => {
@@ -1928,7 +1726,7 @@ export function createHostRequestActions({
         : has(serverId, AGENT_FAST_MODE_CAPABILITY)
           ? AGENT_FAST_MODE_ROUTES.models
           : null;
-      const [options, fast, steering, kept] = await Promise.all([
+      const [options, fast, steering, kept, fixedEfforts] = await Promise.all([
         models,
         fastRoute ? request("POST", fastRoute, decodeAgentFastModels, {}, serverId).catch(() => []) : [],
         has(serverId, MODEL_STEERING_CAPABILITY)
@@ -1937,9 +1735,17 @@ export function createHostRequestActions({
         has(serverId, MODEL_VISIBILITY_KEPT_CAPABILITY)
           ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, decodeAgentSteeringModels, {}, serverId).catch(() => [])
           : [],
+        has(serverId, AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, decodeAgentSteeringModels, {}, serverId).catch(
+              () => [],
+            )
+          : [],
       ]);
       return withWorkspaceOnlyLimit(
-        withSteeringModels(withKeptModels(withFastServiceTiers(options, fast), kept), steering),
+        withSteeringModels(
+          withKeptModels(withFixedEffortModels(withFastServiceTiers(options, fast), fixedEfforts), kept),
+          steering,
+        ),
         has(serverId, WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
       );
     },
@@ -2071,6 +1877,11 @@ export function createHostRequestActions({
       requestFollowUpServer(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), change),
     proactiveAssistance: (serverId, change) =>
       requestAssistance(capabilityApi(serverId, ASSISTANCE_CAPABILITY, "error.agent.followUpsRead"), change),
+    followUpControls: (serverId, change) =>
+      requestFollowUpControls(
+        capabilityApi(serverId, FOLLOW_UP_CONTROLS_CAPABILITY, "error.agent.followUpsRead"),
+        change,
+      ),
     followUps: (serverId, change) =>
       requestFollowUps(capabilityApi(serverId, FOLLOW_UPS_CAPABILITY, "error.agent.followUpsRead"), change),
     loadArchivedRoutineTask: async (agentId, target, serverId) => {
@@ -2113,7 +1924,11 @@ export function createHostRequestActions({
           input,
         ),
       ),
-    startAgentTask: async (input, serverId) => runTeamRequest(startAgentTask(threadMessageApi(serverId, input), input)),
+    startAgentTask: async (input, serverId) =>
+      runTeamRequest(
+        startAgentTask(input.model ? threadModelsApi(serverId) : threadMessageApi(serverId, input), input),
+      ),
+    setThreadModel: async (input, serverId) => runTeamRequest(setThreadModel(threadModelsApi(serverId), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async (input, serverId) =>
@@ -2124,6 +1939,13 @@ export function createHostRequestActions({
       ),
     controlAgentTask: async (action, input, serverId) =>
       runTeamRequest(agentTaskControl(tasksApi(serverId), action, input)),
+    archiveAgentThreads: async (input, serverId) =>
+      runTeamRequest(
+        archiveAgentThreads(
+          capabilityApi(serverId, AGENT_THREADS_ARCHIVE_CAPABILITY, "mobile.chat.threads.unsupported"),
+          input,
+        ),
+      ),
     renameAgentThread: async (input, serverId) => runTeamRequest(renameAgentThread(threadsApi(serverId), input)),
     deleteAgentThread: async (input, serverId) => runTeamRequest(deleteAgentThread(threadsApi(serverId), input)),
     branchAgentThread: async (input, serverId) => runTeamRequest(branchAgentThread(threadBranchesApi(serverId), input)),
@@ -2303,15 +2125,7 @@ export function createHostRequestActions({
         : null,
     updateAgentBackupModels: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_BACKUP_MODELS_CAPABILITY, "mobile.agent.host.unsupported");
-      const backupModels = input.backupModels && {
-        automatic: input.backupModels.automatic,
-        order: input.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
-          provider,
-          model,
-          ...(providerAccountId === undefined ? {} : { providerAccountId }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-        })),
-      };
+      const backupModels = input.backupModels && agentBackupModelFields(input.backupModels);
       return request(
         "POST",
         AGENT_BACKUP_MODELS_ROUTES.update,
@@ -2478,6 +2292,9 @@ export function createHostRequestActions({
           teamApi(serverId),
           has(serverId, PROVIDER_ACCOUNT_MODELS_CAPABILITY),
           has(serverId, PROVIDER_ACCOUNT_POOL_CAPABILITY),
+          false,
+          false,
+          has(serverId, PROVIDER_ACCOUNT_SPEEDS_CAPABILITY),
         ),
       );
       if (!accounts.pools || !has(serverId, PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY)) return accounts;
@@ -2487,7 +2304,14 @@ export function createHostRequestActions({
       };
     },
     loadPlanLimits: (serverId, accounts) =>
-      runTeamRequest(readPlanLimits(teamApi(serverId), accounts, has(serverId, USAGE_CREDITS_CAPABILITY))),
+      runTeamRequest(
+        readPlanLimits(
+          teamApi(serverId),
+          accounts,
+          has(serverId, USAGE_CREDITS_CAPABILITY),
+          has(serverId, MEMBER_ACCOUNT_USAGE_CAPABILITY),
+        ),
+      ),
     setAgentProviderAccount: async (input, serverId) => {
       requireCapability(
         capabilities,
@@ -2519,11 +2343,12 @@ export function createHostRequestActions({
       if (has(serverId, VOICE_AGENT_PREPARE_CAPABILITY))
         await runTeamRequest(prepareVoiceAgent(teamApi(serverId), agentId));
     },
-    startLiveVoice: async ({ model, ...input }, serverId) =>
+    startLiveVoice: async ({ model, languages, ...input }, serverId) =>
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), {
           ...input,
           ...(model && has(serverId, LIVE_VOICE_MODEL_CAPABILITY) ? { model } : {}),
+          ...(languages && has(serverId, LIVE_VOICE_LANGUAGES_CAPABILITY) ? { languages } : {}),
         }),
       ),
     stopLiveVoice: async (sessionId, serverId) =>
@@ -2541,7 +2366,13 @@ export function createHostRequestActions({
     },
     deleteAgentHistory: async (agentId, serverId) => {
       requireCapability(capabilities, serverId, CHAT_HISTORY_CAPABILITY, "error.team.historyDeleteUnsupported");
-      await request("POST", CHAT_HISTORY_ROUTES.agentDelete, ignoreResponse, { agentId }, serverId);
+      await request(
+        "POST",
+        CHAT_HISTORY_ROUTES.agentDelete,
+        ignoreResponse,
+        { agentId, deleteProviderHistory: true },
+        serverId,
+      );
     },
     listSharedTables: async (serverId) => runTeamRequest(listSharedTables(sharedTablesAdmin(serverId))),
     deleteSharedTable: async (name, serverId) => runTeamRequest(deleteSharedTable(sharedTablesAdmin(serverId), name)),
@@ -2767,7 +2598,7 @@ export function createHostRequestActions({
       );
       return found.path;
     },
-  };
+  } satisfies Partial<MobileWorkspaceActions>;
   return { checks, actions };
 }
 

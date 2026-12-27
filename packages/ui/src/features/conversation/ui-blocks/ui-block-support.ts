@@ -6,6 +6,10 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import type { UiBlockCardProps } from "./UiBlockCard";
 
+export function textColumns(text: string): number {
+  return Array.from(text).reduce((columns, character) => columns + (character >= "\u2e80" ? 2 : 1), 0);
+}
+
 export interface UiBlockProps<Spec extends UiBlockSpec>
   extends Pick<UiBlockCardProps, "busy" | "error" | "elementRef" | "class" | "onSkip"> {
   spec: Spec;
@@ -16,26 +20,14 @@ export interface UiBlockProps<Spec extends UiBlockSpec>
 
 export const PENDING_UI_BLOCK_STATE: UiBlockState = Object.freeze({ status: "pending" });
 
-export function uiBlockState({ state }: Pick<UiBlockProps<UiBlockSpec>, "state">) {
-  return state ?? PENDING_UI_BLOCK_STATE;
-}
-
-export function sendUiBlockResponse(
-  spec: UiBlockSpec,
-  candidate: UiBlockResponse,
-  accept: UiBlockProps<UiBlockSpec>["onRespond"],
-) {
-  const answer = validateUiBlockResponse(spec, candidate);
-  if (answer) accept(answer);
-  return Boolean(answer);
-}
-
 export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
-  const state = () => uiBlockState(props);
+  const state = () => props.state ?? PENDING_UI_BLOCK_STATE;
   const frozen = () => state().status !== "pending";
   const locked = () => Boolean(props.busy || props.disabled || frozen());
-  function respond(answer: UiBlockResponse, accept = props.onRespond) {
-    return !locked() && sendUiBlockResponse(props.spec, answer, accept);
+  function respond(candidate: UiBlockResponse, accept = props.onRespond) {
+    const answer = !locked() && validateUiBlockResponse(props.spec, candidate);
+    if (answer) accept(answer);
+    return Boolean(answer);
   }
   const card = {
     get status() {
@@ -66,6 +58,7 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
   return { card, state, frozen, locked, respond };
 }
 
+const LAST_SHORTCUT = 9;
 const UI_BLOCK_EARLY_POINTER_MS = 500;
 
 export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => boolean): void {
@@ -91,13 +84,12 @@ export function ignoreEarlyPointerAnswers(element: HTMLElement, pending: () => b
   );
 }
 
-const shortcuts = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-export function optionLetter(index: number) {
-  return shortcuts[index] ?? String.fromCharCode("A".charCodeAt(0) + index);
+export function lastOptionShortcut(count: number) {
+  return Math.min(LAST_SHORTCUT, count);
 }
 
 export function optionIndexForKey(key: string) {
-  if (!/^[a-z]$/iu.test(key)) return -1;
-  return shortcuts.indexOf(key.toUpperCase());
+  if (/^[1-9]$/u.test(key)) return Number(key) - 1;
+  if (/^[a-z]$/iu.test(key)) return key.toLowerCase().charCodeAt(0) - "a".charCodeAt(0);
+  return -1;
 }

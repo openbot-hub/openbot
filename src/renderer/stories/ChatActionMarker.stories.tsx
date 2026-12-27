@@ -218,7 +218,7 @@ function FeedbackSentStory(props: {
 }) {
   return (
     <main class="foundation-story">
-      <section class="chat-primitives-stage chat-primitives-stage-narrow" aria-label="Feedback sent card">
+      <section aria-label="Feedback sent card">
         <ChatActionMarker
           marker={{
             kind: "feedback-sent",

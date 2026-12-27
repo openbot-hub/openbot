@@ -1,4 +1,4 @@
-import { isUpdateActivePhase } from "@openbot/contracts/ipc";
+import { type AgentProviderId, isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
@@ -15,6 +15,7 @@ import { useLayout } from "../../layout";
 import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
+import { accountPort } from "../account/account-port";
 import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
@@ -89,9 +90,11 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   );
   const auth = useAuth();
   const { refreshHostAccountUsage } = useAgents();
-  async function refreshUsage() {
+  async function refreshUsage(provider: AgentProviderId) {
+    const { failed } = await accountPort().agent.refreshUsage(provider);
     const key = auth.accountUsageTargetKey();
     await Promise.all([refreshHostAccountUsage(), key && auth.refreshAccountUsage(key)]);
+    if (failed) throw new Error(text.t("account.usage.readFailed"));
   }
   const mediaCredits = createWorkflowMediaCredits(
     () => (windowPage.page() === "workflows" ? usage.state.serverId : null),
@@ -201,7 +204,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         serverSettingsShownSection() === "providers" && serverSettingsTarget()?.id === activeServer()?.id;
       return providers ? "providers" : null;
     }
-    return page === "pricing" ? null : page;
+    return page === "pricing" || page === "tables" ? null : page;
   };
   return (
     <PageRail
@@ -245,6 +248,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         void LibraryPanel.preload();
         prefetchStorageUsage({ serverId: server.id, input: LIBRARY_FILES_INPUT });
       }}
+      onGameStudio={usage.gameStudioAvailable() ? windowPage.openGameStudio : undefined}
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}
@@ -295,6 +299,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
                 credits={move().credits}
                 server={move().server}
                 direction={move().direction}
+                serverPictures={windowPage.creditServerPictures}
                 onChange={windowPage.adoptCredits}
                 onClose={creditMove.close}
               />

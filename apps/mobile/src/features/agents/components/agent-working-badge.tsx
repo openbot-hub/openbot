@@ -7,7 +7,7 @@ import ballLilac from "@/assets/plush/ball-lilac.webp";
 import ballMint from "@/assets/plush/ball-mint.webp";
 import ballPink from "@/assets/plush/ball-pink.webp";
 import { useAvatarHole } from "@/features/agents/components/avatar-cutout";
-import { useMotionPreference } from "@/shared/lib/motion";
+import { useLoopingMotionPreference } from "@/shared/lib/motion";
 import { createRestingClock, useRestingClock } from "@/shared/lib/resting-clock";
 
 const BALLS = [
@@ -93,7 +93,7 @@ export function AgentWorkingBadge({
 }) {
   const [background] = useThemeColor(["background"]);
   const [surface] = useCSSVariable(["--openbot-bg-surface"]);
-  const wantsHop = useMotionPreference("agentFaces") && !still;
+  const wantsHop = useLoopingMotionPreference("agentFaces") && !still;
   const clock = useRestingClock(hopClock, wantsHop);
   const scale = Math.min(avatarSize, LARGEST_BADGE_AVATAR);
   const width = Math.round(scale * PILL_WIDTH);

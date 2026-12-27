@@ -7,12 +7,14 @@ import type {
   MarketplaceSkillDetail,
   TurnRetryOffer,
 } from "@openbot/contracts/ipc";
+import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -26,6 +28,7 @@ import {
   appendSkillExample,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
+  type QueueEditBackup,
   readStoredQueueEdit,
   readStoredThreadQueueEdit,
   type StoredQueueEdit,
@@ -35,6 +38,7 @@ import {
 import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, previewPageOwner } from "./conversation-port";
+import { discardDraft } from "./conversation-runtime";
 import type {
   ComposerDraft,
   ConversationProps,
@@ -55,7 +59,7 @@ import type { SideQuestionState } from "./stores/side-question-store";
 import type { ThreadImport } from "./stores/thread-composer-actions";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { KeptVoiceRecordings, VoiceCloudStream } from "./stores/voice-store";
-import type { VoiceStopNotice } from "./voice-status";
+import { type VoiceStop, voiceStopText } from "./voice-status";
 
 export interface FeedbackFix {
   number: number;
@@ -111,6 +115,7 @@ interface ConversationResources {
       }
     | undefined;
   voiceDisposed: boolean;
+  voiceLanguageDownloading: boolean;
   voiceRequestGeneration: number;
   filePreviewRequestGeneration: number;
   runtimeSettingsSaveTails: Map<string, Promise<boolean>>;
@@ -129,6 +134,7 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
@@ -153,7 +159,9 @@ export function createStableConversationState(
   const [editingServerId, setEditingServerId] = createSignal<string | null>(restoredEdit?.serverId ?? null);
   const [editingEditId, setEditingEditId] = createSignal<string | null>(restoredEdit?.editId ?? null);
   const [editingDeliveryId, setEditingDeliveryId] = createSignal<string | null>(restoredEdit?.deliveryId ?? null);
-  const [editingDraftBackup, setEditingDraftBackup] = createSignal<ComposerDraft | null>(restoredEdit?.backup ?? null);
+  const [editingDraftBackup, setEditingDraftBackup] = createSignal<QueueEditBackup | null>(
+    restoredEdit?.backup ?? null,
+  );
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
@@ -189,6 +197,7 @@ export function createStableConversationState(
         link?: string;
         details?: string;
         notice?: true;
+        compactionRefusal?: true;
         retry?: { offer: TurnRetryOffer; provider: string | null };
       }
     >
@@ -232,6 +241,7 @@ export function createStableConversationState(
         };
         try {
           window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(current));
+          saveLocalStorageToDisk();
         } catch {
           setConversationErrors((currentErrors) => ({
             ...currentErrors,
@@ -288,8 +298,35 @@ export function createStableConversationState(
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
-  const [voiceStopNotice, setVoiceStopNotice] = createSignal<(ConversationTarget & { notice: VoiceStopNotice }) | null>(
-    null,
+  const [voiceStopNotice, setVoiceStopNotice] = createSignal<VoiceStop | null>(null);
+  const [shownConversations, setShownConversations] = createSignal(0);
+  const trackShownConversation = () => {
+    setShownConversations((count) => count + 1);
+    return () => {
+      setShownConversations((count) => count - 1);
+    };
+  };
+  createEffect(
+    () => {
+      const stop = voiceStopNotice();
+      return stop?.reason === "left" && shownConversations() === 0 ? voiceStopText(stop) : null;
+    },
+    (text) => {
+      if (!text) {
+        toast.dismiss(LEFT_RECORDING_TOAST_ID);
+        return;
+      }
+      const timer = setTimeout(() =>
+        toast.warning(text, {
+          id: LEFT_RECORDING_TOAST_ID,
+          duration: Number.POSITIVE_INFINITY,
+          onDismiss: () => {
+            if (untrack(shownConversations) === 0) setVoiceStopNotice(null);
+          },
+        }),
+      );
+      return () => clearTimeout(timer);
+    },
   );
   const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
@@ -344,6 +381,7 @@ export function createStableConversationState(
     voiceThreadSend: false,
     voiceSubmitRequest: undefined,
     voiceDisposed: false,
+    voiceLanguageDownloading: false,
     voiceRequestGeneration: 0,
     filePreviewRequestGeneration: 0,
     runtimeSettingsSaveTails: new Map(),
@@ -493,6 +531,7 @@ export function createStableConversationState(
     setVoiceThreadKey,
     voiceLevels,
     setVoiceLevels,
+    trackShownConversation,
     voiceStopNotice,
     setVoiceStopNotice,
     voiceLanguageChoice,
@@ -509,7 +548,22 @@ export function createStableConversationState(
   };
 }
 
-export function createServerConversationState(keepSidePanelFiles = false) {
+type TasksPageDraft = Pick<ComposerDraft, "text" | "attachments"> & { sendingId?: string };
+
+export function createServerConversationState(keepSidePanelFiles = false, desktopServerId?: string) {
+  const [tasksPageDrafts, setTasksPageDrafts] = createStore<Record<string, Record<string, TasksPageDraft>>>({});
+  onCleanup(() => {
+    if (desktopServerId) {
+      const unsent = untrack(() =>
+        Object.values(tasksPageDrafts)
+          .flatMap((drafts) => Object.values(drafts))
+          .filter((draft) => !draft.sendingId)
+          .flatMap((draft) => draft.attachments.map((file) => file.id)),
+      );
+      for (const id of unsent) discardDraft(conversationPort().agent, id, desktopServerId);
+    }
+    setTasksPageDrafts(() => ({}));
+  });
   const storedSidePanels = keepSidePanelFiles ? readStoredSidePanels() : { shown: false, side: {} };
   const [showComposerActions, setShowComposerActions] = createSignal(false);
   const [importingDrafts, setImportingDrafts] = createSignal<ReadonlySet<string>>(new Set());
@@ -527,6 +581,7 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     splits: {},
     subagents: {},
     threads: {},
+    teammates: {},
   });
   const [sidePanelShown, setSidePanelShown] = createSignal(storedSidePanels.shown);
   if (keepSidePanelFiles) writeSidePanelsOnChange(sidePanels, rightPanels);
@@ -550,12 +605,13 @@ export function createServerConversationState(keepSidePanelFiles = false) {
   const [activeChatSearchIndex, setActiveChatSearchIndex] = createSignal(-1);
   const [chatSearchMessageIds, setChatSearchMessageIds] = createSignal<string[]>([]);
   const [chatSearchTotal, setChatSearchTotal] = createSignal(0);
-  const [hiddenAwaitingReplyIds, setHiddenAwaitingReplyIds] = createSignal<ReadonlySet<string>>(new Set());
   const [sideQuestions, setSideQuestions] = createStore<Record<string, SideQuestionState>>({});
   const [chatBrowserWindowBridges, setChatBrowserWindowBridges] = createSignal(0);
   const voiceSessions = createVoiceSessions();
 
   return {
+    tasksPageDrafts,
+    setTasksPageDrafts,
     showComposerActions,
     setShowComposerActions,
     importingDrafts,
@@ -604,8 +660,6 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     setChatSearchMessageIds,
     chatSearchTotal,
     setChatSearchTotal,
-    hiddenAwaitingReplyIds,
-    setHiddenAwaitingReplyIds,
     sideQuestions,
     setSideQuestions,
     chatBrowserWindowBridges,

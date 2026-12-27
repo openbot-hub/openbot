@@ -56,7 +56,16 @@ export const CATALOG_PIN_MOVES: ReadonlyArray<{
   name: string;
   earlier: ReadonlyArray<readonly string[]>;
   current: readonly string[];
-}> = [{ name: "apple-apps", earlier: [["-y", "mcp-icloud@2.1.3"]], current: ["-y", "mcp-icloud@2.1.4"] }];
+}> = [
+  {
+    name: "apple-apps",
+    earlier: [
+      ["-y", "mcp-icloud@2.1.3"],
+      ["-y", "mcp-icloud@2.1.4"],
+    ],
+    current: ["-y", "mcp-icloud@2.2.1"],
+  },
+];
 
 function isCatalogNpxRow(row: DynamicRecord, name: string, args: readonly string[]): boolean {
   return row.name === name && row.transport === "stdio" && row.command === "npx" && isStringList(row.args_json, args);
@@ -152,7 +161,7 @@ export class McpServerStore {
         stored.workingDirectory,
         stored.url,
         JSON.stringify(stored.headers),
-        existing ? this.positionOf(stored.id) : this.nextPosition(),
+        this.nextPosition(),
         now,
         now,
       );
@@ -241,15 +250,6 @@ export class McpServerStore {
       .prepare("SELECT 1 AS taken FROM projection_mcp_servers WHERE name = ? AND mcp_server_id IS NOT ?")
       .get(name, exceptId);
     return databaseRow(row) !== null;
-  }
-
-  private positionOf(mcpServerId: string): number {
-    const row = databaseRow(
-      this.database.connection
-        .prepare("SELECT position FROM projection_mcp_servers WHERE mcp_server_id = ?")
-        .get(mcpServerId),
-    );
-    return row ? requiredNumberColumn(row, "position") : this.nextPosition();
   }
 
   private nextPosition(): number {

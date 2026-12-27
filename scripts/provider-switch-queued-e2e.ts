@@ -121,6 +121,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -138,6 +139,7 @@ const teamBrowser: TeamApiBrowser = {
   dispatchViewInput: unused,
   copyViewSelection: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
   importSignIn: unused,
   answerHttpSignIn: unused,
   changeElementNotes: unused,
@@ -377,10 +379,10 @@ try {
   const blocked = await create("Blocked");
   const idle = await create("Idle");
   assert.equal(blocked.provider, "codex");
-  await assert.rejects(runCauseEffect(agents.ensureProvider("codex")), (error: Error) => {
-    report.codexFailure = error.message;
-    return /ChatGPT is not downloaded/.test(error.message);
-  });
+  const codex = agents.getStatus().providers?.find((provider) => provider.id === "codex");
+  assert.ok(codex?.message);
+  assert.match(codex.message, /ChatGPT is not downloaded/);
+  report.codexFailure = codex.message;
   const queueRoutine = (agentId: string, label: string) =>
     runCauseEffect(
       agents.enqueueRoutineHandoff({

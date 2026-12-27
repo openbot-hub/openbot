@@ -1,6 +1,7 @@
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { SHARED_TABLE_ROWS_CAPABILITY } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { matchingSourceKeys } from "@openbot/i18n";
 import {
   ConversationLoadNotice,
@@ -35,13 +36,14 @@ import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServer
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
 import { ScreenAskHost } from "./features/screen-ask/ScreenAskHost";
+import { trackConnectionBar } from "./features/servers/connection-bar";
 import { DefaultServerRecovery } from "./features/servers/DefaultServerRecovery";
 import { EmptyWorkspace } from "./features/servers/EmptyWorkspace";
 import { createHostedUpsellOffline } from "./features/servers/hosted-server-upsell-controller";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { renewServerPlan } from "./features/servers/server-actions";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
+import { serverCanAdminister, serverConnectionBlocked } from "./features/servers/server-capabilities";
 import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
 import { serverWaveRunning } from "./features/servers/server-sweep";
@@ -61,7 +63,7 @@ import { keepSavedWindow } from "./features/window/startup-window-store";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
-import { useWindowPage } from "./features/window/window-page-context";
+import { useWindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { createGlobalShortcutToasts } from "./global-shortcut-toast";
 import { useLayout } from "./layout";
@@ -177,57 +179,44 @@ export function WorkspaceShell(props: {
     );
   }
   const tasksSupported = () => activeServerSupportsCapability(AGENT_TASKS_CAPABILITY);
-  createEffect(
-    () => {
-      const server = activeServer();
-      return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "library") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "crm") return false;
-      if (usage.crmEnabled() === false) return true;
-      return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, CRM_CAPABILITY);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "email") return false;
-      if (usage.emailEnabled() === false) return true;
-      return !!server?.compatibility?.hostAppVersion && !serverHasEmail(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (dashboardWindow || usage.state.serverId === null || usage.state.view !== "dashboard") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverHasDashboard(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
+  const closeUsageWhen = (unsupported: () => boolean) =>
+    createEffect(unsupported, (close) => {
+      if (close) usage.closeUsage();
+    });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null) return false;
+    if (usage.state.view === "game-studio")
+      return (server?.kind === "local" || !!server?.compatibility?.hostAppVersion) && !usage.gameStudioAvailable();
+    if (usage.state.view !== "library") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "crm") return false;
+    if (usage.crmEnabled() === false) return true;
+    return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, CRM_CAPABILITY);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "tables") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, SHARED_TABLE_ROWS_CAPABILITY);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (usage.state.serverId === null || usage.state.view !== "email") return false;
+    if (usage.emailEnabled() === false) return true;
+    return !!server?.compatibility?.hostAppVersion && !serverHasEmail(server);
+  });
+  closeUsageWhen(() => {
+    const server = activeServer();
+    if (dashboardWindow || usage.state.serverId === null || usage.state.view !== "dashboard") return false;
+    return !!server?.compatibility?.hostAppVersion && !serverHasDashboard(server);
+  });
   const paywall = createServerPaywall({
     server: activeServer,
     subscribe: (request) => serversPort().hostedServers.openCustomCheckout(request),
@@ -250,11 +239,7 @@ export function WorkspaceShell(props: {
     if (paywallServer) return paywallServer;
     const server = activeServer();
     if (server?.kind !== "remote" || server.hostedSleep) return null;
-    return server.state === "incompatible" ||
-      serverPlanBlocks(server, planDeletesAt(server.id)) ||
-      (server.issue && server.issue.code !== "network_unavailable")
-      ? server
-      : null;
+    return serverConnectionBlocked(server) || serverPlanBlocks(server, planDeletesAt(server.id)) ? server : null;
   });
   const planScreenShown = () => serverPlanScreenShown(blockedRemoteServer(), planDeletesAt);
   const retryBlockedServer = (serverId: string) => {
@@ -316,19 +301,6 @@ export function WorkspaceShell(props: {
       scope.retry();
     } else void retryServerConnection(server.id);
   };
-  if (!secondaryWindow)
-    createServerConnectionToast(() => {
-      const server = activeServer();
-      return server?.kind === "remote"
-        ? {
-            id: server.id,
-            name: server.name,
-            ready: scope.loaded(),
-            quiet: Boolean(server.hostedSleep || server.hostRestart?.state === "restarting" || blockedRemoteServer()),
-          }
-        : null;
-    });
-
   const connectionPhase = () =>
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
@@ -359,6 +331,31 @@ export function WorkspaceShell(props: {
       activeServer()?.state === "online" ||
       activeServer()?.state === "connecting" ||
       (activeServer()?.state === "offline" && !activeServer()?.issue));
+  const frameNarrowPane = () => {
+    if (secondaryWindow) return undefined;
+    return windowPage.page() === "agents" ? layout.narrowPane() : "conversation";
+  };
+  const connectionBarVisible = () =>
+    connectionShown() &&
+    !fullWindowLoading() &&
+    scope.connection.synced &&
+    !remoteDesktopWorkspaceVisible() &&
+    windowPageKind(windowPage.page()) === "agents" &&
+    !(layout.narrowWindow() && frameNarrowPane() === "workspace");
+  const setConnectionBar = trackConnectionBar(connectionBarVisible);
+  if (!secondaryWindow)
+    createServerConnectionToast(() => {
+      const server = activeServer();
+      return server?.kind === "remote"
+        ? {
+            id: server.id,
+            name: server.name,
+            ready: scope.loaded(),
+            quiet: Boolean(server.hostedSleep || server.hostRestart?.state === "restarting" || blockedRemoteServer()),
+            barVisible: connectionBarVisible(),
+          }
+        : null;
+    });
   const chatLoading = () =>
     !connectionShown() &&
     agentChatOpen() &&
@@ -450,6 +447,7 @@ export function WorkspaceShell(props: {
       onManage={() => settings.openAppSettings(null, "hosted-servers")}
       onSwitchAccount={ownerSignedOutHere() ? switchAccount : undefined}
       upsell={offlineUpsell()}
+      barRef={setConnectionBar}
     />
   );
 
@@ -496,7 +494,7 @@ export function WorkspaceShell(props: {
       },
       showShortcuts: () => settings.openAppSettings(undefined, "keyboard"),
     });
-    createGlobalShortcutToasts(() => settings.openAppSettings(undefined, "keyboard"));
+    createGlobalShortcutToasts((tab) => settings.openAppSettings(undefined, tab));
     createHostRestartToasts(() => remoteHosts().filter((host) => !followsServerUpdate(host.id)));
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
@@ -507,14 +505,12 @@ export function WorkspaceShell(props: {
     if (dashboardWindow) return "app-frame-dashboard-window";
     return windowAgentDock() ? "app-frame-agent-dock" : undefined;
   };
-  const frameNarrowPane = () => {
-    if (secondaryWindow) return undefined;
-    return windowPage.page() === "agents" ? layout.narrowPane() : "conversation";
-  };
 
   return (
     <ConnectorsProvider>
-      <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
+      <WindowBackdrop
+        remoteContent={serversLoaded() && servers().every((server) => remoteChatContent.enabled(server.id))}
+      />
       <div class="app-window">
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
@@ -561,7 +557,7 @@ export function WorkspaceShell(props: {
             <Show when={!secondaryWindow}>
               <WorkspaceServerRail />
               <Show when={!fullScreenServer() && !noServers()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
+                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} primaryAgent={followUps.primary()} />
               </Show>
             </Show>
           }
@@ -582,6 +578,7 @@ export function WorkspaceShell(props: {
               <TasksPanel
                 serverId={serverId()}
                 hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
+                ownChatColor={props.account().chatColor ?? undefined}
                 onBack={usage.closeUsage}
               />
             )}

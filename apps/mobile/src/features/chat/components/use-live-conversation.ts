@@ -5,9 +5,16 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isAgentAnswer,
+  isSpeechLanguage,
   latestTurnAnswer,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
+import {
+  comparableWords,
+  GOODBYE_LIMIT_MS,
+  type VoiceCallEnding,
+  voiceCallEnding,
+} from "@openbot/contracts/voice-call-ending";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useEffect, useId, useRef, useState } from "react";
 import { BackHandler } from "react-native";
@@ -24,7 +31,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { supportLog } from "@/features/support/model/support-log";
-import { type ReplyReading, replyVoiceFailureText, streamReply } from "@/features/voice/model/reply-voice";
+import { type ReplyReading, readReply, replyVoiceFailureText, streamReply } from "@/features/voice/model/reply-voice";
 import { conversationAudioSupported, speechNative } from "@/features/voice/model/speech-native";
 import { playVoiceCue, voiceCuesOn } from "@/features/voice/model/voice-cues";
 import {
@@ -46,6 +53,7 @@ const REPLY_GRACE_MS = 5_000;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 export const PRESENCE_OPEN = { duration: 460, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 export const PRESENCE_CLOSE = { duration: 400, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+export const CLOSE_LIMIT_MS = PRESENCE_CLOSE.duration + 200;
 const SPEAKING_PULSE_MS = 420;
 const MAX_TURN_MS = 60_000;
 const INTERRUPTION_CONFIRM_MS = 2_500;
@@ -53,23 +61,16 @@ const INTERRUPTION_MIN_LETTERS = 3;
 const SHORT_LISTEN_MS = 2_000;
 const SHORT_LISTEN_LIMIT = 3;
 
-function letters(text: string): string {
-  return text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 function echoesReply(said: string, reply: string): boolean {
-  const spoken = letters(reply);
+  const spoken = comparableWords(reply);
   if (UNSPACED_SCRIPT.test(said)) return spoken.includes(said);
   return ` ${spoken} `.includes(` ${said} `);
 }
 
 function interruptsReply(heard: string, reply: string): boolean {
-  const said = letters(heard);
+  const said = comparableWords(heard);
   return said.replace(/ /g, "").length >= INTERRUPTION_MIN_LETTERS && !echoesReply(said, reply);
 }
 
@@ -122,6 +123,7 @@ interface LiveConversationInput {
   background: boolean;
   endsOnBack: boolean;
   conversation: { messages: readonly ConversationMessage[]; activeTurnId: string | null } | null;
+  agentName: string;
   provider: AgentProviderRef | undefined;
   channel: LiveChannel | null;
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
@@ -138,6 +140,7 @@ interface LiveConversationState {
   exit: "cancel" | null;
   speakerId: string | null;
   spoke: boolean;
+  betweenUpdates?: boolean;
 }
 
 const CLOSED: LiveConversationState = {
@@ -149,6 +152,7 @@ const CLOSED: LiveConversationState = {
   exit: null,
   speakerId: null,
   spoke: false,
+  betweenUpdates: false,
 };
 
 export interface LiveConversation extends LiveConversationState {
@@ -233,7 +237,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
   useEffect(() => {
     const module = speechNative;
     if (!converses || !module || !conversationAudioSupported) return;
-    module.setConversation?.(true, voiceProcessing);
+    module.setConversation(true, voiceProcessing);
     const subscriptions = [
       module.addListener("onCaptureLevel", ({ speaking }) => controller.voice(speaking)),
       module.addListener("onInterruption", controller.interrupted),
@@ -243,7 +247,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
     ];
     return () => {
       for (const subscription of subscriptions) subscription.remove();
-      module.setConversation?.(false, false);
+      module.setConversation(false, false);
     };
   }, [controller, converses, voiceProcessing]);
 
@@ -262,6 +266,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
 
   return {
     ...state,
+    phase: state.betweenUpdates ? "thinking" : state.phase,
     available,
     micOpen: dictation.phase === "listening",
     level: state.phase === "speaking" ? speechLevel : dictation.level,
@@ -317,12 +322,14 @@ function createController({
 }) {
   let open = false;
   let exiting = false;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let phase: LiveConversationPhase = "starting";
   let muted = false;
   let heard = "";
   let pending: PendingReply | null = null;
   let reading: ReplyReading | null = null;
   let held = false;
+  let betweenUpdates = false;
   let heardPart: string | null = null;
   let readIds: string[] = [];
   let speakerId: string | null = null;
@@ -335,6 +342,7 @@ function createController({
   let watching = false;
   let interruption: { reply: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
+  let goodbyeTimer: ReturnType<typeof setTimeout> | null = null;
   let sessionListened = false;
   let cueStarted = false;
   let cueDue = false;
@@ -347,7 +355,8 @@ function createController({
   const update = (change: Partial<LiveConversationState>) => setState((current) => ({ ...current, ...change }));
   const setPhase = (next: LiveConversationPhase) => {
     phase = next;
-    update({ phase: next });
+    betweenUpdates = false;
+    update({ phase: next, betweenUpdates });
   };
   const setMuted = (next: boolean) => {
     muted = next;
@@ -365,16 +374,15 @@ function createController({
   function stopWatching(): void {
     if (!watching) return;
     watching = false;
-    speechNative?.cancelCapture?.();
+    speechNative?.cancelCapture();
   }
 
   function watchForInterruption(): void {
     const native = speechNative;
-    if (watching || muted || !open || exiting || phase !== "speaking" || interruption) return;
+    if (watching || muted || !open || exiting || phase !== "speaking" || interruption || goodbyeTimer) return;
     if (!conversationAudioSupported || !useVoiceSettings.getState().interruptions) return;
     const current = dictation();
-    if (!native?.startCapture || current?.phase !== "idle" || !current.liveText || !native.conversationDuplex?.())
-      return;
+    if (!native || current?.phase !== "idle" || !current.liveText || !native.conversationDuplex()) return;
     watching = true;
     native.startCapture("monitor").catch(() => {
       watching = false;
@@ -400,8 +408,8 @@ function createController({
   }
 
   function continuePlayback(): void {
-    speechNative?.resumePlayback?.();
-    speakingPulse(speechLevel);
+    speechNative?.resumePlayback();
+    if (!betweenUpdates) speakingPulse(speechLevel);
     watchForInterruption();
   }
 
@@ -413,8 +421,16 @@ function createController({
     stopWatching();
     cancelAnimation(speechLevel);
     speechLevel.set(0);
-    speechNative?.pausePlayback?.();
+    speechNative?.pausePlayback();
     setHeld(true);
+  }
+
+  function waitForNextUpdate(): void {
+    if (phase !== "speaking" || held) return;
+    cancelAnimation(speechLevel);
+    speechLevel.set(0);
+    betweenUpdates = true;
+    update({ betweenUpdates, caption: "" });
   }
 
   function continueHeldReply(messages: readonly ConversationMessage[]): void {
@@ -459,8 +475,10 @@ function createController({
   function clearTimers(): void {
     if (pauseTimer) clearTimeout(pauseTimer);
     if (graceTimer) clearTimeout(graceTimer);
+    if (goodbyeTimer) clearTimeout(goodbyeTimer);
     pauseTimer = null;
     graceTimer = null;
+    goodbyeTimer = null;
   }
 
   function stopSpeaking(): void {
@@ -517,6 +535,11 @@ function createController({
       listen();
       return;
     }
+    const ending = voiceCallEnding(text, input().agentName);
+    if (ending) {
+      leave(text, ending);
+      return;
+    }
     const message = input().send(text);
     if (!message) {
       cueDue = true;
@@ -544,6 +567,32 @@ function createController({
     followReply();
   }
 
+  function leave(text: string, ending: VoiceCallEnding): void {
+    pending = null;
+    setPhase("thinking");
+    update({ caption: text, error: null });
+    const own = generation;
+    const finish = () => {
+      if (own === generation) end();
+    };
+    goodbyeTimer = setTimeout(finish, GOODBYE_LIMIT_MS);
+    reading = readReply(
+      ending.goodbye,
+      {
+        onPart: (part) => {
+          if (own !== generation) return;
+          setPhase("speaking");
+          speakingPulse(speechLevel);
+          setCaption(part);
+        },
+        onDone: finish,
+        onError: finish,
+      },
+      undefined,
+      isSpeechLanguage(ending.language) ? ending.language : undefined,
+    );
+  }
+
   function readAnswer(answer: ConversationMessage, complete: boolean, settled = false): void {
     if (held) stopSpeaking();
     if (!reading) {
@@ -553,17 +602,20 @@ function createController({
           if (own !== generation) return;
           heardPart = part;
           if (held) return;
-          if (phase !== "speaking") {
+          if (phase !== "speaking" || betweenUpdates) {
             if (pauseTimer) clearTimeout(pauseTimer);
             pauseTimer = null;
             setPhase("speaking");
-            speakingPulse(speechLevel);
+            if (!interruption) speakingPulse(speechLevel);
             watchForInterruption();
           }
           if (!interruption) setCaption(part);
         },
         onPartDone: () => {
           if (own === generation && held) stopSpeaking();
+        },
+        onCaughtUp: () => {
+          if (own === generation) waitForNextUpdate();
         },
         onDone: () => {
           if (own !== generation || !open) return;
@@ -731,7 +783,7 @@ function createController({
   }
 
   function connection(online: boolean): void {
-    if (!open || exiting) return;
+    if (!open || exiting || goodbyeTimer) return;
     if (!online && phase !== "offline") {
       drop();
       dictation()?.cancel();
@@ -745,9 +797,35 @@ function createController({
   }
 
   function closed(): void {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = null;
+    if (!exiting) return;
     open = false;
     exiting = false;
     setState(() => CLOSED);
+  }
+
+  function end(): void {
+    if (!open || exiting) return;
+    exiting = true;
+    drop();
+    dictation()?.cancel();
+    if (cueStarted && voiceCuesOn()) void playVoiceCue("end", "separate");
+    update({ exit: "cancel" });
+    void haptics.selection();
+    mobileAnalytics.track("voice_conversation_action", {
+      action: "end",
+      server_kind: "remote",
+      result: "succeeded",
+      duration_ms: performance.now() - startedAt,
+      turn_count: turns,
+    });
+    closeTimer = setTimeout(closed, CLOSE_LIMIT_MS);
+    presence.set(
+      withTiming(0, PRESENCE_CLOSE, (finished) => {
+        if (finished) scheduleOnRN(closed);
+      }),
+    );
   }
 
   return {
@@ -782,7 +860,7 @@ function createController({
     },
     interrupted(): void {
       if (!open || exiting || phase !== "speaking" || !watching || interruption) {
-        if (!held) speechNative?.resumePlayback?.();
+        if (!held) speechNative?.resumePlayback();
         return;
       }
       watching = false;
@@ -790,7 +868,7 @@ function createController({
       speechLevel.set(0);
       void haptics.impact("light");
       interruption = { reply: replyText(), timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS) };
-      if (!dictation()?.capture) speechNative?.cancelCapture?.();
+      if (!dictation()?.capture) speechNative?.cancelCapture();
       if (!dictation()?.start("")) resumeReply();
     },
     followReply,
@@ -852,32 +930,17 @@ function createController({
     },
     interrupt(): void {
       if (!open || exiting || (phase !== "thinking" && phase !== "speaking")) return;
+      if (goodbyeTimer) {
+        end();
+        return;
+      }
       void haptics.impact("light");
       listen();
       cueDue = false;
     },
-    end(): void {
-      if (!open || exiting) return;
-      exiting = true;
-      drop();
-      dictation()?.cancel();
-      if (cueStarted && voiceCuesOn()) void playVoiceCue("end", "separate");
-      update({ exit: "cancel" });
-      void haptics.selection();
-      mobileAnalytics.track("voice_conversation_action", {
-        action: "end",
-        server_kind: "remote",
-        result: "succeeded",
-        duration_ms: performance.now() - startedAt,
-        turn_count: turns,
-      });
-      presence.set(
-        withTiming(0, PRESENCE_CLOSE, (finished) => {
-          if (finished) scheduleOnRN(closed);
-        }),
-      );
-    },
+    end,
     dispose(): void {
+      if (closeTimer) clearTimeout(closeTimer);
       if (open) stopSpeaking();
       generation += 1;
       clearInterruption();

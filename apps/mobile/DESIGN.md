@@ -184,8 +184,12 @@ motion are the same. One file keeps its own card. An audio file always keeps its
   cover shows a page in the color of its type (`FILE_TONE_COLORS`), the name and the size.
 - A cover has one control: download, a progress ring with a stop button, or retry. A file over
   10 MB waits for a tap, unless automatic download is on. Its cover has no picture until then.
-- The count under the stack opens the gallery page (`image-gallery-screen.tsx`). It has the
-  same covers in a grid, and a native menu with Download all, Save all to Files and Share all.
+- The front card of a file stack shows its position, such as "1 of 6", at the top start corner. A
+  document cover hides the names of the cards behind it, so the position tells the user to swipe. The
+  image stack has no position, because its pictures show behind the front card.
+- Under a file stack, a "See all 6 files" button opens the gallery page (`image-gallery-screen.tsx`).
+  Under an image stack, the count opens it. The page has the same covers in a grid, and a native menu
+  with Download all, Save all to Files and Share all.
 
 ## Wide windows and foldables
 
@@ -439,7 +443,7 @@ Reuse the settings compositions in `src/features/settings/components/settings-co
 Groups use HeroUI `ListGroup` without shadows, regular-weight primary text, smaller muted
 supporting text, and inset hairline separators. Section captions use normal casing. Avoid heavy
 labels, uppercase section titles, decorative cards and tinted gray backgrounds. Account portraits
-can use `ProfileAvatar neutral`; agent colors still convey their own identities.
+can use `ProfileAvatar`; agent colors still convey their own identities.
 
 Action rows use the same flat grouped surface as navigation rows. Sign-out and photo-removal
 rows do not have chevrons; destructive actions use `text-danger-text` instead of a filled red block.
@@ -532,6 +536,33 @@ space of the same height at its end, so large text scrolls clear of the scene. W
 the scene stands still, fades in and out, and nothing falls. Turn a picture only in 2D (`rotate`,
 `scaleX`): a 3D turn can change the order of the layers on iOS.
 
+### Low power mode
+
+Settings › Low power mode (`features/low-power`) reduces the parts of the app that use the battery. It
+starts at 15% or less when the phone does not charge, or while the battery saver of the phone is on. It
+stops on the charger, 5% above the start level, or when the battery saver goes off. The 5% keep it from
+switching on and off around the start level. iOS gives the battery level in steps of 5%.
+
+- Each part has a switch: animations, loading chats ahead, large files, background refresh and reply
+  haptics. New code that uses the battery without a tap from the user reads `useLowPowerReduces` or
+  `lowPowerReduces`. The mode never changes a
+  setting that the user saved, and it does not touch notifications, messages, calls or agents.
+- Animations means only motion that repeats by itself: agent faces, working dots, the thinking shine,
+  reply typing, spinners, backdrops, the voice aurora and glows. A new loop reads `useLoopingMotion` or
+  `useLoopingMotionPreference`. Motion that the user starts stays: swipes, the drawer, sheets, screen
+  changes, layout changes and presses. So the mode does not change `useReducedMotion`, HeroUI or
+  `ReducedMotionConfig`, and it must not look like Reduce Motion.
+- With animations reduced, a page of an agent in the backdrop is not shown, because the app cannot
+  stop its motion. Its base color shows.
+- The block at the top of Home tells that the mode is on (`LowPowerBlock`). It has the look and the
+  place of the update block, and the update block waits for it. It stays until the user taps OK or Keep
+  full power, and it does not come back at the next start of the app. Keep full power lasts until the
+  battery is charged or the battery saver is off, and 12 hours at most. "Back to full power" closes after 4 seconds, and shows
+  only when the user saw the first block. A change that the user makes in Settings shows no block.
+- This is an exception to the rule for the state Done ("No toast or badge"): the phone makes this
+  change, not the user.
+- A build without the `ExpoBattery` native module does not show the setting.
+
 ### Proactivity
 
 Settings › Proactivity has the tabs, the pictures and the order of the desktop page: the main switch,
@@ -555,6 +586,9 @@ window backdrop in the Ambient look: a quiet layer, not a wallpaper.
 - `ChatBackdropLayer` draws the choice, then the base color of the scene over it by the Calm–Vivid
   strength: most where the messages are in a chat. The base color replaces the chat background
   color, as on the desktop, and Settings disables that color while a backdrop shows.
+- Threads and side questions show the backdrop and the chat background color of the main chat. Each
+  screen with chat messages takes its color from `useChatScreenBackground` and draws
+  `ChatBackdropLayer`.
 - With a backdrop, Home shows the backdrop behind the big header and the pinned agents, and the
   list is a card with a 28 pt rounded top and no shadow (`home-backdrop-card.tsx`). The backdrop is a
   fixed layer under the clear list (`HomeBackdropBand`, down to the top of the card at rest), so the

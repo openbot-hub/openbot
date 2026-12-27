@@ -1,4 +1,4 @@
-import { type VaultItemKind, type VaultSaveInput, vaultExpiryText } from "@openbot/contracts/ipc";
+import { type VaultItemKind, type VaultSaveInput, vaultFormValues } from "@openbot/contracts/ipc";
 import {
   type ConversationUiBlock,
   isSecretFormField,
@@ -12,7 +12,8 @@ import {
   uiBlockOutcomeText,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
-import { localizeGmailSendCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source-languages";
+import { ArchiveThreadsCard } from "@openbot/ui/features/conversation/ArchiveThreadsCard";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { UiBlockingBlock } from "@openbot/ui/features/conversation/ui-blocks/UiBlockingBlock";
@@ -21,11 +22,12 @@ import type { VaultRequestScope } from "@openbot/ui/features/vault/VaultPanel";
 import { VaultRequestCard } from "@openbot/ui/features/vault/VaultRequestCard";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
-import type { ConversationProps, PromptAnswer } from "./conversation-types";
+import type { ConversationProps, ConversationThreads, PromptAnswer } from "./conversation-types";
 
 export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   block: ConversationUiBlock;
   agentId?: string | undefined;
+  threads?: Pick<ConversationThreads, "tasks" | "onRestoreThreads"> | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   onAnswer?: PromptAnswer | undefined;
@@ -37,27 +39,6 @@ export interface UiBlockPromptProps extends Pick<ConversationProps, "agents"> {
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   onAnswered?: (() => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
-}
-
-function vaultFormValues(input: VaultSaveInput): Record<string, string> {
-  switch (input.kind) {
-    case "login":
-      return { website: input.website, username: input.username, password: input.password ?? "" };
-    case "card":
-      return {
-        label: input.label,
-        nameOnCard: input.nameOnCard,
-        number: input.number ?? "",
-        expiry: vaultExpiryText(input.expMonth, input.expYear),
-        securityCode: input.securityCode ?? "",
-      };
-    case "contact": {
-      const { kind: _kind, id: _id, agents: _agents, ...fields } = input;
-      return fields;
-    }
-    case "apiKey":
-      return {};
-  }
 }
 
 interface ApiKeyRequest {
@@ -101,7 +82,7 @@ function createSubmission(props: UiBlockPromptProps) {
   };
   const busy = () => submission()?.phase === "sending";
   let sending = false;
-  async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false) {
+  async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false, skipped = false) {
     if (sending || !props.onAnswer || current().status !== "pending") return;
     sending = true;
     change({ phase: "sending" });
@@ -109,6 +90,7 @@ function createSubmission(props: UiBlockPromptProps) {
     let accepted = false;
     try {
       accepted = await props.onAnswer(answers, {
+        skipped,
         onError(cause) {
           failure = cause;
         },
@@ -134,9 +116,9 @@ function createSubmission(props: UiBlockPromptProps) {
 }
 
 export function UiBlockPrompt(props: UiBlockPromptProps) {
-  const { format, sourceText, locale } = useText();
+  const { t, format, sourceText, locale } = useText();
   const shownSpec = createMemo(() =>
-    props.block.spec.type === "confirm" ? localizeGmailSendCard(props.block.spec, locale()) : props.block.spec,
+    props.block.spec.type === "confirm" ? localizeHostCard(props.block.spec, locale()) : props.block.spec,
   );
   const { current, busy, error, send } = createSubmission(props);
   const register = (element: HTMLElement | undefined) => {
@@ -174,7 +156,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
   function skip() {
     const cancelled: Parameters<PromptAnswer>[0] = {};
     for (const { id } of uiBlockFallbackQuestions(props.block.spec)) cancelled[id] = [];
-    void send(cancelled, { status: "closed" });
+    void send(cancelled, { status: "closed" }, false, true);
   }
   const decline = () => (props.onAnswer ? skip : undefined);
   const apiKeyRequest = createMemo(() => apiKeyRequestOf(props.block));
@@ -218,6 +200,14 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
   const vaultRequest = (): VaultItemKind | undefined =>
     props.block.vault?.kind ?? (apiKeyRequest() ? "apiKey" : undefined);
 
+  const archiveApproved = () => state().response?.actionId === "archive";
+  const archivedThreadIds = () => {
+    if (!archiveApproved()) return [];
+    const open = new Set(props.threads?.tasks.flatMap((task) => (task.state === "closed" ? [] : [task.id])));
+    return (props.block.archiveThreads ?? []).flatMap(({ id }) => (open.has(id) ? [] : [id]));
+  };
+  const archiveUndone = () => archiveApproved() && archivedThreadIds().length === 0;
+
   return (
     <Show when={props.block.health} fallback={vaultOrBlockCard()}>
       {(health) => (
@@ -237,7 +227,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
 
   function vaultOrBlockCard() {
     return (
-      <Show when={vaultRequest()} fallback={uiBlockCard()}>
+      <Show when={vaultRequest()} fallback={archiveOrBlockCard()}>
         {(kind) => (
           <VaultRequestCard
             kind={kind()}
@@ -263,6 +253,29 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     );
   }
 
+  function archiveOrBlockCard() {
+    return (
+      <Show when={props.block.archiveThreads} fallback={uiBlockCard()}>
+        {(threads) => (
+          <ArchiveThreadsCard
+            title={shownSpec().title ?? ""}
+            threads={threads()}
+            status={state().status}
+            outcome={archiveUndone() ? t("conversation.threads.archiveCard.undone") : state().outcome}
+            archivedCount={archivedThreadIds().length}
+            busy={busy()}
+            disabled={!props.onAnswer}
+            error={error()}
+            onArchive={() => void respond({ actionId: "archive" })}
+            onCancel={() => void respond({ actionId: "cancel" })}
+            onUndo={props.threads?.onRestoreThreads && (() => props.threads?.onRestoreThreads?.(archivedThreadIds()))}
+            elementRef={register}
+          />
+        )}
+      </Show>
+    );
+  }
+
   function renderPreview(body: string) {
     const links = {
       get agents() {
@@ -277,7 +290,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     };
     return (
       <div class="message-markdown">
-        <MarkdownMessageText {...links} imagesAsLinks body={body} />
+        <MarkdownMessageText {...links} imagesAsLinks math={false} body={body} />
       </div>
     );
   }

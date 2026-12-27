@@ -6,6 +6,7 @@ import { canPreviewAttachment, MESSAGE_REACTIONS, MORE_MESSAGE_REACTIONS } from 
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import {
+  Activity,
   AudioLines,
   type BubbleVariant,
   Button,
@@ -16,10 +17,14 @@ import {
   DropdownMenu,
   Hash,
   Info,
+  LabelTooltip,
+  LabelTooltipTrigger,
+  List,
   LoaderCircle,
   Pin,
   PinOff,
   Trash2,
+  TriangleAlert,
   Wallpaper,
 } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
@@ -36,7 +41,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
-import type { AgentMessage, AgentProfile } from "../../data";
+import type { AgentMessage, AgentProfile, AgentStepsFacts } from "../../data";
 import { useText } from "../../text";
 import {
   AttachmentCards,
@@ -72,8 +77,10 @@ import {
   messageImageFiles,
 } from "./MarkdownMessageText";
 import { emptyEndedAnswerLabel } from "./new-message-tally";
+import { bindParagraphSelection, messageParagraphRange } from "./paragraph-selection";
 import { ReplyQuote } from "./ReplyQuote";
 import { ResultWave } from "./ResultWave";
+import { useTurnDuration } from "./RunGroup";
 import { type MediaStep, mediaTransition } from "./result-waves";
 import { nextStreamingReveal, type StreamingRevealChunk, StreamingRevealContext } from "./streamingReveal";
 import { VideoGeneration } from "./VideoGeneration";
@@ -269,6 +276,7 @@ function fileImage(file: MessageImageFile, url: string): AttachmentSummary {
 
 export function MessageBody(props: {
   animate?: boolean | undefined;
+  arriving?: boolean | undefined;
   message: AgentMessage;
   referencedMessage?: AgentMessage | undefined;
   referencedAuthorName?: string | undefined;
@@ -278,6 +286,7 @@ export function MessageBody(props: {
   skills?: InstalledSkill[] | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
+  mailLinks?: boolean | undefined;
   onPreview: (attachment: AttachmentSummary) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
@@ -336,8 +345,12 @@ export function MessageBody(props: {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
+  const [arriving, setArriving] = createSignal(
+    untrack(() => props.arriving === true && props.message.author === "agent"),
+  );
   const toggleExpanded = () => {
     const next = !expanded();
+    if (!next) setArriving(false);
     if (next) expandedLongMessages.add(props.message.id);
     else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
@@ -345,21 +358,12 @@ export function MessageBody(props: {
   const generatedImageShown = createMemo(() => {
     if (!props.message.imageGeneration) return false;
     const attachment = props.message.attachments?.[0];
-    return (
-      !attachment ||
-      Boolean(attachment.previewUrl) ||
-      imageGenerationStatus(props.message.streaming, props.message.status) !== "completed"
-    );
+    return !attachment || Boolean(attachment.previewUrl) || generationStep() !== "completed";
   });
   const generatedVideoShown = createMemo(() => {
     if (!props.message.videoGeneration) return false;
     const attachment = props.message.attachments?.[0];
-    if (
-      !attachment ||
-      attachment.previewUrl ||
-      imageGenerationStatus(props.message.streaming, props.message.status) !== "completed"
-    )
-      return true;
+    if (!attachment || attachment.previewUrl || generationStep() !== "completed") return true;
     const source = props.mediaSource;
     return Boolean(source && attachment.size <= source.mediaLimit);
   });
@@ -639,6 +643,7 @@ export function MessageBody(props: {
                 aspectRatio="square"
                 attachment={attachment()}
                 copyUrl={props.imageCopies?.copyUrl(attachment())}
+                loadOriginal={props.imageCopies?.loadOriginal}
                 loading={!attachment().previewUrl}
                 onPreview={openAttachment}
                 onDownload={props.onDownload}
@@ -729,6 +734,7 @@ export function MessageBody(props: {
               <div
                 class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}
                 data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
+                ref={(element) => bindParagraphSelection(element, messageParagraphRange)}
               >
                 <MarkdownMessageText
                   body={shownText()}
@@ -740,6 +746,7 @@ export function MessageBody(props: {
                   citations={props.message.citations}
                   onSelectAgent={props.onSelectAgent}
                   onOpenLink={props.onOpenLink}
+                  mailLinks={props.mailLinks}
                   onOpenAttachment={openAttachment}
                   onOpenImage={openMarkdownImage}
                   onOpenSharedFile={props.onOpenSharedFile}
@@ -748,6 +755,7 @@ export function MessageBody(props: {
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
                   streaming={streamingBody.revealing()}
+                  arriving={arriving()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}
                 />
@@ -905,11 +913,11 @@ export function MessageActions(props: {
   message: AgentMessage;
   authorName?: string | undefined;
   reactions?: boolean;
-  pickerOpen: boolean;
-  expandedEmoji: boolean;
-  onTogglePicker: () => void;
-  onExpandEmoji: () => void;
-  onReact: (emoji: MessageReaction | null) => void;
+  pickerOpen?: boolean;
+  expandedEmoji?: boolean;
+  onTogglePicker?: () => void;
+  onExpandEmoji?: () => void;
+  onReact?: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
   onCopy?: (() => void) | undefined;
   copied?: boolean | undefined;
@@ -921,6 +929,21 @@ export function MessageActions(props: {
   const { t } = useText();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const authorName = () => props.authorName ?? t("chat.message.agentFallback");
+  const ReactionOptions = (options: { emojis: readonly MessageReaction[] }) => (
+    <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
+      <For each={options.emojis}>
+        {(emoji) => (
+          <DropdownMenu.RadioItem
+            value={emoji}
+            aria-label={t("chat.actions.react", { emoji })}
+            onSelect={() => props.onReact?.(props.message.reaction === emoji ? null : emoji)}
+          >
+            {emoji}
+          </DropdownMenu.RadioItem>
+        )}
+      </For>
+    </DropdownMenu.RadioGroup>
+  );
   return (
     <div
       class={["message-actions", { "message-actions-open": props.pickerOpen || menuOpen() }]}
@@ -959,8 +982,8 @@ export function MessageActions(props: {
       <Show when={props.reactions !== false}>
         <div class="message-action-popover-anchor">
           <DropdownMenu.Root
-            open={props.pickerOpen}
-            onOpenChange={props.onTogglePicker}
+            open={props.pickerOpen ?? false}
+            onOpenChange={() => props.onTogglePicker?.()}
             placement="bottom-start"
             gutter={6}
             modal={false}
@@ -976,43 +999,19 @@ export function MessageActions(props: {
                 aria-hidden={props.pickerOpen ? undefined : "true"}
               >
                 <div class="reaction-picker-row">
-                  <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
-                    <For each={MESSAGE_REACTIONS}>
-                      {(emoji) => (
-                        <DropdownMenu.RadioItem
-                          value={emoji}
-                          aria-label={t("chat.actions.react", { emoji })}
-                          onSelect={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
-                        >
-                          {emoji}
-                        </DropdownMenu.RadioItem>
-                      )}
-                    </For>
-                  </DropdownMenu.RadioGroup>
+                  <ReactionOptions emojis={MESSAGE_REACTIONS} />
                   <DropdownMenu.Item
                     class="reaction-more-button"
                     aria-label={t("chat.actions.moreEmoji")}
                     closeOnSelect={false}
-                    onSelect={props.onExpandEmoji}
+                    onSelect={() => props.onExpandEmoji?.()}
                   >
                     <PlusIcon />
                   </DropdownMenu.Item>
                 </div>
                 <Show when={props.expandedEmoji}>
                   <div class="reaction-picker-row reaction-picker-more">
-                    <DropdownMenu.RadioGroup class="reaction-picker-options" value={props.message.reaction ?? ""}>
-                      <For each={MORE_MESSAGE_REACTIONS}>
-                        {(emoji) => (
-                          <DropdownMenu.RadioItem
-                            value={emoji}
-                            aria-label={t("chat.actions.react", { emoji })}
-                            onSelect={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
-                          >
-                            {emoji}
-                          </DropdownMenu.RadioItem>
-                        )}
-                      </For>
-                    </DropdownMenu.RadioGroup>
+                    <ReactionOptions emojis={MORE_MESSAGE_REACTIONS} />
                   </div>
                 </Show>
               </DropdownMenu.Content>
@@ -1067,10 +1066,75 @@ export function MessageActions(props: {
   );
 }
 
+export interface MessageStepsMenu {
+  open?: boolean | undefined;
+  onToggle?: (() => void) | undefined;
+  onOpenTrace?: (() => void) | undefined;
+  facts?: AgentStepsFacts | undefined;
+}
+
+export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
+  const { t } = useText();
+  const turnTime = useTurnDuration();
+  const facts = () => {
+    const facts = props.steps.facts;
+    if (!facts) return undefined;
+    const time = turnTime(facts.durationMs);
+    return facts.failed > 0 ? `${t("chat.steps.failed", { count: facts.failed })} · ${time}` : time;
+  };
+  return (
+    <>
+      <Show when={props.steps.onToggle}>
+        {(onToggle) => (
+          <ContextMenu.Item onSelectAfterClose={onToggle()}>
+            <List aria-hidden="true" />
+            <span>{props.steps.open ? t("chat.steps.hide") : t("chat.steps.show")}</span>
+            <Show when={!props.steps.onOpenTrace && facts()}>
+              {(facts) => <span class="ui-menu-trailing">{facts()}</span>}
+            </Show>
+          </ContextMenu.Item>
+        )}
+      </Show>
+      <Show when={props.steps.onOpenTrace}>
+        {(onOpenTrace) => (
+          <ContextMenu.Item onSelectAfterClose={onOpenTrace()}>
+            <Activity aria-hidden="true" />
+            <span>{t("chat.trace.title")}</span>
+            <Show when={facts()}>{(facts) => <span class="ui-menu-trailing">{facts()}</span>}</Show>
+          </ContextMenu.Item>
+        )}
+      </Show>
+    </>
+  );
+}
+
+export function MessageFailedSteps(props: { steps: MessageStepsMenu | undefined }) {
+  const { t } = useText();
+  const failed = () => (props.steps?.facts?.closesTurn ? props.steps.facts.failed : 0);
+  const label = () => t("chat.steps.failed", { count: failed() });
+  return (
+    <Show when={failed() > 0}>
+      <LabelTooltip content={label()}>
+        <LabelTooltipTrigger
+          as={Button}
+          variant="ghost"
+          type="button"
+          class="message-action-button message-failed-steps"
+          aria-label={label()}
+          aria-haspopup={props.steps?.onOpenTrace ? "dialog" : undefined}
+          onClick={() => (props.steps?.onOpenTrace ?? props.steps?.onToggle)?.()}
+        >
+          <TriangleAlert aria-hidden="true" />
+        </LabelTooltipTrigger>
+      </LabelTooltip>
+    </Show>
+  );
+}
+
 export interface MessageMenuItemsProps {
   message: AgentMessage;
   reactions?: boolean;
-  onReact: (emoji: MessageReaction | null) => void;
+  onReact?: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
   onCopy: () => void;
   readAloud?: { reading: boolean; onToggle: () => void } | undefined;
@@ -1080,12 +1144,13 @@ export interface MessageMenuItemsProps {
   sendToChannel?: { channels: { id: string; name: string }[]; onSend: (channelId: string) => void } | undefined;
   pin?: { pinned: boolean; onToggle: () => void } | undefined;
   onUseAsBackdrop?: (() => void) | undefined;
+  steps?: MessageStepsMenu | undefined;
   onDelete?: (() => void) | undefined;
 }
 
 export function MessageMenuItems(props: MessageMenuItemsProps) {
   const { t } = useText();
-  const react = (emoji: MessageReaction) => props.onReact(props.message.reaction === emoji ? null : emoji);
+  const react = (emoji: MessageReaction) => props.onReact?.(props.message.reaction === emoji ? null : emoji);
   const sendToChannel = () => (props.sendToChannel?.channels.length ? props.sendToChannel : undefined);
   return (
     <>
@@ -1175,6 +1240,14 @@ export function MessageMenuItems(props: MessageMenuItemsProps) {
             <Wallpaper aria-hidden="true" />
             <span>{t("chat.menu.useAsBackdrop")}</span>
           </ContextMenu.Item>
+        )}
+      </Show>
+      <Show when={props.steps}>
+        {(steps) => (
+          <>
+            <ContextMenu.Separator />
+            <MessageStepsMenuItems steps={steps()} />
+          </>
         )}
       </Show>
       <Show when={props.onBranch || props.onMarkUnread || props.pin}>

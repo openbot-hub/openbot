@@ -1,10 +1,10 @@
 {
-  "version": "0.95.0",
+  "version": "0.96.8",
   "highlights": [
-    "Update your joined server to 0.95.0 to use the new server features and fixes.",
-    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
-    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
-    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
-    "Hosted servers no longer restart again and again when agents leave large temporary files."
+    "Update your joined server to 0.96.8 to use the server fixes.",
+    "OpenBot no longer stops when an agent closes a browser tab that crashed.",
+    "A Gemini agent moves to its backup model when a usage limit comes after a background command.",
+    "\"Delete history\" also deletes the copy of the chat that OpenCode, Claude Code or Pi keeps.",
+    "Long agent replies use less CPU while they arrive."
   ]
 }

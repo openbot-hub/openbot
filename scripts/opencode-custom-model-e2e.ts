@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -28,6 +29,13 @@ const KEYED_ENDPOINT = "vault";
 const KEYED_PATH = "/keyed/v1";
 const KEY = "e2e-endpoint-key";
 const REFUSED_KEY = "e2e-refused-key";
+const STRICT_ENDPOINT = "strict";
+const STRICT_PATH = "/strict/v1";
+const EFFORT_REFUSAL = "AI.Error.InvalidRequest: reasoning_effort is supported only for OpenAI reasoning models.";
+const IFM_ENDPOINT = "ifm";
+const IFM_PATH = "/ifm/v1";
+const IFM_MODEL = "IFM/K2-Horizon-375B-A23B";
+const IFM_REFUSAL = "Add a supported thinking field to each assistant message in the multi-turn conversation history";
 const LONGEST_PROVIDER_NAME = "V".repeat(80);
 const CHAT_ERROR_LIMIT = 300;
 
@@ -86,6 +94,117 @@ const paymentRefusals = [
   { id: "sign-in", message: "Authentication required", asksForKey: true },
   { id: "no-key", message: "No API key provided", asksForKey: true },
 ] as const;
+const LIMITED_PATH = "/limited/";
+const QUOTA_REMEDY =
+  "Rate limit reached before sending: 8898 neurons remain until the daily reset at 00:00 UTC, and this call may use up to 11472 neurons. Lower max_tokens or shorten the prompt. No other model can take images and tools.";
+const PAUSED_KEYS = "All 9 DeepSeek keys are paused";
+const filled = (start: string, length: number) => start.padEnd(length, " more words");
+const advised = (key: LimitRefusalKey, detail: string) =>
+  sourceText(key, { detail: detail.length > 200 ? `${detail.slice(0, 199)}…` : detail });
+type LimitRefusalKey =
+  | "error.provider.opencodeRateLimited"
+  | "error.provider.opencodeBilling"
+  | "error.provider.opencodeModelUnavailable";
+const limitRefusals: readonly {
+  id: string;
+  message: string;
+  key: LimitRefusalKey;
+  shown: string | null;
+  plainText?: true;
+  waits?: { seconds: number; error: string };
+}[] = [
+  {
+    id: "wait-hours",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 3 * 3600,
+      error: sourceText("error.provider.opencodeRateLimitedHours", { hours: 3, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-minutes",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 20 * 60,
+      error: sourceText("error.provider.opencodeRateLimitedMinutes", { minutes: 20, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-over",
+    message: filled(PAUSED_KEYS, 104),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeRateLimited", filled(PAUSED_KEYS, 104)) },
+  },
+  {
+    id: "wait-billing",
+    message: "Insufficient balance.",
+    key: "error.provider.opencodeBilling",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeBilling", "Insufficient balance.") },
+  },
+  { id: "remedy", message: QUOTA_REMEDY, key: "error.provider.opencodeRateLimited", shown: QUOTA_REMEDY },
+  {
+    id: "rate-fits",
+    message: filled("Rate limit reached.", 139),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+  },
+  ...[
+    filled("Rate limit reached.", 140),
+    filled("This request goes over the rate limits of your workspace.", 220),
+    filled("litellm.RateLimitError: RateLimitError: the workspace is busy.", 220),
+  ].map((message, index) => ({
+    id: `rate-over-${index}`,
+    message,
+    key: "error.provider.opencodeRateLimited" as const,
+    shown: message,
+  })),
+  { id: "billing-fits", message: filled("Payment required.", 71), key: "error.provider.opencodeBilling", shown: null },
+  ...[filled("Insufficient balance.", 140), filled("Payment required: insufficient funds.", 220)].map(
+    (message, index) => ({
+      id: `billing-over-${index}`,
+      message,
+      key: "error.provider.opencodeBilling" as const,
+      shown: message,
+    }),
+  ),
+  {
+    id: "billing-plain-text",
+    message: filled("Payment required.", 60),
+    key: "error.provider.opencodeBilling",
+    shown: advised("error.provider.opencodeBilling", filled("Payment required.", 60)),
+    plainText: true,
+  },
+  {
+    id: "model-fits",
+    message: filled("model_not_supported:", 200),
+    key: "error.provider.opencodeModelUnavailable",
+    shown: null,
+  },
+  {
+    id: "too-long",
+    message: filled("Rate limit reached.", 500),
+    key: "error.provider.opencodeRateLimited",
+    shown: `${filled("Rate limit reached.", 299)}…`,
+  },
+  {
+    id: "saved-key",
+    message: `${QUOTA_REMEDY} Key: ${REFUSED_KEY}`,
+    key: "error.provider.opencodeRateLimited",
+    shown: `${QUOTA_REMEDY} Key: [redacted]`,
+  },
+  {
+    id: "technical",
+    message: filled("Rate limit reached in /home/gateway/limits.ts.", 220),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+  },
+];
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -102,6 +221,48 @@ const NONE_FIRST_MODEL = "none-first-model";
 const UNLISTED_MODEL = "unlisted-model";
 const CHOSEN_MODEL = "chosen-model";
 const LISTED_EFFORTS: readonly string[] = ["low", "high", "max"];
+const WORDED_ENDPOINT = "worded";
+const WORDED_PATH = "/worded/v1";
+const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | null }[] = [
+  {
+    id: "should-be-one-of",
+    message: "reasoning_effort should be one of ['low', 'high', 'max'], got medium",
+    levels: "low, high, max",
+  },
+  {
+    id: "supported-levels",
+    message: 'reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh',
+    levels: "low, high, xhigh",
+  },
+  {
+    id: "must-be-one-of",
+    message: "reasoning_effort must be one of off (or none), low, high, or max.",
+    levels: "none, low, high, max",
+  },
+  {
+    id: "allowed-values",
+    message: "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,high ,max",
+    levels: "none, high, max",
+  },
+  {
+    id: "supported-types",
+    message: "Unexpected reasoning effort high. Supported types are xhigh (default), medium, and low.",
+    levels: "low, medium, xhigh",
+  },
+  { id: "no-list", message: EFFORT_REFUSAL, levels: null },
+  { id: "unknown-name", message: "reasoning_effort must be one of low, x-high, max", levels: null },
+  {
+    id: "refused-value-listed",
+    message: "reasoning_effort 'medium' is not supported with tools. Supported values are: low, medium, high",
+    levels: null,
+  },
+  { id: "only-none", message: "reasoning_effort is invalid. Allowed values are: none", levels: null },
+  {
+    id: "verbosity",
+    message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
+    levels: null,
+  },
+];
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -126,6 +287,7 @@ interface Request {
   pdf: boolean;
   pdfRefused: boolean;
   userText: string | null;
+  earlierThinking: (string | null)[];
 }
 
 interface ModelEfforts {
@@ -145,7 +307,9 @@ interface Report {
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
+  limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
   error?: string;
 }
 
@@ -176,6 +340,9 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
     pdf: text.includes("application/pdf;base64") || text.includes(PDF.toString("base64").slice(0, 24)),
     pdfRefused: text.includes("does not support pdf input"),
     userText: userText(getArray(value, "messages").at(-1)),
+    earlierThinking: getArray(value, "messages")
+      .filter((message) => getString(message, "role") === "assistant")
+      .map((message) => getString(message, "reasoning_content")),
   };
 }
 
@@ -258,10 +425,26 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
+    const worded = path.startsWith(WORDED_PATH) && WORDED_REFUSALS.find(({ id }) => id === model);
+    if (worded) {
+      const refused = jsonRefusal(400, worded.message);
+      response.writeHead(refused.status, { "content-type": refused.type });
+      response.end(refused.body);
+      return;
+    }
     const refusal = paymentRefusals.find(({ id }) => path.startsWith(`${PAYMENT_PATH}${id}`));
     if (refusal) {
       response.writeHead(402, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: refusal.message, code: 402 } }));
+      return;
+    }
+    const limited = limitRefusals.find(({ id }) => path.startsWith(`${LIMITED_PATH}${id}/`));
+    if (limited) {
+      response.writeHead(limited.waits ? 429 : limited.plainText ? 402 : 413, {
+        "content-type": limited.plainText ? "text/plain" : "application/json",
+        ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
+      });
+      response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -274,6 +457,16 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         response.end(endpointRefusal.body);
         return;
       }
+    }
+    if (path.startsWith(STRICT_PATH) && read.reasoningEffort !== null) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: EFFORT_REFUSAL, type: "invalid_request_error" } }));
+      return;
+    }
+    if (path.startsWith(IFM_PATH) && read.earlierThinking.some((text) => (text === null) === (model === IFM_MODEL))) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: IFM_REFUSAL, type: "invalid_request_error" } }));
+      return;
     }
     if (stream && read.userText?.includes(READ_PDF)) {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -305,15 +498,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -322,16 +506,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -554,7 +729,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
@@ -679,8 +853,8 @@ try {
   report.turns.push(refusedTurn);
   assert.equal(
     refusedTurn.error,
-    sourceText("error.provider.customEndpointEffortRefused", { provider: gateway.name }),
-    "A refusal that names thinking_effort must show the effort message.",
+    sourceText("error.provider.customEndpointEffortNeeded", { levels: "low, high, max", provider: gateway.name }),
+    "A refusal that names thinking_effort must show the accepted efforts.",
   );
   await stopClients([beforeList]);
 
@@ -715,6 +889,40 @@ try {
     assert.ok(sentEfforts.length > 0, "The endpoint got no request for the resumed chat.");
     for (const request of sentEfforts) assert.equal(request.reasoningEffort, sent);
   }
+
+  const wordedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: WORDED_ENDPOINT,
+        name: "Worded",
+        baseUrl: `${origin}${WORDED_PATH}`,
+        models: WORDED_REFUSALS.map(({ id }) => ({ id, name: id })),
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "worded-state"),
+  });
+  clients.push(wordedClient);
+  wordedClient.start();
+  report.effortRefusals = await Promise.all(
+    WORDED_REFUSALS.map(async ({ id, message }) => {
+      const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+      const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+      return { message, error };
+    }),
+  );
+  assert.deepEqual(
+    report.effortRefusals.map(({ error }) => error),
+    WORDED_REFUSALS.map(({ levels }) =>
+      levels === null
+        ? sourceText("error.provider.customEndpointEffortRefused", { provider: "Worded" })
+        : sourceText("error.provider.customEndpointEffortNeeded", { levels, provider: "Worded" }),
+    ),
+    "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
+  );
+  await stopClients([wordedClient]);
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,
@@ -761,6 +969,128 @@ try {
     }),
     "A 402 asks for a key only when the endpoint has none and its message asks for one.",
   );
+
+  const limitedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () =>
+      limitRefusals.map(({ id }) => ({
+        ...endpoint,
+        id,
+        name: id,
+        baseUrl: `${origin}${LIMITED_PATH}${id}/v1`,
+        apiKey: REFUSED_KEY,
+      })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(limitedClient);
+  const limitErrors = new Map<string, { shown: string | null; cause: string | null }>();
+  limitedClient.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId)
+      limitErrors.set(threadId, { shown: getString(params, "shownMessage"), cause: getString(params, "causeCode") });
+  });
+  limitedClient.start();
+  report.limitRefusals = await Promise.all(
+    limitRefusals.map(async ({ id }) => {
+      const limitedThread = await startThread(limitedClient, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+      const { error } = await runTurn(limitedClient, limitedThread, { text: "Say one word.", timeoutMs: 60_000 });
+      return { endpoint: id, error, ...(limitErrors.get(limitedThread) ?? { shown: null, cause: null }) };
+    }),
+  );
+  assert.deepEqual(
+    report.limitRefusals.map(({ endpoint: id, error, shown }) => ({ id, error, shown })),
+    limitRefusals.map(({ id, message, key, plainText, shown, waits }) => ({
+      id,
+      error:
+        waits?.error ??
+        advised(
+          key,
+          (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(
+            REFUSED_KEY,
+            "[redacted]",
+          ),
+        ),
+      shown,
+    })),
+    "OpenBot decides on the text with its advice, and shows a long reason alone.",
+  );
+  for (const [index, { id, key, shown }] of limitRefusals.entries()) {
+    const refused: { error: string | null; cause: string | null } | undefined = report.limitRefusals[index];
+    if (key === "error.provider.opencodeRateLimited")
+      assert.equal(refused?.cause, "rate_limit", `The failure cause must stay a rate limit: ${id}.`);
+    if (id === "technical") continue;
+    for (const locale of TRANSLATED_LOCALES) {
+      const { length } = userErrorMessage(shown ?? refused?.error, "", locale);
+      assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts ${id} in ${locale}: ${length}.`);
+    }
+  }
+
+  const strict = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: STRICT_ENDPOINT,
+        name: "Strict",
+        baseUrl: `${origin}${STRICT_PATH}`,
+        models: [{ id: AGENT_MODEL, name: "Agent model" }],
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(strict);
+  strict.start();
+  const strictThread = await startThread(strict, { cwd: workspace, model: `${STRICT_ENDPOINT}/${AGENT_MODEL}` });
+  const strictTurn = await runTurn(strict, strictThread, { effort: "high", text: "Say one word.", timeoutMs: 120_000 });
+  report.turns.push(strictTurn);
+  assert.ok(
+    report.requests.some((request) => request.path.startsWith(STRICT_PATH) && request.reasoningEffort === "high"),
+    "The strict endpoint must get the effort of the turn.",
+  );
+  assert.equal(strictTurn.error, sourceText("error.provider.customEndpointEffortRefused", { provider: "Strict" }));
+
+  const ifm = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: IFM_ENDPOINT,
+        name: "IFM",
+        baseUrl: `${origin}${IFM_PATH}`,
+        models: [
+          { id: IFM_MODEL, name: "K2 Horizon" },
+          { id: AGENT_MODEL, name: "Agent model" },
+        ],
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(ifm);
+  ifm.start();
+  for (const [modelId, thinking] of [
+    [IFM_MODEL, ""],
+    [AGENT_MODEL, null],
+  ] as const) {
+    const ifmStart = report.requests.length;
+    const model = composedCustomModelId(IFM_ENDPOINT, modelId);
+    const ifmThread = await startThread(ifm, { cwd: workspace, model });
+    for (const text of ["Say one word.", "Say another word."]) {
+      const turn = await runTurn(ifm, ifmThread, { text, timeoutMs: 120_000 });
+      report.turns.push(turn);
+      assert.equal(turn.error, null, `The turn on ${model} failed: ${turn.error}`);
+    }
+    assert.deepEqual(
+      report.requests
+        .slice(ifmStart)
+        .filter((request) => request.stream)
+        .at(-1)?.earlierThinking,
+      [thinking],
+      `Check the thinking field of the earlier reply for ${model}.`,
+    );
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

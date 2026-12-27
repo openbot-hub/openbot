@@ -95,7 +95,7 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     differ from one shell to the next, so every command reads the registry the stack wrote to. The
     file in which a dev host hands its test client the connection is there too, one for each stack.
     Automation resolves the record of the worktree it runs in, verifies the renderer port and the `window.openbot` preload bridge before driving a
-    page, and refuses `click` or `type` on an instance it only inferred. A second registry beside it
+    page, and refuses `click`, `type` or `run` on an instance it only inferred. A second registry beside it
     (`scripts/dev-automation/stack-registry.ts`) records every port and pid a whole dev stack holds,
     Storybook included, and `scripts/dev-automation/port-allocation.ts` serializes read, choose and
     publish behind one machine-wide lock: probing a port and binding it seconds later is a check
@@ -139,9 +139,9 @@ Run the narrowest relevant test and lint the changed files. The pre-commit hook 
 for the local rules, and [check design notes](../development-checks.md#check-coverage) for what each CI
 job covers.
 
-The Storybook CI job builds all stories with `OPENBOT_STORYBOOK_CHECK=true`. This skips Solid's
-automatic prop documentation analysis. The job checks compilation and does not publish its output.
-Local Storybook keeps this analysis. Both paths use one Solid compiler plugin.
+The Storybook CI job builds all stories. It checks compilation and does not publish its output.
+Storybook skips Solid's automatic prop documentation analysis, in CI and on a computer, unless
+`OPENBOT_STORYBOOK_DOCGEN=true` is set. Both paths use one Solid compiler plugin.
 
 The browser smoke check also supports `--scenario=wait-deadlines`. These checks wait for the tab's
 operation queue to clear before measuring a new deadline. A timed-out call can return while its

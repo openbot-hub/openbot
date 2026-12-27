@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "캐시된 서버 파일",
   "files.category.runtimes": "제공자 런타임",
   "files.category.logs": "로그",
+  "files.category.shared": "공유 폴더",
   "files.group.workspaces": "에이전트 워크스페이스",
   "files.group.files": "채팅 파일",
   "files.group.chats": "채팅 기록",
@@ -97,7 +98,7 @@ export const messages = {
   "files.folder.changeFailed": "폴더를 변경할 수 없어요",
   "files.drag.onlyAgent": "{name} 안에서만 이동할 수 있어요",
   "files.drag.mixedAgents": "여러 에이전트의 파일은 함께 이동할 수 없어요",
-  "files.action.reveal": "Finder에서 보기",
+  "files.action.reveal": "폴더에서 보기",
   "files.action.showInChat": "채팅에서 보기",
   "files.action.moreActions": "{name} 추가 작업",
   "files.status.missing": "찾을 수 없음",
@@ -128,6 +129,7 @@ export const messages = {
   "files.storage.emptyTitle": "아직 저장된 항목이 없어요",
   "files.storage.emptyDescription":
     "OpenBot을 사용하기 시작하면 에이전트 워크스페이스, 채팅 파일, 채팅 기록이 여기에 표시돼요.",
+  "files.games": "앱",
   "files.storage.agents": "에이전트",
   "files.storage.largestChats": "용량이 큰 채팅",
   "files.storage.files": "파일",
@@ -169,6 +171,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} 정리 가능",
   "files.cleanup.description.caches": "서버 파일의 사본이에요. 파일을 열면 OpenBot이 다시 다운로드해요.",
   "files.cleanup.description.logs": "진단 로그예요. 새 로그는 바로 시작돼요.",
+  "files.cleanup.gameEngine": "App Studio 도구",
+  "files.cleanup.description.gameEngine": "앱에 필요하면 App Studio가 도구를 다시 다운로드합니다.",
   "files.cleanup.description.runtimes":
     "어떤 에이전트도 쓰지 않는 이전 버전의 제공자 CLI예요. OpenBot은 사용 중인 버전을 유지해요.",
   "files.cleanup.description.runtimeDownloads":
@@ -177,6 +181,7 @@ export const messages = {
   "files.cleanup.clearCategory": "{category} 지우기",
   "files.cleanup.confirm.caches": "캐시된 서버 파일을 지울까요?",
   "files.cleanup.confirm.logs": "로그를 지울까요?",
+  "files.cleanup.confirm.gameEngine": "App Studio 도구를 제거할까요?",
   "files.cleanup.confirm.runtimes": "이전 버전의 제공자 CLI를 제거할까요?",
   "files.cleanup.confirm.runtimeDownloads": "제공자 CLI 다운로드를 제거할까요?",
   "files.cleanup.confirmDescription": "{size}를 확보해요. {description}",
