@@ -10,12 +10,16 @@ const storybook = argument("storybook");
 assert.ok(storybook, "Pass --storybook=<url> with the URL that bun run storybook:static reports.");
 const CHAT = "conversation-conversation--thinking";
 const THREAD = "conversation-agent-thread-steps--steps-become-answer";
+const CHANNEL = "conversation-channel--one-worker";
 const THREAD_QUESTION = "conversation-conversation--question-in-thread";
 const ROOM_LIMIT = 240;
 const CHAT_AREA = ".conversation-scroll";
 const THREAD_AREA = ".agent-thread-scroll";
 const FRAME_WAIT_MS = 700;
 const CARD_WAIT_MS = 1_200;
+const LATE_RECORD_MS = 2_500;
+const ROOM_CLOSES_WITHIN_MS = 10_000;
+const READER_WAIT_MS = 3_000;
 
 const paragraph =
   "The release plan names an owner for each step, and the owner writes the date and the open risks in the shared list before the review starts.";
@@ -170,8 +174,8 @@ function check<Details>(name: string, passed: boolean, details: Details): void {
 `);
 }
 
-async function openStory(page: Page, story: string, area = CHAT_AREA): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem("openbot:show-agent-steps", "true"));
+async function openStory(page: Page, story: string, area = CHAT_AREA, stepsOpen = true): Promise<void> {
+  await page.addInitScript((shown) => localStorage.setItem("openbot:show-agent-steps", shown), String(stepsOpen));
   await page.goto(`${storybook}/iframe.html?id=${story}&viewMode=story`, { waitUntil: "domcontentloaded" });
   await page.locator(area).waitFor();
 }
@@ -448,7 +452,7 @@ async function checkLateRecord(
   await page.waitForTimeout(150);
   const lost = before - (await cardHeight());
   await set({ messages: waiting, prompt: undefined, promptUiBlock: undefined });
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(LATE_RECORD_MS);
   const answeredRecord = {
     id: `question-prompt:${turn}:${requestId}`,
     turnId: turn,
@@ -473,7 +477,7 @@ async function checkLateRecord(
     createdAt: "2026-08-19T10:03:00.000Z",
   };
   await set({ messages: [...waiting, answeredRecord, note] });
-  await page.waitForTimeout(5_000);
+  await page.waitForTimeout(FRAME_WAIT_MS);
   const samples = await recorded(page);
   const afterNote = last(samples);
   const noteHeight = (await rowsHeight()) - afterNote.room - rowsBefore;
@@ -493,6 +497,104 @@ async function checkLateRecord(
       opensPlain === roomBefore > 0 &&
       (await statusVisible()),
     { lost, roomBefore, movedDown: movedDown(samples), after: last(samples) },
+  );
+  await roomCloses(page);
+}
+
+const roomNow = () => {
+  const tail =
+    document.querySelector<HTMLElement>(".agent-activity-slot") ??
+    document.querySelector<HTMLElement>(".agent-thread-scroll .virtual-chat-list-static");
+  return Number.parseInt(tail?.style.marginBottom ?? "", 10) || 0;
+};
+
+async function roomCloses(page: Page): Promise<void> {
+  await page.waitForFunction(`(${roomNow})() === 0`, undefined, { timeout: ROOM_CLOSES_WITHIN_MS });
+  await page.waitForTimeout(FRAME_WAIT_MS);
+}
+
+const CLOSED_STEPS = [
+  {
+    name: "Chat",
+    story: CHAT,
+    area: CHAT_AREA,
+    args: (frame: Frame) => ({
+      activeTurnId: "closed",
+      responseStyle: "classic",
+      messages: chatMessages("closed", frame),
+      unreadCount: 0,
+    }),
+  },
+  {
+    name: "Side thread",
+    story: THREAD,
+    area: THREAD_AREA,
+    args: (frame: Frame) => ({
+      messages: [...history, ...answerMessages("thread", frame)],
+      steps: Array.from({ length: frame.steps }, (_, index) => ({
+        id: `s-${index}`,
+        kind: "thinking",
+        text: `Reading part ${index + 1}`,
+      })),
+      answerId: frame.answer === null ? null : "thread:assistant",
+      running: true,
+      stepsOpen: false,
+    }),
+  },
+  {
+    name: "Channel",
+    story: CHANNEL,
+    area: CHAT_AREA,
+    args: (frame: Frame) => ({ messages: [...history, ...answerMessages("channel", frame)], unreadCount: 0 }),
+  },
+] as const;
+
+async function checkClosedSteps(page: Page, { name, story, area, args }: (typeof CLOSED_STEPS)[number]): Promise<void> {
+  await openStory(page, story, area, false);
+  const show = async (frame: Frame) => {
+    await updateStoryArgs(page, story, args(frame));
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  const text = paragraphs(5);
+  const gap = () =>
+    page.locator(area).evaluate((scroll) => {
+      const status = scroll.querySelector(".agent-activity-entry");
+      return status ? Math.round(scroll.getBoundingClientRect().bottom - status.getBoundingClientRect().bottom) : null;
+    });
+  if (story === CHAT) await updateStoryArgs(page, CHAT, { activeTurnId: null, messages: history, unreadCount: 0 });
+  do await show(working(2));
+  while ((await page.locator('[data-chat-search-message="history-29"]').count()) === 0);
+  await scrollToLatest(page, area);
+  const usualGap = await gap();
+  const rounds: { held: number; gap: number | null }[] = [];
+  for (const steps of [3, 5]) {
+    await show(answered(steps, text));
+    await show(working(steps + 1, [text]));
+    const held = await page.evaluate(roomNow);
+    await roomCloses(page);
+    rounds.push({ held, gap: await gap() });
+  }
+  check(
+    `${name}: with closed steps, the empty room closes while the agent works`,
+    usualGap !== null && rounds.every((round) => round.held > 0 && round.gap === usualGap),
+    { usualGap, rounds },
+  );
+
+  await show(answered(7, text));
+  await show(working(8, [text]));
+  await page.locator(area).hover();
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  await record(page, "ask", area);
+  await page.waitForTimeout(READER_WAIT_MS);
+  const samples = await recorded(page);
+  const tops = new Set(samples.map(({ top }) => top));
+  await scrollToLatest(page, area);
+  await roomCloses(page);
+  check(
+    `${name}: the empty room moves no text for a reader who scrolled up, and closes at the end`,
+    last(samples).room > 0 && tops.size === 1 && !tops.has(null) && (await gap()) === usualGap,
+    { room: last(samples).room, tops: [...tops], gap: await gap() },
   );
 }
 
@@ -779,10 +881,15 @@ async function checkThreadQuestion(page: Page): Promise<void> {
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
 try {
   const size = { viewport: { width: 1100, height: 820 } };
-  const pages = await Promise.all(Array.from({ length: 7 + LATE_RECORDS.length }, () => browser.newPage(size)));
+  const pages = await Promise.all(
+    Array.from({ length: 7 + CLOSED_STEPS.length + LATE_RECORDS.length }, () => browser.newPage(size)),
+  );
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, ...late] = pages;
-  assert.ok(classic && natural && thread && loaded && cards && threadQuestion && threadReader, "A page is missing.");
+  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, ...rest] = pages;
+  assert.ok(classic && natural && thread && loaded && cards, "A page is missing.");
+  assert.ok(threadQuestion && threadReader, "A page is missing.");
+  const closedSteps = rest.slice(0, CLOSED_STEPS.length);
+  const late = rest.slice(CLOSED_STEPS.length);
   await Promise.all([
     checkChat(classic, "classic"),
     checkChat(natural, "natural"),
@@ -791,13 +898,18 @@ try {
     checkCards(cards),
     checkThreadQuestion(threadQuestion),
     checkThreadReader(threadReader),
+    ...closedSteps.map((page, index) => {
+      const view = CLOSED_STEPS[index];
+      assert.ok(view, "A view is missing.");
+      return checkClosedSteps(page, view);
+    }),
     ...late.map((page, index) => {
       const record = LATE_RECORDS[index];
       assert.ok(record, "A late record is missing.");
       return checkLateRecord(page, record);
     }),
   ]);
-  report.passed = report.checks.length === 29 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 35 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

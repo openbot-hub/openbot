@@ -4,6 +4,9 @@ const MAX_ROOM_PX = 240;
 const MAX_ANSWER_ROOM_PX = 480;
 const MIN_CONTENT_PX = 200;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
+const UNUSED_ROOM_MS = 1_500;
+const UNUSED_ROOM_CHECK_MS = 250;
+const ANSWER_RECORD_WAIT_MS = 4_000;
 const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
@@ -24,6 +27,7 @@ export function createChatLengthHold(
   scroller: HTMLElement,
   tail: HTMLElement,
   awaitsAnswerRecord: () => boolean,
+  followsLatest: () => boolean,
 ): ChatLengthHold {
   let room = 0;
   let heldEnd: number | undefined;
@@ -36,11 +40,46 @@ export function createChatLengthHold(
   const seenCards = new WeakSet<Element>();
   let closedAt: number | undefined;
   let maxRoom = MAX_ROOM_PX;
+  let roomUsedAt = Number.NEGATIVE_INFINITY;
+  let unusedRoomCheck: number | undefined;
+  let closing: Animation | undefined;
 
   function setRoom(next: number): void {
     if (next === room) return;
     room = next;
+    closing?.cancel();
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
+    watchUnusedRoom();
+  }
+
+  function watchUnusedRoom(): void {
+    window.clearInterval(unusedRoomCheck);
+    if (room === 0) return;
+    roomUsedAt = performance.now();
+    unusedRoomCheck = window.setInterval(closeUnusedRoom, UNUSED_ROOM_CHECK_MS);
+  }
+
+  function closeUnusedRoom(): void {
+    if (cardNeedsRoom() || !followsLatest()) roomUsedAt = performance.now();
+    if (performance.now() - roomUsedAt < UNUSED_ROOM_MS) return;
+    heldEnd = lastEnd;
+    slideRoomClosed();
+  }
+
+  function cardNeedsRoom(): boolean {
+    if (scroller.querySelector(WAITING_CARD)) return true;
+    return closedAt !== undefined && performance.now() - closedAt < ANSWER_RECORD_WAIT_MS && awaitsAnswerRecord();
+  }
+
+  function slideRoomClosed(): void {
+    const from = room;
+    setRoom(0);
+    const duration = rendererDuration("--openbot-duration-overlay", 240);
+    if (duration > 0)
+      closing = tail.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }], {
+        duration,
+        easing: "ease-out",
+      });
   }
 
   function watch(next: Element | undefined): void {
@@ -104,6 +143,7 @@ export function createChatLengthHold(
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, roomLimit(), mayGrow ? maxRoom : room);
       setRoom(next);
+      if (end !== lastEnd) roomUsedAt = performance.now();
       heldEnd = end + (rowsMayReturn ? lost : next);
       lastEnd = end;
       if (!rowsMayReturn) maxRoom = Math.max(MAX_ROOM_PX, Math.min(maxRoom, next));
@@ -111,7 +151,8 @@ export function createChatLengthHold(
       steadyTop = Math.min(steadyTop, scroller.scrollHeight - scroller.clientHeight);
     },
     noteScroll(following) {
-      steadyTop = following ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
+      const steady = following && closing?.playState !== "running";
+      steadyTop = steady ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
     },
     notePress() {
       pressedAt = performance.now();
@@ -132,11 +173,8 @@ export function createChatLengthHold(
     heldRoom: () => room,
     release() {
       if (room === 0) return;
-      const from = room;
+      slideRoomClosed();
       forgetRoom();
-      const duration = rendererDuration("--openbot-duration-overlay", 240);
-      if (duration > 0)
-        tail.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }], { duration, easing: "ease-out" });
     },
     reset() {
       forgetRoom();

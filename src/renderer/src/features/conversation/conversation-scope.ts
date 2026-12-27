@@ -2096,6 +2096,7 @@ export function createConversationViewScope(props: ConversationProps) {
     chatGlideAfter = performance.now() + CHAT_GLIDE_OPEN_DELAY_MS;
   }
   onCleanup(stopChatGlides);
+  onCleanup(() => lengthHold?.reset());
   let lastPanelAgentId: string | undefined;
   const [quoteRequest, setQuoteRequest] = createSignal<QuoteRequest | undefined>(undefined);
   let lastRuntimeSettingsSignature: string | undefined;
@@ -3326,10 +3327,15 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function currentLengthHold(): ChatLengthHold | undefined {
     if (!scrollElement || !agentActivitySlot) return undefined;
-    if (lengthHold?.tail !== agentActivitySlot)
-      lengthHold = createChatLengthHold(scrollElement, agentActivitySlot, () =>
-        untrack(() => answeredPrompt.untilRecorded() !== undefined),
+    if (lengthHold?.tail !== agentActivitySlot) {
+      lengthHold?.reset();
+      lengthHold = createChatLengthHold(
+        scrollElement,
+        agentActivitySlot,
+        () => untrack(() => answeredPrompt.untilRecorded() !== undefined),
+        () => stickToLatest && !readerMovesUp(),
       );
+    }
     return lengthHold;
   }
   function keepChatLength(): void {

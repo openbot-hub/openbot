@@ -606,7 +606,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
-    const threadHold = createChatLengthHold(element, list, () => untrack(() => props.waitsForAnswer === true));
+    const threadHold = createChatLengthHold(
+      element,
+      list,
+      () => untrack(() => props.waitsForAnswer === true),
+      () => atEnd && !placeToRestore && !readerMovesUp(),
+    );
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);
@@ -653,6 +658,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     window.addEventListener("blur", endDrag);
     return () => {
       follow.disconnect();
+      threadHold.reset();
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchmove", onTouchMove);
