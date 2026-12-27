@@ -1265,16 +1265,35 @@ async function run() {
         assert.ok(toOwner.includes("Ana: Lunch tomorrow at noon?"), "The owner's message is not in the prompt.");
         assert.ok(toOwner.includes(`OpenBot: ${beforeOwner}`), "The older post is not in the earlier messages.");
         saveAgentAnswer("AGENT-ANSWER", "See you there.");
+        const ownerRow = agents.messaging.history
+          .latest(connectionId(agents), jid, 10)
+          .find((entry) => entry.text === "Lunch tomorrow at noon?");
+        assert.ok(ownerRow, "The owner's message is not in the history.");
+        const revoked = message({ chat: jid, fromMe: true, text: "" });
+        revoked.message = {
+          protocolMessage: {
+            type: proto.Message.ProtocolMessage.Type.REVOKE,
+            key: { remoteJid: jid, id: ownerRow.id, fromMe: true },
+          },
+        };
+        phone.current().receive([revoked]);
+        await until(
+          () => !agents.messaging.history.message(connectionId(agents), jid, ownerRow.id),
+          "the owner's message out of the history",
+        );
         const afterAnswer = await promptFor(jid, message({ chat: jid, text: "Great." }));
         assert.equal(
           afterAnswer.includes(teammatePost(beforeOwner)),
           false,
-          "An agent's answer brought the post back.",
+          "The post came back after the owner deleted their message.",
         );
-        const olderPost = sentTexts(jid).findLast(({ text }) => text === beforeOwner);
-        const toOlderPost = await promptFor(jid, replyTo(jid, "Yes, the contract too.", olderPost));
+        const quotedLater = "Shall I send the brochure?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, quotedLater);
+        const quotedPost = sentTexts(jid).at(-1);
+        await ownerWrites("See you on Monday.");
+        const toQuotedPost = await promptFor(jid, replyTo(jid, "Yes, the brochure too.", quotedPost));
         assert.ok(
-          toOlderPost.includes(teammatePost(beforeOwner)),
+          toQuotedPost.includes(teammatePost(quotedLater)),
           "A quoted reply after the owner's message lost Sales.",
         );
         const afterOwner = "Which address is right?";
