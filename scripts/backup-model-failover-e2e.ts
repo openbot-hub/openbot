@@ -380,6 +380,15 @@ const turn = (message) => {
     refuse("model_not_found", ${JSON.stringify(MODEL_NOT_OFFERED)});
     return;
   }
+  if (input.includes("old-address") && !process.env.ANTHROPIC_BASE_URL) {
+    const refuseOldAddress = () => {
+      if (input.includes("late-refusal") && !fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(refuseOldAddress, 25);
+      write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day", resetsAt: Math.floor(clock() / 1000) + 220_000 },
+        session_id: sessionId, uuid: randomUUID() });
+      refuse("rate_limit", "You've hit your weekly limit");
+    };
+    return refuseOldAddress();
+  }
   if (input.includes("held-answer")) {
     const release = () => {
       if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
@@ -730,19 +739,17 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
 
   constructor(cli: AgentCliInfo, accountEnvironment?: Readonly<Record<string, string>>) {
     super();
-    this.#real = accountEnvironment
-      ? new ClaudeAgentClient(
-          cli,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          () => accountEnvironment,
-        )
-      : new ClaudeAgentClient(cli);
+    this.#real = new ClaudeAgentClient(
+      cli,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ({ ...accountEnvironment, ...claudeVariables }),
+    );
     this.readHistory = this.#real.readHistory;
     this.#real.on("notification", (notification) => {
       if (notification.method === "turn/started" && isDynamicRecord(notification.params)) {
@@ -978,6 +985,7 @@ const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
 let claudeSignedOut = false;
+let claudeVariables: Readonly<Record<string, string>> = {};
 let museSideClients = 0;
 const signInNotices: string[] = [];
 
@@ -5877,6 +5885,61 @@ try {
         }
       },
     );
+
+  await check("a saved provider variable ends the usage-limit hold of each account after the restart", () =>
+    withSecondAccount(false, async (accountId) => {
+      const own = await createReady("OldAddressOwn");
+      const added = await createReady("OldAddressAdded");
+      const late = await createReady("OldAddressLate");
+      const sender = await createReady("OldAddressSender");
+      await runCauseEffect(service.updateAgent({ agentId: added.id, providerAccountId: accountId }));
+      await runCauseEffect(service.updateAgent({ agentId: late.id, model: BACKUP }));
+      await runCauseEffect(service.updateAgent({ agentId: sender.id, model: BACKUP }));
+      const statusOf = (id: string) => mailbox.getDelivery(id)?.delivery.status;
+      const requests = (text: string) => turns().filter((turn) => turn.input.includes(text)).length;
+      const isHeld = (id: string, text: string, count: number) => () =>
+        requests(text) === count && statusOf(id) === "queued";
+      const ownWork = await submit(own.id, "old-address own");
+      const addedWork = await submit(added.id, "old-address added");
+      await waitFor("the own account to be held", isHeld(ownWork, "old-address own", 1));
+      await waitFor("the added account to be held", isHeld(addedWork, "old-address added", 1));
+
+      await runCauseEffect(service.restartProvider("claude"));
+      assert.equal((await send(sender.id, "after the restart")).status, "completed");
+      assert.equal(requests("old-address own"), 1, "A restart with no changed variable keeps the hold.");
+
+      claudeVariables = { OTHER_VARIABLE: "1" };
+      await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+      await waitFor("the own account to be held again", isHeld(ownWork, "old-address own", 2));
+      await waitFor("the added account to be held again", isHeld(addedWork, "old-address added", 2));
+
+      assert.equal((await send(sender.id, "before the teammate message")).status, "completed");
+      const sent = await callTool("send_message", {
+        recipientAgentIds: [own.id],
+        text: "old-address teammate",
+        expectsReply: false,
+      });
+      const teammateWork = teammateToolResult.parse(JSON.parse(sent.text)).deliveries[0]?.id;
+      assert.ok(teammateWork, "The teammate message has a delivery.");
+      assert.equal(statusOf(teammateWork), "queued", "The teammate message waits at the limit.");
+
+      await rm(heldTurnFile, { force: true });
+      const lateWork = await submit(late.id, "old-address late-refusal");
+      await waitFor("the late turn to run", () => requests("late-refusal") === 1);
+      claudeVariables = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_AUTH_TOKEN: "e2e-gateway" };
+      await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+      await settle();
+      assert.equal(requests("old-address own"), 2, "No held message starts while the old process still works.");
+      writeFileSync(heldTurnFile, "");
+      const work = [ownWork, addedWork, teammateWork, lateWork];
+      await waitFor("all held messages to run at the new address", () =>
+        work.every((id) => statusOf(id) === "completed"),
+      );
+      return { own: requests("old-address own"), added: requests("old-address added"), late: requests("late-refusal") };
+    }).finally(() => {
+      claudeVariables = {};
+    }),
+  );
 
   report.passed = true;
 } catch (error) {

@@ -1086,6 +1086,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
+  readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient>();
   readonly #planContinuation = new PlanContinuation();
   readonly #poolReads = new Map<AgentProvider, number>();
   readonly #poolReading = new Set<AgentProvider>();
@@ -1955,6 +1956,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           );
           this.#retryHeldMoves();
           this.#emitProviderQueues(provider);
+          Effect.runFork(this.#releaseLimitsOfReplacedClient(provider).pipe(Effect.forkIn(this.#scope)));
         },
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
         onSignInRecheckEnded: () => this.#retryHeldMoves(),
@@ -8905,7 +8907,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   providerSpawnSettingsChanged(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers.spawnSettingsChanged(provider).pipe(toLifecycleFailed("providerSpawnSettingsChanged"));
+    return Effect.suspend(() => {
+      const client = this.#providers.currentClient(provider);
+      if (client) this.#clientsBeforeVariables.set(provider, client);
+      return this.#providers.spawnSettingsChanged(provider).pipe(
+        Effect.tap(() => (client ? this.#releaseLimitsOfReplacedClient(provider) : this.#releaseLimits(provider))),
+        toLifecycleFailed("providerSpawnSettingsChanged"),
+      );
+    });
+  }
+
+  #releaseLimitsOfReplacedClient(provider: AgentProvider): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const before = this.#clientsBeforeVariables.get(provider);
+      if (!before || this.#providers.currentClient(provider) === before) return Effect.void;
+      this.#clientsBeforeVariables.delete(provider);
+      return this.#releaseLimits(provider);
+    });
+  }
+
+  #releaseLimits(provider: AgentProvider): Effect.Effect<void> {
+    const accounts = this.#providers.status().providers?.find(({ id }) => id === provider)?.accounts ?? [];
+    const added = accounts.map(({ id }) => id).filter((id) => id !== DEFAULT_PROVIDER_ACCOUNT_ID);
+    return Effect.forEach([null, ...added], (accountId) => this.#usageLimits.signedIn(provider, accountId), {
+      discard: true,
+    });
   }
 
   restartProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {

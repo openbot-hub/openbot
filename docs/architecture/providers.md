@@ -3435,6 +3435,11 @@ minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-A
 SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
 
+A change of the provider's variables also ends the usage-limit holds of all its accounts
+(`AgentService.providerSpawnSettingsChanged`), because the variables can name another address or account.
+The holds end only after the provider process is replaced, so no held message starts on the old one. If
+the provider refuses again, the hold starts again.
+
 ### Usage reset credits
 
 Codex can give an account usage reset credits: one restores the spent usage limits of the account at
