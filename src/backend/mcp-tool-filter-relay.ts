@@ -21,7 +21,6 @@ import type { AcpMcpServer, McpToolFilter } from "./mcp-provider-shapes";
 type HttpMcpServer = Extract<AcpMcpServer, { type: "http" }>;
 
 const logger = createOpenBotLogger("mcp-tool-filter-relay");
-const METHODS = new Set(["POST", "GET", "DELETE"]);
 
 export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(function* (
   target: HttpMcpServer,
@@ -34,7 +33,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
   const answer = Effect.fnUntraced(function* (request: IncomingMessage, response: ServerResponse) {
     if (!allowedHost(request.headers.host, port) || !authorized(request, bearer)) return refuse(response, 403);
     const method = request.method ?? "";
-    if (!METHODS.has(method)) return refuse(response, 405);
+    if (method !== "POST" && method !== "GET" && method !== "DELETE") return refuse(response, 405);
     const controller = new AbortController();
     response.once("close", () => controller.abort());
     const body = method === "POST" ? yield* mcpCall(() => buffer(request)) : null;
@@ -43,11 +42,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     const upstream = yield* sendToMcpServer(target.url, headers, method, body, controller);
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
-    const stream = upstream.body;
-    if (!stream) {
-      response.end();
-      return;
-    }
+    const stream = upstream.body ?? new Blob().stream();
     const rewriter =
       method === "GET" || asksForTools(body)
         ? answerRewriter(

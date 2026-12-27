@@ -45,8 +45,6 @@ const limits: Record<keyof typeof rules, number> = {
   "kimi-cli": KIMI_LIMIT_MS,
 };
 
-const leavesOutTools: ReadonlySet<keyof typeof rules> = new Set(["kimi", "kimi-cli"]);
-
 type RefusedTool = Pick<McpServerDrop, "reason" | "detail">;
 
 interface RefusedTools {
@@ -57,6 +55,7 @@ interface RefusedTools {
 const PENDING: RefusedTools = { tools: [{ reason: "schema_check_pending", detail: "" }], othersWork: false };
 
 interface Check {
+  readonly found: Map<string, RefusedTool>;
   readonly refused: Deferred.Deferred<RefusedTools | null>;
   readonly answerBy: number;
   until: number;
@@ -115,7 +114,8 @@ export class McpToolCheck {
     const limit = limits[this.kind];
     const retryMs = this.kind === "opencode" ? 0 : RETRY_MS;
     const known = this.#checks.get(key);
-    const check = known ?? {
+    const check: Check = known ?? {
+      found: new Map(),
       refused: Deferred.makeUnsafe<RefusedTools | null>(),
       answerBy: Date.now() + (this.kind === "muse" ? MUSE_WAIT_MS : limit),
       until: Infinity,
@@ -123,7 +123,7 @@ export class McpToolCheck {
     if (!known) {
       this.#checks.set(key, check);
       yield* Effect.forkIn(
-        this.#refusedTools(server, limit).pipe(
+        this.#refusedTools(server, limit, check.found).pipe(
           Effect.onExit((done) => {
             if (Exit.hasInterrupts(done)) {
               this.#checks.delete(key);
@@ -142,29 +142,32 @@ export class McpToolCheck {
     const wait = Math.max(0, check.answerBy - Date.now());
     const result = yield* Deferred.await(check.refused).pipe(Effect.timeoutOption(wait));
     if (Option.isSome(result)) return result.value;
-    return this.kind === "muse" ? PENDING : null;
+    return this.kind === "muse" ? PENDING : refusal(check.found, true);
   });
 
   readonly #refusedTools = Effect.fn("McpToolCheck.refusedTools")(function* (
     this: McpToolCheck,
     server: ResolvedMcpServer,
     limit: number,
+    found: Map<string, RefusedTool>,
   ) {
     const rule = rules[this.kind];
-    if (!leavesOutTools.has(this.kind)) {
+    if (this.kind === "muse" || this.kind === "opencode") {
       const tool = yield* findUnsupportedMcpTool(server, limit, rule);
       return tool ? { tools: [tool] as const, othersWork: false } : tool;
     }
-    const refused = new Map<string, RefusedTool>();
     let othersWork = false;
     const listed = yield* findUnsupportedMcpTool(server, limit, (name, schema) => {
       const reason = rule(name, schema);
-      if (reason) refused.set(name, { reason, detail: name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
+      if (reason) found.set(name, { reason, detail: name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
       else othersWork = true;
       return null;
     });
-    const [first, ...rest] = refused.values();
-    if (first) return { tools: [first, ...rest] as const, othersWork };
-    return listed === undefined ? undefined : null;
+    return refusal(found, othersWork || listed === undefined) ?? (listed === undefined ? undefined : null);
   });
+}
+
+function refusal(found: ReadonlyMap<string, RefusedTool>, othersWork: boolean): RefusedTools | null {
+  const [first, ...rest] = found.values();
+  return first ? { tools: [first, ...rest], othersWork } : null;
 }

@@ -947,7 +947,7 @@ class TailedStdioTransport implements Transport {
 
 export type McpToolRule = (name: string, inputSchema: unknown) => "unsupported_schema" | "unsupported_tool_name" | null;
 
-export interface UnsupportedMcpTool {
+interface UnsupportedMcpTool {
   reason: NonNullable<ReturnType<McpToolRule>>;
   detail: string;
 }
