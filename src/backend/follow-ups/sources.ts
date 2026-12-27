@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type AgentSummary, type ConversationMessage, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  type ConversationMessage,
+  isContextResetMarker,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
+} from "@openbot/contracts/ipc";
 import {
   FOLLOW_UP_LIMITS,
   type FollowUpMailbox,
@@ -171,6 +176,8 @@ const acknowledgements = new Set([
   "ขอบคุณค่ะ",
 ]);
 
+const ANSWERED_TEXT = 500;
+
 export function canReviewText(text: string): boolean {
   if (!/[\p{L}\p{N}]/u.test(text)) return false;
   if (text.length > 80) return true;
@@ -210,6 +217,20 @@ export function messageOwner(message: ConversationMessage): string | null {
 export function isAgentResult(message: ConversationMessage): boolean {
   if (message.status !== "completed" || message.itemType || message.routine || !message.text.trim()) return false;
   return message.source === "agent" || (message.author === "assistant" && message.source !== "system");
+}
+
+export function answeredMessage(
+  message: ConversationMessage,
+  earlier: readonly ConversationMessage[],
+  redact: (text: string) => string,
+): string | undefined {
+  const previous = earlier.findLast((row) => !row.itemType || isContextResetMarker(row));
+  if (!previous || !isAgentResult(previous)) return;
+  if (message.replyToMessageId && message.replyToMessageId !== previous.id) return;
+  const text = redact(previous.text).trim();
+  if (text.length <= ANSWERED_TEXT) return text;
+  const half = ANSWERED_TEXT / 2 - 2;
+  return `${text.slice(0, half)} … ${text.slice(-half)}`;
 }
 
 export function chatSignal(agent: AgentSummary, message: ConversationMessage): FollowUpSignal {

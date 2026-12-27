@@ -97,6 +97,7 @@ import {
   shownItems,
 } from "./review";
 import {
+  answeredMessage,
   applyPull,
   awaitsRetry,
   canReviewText,
@@ -138,7 +139,11 @@ import {
 export interface FollowUpsOptions {
   database: Pick<
     OpenBotDatabase,
-    "connection" | "readLatestConversation" | "readConversationMessages" | "readConversationPage"
+    | "connection"
+    | "conversationCursorAt"
+    | "readLatestConversation"
+    | "readConversationMessages"
+    | "readConversationPage"
   >;
   agent(id: string): AgentSummary | undefined;
   agents(): readonly AgentSummary[];
@@ -191,6 +196,7 @@ const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
 const LATER_PAGES = 10;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
+const ANSWERED_MESSAGES = 10;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -465,12 +471,23 @@ export class FollowUps implements RoutineDueSource {
         later.push({ signal, text: text.slice(0, 1800), truncated: text.length > 1800 });
       }
       if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
-        const bytes = [...sources, ...later].reduce((total, { text }) => total + Buffer.byteLength(text), 0);
+        const bytes = [...sources, ...later].reduce(
+          (total, { text, agentMessage = "" }) => total + Buffer.byteLength(text + agentMessage),
+          0,
+        );
         return later.length <= LATER_MESSAGES && bytes <= REVIEW_BYTES ? later : null;
       }
       anchor = { type: "before", cursor: pageInfo.olderCursor };
     }
     return null;
+  }
+
+  #answeredMessage({ id, threadId }: AgentSummary, message: ConversationMessage) {
+    const { database, redact } = this.options;
+    const cursor = threadId && database.conversationCursorAt(threadId, message.id);
+    if (!cursor) return;
+    const { messages } = database.readConversationPage(id, threadId, { type: "before", cursor }, ANSWERED_MESSAGES);
+    return answeredMessage(message, messages, redact);
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -2095,7 +2112,12 @@ export class FollowUps implements RoutineDueSource {
         if (!message) continue;
         const text = this.options.redact(message.text);
         if (!first.result) state = watchLinks(state, signal, text, now, this.options.redact);
-        inputs.push({ signal, text: text.slice(0, 1800), truncated: text.length > 1800 });
+        inputs.push({
+          signal,
+          text: text.slice(0, 1800),
+          truncated: text.length > 1800,
+          agentMessage: first.result ? undefined : this.#answeredMessage(agent, message),
+        });
       }
     }
     const { sources: selected, deferred } = first.mail ? { sources: inputs, deferred: [] } : reviewBatch(inputs);
