@@ -461,8 +461,10 @@ time and the reason: `done` or `cutoff`.
   the message cannot be added, the routine ends with no message, so the scheduler does not try again.
 - When a routine ends, its runs that wait in the queue are cancelled, so no model turn starts after
   the end. A run that has started can finish.
-- A `once` routine has no end time: a save with a `once` schedule removes it. A copy of a routine keeps
-  the end time only while it is in the future, and a copy of an ended routine is paused.
+- A `once` routine has no end time: a save with a `once` schedule removes it. When an agent
+  gives one to `create_routine` or `update_routine`, the result has `endsAtNote`, so the agent can tell
+  the user. A copy of a routine keeps the end time only while it is in the future, and a copy of an
+  ended routine is paused.
 - Only the local routine IPC accepts `endsAt` in a create or an update. The released Team API routine
   routes and the automation server ignore it; joined servers use `/v1/routine-end-times`.
 - Only a person can move the end time later, remove it, or resume an ended routine: the routine tools
@@ -544,7 +546,20 @@ A direct, completed chat usually queues that person's new messages for review af
 A welcome message, a routine, a channel message and an agent reply do not start a review.
 One exception: when a delivery from another agent starts a main chat turn, the host reviews the
 delivered result and the answer. This review can only close an open item as done, with an exact
-quote as evidence. It cannot add, change or dismiss an item.
+quote as evidence. It cannot add, change or dismiss an item. When the result arrives before the review of the
+user's message on the same subject, it waits for that review (`waitsFor`), so it can close the new item. A
+waiting result does not delay a reminder. The prompt (`resultPrompt`) says that each result is already in the
+user's chat, so a teammate's note that it did not forward the result does not keep the item open. Missing
+facts, blanks and open decisions do.
+With each chat message, the review gets the agent message directly before it, redacted and then cut to
+500 characters (`chatContext` in `src/backend/follow-ups/sources.ts`). So "Yes, do these fixes" gets
+the correct task. It passes over the agent's work rows and system notes. The host sends none when a different
+message comes first, such as a user message, a routine report, a question card, a failed reply or a call, after
+a cleared context, or when the user replies to a different message. It also ignores a reply that is newer than
+a queued message. When the user wrote two messages in a row, `continuesSource` names the first one, if it is in
+the same review. The review uses this text only to understand the source. An evidence quote must still come
+from the user's message. When no text names the task of a new item, the prompt tells the model to skip the item.
+When a retried review of the primary agent has too much text, it goes on without the agent messages.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -1112,6 +1127,14 @@ thread, so the host also records it as due and tries again when the database is 
 report. A card that the user deleted does not come back. When a user deletes a source thread,
 the host keeps the result in the routine thread. It does not send the result to the main chat.
 
+A run that names a wait of a side thread (`waitId`) works in that thread and has no routine thread, so it gets no
+card receipt. `RoutineCards.rememberWaitThread` saves the thread in the receipt for `routine.wait-thread`, and each
+status change updates one message in that thread (`routine-wait-run:<run ID>`), not in the main chat (#42424). The
+message is not a card, because a card opens the thread of the routine. While the run is in the queue, the routine
+message shows this and there is no status message. A quiet success removes the status message. When the user deleted
+the thread, only History has the status. Steering and the summary for the main chat do not change. A run that started
+on a version without this receipt still ends in the main chat.
+
 The host reads the creation, visit and card receipts for a page of threads in one query.
 The optional Team API capability `routine-cards-v1` adds the routine ID and the member's
 `routineThreadOpened` flag to task lists and task events. With view access, the task list
@@ -1157,7 +1180,8 @@ wait open can end quietly. After a restart, the history import keeps an answer t
 The message that continues a wait in its own chat, apart from the run, can also end with `routine_no_update` while
 the wait stays open, for example when the event belongs to other work (#40856). This applies in the main chat and in
 a side thread, and the prompt of the message says so. A wait that closed before the turn, or that the user cancelled,
-still permits a quiet end. The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
+still permits a quiet end. The run that names a side-thread wait can end quietly in the same way
+(`RoutineScheduler.runsInWaitThread`, #42424). The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
 continues it after a usage limit or on a backup model still asks for the answer.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
@@ -2186,6 +2210,13 @@ a saved step of an earlier turn keeps no result of a command that succeeded. Wit
 agents then went around the limits of the user (#40900). The rule is a separate line, not a part of the "done"
 verdict: there, it made the check wait for the user after an offer to do the requested work. A second line below the
 notes of the earlier checks says that a note to try such an item again is wrong.
+When the browser refused the certificate of a page and no page opened after that (`certificateRefusedLastPage`), the
+check gets a rule that this page has no sign-in field. Without it, the rule about saved logins sent the agent back
+to `submit_secret` again and again (#42377). The rule names other open work too, because without that part the check
+dropped it. It also says that the plan of the agent is a record: when the user asked to keep a plan updated, the check
+counted that as open work and continued the plan. A later load that fails for another reason keeps the rule. A later
+page that opens removes it, so a skipped saved login on that page still counts. A certificate for another address
+(`ERR_CERT_COMMON_NAME_INVALID`) does not add the rule: the agent can still try the correct address.
 The check reads tool results as text, so it cannot see a picture that a tool returned, such as a screenshot. A step
 that returned one (`toolReturnedPicture`) says so in the check text, and a rule says that values which the answer gives
 from such a picture are read. Without them, the check told an agent to read a live window again after a correct answer
@@ -2308,8 +2339,10 @@ An agent that delegates work can follow and stop it. `openbot.list_agents` repor
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
-(channel work excluded), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
-that waits in a thread makes the agent `queued` and not `ready`), `queuedBecause`, `turnStartedAt`,
+(its main chat only), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
+that waits in a thread makes the agent `queued` and not `ready`), `queuedChannelMessages` (channel tasks
+of the agent that wait to start, from `ChannelService.queuedTaskCounts`: a task that waits for another
+part, a stopped request and an archived channel do not count), `queuedBecause`, `turnStartedAt`,
 `waitingFor`, and `lastActivityAt`. When no message of the main chat gives a reason, `queuedBecause` is the
 hold of a thread message, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
 uses it for a queued step (`queuedBecause`, `limitResetsAt` and a `note` that the agent must not run the step again).
@@ -2484,7 +2517,11 @@ a channel: a provider that does not answer a session or model setting (`TimeoutE
 that writes nothing while a session opens, also for `session/load` or `session/resume`, ends with a
 `TimeoutError` (`error.provider.acpUnresponsive`) and moves too. An ACP `session/load` or
 `session/resume` that is slow while the agent still writes, a Pi or Claude `RequestTimeoutError`,
-and an external chat message still fail as before. A channel task keeps its assignment
+and an external chat message still fail as before. That slow open of a saved session
+(`ProviderSavedSessionOpenTimedOutError`) only gives a routine run the start retry of 5, 15 and 30
+minutes, as `session/new` does, because the run did not send its prompt. The run keeps its session, and
+the last failure shows the same error (#42292). An agent that just moved back up from its backup model
+does not wait: it goes back to the backup at once. A channel task keeps its assignment
 (`requeueForLimit` with `backupWait`), and a model that the provider refuses at the start (at a limit,
 or not offered) moves it the same way. When each other backup is held, the stopped task says that no
 backup model can take over (#28455). `DrainScheduler` holds the model that did not answer
@@ -2978,7 +3015,8 @@ A command that it marks as `builtin`, except `/compact`, thus stays in one text 
 does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
 shown thread reports, the closed questions and the turn context blocks thus wait for the next
 message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
-joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
+joined text. In the main chat of a Gemini agent, OpenBot compacts by itself for `/compact`
+([providers](providers.md)). `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
 a local fake API.
 
 Claude can start a Bash command several seconds before it registers the task. If the steer comes

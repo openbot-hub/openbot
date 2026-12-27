@@ -1086,6 +1086,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
+  readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient | null>();
   readonly #planContinuation = new PlanContinuation();
   readonly #poolReads = new Map<AgentProvider, number>();
   readonly #poolReading = new Set<AgentProvider>();
@@ -3326,6 +3327,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
         continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
+        runsInWaitThread: (deliveryId) => this.#routines.runsInWaitThread(deliveryId),
         continuesClosedWait: (deliveryId) =>
           this.#routines.continuesWait(deliveryId) && this.#routines.wokenWaits(deliveryId).length === 0,
         routineReportDue: (report) => this.#expectRoutineReport(report),
@@ -3563,6 +3565,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         poolModel: (provider, model) => this.poolModel(provider, model),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
+        recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
         accountUsage: () =>
           this.getUsage().pipe(
             Effect.map((usage) => ({ usage, statuses: this.getStatus().providers ?? [] })),
@@ -8899,11 +8902,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   recheckMissingProviders(): Effect.Effect<AgentStatus> {
-    return this.#providers.recheckMissingProviders();
+    return this.#providers.recheckMissingProviders({});
   }
 
   providerSpawnSettingsChanged(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers.spawnSettingsChanged(provider).pipe(toLifecycleFailed("providerSpawnSettingsChanged"));
+    return Effect.suspend(() => {
+      this.#clientsBeforeVariables.set(provider, this.#providers.currentClient(provider));
+      return this.#providers
+        .spawnSettingsChanged(provider)
+        .pipe(
+          Effect.ensuring(Effect.suspend(() => this.#releaseLimitsOfReplacedClients())),
+          toLifecycleFailed("providerSpawnSettingsChanged"),
+        );
+    });
+  }
+
+  #releaseLimitsOfReplacedClients(): Effect.Effect<void> {
+    const replaced = [...this.#clientsBeforeVariables].flatMap(([provider, before]) => {
+      const client = this.#providers.currentClient(provider);
+      return client && client !== before ? [provider] : [];
+    });
+    for (const provider of replaced) this.#clientsBeforeVariables.delete(provider);
+    return Effect.forEach(replaced, (provider) => this.#usageLimits.variablesChanged(provider), { discard: true });
   }
 
   restartProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
@@ -10233,6 +10253,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #providerStatusChanged(status: AgentStatus): void {
     this.signInWaits.statusChanged(status);
+    if (this.#clientsBeforeVariables.size > 0)
+      Effect.runFork(this.#releaseLimitsOfReplacedClients().pipe(Effect.forkIn(this.#scope)));
     const listed = [...this.#queuedModelDeadlines.keys()].filter((agentId) => !this.#queuedModelWaits(agentId));
     if (listed.length > 0)
       queueMicrotask(() => {
@@ -11170,6 +11192,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(fromScript ? { fromScript } : {}),
       })
       .pipe(toLifecycleFailed("enqueue message"));
     const task =
@@ -11228,15 +11251,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waitingTurnId !== null &&
       this.#attention.asksUserInTurn(agent.id, targetThreadId, waitingTurnId, fromOwner);
     const spoken = relayed !== undefined || input.spoken === true;
-    const runsOnClaude = this.#threadAgent(agent, task?.threadId).provider === "claude";
+    const runAgent = this.#threadAgent(agent, task?.threadId);
+    const runsOnClaude = runAgent.provider === "claude";
+    const compacts = this.#drain.compactsTypedCommand(runAgent, delivery.delivery.id);
     if (targetThreadId) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
-      else if (!welcome && !agentSetup && !lateAnswer)
+      else if (!welcome && !agentSetup && !lateAnswer && !compacts)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
       this.#noteClosedQuestions(
         delivery.delivery.id,
         targetThreadId,
-        runsOnClaude && isCompactCommand(delivery.delivery.text)
+        compacts || (runsOnClaude && isCompactCommand(delivery.delivery.text))
           ? []
           : this.#attention.takeClosedQuestions(agent.id, targetThreadId),
       );
@@ -11251,9 +11276,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? this.#mailbox.openWelcomeDelivery(agent.id)
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
-    if (!runsOnClaude) yield* releaseQuestions;
+    if (!runsOnClaude && !compacts) yield* releaseQuestions;
     yield* this.#steerWhenBusy(
-      fromScript || openWelcome ? { ...agent, busyMessageMode: "queue" } : agent,
+      fromScript || openWelcome || compacts ? { ...agent, busyMessageMode: "queue" } : agent,
       task,
       snapshot,
       delivery.delivery.id,
@@ -12168,7 +12193,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
           )
         : Effect.succeed(null);
-    return this.#threads.addRoutineDigest(agent, run.routineName, answer.text, route?.sideThreadId ?? undefined).pipe(
+    return this.#threads.addRoutineDigest(agent, run, answer.text, route?.sideThreadId ?? undefined).pipe(
       Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agentId))),
       Effect.andThen(report),
     );

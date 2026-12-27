@@ -79,13 +79,19 @@ export function routineToolPolicies(args: DynamicRecord): {
 const ONE_TIME_LIMIT_POLICY_NOTE =
   'limitPolicy "skip" was not saved. A one-time routine always uses "wait", so a usage limit does not skip it. Tell the user.';
 
+const ONE_TIME_END_TIME_NOTE =
+  "endsAt was not saved. A one-time routine runs one time and then pauses, so it has no end time. If it starts late, it can still run after that time. Tell the user.";
+
 export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineSchedule } }>(
   routine: Saved,
   args: DynamicRecord,
-): Saved & { limitPolicyNote?: string } {
-  return routine.trigger.schedule.kind === "once" && args.limitPolicy === "skip"
-    ? { ...routine, limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE }
-    : routine;
+): Saved & { limitPolicyNote?: string; endsAtNote?: string } {
+  if (routine.trigger.schedule.kind !== "once") return routine;
+  return {
+    ...routine,
+    ...(args.limitPolicy === "skip" ? { limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE } : {}),
+    ...(args.endsAt ? { endsAtNote: ONE_TIME_END_TIME_NOTE } : {}),
+  };
 }
 
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {

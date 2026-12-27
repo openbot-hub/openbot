@@ -1698,8 +1698,8 @@ export class BrowserHost {
           Effect.ensuring(Effect.sync(() => (tab.opening = false))),
         );
         if (focus) {
-          this.#focusTab(tab);
-          setImmediate(() => this.#focusTab(tab));
+          this.#focusTabInFocusedApp(tab);
+          setImmediate(() => this.#focusTabInFocusedApp(tab));
         } else restoreWebContentsFocus(previouslyFocused, tab.contents);
       }).pipe(
         Effect.catch((operationFailure) =>
@@ -1833,7 +1833,7 @@ export class BrowserHost {
               }),
             ),
           );
-          this.#focusTab(tab);
+          this.#focusTabInFocusedApp(tab);
         }),
       true,
     );
@@ -5384,7 +5384,7 @@ export class BrowserHost {
       focusPageAtCommit = false;
       if (this.#activeTabId !== tab.id || contents.isDestroyed()) return true;
       if (!this.#viewShown(tab.view)) tab.focusOnVisible = true;
-      else if (BrowserWindow.getFocusedWindow()) this.#focusTab(tab);
+      else this.#focusTabInFocusedApp(tab);
       return true;
     };
     contents.on("did-start-navigation", (details) => {
@@ -5505,12 +5505,18 @@ export class BrowserHost {
           this.#tabs.set(popup.id, popup);
           this.#bindTabEvents(popup);
           tab.popupFailure = undefined;
-          if (this.#tabWatched(tab) || !this.#pageWatched()) this.#activeTabId = popup.id;
           popup.focusOnVisible = this.#tabHasFocus();
-          this.#syncAttachedView();
-          this.#emitChanged();
-          this.#schedulePersist();
           const created = popup;
+          const showCreated = () => {
+            if (this.#tabs.get(created.id) !== created) return;
+            if (this.#tabWatched(tab) || !this.#pageWatched()) this.#activeTabId = created.id;
+            this.#syncAttachedView();
+            this.#emitChanged();
+            this.#schedulePersist();
+          };
+          const chromiumFocusCanRaiseWindow = !BrowserWindow.getFocusedWindow();
+          if (chromiumFocusCanRaiseWindow) setImmediate(showCreated);
+          else showCreated();
           setImmediate(() => restoreFocusTakenByPage(previouslyFocused, created.contents));
           void runCauseEffect(
             enqueueTabOperation(
@@ -5838,6 +5844,10 @@ export class BrowserHost {
     if (this.#target !== "picture-in-picture" || !overlay || !window || window.isDestroyed()) return;
     window.contentView.removeChildView(overlay);
     window.contentView.addChildView(overlay);
+  }
+
+  #focusTabInFocusedApp(tab: BrowserHostTab): void {
+    if (BrowserWindow.getFocusedWindow()) this.#focusTab(tab);
   }
 
   #focusTab(tab: BrowserHostTab): void {

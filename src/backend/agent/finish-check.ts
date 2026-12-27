@@ -490,6 +490,22 @@ const toolRefusedItem = (input: FinishCheckInput) =>
   [...input.steps, ...(input.earlierSteps ?? [])].some(reportsRefusal) ||
   [...(input.earlierAnswers ?? []), input.answer].some((answer) => REPORTED_REFUSAL.test(answer));
 
+const PAGE_LOAD_TOOL = /(?:^|[._])(?:open|navigate)$/;
+const CERTIFICATE_REFUSAL = /\bERR_CERT_(?!COMMON_NAME_INVALID)/;
+
+const loadsPage = (step: FinishCheckStep) =>
+  [step.tool, step.toolName].some((name) => name !== undefined && PAGE_LOAD_TOOL.test(name));
+
+const certificateRefused = (step: FinishCheckStep) =>
+  step.failed === true && CERTIFICATE_REFUSAL.test(step.error ?? "");
+
+function certificateRefusedLastPage(input: FinishCheckInput): boolean {
+  const lastPage = [...(input.earlierSteps ?? []), ...input.steps].findLast(
+    (step) => loadsPage(step) && (!step.failed || certificateRefused(step)),
+  );
+  return lastPage !== undefined && certificateRefused(lastPage);
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
@@ -674,6 +690,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
     'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
+    ...(certificateRefusedLastPage(input)
+      ? [
+          'A tool step shows that the browser refused the security certificate of a page. If that page did not open later, it has no sign-in field, and only the user can fix the certificate. The sign-in there and the work that needs that page are "blocked", also when the request, the plan or an earlier check names the password step: do not ask for list_logins or submit_secret for it. First look at the parts of the request that do not need that page: when one of them is not done, choose "continue" and name only that part. The plan of the agent is a record, not a part of the request: never choose "continue" to update it, to mark its steps or to report again. When each open part needs that page, choose "blocked", not "done".',
+        ]
+      : []),
     ...(input.awaitsTeammate || input.openWaits
       ? [
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,

@@ -326,6 +326,7 @@ export interface AgentThreadViewProps {
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
+  locationAsked?: boolean | undefined;
   attention?: JSX.Element | undefined;
   olderMessages?: AgentThreadOlderMessages | undefined;
   newerMessages?: AgentThreadOlderMessages | undefined;
@@ -606,7 +607,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
-    const threadHold = createChatLengthHold(element, list, () => untrack(() => props.waitsForAnswer === true));
+    const threadHold = createChatLengthHold(
+      element,
+      list,
+      () => untrack(() => props.waitsForAnswer === true),
+      () =>
+        atEnd &&
+        !placeToRestore &&
+        !readerMovesUp() &&
+        untrack(() => running() !== undefined && props.locationAsked !== true),
+    );
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);
@@ -653,6 +663,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     window.addEventListener("blur", endDrag);
     return () => {
       follow.disconnect();
+      threadHold.reset();
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchmove", onTouchMove);

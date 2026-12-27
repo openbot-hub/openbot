@@ -844,6 +844,10 @@ export async function runCommand(
         agentControls(id);
         await chrome.tabs.remove(id);
         return result("Closed the tab.", null);
+      default: {
+        const exhaustive: never = command;
+        throw new BrowserCommandError("failed", `Unsupported command: ${String(exhaustive)}`);
+      }
     }
   } catch (error) {
     if (!(error instanceof DialogBlocks)) throw error;

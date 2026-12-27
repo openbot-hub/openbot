@@ -1,6 +1,7 @@
 # Maintain the internal OpenBot fork
 
 `202c2e3621` reports 0.96.8 and includes 37 commits after `v0.96.7` (`d762e93028`).
+Last synced upstream commit: `adc6f6f1a8` (42 commits from `openbot-hub/openbot` `main` on 2026-12-27).
 Keep each internal change in a separate commit. Record the blocked service, its entry points and a test here.
 Use the [internal mode plan and acceptance matrix](INTERNAL-MODE.md) before and after each upstream update.
 

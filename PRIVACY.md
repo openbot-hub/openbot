@@ -1436,7 +1436,9 @@ the old and the new machine type, and the ID of the old machine.
 Proactivity is on by default for new messages you send in main agent chats. You can pause
 it in your Settings. A connected client sends your settings to each supported server. Before you
 save settings, it uses your device time zone. A disconnected server can use the last settings until
-a client reconnects. Each server checks only the messages you sent there. OpenBot sends the agent's
+a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
+also sends up to 500 characters of the agent message directly before it, so that the check knows what
+you answered. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of

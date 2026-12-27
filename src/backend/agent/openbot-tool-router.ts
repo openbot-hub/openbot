@@ -364,6 +364,7 @@ import {
   type ProviderAccountRows,
   type ProviderStatusRow,
   providerAccountIdForEmail,
+  recheckRequestedProviders,
   requestedAccount,
   requestedBackupModels,
   requestedRuntime,
@@ -760,6 +761,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
+  recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
   accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
@@ -3490,6 +3492,7 @@ export class OpenBotToolRouter {
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       const storedActivity = this.#hooks.storedActivity();
+      const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
       const agents = reachable.map((agent) => {
@@ -3500,6 +3503,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const threadQueue = this.#hooks.threadQueue(agent.id);
+        const queuedChannelMessages = queuedInChannels.get(agent.id) ?? 0;
         const wait = this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait;
         const queuedWait = working && wait?.reason !== "model-change" ? null : wait;
         const limitResetsAt = queuedWait && limitResetTime(queuedWait);
@@ -3523,13 +3527,14 @@ export class OpenBotToolRouter {
             ? "deleting"
             : working
               ? "working"
-              : queuedMessages + threadQueue.messages > 0
+              : queuedMessages + threadQueue.messages + queuedChannelMessages > 0
                 ? "queued"
                 : awaited
                   ? "waiting"
                   : "ready",
           queuedMessages,
           ...(threadQueue.messages > 0 ? { queuedThreadMessages: threadQueue.messages } : {}),
+          ...(queuedChannelMessages > 0 ? { queuedChannelMessages } : {}),
           ...(queuedWait ? { queuedBecause: queuedWait.reason } : {}),
           ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
@@ -3544,6 +3549,7 @@ export class OpenBotToolRouter {
 
     if (params.tool === "list_models") {
       const args = listModelsToolSchema.parse(params.arguments ?? {});
+      yield* this.#hooks.recheckMissingProviders(args.provider && [args.provider]);
       const payload = listModelsPayload(
         this.#hooks.listModels(),
         this.#hooks.preferredProvider(),
@@ -5153,6 +5159,7 @@ export class OpenBotToolRouter {
     if (members.size > 1) return null;
     const [memberId] = [...members];
     if (memberId !== undefined) return [memberId];
+    if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return "script";
     return deliveries.length === 0 || deliveries.some((context) => this.#namesNoMember(context)) ? "unknown" : [];
   }
 
@@ -5557,6 +5564,7 @@ export class OpenBotToolRouter {
     ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
       const args = createAgentToolSchema.parse(params.arguments, { reportInput: true });
       const hue = args.avatarHue ?? null;
+      yield* recheckRequestedProviders([args], this.#hooks);
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
@@ -5742,6 +5750,7 @@ export class OpenBotToolRouter {
       ) {
         throw new Error("At least one profile field is required.");
       }
+      yield* recheckRequestedProviders([runtimeRequest, ...(backupModels?.order ?? [])], this.#hooks);
       const sender = this.#hooks.listAgents().find((agent) => agent.id === senderAgentId);
       if (!sender) throw new Error("The calling agent no longer exists.");
       const target = this.#requireAgent(agentId, senderAgentId);

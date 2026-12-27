@@ -16,7 +16,13 @@ Claude: as a deferred tool, agents started long work without it (#37741). Every 
 description says to call it only when the instructions say that the setting is on.
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
-OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
+OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
+balance, sign-in or usage limit, the agent gives the reason and asks one time whether to use OpenBot
+credits. It calls the credits tool only when the user agrees (#42335). The tool descriptions have this
+rule in a short form. The instructions of OpenCode agents have it in full (`OWN_MEDIA_TOOL_FAILED_RULE`):
+an OpenCode agent sees its own `generate_image` in its first request, but not `openbot.generate_image`,
+so its instructions also say to get the signature with `search` in `execute`. External plugin registration stays with each provider
+adapter.
 
 Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
 `.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
@@ -857,6 +863,15 @@ new session on the same public thread. Its first turn takes the history handoff,
 switch. The agent, thread, workspace and messages stay. Only the agent's own chat rotates: an
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
+
+A person's message that is only `/compact`, in the main chat of such an agent, starts the same
+compaction as **Compact now** (#42441). The harness runs `/compact` only at the start of a prompt, and
+the sender line comes before it. `DrainScheduler.compactsTypedCommand` finds the message. It waits in
+the queue while a turn runs, and it ends with no turn, so the model does not get it. The handoff leaves
+it out. As with **Compact now**, it does not wait for a command that runs in the background, and with no
+open session the chat shows that it cannot compact. In a thread, or with text after the command, the
+message goes to the agent as text.
+`scripts/antigravity-background-command-e2e.ts` checks this.
 
 The close of the session also ends a command that runs in the background, so an automatic compaction
 waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
@@ -2868,6 +2883,13 @@ than 8,191 characters, so a longer result is not used and the start-time `PATH` 
 and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
 by the user and a new start of one provider for a waiting routine read the registry again.
 
+OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
+when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,
+`create_agent`, `update_profile` or `update_agents`. The agent's call checks only the providers that it
+names, or all of them when it names none. It waits up to 20 seconds for the provider and its models,
+then answers with the present state, and the start continues. Calls that name no provider read the login
+shell `PATH`, the Windows registry and the version of an outdated CLI at most once in 15 seconds.
+
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
 OpenBot user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and OpenBot
@@ -3412,6 +3434,11 @@ The values follow t3code (one refresh in five minutes for each host, one at a ti
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
 SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
+
+A change of the provider's variables also ends the usage-limit holds of all its accounts
+(`AgentService.providerSpawnSettingsChanged`), because the variables can name another address or account.
+The holds end only after the provider process is replaced, so no held message starts on the old one. If
+the provider refuses again, the hold starts again.
 
 ### Usage reset credits
 

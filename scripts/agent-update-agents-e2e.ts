@@ -68,6 +68,7 @@ try {
     agentModels: () => models,
     providerAccounts: () => undefined,
     providerStatuses: () => [],
+    recheckMissingProviders: () => Effect.void,
     customEndpoints: () => customEndpoints,
     updateAgent: (input: UpdateAgentInput, initiatingAgentId: string) =>
       busyAgentIds.has(input.agentId) && input.model !== undefined

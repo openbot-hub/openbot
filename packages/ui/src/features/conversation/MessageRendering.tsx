@@ -89,6 +89,14 @@ const LONG_MESSAGE_CHARACTERS = 20_000;
 const MEDIA_ARRIVAL_MS = 4000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const expandedLongMessages = new Set<string>();
+const EMPTY_ATTACHMENT_IDS: ReadonlySet<string> = new Set();
+
+function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
+  if (previous === next) return true;
+  if (previous.size !== next.size) return false;
+  for (const item of previous) if (!next.has(item)) return false;
+  return true;
+}
 
 function messagePreview(text: string): string {
   const lineEnd = text.lastIndexOf("\n", MESSAGE_PREVIEW_CHARACTERS);
@@ -367,13 +375,17 @@ export function MessageBody(props: {
     const source = props.mediaSource;
     return Boolean(source && attachment.size <= source.mediaLimit);
   });
-  const referencedAttachmentIds = createMemo(
-    () =>
-      new Set(
-        messageFileReferences(props.message.body, props.message.attachments ?? [])
+  const referencedAttachmentIds = createMemo<ReadonlySet<string>>(
+    () => {
+      const attachments = props.message.attachments;
+      if (!attachments?.length) return EMPTY_ATTACHMENT_IDS;
+      return new Set(
+        messageFileReferences(props.message.body, attachments)
           .filter((reference) => reference.kind === "attachment")
           .map((reference) => reference.attachment.id),
-      ),
+      );
+    },
+    { equals: sameStringSet },
   );
   const imageSource = createMemo(() => props.imageCopies?.mediaSource ?? props.mediaSource);
   const mediaImages = new Map<string, AttachmentSummary>();

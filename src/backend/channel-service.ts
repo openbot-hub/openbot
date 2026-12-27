@@ -1548,11 +1548,15 @@ export class ChannelService {
       ) ||
       (task.ownerAgentId !== null && this.#agentAtChannelLimit(task.ownerAgentId, assignments)) ||
       this.#channelFull(task.channelId, assignments) ||
-      task.dependencies.some((id) => {
-        const dependency = this.store.taskById(id);
-        return !dependency || !settled(dependency);
-      })
+      this.#waitsForDependency(task)
     );
+  }
+
+  #waitsForDependency(task: ChannelTask): boolean {
+    return task.dependencies.some((id) => {
+      const dependency = this.store.taskById(id);
+      return !dependency || !settled(dependency);
+    });
   }
 
   #channelFull(channelId: string, assignments: readonly ChannelAssignment[]): boolean {
@@ -2429,6 +2433,20 @@ export class ChannelService {
         );
         return tasks.some((task) => task.state === "queued" && progresses(task));
       });
+  }
+
+  queuedTaskCounts(): Map<string, number> {
+    const counts = new Map<string, number>();
+    const archived = this.store.archivedIds();
+    for (const channelId of this.store.channelIdsWithTaskInState(["queued"])) {
+      if (archived.has(channelId) || this.#deletedChannels.has(channelId)) continue;
+      for (const task of this.store.tasksInStates(channelId, ["queued"])) {
+        if (!task.ownerAgentId || stopped(this.store.taskById(task.rootTaskId))) continue;
+        if (this.#waitsForDependency(task)) continue;
+        counts.set(task.ownerAgentId, (counts.get(task.ownerAgentId) ?? 0) + 1);
+      }
+    }
+    return counts;
   }
 
   #waitsForRetry(task: ChannelTask): boolean {

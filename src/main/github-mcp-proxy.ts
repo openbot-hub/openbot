@@ -68,6 +68,32 @@ const singleSignOnHint = (owner: string) =>
   '2. In OpenBot, open Marketplace > Apps > GitHub and click "Disconnect". On the GitHub page that opens, revoke ' +
   'OpenBotGit. 3. Click "Connect GitHub" and enter the code in the same browser. Then try again.';
 
+const SIGN_IN_AGAIN_STEPS =
+  "open Marketplace > Apps > GitHub in OpenBot, click Disconnect, and then click Connect GitHub.";
+const NO_WORKING_SIGN_IN =
+  "OpenBot has no working GitHub sign-in now, so the GitHub tools cannot run. Tell the user to open Marketplace > " +
+  "Apps > GitHub in OpenBot, and to connect GitHub again if it asks for it. If GitHub shows as connected there, try " +
+  "again in a minute.";
+const SIGN_IN_REFUSED =
+  "GitHub refused the GitHub sign-in of OpenBot. OpenBot tries to renew it now. Try one more time. If GitHub refuses " +
+  `it again, tell the user to ${SIGN_IN_AGAIN_STEPS} Do not try another credential.`;
+const ACCESS_REFUSED =
+  "GitHub, or a proxy on the network of the computer that runs OpenBot, refused access to the GitHub tool server " +
+  "(api.githubcopilot.com). A policy of the user's organization can cause this, and a new sign-in may not help. Tell " +
+  "the user to check that the connected GitHub account can use GitHub's MCP server. Do not try another credential.";
+const TOO_MANY_REQUESTS =
+  "GitHub got too many requests from the connected GitHub account, so it does not run the GitHub tools now. Wait some " +
+  "minutes before you try again. If you cannot wait, tell the user to try again later. A new sign-in does not help.";
+const GITHUB_HAS_A_PROBLEM =
+  "The GitHub tool server (api.githubcopilot.com) has a problem now, so the GitHub tools cannot run. The GitHub " +
+  "sign-in of OpenBot is not the cause. Try again in a few minutes. If it still fails, tell the user to look at " +
+  "https://www.githubstatus.com and to try again later.";
+const unexpectedAnswer = (status: number | null) =>
+  "The GitHub tools cannot run now, because the GitHub tool server (api.githubcopilot.com) gave an unexpected answer" +
+  `${status === null ? "" : ` (status ${status})`}. Try one more time. If it fails again, tell the user to check that a ` +
+  "VPN, a proxy or a firewall on the computer that runs OpenBot does not change the answers of that address. If it " +
+  `does not, the user can ${SIGN_IN_AGAIN_STEPS}`;
+
 export interface GitHubMcpProxyOptions {
   upstreamUrl: string;
   fetch?: GitHubFetch;
@@ -194,20 +220,22 @@ export class GitHubMcpProxy {
     const userToken = yield* this.#options.userToken();
     if (!userToken) {
       response.writeHead(503, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: "github_not_connected" }));
+      response.end(JSON.stringify({ error: NO_WORKING_SIGN_IN }));
       return;
     }
     const mcp = yield* this.#serverForEffect(userToken, request.headers[GITHUB_TEXT_PAGES_HEADER] === "1").pipe(
       Effect.catch(({ cause: error }) =>
         Effect.sync(() => {
           logUnreachable(error);
-          return isNetworkFailure(error) ? GITHUB_TOOL_SERVER_NETWORK_FAILURE : "github_unreachable";
+          return isNetworkFailure(error)
+            ? { error: GITHUB_TOOL_SERVER_UNREACHABLE, code: GITHUB_TOOL_SERVER_NETWORK_FAILURE }
+            : { error: refusalText(error) };
         }),
       ),
     );
-    if (isString(mcp)) {
+    if (!(mcp instanceof Server)) {
       response.writeHead(502, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: mcp }));
+      response.end(JSON.stringify(mcp));
       return;
     }
     const transport = new StreamableHTTPServerTransport({});
@@ -321,7 +349,13 @@ export class GitHubMcpProxy {
           if (access.revoked || !this.#pageAllowed(userToken, access)) return accessChangedResult();
           const format = textPages ? "text" : user.textTools.has(params.name) ? "optional" : "structured";
           return this.#results.first(result, format, access);
-        }).pipe(Effect.ensuring(Effect.sync(() => this.#activeTools.delete(access)))),
+        }).pipe(
+          Effect.catchIf(
+            ({ cause }) => isRefused(cause),
+            () => Effect.succeed(failed(SIGN_IN_REFUSED)),
+          ),
+          Effect.ensuring(Effect.sync(() => this.#activeTools.delete(access))),
+        ),
       );
     });
     if (capabilities.prompts) {
@@ -514,6 +548,16 @@ function isModelVisible(tool: Awaited<ReturnType<Client["listTools"]>>["tools"][
 
 function isRefused(error: unknown): boolean {
   return error instanceof StreamableHTTPError && error.code === 401;
+}
+
+function refusalText(error: unknown): string {
+  if (!(error instanceof StreamableHTTPError)) return unexpectedAnswer(null);
+  const status = error.code ?? 0;
+  if (status === 401) return SIGN_IN_REFUSED;
+  if (status === 429 || (status === 403 && RATE_LIMIT.test(error.message))) return TOO_MANY_REQUESTS;
+  if (status === 403) return ACCESS_REFUSED;
+  if (status >= 500) return GITHUB_HAS_A_PROBLEM;
+  return unexpectedAnswer(status >= 400 ? status : null);
 }
 
 function isExpired(error: unknown): boolean {

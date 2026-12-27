@@ -251,11 +251,13 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     if (parakeetFindsLanguage())
       return t("settings.voice.language.parakeetChoose", {
         englishSize: modelSize("parakeet-unified-en-0.6b"),
+        chineseSize: modelSize("qwen3-asr-0.6b"),
         size: modelSize("whisper-turbo"),
       });
     if (parakeetHearsEnglish())
       return t("settings.voice.language.parakeetEnglish", {
         automaticSize: modelSize("parakeet-tdt-0.6b-v3"),
+        chineseSize: modelSize("qwen3-asr-0.6b"),
         size: modelSize("whisper-turbo"),
       });
     const fixed = fixedLanguage();

@@ -294,13 +294,21 @@ export class QueueControls {
           turnModel,
         };
       });
+    const compacts = this.#drain.compactsTypedCommand(agent, input.deliveryId);
     const unsupported =
-      routineTurn || !agentSteersTurns({ provider: agent.provider, model: turnModel }, this.#endpoints.available());
+      routineTurn ||
+      compacts ||
+      !agentSteersTurns({ provider: agent.provider, model: turnModel }, this.#endpoints.available());
     if (unsupported) {
-      const fallback = routineTurn ? "steer-failed" : "provider-unsupported";
+      const fallback = routineTurn || compacts ? "steer-failed" : "provider-unsupported";
       yield* this.#mailbox.markSteerFallback(input.deliveryId, fallback).pipe(toQueueOperationFailed);
       this.#mailboxSync.emitQueue(agent.id);
-      const cause = new SteerUnsupportedError(routineTurn ? sourceText("error.backend.steerRoutineRun") : undefined);
+      const reason = routineTurn
+        ? sourceText("error.backend.steerRoutineRun")
+        : compacts
+          ? sourceText("error.agent.waitBeforeCompactContext")
+          : undefined;
+      const cause = new SteerUnsupportedError(reason);
       return yield* new QueueOperationFailed({ cause });
     }
     const liveSnapshot = () => this.#conversation.ensureSnapshot(agent.id, publicThreadId);

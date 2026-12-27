@@ -406,6 +406,7 @@ function MarkdownBlocks(props: {
               {(token) => (
                 <MarkdownTable
                   token={token()}
+                  linkDefinitions={props.linkDefinitions}
                   content={content()}
                   streaming={item().streaming}
                   agentReply={props.agentReply}
@@ -444,12 +445,14 @@ function MarkdownBlocks(props: {
                 <div class="message-markdown-page">{untrack(() => content().pages)?.render(messageId)}</div>
               )}
             </Match>
-            <Match when={item()} keyed>
-              {(block) => (
+            <Match when={item().token.type} keyed>
+              {(type) => (
                 <MarkdownTextBlock
-                  token={block.token}
+                  type={type}
+                  token={item().token}
+                  linkDefinitions={props.linkDefinitions}
                   content={content()}
-                  streaming={block.streaming}
+                  streaming={item().streaming}
                   streamingTailAfter={after()}
                 />
               )}
@@ -510,79 +513,93 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
 }
 
 function MarkdownTextBlock(props: {
+  type: Token["type"];
   token: Token;
+  linkDefinitions: string;
   content: MarkdownContentProps;
   streaming?: boolean;
   streamingTailAfter?: number | undefined;
 }) {
-  const token = props.token;
-  switch (token.type) {
+  switch (props.type) {
     case "heading": {
-      if (!tokenIs(token, "heading")) return token.raw;
-      const level = headingLevel(token.depth);
+      const heading = () => (tokenIs(props.token, "heading") ? props.token : undefined);
+      const level = () => headingLevel(heading()?.depth ?? 1);
+      const tokens = () => heading()?.tokens ?? [];
       return (
         <Dynamic
-          component={`h${level}`}
+          component={`h${level()}`}
           class="message-markdown-heading"
-          data-level={level}
-          dir={proseDirection(token.tokens)}
+          data-level={level()}
+          dir={proseDirection(tokens())}
         >
           <MarkdownInline
-            tokens={token.tokens}
+            tokens={tokens()}
+            linkDefinitions={props.linkDefinitions}
             content={props.content}
             streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
+            streamingTailAfter={tailInside(props.token, tokens(), props.streamingTailAfter)}
           />
         </Dynamic>
       );
     }
     case "paragraph": {
-      if (!tokenIs(token, "paragraph")) return token.raw;
+      const paragraph = () => (tokenIs(props.token, "paragraph") ? props.token : undefined);
+      const tokens = () => paragraph()?.tokens ?? [];
       return (
-        <p dir={proseDirection(token.tokens)}>
+        <p dir={proseDirection(tokens())}>
           <MarkdownInline
-            tokens={token.tokens}
+            tokens={tokens()}
+            linkDefinitions={props.linkDefinitions}
             content={props.content}
             streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
+            streamingTailAfter={tailInside(props.token, tokens(), props.streamingTailAfter)}
           />
         </p>
       );
     }
     case "blockMath": {
-      if (!tokenIs(token, "blockMath")) return token.raw;
-      return <MathFormula tex={token.text} raw={token.raw} display block />;
+      const math = () => (tokenIs(props.token, "blockMath") ? props.token : undefined);
+      return <MathFormula tex={math()?.text ?? ""} raw={props.token.raw} display block />;
     }
     case "hr":
       return <hr />;
     case "html":
       return (
         <span class="message-markdown-raw-html" dir="ltr">
-          {token.raw}
+          {props.token.raw}
         </span>
       );
     case "text": {
-      if (!tokenIs(token, "text")) return token.raw;
-      return token.tokens ? (
-        <MarkdownInline
-          tokens={token.tokens}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-        />
-      ) : (
-        <RichText
-          body={token.text}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={props.streamingTailAfter}
-        />
+      const textToken = () => (tokenIs(props.token, "text") ? props.token : undefined);
+      const tokens = () => textToken()?.tokens;
+      return (
+        <Show
+          when={tokens()}
+          fallback={
+            <RichText
+              body={textToken()?.text ?? props.token.raw}
+              content={props.content}
+              streaming={props.streaming}
+              streamingTailAfter={props.streamingTailAfter}
+            />
+          }
+        >
+          {(inlineTokens) => (
+            <MarkdownInline
+              tokens={inlineTokens()}
+              linkDefinitions={props.linkDefinitions}
+              content={props.content}
+              streaming={props.streaming}
+              streamingTailAfter={tailInside(props.token, inlineTokens(), props.streamingTailAfter)}
+            />
+          )}
+        </Show>
       );
     }
     default:
       return (
         <RichText
-          body={token.raw}
+          body={props.token.raw}
           content={props.content}
           streaming={props.streaming}
           streamingTailAfter={props.streamingTailAfter}
@@ -659,6 +676,7 @@ function MarkdownList(props: {
 
 function MarkdownTable(props: {
   token: Tokens.Table;
+  linkDefinitions: string;
   content: MarkdownContentProps;
   streaming: boolean;
   agentReply?: boolean | undefined;
@@ -685,6 +703,7 @@ function MarkdownTable(props: {
   const renderCell = (cell: Tokens.TableCell) => (
     <MarkdownInline
       tokens={cell.tokens}
+      linkDefinitions={props.linkDefinitions}
       content={props.content.fromAgent && tableCellLines(cell.text).length > 1 ? lineBreakContent() : props.content}
       streaming={cell === rows().at(-1)?.[streamingCellIndex()]}
     />
@@ -733,8 +752,17 @@ function linkWebUrl(token: Tokens.Link, mailLinks: boolean): string | null {
   return mailAddress ?? safeBrowserUrl(token.href);
 }
 
+interface RenderedInlineToken {
+  token: Token;
+  streaming: boolean;
+  semanticTag: string | null;
+  precedesSemanticTag: boolean;
+  linkUrl: string | null;
+}
+
 function MarkdownInline(props: {
   tokens: Token[];
+  linkDefinitions?: string | undefined;
   content: MarkdownContentProps;
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;
@@ -746,19 +774,34 @@ function MarkdownInline(props: {
   const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   const streaming = createMemo(() => props.streaming === true);
   const mailLinks = createMemo(() => props.content.mailLinks === true);
-  const renderedTokens = createMemo(() => {
+  const renderedTokens = createMemo<{ linkDefinitions: string; items: RenderedInlineToken[] }>((previous) => {
     const values = tokens();
-    const markerTokenIndexes = streaming() ? incompleteEmphasisMarkerTokenIndexes(values) : new Set<number>();
-    return values.map((token, index) => ({
-      token,
-      streaming: markerTokenIndexes.has(index),
-      semanticTag: index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null,
-      precedesSemanticTag: textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null,
-      linkUrl: tokenIs(token, "link") ? linkWebUrl(token, mailLinks()) : null,
-    }));
+    const linkDefinitions = props.linkDefinitions ?? "";
+    const earlierItems = previous && previous.linkDefinitions === linkDefinitions ? previous.items : [];
+    const markerTokenIndexes = streaming() ? incompleteEmphasisMarkerTokenIndexes(values) : undefined;
+    const mail = mailLinks();
+    const items = values.map((token, index) => {
+      const tokenStreaming = markerTokenIndexes?.has(index) ?? false;
+      const semanticTag = index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null;
+      const precedesSemanticTag = textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null;
+      const linkUrl = tokenIs(token, "link") ? linkWebUrl(token, mail) : null;
+      const earlier = earlierItems[index];
+      if (
+        earlier &&
+        earlier.token.raw === token.raw &&
+        earlier.token.type === token.type &&
+        earlier.streaming === tokenStreaming &&
+        earlier.semanticTag === semanticTag &&
+        earlier.precedesSemanticTag === precedesSemanticTag &&
+        earlier.linkUrl === linkUrl
+      )
+        return earlier;
+      return { token, streaming: tokenStreaming, semanticTag, precedesSemanticTag, linkUrl };
+    });
+    return { linkDefinitions, items };
   });
   return (
-    <For each={renderedTokens()}>
+    <For each={renderedTokens().items}>
       {(item, index) => {
         const token = item.token;
         const after = () => tailAfter()[index()];
@@ -769,6 +812,7 @@ function MarkdownInline(props: {
               <strong>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -780,6 +824,7 @@ function MarkdownInline(props: {
               <em>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -791,6 +836,7 @@ function MarkdownInline(props: {
               <del>
                 <MarkdownInline
                   tokens={token.tokens}
+                  linkDefinitions={props.linkDefinitions}
                   content={props.content}
                   streamingTailAfter={tailInside(token, token.tokens, after())}
                 />
@@ -875,6 +921,7 @@ function MarkdownInline(props: {
                 ) : (
                   <MarkdownInline
                     tokens={token.tokens}
+                    linkDefinitions={props.linkDefinitions}
                     content={{ ...props.content, onOpenImage: undefined }}
                     streamingTailAfter={tailInside(token, token.tokens, after())}
                   />
@@ -979,6 +1026,7 @@ function MarkdownInline(props: {
             return token.tokens ? (
               <MarkdownInline
                 tokens={token.tokens}
+                linkDefinitions={props.linkDefinitions}
                 content={props.content}
                 streaming={item.streaming}
                 streamingTailAfter={tailInside(token, token.tokens, after())}

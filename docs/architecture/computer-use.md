@@ -187,6 +187,16 @@ helper. `CUA_DRIVER_EMBEDDED=1` tells the driver to stay on that path instead of
 as its own application. Anything that launches the daemon another way breaks the attribution, which
 is the reason the earlier Codex helper was replaced.
 
+On macOS, the daemon and the `mcp` proxies run from `CuaDriver.app/Contents/MacOS/cua-driver`, the
+signed app of the vendor, and not from the bare binary. macOS 27 lists a helper that has no app bundle
+and uses the window system as a second OpenBot app, with its own Dock icon, and the Dock can keep that
+icon after the helper ends (#42442, manaflow-ai/cmux#19225). `LSUIElement` in the `Info.plist` of
+`CuaDriver.app` prevents the icon. The driver sets a hidden activation policy itself only when its
+overlay is on. The start stays a direct spawn, so the grants stay with OpenBot. CoreFoundation
+finds the bundle from the path that starts the process, so do not start the driver through a symlink
+outside the app. `mcpFingerprintValues` leaves the app folder out of the driver path, so stored Codex
+sessions from releases with the bare binary go on.
+
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
 user set it for a driver of their own. Without it, the daemon shares its history, skills, extensions
 and release channel with a Cua Driver that the user installed. A Computer History preview turned on
@@ -445,7 +455,7 @@ the game data (at most 24 MB) and loads the engine from `openbot-game-engine://e
 scheme that serves only the four engine files. The build runs before each test and after each
 completed turn, before the version is saved. A build with the same source files is skipped. The page
 runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
-reach the agent.
+reach the agent. A host without the engine refuses to test a Godot game and tells the agent why.
 
 `GameEngineStatus` holds the last problem of each game: `offline` (the download has no connection),
 `space` (the disk is full) or `broken` (the project does not build). When a build fails, the older

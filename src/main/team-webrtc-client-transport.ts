@@ -19,7 +19,11 @@ import {
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
-import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import {
+  eventSkipsMessageExtensions,
+  optionalTeamEvent,
+  optionalTeamEventToCurrent,
+} from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
@@ -2181,19 +2185,21 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         return;
       }
       if (decoded.status === "known") {
-        if (this.#sendsWireExtensions(hostId)) {
-          addSkillSuggestionNames(decoded.event, frame.payload);
-          addPromptQuestionDetails(decoded.event, frame.payload);
-          addPromptCloseReasons(decoded.event, frame.payload);
-          addPromptAnsweringAgents(decoded.event, frame.payload);
-          addRecipientThreads(decoded.event, frame.payload);
-          addUiBlockAdminActions(decoded.event, frame.payload);
-          addUiBlockArchiveThreads(decoded.event, frame.payload);
-          addReplySteps(decoded.event, frame.payload);
-          addNearPayments(decoded.event, frame.payload);
+        if (!eventSkipsMessageExtensions(decoded.event.type)) {
+          if (this.#sendsWireExtensions(hostId)) {
+            addSkillSuggestionNames(decoded.event, frame.payload);
+            addPromptQuestionDetails(decoded.event, frame.payload);
+            addPromptCloseReasons(decoded.event, frame.payload);
+            addPromptAnsweringAgents(decoded.event, frame.payload);
+            addRecipientThreads(decoded.event, frame.payload);
+            addUiBlockAdminActions(decoded.event, frame.payload);
+            addUiBlockArchiveThreads(decoded.event, frame.payload);
+            addReplySteps(decoded.event, frame.payload);
+            addNearPayments(decoded.event, frame.payload);
+          }
+          addVoiceRecordings(decoded.event, frame.payload);
+          addAttachmentDimensions(decoded.event, frame.payload);
         }
-        addVoiceRecordings(decoded.event, frame.payload);
-        addAttachmentDimensions(decoded.event, frame.payload);
         const event = this.#hostSupport.get(hostId)?.queueWelcome
           ? withQueueEventWelcome(decoded.event, frame.payload)
           : decoded.event;
