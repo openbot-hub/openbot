@@ -1,4 +1,4 @@
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { isString } from "@openbot/contracts/runtime-values";
 
 const EDGE_BYTES = 4 * 1024;
@@ -6,7 +6,7 @@ const LEADING_REQUEST_ID =
   /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")/u;
 const TRAILING_REQUEST_ID = /,\s*"id"\s*:\s*(-?\d{1,16}|"(?:[^"\\]|\\.){0,256}")\s*\}\s*$/u;
 
-export const REQUEST_TOO_LARGE_CODE = -32000;
+const REQUEST_TOO_LARGE_CODE = -32000;
 
 export class RequestEdges {
   #head = Buffer.alloc(0);
@@ -35,6 +35,11 @@ export class RequestEdges {
       return undefined;
     }
   }
+}
+
+export function refuseLargeRequest(response: ServerResponse, id: string | number | undefined, message: string): void {
+  response.writeHead(id === undefined ? 413 : 200, { "content-type": "application/json" });
+  response.end(JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code: REQUEST_TOO_LARGE_CODE, message } }));
 }
 
 export type McpRequestBody = { body: Buffer } | { tooLargeBytes: number; id: string | number | undefined };

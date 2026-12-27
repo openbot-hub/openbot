@@ -44,7 +44,7 @@ import {
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
-import { REQUEST_TOO_LARGE_CODE, RequestEdges } from "./mcp-request-body";
+import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
 import { withResourceLinksAsText } from "./mcp-resource-links";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 import { withoutHeaderLimit } from "./without-header-limit";
@@ -295,7 +295,7 @@ export class McpOAuthProxy {
     const reservation = { bytes: 0 };
     yield* Effect.gen({ self: this }, function* () {
       const read = method === "POST" ? yield* this.#readBody(request, reservation) : { body: null, reservation };
-      if ("reason" in read) return refuseLargeRequest(response, read);
+      if ("reason" in read) return refuseLargeRequest(response, read.id, refusalMessage(read.reason));
       const initialize = read.body !== null && initializeRequest(read.body, request) !== null;
       const start = { answered: false };
       const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
@@ -911,18 +911,13 @@ interface HeldBody {
 
 interface BodyRefusal {
   reason: "too-large" | "busy";
-  id: JsonRpcId | undefined;
+  id: string | number | undefined;
 }
 
-function refuseLargeRequest(response: ServerResponse, refusal: BodyRefusal): void {
-  const message =
-    refusal.reason === "too-large"
-      ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
-      : sourceText("error.backend.mcpOAuthProxyBusy");
-  response.writeHead(refusal.id === undefined ? 413 : 200, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify({ jsonrpc: "2.0", id: refusal.id ?? null, error: { code: REQUEST_TOO_LARGE_CODE, message } }),
-  );
+function refusalMessage(reason: BodyRefusal["reason"]): string {
+  return reason === "too-large"
+    ? sourceText("error.backend.mcpOAuthRequestTooLarge", { limit: MAX_BODY_MB })
+    : sourceText("error.backend.mcpOAuthProxyBusy");
 }
 
 const send = Effect.fn("McpOAuthProxy.send")(function* (

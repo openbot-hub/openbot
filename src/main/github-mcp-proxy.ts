@@ -27,7 +27,7 @@ import {
   networkFailureCode,
 } from "../backend/mcp-probe";
 import { GITHUB_TEXT_PAGES_HEADER } from "../backend/mcp-provider-shapes";
-import { REQUEST_TOO_LARGE_CODE, readMcpRequestBody } from "../backend/mcp-request-body";
+import { readMcpRequestBody, refuseLargeRequest } from "../backend/mcp-request-body";
 import type { GitHubFetch } from "./github-device-flow";
 import { GitHubOperationError, githubCall } from "./github-effects";
 import {
@@ -254,7 +254,7 @@ export class GitHubMcpProxy {
       );
       if ("tooLargeBytes" in read) {
         logger.warn("The GitHub proxy refused a request because of its size.", { bytes: read.tooLargeBytes });
-        return refuseLargeRequest(response, read.id);
+        return refuseLargeRequest(response, read.id, REQUEST_TOO_LARGE);
       }
       yield* githubCall(async () => transport.handleRequest(request, response, decodeJsonRpcBody(read.body)));
     }).pipe(
@@ -522,17 +522,6 @@ export class GitHubMcpProxy {
     const secret = Buffer.from(this.#options.secret());
     return candidate.length === secret.length && timingSafeEqual(candidate, secret);
   }
-}
-
-function refuseLargeRequest(response: ServerResponse, id: string | number | undefined): void {
-  response.writeHead(id === undefined ? 413 : 200, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: id ?? null,
-      error: { code: REQUEST_TOO_LARGE_CODE, message: REQUEST_TOO_LARGE },
-    }),
-  );
 }
 
 function closeClient(client: Client) {
