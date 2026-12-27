@@ -16,6 +16,7 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasksPort } from "./agent-tasks-port";
@@ -388,6 +389,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       before === newestMessages.get(taskId);
     setState((current) => {
       const held = current.conversations[taskId];
+      if (held && snapshot.revision < held.revision) return;
       const history = current.history[taskId];
       if (held && history?.hasNewer) {
         const joined = withOlderMessages(held, snapshot);
@@ -538,17 +540,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     stopDeltaFrame = null;
   }
   function scheduleDeltaFlush(): void {
-    if (stopDeltaFrame !== null) return;
-    if (
-      (typeof document !== "undefined" && document.visibilityState === "hidden") ||
-      typeof requestAnimationFrame !== "function"
-    ) {
-      const timer = setTimeout(flushDeltas);
-      stopDeltaFrame = () => clearTimeout(timer);
-      return;
-    }
-    const frame = requestAnimationFrame(flushDeltas);
-    stopDeltaFrame = () => cancelAnimationFrame(frame);
+    stopDeltaFrame ??= onNextFrame(flushDeltas);
   }
   onCleanup(() => {
     cancelDeltaFrame();
@@ -562,26 +554,16 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return;
     }
     const batch = queuedDeltas.splice(0);
-    const merged: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>[] = [];
-    for (const event of batch) {
-      const stored = state.conversations[event.taskId];
-      if (!stored || event.revision <= stored.revision || state.history[event.taskId]?.hasNewer) continue;
-      const previous = merged.at(-1);
-      if (
-        previous &&
-        previous.taskId === event.taskId &&
-        previous.turnId === event.turnId &&
-        previous.messageId === event.messageId &&
-        event.revision > previous.revision
-      ) {
-        merged[merged.length - 1] = {
-          ...previous,
-          revision: event.revision,
-          delta: previous.delta + event.delta,
-          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-        };
-      } else merged.push(event);
-    }
+    const merged = joinConsecutiveDeltas(
+      batch,
+      (event) => {
+        const stored = state.conversations[event.taskId];
+        return Boolean(stored && event.revision > stored.revision && !state.history[event.taskId]?.hasNewer);
+      },
+      (event) => event.taskId,
+      (previous, event) =>
+        previous.taskId === event.taskId && previous.turnId === event.turnId && previous.messageId === event.messageId,
+    );
     if (merged.length === 0) return;
     setState((current) => {
       for (const event of merged) {

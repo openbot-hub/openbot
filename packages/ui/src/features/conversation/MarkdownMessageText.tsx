@@ -762,7 +762,7 @@ interface RenderedInlineToken {
 
 function MarkdownInline(props: {
   tokens: Token[];
-  linkDefinitions?: string;
+  linkDefinitions?: string | undefined;
   content: MarkdownContentProps;
   streaming?: boolean | undefined;
   streamingTailAfter?: number | undefined;

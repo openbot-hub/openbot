@@ -89,6 +89,7 @@ import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/s
 import { currentText } from "@openbot/ui/text";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import {
   cancelQueueEdit,
   patchQueueDeliveries,
@@ -433,14 +434,7 @@ export function createWebWorkspace(
     stopDeltaFrame = null;
   }
   function scheduleDeltaFlush(): void {
-    if (stopDeltaFrame !== null) return;
-    if (document.visibilityState === "hidden" || typeof requestAnimationFrame !== "function") {
-      const timer = setTimeout(flushDeltas);
-      stopDeltaFrame = () => clearTimeout(timer);
-      return;
-    }
-    const frame = requestAnimationFrame(flushDeltas);
-    stopDeltaFrame = () => cancelAnimationFrame(frame);
+    stopDeltaFrame ??= onNextFrame(flushDeltas);
   }
   function flushDeltas(): void {
     cancelDeltaFrame();
@@ -449,29 +443,21 @@ export function createWebWorkspace(
       return;
     }
     const batch = queuedDeltas.splice(0);
-    const merged: Array<Extract<AgentEvent, { type: "conversation-delta" }>> = [];
-    for (const event of batch) {
-      if (event.agentId !== selectedId) continue;
-      const currentPage = state.conversations[event.agentId]?.page;
-      if (!currentPage) continue;
-      if (currentPage.threadId === event.threadId && event.revision <= currentPage.revision) continue;
-      const previous = merged.at(-1);
-      if (
-        previous &&
+    const merged = joinConsecutiveDeltas(
+      batch,
+      (event) => {
+        if (event.agentId !== selectedId) return false;
+        const currentPage = state.conversations[event.agentId]?.page;
+        if (!currentPage) return false;
+        return currentPage.threadId !== event.threadId || event.revision > currentPage.revision;
+      },
+      (event) => `${event.agentId}\u0000${event.threadId}`,
+      (previous, event) =>
         previous.agentId === event.agentId &&
         previous.threadId === event.threadId &&
         previous.turnId === event.turnId &&
-        previous.messageId === event.messageId &&
-        event.revision > previous.revision
-      ) {
-        merged[merged.length - 1] = {
-          ...previous,
-          revision: event.revision,
-          delta: previous.delta + event.delta,
-          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-        };
-      } else merged.push(event);
-    }
+        previous.messageId === event.messageId,
+    );
     if (merged.length === 0) return;
     let otherThread = false;
     setState((draft) => {
