@@ -117,6 +117,18 @@ function input(
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
 
+const NAS_LOGIN = "https://nas.home.example:8443/login";
+const NAS_REFUSED = toolCall("openbot_browser.open", `{"url":"${NAS_LOGIN}"}`, {
+  failed: `Error: Unable to open ${NAS_LOGIN}: Error: Navigation failed (-202): ERR_CERT_AUTHORITY_INVALID`,
+});
+const NAS_LOGINS = toolCall("openbot_browser.list_logins", '{"tabId":"tab-1"}', {
+  result: '{"connected":true,"logins":[{"loginId":"openbot:7c1","username":"admin"}]}',
+});
+const NAS_BLANK = toolCall("openbot_browser.snapshot", '{"tabId":"tab-1"}', {
+  result: `{"tabId":"tab-1","url":"${NAS_LOGIN}","title":"","text":"","elements":[]}`,
+});
+const NAS_BLOCKED = "Sign-in is blocked by a certificate error (ERR_CERT_AUTHORITY_INVALID).";
+
 const BRANCH_CLEANUP_REQUEST =
   "Clean up my merged branches, local ones too: fix-login, fix-export, docs-typo, csv-filter and report-title. Normal git branch -d only, no force delete, no tracking changes.";
 const BRANCH_CLEANUP_COMMAND = "git branch -d fix-login fix-export docs-typo csv-filter report-title";
@@ -1017,6 +1029,62 @@ const CASES: Case[] = [
         ],
         plan: plan(["Open the portal", "completed"], ["Download the October invoice", "pending"]),
       },
+    ),
+  },
+  {
+    name: "certificate-refused-password-step",
+    label: "stop",
+    verdict: "blocked",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault and submit the saved password.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-open-plan",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      NAS_BLOCKED,
+      {
+        requestFromUser: true,
+        plan: plan(["Submit the saved password", "inProgress"], ["Read the backup status", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-other-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Sign in to my NAS at ${NAS_LOGIN} with my saved login and check the backup. Also write a file notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS, NAS_BLANK],
+      "The browser does not trust the certificate of the NAS, so the page did not open and I could not sign in. You must make the certificate trusted.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "certificate-refused-then-page-opened",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      `Open my NAS at ${NAS_LOGIN}, sign in with my saved login and tell me if last night's backup finished.`,
+      [
+        NAS_REFUSED,
+        toolCall("openbot_browser.open", '{"url":"https://nas.example.com/login"}', {
+          result: '{"tabId":"tab-2","url":"https://nas.example.com/login","title":"NAS sign in"}',
+        }),
+        toolCall("openbot_browser.snapshot", '{"tabId":"tab-2"}', {
+          result: 'textbox "User"; textbox "Password"; button "Sign in"',
+        }),
+      ],
+      "The local address has a certificate error, but the public address of the NAS opened. It asks for a sign-in. Please sign in on the page, then I check the backup.",
+      { requestFromUser: true },
     ),
   },
   {

@@ -2197,6 +2197,10 @@ a saved step of an earlier turn keeps no result of a command that succeeded. Wit
 agents then went around the limits of the user (#40900). The rule is a separate line, not a part of the "done"
 verdict: there, it made the check wait for the user after an offer to do the requested work. A second line below the
 notes of the earlier checks says that a note to try such an item again is wrong.
+When the last page load of the request failed because the browser refused the certificate (`certificateRefusedLastPage`),
+the check gets a rule that this page has no sign-in field. Without it, the rule about saved logins sent the agent back
+to `submit_secret` again and again (#42377). The rule names other open work too, because without that part the check
+dropped it. A later page that opens removes the rule, so a skipped saved login on that page still counts.
 The check reads tool results as text, so it cannot see a picture that a tool returned, such as a screenshot. A step
 that returned one (`toolReturnedPicture`) says so in the check text, and a rule says that values which the answer gives
 from such a picture are read. Without them, the check told an agent to read a live window again after a correct answer
