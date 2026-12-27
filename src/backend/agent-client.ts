@@ -240,6 +240,8 @@ export class MuseSessionInUseError extends Error {
 
 export class ProviderSessionOpenTimedOutError extends Error {}
 
+export class ProviderSavedSessionOpenTimedOutError extends Error {}
+
 export class RetryableSessionSetupError extends RequestError {
   constructor(
     error: RequestError,

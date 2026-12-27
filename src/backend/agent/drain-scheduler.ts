@@ -27,6 +27,7 @@ import {
   ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
   ProviderModelNotOfferedError,
+  ProviderSavedSessionOpenTimedOutError,
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSettingsConflictError,
@@ -2005,6 +2006,7 @@ export class DrainScheduler {
           }
           const sessionStartTimedOut = isRequestTimeout(error, "thread/start");
           const sessionOpenTimedOut = sessionStartTimedOut || error instanceof ProviderSessionOpenTimedOutError;
+          const savedSessionOpenTimedOut = error instanceof ProviderSavedSessionOpenTimedOutError;
           const windowsBlock = error instanceof WindowsBlockedStartError ? error : null;
           const blockLog = windowsBlock ? { cause: this.#hooks.redactMcp(windowsBlock.startError.message) } : {};
           const sessionSetupFailed =
@@ -2014,6 +2016,7 @@ export class DrainScheduler {
           if (
             (providerStartFailed ||
               sessionOpenTimedOut ||
+              savedSessionOpenTimedOut ||
               sessionSetupFailed ||
               (windowsBlock && !leavesMoveUp) ||
               (signInUnreachable && !leavesMoveUp)) &&
@@ -2029,7 +2032,11 @@ export class DrainScheduler {
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
               logger.warn(
-                sessionOpenTimedOut || sessionSetupFailed || signInUnreachable || windowsBlock
+                sessionOpenTimedOut ||
+                  savedSessionOpenTimedOut ||
+                  sessionSetupFailed ||
+                  signInUnreachable ||
+                  windowsBlock
                   ? "A routine run waits for its provider to open a session."
                   : "A routine run waits for its provider to start.",
                 {

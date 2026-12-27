@@ -138,6 +138,7 @@ import {
   type DiagnosticOrigin,
   type ModelResponseSignal,
   ProviderModelNotOfferedError,
+  ProviderSavedSessionOpenTimedOutError,
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSignInUnreachableError,
@@ -7039,7 +7040,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #sessionOpenTimeout(method: string): Error {
     const message = sourceText("error.provider.acpSessionOpenTimedOut", { provider: this.#label });
-    return method === "session/new" ? new ProviderSessionOpenTimedOutError(message) : new Error(message);
+    return method === "session/new"
+      ? new ProviderSessionOpenTimedOutError(message)
+      : new ProviderSavedSessionOpenTimedOutError(message);
   }
 
   #sentHistory(sessionId: string): boolean {
