@@ -145,6 +145,22 @@ const server = createServer((request, response) => {
     );
     return;
   }
+  if (url.pathname === "/full-width-page") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`<style>body{margin:0;overflow:hidden}canvas{display:block}</style><canvas></canvas><script>
+      const canvas = document.querySelector("canvas");
+      const draw = () => {
+        canvas.width = innerWidth;
+        canvas.height = innerHeight;
+        const context = canvas.getContext("2d");
+        context.fillStyle = "#f00";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      };
+      addEventListener("resize", draw);
+      draw();
+      </script>`);
+    return;
+  }
   if (url.pathname === "/popup-parent") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<style>
@@ -5917,6 +5933,40 @@ async function runScreenshotFormatScenario(browser: BrowserHost, origin: string,
     pngBytes: saved.bytes.length,
   });
   process.stdout.write("BrowserHost: photo pages gave JPEG images; text and saved screenshots stayed PNG.\n");
+  await checkFullWidthPage(browser, origin);
+}
+
+async function checkFullWidthPage(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, `${origin}/full-width-page`);
+  try {
+    const sizes: { viewport: number; page: number; rightEdge: number[] }[] = [];
+    for (const size of [{ preset: "fill" }, { preset: "custom", width: 402, height: 874, deviceScaleFactor: 1 }]) {
+      const environment = await callBrowserTool(browser, "set_environment", { tabId: tab.id, ...size });
+      if (!environment.success) throw new Error(`Full-width page size failed: ${toolError(environment)}`);
+      await waitForPresentedFrame(contents);
+      const [viewport = 0, page = 0] = z
+        .array(z.number())
+        .parse(
+          await contents.executeJavaScript("[innerWidth, document.documentElement.getBoundingClientRect().width]"),
+        );
+      const shot = await callBrowserTool(browser, "screenshot", { tabId: tab.id });
+      const picture = shot.contentItems.find((item) => item.type === "inputImage");
+      if (!shot.success || !picture) throw new Error(`No full-width screenshot: ${toolError(shot)}`);
+      const image = nativeImage.createFromDataURL(picture.imageUrl);
+      const { width, height } = image.getSize();
+      const offset = (Math.floor(height / 2) * width + width - 3) * 4;
+      sizes.push({ viewport, page, rightEdge: [...image.toBitmap().subarray(offset, offset + 3)] });
+    }
+    await writeJsonReport(".openbot-build/browser-full-width-page.json", { sizes });
+    for (const { viewport, page, rightEdge } of sizes) {
+      assert.equal(page, viewport, "A page that does not scroll lost width to a scrollbar.");
+      assert.deepEqual(rightEdge, [0, 0, 255], "The screenshot lost the right edge of a full-width page.");
+    }
+    assert.equal(sizes.at(-1)?.viewport, 402);
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
+  process.stdout.write("BrowserHost: a page that does not scroll used the full width.\n");
 }
 
 async function runStyledRadioScenario(browser: BrowserHost, origin: string): Promise<void> {
