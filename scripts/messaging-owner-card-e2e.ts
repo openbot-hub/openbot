@@ -634,6 +634,40 @@ try {
       browserPlaceTitles.get(providerProxyQuery)?.includes("Providers") === true,
     JSON.stringify(Object.fromEntries(browserPlaceTitles)),
   );
+  const nextMessagePlace = "Suggest the next message";
+  const nextMessageQueries = [nextMessagePlace, "suggested replies", "turn off suggestions", "composer autocomplete"];
+  const otherSuggestionQueries = ["skill suggestions", "stop suggesting skills", "proactivity suggestions"];
+  const nextMessagePlaceQueries = [...nextMessageQueries, ...otherSuggestionQueries, "send message"];
+  const nextMessagePlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${nextMessagePlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const nextMessagePlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of nextMessagePlaceQueries.entries()) {
+    const match = await logged(setting, nextMessagePlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    nextMessagePlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A question about suggested messages finds Suggest the next message, and other suggestions keep their result",
+    nextMessageQueries.every((setting) => nextMessagePlaceTitles.get(setting)?.includes(nextMessagePlace)) &&
+      nextMessagePlaceTitles.get(nextMessagePlace)?.[0] === nextMessagePlace &&
+      otherSuggestionQueries.every((setting) => nextMessagePlaceTitles.get(setting)?.[0] === "Skill learning") &&
+      [...otherSuggestionQueries, "send message"].every(
+        (setting) => !nextMessagePlaceTitles.get(setting)?.includes(nextMessagePlace),
+      ),
+    JSON.stringify(Object.fromEntries(nextMessagePlaceTitles)),
+  );
   const handoffPlace = "Handoffs per request";
   const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];
   const voiceQueries = ["hands free", "channel voice settings"];
