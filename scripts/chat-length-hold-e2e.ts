@@ -503,8 +503,8 @@ async function checkLateRecord(
 
 const roomNow = () => {
   const tail =
-    document.querySelector<HTMLElement>(".agent-activity-slot") ??
-    document.querySelector<HTMLElement>(".agent-thread-scroll .virtual-chat-list-static");
+    document.querySelector<HTMLElement>(".agent-thread-scroll .virtual-chat-list-static") ??
+    document.querySelector<HTMLElement>(".agent-activity-slot");
   return Number.parseInt(tail?.style.marginBottom ?? "", 10) || 0;
 };
 
@@ -776,28 +776,94 @@ async function checkThreadReader(page: Page): Promise<void> {
   }
 }
 
+const threadTurn = "thread-turn";
+const threadMessage = <Fields>(id: string, author: string, text: string, fields: Fields) => ({
+  id,
+  turnId: threadTurn,
+  author,
+  text,
+  status: "completed",
+  createdAt: "2026-08-19T10:00:00.000Z",
+  attachments: [],
+  ...fields,
+});
+const threadHistory = Array.from({ length: 12 }, (_, index) =>
+  index % 2 === 0
+    ? threadMessage(`thread-${index}`, "user", `Question ${index}`, { turnId: `earlier-${index}` })
+    : threadMessage(`thread-${index}`, "assistant", paragraphs(3), { turnId: `earlier-${index}` }),
+);
+const showThread = <Step>(page: Page, detail: Step) =>
+  page.evaluate((shown) => {
+    document.dispatchEvent(new CustomEvent("story:thread-question", { detail: shown }));
+  }, detail);
+
+async function checkThreadCards(page: Page): Promise<void> {
+  await openStory(page, THREAD_QUESTION, THREAD_AREA, false);
+  const suggestion = threadMessage("suggestion", "system", "Suggested an app", {
+    turnId: "earlier-7",
+    source: "system",
+    itemType: "marketplace-suggestion:notion",
+  });
+  const loaded = [...threadHistory.slice(0, 8), suggestion, ...threadHistory.slice(8)];
+  const text = threadMessage("note", "assistant", paragraphs(5), {});
+  const worked = [
+    ...loaded,
+    { ...text, itemType: "commentary" },
+    threadMessage("step", "assistant", "Reading", { itemType: "reasoning" }),
+  ];
+  const show = async <Step>(detail: Step) => {
+    await showThread(page, detail);
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  const textBecomesStep = async () => {
+    await show({ messages: [...loaded, text] });
+    await show({ messages: worked });
+    return page.evaluate(roomNow);
+  };
+  do await show({ messages: loaded });
+  while ((await page.locator('[data-chat-search-message="thread-11"]').count()) === 0);
+  await scrollToLatest(page, THREAD_AREA);
+  const ignored = await page.locator(`${THREAD_AREA} .ui-block-card[data-status="pending"]`).count();
+  const held = await textBecomesStep();
+  await roomCloses(page);
+  check("Side thread: an old card without an answer does not keep the empty room", ignored === 1 && held > 0, {
+    ignored,
+    held,
+  });
+
+  await textBecomesStep();
+  const requestId = "waiting question";
+  const questionPrompt = { requestId, questions: [question], resolution: null };
+  await show({
+    messages: [...worked, threadMessage("open", "assistant", "", { itemType: "question_prompt", questionPrompt })],
+    prompt: {
+      type: "prompt",
+      requestId,
+      agentId: "chief",
+      threadId: "live-call-thread",
+      turnId: threadTurn,
+      questions: [question],
+    },
+  });
+  await record(page, "thread-11", THREAD_AREA);
+  await page.waitForTimeout(READER_WAIT_MS);
+  const samples = await recorded(page);
+  check(
+    "Side thread: a card that waits for an answer does not move",
+    movedDown(samples) <= 1 && last(samples).room > 0,
+    {
+      movedDown: movedDown(samples),
+      after: last(samples),
+    },
+  );
+}
+
 async function checkThreadQuestion(page: Page): Promise<void> {
   await openStory(page, THREAD_QUESTION, THREAD_AREA);
-  const turnId = "thread-turn";
-  const message = <Fields>(id: string, author: string, text: string, fields: Fields) => ({
-    id,
-    turnId,
-    author,
-    text,
-    status: "completed",
-    createdAt: "2026-08-19T10:00:00.000Z",
-    attachments: [],
-    ...fields,
-  });
-  const loaded = Array.from({ length: 12 }, (_, index) =>
-    index % 2 === 0
-      ? message(`thread-${index}`, "user", `Question ${index}`, { turnId: `earlier-${index}` })
-      : message(`thread-${index}`, "assistant", paragraphs(3), { turnId: `earlier-${index}` }),
-  );
-  const step = <Step>(detail: Step) =>
-    page.evaluate((shown) => {
-      document.dispatchEvent(new CustomEvent("story:thread-question", { detail: shown }));
-    }, detail);
+  const turnId = threadTurn;
+  const message = threadMessage;
+  const loaded = threadHistory;
+  const step = <Step>(detail: Step) => showThread(page, detail);
   const waitingCard = `${THREAD_AREA} :is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"]))`;
   for (const [name, spec] of [
     ["confirm card", confirm],
@@ -882,12 +948,12 @@ const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smo
 try {
   const size = { viewport: { width: 1100, height: 820 } };
   const pages = await Promise.all(
-    Array.from({ length: 7 + CLOSED_STEPS.length + LATE_RECORDS.length }, () => browser.newPage(size)),
+    Array.from({ length: 8 + CLOSED_STEPS.length + LATE_RECORDS.length }, () => browser.newPage(size)),
   );
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, ...rest] = pages;
+  const [classic, natural, thread, loaded, cards, threadQuestion, threadReader, threadCards, ...rest] = pages;
   assert.ok(classic && natural && thread && loaded && cards, "A page is missing.");
-  assert.ok(threadQuestion && threadReader, "A page is missing.");
+  assert.ok(threadQuestion && threadReader && threadCards, "A page is missing.");
   const closedSteps = rest.slice(0, CLOSED_STEPS.length);
   const late = rest.slice(CLOSED_STEPS.length);
   await Promise.all([
@@ -898,6 +964,7 @@ try {
     checkCards(cards),
     checkThreadQuestion(threadQuestion),
     checkThreadReader(threadReader),
+    checkThreadCards(threadCards),
     ...closedSteps.map((page, index) => {
       const view = CLOSED_STEPS[index];
       assert.ok(view, "A view is missing.");
@@ -909,7 +976,7 @@ try {
       return checkLateRecord(page, record);
     }),
   ]);
-  report.passed = report.checks.length === 35 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 37 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

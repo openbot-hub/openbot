@@ -6,7 +6,6 @@ const MIN_CONTENT_PX = 200;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
 const UNUSED_ROOM_MS = 1_500;
 const UNUSED_ROOM_CHECK_MS = 250;
-const ANSWER_RECORD_WAIT_MS = 4_000;
 const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
@@ -27,7 +26,7 @@ export function createChatLengthHold(
   scroller: HTMLElement,
   tail: HTMLElement,
   awaitsAnswerRecord: () => boolean,
-  followsLatest: () => boolean,
+  roomMayClose: () => boolean,
 ): ChatLengthHold {
   let room = 0;
   let heldEnd: number | undefined;
@@ -60,15 +59,10 @@ export function createChatLengthHold(
   }
 
   function closeUnusedRoom(): void {
-    if (cardNeedsRoom() || !followsLatest()) roomUsedAt = performance.now();
+    if (!roomMayClose()) roomUsedAt = performance.now();
     if (performance.now() - roomUsedAt < UNUSED_ROOM_MS) return;
     heldEnd = lastEnd;
     slideRoomClosed();
-  }
-
-  function cardNeedsRoom(): boolean {
-    if (scroller.querySelector(WAITING_CARD)) return true;
-    return closedAt !== undefined && performance.now() - closedAt < ANSWER_RECORD_WAIT_MS && awaitsAnswerRecord();
   }
 
   function slideRoomClosed(): void {

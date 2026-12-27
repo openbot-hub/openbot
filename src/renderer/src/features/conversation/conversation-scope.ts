@@ -3325,6 +3325,10 @@ export function createConversationViewScope(props: ConversationProps) {
       updateScrollFade(scrollElement);
     } else unreadOpening.holding = false;
   }
+  function waitsForUser(): boolean {
+    const waiting = answeredPrompt.untilRecorded() ?? props.approval ?? props.usageLimitAsk ?? props.browserTakeover;
+    return waiting !== undefined;
+  }
   function currentLengthHold(): ChatLengthHold | undefined {
     if (!scrollElement || !agentActivitySlot) return undefined;
     if (lengthHold?.tail !== agentActivitySlot) {
@@ -3333,7 +3337,7 @@ export function createConversationViewScope(props: ConversationProps) {
         scrollElement,
         agentActivitySlot,
         () => untrack(() => answeredPrompt.untilRecorded() !== undefined),
-        () => stickToLatest && !readerMovesUp(),
+        () => stickToLatest && !readerMovesUp() && !untrack(waitsForUser),
       );
     }
     return lengthHold;

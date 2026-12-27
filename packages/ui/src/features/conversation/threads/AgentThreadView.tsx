@@ -610,7 +610,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       element,
       list,
       () => untrack(() => props.waitsForAnswer === true),
-      () => atEnd && !placeToRestore && !readerMovesUp(),
+      () => atEnd && !placeToRestore && !readerMovesUp() && untrack(running) !== undefined,
     );
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
