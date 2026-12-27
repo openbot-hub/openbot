@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { app } from "electron";
 import { CentralAuthManager, readCentralAuthApiUrl, readMobileConnectApiUrl } from "./central-auth-manager";
+import { accountApiEnabled } from "./cloud-policy";
 import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import {
   createSecretStorage,
@@ -42,6 +43,7 @@ export function createCentralAuthManager(options: {
   const apiUrl = centralAuthApiUrl();
   return new CentralAuthManager({
     apiUrl,
+    enabled: accountApiEnabled(apiUrl),
     mobileConnectApiUrl: readMobileConnectApiUrl(process.env.OPENBOT_MOBILE_AUTH_API_URL, apiUrl),
     storagePath: join(app.getPath("userData"), CENTRAL_AUTH_FILE),
     fetch: sessionFetch,

@@ -69,6 +69,14 @@ export interface AppProps {
   dashboardWindow?: DashboardWindowTarget | null | undefined;
 }
 
+function AppCreditModelsProvider(props: ParentProps): JSX.Element {
+  const platform = usePlatform();
+  const creditModels = createCreditModels(() =>
+    platform.appInfo()?.cloudEnabled === true ? appPort().credits.getCatalog() : Promise.resolve({ models: [] }),
+  );
+  return <CreditModelsProvider models={creditModels}>{props.children}</CreditModelsProvider>;
+}
+
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
   const secondaryWindow = Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow);
   const stableConversation = createStableConversationState(
@@ -77,7 +85,6 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
     readStoredComposerDrafts(!secondaryWindow),
   );
   if (!secondaryWindow) followBrowserWindowEvents(stableConversation);
-  const creditModels = createCreditModels(() => appPort().credits.getCatalog());
   return (
     <PlatformProvider
       landingPreview={props.landingPreview}
@@ -104,7 +111,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                     <AnsweredPromptsProvider>
                                       <UiErrorsProvider>
                                         <UsageProvider>
-                                          <CreditModelsProvider models={creditModels}>
+                                          <AppCreditModelsProvider>
                                             <WindowPageProvider>
                                               <AgentReadTrackingProvider>
                                                 <Show when={!secondaryWindow}>
@@ -118,7 +125,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                                 </ChatChartProvider>
                                               </AgentReadTrackingProvider>
                                             </WindowPageProvider>
-                                          </CreditModelsProvider>
+                                          </AppCreditModelsProvider>
                                         </UsageProvider>
                                       </UiErrorsProvider>
                                     </AnsweredPromptsProvider>

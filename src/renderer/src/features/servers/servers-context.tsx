@@ -50,7 +50,8 @@ function readLocalServerHidden(): boolean {
 const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
-    const { secondaryWindow } = usePlatform();
+    const { secondaryWindow, appInfo } = usePlatform();
+    const cloudEnabled = () => appInfo()?.cloudEnabled === true;
     const [serversLoaded, setServersLoaded] = createSignal(false);
     const [serversLoadFailed, setServersLoadFailed] = createSignal(false);
     const [servers, writeServers] = createSignal<ServerSummary[]>([]);
@@ -113,6 +114,7 @@ const Servers = createSimpleContext({
 
     createEffect(
       () => {
+        if (!cloudEnabled()) return null;
         const server = activeServer();
         return server?.hostedSleep === "sleeping" ? server.id : null;
       },
@@ -353,6 +355,13 @@ const Servers = createSimpleContext({
 
     let hostedListRequest = 0;
     async function refreshHostedServersAvailable(): Promise<boolean> {
+      if (!cloudEnabled()) {
+        setHostedServersAvailable(false);
+        setHostedServerIds(new Set<string>());
+        setPlanDeletesAtById(new Map<string, number>());
+        setHostedServersLoaded(true);
+        return false;
+      }
       const request = ++hostedListRequest;
       const list = await serversPort()
         .hostedServers.list()

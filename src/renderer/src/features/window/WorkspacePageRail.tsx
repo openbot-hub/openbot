@@ -65,6 +65,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const whatsNew = useWhatsNew();
   const { activeServer } = useServers();
   const platform = usePlatform();
+  const cloudEnabled = () => platform.appInfo()?.cloudEnabled === true;
+  const pageRailCredits = () => (cloudEnabled() ? creditsRailAction() : undefined);
+  const serverMenuCredits = () => (cloudEnabled() ? windowPage.creditsMenu() : undefined);
+  const pageRailCreditModels = () => (cloudEnabled() ? creditModels() : undefined);
   const serverActions = useServerActions();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
@@ -218,7 +222,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       customAgentUsage={localAgentUsage()}
       serverResources={serverResources()}
       mediaCredits={mediaCredits()}
-      creditModels={creditModels()}
+      creditModels={pageRailCreditModels()}
       onMediaCredits={(provider) => {
         windowPage.leavePricing();
         setPendingPluginConnect(false);
@@ -255,7 +259,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onEmail={emailRailAction()}
       onEmailWindow={emailWindowAction()}
       emailNotice={emailNotice()}
-      onCredits={creditsRailAction()}
+      onCredits={pageRailCredits()}
       creditWallet={creditWallet()}
       onCreditMove={creditMove.open}
       onCreditPrices={() => openCreditPrices(appPort().openUrl)}
@@ -287,7 +291,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               onInstallServer={serverActions.addMenuInstallServer()}
               addCreatesServer={serverActions.addCreatesServer()}
               hiddenServers={serverActions.hiddenServers()}
-              credits={windowPage.creditsMenu()}
+              credits={serverMenuCredits()}
               wrapped={wrapped.entry()}
               {...serverActions.callbacks}
             />

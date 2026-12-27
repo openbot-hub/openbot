@@ -220,12 +220,21 @@ export function SettingsModal(props: SettingsModalProps) {
     },
   );
 
+  const cloudEnabled = () => props.appInfo?.cloudEnabled === true;
   const appPlatform = () => props.appInfo?.platform;
   const dynamicIslandShown = () => dynamicIslandSettingsShown(appPlatform(), props.chatWindow === true);
   createEffect(
     () => (props.open && props.openTab ? { tab: props.openTab, request: props.openRequest } : undefined),
     (target) => {
-      if (target) setActiveTab(target.tab === "hosted-servers" ? "billing" : target.tab);
+      if (!target) return;
+      if (
+        !cloudEnabled() &&
+        (target.tab === "billing" || target.tab === "hosted-servers" || target.tab === "referral")
+      ) {
+        setActiveTab("general");
+        return;
+      }
+      setActiveTab(target.tab === "hosted-servers" ? "billing" : target.tab);
     },
   );
   const agentDockShown = () =>
@@ -240,6 +249,7 @@ export function SettingsModal(props: SettingsModalProps) {
   const visibleNavItems = () =>
     navItems.filter(
       (item) =>
+        (cloudEnabled() || (item.value !== "billing" && item.value !== "referral")) &&
         settingsTabShown(item.value, {
           platform: props.appInfo?.platform,
           chatWindow: props.chatWindow === true,
@@ -467,7 +477,7 @@ export function SettingsModal(props: SettingsModalProps) {
             extensionSignIn={props.extensionSignIn}
             extensionSignInReloadKey={props.extensionSignInReloadKey}
             accountDeletion={props.accountDeletion}
-            onOpenBilling={() => setActiveTab("billing")}
+            onOpenBilling={cloudEnabled() ? () => setActiveTab("billing") : undefined}
           />
         </Tabs.Content>
 

@@ -181,6 +181,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
     analyticsCaptureUrl,
     analyticsInstallId,
     telemetryOff,
+    cloudEnabled,
     softwareRendering,
     meetEnabled,
     hourCycle,
@@ -194,6 +195,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
   if (analyticsInstallId !== undefined && !isString(analyticsInstallId))
     throw new Error("Invalid analytics install ID.");
   if (telemetryOff !== undefined && telemetryOff !== true) throw new Error("Invalid telemetry switch.");
+  if (cloudEnabled !== undefined && !isBoolean(cloudEnabled)) throw new Error("Invalid cloud switch.");
   if (meetEnabled !== undefined && !isBoolean(meetEnabled)) throw new Error("Invalid Meet availability.");
   if (softwareRendering !== undefined && !isBoolean(softwareRendering))
     throw new Error("Invalid software rendering flag.");
@@ -213,6 +215,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
     ...(analyticsCaptureUrl === undefined ? {} : { analyticsCaptureUrl }),
     ...(analyticsInstallId === undefined ? {} : { analyticsInstallId }),
     ...(telemetryOff === undefined ? {} : { telemetryOff }),
+    ...(cloudEnabled === undefined ? {} : { cloudEnabled }),
     ...(meetEnabled === undefined ? {} : { meetEnabled }),
     ...(softwareRendering === undefined ? {} : { softwareRendering }),
     ...(hourCycle === undefined ? {} : { hourCycle }),

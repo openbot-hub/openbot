@@ -499,13 +499,15 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         }
       />
       {publishAgent.dialog()}
-      <ServerUpgradeOffer
-        billing={appPort().billing}
-        card={alertCards.storageCard.card()}
-        server={activeServer()}
-        blocked={serverSettingsOpen()}
-        onFreeUpSpace={(serverId) => openServerSettings(serverId, null, "storage")}
-      />
+      <Show when={platform.appInfo()?.cloudEnabled === true}>
+        <ServerUpgradeOffer
+          billing={appPort().billing}
+          card={alertCards.storageCard.card()}
+          server={activeServer()}
+          blocked={serverSettingsOpen()}
+          onFreeUpSpace={(serverId) => openServerSettings(serverId, null, "storage")}
+        />
+      </Show>
     </>
   );
 }

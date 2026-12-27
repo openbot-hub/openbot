@@ -19,6 +19,7 @@ export interface AppInfo {
   analyticsCaptureUrl?: string;
   analyticsInstallId?: string;
   telemetryOff?: true;
+  cloudEnabled?: boolean;
   softwareRendering?: boolean;
   meetEnabled?: boolean;
   hourCycle?: HourCycle;

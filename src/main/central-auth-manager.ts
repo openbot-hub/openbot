@@ -135,6 +135,7 @@ interface CentralAuthEvents {
 type AuthFetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 interface CentralAuthManagerOptions {
+  enabled?: boolean;
   apiUrl: string;
   mobileConnectApiUrl?: string;
   storagePath: string;
@@ -297,10 +298,16 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   constructor(options: CentralAuthManagerOptions) {
     super();
-    const fetcher = detectBlockingNetwork(options.fetch ?? fetch, options.apiUrl);
+    const enabled = options.enabled ?? true;
+    const fetcher: AuthFetcher = enabled
+      ? detectBlockingNetwork(options.fetch ?? fetch, options.apiUrl)
+      : async () => {
+          throw new Error(sourceText("error.auth.serviceUnavailable"));
+        };
     this.#transport = CentralAuthTransport.layer(fetcher);
     this.#options = {
       ...options,
+      enabled,
       mobileConnectApiUrl: options.mobileConnectApiUrl ?? options.apiUrl,
       canPersist: options.canPersist ?? (() => true),
       keyringChanged: options.keyringChanged ?? (() => false),
@@ -1974,6 +1981,12 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   readonly initialize = Effect.fn("CentralAuth.initializeAdmission")(
     function* (this: CentralAuthManager) {
+      if (!this.#options.enabled) {
+        return this.#setState({
+          status: "error",
+          issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnavailable") },
+        });
+      }
       if (this.#initialization) return yield* Deferred.await(this.#initialization);
       const pending = Deferred.makeUnsafe<CentralAuthState, CentralAuthOperationError>();
       this.#initialization = pending;

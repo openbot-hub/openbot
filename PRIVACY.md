@@ -1,5 +1,10 @@
 # Privacy
 
+**Internal fork:** By default, OpenBot skips automatic account requests, plugin catalog refreshes,
+analytics and app update checks at startup. Only the exact setting `OPENBOT_CLOUD_ENABLED=true`
+restores normal behavior after a restart. Review upstream security patches manually while update
+checks are off. Other providers, plugins and visited pages can still use the network.
+
 OpenBot is local-first, but it is not offline-only. Agent workspaces, conversations, attachments,
 browser data, and team data stay on the computer that runs OpenBot. The one exception is the
 encrypted copy that the signed-in mobile app keeps of what it shows (see the mobile section below).

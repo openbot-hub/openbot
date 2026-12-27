@@ -7,6 +7,7 @@ import type { SettingsPageBack, SettingsPagePlacement } from "@openbot/ui/featur
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { useServerSettings } from "../servers/server-settings";
@@ -56,9 +57,11 @@ const context = createSimpleContext({
     const usage = useUsage();
     const { activeServerId, hostStatus, servers } = useServers();
     const { signedInAccount } = useAuth();
+    const { appInfo } = usePlatform();
+    const cloudEnabled = () => appInfo()?.cloudEnabled === true;
     const credits = createCreditsSummary(
-      () => appPort().credits,
-      () => signedInAccount()?.id ?? null,
+      () => (cloudEnabled() ? appPort().credits : undefined),
+      () => (cloudEnabled() ? (signedInAccount()?.id ?? null) : null),
     );
     const serverPictures = creditServerPictures(servers, () => hostStatus().serverId);
     const [creditsChanges, setCreditsChanges] = createSignal(0);
@@ -194,6 +197,7 @@ const context = createSimpleContext({
     }
 
     function openCredits(serverId: string | null) {
+      if (!cloudEnabled()) return;
       leavePricing();
       usage.dismissUsage();
       if (untrack(settings.appSettingsOpen)) settings.setAppSettingsOpen(false);

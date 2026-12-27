@@ -31,6 +31,7 @@ import type { AppBehaviorService } from "../app-behavior-service";
 import type { AppearanceService } from "../appearance-service";
 import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
+import { cloudEnabled } from "../cloud-policy";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import { feedbackFacts } from "../feedback";
 import { showOpenDialog } from "../file-dialog";
@@ -223,9 +224,10 @@ export function appIpcHandlers({
           version,
           platform,
           variant: appVariant,
-          ...(analyticsCaptureUrl ? { analyticsCaptureUrl } : {}),
+          cloudEnabled,
+          ...(cloudEnabled && analyticsCaptureUrl ? { analyticsCaptureUrl } : {}),
           ...(analyticsInstallId ? { analyticsInstallId } : {}),
-          ...(telemetryOff ? { telemetryOff } : {}),
+          ...(!cloudEnabled || telemetryOff ? { telemetryOff: true } : {}),
           ...(softwareRendering ? { softwareRendering } : {}),
           ...(service.meetEnabled ? { meetEnabled: true } : {}),
           ...(hourCycle ? { hourCycle } : {}),
@@ -273,7 +275,7 @@ export function appIpcHandlers({
         runCauseEffect(analyticsPreferences.set(parsed.enabled, parsed.chosen === true)),
       ),
       setTelemetryPreference: payloadHandler(parseTelemetryPreference, (parsed) =>
-        runCauseEffect(telemetry.set(parsed.off)),
+        cloudEnabled ? runCauseEffect(telemetry.set(parsed.off)) : Promise.resolve({ off: true }),
       ),
       reportRendererTiming: eventPayloadHandler(parseRendererTimingReport, (event, report) => {
         if (report.workspaceReady && isMainWindow(event.sender)) startup?.workspaceReady();

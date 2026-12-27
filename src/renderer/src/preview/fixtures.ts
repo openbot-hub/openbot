@@ -891,6 +891,7 @@ export const STORY_APP_INFO = {
   version: "0.1.11",
   platform: "darwin" as const,
   variant: "production" as const,
+  cloudEnabled: true,
 };
 
 const STORY_SKILL_INSTRUCTIONS: Record<string, string> = {

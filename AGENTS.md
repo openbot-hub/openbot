@@ -56,6 +56,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change
 boundary or a security test, and [architecture change rules](docs/architecture/change-rules.md#change-rules) when
 adding a module or moving ownership between workspaces.
 
+## Internal fork
+
+Use one runtime flag. Only `OPENBOT_CLOUD_ENABLED=true` selects upstream behavior. All other
+values and an unset flag select internal mode. Prevent automatic OpenBot API calls at startup,
+including plugin catalog refresh, update checks and analytics. Follow the
+[internal mode plan](INTERNAL-MODE.md) for service changes and checks after upstream updates.
+
 ## Product constraints
 
 - Workspaces, conversations, attachments, browser data, and team data stay on the computer that

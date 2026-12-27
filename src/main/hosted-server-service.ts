@@ -31,6 +31,7 @@ import {
   AccountServicePlatform,
   decodeWith,
 } from "./account-service-platform";
+import { cloudEnabled } from "./cloud-policy";
 
 const RUNNING_REFRESH_INTERVAL_MS = 15_000;
 const LIST_REUSE = "10 seconds";
@@ -96,6 +97,7 @@ export class HostedServerDesktopService {
   }
 
   list(): Effect.Effect<HostedServerList, AccountServiceFailure> {
+    if (!cloudEnabled) return Effect.succeed({ available: false, servers: [], maxServers: null });
     return Effect.suspend(() => {
       const accountId = this.accountId();
       const shared = this.#sharedList;

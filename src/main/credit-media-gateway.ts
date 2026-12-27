@@ -15,6 +15,7 @@ import {
 import { decodeWith } from "./account-service-platform";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { CentralAuthManager } from "./central-auth-manager";
+import { cloudEnabled } from "./cloud-policy";
 
 const JSON_TIMEOUT_MS = 30_000;
 const SUBMIT_TIMEOUT_MS = 120_000;
@@ -74,10 +75,12 @@ export function createCreditMediaGateway({
   serverWallet,
 }: CreditMediaGatewayOptions): CreditMediaGateway {
   const serverPayer = (): Payer | null => {
+    if (!cloudEnabled) return null;
     const id = hostId();
     return id && auth.hostSiteCredential(id) ? { kind: "server", hostId: id } : null;
   };
-  const personalPayers = (): Payer[] => (!serverWallet && auth.hasSession() ? [{ kind: "personal" }] : []);
+  const personalPayers = (): Payer[] =>
+    !cloudEnabled || serverWallet || !auth.hasSession() ? [] : [{ kind: "personal" }];
   const personal = gatewayFor(auth, personalPayers);
   return {
     ...gatewayFor(auth, () => {

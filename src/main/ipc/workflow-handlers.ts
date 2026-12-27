@@ -118,6 +118,7 @@ import type { BrowserWindow, SaveDialogOptions, WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";
+import { cloudEnabled } from "../cloud-policy";
 import { downloadsSaveDialogPath } from "../downloads-folder";
 import { showSaveDialog } from "../file-dialog";
 import type { WorkflowGitHubDirectory } from "../github-rest";
@@ -453,7 +454,7 @@ export function workflowIpcHandlers({
         local: () => workflows.mediaProviders(),
         remote: async (serverId) => ({
           ...(await serviceProviders(serverId)),
-          ...(creditMedia(serverId) ? { openbot: true } : {}),
+          ...(cloudEnabled && creditMedia(serverId) ? { openbot: true } : {}),
         }),
       }),
       mediaCredits: scopedQueryHandler({
@@ -461,7 +462,7 @@ export function workflowIpcHandlers({
         remote: async (serverId) => {
           const [services, credit] = await Promise.all([
             serviceCredits(serverId),
-            creditMedia(serverId)
+            cloudEnabled && creditMedia(serverId)
               ? remote(serverId, WORKFLOWS_CREDIT_MEDIA_ROUTES.credits, decodeRemoteCreditMediaCredits, {})
               : {},
           ]);
@@ -472,11 +473,11 @@ export function workflowIpcHandlers({
         local: () => runCauseEffect(workflows.mediaCatalog()),
         remote: async (serverId) => {
           const [credit, services, unavailable] = await Promise.all([
-            creditMedia(serverId)
+            cloudEnabled && creditMedia(serverId)
               ? remote(serverId, WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog, decodeRemoteWorkflowMediaCatalog, {})
               : { models: [] },
             serviceCatalog(serverId),
-            remoteServers.supportsCapability(serverId, WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY)
+            cloudEnabled && remoteServers.supportsCapability(serverId, WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY)
               ? remote(
                   serverId,
                   WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES.list,

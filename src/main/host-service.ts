@@ -90,6 +90,7 @@ import {
   type RemoteHostTicketHome,
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
+import { cloudEnabled } from "./cloud-policy";
 import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
 import type { LocalServerKeys } from "./local-server-child";
 import { notificationRulesQuietAgents } from "./notification-rule-filters";
@@ -2493,7 +2494,15 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #currentAgentReaderId(): string {
-    const accountReaderId = `local-user:${this.#options.getSignedInUser().id}`;
+    let userId: string;
+    try {
+      userId = this.#options.getSignedInUser().id;
+    } catch (error) {
+      if (cloudEnabled) throw error;
+      this.#adoptedReaderKey = null;
+      return SIGNED_OUT_CHANNEL_MEMBER_ID;
+    }
+    const accountReaderId = `local-user:${userId}`;
     const memberId = this.#findCurrentMemberId();
     this.#adoptReadsOnce(accountReaderId, memberId);
     return memberId ?? accountReaderId;

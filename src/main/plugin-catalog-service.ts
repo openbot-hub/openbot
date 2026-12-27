@@ -17,12 +17,12 @@ class PluginCatalogLoadFailed extends Schema.TaggedError<PluginCatalogLoadFailed
 
 export interface PluginCatalogOptions {
   bundled: readonly CatalogPluginServer[];
-  resolveApiUrl: (path: string) => string;
+  resolveApiUrl: ((path: string) => string) | null;
 }
 
 export class PluginCatalogService {
   readonly #bundled: readonly CatalogPluginServer[];
-  readonly #resolveApiUrl: (path: string) => string;
+  readonly #resolveApiUrl: PluginCatalogOptions["resolveApiUrl"];
   #catalog: PluginCatalog | null = null;
   #loadedAt = Number.NEGATIVE_INFINITY;
   #servers: readonly CatalogPluginServer[];
@@ -48,7 +48,8 @@ export class PluginCatalogService {
   load(): Effect.Effect<PluginCatalog | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#catalog && (yield* this.#current())) return this.#catalog;
-      const catalog = yield* this.#fetch().pipe(
+      if (!this.#resolveApiUrl) return null;
+      const catalog = yield* this.#fetch(this.#resolveApiUrl(PLUGIN_CATALOG_PATH)).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => logger.warn("The plugin catalog did not load.", toLogValue(error.cause))),
         ),
@@ -78,9 +79,8 @@ export class PluginCatalogService {
     return Effect.map(Clock.currentTimeMillis, (now) => now - this.#loadedAt < CATALOG_LIFETIME_MS);
   }
 
-  #fetch(): Effect.Effect<PluginCatalog, PluginCatalogLoadFailed> {
+  #fetch(url: string): Effect.Effect<PluginCatalog, PluginCatalogLoadFailed> {
     return Effect.gen({ self: this }, function* () {
-      const url = this.#resolveApiUrl(PLUGIN_CATALOG_PATH);
       const response = yield* Effect.tryPromise({
         try: (signal) =>
           fetch(url, {

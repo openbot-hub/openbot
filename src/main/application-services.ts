@@ -296,6 +296,7 @@ import { ClientBrowserHub } from "./client-browser-hub";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
 import { RemoteComputerUse } from "./client-computer-use";
+import { accountApiEnabled, cloudEnabled } from "./cloud-policy";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
@@ -1694,6 +1695,7 @@ export async function createApplicationServices({
   if (screenAsk) {
     teardown.push(TEARDOWN_ORDER.screenAsk, "screen selection", () => screenAsk.destroy());
   }
+  const accountEnabled = accountApiEnabled(centralAuthApiUrl());
   const centralAuth = createCentralAuthManager({
     companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
     confirmSessionAtStart: hostedServer !== null,
@@ -1752,7 +1754,7 @@ export async function createApplicationServices({
     );
     profileTimer.unref();
   };
-  if (mainWindow) {
+  if (mainWindow && accountEnabled) {
     if (mainWindow.isFocused()) startProfileTimer();
     mainWindow.on("focus", startProfileTimer);
     mainWindow.on("focus", wakeAccountLive);
@@ -1899,13 +1901,14 @@ export async function createApplicationServices({
       return state.status === "signed_in" ? state.user.id : null;
     },
   );
-  const serverClaimWatch = desktop
-    ? desktop.watchServerClaims({
-        serverIds: () =>
-          (remoteServers?.list() ?? []).filter((server) => server.kind === "remote").map((server) => server.id),
-        refresh: () => remoteServers?.requestDirectoryRefresh(),
-      })
-    : null;
+  const serverClaimWatch =
+    cloudEnabled && desktop
+      ? desktop.watchServerClaims({
+          serverIds: () =>
+            (remoteServers?.list() ?? []).filter((server) => server.kind === "remote").map((server) => server.id),
+          refresh: () => remoteServers?.requestDirectoryRefresh(),
+        })
+      : null;
   const sidebarLayout = new SidebarLayoutStore(join(workspaceData, SIDEBAR_LAYOUT_FILE));
   await runCauseEffect(sidebarLayout.initialize());
   const libraryFolders = new LibraryFoldersStore(join(workspaceData, LIBRARY_FOLDERS_FILE));
@@ -2367,7 +2370,7 @@ export async function createApplicationServices({
   const telemetryPreference = await Effect.runPromise(
     readTelemetryPreference(join(app.getPath("userData"), TELEMETRY_PREFERENCE_FILE)),
   );
-  const analyticsOnAtStart = analyticsPreference.enabled && !telemetryPreference.off;
+  const analyticsOnAtStart = cloudEnabled && analyticsPreference.enabled && !telemetryPreference.off;
   if (palettesWatch) teardown.push(TEARDOWN_ORDER.themePalettes, "the theme palette watch", palettesWatch);
   if (!rolesLoaded)
     logger.warn("The roles file did not load. Members get no access to agents until an admin saves the roles.");
@@ -2918,12 +2921,14 @@ export async function createApplicationServices({
   let workflowTriggers: WorkflowTriggers | null = null;
   const pluginCatalog = new PluginCatalogService({
     bundled: [...(await bundledPluginServers), ...catalogPluginServersOf(OUTLOOK_MCP_PLUGINS)],
-    resolveApiUrl: (path) => centralAuth.resolveApiUrl(path),
+    resolveApiUrl: cloudEnabled ? (path) => centralAuth.resolveApiUrl(path) : null,
   });
-  const pluginCatalogRefresh = Effect.runFork(pluginCatalog.refreshLoop());
-  teardown.push(TEARDOWN_ORDER.pluginCatalog, "the plugin catalog refresh", () =>
-    Effect.runPromise(Fiber.interrupt(pluginCatalogRefresh)),
-  );
+  if (cloudEnabled) {
+    const pluginCatalogRefresh = Effect.runFork(pluginCatalog.refreshLoop());
+    teardown.push(TEARDOWN_ORDER.pluginCatalog, "the plugin catalog refresh", () =>
+      Effect.runPromise(Fiber.interrupt(pluginCatalogRefresh)),
+    );
+  }
   providerRuntimes.setCatalogNpxApps(
     (config) =>
       config.transport === "stdio" &&
@@ -3092,11 +3097,13 @@ export async function createApplicationServices({
             requestAuthorized: (path, init, decoder) => centralAuth.requestAuthorized(path, init, decoder),
           },
     ),
-    creditMedia: createCreditMediaGateway({
-      auth: centralAuth,
-      hostId: () => teamStore.getIdentity()?.serverId ?? null,
-      serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
-    }),
+    creditMedia: cloudEnabled
+      ? createCreditMediaGateway({
+          auth: centralAuth,
+          hostId: () => teamStore.getIdentity()?.serverId ?? null,
+          serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
+        })
+      : null,
     serverClaims: {
       signedIn: () => centralAuth.getState().status === "signed_in",
       signInFromTerminal: Boolean(serverModeEnvironment) && !hostedServer,
@@ -4037,11 +4044,11 @@ export async function createApplicationServices({
     else if (event.type === "turn-started") Effect.runFork(providerRuntimes.repairDamagedCopies());
   });
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
-  if (diskRestoring()) {
+  if (cloudEnabled && diskRestoring()) {
     updateCheckWait = Effect.runFork(
       diskRestoreEnded.pipe(Effect.andThen(Effect.sync(() => providerRuntimes.startUpdateChecks()))),
     );
-  } else {
+  } else if (cloudEnabled) {
     providerRuntimes.startUpdateChecks();
   }
   providerRuntimes.on("ready", (runtime) => {
@@ -4192,7 +4199,7 @@ export async function createApplicationServices({
     await Effect.runPromise(githubRelay.stop());
     await Effect.runPromise(eventsRuntime.stop());
   });
-  if (developmentRemoteRole && !defaultServerDeleted) {
+  if (accountEnabled && developmentRemoteRole && !defaultServerDeleted) {
     await runCauseEffect(
       applyDevelopmentRemoteAccount({
         role: developmentRemoteRole,
@@ -4701,23 +4708,24 @@ export async function createApplicationServices({
         (value) => value,
       ),
   });
-  const serverUsage = runsAsServer
-    ? new ServerUsageReporter({
-        path: join(app.getPath("userData"), "server-usage.json"),
-        analyticsOn: analyticsOnAtStart,
-        canSend: () => resolveHostOwner() !== null && Boolean(teamStore.getIdentity()?.serverId),
-        send: (report) =>
-          centralAuth.requestAuthorized(
-            SERVER_USAGE_PATH,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ serverId: teamStore.getIdentity()?.serverId, ...report }),
-            },
-            (value) => value,
-          ),
-      })
-    : null;
+  const serverUsage =
+    cloudEnabled && runsAsServer
+      ? new ServerUsageReporter({
+          path: join(app.getPath("userData"), "server-usage.json"),
+          analyticsOn: analyticsOnAtStart,
+          canSend: () => resolveHostOwner() !== null && Boolean(teamStore.getIdentity()?.serverId),
+          send: (report) =>
+            centralAuth.requestAuthorized(
+              SERVER_USAGE_PATH,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ serverId: teamStore.getIdentity()?.serverId, ...report }),
+              },
+              (value) => value,
+            ),
+        })
+      : null;
   if (serverUsage) {
     Effect.runFork(
       serverUsage
@@ -5235,6 +5243,7 @@ export async function createApplicationServices({
     HostLiveConnection.layer({
       apiUrl: () => centralAuth.resolveApiUrl("/"),
       target: () => {
+        if (!accountEnabled) return null;
         if (localServerChild && !host.localServerPublished()) return null;
         const status = host.getStatus();
         if (status.phase !== "online" || !status.serverId) return null;
@@ -5319,7 +5328,8 @@ export async function createApplicationServices({
     throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
   }
   performance.mark("openbot:services.remote-desktop");
-  const analyticsEnabled = (app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null;
+  const analyticsEnabled =
+    cloudEnabled && ((app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null);
   const analyticsInstallIdFile = join(app.getPath("userData"), ANALYTICS_INSTALL_ID_FILE);
   const readInstallId = () =>
     analyticsEnabled ? readAnalyticsInstallId(analyticsInstallIdFile, Date.now()) : Effect.succeed(null);
@@ -5425,6 +5435,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.analytics, "host analytics", () => Effect.runPromise(analytics.close()));
   const applyTelemetry = (state: TelemetryState) => {
+    if (!cloudEnabled) return;
     analytics.setInstallId(state.installId);
     accountActivity.setAnalyticsOn(state.analyticsOn);
     serverUsage?.setAnalyticsOn(state.analyticsOn);
@@ -5587,7 +5598,7 @@ export async function createApplicationServices({
       )
     : null;
   let liveConnection: AccountLiveConnection | null = null;
-  if (desktop && remoteServers) {
+  if (desktop && remoteServers && accountEnabled) {
     teamWebRtcBridge.on("accountServersChanged", () => void Effect.runPromise(remoteServers.invalidateDirectory()));
     const connection = desktop.createAccountLiveConnection({
       apiUrl: () => centralAuth.resolveApiUrl("/"),
@@ -5765,7 +5776,7 @@ export async function createApplicationServices({
   if (remoteServers) await runCauseEffect(remoteServers.initialize());
   performance.mark("openbot:services.remote-servers");
   if (remoteServers) criticalActionTargets = { agents: service, host, remoteServers };
-  if (developmentRemoteRole && !defaultServerDeleted && remoteServers) {
+  if (accountEnabled && developmentRemoteRole && !defaultServerDeleted && remoteServers) {
     const developmentRoleStart = runCauseEffect(
       remoteServers.awaitHostDirectory().pipe(
         Effect.andThen(
@@ -6071,6 +6082,7 @@ export async function createApplicationServices({
   const hostedInstaller =
     containerInstaller || (packagedLinux && hasServerInstaller && existsSync(HOSTED_UPDATE_TRIGGER));
   const updatesEnabled =
+    cloudEnabled &&
     !localServerChild &&
     app.isPackaged &&
     !isNixStoreInstall() &&
@@ -6255,7 +6267,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.idleRestart, "the restart when idle", () => idleRestart.dispose());
   const requiredUpdate =
-    app.isPackaged && !localServerChild
+    cloudEnabled && app.isPackaged && !localServerChild
       ? new RequiredUpdate({
           surface: hostedServer || serverModeEnvironment ? "host" : "desktop",
           currentVersion,
@@ -6285,7 +6297,7 @@ export async function createApplicationServices({
     });
     teardown.push(TEARDOWN_ORDER.developmentActivity, "the development activity mark", stopMarking);
   }
-  if (hostedServer) {
+  if (cloudEnabled && hostedServer) {
     const hostedServerStartRetry = new HostedServerStartRetry({
       hostPhase: () => host.phase(),
       startHost: () =>

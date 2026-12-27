@@ -138,6 +138,8 @@ interface AccountProps {
 }
 
 export function WorkspaceOverlays(props: AccountProps) {
+  const platform = usePlatform();
+  const cloudEnabled = () => platform.appInfo()?.cloudEnabled === true;
   const { skillsMarketplaceOpen } = useSettings();
   const connectors = useConnectors();
   createEffect(skillsMarketplaceOpen, (open) => {
@@ -149,11 +151,15 @@ export function WorkspaceOverlays(props: AccountProps) {
       <SharedAgentInstall />
       <McpInstallLink />
       <JoinServer />
-      <AddServer />
+      <Show when={cloudEnabled()}>
+        <AddServer />
+      </Show>
       <CreateLocalServer />
       <InstallServer />
       <HostedUpsell account={props.account} />
-      <PlanReminder />
+      <Show when={cloudEnabled()}>
+        <PlanReminder />
+      </Show>
       <LeaveServer />
       <ServerSettings />
       <TransferSignInDialogs />
@@ -1071,8 +1077,12 @@ function ServerSettings() {
           onRotateHostKey={serverRotatesHostKey(server()) ? rotateHostKey : undefined}
           onStartNewServer={server().kind === "local" ? startNewServer : undefined}
           onCreateInvite={createServerInvite}
-          license={appPort().license}
-          planUpgrade={{ billing: appPort().billing, hostedServers: appPort().hostedServers }}
+          license={platform.appInfo()?.cloudEnabled === true ? appPort().license : undefined}
+          planUpgrade={
+            platform.appInfo()?.cloudEnabled === true
+              ? { billing: appPort().billing, hostedServers: appPort().hostedServers }
+              : undefined
+          }
           companySignIn={appPort().auth}
           ownerTransfer={
             server().kind === "remote" &&
@@ -1345,20 +1355,30 @@ function AppSettings(props: AccountProps) {
           onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
           extensionSignIn={EXTENSION_SIGN_IN_SNOOZE_CALLS}
           extensionSignInReloadKey={extensionSignInChanges()}
-          billingApi={appPort().billing}
-          referralApi={appPort().referral}
-          licenseApi={appPort().license}
-          creditsApi={appPort().credits}
+          billingApi={platform.appInfo()?.cloudEnabled === true ? appPort().billing : undefined}
+          referralApi={platform.appInfo()?.cloudEnabled === true ? appPort().referral : undefined}
+          licenseApi={platform.appInfo()?.cloudEnabled === true ? appPort().license : undefined}
+          creditsApi={platform.appInfo()?.cloudEnabled === true ? appPort().credits : undefined}
           onCreditsChange={windowPage.adoptCredits}
           creditsChanges={windowPage.creditsChanges()}
-          onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
+          onBuyCredits={
+            platform.appInfo()?.cloudEnabled === true ? (serverId) => windowPage.openCredits(serverId) : undefined
+          }
           creditServerPictures={windowPage.creditServerPictures}
-          onContactUs={() => void appPort().openExternal("hosted-server-contact")}
-          hostedServersApi={appPort().hostedServers}
-          onAddHostedServer={() => {
-            setAppSettingsOpen(false);
-            setAddServerOpen(true, "settings_billing");
-          }}
+          onContactUs={
+            platform.appInfo()?.cloudEnabled === true
+              ? () => void appPort().openExternal("hosted-server-contact")
+              : undefined
+          }
+          hostedServersApi={platform.appInfo()?.cloudEnabled === true ? appPort().hostedServers : undefined}
+          onAddHostedServer={
+            platform.appInfo()?.cloudEnabled === true
+              ? () => {
+                  setAppSettingsOpen(false);
+                  setAddServerOpen(true, "settings_billing");
+                }
+              : undefined
+          }
           codexLiveAccess={codexLiveAccess()}
           liveVoiceAccount={liveVoiceAccount()}
           onConnectCodex={() => {

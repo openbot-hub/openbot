@@ -37,6 +37,7 @@ import { currentText, useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { usePlatform } from "../../platform";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
 import {
   agentModelTargetName,
@@ -500,7 +501,7 @@ export function createServerAgentsSection(
             </ItemGroup>
           </SettingsSection>
         </Show>
-        <Show when={onList() && mediaApprovalCredits()}>
+        <Show when={onList() && usePlatform().appInfo()?.cloudEnabled === true && mediaApprovalCredits()}>
           {(options) => (
             <SettingsSection title={t("server.settings.creditsCard")}>
               <ItemGroup class="settings-modal-card">

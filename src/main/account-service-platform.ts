@@ -1,6 +1,7 @@
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Effect, Layer, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
+import { cloudEnabled } from "./cloud-policy";
 
 export interface AccountRequestClient {
   requestAuthorized<T>(
@@ -81,9 +82,13 @@ export class AccountServicePlatform extends Context.Service<
       AccountServicePlatform,
       AccountServicePlatform.of({
         request: <T>(path: string, init: RequestInit, decode: (value: unknown) => T, timeoutMs?: number) =>
-          auth.requestAuthorized(path, init, decode, timeoutMs).pipe(toAccountRequestFailure),
+          cloudEnabled
+            ? auth.requestAuthorized(path, init, decode, timeoutMs).pipe(toAccountRequestFailure)
+            : Effect.fail(new AccountRequestFailure({ cause: new Error(sourceText("error.auth.serviceUnavailable")) })),
         openPage: (url) =>
-          Effect.tryPromise({ try: () => openExternal(url), catch: (cause) => new AccountPageFailure({ cause }) }),
+          cloudEnabled
+            ? Effect.tryPromise({ try: () => openExternal(url), catch: (cause) => new AccountPageFailure({ cause }) })
+            : Effect.fail(new AccountPageFailure({ cause: new Error(sourceText("error.auth.serviceUnavailable")) })),
       }),
     );
   }

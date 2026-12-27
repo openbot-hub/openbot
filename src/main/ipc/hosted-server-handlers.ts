@@ -10,6 +10,7 @@ import {
   parseHostedServerLifecycleInput,
 } from "@openbot/contracts/hosted-servers";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { cloudEnabled } from "../cloud-policy";
 import { measureServerLatency, parseTestSite } from "../hosted-server-latency";
 import type { HostedServerDesktopService } from "../hosted-server-service";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
@@ -33,7 +34,9 @@ export function hostedServerIpcHandlers({
         (input) => runCauseEffect(hostedServers.lifecycle(input)),
       ),
       list: handler(() => runCauseEffect(hostedServers.list())),
-      measureLatency: payloadHandler(parseTestSite, (site) => runCauseEffect(measureServerLatency(site))),
+      measureLatency: payloadHandler(parseTestSite, (site) =>
+        cloudEnabled ? runCauseEffect(measureServerLatency(site)) : Promise.resolve(null),
+      ),
       plans: handler(() => runCauseEffect(hostedServers.plans())),
       create: payloadHandler(parseCreate, (input) => runCauseEffect(hostedServers.create(input))),
       openCheckout: payloadHandler(stringPayload("serverId"), (serverId) =>

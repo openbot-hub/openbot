@@ -1,3 +1,4 @@
+import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { AppLoadingScreen } from "@openbot/ui/features/account/AppLoadingScreen";
 import { UpdateRequiredScreen } from "@openbot/ui/features/updates/UpdateRequiredScreen";
 import { useText } from "@openbot/ui/text";
@@ -40,9 +41,18 @@ function LoadingScreen() {
   return <div class="initial-setup-screen" role="status" aria-label={t("app.loading")} />;
 }
 
+const LOCAL_ONLY_ACCOUNT: CentralAuthUser = {
+  id: "local",
+  email: "",
+  name: null,
+  avatarUrl: null,
+  chatColor: null,
+};
+
 export function AppAccessGate() {
   const { t } = useText();
   const platform = usePlatform();
+  const cloudEnabled = () => platform.appInfo()?.cloudEnabled === true;
   const i18n = useI18n();
   const auth = useAuth();
   const setup = useSetup();
@@ -103,8 +113,13 @@ export function AppAccessGate() {
       />
     </Loading>
   );
+  const effectiveAccount = createMemo(
+    () =>
+      auth.visibleSignedInAccount() ??
+      (!cloudEnabled() && auth.centralAuth().status !== "loading" ? LOCAL_ONLY_ACCOUNT : null),
+  );
   const workspaceShown = () =>
-    !!auth.visibleSignedInAccount() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
+    !!effectiveAccount() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
   const splashReady = () =>
     started() && auth.centralAuth().status !== "loading" && (!workspaceShown() || workspaceReady() || updateRequired());
   const languageStep = createLanguageStep();
@@ -159,7 +174,7 @@ export function AppAccessGate() {
       </Show>
       <Show when={started() && !updateRequired()}>
         <Show
-          when={auth.visibleSignedInAccount()}
+          when={effectiveAccount()}
           fallback={
             <Loading fallback={<LoadingScreen />}>
               <Show
@@ -252,6 +267,7 @@ export function AppAccessGate() {
           !splashShown() &&
           workspaceReady() &&
           setup.setupState()?.completed &&
+          cloudEnabled() &&
           auth.visibleSignedInAccount()
         }
       >
