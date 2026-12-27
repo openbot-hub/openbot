@@ -913,15 +913,18 @@ menu opened can hit a wrong item. Remove the text when the pinned driver continu
 On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.87.0). Then
 the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
-twice. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before the driver
-message: the result is unknown, call `list_windows` before another launch, and leave a Windows prompt to the
-user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"` and
-`retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
-or does not wait for the launch: the code reads the report of each script call. Other launch errors, such
-as `Failed to launch:`, do not change. The text starts with the advice, because the finish check reads only
-the first 240 characters of a result. An agent on a shared computer gets the text from the OpenBot on that
-computer. Remove the text when the pinned driver reports an unknown result itself.
-`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
+after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
+started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
+and `retryable: false`. A `run_script` with such a launch gets the text too, also when it catches the error
+or does not wait for the launch: the code reads the report of each script call. When the tap changed a bare
+`.exe` name to another target, it sends the first call again only when the driver started nothing
+(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
+on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
+reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
