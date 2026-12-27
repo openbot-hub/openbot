@@ -54,6 +54,10 @@ import {
   addUiBlockArchiveThreads,
   TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import {
+  addUiBlockVaultRequests,
+  TEAM_UI_BLOCK_VAULT_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol/v1";
 import {
   encodeTeamProtocolV1CurrentClientEvent,
@@ -741,6 +745,7 @@ export class RemoteEventStream {
             if (this.#advertises(serverId, TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(event, value);
             if (this.#advertises(serverId, TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(event, value);
+            if (this.#advertises(serverId, TEAM_UI_BLOCK_VAULT_CAPABILITY)) addUiBlockVaultRequests(event, value);
             if (this.#advertises(serverId, TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
               addUiBlockAdminActions(event, value);
             if (this.#advertises(serverId, TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))

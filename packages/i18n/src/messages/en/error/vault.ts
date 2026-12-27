@@ -14,6 +14,7 @@ export const messages = defineMessages("error.vault", {
   "error.vault.securityCodeInvalid": "Enter a security code of 3 or 4 digits.",
   "error.vault.expiryInvalid": "Enter a valid expiry month and year.",
   "error.vault.contactEmpty": "Enter a name, an address, a phone number or an email address.",
+  "error.vault.countryInvalid": "Enter a two-letter country code, such as US or DE.",
   "error.vault.contactMissing": "The billing contact is no longer in the Vault.",
   "error.vault.apiKeyRequired": "Enter an API key.",
   "error.vault.apiKeyNameInvalid":

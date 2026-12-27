@@ -14,6 +14,7 @@ export const messages = {
   "error.vault.securityCodeInvalid": "ป้อนรหัสความปลอดภัย 3 หรือ 4 หลัก",
   "error.vault.expiryInvalid": "ป้อนเดือนและปีที่หมดอายุที่ถูกต้อง",
   "error.vault.contactEmpty": "ป้อนชื่อ ที่อยู่ หมายเลขโทรศัพท์ หรือที่อยู่อีเมล",
+  "error.vault.countryInvalid": "ป้อนรหัสประเทศสองตัวอักษร เช่น US หรือ DE",
   "error.vault.contactMissing": "ผู้ติดต่อสำหรับการเรียกเก็บเงินไม่อยู่ในห้องนิรภัยแล้ว",
   "error.vault.apiKeyRequired": "ป้อน API key",
   "error.vault.apiKeyNameInvalid": "ป้อนชื่อตัวแปรที่ใช้ตัวพิมพ์ใหญ่ A–Z ตัวเลข และ _ โดยขึ้นต้นด้วยตัวอักษร เช่น OPENAI_API_KEY",

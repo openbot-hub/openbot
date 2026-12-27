@@ -1166,6 +1166,8 @@ try {
       vault,
     );
     assert.ok(!encoded.includes(SECRET));
+    assert.ok(onDesktop(encoded, [TEAM_UI_BLOCK_VAULT_CAPABILITY]).includes(`"vault":${JSON.stringify(vault)}`));
+    assert.ok(!onDesktop(encoded, []).includes('"vault"'));
     return { bytes: encoded.length };
   });
 

@@ -15,6 +15,7 @@ export const messages = {
   "error.vault.securityCodeInvalid": "輸入 3 位或 4 位的安全碼。",
   "error.vault.expiryInvalid": "輸入有效的到期月份和年份。",
   "error.vault.contactEmpty": "輸入姓名、地址、電話號碼或電子郵件地址。",
+  "error.vault.countryInvalid": "輸入兩個字母的國家或地區程式碼，例如 US 或 DE。",
   "error.vault.contactMissing": "帳單聯絡人已不在保險庫中。",
   "error.vault.csvInvalid": "此檔案不是 CSV 格式的密碼匯出檔案。",
   "error.vault.csvTooLarge": "該 CSV 檔案太大。",

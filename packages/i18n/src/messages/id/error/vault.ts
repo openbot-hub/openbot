@@ -16,6 +16,7 @@ export const messages = {
   "error.vault.securityCodeInvalid": "Masukkan kode keamanan 3 atau 4 digit.",
   "error.vault.expiryInvalid": "Masukkan bulan dan tahun kedaluwarsa yang valid.",
   "error.vault.contactEmpty": "Masukkan nama, alamat, nomor telepon, atau alamat email.",
+  "error.vault.countryInvalid": "Masukkan kode negara dua huruf, seperti US atau DE.",
   "error.vault.contactMissing": "Kontak penagihan sudah tidak ada di Brankas.",
   "error.vault.apiKeyRequired": "Masukkan kunci API.",
   "error.vault.apiKeyNameInvalid":

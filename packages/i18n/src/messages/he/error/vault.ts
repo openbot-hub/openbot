@@ -14,6 +14,7 @@ export const messages = {
   "error.vault.securityCodeInvalid": "יש להזין קוד אבטחה בן 3 או 4 ספרות.",
   "error.vault.expiryInvalid": "יש להזין חודש ושנה תקינים לתפוגה.",
   "error.vault.contactEmpty": "יש להזין שם, כתובת, מספר טלפון או כתובת אימייל.",
+  "error.vault.countryInvalid": "יש להזין קוד מדינה בן שתי אותיות, כמו US או DE.",
   "error.vault.contactMissing": "איש הקשר לחיוב כבר אינו בכספת.",
   "error.vault.apiKeyRequired": "יש להזין מפתח API.",
   "error.vault.apiKeyNameInvalid":

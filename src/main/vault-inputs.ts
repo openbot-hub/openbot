@@ -99,7 +99,7 @@ function contactFields(value: DynamicRecord): VaultContactFields {
     phone: text(value.phone, "phone"),
     email: text(value.email, "email"),
   };
-  if (fields.country && !/^[A-Z]{2}$/u.test(fields.country)) throw new Error("country is invalid.");
+  if (fields.country && !/^[A-Z]{2}$/u.test(fields.country)) throw userError("error.vault.countryInvalid");
   if (!fields.fullName && !fields.address && !fields.phone && !fields.email)
     throw userError("error.vault.contactEmpty");
   return fields;

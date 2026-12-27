@@ -14,6 +14,7 @@ export const messages = {
   "error.vault.securityCodeInvalid": "أدخل رمز أمان من 3 أو 4 أرقام.",
   "error.vault.expiryInvalid": "أدخل شهر وسنة انتهاء صالحين.",
   "error.vault.contactEmpty": "أدخل اسمًا أو عنوانًا أو رقم هاتف أو عنوان بريد إلكتروني.",
+  "error.vault.countryInvalid": "أدخل رمز بلد من حرفين، مثل US أو DE.",
   "error.vault.contactMissing": "لم تعد جهة اتصال الفوترة في الخزنة.",
   "error.vault.apiKeyRequired": "أدخل مفتاح API.",
   "error.vault.apiKeyNameInvalid":
