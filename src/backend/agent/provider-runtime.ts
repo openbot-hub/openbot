@@ -5848,9 +5848,7 @@ export class ProviderRuntime implements ProviderPort {
       reportedName: this.#redactMcp(key),
       message,
     });
-    const githubKey =
-      client.provider === "codex" ? `openbot_${providerMcpServerName(config?.name ?? "")}` : config?.name;
-    if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && key === githubKey)
+    if (config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID && (client.provider === "codex" || key === config.name))
       this.#reportGitHubToolsFailure(client.provider);
     if (config?.id === COMPUTER_USE_MCP_SERVER_ID) this.#reportComputerUseFailure(client.provider);
     if (!config || !server) return;
