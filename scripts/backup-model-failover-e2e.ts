@@ -801,9 +801,10 @@ class ClaudeStandIn extends EventEmitter<AgentClientEvents> implements AgentClie
     if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
     switch (method) {
       case "account/read":
-        return providerSync(() =>
-          decoder({ account: claudeSignedOut ? null : { type: "claude", email: "claude@example.com" } }),
-        );
+        return providerSync(() => {
+          if (claudeDoesNotStart) throw new Error("Claude did not start.");
+          return decoder({ account: claudeSignedOut ? null : { type: "claude", email: "claude@example.com" } });
+        });
       case "account/rateLimits/read":
         return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
       case "model/list":
@@ -985,7 +986,9 @@ const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
 let claudeSignedOut = false;
+let claudeDoesNotStart = false;
 let claudeVariables: Readonly<Record<string, string>> = {};
+let idleRelease: { checkMs: number; afterMs: number } | null = null;
 let museSideClients = 0;
 const signInNotices: string[] = [];
 
@@ -1065,6 +1068,7 @@ function startService(
     browser: idleAgentBrowser,
     ...(providerAccounts ? { providerAccounts } : {}),
     preferredProvider: "claude",
+    ...(idleRelease ? { providerIdleRelease: idleRelease } : {}),
     offProviders: AGENT_PROVIDERS.filter((provider) => !providers.includes(provider)),
     ...(customAgent ? { credentials: customAgentCredentials } : {}),
     clientFactory: (provider, cli, _confinement, accountEnvironment) => {
@@ -5937,6 +5941,68 @@ try {
       );
       return { own: requests("old-address own"), added: requests("old-address added"), late: requests("late-refusal") };
     }).finally(() => {
+      claudeVariables = {};
+    }),
+  );
+
+  const saveVariablesDuringTurn = async (accountId: string, name: string, stopRestart: () => void) => {
+    const own = await createReady(`${name}Own`);
+    const added = await createReady(`${name}Added`);
+    const busy = await createReady(`${name}Busy`);
+    await runCauseEffect(service.updateAgent({ agentId: added.id, providerAccountId: accountId }));
+    await runCauseEffect(service.updateAgent({ agentId: busy.id, model: BACKUP }));
+    const work = [await submit(own.id, `old-address ${name}`), await submit(added.id, `old-address ${name}`)];
+    const requests = () => turns().filter((turn) => turn.input.includes(`old-address ${name}`)).length;
+    const all = (status: string) => work.every((id) => mailbox.getDelivery(id)?.delivery.status === status);
+    await waitFor("both accounts to be held", () => requests() === 2 && all("queued"));
+    await rm(heldTurnFile, { force: true });
+    const running = await submit(busy.id, `held-answer ${name}`);
+    await waitFor("the other turn to run", () => turns().some((turn) => turn.input.includes(`held-answer ${name}`)));
+    claudeVariables = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9", ANTHROPIC_AUTH_TOKEN: "e2e-gateway" };
+    await runCauseEffect(service.providerSpawnSettingsChanged("claude"));
+    stopRestart();
+    writeFileSync(heldTurnFile, "");
+    await waitFor("the other turn to end", () => mailbox.getDelivery(running)?.delivery.status !== "running");
+    return { busy, requests, all };
+  };
+
+  await check("saved variables end the hold when an idle process starts again after a cancelled restart", () => {
+    const release = { checkMs: 100, afterMs: 30 * 60_000 };
+    idleRelease = release;
+    return withSecondAccount(false, async (accountId) => {
+      const { busy, requests, all } = await saveVariablesDuringTurn(accountId, "IdleWake", () => {
+        service.cancelProviderRestart("claude");
+      });
+      assert.ok(requests() === 2 && all("queued"), "A cancelled restart keeps the hold.");
+      const started = clients.length;
+      release.afterMs = 0;
+      await waitFor("the idle process to stop", () => clients.slice(0, started).every((client) => !client.running));
+      release.afterMs = 30 * 60_000;
+      assert.equal((await send(busy.id, "wake the provider")).status, "completed");
+      await waitFor("both held messages to run", () => all("completed"));
+      return { requests: requests() };
+    }).finally(() => {
+      idleRelease = null;
+      claudeVariables = {};
+    });
+  });
+
+  await check("saved variables end the hold of each account when the provider stops before the restart", () =>
+    withSecondAccount(false, async (accountId) => {
+      const { requests, all } = await saveVariablesDuringTurn(accountId, "EarlyExit", () => {
+        claudeDoesNotStart = true;
+        for (const client of clients) if (client.running) client.emit("exit", new Error("The process stopped."));
+      });
+      await waitFor("the waiting restart to end with no process", () => {
+        const row = service.getStatus().providers?.find(({ id }) => id === "claude");
+        return row?.state !== "available" && !row?.restartPending;
+      });
+      claudeDoesNotStart = false;
+      await setClaudeSignedOut(false);
+      await waitFor("both held messages to run", () => all("completed"));
+      return { requests: requests() };
+    }).finally(() => {
+      claudeDoesNotStart = false;
       claudeVariables = {};
     }),
   );

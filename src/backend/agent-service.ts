@@ -1086,7 +1086,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
-  readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient>();
+  readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient | null>();
   readonly #planContinuation = new PlanContinuation();
   readonly #poolReads = new Map<AgentProvider, number>();
   readonly #poolReading = new Set<AgentProvider>();
@@ -1956,7 +1956,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           );
           this.#retryHeldMoves();
           this.#emitProviderQueues(provider);
-          Effect.runFork(this.#releaseLimitsOfReplacedClient(provider).pipe(Effect.forkIn(this.#scope)));
         },
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
         onSignInRecheckEnded: () => this.#retryHeldMoves(),
@@ -8908,30 +8907,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   providerSpawnSettingsChanged(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return Effect.suspend(() => {
+      this.#clientsBeforeVariables.set(provider, this.#providers.currentClient(provider));
+      return this.#providers
+        .spawnSettingsChanged(provider)
+        .pipe(
+          Effect.ensuring(Effect.suspend(() => this.#releaseLimitsOfReplacedClients())),
+          toLifecycleFailed("providerSpawnSettingsChanged"),
+        );
+    });
+  }
+
+  #releaseLimitsOfReplacedClients(): Effect.Effect<void> {
+    const replaced = [...this.#clientsBeforeVariables].flatMap(([provider, before]) => {
       const client = this.#providers.currentClient(provider);
-      if (client) this.#clientsBeforeVariables.set(provider, client);
-      return this.#providers.spawnSettingsChanged(provider).pipe(
-        Effect.tap(() => (client ? this.#releaseLimitsOfReplacedClient(provider) : this.#releaseLimits(provider))),
-        toLifecycleFailed("providerSpawnSettingsChanged"),
-      );
+      return client && client !== before ? [provider] : [];
     });
-  }
-
-  #releaseLimitsOfReplacedClient(provider: AgentProvider): Effect.Effect<void> {
-    return Effect.suspend(() => {
-      const before = this.#clientsBeforeVariables.get(provider);
-      if (!before || this.#providers.currentClient(provider) === before) return Effect.void;
-      this.#clientsBeforeVariables.delete(provider);
-      return this.#releaseLimits(provider);
-    });
-  }
-
-  #releaseLimits(provider: AgentProvider): Effect.Effect<void> {
-    const accounts = this.#providers.status().providers?.find(({ id }) => id === provider)?.accounts ?? [];
-    const added = accounts.map(({ id }) => id).filter((id) => id !== DEFAULT_PROVIDER_ACCOUNT_ID);
-    return Effect.forEach([null, ...added], (accountId) => this.#usageLimits.signedIn(provider, accountId), {
-      discard: true,
-    });
+    for (const provider of replaced) this.#clientsBeforeVariables.delete(provider);
+    return Effect.forEach(replaced, (provider) => this.#usageLimits.variablesChanged(provider), { discard: true });
   }
 
   restartProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
@@ -10261,6 +10253,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #providerStatusChanged(status: AgentStatus): void {
     this.signInWaits.statusChanged(status);
+    if (this.#clientsBeforeVariables.size > 0)
+      Effect.runFork(this.#releaseLimitsOfReplacedClients().pipe(Effect.forkIn(this.#scope)));
     const listed = [...this.#queuedModelDeadlines.keys()].filter((agentId) => !this.#queuedModelWaits(agentId));
     if (listed.length > 0)
       queueMicrotask(() => {
