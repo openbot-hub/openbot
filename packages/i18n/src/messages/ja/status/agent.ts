@@ -207,6 +207,7 @@ export const messages = {
   "status.agent.browserReviewing": "Web ページを確認しています…",
   "status.agent.sharedComputerWaiting": "{computer} を待っています。そこで確認が表示されたら、操作を許可してください。",
   "status.agent.nextStepWaiting": "次の手順まで待機しています…",
+  "status.agent.thinkingAgain": "よく考えています…",
   "status.agent.memoriesSearching": "メモリーを検索しています…",
   "status.agent.chatsSearching": "過去のチャットを検索しています…",
   "status.agent.memoriesSearched": { other: "メモリーを検索しました: {count} 件見つかりました" },

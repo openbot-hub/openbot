@@ -8404,15 +8404,7 @@ export class TurnLifecycle {
       return;
     }
     if (!running.timedWaits.delete(item.id) || running.timedWaits.size > 0 || running.openTools.size > 0) return;
-    this.#emitTurnProgress(
-      agentId,
-      threadId,
-      turnId,
-      sourceText("status.agent.toolResultReviewing"),
-      "reviewing",
-      null,
-      running.openRetry?.wait,
-    );
+    this.#emitTurnProgress(agentId, threadId, turnId, sourceText("status.agent.thinkingAgain"));
   }
 
   #showTimedWait(agentId: string, threadId: string, turnId: string): void {

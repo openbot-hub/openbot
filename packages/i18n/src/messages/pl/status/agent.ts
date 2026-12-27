@@ -224,6 +224,7 @@ export const messages = {
   "status.agent.browserReviewing": "Sprawdzanie strony internetowej…",
   "status.agent.sharedComputerWaiting": "Czekam na {computer}. Jeśli pojawi się tam prośba, zezwól tam na działanie.",
   "status.agent.nextStepWaiting": "Czekam przed kolejnym krokiem…",
+  "status.agent.thinkingAgain": "Analizowanie…",
   "status.agent.memoriesSearching": "Przeszukiwanie wspomnień…",
   "status.agent.chatsSearching": "Przeszukiwanie wcześniejszych czatów…",
   "status.agent.memoriesSearched": {

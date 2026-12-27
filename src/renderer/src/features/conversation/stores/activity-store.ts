@@ -28,9 +28,9 @@ const THINKING_AFTER_STEP_KEYS: ReadonlySet<string> = new Set<keyof SourceMessag
   "status.agent.toolUsing",
   "status.agent.appToolUsing",
   "status.agent.sharedComputerWaiting",
-  "status.agent.nextStepWaiting",
 ]);
 const STEP_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
+const THINKING_AGAIN_PROGRESS = sourceText("status.agent.thinkingAgain");
 const PROVIDER_SILENT_AFTER_MS = 60_000;
 const OFFLINE_SILENT_AFTER_MS = 30_000;
 const SLOW_START_AFTER_MS = 2_000;
@@ -135,14 +135,12 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   const lastStepEndsInThinking = createMemo(() =>
     matchingSourceKeys(lastStepProgress()?.detail ?? "").some((key) => THINKING_AFTER_STEP_KEYS.has(key)),
   );
-  const reviewingThinkingStep = createMemo(
-    () =>
-      naturalStyle() &&
-      reviewingStep() &&
-      !deps.props.activityRunning &&
-      deps.props.activityDetail?.trim() === STEP_RESULT_PROGRESS &&
-      lastStepEndsInThinking(),
-  );
+  const reviewingThinkingStep = createMemo(() => {
+    if (!naturalStyle() || deps.props.activityRunning) return false;
+    const detail = deps.props.activityDetail?.trim();
+    if (detail === THINKING_AGAIN_PROGRESS) return true;
+    return reviewingStep() && detail === STEP_RESULT_PROGRESS && lastStepEndsInThinking();
+  });
   const turnAnswerShown = createMemo(() => {
     const turnId = deps.props.activeTurnId;
     if (!turnId) return false;

@@ -210,6 +210,7 @@ export const messages = {
   "status.agent.browserReviewing": "Просмотр веб-страницы…",
   "status.agent.sharedComputerWaiting": "Ожидание {computer}. Если там появится запрос, разрешите действие там.",
   "status.agent.nextStepWaiting": "Ожидание перед следующим шагом…",
+  "status.agent.thinkingAgain": "Размышляю…",
   "status.agent.memoriesSearching": "Поиск в памяти…",
   "status.agent.chatsSearching": "Поиск в прошлых чатах…",
   "status.agent.memoriesSearched": {

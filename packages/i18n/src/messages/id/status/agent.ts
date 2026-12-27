@@ -311,6 +311,7 @@ export const messages = {
   "status.agent.browserReviewing": "Meninjau halaman web…",
   "status.agent.sharedComputerWaiting": "Menunggu {computer}. Jika ada permintaan, izinkan tindakan di sana.",
   "status.agent.nextStepWaiting": "Menunggu sebelum langkah berikutnya…",
+  "status.agent.thinkingAgain": "Sedang dipikirkan…",
   "status.agent.memoriesSearching": "Menelusuri memori…",
   "status.agent.chatsSearching": "Menelusuri obrolan sebelumnya…",
   "status.agent.memoriesSearched": { other: "Menelusuri memori dan menemukan {count} hasil" },

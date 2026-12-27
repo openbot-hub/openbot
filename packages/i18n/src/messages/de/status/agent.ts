@@ -218,6 +218,7 @@ export const messages = {
   "status.agent.sharedComputerWaiting":
     "Warte auf {computer}. Wenn dort eine Anfrage erscheint, erlaube die Aktion dort.",
   "status.agent.nextStepWaiting": "Warte vor dem nächsten Schritt…",
+  "status.agent.thinkingAgain": "Wird durchdacht…",
   "status.agent.memoriesSearching": "Erinnerungen werden durchsucht…",
   "status.agent.chatsSearching": "Frühere Chats werden durchsucht…",
   "status.agent.memoriesSearched": {

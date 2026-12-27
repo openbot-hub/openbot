@@ -200,6 +200,7 @@ export const messages = {
   "status.agent.browserReviewing": "กำลังตรวจสอบหน้าเว็บ…",
   "status.agent.sharedComputerWaiting": "กำลังรอ {computer} หากมีคำขอแสดงขึ้นที่เครื่องนั้น ให้อนุญาตการทำงานที่นั่น",
   "status.agent.nextStepWaiting": "กำลังรอก่อนขั้นตอนถัดไป…",
+  "status.agent.thinkingAgain": "กำลังคิดให้รอบคอบ…",
   "status.agent.memoriesSearching": "กำลังค้นหาในความจำ…",
   "status.agent.chatsSearching": "กำลังค้นหาในแชทที่ผ่านมา…",
   "status.agent.memoriesSearched": { other: "ค้นหาในความจำแล้ว: พบ {count} รายการ" },
