@@ -409,6 +409,8 @@ export async function checkProviderAccountReload(): Promise<void> {
       ["Request failed with status code 429", "rateLimited"],
       ["Request failed with status code 403", "refused"],
       ["getaddrinfo ENOTFOUND api.anthropic.com", "connection"],
+      ["connect ENETUNREACH 160.79.104.10:443", "connection"],
+      ["connect EHOSTUNREACH 160.79.104.10:443", "connection"],
       ["Proxy connection ended before receiving CONNECT response", "connection"],
       ["Request failed with status code 500", undefined],
       ["A text of a newer Claude Code with sk-ant-oat01-secret", undefined],

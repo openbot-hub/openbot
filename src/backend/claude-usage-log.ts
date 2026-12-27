@@ -9,7 +9,8 @@ const CAUSE_POLL = "50 millis";
 const CAUSE_POLLS = 10;
 const USAGE_FAILURE = /^\S+ \[ERROR\] Failed to load usage data: (.+)$/mu;
 const HTTP_FAILURE = /^Request failed with status code (\d{3})$/u;
-const CONNECTION_FAILURE = /^Proxy connection ended|^socket hang up|^timeout of \d+ms exceeded|\bcertificate\b/iu;
+const CONNECTION_FAILURE =
+  /^Proxy connection ended|^socket hang up|^timeout of \d+ms exceeded|\bcertificate\b|\bE(?:NET|HOST)(?:UNREACH|DOWN)\b/iu;
 
 function claudeUsageFailureCause(log: string): AccountUsageReadFailedCause | null {
   const failure = USAGE_FAILURE.exec(log)?.[1]?.trim();
