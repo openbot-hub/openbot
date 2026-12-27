@@ -22,7 +22,7 @@ export function ConversationQuestionPrompt(props: {
     openExternalMessageUrl,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers,
-    typedPromptAnswersKey,
+    openChatAnswersKey,
     typedPromptAnswersOf,
     keepConfirmingAction,
     confirmingActionOfOpenPrompt,
@@ -67,7 +67,7 @@ export function ConversationQuestionPrompt(props: {
         };
         const presentResolution = () =>
           view.onPromptResolutionPresented?.(entry.prompt.agentId, entry.prompt.turnId, entry.prompt.requestId);
-        const answersKey = untrack(() => typedPromptAnswersKey(entry.key));
+        const answersKey = untrack(() => openChatAnswersKey(entry.key));
         const keepDrafts = (drafts: Record<string, string> | undefined) => {
           if (drafts === undefined || keyedPrompt() === entry) keepTypedPromptAnswers(answersKey, drafts);
         };

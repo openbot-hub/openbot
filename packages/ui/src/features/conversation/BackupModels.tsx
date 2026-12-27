@@ -461,6 +461,7 @@ export interface UsageLimitAskCardProps {
   rememberable: boolean;
   workspaceOnlyNote?: boolean | undefined;
   onSend: (option: BackupModelOption, remember: boolean) => Promise<void>;
+  onConnect?: ((trigger: HTMLElement) => void) | undefined;
   onWait: () => void | Promise<void>;
 }
 
@@ -484,6 +485,8 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
       return reset
         ? t("chat.usageLimit.channelBodyReset", { name, reset })
         : t("chat.usageLimit.channelBody", { name });
+    if (props.onConnect)
+      return reset ? t("chat.usageLimit.connectBodyReset", { reset }) : t("chat.usageLimit.connectBody");
     return reset ? t("chat.usageLimit.bodyReset", { reset }) : t("chat.usageLimit.body");
   };
   async function send(option: BackupModelOption): Promise<void> {
@@ -527,6 +530,13 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
           <Button type="button" variant="ghost" size="sm" disabled={sending()} onClick={() => void wait()}>
             {t("chat.usageLimit.wait")}
           </Button>
+          <Show when={props.onConnect}>
+            {(connect) => (
+              <Button type="button" size="sm" onClick={(event) => connect()(event.currentTarget)}>
+                {t("chat.usageLimit.connect")}
+              </Button>
+            )}
+          </Show>
           <Show when={picked()}>
             {(option) => (
               <Button type="button" size="sm" disabled={sending()} onClick={() => void send(option())}>

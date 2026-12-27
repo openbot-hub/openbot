@@ -192,6 +192,7 @@ import {
   isOpenStep,
   publicRun,
   publicStep,
+  retriedStepIds,
   type StoredWorkflowRun,
   type StoredWorkflowStep,
   type WorkflowOutputDelivery,
@@ -237,6 +238,7 @@ import {
 
 const logger = createOpenBotLogger("workflows");
 
+const MANUAL_FAILURE_NOTICE_MS = 60_000;
 const GITHUB_CHAIN_RUNS = 3;
 const GITHUB_CHAIN_WINDOW_MS = 10 * 60_000;
 const GITHUB_SELF_WINDOW_MS = 60 * 60_000;
@@ -258,7 +260,7 @@ interface WorkflowDelivery {
 }
 
 export interface WorkflowNotice {
-  kind: "approval" | "output";
+  kind: "approval" | "output" | "failed";
   workflowId: string;
   workflowTitle: string;
   text: string;
@@ -1668,23 +1670,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           );
 
         const answerBases = () => {
-          const read = new Map<string, { graph: WorkflowGraph; steps: StoredWorkflowStep[] } | null>();
+          const read = new Map<string, { graph: WorkflowGraph; retried: ReadonlySet<string> } | null>();
           return (step: StoredWorkflowStep): AnswerBasis | undefined => {
             if (step.runId === null) return { kind: "alone" };
             let run = read.get(step.runId);
             if (run === undefined) {
               const found = runs.run(step.runId);
-              run = found ? { graph: found.graph, steps: runs.steps(found.id) } : null;
+              run = found ? { graph: found.graph, retried: retriedStepIds(runs.steps(found.id)) } : null;
               read.set(step.runId, run);
             }
-            const retry = run?.steps.some(
-              (earlier) =>
-                earlier.nodeId === step.nodeId &&
-                earlier.attempt === step.attempt - 1 &&
-                (earlier.status === "failed" || earlier.status === "stopped"),
-            );
             if (!run) return undefined;
-            return { kind: retry ? "retry" : "run", graph: run.graph };
+            return { kind: run.retried.has(step.id) ? "retry" : "run", graph: run.graph };
           };
         };
 
@@ -1711,6 +1707,34 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             },
           });
         });
+
+        const latestTryStartedAt = (run: StoredWorkflowRun): string => {
+          const steps = runs.steps(run.id);
+          const retried = retriedStepIds(steps);
+          return steps.findLast((step) => retried.has(step.id))?.createdAt ?? run.startedAt;
+        };
+
+        const noticeFailure = (run: StoredWorkflowRun, status: WorkflowRunEnd["status"], endedAt: Date) => {
+          if (status === "stopped" || runs.starterOf(run.id)) return;
+          try {
+            if (status === "done") {
+              runs.failureNotices.endStreak(run.workflowId);
+              return;
+            }
+            if (run.source === "manual") {
+              if (endedAt.getTime() - Date.parse(latestTryStartedAt(run)) < MANUAL_FAILURE_NOTICE_MS) return;
+            } else if (!runs.failureNotices.claim(run.workflowId, endedAt)) return;
+          } catch (cause) {
+            logger.warn("Could not save the notice of a failed workflow.", { cause: String(cause) });
+            return;
+          }
+          dependencies.notify({
+            kind: "failed",
+            workflowId: run.workflowId,
+            workflowTitle: titleOf(run.workflowId),
+            text: "",
+          });
+        };
 
         const agentRunWorks = (agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null) =>
           runs
@@ -1785,6 +1809,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             endedAt: endedAt.toISOString(),
             stepKinds: ends.filter((step) => step.status !== "skipped").map((step) => step.kind),
           });
+          noticeFailure(run, status, endedAt);
           if (runs.queue.count(run.workflowId) > 0) yield* drainTriggerQueue(run.workflowId);
           if (run.source === "github" || github.runItem(run.id) || github.allWaiting(run.workflowId).length > 0)
             yield* requestSweep();
@@ -1952,6 +1977,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 if (step.workflowId === workflowId) yield* stopNow(step).pipe(Effect.ignore);
               const gone = yield* attempt(() => store.remove(workflowId, now()));
               if (!gone) return false;
+              yield* attempt(() => runs.failureNotices.forget(workflowId)).pipe(Effect.ignore);
               changed(workflowId);
               rearm();
               watchGitHub();

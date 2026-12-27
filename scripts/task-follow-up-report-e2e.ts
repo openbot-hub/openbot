@@ -476,11 +476,11 @@ try {
     const nested = await startTask("part-3", "report-turn");
     const unneeded = await startTask("part-4", "report-turn");
     await runCauseEffect(mailbox.markTerminal(firstReportDelivery.delivery.id, "completed"));
-    tasks.markStopped(unneeded.task.taskId, unneeded.turnId, false);
+    tasks.markStopped(unneeded.task.taskId, unneeded.turnId, { byUser: false, byPerson: false });
     await runCauseEffect(mailbox.markTerminal(unneeded.deliveryId, "interrupted"));
     assert.equal(linkedRequest(firstReport), requestId, "The link stays when the agent closes a task.");
     tasks.stoppedByUser(nested.task);
-    tasks.markStopped(nested.task.taskId, nested.turnId, true);
+    tasks.markStopped(nested.task.taskId, nested.turnId, { byUser: true, byPerson: true });
     const nestedReport = await endTask(nested, "interrupted");
     tasks.close(nested.task);
     const secondReport = await endTask(second, "completed");

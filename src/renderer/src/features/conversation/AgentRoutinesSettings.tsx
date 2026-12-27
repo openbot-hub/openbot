@@ -80,6 +80,7 @@ import {
   routineScheduleToDraft,
 } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { useText } from "@openbot/ui/text";
+import { useUnsavedEdits } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -93,6 +94,7 @@ import {
   routineActiveSaveInput,
   routineEndLabel,
   routineEndTimePassed,
+  routineFailureHoldLabel,
   routineListSummary,
   routineListTimeZone,
   routinePausedByRunLabel,
@@ -232,6 +234,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [dirty, setDirty] = createSignal(false);
+  useUnsavedEdits(dirty);
   const [testing, setTesting] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [showErrors, setShowErrors] = createSignal(false);
@@ -1128,6 +1131,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         current.scheduleDraft.kind !== "once",
     );
   };
+  const editedHoldLabel = () => {
+    const routine = savedRoutine();
+    return routine && routineFailureHoldLabel(routine, text);
+  };
   const endedRoutine = () => {
     const routine = savedRoutine();
     if (!routine || draft()?.active) return undefined;
@@ -1170,7 +1177,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   }
 
   return (
-    <div class="agent-routines-settings">
+    <div class="agent-routines-settings" data-own-save={dirty() ? "pending" : "done"}>
       <header class="settings-panel-header agent-routines-header">
         <Button
           variant="ghost"
@@ -1259,6 +1266,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 </Show>
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small class="agent-routine-wrapped-line">{reason()}</small>}
+                                </Show>
+                                <Show when={routineFailureHoldLabel(routine(), text)}>
+                                  {(hold) => <small class="agent-routine-wrapped-line">{hold()}</small>}
                                 </Show>
                                 <Show when={routineEndLabel(routine(), text)}>
                                   {(ending) => <small>{ending()}</small>}
@@ -1375,6 +1385,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   </Show>
                 </div>
               </div>
+              <Show when={editedHoldLabel()}>
+                {(hold) => (
+                  <Text as="p" variant="caption" tone="muted">
+                    {hold()}
+                  </Text>
+                )}
+              </Show>
 
               <label class="settings-field">
                 <span>{t("routine.settings.name")}</span>

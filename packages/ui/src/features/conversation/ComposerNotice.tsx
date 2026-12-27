@@ -1,7 +1,7 @@
 import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
 import { Button, ErrorReference, Info, TriangleAlert } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";
 import { providerCodeSignInText } from "../../components/provider-row";
 import { useText } from "../../text";
@@ -218,10 +218,10 @@ export function ComposerUsageLimitNotice(props: {
   onDismiss: () => void;
 }) {
   const { t, format } = useText();
-  createEffect(
-    () => props.provider,
-    () => props.onShown?.(),
-  );
+  const shown = createMemo(() => `${props.provider}:${props.onCredits === true}`);
+  createEffect(shown, () => {
+    props.onShown?.();
+  });
   const resetAt = () => formatUsageReset(props.resetsAt ?? null, { t, format });
   const body = () => {
     const provider = agentProviderName(props.provider);

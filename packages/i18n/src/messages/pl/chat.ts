@@ -282,6 +282,12 @@ export const messages = {
     "Praca nad twoją wiadomością jeszcze się nie zaczęła. Wyślij ją teraz do innego modelu albo poczekaj do {reset}.",
   "chat.usageLimit.body":
     "Praca nad twoją wiadomością jeszcze się nie zaczęła. Wyślij ją teraz do innego modelu albo poczekaj, aż limit się skończy.",
+  "chat.usageLimit.connectBodyReset":
+    "Praca nad twoją wiadomością jeszcze się nie zaczęła. Zacznie się sama: {reset}. Aby wysłać ją teraz, zaloguj się u innego dostawcy.",
+  "chat.usageLimit.connectBody":
+    "Praca nad twoją wiadomością jeszcze się nie zaczęła. Zacznie się sama, gdy limit się skończy. Aby wysłać ją teraz, zaloguj się u innego dostawcy.",
+  "chat.usageLimit.connect": "Zaloguj się u innego dostawcy",
+  "chat.usageLimit.continued": "Wysłano wiadomość do {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} jeszcze nie zaczął tej pracy. Przełącz {name} teraz na inny model albo poczekaj do {reset}.",
   "chat.usageLimit.channelBody":
@@ -652,10 +658,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Nie udało się usunąć wiadomości",
   "chat.errorStatus.send": "Nie udało się wysłać wiadomości",
   "chat.send.failed": "Nie wysłano",
+  "chat.send.connectionLost": "Połączenie z serwerem zostało przerwane. Wybierz „Ponów”, aby wysłać ją ponownie.",
   "chat.send.unconfirmed": "Niepotwierdzone. Sprawdź czat, zanim wyślesz ponownie.",
   "chat.send.edit": "Edytuj",
   "chat.send.dismiss": "Przenieś do pola wiadomości",
   "chat.send.waitingForFailed": "Czeka na niewysłaną wiadomość",
+  "chat.send.held": "Zostanie wysłana, gdy {server} wróci",
+  "chat.send.expired": "Ta wiadomość czekała ponad 24 godziny. Wysłać ją teraz?",
+  "chat.send.now": "Wyślij teraz",
   "chat.history.olderFailed": "Nie udało się wczytać starszych wiadomości.",
   "chat.messageUnavailable": "Ta wiadomość nie jest już dostępna.",
   "chat.activity.workingIn": "Pracuje w: {channel}",

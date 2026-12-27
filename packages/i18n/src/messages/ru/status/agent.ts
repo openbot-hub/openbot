@@ -38,6 +38,32 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
+  "status.agent.routineSkippedFailures":
+    "Пропущено: последние запуски завершились с ошибкой, поэтому OpenBot запускает эту задачу реже",
+  "status.agent.routinePausedNotice":
+    "OpenBot приостановил регулярную задачу «{name}», потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routinePausedAlert":
+    "OpenBot приостановил регулярную задачу, потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routinePausedHold":
+    "OpenBot приостановил эту регулярную задачу, потому что её запуски постоянно завершались с ошибкой.",
+  "status.agent.routineSlowedHold":
+    "OpenBot запускает эту регулярную задачу реже, потому что последние запуски завершились с ошибкой.",
+  "status.agent.routineSlowedNext": "Следующий запуск: {time}.",
+  "status.agent.routineCauseSignIn": "Нужно снова войти в аккаунт провайдера ИИ.",
+  "status.agent.routineCauseBilling": "В аккаунте провайдера ИИ нет кредитов или активного тарифа.",
+  "status.agent.routineCauseModel": "Модель ИИ недоступна.",
+  "status.agent.routineCauseTemporary": "Провайдер ИИ не ответил, или достигнут его лимит использования.",
+  "status.agent.routineCauseReported": "Агент сообщил, что не смог выполнить задачу.",
+  "status.agent.routineCauseOther": "Последняя ошибка показана в истории запусков.",
+  "status.agent.routineFixSignIn": "Войдите, и OpenBot снова включит регулярную задачу.",
+  "status.agent.routineFixModel":
+    "Выберите другого провайдера или другую модель, и OpenBot снова включит регулярную задачу.",
+  "status.agent.routineFixOpen": "Откройте регулярную задачу, устраните проблему и снова включите её.",
+  "status.agent.routineFixResume": "Снова включите регулярную задачу, когда провайдер заработает.",
+  "status.agent.routineActionSignIn": "Войти",
+  "status.agent.routineActionModel": "Сменить модель",
+  "status.agent.routineActionOpen": "Открыть задачу",
+  "status.agent.routineActionResume": "Включить снова",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
   "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",

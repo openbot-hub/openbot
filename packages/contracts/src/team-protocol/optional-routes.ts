@@ -204,6 +204,7 @@ import { ROUTINE_CALENDAR_WORKFLOWS_CODECS } from "./routine-calendar-workflows-
 import { ROUTINE_CARDS_CODECS } from "./routine-cards-v1";
 import { ROUTINE_CHECK_SCRIPTS_CODECS } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CODECS } from "./routine-end-times-v1";
+import { ROUTINE_FAILURE_HOLDS_CODECS } from "./routine-failure-holds-v1";
 import { ROUTINE_FLOW_STOP_CODECS } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CODECS } from "./routine-flows-v1";
 import { ROUTINE_MODELS_CODECS } from "./routine-models-v1";
@@ -443,6 +444,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_MODELS_CODECS,
   ...THREAD_MODELS_CODECS,
   ...ROUTINE_PAUSE_REASONS_CODECS,
+  ...ROUTINE_FAILURE_HOLDS_CODECS,
   ...ROUTINE_RESULTS_CODECS,
   ...WEBHOOK_TESTS_CODECS,
   ...WEBHOOK_DOMAIN_CODECS,

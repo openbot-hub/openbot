@@ -966,6 +966,7 @@ function AgentTaskChat({
           catchingUp={catchingUp}
           appActive={appActive}
           activeTurnId={activeTurnId}
+          outsideMainChat
           questionForm={questionForm.messageId ? questionForm : undefined}
           activityAccessory={taskNotes}
           approvals={approvals}

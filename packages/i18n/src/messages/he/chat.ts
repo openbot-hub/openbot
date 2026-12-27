@@ -208,6 +208,12 @@ export const messages = {
   "chat.usageLimit.onHold": "ההודעה בהמתנה",
   "chat.usageLimit.bodyReset": "ההודעה שלך עדיין לא התחילה. אפשר לשלוח אותה עכשיו למודל אחר, או להמתין עד {reset}.",
   "chat.usageLimit.body": "ההודעה שלך עדיין לא התחילה. אפשר לשלוח אותה עכשיו למודל אחר, או להמתין עד שהמגבלה תסתיים.",
+  "chat.usageLimit.connectBodyReset":
+    "ההודעה שלך עדיין לא התחילה. היא תתחיל מעצמה: {reset}. כדי לשלוח אותה עכשיו, יש להתחבר לספק אחר.",
+  "chat.usageLimit.connectBody":
+    "ההודעה שלך עדיין לא התחילה. היא תתחיל מעצמה כשהמגבלה תסתיים. כדי לשלוח אותה עכשיו, יש להתחבר לספק אחר.",
+  "chat.usageLimit.connect": "התחברות לספק אחר",
+  "chat.usageLimit.continued": "ההודעה נשלחה אל {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} עדיין לא התחיל את העבודה הזו. אפשר להעביר את {name} עכשיו למודל אחר, או להמתין עד {reset}.",
   "chat.usageLimit.channelBody":
@@ -547,10 +553,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "לא ניתן היה למחוק את ההודעה",
   "chat.errorStatus.send": "לא ניתן היה לשלוח את ההודעה",
   "chat.send.failed": "לא נשלחה",
+  "chat.send.connectionLost": "החיבור לשרת נותק. בחרו „ניסיון חוזר” כדי לשלוח אותה שוב.",
   "chat.send.unconfirmed": "לא אושרה. יש לבדוק את הצ'אט לפני שליחה חוזרת.",
   "chat.send.edit": "עריכה",
   "chat.send.dismiss": "העברה לתיבת ההודעה",
   "chat.send.waitingForFailed": "ממתין להודעה שלא נשלחה",
+  "chat.send.held": "תישלח כאשר {server} יחזור",
+  "chat.send.expired": "ההודעה הזו חיכתה יותר מ-24 שעות. לשלוח אותה עכשיו?",
+  "chat.send.now": "שליחה עכשיו",
   "chat.history.olderFailed": "לא ניתן היה לטעון הודעות ישנות יותר.",
   "chat.messageUnavailable": "ההודעה הזו אינה זמינה עוד.",
   "chat.activity.workingIn": "עובד ב-{channel}",

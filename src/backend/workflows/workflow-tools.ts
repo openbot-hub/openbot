@@ -56,7 +56,7 @@ import {
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
 import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
-import { isOpenRun } from "./workflow-run-store";
+import { isOpenRun, retriedStepIds } from "./workflow-run-store";
 import { WorkflowStoreError } from "./workflow-store";
 import type { WorkflowsHandle } from "./workflows";
 
@@ -844,15 +844,6 @@ type StepNode = Pick<WorkflowNode, "kind" | "fields">;
 type StepNodes = ReadonlyMap<string, StepNode>;
 
 const nodeMap = (graph: WorkflowGraph): StepNodes => new Map(graph.nodes.map((node) => [node.id, node]));
-
-function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
-  const ended = new Set(
-    steps.flatMap((step) =>
-      step.status === "failed" || step.status === "stopped" ? [`${step.nodeId}:${step.attempt}`] : [],
-    ),
-  );
-  return new Set(steps.filter((step) => ended.has(`${step.nodeId}:${step.attempt - 1}`)).map((step) => step.id));
-}
 
 function stepOutput(step: WorkflowStep, node: StepNode | undefined) {
   if (step.output) return { output: cut(step.output) };

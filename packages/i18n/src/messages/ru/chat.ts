@@ -277,6 +277,12 @@ export const messages = {
     "Ваше сообщение ещё не запущено. Отправьте его другой модели сейчас или подождите до {reset}.",
   "chat.usageLimit.body":
     "Ваше сообщение ещё не запущено. Отправьте его другой модели сейчас или подождите, пока лимит сбросится.",
+  "chat.usageLimit.connectBodyReset":
+    "Ваше сообщение ещё не запущено. Оно запустится само: {reset}. Чтобы отправить его сейчас, войдите к другому провайдеру.",
+  "chat.usageLimit.connectBody":
+    "Ваше сообщение ещё не запущено. Оно запустится само, когда лимит сбросится. Чтобы отправить его сейчас, войдите к другому провайдеру.",
+  "chat.usageLimit.connect": "Войти к другому провайдеру",
+  "chat.usageLimit.continued": "Сообщение отправлено в {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} ещё не начал эту работу. Переключите {name} на другую модель сейчас или подождите до {reset}.",
   "chat.usageLimit.channelBody":
@@ -647,10 +653,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Не удалось удалить сообщение",
   "chat.errorStatus.send": "Не удалось отправить сообщение",
   "chat.send.failed": "Отправка не удалась",
+  "chat.send.connectionLost": "Соединение с сервером прервалось. Выберите «Повторить», чтобы отправить его снова.",
   "chat.send.unconfirmed": "Не подтверждено. Прежде чем отправлять снова, проверьте чат.",
   "chat.send.edit": "Изменить",
   "chat.send.dismiss": "Вернуть в поле сообщения",
   "chat.send.waitingForFailed": "Ожидает неотправленное сообщение",
+  "chat.send.held": "Отправится, когда {server} вернётся",
+  "chat.send.expired": "Это сообщение ждало больше 24 часов. Отправить сейчас?",
+  "chat.send.now": "Отправить",
   "chat.history.olderFailed": "Не удалось загрузить более старые сообщения.",
   "chat.messageUnavailable": "Этого сообщения больше нет.",
   "chat.activity.workingIn": "Работаю в {channel}",

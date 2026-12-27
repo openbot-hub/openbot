@@ -478,6 +478,7 @@ import {
   createDynamicIslandWindow,
   createScreenAskWindow,
   createSelectionSpeechWindow,
+  describeWindowState,
   loadAgentDockRenderer,
   loadBrowserDockRenderer,
   loadComputerUseHighlightRenderer,
@@ -586,6 +587,7 @@ import {
 } from "./remote-session-reuse-preference-store";
 import { remoteSyncProfileFile } from "./remote-sync-profile-file";
 import { sendToRenderer } from "./renderer-ipc";
+import { createRequestReminderStore, type RequestReminderStore } from "./request-reminder-service";
 import { HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS, RequestedUpdate, RequestedUpdateRefusal } from "./requested-update";
 import { RequiredUpdate } from "./required-update";
 import { ResourceMonitor } from "./resource-monitor";
@@ -653,6 +655,14 @@ import {
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { THREE_LIBRARY_FILE } from "./three-game-library";
 import { TraceFile } from "./trace-file";
+import {
+  AUTOMATIC_UPDATE_RECORD_FILE,
+  createUnattendedInstallPolicy,
+  MINIMUM_RELEASE_AGE_MS,
+  PERSON_AWAY_SECONDS,
+  ROUTINE_DUE_MAXIMUM_WAIT_MS,
+} from "./unattended-update-policy";
+import { UnsavedWork } from "./unsaved-work";
 import {
   macShipItDirectory,
   readNotInstalledUpdate,
@@ -753,6 +763,7 @@ const VOICE_AUDIO_PREFERENCE_FILE = "openbot-voice-audio-v1.json";
 const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v1.json";
 const GOOGLE_APPS_USAGE_PREFERENCE_FILE = "openbot-google-apps-usage-v1.json";
 const CREDIT_ASKS_MUTED_PREFERENCE_FILE = "openbot-credit-asks-muted-v1.json";
+const REQUEST_REMINDERS_FILE = "openbot-request-reminders-v1.json";
 const CRM_PREFERENCE_FILE = "openbot-crm-v1.json";
 const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "openbot-claude-compact-window-v1.json";
 const CONTEXT_COMPACTION_SIZES_PREFERENCE_FILE = "openbot-context-compaction-sizes-v1.json";
@@ -892,6 +903,7 @@ export interface ApplicationServiceContext {
   localServerControl: Readable | null;
   systemTimezone: () => string;
   previousUncleanExit: UncleanExitProperties | null;
+  installedAutomatically: boolean;
   closedPeriod: ClosedPeriod | undefined;
   macHapticFeedback: MacHapticFeedback;
   teardown: TeardownRegistry;
@@ -962,6 +974,8 @@ export interface ApplicationServices extends RemoteSessionServices {
   analyticsPreferences: AnalyticsPreferenceService;
   telemetry: TelemetrySwitch;
   updatePreferenceFile: string;
+  autoInstallByDefault: boolean;
+  unsavedWork: UnsavedWork;
   approvalAutomation: ApprovalAutomation;
   agentAdminSettings: AgentAdminSettingsService;
   agentHostSettings: AgentHostSettingsService;
@@ -975,6 +989,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   appearance: AppearanceService;
   interfaceSize: InterfaceSizeService;
   notificationPreference: NotificationPreferenceStore;
+  requestReminderStore: RequestReminderStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
@@ -1374,6 +1389,7 @@ export async function createApplicationServices({
   localServerControl,
   systemTimezone,
   previousUncleanExit,
+  installedAutomatically,
   closedPeriod,
   macHapticFeedback,
   teardown,
@@ -2260,6 +2276,7 @@ export async function createApplicationServices({
     join(app.getPath("userData"), MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE),
   );
   const creditAsksMuted = createCreditAsksMutedStore(join(app.getPath("userData"), CREDIT_ASKS_MUTED_PREFERENCE_FILE));
+  const requestReminderStore = createRequestReminderStore(join(app.getPath("userData"), REQUEST_REMINDERS_FILE));
   const googleAppsAllowance = new GoogleAppsAllowance({
     path: join(app.getPath("userData"), GOOGLE_APPS_USAGE_PREFERENCE_FILE),
     credits: googleAppsCreditsClient(
@@ -2341,6 +2358,7 @@ export async function createApplicationServices({
       mediaApprovalCredits.load(),
       googleAppsAllowance.load(),
       creditAsksMuted.load(),
+      requestReminderStore.load(),
       crmPreference.load(),
       claudeCompactWindow.load(),
       contextCompactionSizes.load(),
@@ -2365,6 +2383,16 @@ export async function createApplicationServices({
     hasAgents: store.agentCount() > 0,
     server: runsAsServer,
   });
+  const computerInstallationMode =
+    app.isPackaged && process.platform === "linux" ? await runCauseEffect(readInstallationMode()) : null;
+  const besideInstalledServer = computerInstallationMode === "self" && !usesHostedRuntimeDirectory(process.env);
+  const installationMode = besideInstalledServer ? null : computerInstallationMode;
+  const desktopInstallation =
+    !hostedServer &&
+    !serverModeEnvironment &&
+    !localServerChild &&
+    computerInstallationMode === null &&
+    process.env.OPENBOT_HOSTED_SERVER !== "1";
   const approvalAutomationFile = join(app.getPath("userData"), APPROVAL_AUTOMATION_FILE);
   const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "openbot-provider-use-v1.json"));
   const providerAccounts = new ProviderAccountStore(
@@ -2374,7 +2402,7 @@ export async function createApplicationServices({
   const [analyticsPreference, telemetryPreference, updatePreference, initialApprovalAutomation] = await Promise.all([
     Effect.runPromise(readAnalyticsPreference(analyticsPreferenceFile, setupState.completed)),
     Effect.runPromise(readTelemetryPreference(join(app.getPath("userData"), TELEMETRY_PREFERENCE_FILE))),
-    runCauseEffect(readUpdatePreference(updatePreferenceFile)),
+    runCauseEffect(readUpdatePreference(updatePreferenceFile, desktopInstallation)),
     runCauseEffect(
       readApprovalAutomation(
         approvalAutomationFile,
@@ -4346,10 +4374,6 @@ export async function createApplicationServices({
     runCauseEffect(acpRegistry.close()),
   );
   let requestedUpdate: RequestedUpdate | undefined;
-  const computerInstallationMode =
-    app.isPackaged && process.platform === "linux" ? await runCauseEffect(readInstallationMode()) : null;
-  const besideInstalledServer = computerInstallationMode === "self" && !usesHostedRuntimeDirectory(process.env);
-  const installationMode = besideInstalledServer ? null : computerInstallationMode;
   const hostRelease = new HostReleaseService({
     currentVersion: app.getVersion(),
     packaged: app.isPackaged,
@@ -5132,6 +5156,7 @@ export async function createApplicationServices({
       centralAuth.sendAndroidLiveUpdate(hostId, push).pipe(toRemoteWorkflowError),
     sendPushNotification: (hostId, push) => centralAuth.sendPushNotification(hostId, push).pipe(toRemoteWorkflowError),
     pushNotificationStore,
+    requestReminderSent: (reminder) => analytics.handleRequestReminder("sent", "phone", reminder),
     awayAfterMs,
     hostComputerInUse: (event, away) => {
       const window = windows.getMainWindow();
@@ -5416,6 +5441,7 @@ export async function createApplicationServices({
       }),
     resolveTurnUsage: (agentId, turnId, since) => service.getTurnUsage(agentId, turnId, since),
     resolveTurnTiming: (turnId) => service.takeTurnTiming(turnId),
+    isGreetingTurn: (turnId) => service.isGreetingTurn(turnId),
     resolveMcpServer: (name) => {
       const configs = service.listMcpServers().filter((server) => isReportedMcpServerName(server.name, name));
       if (configs.length === 0) return null;
@@ -5431,6 +5457,7 @@ export async function createApplicationServices({
         runKind: run.kind,
         runSource: run.source ?? null,
         triggerType: routine.trigger.kind === "webhook" ? "webhook" : routine.trigger.schedule.kind,
+        failure: run.status === "failed" ? service.routineRunFailure(runId) : null,
       };
     },
     resolveInventory: () =>
@@ -5487,6 +5514,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.analytics, "the analytics region check", () => analyticsPreferences.dispose());
   analytics.flushPending();
   service.on("failure", (failure) => analytics.handleFailure(failure));
+  service.on("threadTurn", (event) => analytics.handleThreadTurn(event));
   reportWebhookDelivery = (report) => analytics.handleWebhookDelivery(report);
   resourceMonitor.start(
     () => analytics.checkResources(),
@@ -6184,6 +6212,7 @@ export async function createApplicationServices({
       : {}),
     appImagePath,
     updaterCacheDirectory,
+    installedAutomatically,
   });
   teardown.push(TEARDOWN_ORDER.updater, "the update service", () => Effect.runPromise(updater.stop()));
   const agentInitialization = new AgentInitializationGate((rosterLoaded) =>
@@ -6248,23 +6277,59 @@ export async function createApplicationServices({
   const startedAt = Date.now();
   const clientInUseSinceStart = () =>
     clientInUse() || (host.connectedClientCount() > 0 && Date.now() - startedAt < CLIENT_USE_WINDOW_MS);
+  const unsavedWork = new UnsavedWork();
+  let resumedAt: number | null = null;
+  const recordResume = () => {
+    resumedAt = Date.now();
+  };
+  powerMonitor.on("resume", recordResume);
+  const unattendedInstall = desktopInstallation
+    ? createUnattendedInstallPolicy({
+        recordPath: join(app.getPath("userData"), AUTOMATIC_UPDATE_RECORD_FILE),
+        platform: process.platform,
+        executablePath: app.getPath("exe"),
+        appBundlePath: process.platform === "darwin" ? join(app.getPath("exe"), "..", "..", "..") : undefined,
+        appImagePath,
+        windowsProgramsPath: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs") : undefined,
+        dataPath: app.getPath("userData"),
+        databasePath: store.database.path,
+        awaySeconds: Number.isInteger(awaySeconds) && awaySeconds > 0 ? awaySeconds : PERSON_AWAY_SECONDS,
+        minimumReleaseAgeMs: MINIMUM_RELEASE_AGE_MS,
+        routineDueMaximumWaitMs: ROUTINE_DUE_MAXIMUM_WAIT_MS,
+        idleSeconds: () => computerIdle.seconds(),
+        resumedAt: () => resumedAt,
+        onBattery: () => powerMonitor.isOnBatteryPower(),
+        nextRoutineDueAt: () => service.nextRoutineDueAt(),
+        openTerminals: () => agentTerminals.openCount(),
+        voiceCalls: () => host.activeVoiceCallCount(),
+        activeDownloads: () => browser.activeDownloadCount(),
+        openWindows: () => windows.getSecondaryWindows().filter((window) => !window.isDestroyed()).length,
+        unsavedWork: () => unsavedWork.kinds(),
+        windowState: () => describeWindowState(windows.getMainWindow()),
+        findReleaseRefusal: (options) => updater.findReleaseRefusal(options),
+        warn: (message) => logger.warn(message),
+      })
+    : undefined;
   requestedUpdate = new RequestedUpdate({
     updater,
     describeReadiness: describeRestartReadiness,
     preference: updatePreference,
-    savePreference: (change) => writeUpdatePreference(updatePreferenceFile, change),
+    savePreference: (change) => writeUpdatePreference(updatePreferenceFile, change, desktopInstallation),
     log: (message) => logger.info(message),
     announce: (state, version) => host.announceRestart(state, version),
     notInstalledVersion: notInstalledUpdate?.version ?? null,
-    clientInUse: hostedServer ? clientInUseSinceStart : undefined,
+    clientInUse: hostedServer || desktopInstallation ? clientInUseSinceStart : undefined,
+    alwaysAutomatic: Boolean(hostedServer),
+    unattended: unattendedInstall,
     maximumIdleWait: hostedServer
       ? { afterMs: HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS, providerOperationPending: () => service.hasProviderOperation() }
       : undefined,
   });
   const remoteUpdate = requestedUpdate;
-  teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () =>
-    Effect.runPromise(remoteUpdate.dispose()),
-  );
+  teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () => {
+    powerMonitor.off("resume", recordResume);
+    return Effect.runPromise(remoteUpdate.dispose());
+  });
   const idleRestart = new IdleRestart({
     updater,
     describeReadiness: describeRestartReadiness,
@@ -6493,6 +6558,7 @@ export async function createApplicationServices({
     logoColor,
     appearance,
     interfaceSize,
+    requestReminderStore,
     notificationPreference,
     busyMessageMode,
     agentDefaults,
@@ -6538,6 +6604,8 @@ export async function createApplicationServices({
     agentInitialization,
     hostUpdateCoordinator,
     requestedUpdate: remoteUpdate,
+    autoInstallByDefault: desktopInstallation,
+    unsavedWork,
     idleRestart,
     requiredUpdate,
     describeRestartReadiness,

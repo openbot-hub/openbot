@@ -32,7 +32,9 @@ export function OutboxMessageMenu({
   const failed = message.state === "failed";
   const retryable = failed && outboxRetrySafe(message, Date.now());
   const actions: MenuAction[] = [
-    ...(retryable ? [{ id: "retry", title: t("common.retry") }] : []),
+    ...(retryable
+      ? [{ id: "retry", title: message.expired ? t("mobile.chat.outbox.sendNow") : t("common.retry") }]
+      : []),
     { id: "edit", title: t("common.edit") },
     { id: "cancel", title: t("mobile.chat.outbox.cancelSend"), attributes: { destructive: true } },
   ];
@@ -64,12 +66,17 @@ export function OutboxMessageMenu({
 export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
   const { t } = useText();
   const muted = useThemeColor("muted");
-  const [danger] = useCSSVariable(["--openbot-danger-text"]);
+  const [danger, warning] = useCSSVariable(["--openbot-danger-text", "--openbot-warning-text"]);
   if (!status.showStatus) return null;
   const { message, online, heldByFailed } = status;
   if (message.state === "failed") {
     const retryable = outboxRetrySafe(message, Date.now());
-    const text = retryable ? t("mobile.chat.outbox.failed") : t("mobile.chat.outbox.unconfirmed");
+    const expired = retryable && message.expired === true;
+    const text = expired
+      ? t("mobile.chat.outbox.expired")
+      : retryable
+        ? t("mobile.chat.outbox.failed")
+        : t("mobile.chat.outbox.unconfirmed");
     const reason = retryable && message.error && message.error !== text ? message.error : null;
     return (
       <View className="max-w-[88%] items-end self-end px-1">
@@ -80,12 +87,25 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
             accessibilityLabel={reason ? `${text}. ${reason}` : text}
             className="shrink flex-row items-start gap-1"
           >
-            <CircleX size={12} color={String(danger)} style={{ marginTop: 2 }} />
-            <Typography.Paragraph type="body-xs" numberOfLines={3} className="shrink text-danger-text">
+            {expired ? (
+              <Clock size={12} color={String(warning)} style={{ marginTop: 2 }} />
+            ) : (
+              <CircleX size={12} color={String(danger)} style={{ marginTop: 2 }} />
+            )}
+            <Typography.Paragraph
+              type="body-xs"
+              numberOfLines={3}
+              className={expired ? "shrink text-warning-text" : "shrink text-danger-text"}
+            >
               {text}
             </Typography.Paragraph>
           </View>
-          {retryable ? <InlineAction label={t("common.retry")} onPress={status.retry} /> : null}
+          {retryable ? (
+            <InlineAction
+              label={expired ? t("mobile.chat.outbox.sendNow") : t("common.retry")}
+              onPress={status.retry}
+            />
+          ) : null}
           <InlineAction label={t("common.edit")} onPress={status.edit} />
         </View>
         {reason ? (
@@ -103,7 +123,8 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
     : online
       ? t("mobile.chat.outbox.waiting")
       : t("mobile.chat.outbox.sendsWhenOnline");
-  const retryHeld = online && status.heldBy !== null && outboxRetrySafe(status.heldBy, Date.now());
+  const retryHeld =
+    online && status.heldBy !== null && !status.heldBy.expired && outboxRetrySafe(status.heldBy, Date.now());
   return (
     <View className="max-w-[88%] flex-row flex-wrap items-center justify-end gap-x-3 self-end px-1">
       <View accessible accessibilityLabel={text} className="shrink flex-row items-start gap-1">

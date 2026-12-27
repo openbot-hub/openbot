@@ -34,6 +34,7 @@ import type {
   ModelSwitchReason,
   QueueDeliveryStatus,
   RoutineConversationEvent,
+  RoutinePausedNotice,
   RoutineRunConversationEvent,
   SettingLinkId,
   SkillConversationEvent,
@@ -233,6 +234,7 @@ export type ChatActionMarkerModel =
   | { kind: "plan-continuation"; text: string; stopped: boolean; timestamp: string }
   | { kind: "no-answer"; text: string; timestamp: string }
   | { kind: "sign-in-failure"; provider: AgentProviderId; text: string; timestamp: string }
+  | (RoutinePausedNotice & { kind: "routine-paused"; text: string; timestamp: string })
   | {
       kind: "instructions-change";
       agentId: string | null;

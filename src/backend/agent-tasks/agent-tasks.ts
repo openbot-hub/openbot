@@ -246,6 +246,7 @@ export class AgentTasks implements TaskLanes {
   >();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
+  readonly #personEndedTurns = new Map<string, string>();
   readonly #reportResults = new Map<string, Map<string, boolean>>();
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
@@ -920,6 +921,7 @@ export class AgentTasks implements TaskLanes {
     this.#steps.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
+    this.#personEndedTurns.delete(task.taskId);
     this.#reportResults.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
     this.#closedWithWork.delete(task.threadId);
@@ -976,6 +978,7 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
+    this.#personEndedTurns.delete(task.taskId);
     this.#hooks.closed?.(task);
   }
 
@@ -1007,14 +1010,20 @@ export class AgentTasks implements TaskLanes {
     );
   }
 
-  markStopped(taskId: string, turnId: string, byUser: boolean): void {
+  markStopped(taskId: string, turnId: string, { byUser, byPerson }: { byUser: boolean; byPerson: boolean }): void {
     this.#stoppedTurns.set(taskId, turnId);
     if (byUser) this.#userStops.set(taskId, turnId);
     else this.#userStops.delete(taskId);
+    if (byPerson) this.#personEndedTurns.set(taskId, turnId);
+    else this.#personEndedTurns.delete(taskId);
   }
 
   stoppedTurn(taskId: string): string | null {
     return this.#stoppedTurns.get(taskId) ?? null;
+  }
+
+  personEndedTurn(taskId: string): string | null {
+    return this.#personEndedTurns.get(taskId) ?? null;
   }
 
   userStoppedTurn(taskId: string): string | null {
@@ -1096,6 +1105,7 @@ export class AgentTasks implements TaskLanes {
       this.#steps.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
+      this.#personEndedTurns.delete(taskId);
       this.#reportResults.delete(taskId);
     }
     for (const threadId of this.#store.threadIdsForAgent(agentId)) this.#closedWithWork.delete(threadId);

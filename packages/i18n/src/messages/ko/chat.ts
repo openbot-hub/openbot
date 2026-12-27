@@ -205,6 +205,12 @@ export const messages = {
   "chat.usageLimit.bodyReset": "메시지가 아직 시작되지 않았어요. 지금 다른 모델로 보내거나 {reset}까지 기다려 주세요.",
   "chat.usageLimit.body":
     "메시지가 아직 시작되지 않았어요. 지금 다른 모델로 보내거나 한도가 끝날 때까지 기다려 주세요.",
+  "chat.usageLimit.connectBodyReset":
+    "메시지가 아직 시작되지 않았어요. {reset}에 자동으로 시작돼요. 지금 보내려면 다른 제공업체에 로그인해 주세요.",
+  "chat.usageLimit.connectBody":
+    "메시지가 아직 시작되지 않았어요. 한도가 끝나면 자동으로 시작돼요. 지금 보내려면 다른 제공업체에 로그인해 주세요.",
+  "chat.usageLimit.connect": "다른 제공업체에 로그인",
+  "chat.usageLimit.continued": "{model}(으)로 메시지를 보냈어요",
   "chat.usageLimit.channelBodyReset":
     "{name}이(가) 아직 이 작업을 시작하지 않았어요. 지금 {name}을(를) 다른 모델로 옮기거나 {reset}까지 기다려 주세요.",
   "chat.usageLimit.channelBody":
@@ -516,10 +522,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "메시지를 삭제할 수 없어요",
   "chat.errorStatus.send": "메시지를 보낼 수 없어요",
   "chat.send.failed": "보내지 못함",
+  "chat.send.connectionLost": "서버 연결이 끊겼습니다. 다시 보내려면 '다시 시도'를 선택하세요.",
   "chat.send.unconfirmed": "확인되지 않았어요. 다시 보내기 전에 채팅을 확인해 주세요.",
   "chat.send.edit": "편집",
   "chat.send.dismiss": "메시지 입력란으로 이동",
   "chat.send.waitingForFailed": "보내지 못한 메시지를 기다리는 중",
+  "chat.send.held": "{server}이(가) 돌아오면 전송돼요",
+  "chat.send.expired": "이 메시지는 24시간 넘게 대기했어요. 지금 보낼까요?",
+  "chat.send.now": "지금 보내기",
   "chat.history.olderFailed": "이전 메시지를 불러올 수 없어요.",
   "chat.messageUnavailable": "이 메시지는 더 이상 사용할 수 없어요.",
   "chat.activity.workingIn": "{channel}에서 작업 중",

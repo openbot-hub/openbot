@@ -210,6 +210,12 @@ export const messages = {
     "Je bericht is nog niet gestart. Stuur het nu naar een ander model, of wacht tot {reset}.",
   "chat.usageLimit.body":
     "Je bericht is nog niet gestart. Stuur het nu naar een ander model, of wacht tot de limiet voorbij is.",
+  "chat.usageLimit.connectBodyReset":
+    "Je bericht is nog niet gestart. Het start vanzelf: {reset}. Meld je aan bij een andere provider om het nu te sturen.",
+  "chat.usageLimit.connectBody":
+    "Je bericht is nog niet gestart. Het start vanzelf als de limiet voorbij is. Meld je aan bij een andere provider om het nu te sturen.",
+  "chat.usageLimit.connect": "Aanmelden bij andere provider",
+  "chat.usageLimit.continued": "Bericht gestuurd naar {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} is nog niet aan dit werk begonnen. Zet {name} nu op een ander model, of wacht tot {reset}.",
   "chat.usageLimit.channelBody":
@@ -536,10 +542,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Kan het bericht niet verwijderen",
   "chat.errorStatus.send": "Kan het bericht niet versturen",
   "chat.send.failed": "Niet verstuurd",
+  "chat.send.connectionLost": "De verbinding met de server is verbroken. Kies ‘Opnieuw’ om het opnieuw te versturen.",
   "chat.send.unconfirmed": "Niet bevestigd. Controleer de chat voordat je het opnieuw verstuurt.",
   "chat.send.edit": "Bewerken",
   "chat.send.dismiss": "Naar het berichtvak verplaatsen",
   "chat.send.waitingForFailed": "Wacht op het niet-verstuurde bericht",
+  "chat.send.held": "Wordt verstuurd als {server} terug is",
+  "chat.send.expired": "Dit bericht heeft meer dan 24 uur gewacht. Nu versturen?",
+  "chat.send.now": "Nu versturen",
   "chat.history.olderFailed": "Oudere berichten kunnen niet worden geladen.",
   "chat.messageUnavailable": "Dit bericht is niet meer beschikbaar.",
   "chat.activity.workingIn": "Bezig in {channel}",
