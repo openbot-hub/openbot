@@ -1028,7 +1028,8 @@ export class BootRecovery {
     const database = this.#store.database;
     yield* deleteRetiredProviderHistory(database, ({ sessionId, threadId }) =>
       Effect.gen({ self: this }, function* () {
-        const session = database.listProviderSessions(threadId).find((one) => one.id === sessionId);
+        const sessions = yield* recoveryStep(() => database.listProviderSessions(threadId));
+        const session = sessions.find((one) => one.id === sessionId);
         return session !== undefined && (yield* this.#threads.capturedWorkSteps(session)) !== null;
       }),
     ).pipe(
