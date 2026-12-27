@@ -1123,6 +1123,14 @@ thread, so the host also records it as due and tries again when the database is 
 report. A card that the user deleted does not come back. When a user deletes a source thread,
 the host keeps the result in the routine thread. It does not send the result to the main chat.
 
+A run that names a wait of a side thread (`waitId`) works in that thread and has no routine thread, so it gets no
+card receipt. `RoutineCards.rememberWaitThread` saves the thread in the receipt for `routine.wait-thread`, and each
+status change updates one message in that thread (`routine-wait-run:<run ID>`), not in the main chat (#42424). The
+message is not a card, because a card opens the thread of the routine. While the run is in the queue, the routine
+message shows this and there is no status message. A quiet success removes the status message. When the user deleted
+the thread, only History has the status. Steering and the summary for the main chat do not change. A run that started
+on a version without this receipt still ends in the main chat.
+
 The host reads the creation, visit and card receipts for a page of threads in one query.
 The optional Team API capability `routine-cards-v1` adds the routine ID and the member's
 `routineThreadOpened` flag to task lists and task events. With view access, the task list
@@ -1168,7 +1176,8 @@ wait open can end quietly. After a restart, the history import keeps an answer t
 The message that continues a wait in its own chat, apart from the run, can also end with `routine_no_update` while
 the wait stays open, for example when the event belongs to other work (#40856). This applies in the main chat and in
 a side thread, and the prompt of the message says so. A wait that closed before the turn, or that the user cancelled,
-still permits a quiet end. The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
+still permits a quiet end. The run that names a side-thread wait can end quietly in the same way
+(`RoutineScheduler.runsInWaitThread`, #42424). The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
 continues it after a usage limit or on a backup model still asks for the answer.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and

@@ -680,6 +680,7 @@ export interface TurnHooks {
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
   nextTurnWaits(client: AgentClient, externalThreadId: string, turnId: string): boolean;
   continuesWait(deliveryId: string): boolean;
+  runsInWaitThread(deliveryId: string): boolean;
   continuesClosedWait(deliveryId: string): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
   forgetRoutineSource(sessionId: string): void;
@@ -5271,7 +5272,7 @@ export class TurnLifecycle {
       deliveries.length > 0 &&
       (!this.#conversation.isExecutionThread(publicThreadId) ||
         (publicThreadId !== null && this.#hooks.isRoutineThread(publicThreadId)) ||
-        deliveries.every(({ delivery }) => quietWake(delivery))) &&
+        deliveries.every(({ delivery }) => quietWake(delivery) || this.#hooks.runsInWaitThread(delivery.id))) &&
       deliveries.every(
         ({ delivery }) =>
           quietWake(delivery) ||

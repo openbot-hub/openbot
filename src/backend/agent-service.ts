@@ -3326,6 +3326,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
         continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
+        runsInWaitThread: (deliveryId) => this.#routines.runsInWaitThread(deliveryId),
         continuesClosedWait: (deliveryId) =>
           this.#routines.continuesWait(deliveryId) && this.#routines.wokenWaits(deliveryId).length === 0,
         routineReportDue: (report) => this.#expectRoutineReport(report),

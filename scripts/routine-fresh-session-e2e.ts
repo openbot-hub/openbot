@@ -1919,6 +1919,7 @@ try {
     { order: "routine_no_update,close_wait", place: "main chat", shown: true },
     { order: "routine_no_update", place: "main chat", shown: false },
     { order: "close_wait,routine_no_update", place: "side thread", shown: true },
+    { order: "routine_no_update", place: "side thread", shown: false },
   ];
   const wokenRuns = await Promise.all(
     waitEnds.map(async ({ order, place, shown }, index) => {
@@ -1969,6 +1970,21 @@ try {
         (await answerShown()) === shown && waitsLeft === (shown ? 0 : 1),
         `shown ${await answerShown()}, waits left ${waitsLeft}`,
       );
+      if (place === "side thread") {
+        const statuses = (messages: readonly { itemType?: string | undefined }[]) =>
+          messages.flatMap((message) => {
+            const line = parseRoutineRunConversationEventItemType(message.itemType);
+            return line?.runId === run.id ? [line.status] : [];
+          });
+        const [task] = agents.listTasks(waiter.id).tasks;
+        const main = statuses((await runCauseEffect(agents.readConversation(waiter.id))).messages);
+        const side = statuses(agents.readTask(waiter.id, task?.id ?? "").messages);
+        pass(
+          `A run that names a side-thread wait shows its status only in that thread (${label}) (#42424)`,
+          main.length === 0 && side.join() === (shown ? "succeeded" : ""),
+          `main chat ${main.join() || "none"}, side thread ${side.join() || "none"}`,
+        );
+      }
       return { answerShown, deliveryId, turnId, text, place };
     }),
   );
