@@ -100,9 +100,10 @@ import type { BrowserUploadTarget } from "./browser-uploads";
 import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
+import type { StoppedMediaJob, StoppedMediaNotMade } from "./credit-media-tools";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
-import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
+import { type OpenBotStop, openBotStopNote, type StopNote, stoppedMediaNote } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
 import {
   completedFormLine,
@@ -673,6 +674,7 @@ export interface TurnHooks {
     memoryCommitted: boolean,
   ): Effect.Effect<void>;
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
+  stoppedMedia(threadId: string, turnId: string): readonly StoppedMediaJob[];
   userStoppedTask(taskId: string, turnId: string): boolean;
   newChatRequested(agentId: string): boolean;
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
@@ -973,7 +975,7 @@ export class TurnLifecycle {
   readonly #providerExitTurns = new Map<string, string | null>();
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
-  readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
+  readonly #stopNotes = new Map<string, StopNote & { agentId: string; mediaTurnId?: string }>();
   readonly stoppedPrograms = new StoppedPrograms();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
@@ -1193,16 +1195,42 @@ export class TurnLifecycle {
 
   #keepStopNote(agentId: string, threadId: string, turnId: string, status: string): void {
     const stop = this.#openBotStops.get(turnId);
-    if (this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)) {
-      this.#stopNotes.delete(threadId);
-      return;
-    }
-    if (
-      stop !== undefined &&
-      (status !== "completed" || stop === "quiet") &&
-      !this.#conversation.isRoutineSession(threadId)
-    )
-      this.#stopNotes.set(threadId, { agentId, text: openBotStopNote(stop) });
+    const byUser = this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId);
+    if (byUser) this.#stopNotes.delete(threadId);
+    if (this.#conversation.isRoutineSession(threadId)) return;
+    const stopText =
+      !byUser && stop !== undefined && (status !== "completed" || stop === "quiet") ? [openBotStopNote(stop)] : [];
+    const mediaText =
+      status !== "completed" &&
+      this.#hooks
+        .stoppedMedia(this.#conversation.publicThreadId(agentId, threadId), turnId)
+        .some(({ agentKnows }) => !agentKnows)
+        ? [stoppedMediaNote(true)]
+        : [];
+    const texts = [...stopText, ...mediaText];
+    if (texts.length > 0)
+      this.#stopNotes.set(threadId, {
+        agentId,
+        text: texts.join("\n"),
+        ...(mediaText.length > 0 ? { mediaTurnId: turnId } : {}),
+      });
+  }
+
+  stoppedMediaNotMade({ agentId, threadId, turnId, creditsUsed, reason }: StoppedMediaNotMade): void {
+    for (const [noteThreadId, note] of this.#stopNotes)
+      if (note.mediaTurnId === turnId)
+        this.#stopNotes.set(noteThreadId, {
+          ...note,
+          text: note.text.replace(stoppedMediaNote(true), stoppedMediaNote(false)),
+        });
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const line = snapshot.messages.find((message) => message.id === `${turnId}:stopped`);
+    if (!line) return;
+    const text = creditsUsed
+      ? sourceText("status.agent.turnStoppedMediaMissing", { reason })
+      : sourceText("status.agent.turnStoppedMediaNotMade");
+    putLine(snapshot.messages, { ...line, text });
+    this.#conversation.emitConversation(snapshot, "turn.stopped-media-not-made", { turnId });
   }
 
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void {
@@ -6397,7 +6425,10 @@ export class TurnLifecycle {
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         (deliveries.length > 0 || snapshot.messages.some((message) => message.turnId === turnId))
       ) {
-        putLine(snapshot.messages, turnStoppedNotice(turnId));
+        putLine(
+          snapshot.messages,
+          turnStoppedNotice(turnId, stoppedText(this.#hooks.stoppedMedia(publicThreadId, turnId))),
+        );
       }
       const signInExpired =
         provider !== undefined &&
@@ -8312,9 +8343,19 @@ function systemNotice(id: string, itemType: string, text: string): ConversationM
   };
 }
 
-export function turnStoppedNotice(turnId: string): ConversationMessage {
+function stoppedText(jobs: readonly StoppedMediaJob[]): string {
+  const [job] = jobs;
+  if (!job) return sourceText("status.agent.turnStopped");
+  const credits = Math.round(jobs.reduce((total, { cost }) => total + cost, 0) * 100) / 100;
+  if (jobs.length > 1) return sourceText("status.agent.turnStoppedMedia", { files: jobs.length, credits });
+  return sourceText(job.kind === "image" ? "status.agent.turnStoppedImage" : "status.agent.turnStoppedVideo", {
+    credits,
+  });
+}
+
+export function turnStoppedNotice(turnId: string, text = stoppedText([])): ConversationMessage {
   return {
-    ...systemNotice(`${turnId}:stopped`, NO_ANSWER_NOTICE_ITEM_TYPE, sourceText("status.agent.turnStopped")),
+    ...systemNotice(`${turnId}:stopped`, NO_ANSWER_NOTICE_ITEM_TYPE, text),
     turnId,
   };
 }

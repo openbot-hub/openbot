@@ -990,6 +990,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mcp: McpGateway;
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
   readonly #creditMedia: CreditMediaWorkflows | null;
+  readonly #creditMediaTools: CreditMediaTools;
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
   readonly #githubConnector: GitHubConnectorSource | null;
   readonly #sharedInstructions: AgentServiceOptions["sharedInstructions"];
@@ -1241,6 +1242,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           creditsChanged: () => this.#emit({ type: "openbot-credits-changed" }),
         })
       : null;
+    this.#creditMediaTools = new CreditMediaTools({
+      media: () => this.#creditMedia,
+      approvalCredits: () => options.mediaApprovalCredits?.().credits ?? DEFAULT_MEDIA_APPROVAL_CREDITS,
+      agentsAllowed: () => options.mediaApprovalCredits?.().agents ?? true,
+      askWhenBlocked: () => options.mediaApprovalCredits?.().askWhenBlocked ?? true,
+      asksMuted: (personIds) => options.creditAsks?.muted(personIds) ?? false,
+      enableAgents: () => options.creditAsks?.enableAgents() ?? Effect.void,
+      muteAsks: (person) => options.creditAsks?.mute(person) ?? Effect.void,
+      defaultModels: (kind) => {
+        const setting = options.mediaApprovalCredits?.();
+        const chosen = kind === "image" ? setting?.imageModel : setting?.videoModel;
+        return chosen ? [chosen] : CREDIT_MEDIA_PREFERRED_MODELS[kind];
+      },
+      fitImage: options.fitImage ?? null,
+      scope: () => this.#scope,
+      report: (report) => this.emit("creditMedia", report),
+      stoppedNotMade: (job) => this.#turn.stoppedMediaNotMade(job),
+    });
     this.#sidebarLayout = sidebarLayout;
     this.#sidebarUnpin = sidebarUnpin;
     this.#libraryFolders = libraryFolders;
@@ -3282,6 +3301,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId ||
           (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
+        stoppedMedia: (threadId, turnId) => this.#creditMediaTools.showStop(threadId, turnId),
         userStoppedTask: (taskId, turnId) => this.#tasks.userStoppedTurn(taskId) === turnId,
         newChatRequested: (agentId) => this.#requestedNewChats.has(agentId),
         nextTurnWaits: (client, externalThreadId, turnId) => this.#nextTurnWaits(client, externalThreadId, turnId),
@@ -3473,23 +3493,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       videoReader: options.videoReader,
       avatarDecoder: options.avatarDecoder,
       fitImage: options.fitImage,
-      creditMediaTools: new CreditMediaTools({
-        media: () => this.#creditMedia,
-        approvalCredits: () => options.mediaApprovalCredits?.().credits ?? DEFAULT_MEDIA_APPROVAL_CREDITS,
-        agentsAllowed: () => options.mediaApprovalCredits?.().agents ?? true,
-        askWhenBlocked: () => options.mediaApprovalCredits?.().askWhenBlocked ?? true,
-        asksMuted: (personIds) => options.creditAsks?.muted(personIds) ?? false,
-        enableAgents: () => options.creditAsks?.enableAgents() ?? Effect.void,
-        muteAsks: (person) => options.creditAsks?.mute(person) ?? Effect.void,
-        defaultModels: (kind) => {
-          const setting = options.mediaApprovalCredits?.();
-          const chosen = kind === "image" ? setting?.imageModel : setting?.videoModel;
-          return chosen ? [chosen] : CREDIT_MEDIA_PREFERRED_MODELS[kind];
-        },
-        fitImage: options.fitImage ?? null,
-        scope: () => this.#scope,
-        report: (report) => this.emit("creditMedia", report),
-      }),
+      creditMediaTools: this.#creditMediaTools,
       mcpServers: mcpServersFromGateway(
         this.#mcp,
         options.prepareMcpTest,

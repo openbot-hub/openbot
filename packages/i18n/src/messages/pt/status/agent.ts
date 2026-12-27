@@ -243,6 +243,16 @@ export const messages = {
   "status.agent.planContinues": "O plano tem etapas abertas. O agente continua ({current} de {limit}).",
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",
   "status.agent.turnStopped": "O agente parou.",
+  "status.agent.turnStoppedVideo":
+    "O agente parou, mas o vídeo que ele iniciou não para. Ele custa {credits} créditos e aparece neste chat quando estiver pronto.",
+  "status.agent.turnStoppedImage":
+    "O agente parou, mas a imagem que ele iniciou não para. Ela custa {credits} créditos e aparece neste chat quando estiver pronta.",
+  "status.agent.turnStoppedMedia":
+    "O agente parou, mas os {files} vídeos e imagens que ele iniciou não param. Eles custam {credits} créditos e aparecem neste chat quando estiverem prontos.",
+  "status.agent.turnStoppedMediaNotMade":
+    "O agente parou. Um vídeo ou imagem que ele iniciou não foi gerado e não usou créditos.",
+  "status.agent.turnStoppedMediaMissing":
+    "O agente parou. O OpenBot não conseguiu obter um vídeo ou imagem que ele iniciou. {reason}",
   "status.agent.restartStopped": "O OpenBot reiniciou antes de o agente terminar. Envie uma mensagem para continuar.",
   "status.agent.restartContinues": "O OpenBot reiniciou antes de o agente terminar. O agente continua.",
   "status.agent.continuationLimitReached":

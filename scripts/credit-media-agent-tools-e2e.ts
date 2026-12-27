@@ -23,6 +23,7 @@ import {
   CreditMediaToolInputFailed,
   CreditMediaTools,
   DEFAULT_MEDIA_APPROVAL_CREDITS,
+  type StoppedMediaNotMade,
 } from "../src/backend/agent/credit-media-tools";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { claudeAnswerBeforeMs, claudeTimeoutSignal, isClaudeMediaCall } from "../src/backend/claude-client";
@@ -109,6 +110,7 @@ let catalogModels = MODELS;
 let walletWelcome: number | undefined;
 const submits: { request: CreditMediaJobRequest; inputs: readonly CreditMediaUpload[] }[] = [];
 const runningJobs = new Map<string, boolean>();
+const failedJobs = new Set<string>();
 let heldJob: Deferred.Deferred<string> | null = null;
 let signedIn = true;
 let walletBalance = 100;
@@ -157,6 +159,17 @@ function jobNotFound() {
   return Effect.fail(new CreditMediaGatewayFailed({ message: "Not found.", status: 404, code: "not_found" }));
 }
 function jobLookup(jobId: string) {
+  if (failedJobs.has(jobId))
+    return Effect.succeed({
+      jobId,
+      model: "video-both",
+      status: "failed" as const,
+      credits: 0,
+      pollAfterSeconds: 0,
+      outputs: [],
+      failure: "failed" as const,
+      reason: null,
+    });
   const finished = runningJobs.get(jobId);
   if (finished === undefined) return jobNotFound();
   return Effect.succeed({
@@ -193,6 +206,8 @@ const mutes: (CreditAsksPerson | null)[] = [];
 const toolScope = Scope.makeUnsafe();
 const reports: CreditMediaReport[] = [];
 let nextReport: Deferred.Deferred<CreditMediaReport> | null = null;
+const notMade: StoppedMediaNotMade[] = [];
+let nextNotMade: Deferred.Deferred<StoppedMediaNotMade> | null = null;
 const tools = new CreditMediaTools({
   media: () => activeWorkflows,
   scope: () => toolScope,
@@ -221,6 +236,10 @@ const tools = new CreditMediaTools({
   report: (report) => {
     reports.push(report);
     if (nextReport) Deferred.doneUnsafe(nextReport, Effect.succeed(report));
+  },
+  stoppedNotMade: (job) => {
+    notMade.push(job);
+    if (nextNotMade) Deferred.doneUnsafe(nextNotMade, Effect.succeed(job));
   },
 });
 let creditsChanges = 0;
@@ -890,6 +909,8 @@ async function stoppedCall() {
   );
   const jobId = await Effect.runPromise(Deferred.await(submitted));
   const stopped = await Effect.runPromise(Fiber.interrupt(running).pipe(Effect.andThen(Fiber.await(running))));
+  const stopJobs = tools.showStop("thread-1", "turn-2");
+  const otherJobs = [tools.showStop("thread-1", "turn-1"), tools.showStop("thread-2", "turn-2")].flat();
   runningJobs.set(jobId, true);
   const shown = await Effect.runPromise(Deferred.await(delivered));
   const stoppedReport = await Effect.runPromise(Deferred.await(report));
@@ -908,6 +929,55 @@ async function stoppedCall() {
     Exit.hasInterrupts(stopped) && shown.itemType === "video_generation" && submits.length === before + 1,
     { jobId, interrupted: Exit.hasInterrupts(stopped), shown: shown.name },
   );
+  check(
+    "a stop names the running paid job and its price, only for its own turn and chat",
+    stopJobs.length === 1 &&
+      stopJobs[0]?.kind === "video" &&
+      stopJobs[0].cost === 28 &&
+      !stopJobs[0].agentKnows &&
+      otherJobs.length === 0 &&
+      notMade.length === 0,
+    { stopJobs, otherJobs, notMade },
+  );
+}
+
+async function stoppedJobNotMade() {
+  const submitted = Deferred.makeUnsafe<string>();
+  heldJob = submitted;
+  const told = Deferred.makeUnsafe<StoppedMediaNotMade>();
+  nextNotMade = told;
+  const shown: CreditMediaShown[] = [];
+  const running = Effect.runFork(tools.handle(stoppableCall("turn-3", shown)));
+  const jobId = await Effect.runPromise(Deferred.await(submitted));
+  await Effect.runPromise(Fiber.interrupt(running));
+  tools.showStop("thread-1", "turn-3");
+  failedJobs.add(jobId);
+  const failed = await Effect.runPromise(Deferred.await(told));
+  nextNotMade = null;
+  check(
+    "a paid job that fails after the stop is told once, with no credits used",
+    failed.turnId === "turn-3" && !failed.creditsUsed && notMade.length === 1 && shown.length === 0,
+    notMade,
+  );
+}
+
+function stoppableCall(turnId: string, shown: CreditMediaShown[]) {
+  return {
+    agentId: "agent-1",
+    threadId: "thread-1",
+    turnId,
+    tool: "generate_video",
+    arguments: { prompt: `Slow waves of ${turnId}`, duration: 4 },
+    readInputs: (paths: readonly string[]) => Effect.succeed(paths.map(() => PNG)),
+    approve: () => Effect.succeed({ accepted: true, choice: null, via: "remote" as const }),
+    hold: () => Effect.succeed({ action: "skip" as const }),
+    requesters: ["member-1"],
+    show: (media: CreditMediaShown) =>
+      Effect.sync(() => {
+        shown.push(media);
+        return savedPath(media);
+      }),
+  };
 }
 
 function answerBeforeCall(
@@ -1700,6 +1770,7 @@ let passed = false;
 try {
   await flow();
   await stoppedCall();
+  await stoppedJobNotMade();
   await answeredBeforeProviderLimit();
   await retryJoinsRunningJob();
   await nextCallWaitsForSlowJob();

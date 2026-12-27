@@ -280,6 +280,16 @@ export const messages = {
   "status.agent.planContinues": "Het plan heeft open stappen. De agent gaat verder ({current} van {limit}).",
   "status.agent.planStopped": "De agent is gestopt met open stappen in het plan. Stuur een bericht om verder te gaan.",
   "status.agent.turnStopped": "De agent is gestopt.",
+  "status.agent.turnStoppedVideo":
+    "De agent is gestopt, maar de video die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedImage":
+    "De agent is gestopt, maar de afbeelding die hij startte stopt niet. Die kost {credits} credits en verschijnt in deze chat als hij klaar is.",
+  "status.agent.turnStoppedMedia":
+    "De agent is gestopt, maar de {files} video's en afbeeldingen die hij startte stoppen niet. Ze kosten {credits} credits en verschijnen in deze chat als ze klaar zijn.",
+  "status.agent.turnStoppedMediaNotMade":
+    "De agent is gestopt. Een video of afbeelding die hij startte is niet gemaakt en heeft geen credits gekost.",
+  "status.agent.turnStoppedMediaMissing":
+    "De agent is gestopt. OpenBot kon een video of afbeelding die hij startte niet ophalen. {reason}",
   "status.agent.restartStopped":
     "OpenBot is opnieuw gestart voordat de agent klaar was. Stuur een bericht om verder te gaan.",
   "status.agent.restartContinues": "OpenBot is opnieuw gestart voordat de agent klaar was. De agent gaat verder.",

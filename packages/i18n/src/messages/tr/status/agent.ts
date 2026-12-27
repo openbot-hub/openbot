@@ -241,6 +241,15 @@ export const messages = {
   "status.agent.planContinues": "Planda açık adımlar var. Ajan devam ediyor ({current}/{limit}).",
   "status.agent.planStopped": "Ajan, planında açık adımlar varken durdu. Devam etmesi için bir mesaj gönderin.",
   "status.agent.turnStopped": "Ajan durdu.",
+  "status.agent.turnStoppedVideo":
+    "Ajan durdu, ama başlattığı video durmaz. {credits} kredi kullanır ve hazır olunca bu sohbette görünür.",
+  "status.agent.turnStoppedImage":
+    "Ajan durdu, ama başlattığı görsel durmaz. {credits} kredi kullanır ve hazır olunca bu sohbette görünür.",
+  "status.agent.turnStoppedMedia":
+    "Ajan durdu, ama başlattığı {files} video ve görsel durmaz. {credits} kredi kullanırlar ve hazır olunca bu sohbette görünürler.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Ajan durdu. Başlattığı bir video veya görsel oluşturulmadı ve kredi kullanılmadı.",
+  "status.agent.turnStoppedMediaMissing": "Ajan durdu. OpenBot, başlattığı bir videoyu veya görseli alamadı. {reason}",
   "status.agent.restartStopped":
     "OpenBot, ajan işini bitirmeden yeniden başladı. Devam etmesi için bir mesaj gönderin.",
   "status.agent.restartContinues": "OpenBot, ajan işini bitirmeden yeniden başladı. Ajan devam ediyor.",

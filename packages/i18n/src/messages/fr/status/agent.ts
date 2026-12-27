@@ -252,6 +252,16 @@ export const messages = {
   "status.agent.planStopped":
     "L’agent s’est arrêté avec des étapes en cours dans son plan. Envoyez un message pour continuer.",
   "status.agent.turnStopped": "L’agent s’est arrêté.",
+  "status.agent.turnStoppedVideo":
+    "L’agent s’est arrêté, mais la vidéo qu’il a lancée ne s’arrête pas. Elle coûte {credits} crédits et s’affichera dans ce chat quand elle sera prête.",
+  "status.agent.turnStoppedImage":
+    "L’agent s’est arrêté, mais l’image qu’il a lancée ne s’arrête pas. Elle coûte {credits} crédits et s’affichera dans ce chat quand elle sera prête.",
+  "status.agent.turnStoppedMedia":
+    "L’agent s’est arrêté, mais les {files} vidéos et images qu’il a lancées ne s’arrêtent pas. Elles coûtent {credits} crédits et s’afficheront dans ce chat quand elles seront prêtes.",
+  "status.agent.turnStoppedMediaNotMade":
+    "L’agent s’est arrêté. Une vidéo ou une image qu’il a lancée n’a pas été créée et n’a coûté aucun crédit.",
+  "status.agent.turnStoppedMediaMissing":
+    "L’agent s’est arrêté. OpenBot n’a pas pu récupérer une vidéo ou une image qu’il a lancée. {reason}",
   "status.agent.restartStopped":
     "OpenBot a redémarré avant que l’agent ait terminé. Envoyez un message pour continuer.",
   "status.agent.restartContinues": "OpenBot a redémarré avant que l’agent ait terminé. L’agent continue.",

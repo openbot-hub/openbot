@@ -242,6 +242,16 @@ export const messages = {
   "status.agent.planStopped":
     "プランに未完了のステップを残してエージェントが停止しました。続けるにはメッセージを送信してください。",
   "status.agent.turnStopped": "エージェントが停止しました。",
+  "status.agent.turnStoppedVideo":
+    "エージェントは停止しましたが、開始した動画の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedImage":
+    "エージェントは停止しましたが、開始した画像の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMedia":
+    "エージェントは停止しましたが、開始した動画と画像 {files} 件の生成は止まりません。{credits} クレジットを使い、完成するとこのチャットに表示されます。",
+  "status.agent.turnStoppedMediaNotMade":
+    "エージェントが停止しました。開始した動画または画像は生成されず、クレジットは使われませんでした。",
+  "status.agent.turnStoppedMediaMissing":
+    "エージェントが停止しました。OpenBot は開始した動画または画像を取得できませんでした。{reason}",
   "status.agent.restartStopped":
     "エージェントが終わる前に OpenBot が再起動しました。続けるにはメッセージを送信してください。",
   "status.agent.restartContinues": "エージェントが終わる前に OpenBot が再起動しました。エージェントは続行します。",

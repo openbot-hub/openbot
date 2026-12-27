@@ -246,6 +246,16 @@ export const messages = {
   "status.agent.planContinues": "계획에 남은 단계가 있어요. 에이전트가 계속해요 ({current}/{limit}).",
   "status.agent.planStopped": "계획에 남은 단계가 있는데 에이전트가 멈췄어요. 계속하려면 메시지를 보내세요.",
   "status.agent.turnStopped": "에이전트가 멈췄어요.",
+  "status.agent.turnStoppedVideo":
+    "에이전트는 멈췄지만 시작한 동영상은 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedImage":
+    "에이전트는 멈췄지만 시작한 이미지는 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedMedia":
+    "에이전트는 멈췄지만 시작한 동영상과 이미지 {files}개는 멈추지 않아요. 크레딧 {credits}을(를) 사용하고, 준비되면 이 채팅에 표시돼요.",
+  "status.agent.turnStoppedMediaNotMade":
+    "에이전트가 멈췄어요. 시작한 동영상 또는 이미지가 만들어지지 않았고 크레딧도 사용되지 않았어요.",
+  "status.agent.turnStoppedMediaMissing":
+    "에이전트가 멈췄어요. OpenBot이 시작한 동영상 또는 이미지를 가져오지 못했어요. {reason}",
   "status.agent.restartStopped": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 계속하려면 메시지를 보내세요.",
   "status.agent.restartContinues": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 에이전트가 계속해요.",
   "status.agent.continuationLimitReached":
