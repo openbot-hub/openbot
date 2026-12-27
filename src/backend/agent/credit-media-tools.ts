@@ -29,7 +29,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Fiber, Option, type Scope } from "effect";
 import { z } from "zod";
 import { imageSizeOfBytes } from "../image-size";
-import type { DynamicToolResult, RequestId } from "../protocol";
+import type { DynamicToolResult } from "../protocol";
 import type { CreditMediaInputRead, CreditMediaWorkflows } from "../workflows/credit-media";
 import type { CreditAnswerVia, CreditsHoldAnswer, CreditsHoldCall, CreditsHoldWallet } from "./attention-registry";
 import { generatedImageName, generatedVideoName } from "./image-generation";
@@ -124,10 +124,9 @@ export interface CreditMediaToolCall {
   agentId: string;
   threadId: string;
   turnId: string;
-  callId: RequestId;
   tool: string;
   arguments: unknown;
-  giveCard: (cardId: RequestId, callId: RequestId | null) => void;
+  closeCard: () => void;
   readInputs: (paths: readonly string[]) => Effect.Effect<readonly Uint8Array[], CreditMediaToolInputFailed>;
   approve: (reason: string, offer: MediaApprovalOffer) => Effect.Effect<CreditMediaApproval>;
   hold: (
@@ -244,16 +243,15 @@ interface PlannedJob {
 const STILL_MAKING_NOTE =
   "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
 
-function callAgainResult({ run, current, cardId, startedAt }: WaitingCall): DynamicToolResult {
+function callAgainResult({ run, current, asking, startedAt }: WaitingCall): DynamicToolResult {
   const { kind } = run.facts;
   const again = `Call ${current.tool} again now with the same arguments`;
   return openBotToolResult({
     status: "waiting",
     waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
-    next:
-      cardId === null
-        ? `The ${kind} is not ready yet. ${again} to wait for it; that call does not start or charge a second ${kind}.`
-        : `The user has not answered the card yet. The card stays open, and nothing was spent. ${again} to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
+    next: asking
+      ? `The user has not answered the card yet. The card stays open, and nothing was spent. ${again} to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`
+      : `The ${kind} is not ready yet. ${again} to wait for it; that call does not start or charge a second ${kind}.`,
   });
 }
 
@@ -646,7 +644,7 @@ interface WaitingCall {
   limit: CreditMediaAnswerBefore;
   run: CreditMediaRun;
   startedAt: number;
-  cardId: RequestId | null;
+  asking: boolean;
   nextCall: Deferred.Deferred<void> | null;
 }
 
@@ -665,14 +663,15 @@ function rejoinableCall(waiting: WaitingCall): CreditMediaToolCall {
       Effect.andThen(
         Effect.suspend(() => {
           waiting.startedAt = Date.now();
-          waiting.cardId = waiting.current.callId;
-          return show(waiting.current);
+          waiting.asking = true;
+          const { current } = waiting;
+          return show(current).pipe(Effect.onInterrupt(() => Effect.sync(() => current.closeCard())));
         }),
       ),
       Effect.ensuring(
         Effect.sync(() => {
           waiting.startedAt = Date.now();
-          waiting.cardId = null;
+          waiting.asking = false;
         }),
       ),
     );
@@ -823,7 +822,7 @@ export class CreditMediaTools {
       limit,
       run,
       startedAt: run.window.startedAt,
-      cardId: null,
+      asking: false,
       nextCall: null,
     };
     const fiber = yield* this.#reported(media, rejoinableCall(waiting), run).pipe(
@@ -853,11 +852,10 @@ export class CreditMediaTools {
   }
 
   #rejoin(waiting: StartedCall, call: CreditMediaToolCall): StartedCall {
-    const { nextCall, cardId } = waiting;
+    const { nextCall } = waiting;
     waiting.current = call;
     waiting.limit = call.answerBefore ?? { at: null, late: null };
     waiting.nextCall = null;
-    if (cardId !== null) call.giveCard(cardId, call.callId);
     if (nextCall) Deferred.doneUnsafe(nextCall, Effect.void);
     return waiting;
   }
@@ -877,7 +875,6 @@ export class CreditMediaTools {
             Effect.andThen(Effect.sync(() => waitEndedResult(waiting))),
           );
         waiting.nextCall = Deferred.makeUnsafe<void>();
-        if (waiting.cardId !== null) waiting.current.giveCard(waiting.cardId, null);
         return Effect.succeed(callAgainResult(waiting));
       }),
       Effect.onInterrupt(() => Fiber.interrupt(fiber)),

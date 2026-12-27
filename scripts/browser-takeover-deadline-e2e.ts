@@ -2915,19 +2915,6 @@ try {
     return "cleared";
   });
 
-  await step("a card that goes to the next call closes with that call, not with the first one (#42114)", async () => {
-    const card = ownerCardCall("turn-owner-10", ["agent-a"], undefined, false);
-    registry.giveCard(card.id, null);
-    card.stop.abort();
-    assert.equal(ownerCardOpen(card.id), true, "the end of the first call closed the card");
-    const nextCall = nextRequest++;
-    registry.giveCard(card.id, nextCall);
-    registry.cancelRequest(client, nextCall, true);
-    assert.equal(ownerCardOpen(card.id), false, "the card stayed open after its call ended");
-    assert.equal(await card.decision, "cancel");
-    return "closed";
-  });
-
   await step("an owner card that does not ask for a new call waits past the deadline", async () => {
     const payment = ownerCardCall("turn-owner-8", ["agent-a"], DEADLINE_MS, false);
     await new Promise((done) => setTimeout(done, DEADLINE_MS * 4));
