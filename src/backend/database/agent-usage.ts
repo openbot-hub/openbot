@@ -26,8 +26,6 @@ import {
   usageCollectionStartedAt,
 } from "./usage-report";
 
-const ANTIGRAVITY_SUBAGENT_USAGE_OWNER = "antigravity-subagent-usage";
-
 export interface UsageSample {
   agentId: string;
   sessionId: string;
@@ -45,6 +43,7 @@ export interface UsageSample {
   processTotals?: boolean;
   restartedTotals?: boolean;
   costCounterId?: string;
+  costLimit?: number | null;
   zeroCostUnpriced?: boolean;
   skipEmpty?: boolean;
 }
@@ -286,12 +285,16 @@ export class AgentUsage {
         if ((!before && sample.baseline) || sample.turnId === "baseline") return null;
         if (sample.skipEmpty && TOKEN_KEYS.every((key) => !delta[key])) return null;
         const reportedDelta =
+          sample.costLimit === null ||
           sample.reportedCost === undefined ||
           sample.reportedCost === null ||
           costStartUnknown ||
           (!sample.costCounterId && before && typeof previousCost !== "number")
             ? null
-            : Math.max(0, sample.reportedCost - (typeof previousCost === "number" ? previousCost : 0));
+            : Math.min(
+                sample.costLimit ?? Number.POSITIVE_INFINITY,
+                Math.max(0, sample.reportedCost - (typeof previousCost === "number" ? previousCost : 0)),
+              );
         const occurredAt = sample.occurredAt ?? turnStartedAt ?? new Date().toISOString();
         const reported =
           reportedDelta === null || (sample.zeroCostUnpriced && reportedDelta === 0)
@@ -332,15 +335,25 @@ export class AgentUsage {
     );
   }
 
-  antigravitySubagentUsageSince(): string {
+  savedCounter(agentId: string, counterId: string): DynamicRecord | null {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
+        .get(agentId, counterId),
+    );
+    return row && databaseRow(JSON.parse(requiredStringColumn(row, "tokens_json")));
+  }
+
+  subagentUsageSince(provider: "antigravity" | "opencode"): string {
     const connection = this.#core.connection;
+    const owner = `${provider}-subagent-usage`;
     connection
       .prepare("INSERT OR IGNORE INTO agent_usage_checkpoints VALUES (?, ?, ?)")
-      .run(ANTIGRAVITY_SUBAGENT_USAGE_OWNER, "since", JSON.stringify(new Date().toISOString()));
+      .run(owner, "since", JSON.stringify(new Date().toISOString()));
     const row = databaseRow(
       connection
         .prepare("SELECT tokens_json FROM agent_usage_checkpoints WHERE agent_id = ? AND counter_id = ?")
-        .get(ANTIGRAVITY_SUBAGENT_USAGE_OWNER, "since"),
+        .get(owner, "since"),
     );
     const since = row ? JSON.parse(requiredStringColumn(row, "tokens_json")) : null;
     return typeof since === "string" ? since : new Date().toISOString();
