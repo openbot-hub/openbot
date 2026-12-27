@@ -23,6 +23,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
+import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
@@ -572,7 +573,9 @@ export class AgentDockWindowController {
 
   #show(window: BrowserWindow): void {
     window.showInactive();
-    if (this.#options.windowKind === "x11") window.setVisibleOnAllWorkspaces(true);
+    if (this.#options.windowKind !== "x11") return;
+    window.setVisibleOnAllWorkspaces(true);
+    showOverlaysOnAllKwinDesktops();
   }
 
   destroy(): void {
