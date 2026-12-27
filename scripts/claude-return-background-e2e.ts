@@ -145,6 +145,8 @@ interface ClientEvents {
   diagnostic: [message: string, origin?: DiagnosticOrigin];
 }
 
+let changeDuringStart: (() => Promise<unknown>) | null = null;
+
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
@@ -221,6 +223,12 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
             ],
           }),
         );
+      case "turn/start": {
+        const change = changeDuringStart;
+        changeDuringStart = null;
+        const start = this.#real.request(method, params, decoder, timeoutMs);
+        return change ? Effect.promise(change).pipe(Effect.andThen(start)) : start;
+      }
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -580,6 +588,23 @@ try {
     assert.equal(answerModel(pid, "Background work done."), NEXT_MODEL);
     assert.deepEqual(savedModels(busyChange, busyWork.session.threadId), { session: NEXT_MODEL, turn: NEXT_MODEL });
   });
+
+  const startChange = await create("Starter");
+  const startWork = await startBackgroundWork(startChange);
+  await waitFor("the agent to be idle", () => idle(startChange));
+  const starterModel = () =>
+    entries().findLast((entry) => entry.pid === startWork.started.pid && entry.event === "model")?.model;
+  changeDuringStart = async () => {
+    await runCauseEffect(agents.updateAgent({ agentId: startChange, model: NEXT_MODEL }));
+    await waitFor("Claude to get the new model", () => starterModel() === NEXT_MODEL);
+  };
+  await send(startChange, "A message that starts while the model changes.");
+  assert.equal(answerModel(startWork.started.pid, "Done."), CLAUDE_MODEL, "The message started with the old model.");
+  await waitFor("Claude to get the new model again", () => starterModel() === NEXT_MODEL);
+  await finishBackgroundWork(startChange, startWork.started.pid);
+  step("a model change while a message starts is not lost", startChange, () =>
+    assert.equal(answerModel(startWork.started.pid, "Background work done."), NEXT_MODEL),
+  );
 
   const savedSteps = await capturedTranscriptSteps();
   step("saved steps show how each step ended", limited, () => {

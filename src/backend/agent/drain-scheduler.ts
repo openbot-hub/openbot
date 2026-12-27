@@ -1899,6 +1899,13 @@ export class DrainScheduler {
         model: agent.model,
         run: runAccountOf(agent),
       });
+      const chosen = this.#runAgent(lane);
+      if (
+        client.changeModelForNextTurn &&
+        chosen?.provider === agent.provider &&
+        (chosen.model !== agent.model || chosen.reasoningEffort !== agent.reasoningEffort)
+      )
+        yield* client.changeModelForNextTurn(threadId, chosen.model, chosen.reasoningEffort).pipe(Effect.forkDetach);
       const turnStartedAt = new Date().toISOString();
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
