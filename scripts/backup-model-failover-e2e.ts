@@ -214,6 +214,15 @@ const stopRetries = () => {
   retryTimer = null;
   result({ subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_streaming", errors: ["Request was aborted."] });
 };
+const refuseAtLimit = () => {
+  const limit = "You've hit your 5-hour limit \u00b7 resets 9:30pm";
+  write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: Math.floor(clock() / 1000) + 3600 },
+    session_id: sessionId, uuid: randomUUID() });
+  write({ type: "assistant", error: "rate_limit", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model,
+    content: [{ type: "text", text: limit }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
+    parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  result({ is_error: true, result: limit });
+};
 const turn = (message) => {
   transcript.append(message);
   const input = JSON.stringify(message);
@@ -317,6 +326,26 @@ const turn = (message) => {
     }, 200);
     return;
   }
+  if (input.includes("late-helper") && model === ${JSON.stringify(PRIMARY)}) {
+    const callId = "toolu_" + randomUUID().replaceAll("-", "");
+    write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model,
+      content: [{ type: "tool_use", id: callId, name: "Agent", input: { description: "Late research", prompt: "Research.", run_in_background: true } }],
+      stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    assistant("A helper works in the background.");
+    result({ is_error: false, result: "A helper works in the background." });
+    const report = () => {
+      if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(report, 25);
+      write({ type: "system", subtype: "task_notification", task_id: "task-" + callId, tool_use_id: callId,
+        status: "completed", summary: "Found three sources.", session_id: sessionId, uuid: randomUUID() });
+      fs.appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ model, failed: !input.includes("late-helper-answers"), input: "late helper report", pid: process.pid }) + "\\n");
+      assistant("Read the report.");
+      if (input.includes("late-helper-answers")) return result({ is_error: false, result: "Read the report." });
+      refuseAtLimit();
+    };
+    report();
+    return;
+  }
+  if (input.includes("limit-with-reset") && model === ${JSON.stringify(PRIMARY)}) return refuseAtLimit();
   if (input.includes("starts-dev-server")) {
     const task = { task_id: "bash-dev-server", task_type: "local_bash", description: "npm run dev" };
     write({ type: "system", subtype: "task_started", tool_use_id: "toolu_dev_server", ...task, is_backgrounded: true, session_id: sessionId, uuid: randomUUID() });
@@ -1127,6 +1156,11 @@ async function send(agentId: string, text: string, sourcePaths?: string[]) {
 
 function modelName(model: string): string {
   return service.listModels().find((option) => option.provider === "claude" && option.id === model)?.name ?? model;
+}
+
+function codexName(): string {
+  const model = service.listModels().find((option) => option.provider === "codex" && option.id === CODEX_MODEL);
+  return `ChatGPT · ${model?.name ?? CODEX_MODEL}`;
 }
 
 async function markers(agentId: string, itemType: string) {
@@ -2149,7 +2183,13 @@ try {
     const foreign = mailbox.deliveryForProviderMessage(stayer.id, delivery.delivery.turnId);
     assert.equal(foreign, null, "Another agent cannot use this turn to look up the delivery.");
     const note = (await markers(mover.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"])).at(-1);
-    assert.equal(note, sourceText("status.agent.modelSwitchedForLimit", { model: modelName(BACKUP) }));
+    assert.equal(
+      note,
+      sourceText("status.agent.modelReachedLimitAndSwitched", {
+        previous: modelName(PRIMARY),
+        model: modelName(BACKUP),
+      }),
+    );
     const switchErrors = switchErrorsFor(mover.id, eventsBefore);
     assert.deepEqual(switchErrors, [], "A usage limit sends no provider error for the toast.");
     return { outcome, models, note };
@@ -2342,8 +2382,13 @@ try {
       const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
       assert.deepEqual(
         notes,
-        [sourceText("status.agent.modelSwitchedForLimit", { model: `Claude · ${modelName(moved.model)}` })],
-        "The note names a usage limit, not an empty balance.",
+        [
+          sourceText("status.agent.modelReachedLimitAndSwitched", {
+            previous: codexName(),
+            model: `Claude · ${modelName(moved.model)}`,
+          }),
+        ],
+        "The note names the model at its usage limit, not an empty balance.",
       );
       await waitFor("the agent to go back after the reset", () => agentOf(agent.id).provider === "codex", 90_000);
       const ended = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
@@ -2669,7 +2714,8 @@ try {
     assert.deepEqual(
       notes,
       [
-        sourceText("status.agent.modelSwitchedForLimitStartedWork", {
+        sourceText("status.agent.modelReachedLimitStartedWork", {
+          previous: codexName(),
           model: `Claude · ${modelName(agentOf(agent.id).model)}`,
         }),
       ],
@@ -5820,6 +5866,93 @@ try {
         }
       },
     );
+
+  const heldProviders = () => (service.getRuntimeSnapshot().usageLimitedModels ?? []).map(({ provider }) => provider);
+  const withLateHelper = async (name: string, request: string) => {
+    await restart();
+    writeFileSync(usageReadModeFile, "used:0+6");
+    await rm(heldTurnFile, { force: true });
+    const bystander = await createCodex(`${name} bystander`);
+    const agent = await create(name);
+    await waitFor("the first turn to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    const outcome = await send(agent.id, request);
+    assert.equal(outcome.status, "completed", "The request that starts the helper completes.");
+    return { agent, bystander };
+  };
+  const endLateHelper = async (agentId: string) => {
+    const since = events.length;
+    writeFileSync(heldTurnFile, "release");
+    return waitFor("the late turn of the old Claude session to end", () =>
+      events.slice(since).find((event) => event.type === "turn-completed" && event.agentId === agentId),
+    );
+  };
+
+  for (const change of ["an automatic switch", "a model change by the user"] as const)
+    await check(`a late Claude limit after ${change} holds Claude, not the new model`, async () => {
+      const { agent, bystander } = await withLateHelper(
+        change === "an automatic switch" ? "Late-automatic" : "Late-manual",
+        "late-helper: research in the background, then report.",
+      );
+      try {
+        if (change === "an automatic switch") {
+          await runCauseEffect(
+            service.updateAgent({
+              agentId: agent.id,
+              backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+            }),
+          );
+          const moved = await send(agent.id, "limit-with-reset");
+          assert.equal(moved.status, "completed", `The message completes on the backup: ${moved.error}`);
+          assert.deepEqual(
+            await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]),
+            [
+              sourceText("status.agent.modelReachedLimitAndSwitched", {
+                previous: `Claude · ${modelName(PRIMARY)}`,
+                model: codexName(),
+              }),
+            ],
+            "The note names the model that reached its limit.",
+          );
+        } else await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+        assert.equal(agentOf(agent.id).provider, "codex", "The agent left Claude before the helper ended.");
+        await endLateHelper(agent.id);
+        await waitFor("the Claude limit to be held", () => heldProviders().includes("claude"));
+        assert.deepEqual(heldProviders(), ["claude"], "Only Claude is at its limit.");
+        const waiting = service.getRuntimeSnapshot().usageLimits?.map(({ agentId }) => agentId) ?? [];
+        assert.ok(!waiting.includes(agent.id) && !waiting.includes(bystander.id), "No agent on Codex waits.");
+        await waitFor("the queue of the agent to end", () =>
+          service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+        );
+        return { held: service.getRuntimeSnapshot().usageLimitedModels };
+      } finally {
+        await rm(usageReadModeFile, { force: true });
+        for (const { id } of [agent, bystander]) await runCauseEffect(service.deleteAgent(id));
+      }
+    });
+
+  await check("a late Claude answer after a model change does not end a Codex limit", async () => {
+    const { agent, bystander } = await withLateHelper(
+      "Late-answer",
+      "late-helper-answers: research in the background, then report.",
+    );
+    try {
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+      await submit(bystander.id, "usage-empty case:late-answer");
+      await waitFor("the Codex limit to be held", () => heldProviders().includes("codex"));
+      const ran = () => readLog<CodexTurn>(codexLog).filter(({ input }) => input.includes("case:late-answer")).length;
+      assert.equal(ran(), 1, "Codex refused the request once.");
+      const ended = await endLateHelper(agent.id);
+      assert.ok(ended.type === "turn-completed" && ended.status === "completed", "The late Claude turn completes.");
+      assert.deepEqual(heldProviders(), ["codex"], "Codex is still at its limit.");
+      assert.equal(ran(), 1, "Codex does not get the request again.");
+      return { held: heldProviders() };
+    } finally {
+      await rm(usageReadModeFile, { force: true });
+      for (const { id } of [agent, bystander]) await runCauseEffect(service.deleteAgent(id));
+    }
+  });
 
   report.passed = true;
 } catch (error) {

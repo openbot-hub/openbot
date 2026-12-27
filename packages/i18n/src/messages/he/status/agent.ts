@@ -19,6 +19,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "הגעת למכסת השימוש. עבר אל {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "הגעת למכסת השימוש אחרי שהעבודה התחילה, ולכן היא המשיכה ב-{model}, המודל הזמין הראשון בסדר מודלי הגיבוי.",
+  "status.agent.modelReachedLimitAndSwitched": "{previous} הגיע למכסת השימוש. עבר אל {model}.",
+  "status.agent.modelReachedLimitStartedWork":
+    "{previous} הגיע למכסת השימוש אחרי שהעבודה התחילה. העבודה המשיכה ב-{model}, המודל הזמין הראשון בסדר מודלי הגיבוי.",
   "status.agent.modelSwitchedForLowUsage": "ל-{previous} נשארו {percent}% שימוש או פחות. עבר אל {model}.",
   "status.agent.modelReturnedWithoutBackup": "אין מודל גיבוי מוכן. חזר אל {model}.",
   "status.agent.modelReturnedAfterLimit": "מכסת השימוש התאפסה. חזר אל {model}.",

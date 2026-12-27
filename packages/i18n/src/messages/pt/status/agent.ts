@@ -21,6 +21,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Limite de uso atingido. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Limite de uso atingido depois que o trabalho começou. O trabalho continuou em {model}, o primeiro modelo disponível na ordem dos modelos de reserva.",
+  "status.agent.modelReachedLimitAndSwitched": "{previous} atingiu o limite de uso. O modelo mudou para {model}.",
+  "status.agent.modelReachedLimitStartedWork":
+    "{previous} atingiu o limite de uso depois que o trabalho começou. O trabalho continuou em {model}, o primeiro modelo disponível na ordem dos modelos de reserva.",
   "status.agent.modelSwitchedForLowUsage":
     "{previous} tem {percent}% de uso ou menos restante. O modelo mudou para {model}.",
   "status.agent.modelReturnedWithoutBackup": "Nenhum modelo reserva está pronto. O modelo voltou para {model}.",

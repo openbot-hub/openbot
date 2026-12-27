@@ -19,6 +19,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "تم بلوغ حد الاستخدام. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "تم بلوغ حد الاستخدام بعد بدء العمل، لذلك استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
+  "status.agent.modelReachedLimitAndSwitched": "بلغ {previous} حد الاستخدام. تم التبديل إلى {model}.",
+  "status.agent.modelReachedLimitStartedWork":
+    "بلغ {previous} حد الاستخدام بعد بدء العمل. استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
   "status.agent.modelSwitchedForLowUsage": "تبقى {percent}% أو أقل من حد استخدام {previous}. تم التبديل إلى {model}.",
   "status.agent.modelReturnedWithoutBackup": "لا يوجد نموذج احتياطي جاهز. تمت العودة إلى {model}.",
   "status.agent.modelReturnedAfterLimit": "انتهى حد الاستخدام. تمت العودة إلى {model}.",

@@ -30,6 +30,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "ถึงขีดจำกัดการใช้งานแล้ว สลับไปใช้ {model}",
   "status.agent.modelSwitchedForLimitStartedWork":
     "ถึงขีดจำกัดการใช้งานหลังจากเริ่มงานแล้ว จึงทำงานต่อด้วย {model} ซึ่งเป็นโมเดลแรกที่ใช้ได้ในลำดับโมเดลสำรอง",
+  "status.agent.modelReachedLimitAndSwitched": "{previous} ถึงขีดจำกัดการใช้งานแล้ว สลับไปใช้ {model}",
+  "status.agent.modelReachedLimitStartedWork":
+    "{previous} ถึงขีดจำกัดการใช้งานหลังจากเริ่มงานแล้ว จึงทำงานต่อด้วย {model} ซึ่งเป็นโมเดลแรกที่ใช้ได้ในลำดับโมเดลสำรอง",
   "status.agent.modelSwitchedForLowUsage": "{previous} เหลือการใช้งาน {percent}% หรือน้อยกว่า สลับไปใช้ {model}",
   "status.agent.modelReturnedWithoutBackup": "ไม่มีโมเดลสำรองที่พร้อมใช้ สลับกลับไปใช้ {model}",
   "status.agent.modelReturnedAfterLimit": "ขีดจำกัดการใช้งานสิ้นสุดแล้ว สลับกลับไปใช้ {model}",

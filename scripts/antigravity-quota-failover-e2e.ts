@@ -398,17 +398,18 @@ try {
     );
     const moved = store.list().find((candidate) => candidate.name === name);
     assert.ok(moved, `${name}: the agent exists`);
-    const backupName =
-      agents.listModels().find((option) => option.provider === "antigravity" && option.id === BACKUP)?.name ?? BACKUP;
+    const nameOf = (id: string) =>
+      agents.listModels().find((option) => option.provider === "antigravity" && option.id === id)?.name ?? id;
     const notes = (await runCauseEffect(agents.readConversation(moved.id))).messages
       .filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["usage-limit"])
       .map((message) => message.text);
     assert.deepEqual(
       notes,
       [
-        sourceText(automatic ? "status.agent.modelSwitchedForLimit" : "status.agent.modelSwitchedForLimitStartedWork", {
-          model: backupName,
-        }),
+        sourceText(
+          automatic ? "status.agent.modelReachedLimitAndSwitched" : "status.agent.modelReachedLimitStartedWork",
+          { previous: nameOf(model), model: nameOf(BACKUP) },
+        ),
       ],
       `${name}: the note says why the agent switched.`,
     );
