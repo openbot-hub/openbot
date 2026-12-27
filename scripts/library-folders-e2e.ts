@@ -1055,6 +1055,22 @@ try {
     fewVisible.files.length === placedIds.length + 1 && !fewVisible.truncated,
     JSON.stringify({ rows: fewVisible.files.length, cut: fewVisible.truncated }),
   );
+  const unplaced = crowded.mailbox
+    .listStoredFiles()
+    .filter((file) => file.attachment.id !== latest.id && !placedIds.includes(file.attachment.id));
+  const extra = crowded.mailbox.listStoredFiles().length - STORAGE_LIMITS.files;
+  const gone = unplaced.slice(0, extra);
+  for (const file of gone) await rm(file.path);
+  crowded.storage.invalidate();
+  const withoutGone = await readCrowded(true);
+  pass(
+    "The Library list shows each file that is on the disk before the files that are gone, and does not say that it is cut",
+    extra > 0 &&
+      withoutGone.files.length === STORAGE_LIMITS.files &&
+      withoutGone.files.every((file) => file.status === "available") &&
+      !withoutGone.truncated,
+    JSON.stringify({ rows: withoutGone.files.length, gone: gone.length, cut: withoutGone.truncated }),
+  );
 
   const bare = await startHost(join(root, "user-data-bare"), false);
   hosts.push(bare);

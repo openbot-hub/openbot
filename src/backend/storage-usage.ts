@@ -234,11 +234,24 @@ function libraryFilesFirst(sortedRows: readonly StoredFileRow[], libraryFiles: R
   return sortedRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
 }
 
-function newestAvailableFirst(rows: readonly StoredFileRow[]): StoredFileRow[] {
+function newestFirst(rows: readonly StoredFileRow[]): StoredFileRow[] {
   return rows
-    .map((row) => ({ row, missing: row.status === "missing" ? 1 : 0, time: Date.parse(row.createdAt) }))
-    .sort((left, right) => left.missing - right.missing || right.time - left.time)
+    .map((row) => ({ row, time: Date.parse(row.createdAt) }))
+    .sort((left, right) => right.time - left.time)
     .map((entry) => entry.row);
+}
+
+function libraryList(
+  rows: readonly StoredFileRow[],
+  libraryFiles: ReadonlySet<string>,
+): Pick<StorageUsage, "files" | "truncated"> {
+  const missing = rows.filter((row) => row.status === "missing");
+  const present = rows.filter((row) => row.status !== "missing");
+  const shown = libraryFilesFirst(newestFirst(present), libraryFiles);
+  return {
+    files: [...shown, ...missing.slice(0, STORAGE_LIMITS.files - shown.length)],
+    truncated: present.length > STORAGE_LIMITS.files,
+  };
 }
 
 function largestFirst<T extends { bytes: number }>(rows: T[], limit: number): { rows: T[]; cut: boolean } {
@@ -656,12 +669,7 @@ export class StorageUsageService {
     const listsLibrary = input.scope === "host" && input.filesOnly === true;
     if (libraryFiles.size === 0 && !visibleFile && !listsLibrary) return scan.usage;
     const files = visibleFile ? scan.files.filter(visibleFile) : scan.files;
-    if (listsLibrary)
-      return {
-        ...scan.usage,
-        files: libraryFilesFirst(newestAvailableFirst(files), libraryFiles),
-        truncated: files.length > STORAGE_LIMITS.files,
-      };
+    if (listsLibrary) return { ...scan.usage, ...libraryList(files, libraryFiles) };
     return { ...scan.usage, files: libraryFilesFirst(files, libraryFiles) };
   }).bind(this);
 
