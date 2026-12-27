@@ -117,7 +117,7 @@ export interface AttachmentIpcDependencies {
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
   >;
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -463,7 +463,7 @@ export function attachmentIpcHandlers({
 }
 
 export type OpenAttachmentDependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate"> & {
-  mailbox: Pick<MailboxStore, "resolveAttachment">;
+  mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
   remoteServers: Pick<RemoteServerManager, "downloadAttachment">;
 };
 
@@ -474,25 +474,24 @@ export function openAttachmentForServer(
 ): Promise<void> {
   return routeToServer<void>(serverId, {
     local: async () => {
+      if (input.action !== "save" && input.action !== "download") {
+        const path = await runCauseEffect(mailbox.attachmentPathToOpen(input.attachmentId));
+        if (!path) throw new Error(sourceText("error.attachment.unavailable"));
+        if (input.action === "reveal") shell.showItemInFolder(path);
+        else await openOrRevealPath(path);
+        return;
+      }
       const attachment = await runCauseEffect(mailbox.resolveAttachment(input.attachmentId));
       if (!attachment) throw new Error(sourceText("error.attachment.unavailable"));
       if (input.action === "save") {
         await saveInDownloads(attachment.name, (path) => copyFile(attachment.path, path, constants.COPYFILE_EXCL));
         return;
       }
-      if (input.action === "download") {
-        const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
-        const suggestedName = basename(attachment.name) || `attachment-${safeId}`;
-        const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
-        if (!filePath) return;
-        await copyFile(attachment.path, filePath);
-        return;
-      }
-      if (input.action === "reveal") {
-        shell.showItemInFolder(attachment.path);
-        return;
-      }
-      await openOrRevealPath(attachment.path);
+      const safeId = basename(input.attachmentId).replace(/[^a-z0-9_-]/gi, "-") || "attachment";
+      const suggestedName = basename(attachment.name) || `attachment-${safeId}`;
+      const filePath = await chooseSavePath(getMainWindow(), translate, suggestedName);
+      if (!filePath) return;
+      await copyFile(attachment.path, filePath);
     },
     remote: async (target) => {
       const chosenPath =

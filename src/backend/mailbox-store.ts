@@ -5303,6 +5303,17 @@ export class MailboxStore {
     return yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
   }, Effect.uninterruptible).bind(this);
 
+  attachmentPathToOpen = Effect.fn("MailboxStore.attachmentPathToOpen")(function* (
+    this: MailboxStore,
+    id: string,
+  ): Effect.fn.Return<string | null, StoredStateFailure> {
+    const draft = this.#state.drafts.find((candidate) => candidate.id === id);
+    if (draft) return (yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure))?.path ?? null;
+    const attachment = this.#storedFile(id, true)?.attachment;
+    if (!attachment || attachment.deletedAt) return null;
+    return yield* this.#files.openWorkingCopy(attachment).pipe(toStoredStateFailure);
+  }, Effect.uninterruptible).bind(this);
+
   #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
     const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
     this.#keptMessageFiles = extendKeptIndex(
@@ -5949,7 +5960,7 @@ export class MailboxStore {
     for (const item of pending) {
       const removed = yield* Effect.result(
         Effect.gen({ self: this }, function* () {
-          yield* this.#files.remove(item.path).pipe(toStoredStateFailure);
+          yield* this.#files.removeWithWorkingCopy(item.path).pipe(toStoredStateFailure);
           yield* storedSync(() => this.#database.completeFileDeletion(item.id));
         }),
       );
