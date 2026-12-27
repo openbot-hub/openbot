@@ -38,6 +38,8 @@ export const messages = {
     "AppImage 파일이 이동되었거나 이름이 바뀌었거나 교체되어 OpenBot이 업데이트를 설치할 수 없습니다. OpenBot을 종료한 다음 AppImage 파일을 다시 여세요.",
   "error.update.appImageReadOnly":
     "OpenBot은 AppImage 파일이 있는 폴더에 업데이트를 설치할 수 없습니다. OpenBot을 종료하고 AppImage 파일을 홈 폴더 안의 폴더로 옮긴 다음, 파일을 열고 업데이트를 다시 설치하세요.",
+  "error.update.serverFolderReadOnly":
+    "{name}에서 업데이트를 설치하지 못했어요. OpenBot이 현재 폴더에 있는 AppImage 파일을 교체할 수 없기 때문이에요. 그 컴퓨터에서 OpenBot을 종료하고 AppImage 파일을 홈 폴더 안의 폴더로 옮긴 다음, 파일을 열고 다시 업데이트해 주세요. 다른 사람이 그 컴퓨터를 관리한다면 그 사람에게 OpenBot 업데이트를 요청해 주세요.",
   "error.update.remoteDisabled": "이 컴퓨터에서는 서버 관리자의 업데이트가 꺼져 있어요.",
   "error.update.restartStarted": "OpenBot이 업데이트를 설치하기 위해 이미 다시 시작하고 있어요.",
   "error.update.alreadyRestarting": "OpenBot이 이미 다시 시작하고 있어요.",

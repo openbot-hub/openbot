@@ -43,6 +43,8 @@ export const messages = {
     "OpenBot no puede instalar la actualización porque su archivo AppImage se movió, se renombró o se reemplazó. Cierra OpenBot y vuelve a abrir el archivo AppImage.",
   "error.update.appImageReadOnly":
     "OpenBot no puede instalar actualizaciones en la carpeta de su archivo AppImage. Cierra OpenBot, mueve el archivo AppImage a una carpeta de tu carpeta personal, ábrelo e instala la actualización de nuevo.",
+  "error.update.serverFolderReadOnly":
+    "{name} no pudo instalar la actualización porque OpenBot no puede reemplazar su archivo AppImage en la carpeta donde está. En ese equipo, cierra OpenBot, mueve el archivo AppImage a una carpeta de tu carpeta personal, ábrelo y vuelve a actualizar. Si otra persona administra ese equipo, pídele que actualice OpenBot.",
   "error.update.remoteDisabled":
     "Las actualizaciones por parte de administradores del servidor están desactivadas en este equipo.",
   "error.update.restartStarted": "OpenBot ya se está reiniciando para instalar la actualización.",

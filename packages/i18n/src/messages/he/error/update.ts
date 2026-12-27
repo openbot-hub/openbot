@@ -36,6 +36,8 @@ export const messages = {
     "OpenBot לא יכול להתקין את העדכון כי קובץ ה-AppImage שלו הועבר, שונה שמו או הוחלף. יש לצאת מ-OpenBot ואז לפתוח שוב את קובץ ה-AppImage.",
   "error.update.appImageReadOnly":
     "OpenBot לא יכול להתקין עדכונים בתיקייה של קובץ ה-AppImage שלו. יש לצאת מ-OpenBot, להעביר את קובץ ה-AppImage לתיקייה בתוך תיקיית הבית, ואז לפתוח אותו ולהתקין שוב את העדכון.",
+  "error.update.serverFolderReadOnly":
+    "{name} לא הצליח להתקין את העדכון, כי OpenBot לא יכול להחליף את קובץ ה-AppImage שלו בתיקייה שבה הוא נמצא. במחשב הזה, יש לצאת מ-OpenBot, להעביר את קובץ ה-AppImage לתיקייה בתוך תיקיית הבית, לפתוח אותו ואז לעדכן שוב. אם מישהו אחר מנהל את המחשב הזה, יש לבקש ממנו לעדכן את OpenBot.",
   "error.update.remoteDisabled": "עדכונים ממנהלי שרת כבויים במחשב הזה.",
   "error.update.restartStarted": "OpenBot כבר מופעל מחדש כדי להתקין את העדכון.",
   "error.update.alreadyRestarting": "OpenBot כבר מופעל מחדש.",

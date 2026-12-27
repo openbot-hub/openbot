@@ -43,6 +43,8 @@ export const messages = {
     "OpenBot nie może zainstalować aktualizacji, ponieważ jego plik AppImage został przeniesiony, zmieniono jego nazwę lub go zastąpiono. Zamknij OpenBot, a następnie ponownie otwórz plik AppImage.",
   "error.update.appImageReadOnly":
     "OpenBot nie może instalować aktualizacji w folderze swojego pliku AppImage. Zamknij OpenBot, przenieś plik AppImage do folderu w swoim folderze domowym, a następnie otwórz go i ponownie zainstaluj aktualizację.",
+  "error.update.serverFolderReadOnly":
+    "{name}: nie udało się zainstalować aktualizacji, ponieważ OpenBot nie może zastąpić swojego pliku AppImage w folderze, w którym się znajduje. Na tym komputerze zamknij OpenBot, przenieś plik AppImage do folderu w swoim folderze domowym, otwórz go i ponów aktualizację. Jeśli tym komputerem zarządza ktoś inny, poproś tę osobę o zaktualizowanie OpenBot.",
   "error.update.remoteDisabled": "Aktualizacje od administratorów serwera są wyłączone na tym komputerze.",
   "error.update.restartStarted": "OpenBot już uruchamia się ponownie, aby zainstalować aktualizację.",
   "error.update.alreadyRestarting": "OpenBot już uruchamia się ponownie.",

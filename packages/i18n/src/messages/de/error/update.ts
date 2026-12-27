@@ -45,6 +45,8 @@ export const messages = {
     "OpenBot kann das Update nicht installieren, weil seine AppImage-Datei verschoben, umbenannt oder ersetzt wurde. Beende OpenBot und öffne die AppImage-Datei dann erneut.",
   "error.update.appImageReadOnly":
     "OpenBot kann im Ordner seiner AppImage-Datei keine Updates installieren. Beende OpenBot, verschiebe die AppImage-Datei in einen Ordner in deinem Home-Ordner, öffne sie dann und installiere das Update erneut.",
+  "error.update.serverFolderReadOnly":
+    "{name} konnte das Update nicht installieren, weil OpenBot seine AppImage-Datei in ihrem jetzigen Ordner nicht ersetzen kann. Beende OpenBot auf diesem Computer, verschiebe die AppImage-Datei in einen Ordner in deinem Home-Ordner, öffne sie und aktualisiere dann erneut. Wenn jemand anderes diesen Computer verwaltet, bitte diese Person, OpenBot zu aktualisieren.",
   "error.update.remoteDisabled": "Aktualisierungen durch Serveradministratoren sind auf diesem Computer deaktiviert.",
   "error.update.restartStarted": "OpenBot startet bereits zur Installation der Aktualisierung neu.",
   "error.update.alreadyRestarting": "OpenBot startet bereits neu.",
