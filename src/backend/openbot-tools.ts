@@ -224,8 +224,8 @@ const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOption
 export const routineNoUpdateToolSchema = z.object({ forNextAgent: z.string().trim().nullish() });
 
 export const routineReportFailureToolSchema = z.object({
-  reason: z.string().trim().max(INPUT_LIMITS.routineFailureReason).optional().describe("Why, one line."),
-  withdraw: z.boolean().optional(),
+  reason: z.string().trim().max(INPUT_LIMITS.routineFailureReason).nullish(),
+  withdraw: z.boolean().nullish(),
 });
 
 export const ACKNOWLEDGE_REQUEST_ACTIONS = { start: "start", alternative: "alternative", cancel: "cancel" } as const;
@@ -822,7 +822,10 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
       "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
-    shape: routineReportFailureToolSchema.shape,
+    shape: {
+      reason: z.string().max(INPUT_LIMITS.routineFailureReason).optional().describe("Why, one line."),
+      withdraw: z.boolean().optional(),
+    },
   },
   {
     name: AWAIT_EVENT_TOOL,

@@ -78,8 +78,8 @@ interface FakeCall {
     | "list_routine_flows"
     | "channel_result";
   arguments: {
-    reason?: string;
-    withdraw?: boolean;
+    reason?: string | null;
+    withdraw?: boolean | null;
     routineId?: string;
     active?: boolean;
     agentId?: string;
@@ -1458,6 +1458,21 @@ try {
   const reportedAgain = await askedRunOf(
     "Reported again",
     `Check the build. ${calls(reportFailure(REASON), withdrawFailure, reportFailure(REASON))} ${finalAnswer(incompleteAnswer)}`,
+  );
+  const nullFields = [
+    await askedRunOf(
+      "Report with a null field",
+      `Check the build. ${calls({ tool: "routine_report_failure", arguments: { reason: REASON, withdraw: null } })} ${finalAnswer(incompleteAnswer)}`,
+    ),
+    await askedRunOf(
+      "Withdrawal with a null field",
+      `Check the build. ${calls(reportFailure(REASON), { tool: "routine_report_failure", arguments: { reason: null, withdraw: true } })} ${finalAnswer(greenAnswer)}`,
+    ),
+  ];
+  pass(
+    "A failure report and its withdrawal accept null for the unused field (#42654)",
+    nullFields[0]?.run.status === "failed" && nullFields[1]?.run.status === "succeeded",
+    nullFields.map(({ run }) => run),
   );
   const quietAfterWithdrawal = await askedRunOf(
     "Withdrawn, then quiet",
