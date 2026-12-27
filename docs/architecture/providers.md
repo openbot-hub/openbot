@@ -3388,6 +3388,15 @@ server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it,
 reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
 without a sign of it, so OpenBot takes it as a new reading.
 
+When a Claude read fails, Claude Code answers `rate_limits: null` with no reason, but it writes the reason in its
+debug log. So the usage read starts Claude Code with `debugFile` on a private file in `claude-usage-log/` of
+the state folder (`src/backend/claude-usage-log.ts`), takes only the line "Failed to load usage data" and
+deletes the file. The limit then has `readFailedCause`: `connection`, `rateLimited` (HTTP 429) or `refused`
+(HTTP 401 or 403). The text of the log never goes to a client or a log. The line is not a contract of
+Claude Code: when it is missing or not known, the limit has only `readFailed`. For example,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the request with no error line. Unlike `readFailedReason`, the
+cause does not replace a last reading that is still valid.
+
 An expired sign-in token that the reader finds in the provider's own file (Kimi) sends no request, so it starts no
 wait, also not from the refresh or the reading before it: the first read after the CLI renewed the token gets the usage. **Refresh usage** still says that the
 usage could not be read while the token is expired.
@@ -3535,7 +3544,8 @@ in the order of the agent usage route. The frozen codec keeps the order of the l
 value only when it is valid, and
 `readFailedReason` only with `readFailed`. The client refuses a malformed value, and a
 `readFailedReason` without `readFailed`. It drops a reason that it does not know and keeps the
-read failure, as the agent usage route does. A peer without the capability gets the frozen shape. The
+read failure, as the agent usage route does. `readFailedCause` goes with `readFailedReason` on both routes
+and in the event; a client that does not know the field or the value drops it. A peer without the capability gets the frozen shape. The
 side-route option `providerAccountUsage` is `"send"` on the host and `"receive"` on the clients.
 `team-api-routes-e2e` checks both directions and protocol 9.
 

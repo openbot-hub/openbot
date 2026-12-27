@@ -1868,6 +1868,7 @@ const FREE_ACCOUNT_USAGE: AccountUsageLimit = {
   secondary: null,
   readFailed: true,
   readFailedReason: "accountVerification",
+  readFailedCause: "rateLimited",
 };
 const PROVIDER_ACCOUNT_USAGE_LIMITS: AccountUsageLimit[] = [
   DEFAULT_ACCOUNT_USAGE,
@@ -8982,13 +8983,11 @@ try {
       if (isDynamicRecord(limit)) limit[key] = value;
     };
     const newerReason: Json = JSON.parse(withUsage.text);
-    set(
-      2,
-      "readFailedReason",
-      "newerReason",
-    )(isDynamicRecord(newerReason) && Array.isArray(newerReason.limits) ? newerReason.limits : []);
+    const newerLimits = isDynamicRecord(newerReason) && Array.isArray(newerReason.limits) ? newerReason.limits : [];
+    set(2, "readFailedReason", "newerReason")(newerLimits);
+    set(2, "readFailedCause", "newerCause")(newerLimits);
     check(
-      "a client keeps an account read failure and drops a read failure reason it does not know",
+      "a client keeps an account read failure and drops a read failure reason and cause it does not know",
       withUsage.status === 200 &&
         isDeepStrictEqual(
           decodeHostProviderAccountUsage(codec?.response(route, 200, newerReason, { providerAccountUsage: "receive" }))
@@ -13740,6 +13739,7 @@ try {
       secondary: null,
       readFailed: true,
       readFailedReason: "accountVerification",
+      readFailedCause: "connection",
     };
     readFailedUsageLimit = failed;
     const read = (capabilities: readonly string[]) =>
@@ -13767,7 +13767,7 @@ try {
     );
     const decodedEvent = eventWith ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(eventWith)) : null;
     check(
-      "a client with usage-read-failed-reason-v1 reads why the usage read failed, in the route and in the event",
+      "a client with usage-read-failed-reason-v1 reads the reason and the cause of the failed read, in the route and in the event",
       withReason.status === 200 &&
         isAccountUsage(decoded) &&
         isDeepStrictEqual(grokLimit(decoded), failed) &&

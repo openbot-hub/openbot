@@ -11,7 +11,6 @@ import {
 import {
   type AccountUsage,
   type AccountUsageLimit,
-  type AccountUsageReadFailedReason,
   type AgentModelOption,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
@@ -56,7 +55,8 @@ import {
   type ModelAccountUsage,
   normalizeAccountUsage,
   readFailedUsageLimit,
-  UsageReadFailed,
+  type UsageReadFailure,
+  usageReadFailure,
   usageReadRefused,
   usageWindowResetSince,
 } from "./account-usage";
@@ -209,7 +209,7 @@ export class ProviderAccounts {
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
   readonly #stoppedUsage = new PacedUsageReads();
-  readonly #usageFailures = new Map<string, AccountUsageReadFailedReason | null>();
+  readonly #usageFailures = new Map<string, UsageReadFailure>();
   readonly #usageForgets = new Map<string, number>();
   readonly #models = new Map<string, AgentModelOption[]>();
   #modelsRevision = 0;
@@ -1150,7 +1150,7 @@ export class ProviderAccounts {
   #noteUsageFailure(accountId: string, error: { readonly cause: unknown }, forgets: number): void {
     if ((this.#usageForgets.get(accountId) ?? 0) !== forgets) return;
     if (usageReadRefused(error)) this.#usageFailures.delete(accountId);
-    else this.#usageFailures.set(accountId, error.cause instanceof UsageReadFailed ? error.cause.reason : null);
+    else this.#usageFailures.set(accountId, usageReadFailure(error));
   }
 
   #keptOrFailedUsage(
@@ -1158,7 +1158,7 @@ export class ProviderAccounts {
     reading: AccountUsageLimit | null = this.#usage.get(account.id)?.limit ?? null,
   ): AccountUsageLimit | null {
     const failure = this.#usageFailures.get(account.id);
-    if (failure === undefined || (failure === null && reading)) return reading;
+    if (!failure || (!failure.reason && reading)) return reading;
     return { ...readFailedUsageLimit(account.provider, failure), accountId: account.id };
   }
 
@@ -1465,7 +1465,7 @@ export class ProviderAccounts {
       const kept = this.#usage.get(account.id);
       const retry =
         asked ||
-        this.#usageFailures.get(account.id) === "accountVerification" ||
+        this.#usageFailures.get(account.id)?.reason === "accountVerification" ||
         (!kept && this.#usageFailures.has(account.id));
       if (!retry && (!kept || !usageWindowResetSince(kept.limit, 0))) return kept?.limit ?? null;
       const idleRead = this.#host.readIdleUsage(account.provider, this.environment(account), model);

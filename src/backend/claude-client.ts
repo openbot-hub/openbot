@@ -47,6 +47,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
+import { UsageReadFailed } from "./agent/account-usage";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { CREDIT_MEDIA_TOOL_NAMES } from "./agent/credit-media-tools";
 import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
@@ -154,6 +155,7 @@ import {
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
 import { claudeTeammateSendHook, type OpenBotAgentNames } from "./claude-teammate-send";
+import { openClaudeUsageLog } from "./claude-usage-log";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -2321,11 +2323,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<AccountRateLimitsReadResult, ProviderClientOperationError, Scope.Scope> {
     const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
     const options = yield* this.#probeOptionsEffect(stderr);
+    const log = yield* openClaudeUsageLog(this.#stateDirectory);
     const input = new AsyncMessageQueue();
     const claudeQuery = yield* providerSync(() =>
       this.#createQuery({
         prompt: input,
-        options,
+        options: log ? { ...options, debugFile: log.file } : options,
       }),
     );
     return yield* Effect.gen({ self: this }, function* () {
@@ -2340,7 +2343,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }),
       );
       if (isDynamicRecord(usage) && usage.rate_limits_available === true && !isDynamicRecord(usage.rate_limits))
-        return yield* providerFailure(new Error("Claude could not read the plan usage."));
+        return yield* providerFailure(
+          new UsageReadFailed("Claude could not read the plan usage.", null, log ? yield* log.cause : null),
+        );
       const rateLimits = yield* providerSync(() => claudeRateLimits(usage, model));
       const signedInEmail = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
         Effect.map(claudeSignedInEmail),
