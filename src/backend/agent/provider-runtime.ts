@@ -3676,7 +3676,7 @@ export class ProviderRuntime implements ProviderPort {
     const accounts = this.#providerAccounts;
     const account = accounts?.account(provider, accountId);
     const cli = this.#cli.get(provider);
-    if (!accounts || !account || !cli) return;
+    if (!accounts || !account || !cli || this.#off.has(provider)) return;
     const running = [...this.#confined.values()].find(
       (confined) =>
         confined.client.provider === provider && confined.accountId === account.id && confined.client.running,
