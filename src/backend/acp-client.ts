@@ -5776,7 +5776,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const failure = turn.replyFailure;
     if (failure && !SESSION_STATE_UPDATES.has(update.sessionUpdate)) {
       turn.replyFailure = null;
-      if (turn.providerError === failure.failure) turn.providerError = null;
+      if (turn.providerError === failure.failure) {
+        turn.providerError = null;
+        if (failure.planUsedUp) turn.failureCause = null;
+      }
       this.#applyTurnUpdate(thread, turn, {
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: failure.reply },
@@ -5799,6 +5802,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     turn.receivedOutput = true;
     turn.replyFailure = event;
+    if (event.planUsedUp && turn.providerError === null) turn.failureCause = "usage_limit";
     turn.providerError ??= event.failure;
     return true;
   }
@@ -5813,7 +5817,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const event = this.#flavor.replyEvent?.(message.method, message.params);
     const turn = event ? this.#threads.get(event.sessionId)?.activeTurn : undefined;
     if (!event || !turn || turn.completing || turn.stopped) return false;
-    turn.eventReplies.push({ reply: event.reply, failure: event.failure });
+    if (event.planUsedUp)
+      logger.warn("An ACP agent reported a used-up plan.", {
+        provider: this.provider,
+        message: this.#redact(event.reply),
+      });
+    turn.eventReplies.push({
+      reply: event.reply,
+      failure: event.planUsedUp ? sourceText("error.provider.acpPlanUsedUp", { provider: this.#label }) : event.failure,
+      planUsedUp: event.planUsedUp,
+    });
     return false;
   }
 

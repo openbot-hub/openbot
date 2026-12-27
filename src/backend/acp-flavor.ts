@@ -67,6 +67,7 @@ export interface AcpReplyEvent {
   readonly sessionId: string;
   readonly reply: string;
   readonly failure: string | null;
+  readonly planUsedUp: boolean;
 }
 
 export interface AcpCustomEndpoint {
@@ -376,6 +377,10 @@ export const CLINE_ACP_FLAVOR: AcpFlavor = {
 };
 
 const COPILOT_SESSION_EVENT = "github.com/copilot/sessionEvent";
+const COPILOT_REPLY_EVENTS = {
+  clientMeta: { "github.com/copilot": { events: ["session.error", "session.info"] } },
+  replyEvent: copilotReplyEvent,
+} satisfies Partial<AcpFlavor>;
 
 export const COPILOT_ACP_FLAVOR: AcpFlavor = {
   relayStdioMcpServers: true,
@@ -390,8 +395,7 @@ export const COPILOT_ACP_FLAVOR: AcpFlavor = {
       : null,
   compactsItself: true,
   openToolStallMs: 30 * 60_000,
-  clientMeta: { "github.com/copilot": { events: ["session.error", "session.info"] } },
-  replyEvent: copilotReplyEvent,
+  ...COPILOT_REPLY_EVENTS,
   untrustedReadPaths: copilotReadPaths,
 };
 
@@ -399,9 +403,15 @@ function copilotReplyEvent(method: string, params: DynamicRecord): AcpReplyEvent
   const { sessionId, type, data, agentId } = params;
   if (method.replace(/^_/u, "") !== COPILOT_SESSION_EVENT || agentId !== undefined) return null;
   if (typeof sessionId !== "string" || !isRecord(data) || typeof data.message !== "string") return null;
-  if (type === "session.error") return { sessionId, reply: `Error: ${data.message}`, failure: data.message };
+  if (type === "session.error")
+    return {
+      sessionId,
+      reply: `Error: ${data.message}`,
+      failure: data.message,
+      planUsedUp: data.errorType === "quota",
+    };
   if (type === "session.info" && data.infoType === "model_retry")
-    return { sessionId, reply: `Info: ${data.message}`, failure: null };
+    return { sessionId, reply: `Info: ${data.message}`, failure: null, planUsedUp: false };
   return null;
 }
 
@@ -1189,7 +1199,12 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     backgroundTurnsSentSince: KIMI_BACKGROUND_TURNS_SENT_SINCE,
     messagePerId: true,
   },
-  copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000, untrustedReadPaths: copilotReadPaths },
+  copilot: {
+    ...CUSTOM_ACP_FLAVOR,
+    ...COPILOT_REPLY_EVENTS,
+    openToolStallMs: 30 * 60_000,
+    untrustedReadPaths: copilotReadPaths,
+  },
   "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },
   devin: {
     ...CUSTOM_ACP_FLAVOR,
