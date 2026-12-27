@@ -11170,6 +11170,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(fromScript ? { fromScript } : {}),
       })
       .pipe(toLifecycleFailed("enqueue message"));
     const task =

@@ -191,6 +191,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  fromScript?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
 }
@@ -416,6 +417,7 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
@@ -1117,6 +1119,7 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
       };
@@ -1520,6 +1523,10 @@ export class MailboxStore {
 
   isReminderDelivery(deliveryId: string): boolean {
     return this.#messageOfDelivery(deliveryId)?.reminder === true;
+  }
+
+  isScriptDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.fromScript === true;
   }
 
   isTakeoverAnswerDelivery(deliveryId: string): boolean {
@@ -6417,6 +6424,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.fromScript === undefined || value.fromScript === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
   );
