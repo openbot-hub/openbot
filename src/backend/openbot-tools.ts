@@ -299,7 +299,10 @@ export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema })
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
     .string()
-    .regex(/^[A-Za-z0-9_-]{1,128}$/u)
+    .trim()
+    .min(1)
+    .max(512)
+    .refine((value) => value !== "." && value !== ".." && !/\p{Cs}/u.test(value), "Invalid Gmail draft id.")
     .describe("The draft id from create_draft, such as r123456789."),
 });
 
