@@ -28,6 +28,14 @@ const MENU_STOPPED_REPORT = "input interrupted: target opened a menu";
 const MENU_STOPPED_LEAD =
   "The app opened a menu, and then the driver refused the next input in this call. The calls before that took effect, so do not run this script or step list again. Call get_window_state for the same window now. If it does not show the menu, call get_desktop_state to see if the menu is still open. If it is open, choose the item in a separate call with the same pid and window_id, not in run_script or run_steps. If it is closed, or the click has no effect, call invoke_menu with the full path to the item. For each later menu, open it and choose its item in separate calls too.";
 
+const LAUNCH_TOOL = "launch_app";
+const UNFINISHED_LAUNCH = /Launch of "[^\n]*" timed out after \d+s — the target likely has no registered handler/u;
+
+const UNFINISHED_LAUNCH_LEAD =
+  "The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. The driver only stopped waiting for Windows. It did not cancel the launch, so the words aborted and no registered handler in its message are guesses. If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.";
+
+const UNFINISHED_LAUNCH_SCRIPT_LEAD = `${UNFINISHED_LAUNCH_LEAD} The calls of this script before the launch took effect, so do not run the whole script again.`;
+
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
 const COVERED_WINDOW_LEAD =
@@ -103,6 +111,7 @@ export function rewriteCallAnswer(
     withUnconfirmedTyping(parsed.result) ??
     withClickSentLead(parsed.result) ??
     withMenuStoppedLead(parsed.result, tool) ??
+    withUnfinishedLaunchLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
     (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
     (waylandShell === "kde" ? withPasswordHelperLead(parsed.result) : null);
@@ -205,17 +214,41 @@ function withMenuStoppedLead(result: unknown, tool: string | undefined): Dynamic
 }
 
 function stoppedAtMenu({ steps, calls }: DynamicRecord, tool: string | undefined): boolean {
-  if (tool === RUN_STEPS_TOOL) return hasMenuStop(steps, "message");
-  return tool === RUN_SCRIPT_TOOL && hasMenuStop(calls, "detail");
+  const stopped = (said: string) => said.includes(MENU_STOPPED_REPORT);
+  if (tool === RUN_STEPS_TOOL) return hasFailedReport(steps, "message", stopped);
+  return tool === RUN_SCRIPT_TOOL && hasFailedReport(calls, "detail", stopped);
 }
 
-function hasMenuStop(reports: unknown, field: "message" | "detail"): boolean {
+function hasFailedReport(reports: unknown, field: "message" | "detail", matches: (said: string) => boolean): boolean {
   if (!Array.isArray(reports)) return false;
   return reports.some((report) => {
     if (!isDynamicRecord(report) || report.ok !== false) return false;
     const said = report[field];
-    return typeof said === "string" && said.includes(MENU_STOPPED_REPORT);
+    return typeof said === "string" && matches(said);
   });
+}
+
+function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (tool === RUN_SCRIPT_TOOL) return withUnfinishedScriptLaunchLead(result);
+  if (tool !== LAUNCH_TOOL) return null;
+  const led = withDriverText(result, (text) =>
+    UNFINISHED_LAUNCH.test(text) ? afterLead(UNFINISHED_LAUNCH_LEAD, text) : null,
+  );
+  if (!led) return null;
+  const structured = isDynamicRecord(led.structuredContent) ? led.structuredContent : {};
+  return {
+    ...led,
+    structuredContent: { ...structured, code: UNCONFIRMED_CODE, effect: "unverifiable", retryable: false },
+  };
+}
+
+function withUnfinishedScriptLaunchLead(result: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(result) || !Array.isArray(result.content)) return null;
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured)) return null;
+  if (!hasFailedReport(structured.calls, "detail", (said) => UNFINISHED_LAUNCH.test(said))) return null;
+  if (result.isError === true) return withDriverText(result, (text) => afterLead(UNFINISHED_LAUNCH_SCRIPT_LEAD, text));
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNFINISHED_LAUNCH_SCRIPT_LEAD);
 }
 
 function withDisabledControlLead(result: unknown, tool: string | undefined): DynamicRecord | null {

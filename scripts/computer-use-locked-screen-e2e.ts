@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { CLIENT_COMPUTER_LIMITS } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect } from "effect";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
 import { CuaDriverFailure } from "../src/main/cua-driver-effects";
@@ -241,6 +242,61 @@ const FINDER_TIMEOUT =
   "Launch failed: Timed out waiting for Finder folder handoff on the AppKit main queue: timed out waiting on channel";
 const FINDER = { bundle_id: "com.apple.finder" };
 
+const LAUNCH_TIMEOUT =
+  'Launch of "C:\\\\Apps\\\\Dynamo.exe" timed out after 15s — the target likely has no registered handler and a blocking shell dialog appeared on the session desktop; aborted to keep the daemon responsive.';
+const LAUNCH_REFUSED = "Failed to launch: The system cannot find the file specified. (0x80070002)";
+const LAUNCH_ADVICE = "Do not launch it again before you call list_windows";
+const SCRIPT_LAUNCH_ADVICE = "do not run the whole script again";
+const FINISH_CHECK_RESULT_CHARS = 240;
+
+function failedLaunch(tool: unknown, reason: string, caught: boolean): DynamicRecord {
+  if (tool !== "run_script") return { content: [text(reason)], isError: true };
+  const calls = [{ call: 1, op: "launch_app", line: 1, ok: false, ms: 15_030, detail: reason }];
+  const log = `calls:\n  1. line 1 launch_app ERROR (15030 ms): ${reason}`;
+  if (caught)
+    return {
+      content: [text(`run_script: ok in 15035 ms, 1 driver call(s)\nreturn value: null\n${log}`)],
+      structuredContent: { ok: true, value: null, driver_calls: 1, calls },
+    };
+  const error = { kind: "exception", message: `launch_app failed: ${reason}`, call: 1, op: "launch_app" };
+  return {
+    content: [text(`run_script: ERROR (exception) at line 1, call 1 (launch_app): ${error.message}\n${log}`)],
+    structuredContent: { code: "tool_invocation_failed", ok: false, driver_calls: 1, calls, error },
+    isError: true,
+  };
+}
+
+async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a launch with no answer in time can be open already", "launch_app", { failed_launch: LAUNCH_TIMEOUT }, true],
+    ["a script launch with no answer in time says it too", "run_script", { failed_launch: LAUNCH_TIMEOUT }, true],
+    ["a script that caught it says it too", "run_script", { failed_launch: LAUNCH_TIMEOUT, caught: true }, true],
+    ["a refused launch keeps the driver answer", "launch_app", { failed_launch: LAUNCH_REFUSED }, false],
+    ["a refused script launch keeps the driver answer", "run_script", { failed_launch: LAUNCH_REFUSED }, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    const start = first.slice(0, FINISH_CHECK_RESULT_CHARS);
+    assert.equal(answer.isError, args.caught !== true, `${name}: result kind`);
+    assert.equal(start.includes(LAUNCH_ADVICE), advised, `${name}: advice comes first`);
+    assert.equal(first.includes(SCRIPT_LAUNCH_ADVICE), advised && tool === "run_script", `${name}: script advice`);
+    assert.ok(first.includes(String(args.failed_launch)), `${name}: keeps the driver text`);
+    assert.equal(String(answer.structured.message).includes(LAUNCH_ADVICE), advised, `${name}: structured message`);
+    if (tool === "launch_app") {
+      const code = advised ? "effect_unconfirmed" : "tool_invocation_failed";
+      assert.equal(answer.structured.code, code, `${name}: code`);
+      assert.ok(
+        answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error,
+        `${name}: fits a shared computer answer`,
+      );
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
 function launchResult(args: DynamicRecord): DynamicRecord {
   const opensFolder = Array.isArray(args.urls) && args.urls.length > 0;
   if (opensFolder) return { content: [text(FINDER_TIMEOUT)], structuredContent: { ok: false }, isError: true };
@@ -446,6 +502,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
+  if (typeof args.failed_launch === "string") return failedLaunch(tool, args.failed_launch, args.caught === true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (typeof tool === "string" && typeof args.prompt_owner === "string") return promptRefusal(tool, args.prompt_owner);
@@ -1173,6 +1230,7 @@ async function main(): Promise<void> {
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
     results.push(...(await checkMenuStops(plainClient)));
+    results.push(...(await checkUnfinishedLaunches(windowsClient)));
     results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
