@@ -1053,15 +1053,30 @@ function createTransport(
       requestInit: { headers },
     });
   }
+  const launchEnvironment = mcpLaunchEnvironment(server);
   return new TailedStdioTransport({
     command: server.command ?? config.command,
     args: server.args,
     ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
     env: {
       ...getDefaultEnvironment(),
-      ...mcpLaunchEnvironment(server),
+      ...windowsSystemEnvironment(launchEnvironment),
+      ...launchEnvironment,
     },
   });
+}
+
+const WINDOWS_SYSTEM_VARIABLES = ["COMSPEC", "PATHEXT", "PROGRAMDATA", "PROGRAMFILES(X86)", "PROGRAMW6432", "WINDIR"];
+
+function windowsSystemEnvironment(launchEnvironment: Record<string, string>): Record<string, string> {
+  if (process.platform !== "win32") return {};
+  const configured = new Set(Object.keys(launchEnvironment).map((name) => name.toUpperCase()));
+  const environment: Record<string, string> = {};
+  for (const name of WINDOWS_SYSTEM_VARIABLES) {
+    const value = process.env[name];
+    if (value !== undefined && !configured.has(name)) environment[name] = value;
+  }
+  return environment;
 }
 
 function handoffUrl(server: ResolvedMcpServer): string {
