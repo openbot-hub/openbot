@@ -3551,6 +3551,22 @@ When an admin removes an account that a running turn uses, the account stays unt
 (`status.provider.accountRemovesAfterTurn`). Then OpenBot moves its agents to other accounts and
 removes it. A restart before the turn ends cancels the removal.
 
+### Missed history of an added Codex account
+
+After the providers start, `BootRecovery.backfillProviderHistory` reads the turns that OpenBot missed. The
+active session uses the client of the agent's account. A saved session does not name its account, so for each
+retired Codex session OpenBot looks for the session file in the Codex home of each account
+(`readCodexSessionFiles`: `sessions/YYYY/MM/DD` and `archived_sessions`, plain or `.zst`), once for each pass
+(#42175).
+
+- The default account reads each session that it has, also when a copy is in another home.
+- An added account reads its sessions after that, one account at a time
+  (`ProviderRuntime.withAccountHistoryClient`). It uses the running process of an agent on that account, or
+  starts one process and stops it after the read. Removal of the account and a new sign-in stop it too.
+- A session that no home has, or that only two or more added homes have, is not read. Codex would search its
+  whole sessions folder for it. Its import does not become complete.
+- When the default home cannot be read, the default account gets the read, as for a session that it has.
+
 ### Account code sign-in
 
 An account after the first of Codex, Grok or Claude can also sign in with a code (`accountCodeSignIn` in the

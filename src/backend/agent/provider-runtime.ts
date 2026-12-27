@@ -510,6 +510,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
   readonly #confined = new Map<string, ConfinedClient>();
+  readonly #accountHistoryClients = new Map<string, AgentClient>();
   readonly #confinedStarts = new Map<string, Deferred.Deferred<AgentClient, ProviderOperationFailed>>();
   readonly #gitHubWithheld = new Map<string, boolean>();
   readonly #activations = new Map<AgentProvider, number>();
@@ -808,6 +809,12 @@ export class ProviderRuntime implements ProviderPort {
               ),
               ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
+            ).pipe(
+              Effect.andThen(
+                Effect.suspend(() => this.#accountHistoryClients.get(accountId)?.stop() ?? Effect.void).pipe(
+                  Effect.ignore,
+                ),
+              ),
             ),
           readUsage: (client, model) =>
             this.#refreshUsage(client, model, false).pipe(
@@ -3642,13 +3649,52 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[] {
+    return this.sessionHistoryAccounts(provider).map(({ environment }) => environment);
+  }
+
+  sessionHistoryAccounts(
+    provider: AgentProvider,
+  ): Array<{ accountId: string | null; environment: SessionHistoryEnvironment }> {
     const shared: SessionHistoryEnvironment = {
       ...process.env,
       ...(isProviderEnvironmentProvider(provider) ? (this.#credentials.providerEnvironment?.(provider) ?? {}) : {}),
     };
     const accounts = this.#providerAccounts?.homeEnvironments(provider) ?? [];
-    return [shared, ...accounts.map((home) => ({ ...shared, ...home }))];
+    return [
+      { accountId: null, environment: shared },
+      ...accounts.map(({ accountId, environment }) => ({ accountId, environment: { ...shared, ...environment } })),
+    ];
   }
+
+  readonly withAccountHistoryClient = Effect.fn("ProviderRuntime.withAccountHistoryClient")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    accountId: string,
+    read: (client: AgentClient) => Effect.Effect<void>,
+  ) {
+    const accounts = this.#providerAccounts;
+    const account = accounts?.account(provider, accountId);
+    const cli = this.#cli.get(provider);
+    if (!accounts || !account || !cli) return;
+    const running = [...this.#confined.values()].find(
+      (confined) =>
+        confined.client.provider === provider && confined.accountId === account.id && confined.client.running,
+    );
+    if (running) return yield* read(running.client);
+    yield* Effect.acquireUseRelease(
+      this.#authenticateClient(provider, cli, {
+        accountEnvironment: accounts.environment(account),
+        interruptibleStart: true,
+      }).pipe(Effect.tap(({ client }) => Effect.sync(() => this.#accountHistoryClients.set(account.id, client)))),
+      ({ client }) => read(client),
+      ({ client }) =>
+        Effect.gen({ self: this }, function* () {
+          this.#accountHistoryClients.delete(account.id);
+          yield* client.stop().pipe(Effect.ignore);
+          yield* this.#hooks.onClientStopped(client).pipe(Effect.ignore);
+        }),
+    );
+  }).bind(this);
 
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {
     return this.#compactionModes.get(agent.provider);

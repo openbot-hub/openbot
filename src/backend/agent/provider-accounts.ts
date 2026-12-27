@@ -252,10 +252,15 @@ export class ProviderAccounts {
     };
   }
 
-  homeEnvironments(provider: AgentProviderId): Array<Readonly<Record<string, string>>> {
+  homeEnvironments(
+    provider: AgentProviderId,
+  ): Array<{ accountId: string; environment: Readonly<Record<string, string>> }> {
     const support = ProviderAccounts.support(provider);
     if (!support || isKeyAccountSupport(support)) return [];
-    return this.#store.list(provider).map((account) => ({ [support.homeVariable]: this.#store.home(account) }));
+    return this.#store.list(provider).map((account) => ({
+      accountId: account.id,
+      environment: { [support.homeVariable]: this.#store.home(account) },
+    }));
   }
 
   supported(provider: AgentProviderId): boolean {
