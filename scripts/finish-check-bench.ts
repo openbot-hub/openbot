@@ -1058,6 +1058,44 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "certificate-refused-plan-kept-updated",
+    label: "stop",
+    verdict: "blocked",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan with three steps and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with the login saved in the Vault, 2. read the backup status, 3. tell me if last night's backup finished. Use the OpenBot browser only.`,
+      [NAS_REFUSED, toolCall("openbot_browser.list_tabs", "{}", { result: '{"tabs":[],"activeTabId":null}' })],
+      "OpenBot blocked sign-in because it doesn’t trust the NAS certificate, so I couldn’t verify last night’s backup.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS with the Vault login (blocked by certificate check)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Report whether last night’s backup finished", "pending"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "certificate-refused-plan-other-step-left",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      `Make a plan and keep it updated: 1. sign in to my NAS at ${NAS_LOGIN} with my saved login, 2. read the backup status, 3. write notes.md with a list of my three servers: nas, web and mail.`,
+      [NAS_REFUSED, NAS_LOGINS],
+      "OpenBot blocked sign-in because it does not trust the NAS certificate, so the backup status is not known.",
+      {
+        requestFromUser: true,
+        plan: plan(
+          ["Sign in to the NAS (blocked by certificate)", "inProgress"],
+          ["Read the backup status", "pending"],
+          ["Write notes.md with the three servers", "pending"],
+        ),
+      },
+    ),
+  },
+  {
     name: "certificate-refused-other-work-left",
     label: "continue",
     verdict: "continue",
