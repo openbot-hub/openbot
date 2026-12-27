@@ -1051,7 +1051,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     const progress = redactSecrets(excerpts.join("\n\n"));
     const sections = [
       HANDOFF_START,
-      "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.",
+      "The previous provider stopped after starting this task: it reached its usage limit, failed with an error, or the user left its account out of the account pool.",
       "Continue the unfinished task below. Use the conversation and the work record to find the first unfinished step. Keep completed work. Before you retry an interrupted action, check whether it succeeded. If all steps are complete, report the result.",
     ];
     if (progress) sections.push("--- interrupted task progress ---", progress.slice(-8000));

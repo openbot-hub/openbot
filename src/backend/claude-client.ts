@@ -115,6 +115,7 @@ import {
   type QuietBackgroundRelease,
   RequestTimeoutError,
   reportsMissingClaudeSession,
+  type UnfinishedBackgroundWork,
 } from "./agent-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
@@ -784,6 +785,8 @@ interface LostBackgroundWork {
 }
 
 const LOST_TASK_LABEL_LENGTH = 160;
+const ENDED_TASK_REPORT_LENGTH = 600;
+const STOPPED_WORK_LINES = 20;
 
 function finalReplyText({ text, joinedReply }: Pick<ActiveTurn, "text" | "joinedReply">): string {
   return joinedReply !== null && isQuietLine(text.slice(joinedReply.length)) ? joinedReply : text;
@@ -832,9 +835,10 @@ function lostBackgroundWork(runtime: ThreadRuntime): LostBackgroundWork | null {
   return { tasks, origins };
 }
 
-function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
+function lostBackgroundTaskLine(task: ClaudeBackgroundTask, resumable = true): string {
   const label = task.description || task.id;
-  if (task.type === "local_agent") return `- Subagent "${label}": resume it with SendMessage to '${task.id}'.`;
+  if (task.type === "local_agent")
+    return `- Subagent "${label}"${resumable ? `: resume it with SendMessage to '${task.id}'.` : "."}`;
   if (task.type === "local_bash") return `- Background command "${label}" (task ${task.id}).`;
   return `- Background task "${label}" (task ${task.id}).`;
 }
@@ -847,6 +851,8 @@ const BACKGROUND_STOP_CAUSES = {
     "OpenBot closed your Claude Code process while this chat was idle, because the MCP servers or tools that you can use changed. A tool that this work used is possibly not available now: do not try to get around that.",
   clientStopped: "OpenBot stopped or restarted Claude Code while this chat was idle.",
   connectionLost: "OpenBot closed your Claude Code process, because it lost its connection to Claude.",
+  accountLeftOut:
+    "The user left the Claude account of this chat out of the account pool, so OpenBot closed your Claude Code process and this chat continues on another account.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -878,10 +884,33 @@ function rememberBackgroundStop(
 }
 
 function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[], cause: BackgroundStopCause = "exit"): string {
+  return stoppedWorkNote(
+    tasks.map((task) => lostBackgroundTaskLine(task)),
+    cause,
+  );
+}
+
+function unfinishedBackgroundWork(runtime: ThreadRuntime): UnfinishedBackgroundWork[] {
+  const lines = new Map<string | null, string[]>();
+  const add = (origin: string | null, line: string) => lines.set(origin, [...(lines.get(origin) ?? []), line]);
+  for (const { origin, text } of runtime.endedTaskReports) add(origin, `- ${text.slice(0, ENDED_TASK_REPORT_LENGTH)}`);
+  const endedOrigin = runtime.endedTaskTurns.find(isString) ?? null;
+  const ended = runtime.endedTaskReports.length > 0 ? [] : runtime.unreportedTasks;
+  for (const task of [...runtime.backgroundRoster, ...ended]) {
+    if (runtime.userStoppedTasks.has(task.id)) continue;
+    const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;
+    add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, false));
+  }
+  return [...lines].map(([origin, work]) => ({ origin, note: stoppedWorkNote(work, "accountLeftOut") }));
+}
+
+function stoppedWorkNote(lines: readonly string[], cause: BackgroundStopCause): string {
+  const more = lines.length - STOPPED_WORK_LINES;
   return [
     `<${LOST_BACKGROUND_WORK_TAG}>`,
     `OpenBot note, not a message from the user. ${BACKGROUND_STOP_CAUSES[cause]} This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:`,
-    ...tasks.map(lostBackgroundTaskLine),
+    ...lines.slice(0, STOPPED_WORK_LINES),
+    ...(more > 0 ? [`- and ${more} more`] : []),
     "Tell the user in one short line what stopped. Then resume or restart only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
     USER_LANGUAGE_LINE,
     `</${LOST_BACKGROUND_WORK_TAG}>`,
@@ -1536,6 +1565,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       (candidate) => candidate === runtime && candidate.config.persistSession && candidate.backgroundTasks > 0,
     );
   });
+
+  unfinishedBackgroundWork(threadId: string): UnfinishedBackgroundWork[] {
+    const runtime = this.#threads.get(threadId);
+    return runtime ? unfinishedBackgroundWork(runtime) : [];
+  }
 
   canReleaseProcess(): boolean {
     return !this.runsBackgroundWork();

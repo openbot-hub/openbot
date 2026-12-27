@@ -6495,6 +6495,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (providerChanged || previous?.model !== agent.model || previous?.reasoningEffort !== agent.reasoningEffort)
       this.#compaction.dropPreparedCompactions(agent.id);
     if (previous && providerChanged) {
+      if (move === "pool") yield* this.#moveWorkOffLeftOutAccount(previous);
       for (const threadId of this.#handedOverThreads(previous))
         this.#store.database.deactivateProviderSessions(threadId);
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
@@ -6560,7 +6561,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       returnOnly ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
-      !this.#hasWaitingWork(agentId)
+      !(this.#hasWaitingWork(agentId) || this.#workOnLeftOutAccount(agent).length > 0)
         ? null
         : (this.#poolMove(agent) ?? this.#builderAccountMove(agent));
     if (pooled)
@@ -6838,12 +6839,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : null;
   }
 
-  #poolMoveWaits(agentId: string): Effect.Effect<boolean> {
+  #poolMoveWaits(agentId: string, move: ModelMove | null): Effect.Effect<boolean> {
     const agent = this.#store.get(agentId);
     if (!agent || !this.#usageLimits.mayDrain(agentId) || !this.#usageLimitReady(agentModelChoice(agent), agentId))
       return Effect.succeed(false);
+    if (move === "pool" && this.#workOnLeftOutAccount(agent).length > 0) return Effect.succeed(false);
     return this.#threads.runsBackgroundWorkIn(this.#handedOverThreads(agent));
   }
+
+  #onLeftOutAccount(agent: AgentSummary): boolean {
+    const { provider, providerAccountId } = agentModelChoice(agent);
+    const leftOut = this.#providers.accountPool(provider)?.leftOut ?? [];
+    return leftOut.includes(providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) && this.#movesInPool(agent);
+  }
+
+  #workOnLeftOutAccount(agent: AgentSummary) {
+    if (!this.#onLeftOutAccount(agent)) return [];
+    return this.#handedOverThreads(agent)
+      .flatMap((threadId) => this.#store.database.listProviderSessions(threadId))
+      .filter((session) => session.state === "active")
+      .flatMap(({ threadId, externalSessionId }) => {
+        const client = this.#conversation.openClientFor(externalSessionId);
+        const work = client?.unfinishedBackgroundWork?.(externalSessionId) ?? [];
+        return work.length > 0 ? [{ threadId, externalSessionId, work }] : [];
+      });
+  }
+
+  readonly #moveWorkOffLeftOutAccount = Effect.fn("AgentService.moveWorkOffLeftOutAccount")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+  ) {
+    for (const { threadId, externalSessionId, work } of this.#workOnLeftOutAccount(agent)) {
+      yield* this.#turn.moveBackgroundWork(agent.id, externalSessionId, work).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("An agent left its account, but its stopped background work could not continue.", {
+              agentId: agent.id,
+              error: failure.cause,
+            }),
+          ),
+        ),
+      );
+      yield* this.#threads.endThreadContext(threadId);
+    }
+  });
 
   #handedOverThreads(agent: AgentSummary): string[] {
     return [
@@ -7671,7 +7710,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               move.move === "return" ||
               move.move === "trial-return" ||
               isHigherBackupMove(move.move)) &&
-            (yield* this.#poolMoveWaits(agentId))
+            (yield* this.#poolMoveWaits(agentId, move.move))
           ) {
             logger.info("A model move waits: the agent's Claude session still runs background work.", {
               agentId,
@@ -8950,6 +8989,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#poolReads.delete(provider);
         this.#refreshPoolInUse(provider);
         if (enabled) this.#readUsageWhenStale(provider);
+        for (const agent of this.#store.list())
+          if (agentModelChoice(agent).provider === provider && this.#workOnLeftOutAccount(agent).length > 0)
+            this.#drain.scheduleDrain(agent.id);
         return this.getStatus();
       }),
       toLifecycleFailed("setProviderAccountPool"),

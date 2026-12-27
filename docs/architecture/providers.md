@@ -720,6 +720,13 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   thread (#38304). A thread that is opened again runs as usual. An automatic archive does not stop background
   work. Only the Claude client has a stop for background work: with another provider the background
   work goes on, but a turn that starts by itself in the closed thread is interrupted. Codex keeps its background terminals, as above.
+- An automatic move in the account pool waits while the agent's Claude session runs background work
+  (`AgentService.#poolMoveWaits`, #12205). When the user leaves the agent's account out of the pool, the move does not
+  wait (#42179): after a running turn, OpenBot closes the sessions with background work and moves the agent. The
+  request behind that work goes back in the queue with a list of what stopped, so the agent continues on the new
+  account with no new message. In a channel and in a routine thread, the next turn gets the list
+  (`TurnLifecycle.moveBackgroundWork`). An agent that chose the account itself stays, and so does each agent while no
+  account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
