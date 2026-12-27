@@ -156,6 +156,7 @@ import { encodedAfterProvider, providerModelValueAfterProvider } from "./encoded
 import { IdleThreadPool } from "./idle-thread-pool";
 import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
+import { isPythonKimiCli } from "./kimi-region";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import {
   type DynamicToolNamespace,
@@ -1382,9 +1383,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   start(): void {
     if (this.running) return;
     this.#scope = Scope.makeUnsafe();
-    if (this.#flavor.mcpToolCheck) {
-      this.#mcpToolCheck = new McpToolCheck(this.#flavor.mcpToolCheck, this.#scope, !!this.options.confine);
-    }
     if (this.#flavor.toolLoopRefusal)
       this.#toolLoopCheck = new McpToolCheck("opencode", this.#scope, !!this.options.confine);
     this.#promptAnswered = false;
@@ -2366,6 +2364,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#startTimeoutMs = timeoutMs;
     this.#initialization = yield* this.#initializeConnection(connection).pipe(startTimeout);
     const initialization = this.#initialization;
+    if (this.#flavor.mcpToolCheck) {
+      const { agentInfo } = initialization;
+      const kind = agentInfo && isPythonKimiCli(agentInfo) ? "kimi-cli" : this.#flavor.mcpToolCheck;
+      this.#mcpToolCheck = new McpToolCheck(kind, this.#scope, !!this.options.confine);
+    }
     try {
       providerResult(
         yield* Effect.result(

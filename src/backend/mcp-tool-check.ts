@@ -23,17 +23,15 @@ const KIMI_SCHEMA_BYTES = 15_000;
 const KIMI_CLI_FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/u;
 
 const kimiSchema: McpToolRule = (_name, schema) =>
-  Buffer.byteLength(JSON.stringify(schema ?? {})) > KIMI_SCHEMA_BYTES ||
-  expandedSchemaExceeds(schema, KIMI_SCHEMA_BYTES)
-    ? "unsupported_schema"
-    : null;
+  Buffer.byteLength(JSON.stringify(schema ?? {})) > KIMI_SCHEMA_BYTES ? "unsupported_schema" : null;
 
 const loopingSchema: McpToolRule = (_name, schema) => (hasSchemaLoop(schema) ? "unsupported_schema" : null);
 
 const rules = {
   muse: loopingSchema,
   opencode: loopingSchema,
-  kimi: kimiSchema,
+  kimi: (name, schema) =>
+    expandedSchemaExceeds(schema, KIMI_SCHEMA_BYTES) ? "unsupported_schema" : kimiSchema(name, schema),
   "kimi-cli": (name, schema) =>
     KIMI_CLI_FUNCTION_NAME.test(name) ? kimiSchema(name, schema) : "unsupported_tool_name",
 } satisfies Record<string, McpToolRule>;

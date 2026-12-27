@@ -28,10 +28,10 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
 ) {
   const bearer = randomBytes(32).toString("base64url");
   registerSecretValue(bearer);
-  let port = 0;
 
   const answer = Effect.fnUntraced(function* (request: IncomingMessage, response: ServerResponse) {
-    if (!allowedHost(request.headers.host, port) || !authorized(request, bearer)) return refuse(response, 403);
+    if (!allowedHost(request.headers.host, request.socket.localPort ?? 0) || !authorized(request, bearer))
+      return refuse(response, 403);
     const method = request.method ?? "";
     if (method !== "POST" && method !== "GET" && method !== "DELETE") return refuse(response, 405);
     const controller = new AbortController();
@@ -83,11 +83,10 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     server.close();
     return yield* new McpOperationError({ cause: new Error("The MCP tool filter has no loopback port.") });
   }
-  port = address.port;
   const relayed: HttpMcpServer = {
     type: "http",
     name: target.name,
-    url: `http://127.0.0.1:${port}/mcp`,
+    url: `http://127.0.0.1:${address.port}/mcp`,
     headers: [{ name: "Authorization", value: `Bearer ${bearer}` }],
   };
   const close = Effect.callback<void>((resume) => {
