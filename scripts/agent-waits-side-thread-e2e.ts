@@ -840,6 +840,36 @@ try {
     return { rows: stored(thread.threadId).length };
   });
 
+  await step("A run that names a wait of a workflow thread keeps its status in that thread (#42424)", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Flow", description: "Builds workflows", avatarSeed: "flow-status", avatarHue: null }),
+    );
+    const thread = threads.create({
+      agentId: owner.id,
+      origin: "user",
+      title: "Release workflow",
+      titleSource: "agent",
+      workflowId: "workflow-status",
+    });
+    const event = createIdleRoutine(owner.id, "Build ended", "Check the build.");
+    const request = await requestInTurn(owner.id, "Tell me when the build ends.", thread.taskId);
+    const waitId = String(awaitEvent(owner.id, thread.threadId, request, "Build runs").value.waitId);
+    const run = await runCauseEffect(
+      scheduler.runWithPayload({ agentId: owner.id, routineId: event.id, payload: "exit 1", source: "script", waitId }),
+    );
+    assert.ok(run.deliveryId);
+    assert.equal(deliveryTask(run.deliveryId), thread.taskId);
+    await runCauseEffect(mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(mailbox.markRunning(run.deliveryId, `workflow-status-turn-${++turn}`));
+    await endRun(owner.id, run.deliveryId, "failed", "The provider stopped.");
+    const statuses = (threadId: string) =>
+      conversation
+        .ensureSnapshot(owner.id, threadId)
+        .messages.flatMap((message) => parseRoutineRunConversationEventItemType(message.itemType)?.status ?? []);
+    assert.deepEqual([statuses(thread.threadId), statuses(owner.threadId ?? "")], [["failed"], []]);
+    return { status: "failed" };
+  });
+
   await step("The second step of a workflow run for one agent keeps its own state", async () => {
     const step = (id: string, second: number, status: "completed" | "failed"): ConversationMessage => ({
       id,

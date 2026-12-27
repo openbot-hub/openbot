@@ -260,7 +260,7 @@ export class RoutineCards {
     status: RoutineRun["status"],
     error: string | null,
   ): RoutineRun {
-    return this.#source(run.agentId, threadId)
+    return this.#threads.taskForThread(threadId)?.agentId === run.agentId
       ? this.#record(run, threadId, status, error, undefined, "wait-thread")
       : this.#routines.updateRunStatus(run.id, status, error);
   }
