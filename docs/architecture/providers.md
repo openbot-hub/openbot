@@ -2894,7 +2894,7 @@ The same agent calls start a provider that OpenBot paused after 3 failed starts,
 with the same 20 second wait (`#startPausedForAgent`, #42828). The failures stay counted, so a failed try
 plans no retry of its own, and it shows no alert. After such a try, a call that names the provider starts
 it again only after 30 seconds, and a call that names no provider only after 5 minutes; an action of the user
-on the provider ends this wait. A provider that waits for a fix by the user stays stopped
+on the provider ends this wait. Calls that name no provider start at most two of them at a time. A provider that waits for a fix by the user stays stopped
 (`userMustFixStart`), and one with an open sign-in or a CLI update is not started. The Providers page and the
 automatic refresh do not start a paused provider.
 

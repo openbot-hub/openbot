@@ -607,6 +607,7 @@ export class ProviderRuntime implements ProviderPort {
   #missingRecheck: { forAgent: boolean; done: Deferred.Deferred<AgentStatus> } | null = null;
   #missingLookupsForgottenAt = 0;
   readonly #agentStartedAt = new Map<AgentProvider, number>();
+  readonly #unnamedAgentStarts = Semaphore.makeUnsafe(LAUNCH_START_CONCURRENCY);
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
   #providerActivation = Semaphore.makeUnsafe(1);
@@ -2373,8 +2374,8 @@ export class ProviderRuntime implements ProviderPort {
     const recheck = yield* Effect.all(
       [
         mayChange ? this.recheckMissingProviders({ providers, forAgent: true }) : Effect.void,
-        Effect.forEach(paused, (provider) => this.#startPausedForAgent(provider), {
-          concurrency: LAUNCH_START_CONCURRENCY,
+        Effect.forEach(paused, (provider) => this.#startPausedForAgent(provider, providers !== undefined), {
+          concurrency: "unbounded",
           discard: true,
         }),
       ],
@@ -2384,31 +2385,45 @@ export class ProviderRuntime implements ProviderPort {
   }).bind(this);
 
   #pausedProvidersToStart(named?: readonly AgentProvider[]): AgentProvider[] {
-    if (this.#hooks.isStopping()) return [];
-    const gapMs = named ? NAMED_PAUSED_START_GAP_MS : UNNAMED_PAUSED_START_GAP_MS;
     return (this.#status.providers ?? [])
       .map((row) => row.id)
       .filter((provider) => {
         if (named && !named.includes(provider)) return false;
-        if (!this.startPausedAfterFailures(provider)) return false;
-        if (this.#signInOpen(provider) || this.isReplacingCli(provider)) return false;
-        if (this.#providerStarts.has(provider)) return named !== undefined;
-        return Date.now() - (this.#agentStartedAt.get(provider) ?? 0) >= gapMs;
+        if (this.#providerStarts.has(provider)) return Boolean(named) && this.startPausedAfterFailures(provider);
+        return this.#mayStartPausedForAgent(provider, named !== undefined);
       });
+  }
+
+  #mayStartPausedForAgent(provider: AgentProvider, named: boolean): boolean {
+    const gapMs = named ? NAMED_PAUSED_START_GAP_MS : UNNAMED_PAUSED_START_GAP_MS;
+    return (
+      !this.#hooks.isStopping() &&
+      this.startPausedAfterFailures(provider) &&
+      !this.#signInOpen(provider) &&
+      !this.isReplacingCli(provider) &&
+      Date.now() - (this.#agentStartedAt.get(provider) ?? 0) >= gapMs
+    );
   }
 
   readonly #startPausedForAgent = Effect.fn("ProviderRuntime.startPausedForAgent")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
+    named: boolean,
   ) {
-    logger.info("An agent asked for a paused provider, so OpenBot starts it again.", { provider });
-    yield* this.#startProvider(provider, {
-      preserveCheckErrors: true,
-      refreshRuntimeInBackground: true,
-      waitForModels: true,
-      quietFailure: true,
-    }).pipe(Effect.ignore);
-    this.#agentStartedAt.set(provider, Date.now());
+    const running = this.#providerStarts.get(provider);
+    if (running) return yield* Deferred.await(running).pipe(Effect.ignore);
+    const start = Effect.gen({ self: this }, function* () {
+      if (!this.#mayStartPausedForAgent(provider, named)) return;
+      logger.info("An agent asked for a paused provider, so OpenBot starts it again.", { provider });
+      yield* this.#startProvider(provider, {
+        preserveCheckErrors: true,
+        refreshRuntimeInBackground: true,
+        waitForModels: true,
+        quietFailure: true,
+      }).pipe(Effect.ignore);
+      this.#agentStartedAt.set(provider, Date.now());
+    });
+    yield* named ? start : this.#unnamedAgentStarts.withPermits(1)(start);
   });
 
   #forgetStartFailures(provider: AgentProvider): void {
