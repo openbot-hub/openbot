@@ -1334,7 +1334,10 @@ The browser host owns the protection state and serializes entry behind existing 
 resolves fields before consent and checks the document and origin again before entry. After it enters a
 password, the field must hold the exact value, or the same number of one mask character (`*`, `•` or
 `●`), because some pages keep the real value in another field. A value of
-another length fails. The host
+another length fails. With `submission=click`, the host waits for the page to turn the button on: up to
+7 seconds after a password, because a robot check can keep the button off for some seconds after each
+change of a field, and 2 seconds after a code, because a page can send a code by itself, refuse it and
+turn the button on again. The host
 ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
 "secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation

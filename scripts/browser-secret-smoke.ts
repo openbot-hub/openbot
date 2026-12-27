@@ -367,6 +367,8 @@ const PASSCODE_PAGES = [
   { name: "newPageAtOnce", method: "password", moves: "new-page", after: 0, signsIn: true },
   { name: "newPageAfter300ms", method: "password", moves: "new-page", after: 300, signsIn: true },
   { name: "newPageAfter2500ms", method: "password", moves: "new-page", after: 2_500, signsIn: true },
+  { name: "buttonOnAfter3000ms", method: "password", moves: "button-on", after: 3_000, signsIn: true },
+  { name: "codeButtonOnAfter3000ms", method: "authenticator", moves: "button-on", after: 3_000, signsIn: false },
   { name: "inPagePassword", method: "password", moves: "in-page", after: 300, signsIn: true },
   { name: "inPageCode", method: "authenticator", moves: "in-page", after: 300, signsIn: true },
   { name: "inPageFieldStays", method: "password", moves: "address-only", after: 300, signsIn: false },
@@ -424,8 +426,7 @@ async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
     ...results,
   };
   await writeJsonReport(".openbot-build/browser-secret-passcode-signs-in.json", report);
-  if (report.status !== "passed")
-    throw new Error(`A page that signed in by itself got the wrong result: ${JSON.stringify(report)}`);
+  if (report.status !== "passed") throw new Error(`A passcode page got the wrong result: ${JSON.stringify(report)}`);
 }
 
 async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
@@ -1205,11 +1206,13 @@ export async function runSecretHandoffScenario(
       const signIn =
         moves === "new-page"
           ? "location.href = '/complete'"
-          : `history.pushState({}, '', '/complete')${moves === "in-page" ? "; document.body.innerHTML = '<h1>Signed in</h1>'" : ""}`;
+          : moves === "button-on"
+            ? "document.querySelector('#sign-in').disabled = false"
+            : `history.pushState({}, '', '/complete')${moves === "in-page" ? "; document.body.innerHTML = '<h1>Signed in</h1>'" : ""}`;
       return new Response(
         `<!doctype html><title>Passcode</title><body>
         <label>Passcode<input id="passcode" ${field} oninput="if (this.value.length === ${url.searchParams.get("length")}) { ${after === 0 ? signIn : `setTimeout(() => { ${signIn}; }, ${after})`} }"></label>
-        <button id="sign-in" type="button" disabled>Sign in</button></body>`,
+        <button id="sign-in" type="button" disabled onclick="location.href = '/complete'">Sign in</button></body>`,
         { headers: { "Content-Type": "text/html" } },
       );
     }

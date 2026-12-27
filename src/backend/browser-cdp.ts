@@ -110,6 +110,7 @@ import {
   browserFailure,
   browserSync,
   keptValueFailure,
+  SUBMIT_BUTTON_NOT_READY,
   secureInputFailure,
 } from "./browser-effects";
 import {
@@ -154,6 +155,17 @@ import type { VaultCardSecret } from "./vault-items";
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
 
 const ACTION_TIMEOUT_MS = 10_000;
+export const SECURE_ENTRY_TIMEOUT_MS = 10_000;
+export const SUBMIT_BUTTON_WAIT_MS = 7_000;
+const SUBMIT_BUTTON_MIN_WAIT_MS = 2_000;
+const SUBMIT_CLICK_RESERVE_MS = 1_000;
+
+function submitButtonWaitMs(entryElapsedMs: number, entersCode: boolean): number {
+  if (entersCode) return SUBMIT_BUTTON_MIN_WAIT_MS;
+  const remaining = SECURE_ENTRY_TIMEOUT_MS - SUBMIT_CLICK_RESERVE_MS - entryElapsedMs;
+  return Math.max(SUBMIT_BUTTON_MIN_WAIT_MS, Math.min(SUBMIT_BUTTON_WAIT_MS, remaining));
+}
+
 const UNSAVED_CHANGES_ADVICE =
   "Do not repeat it. Save the changes on the page, or open the address in a new tab. close_tab closes the page with no question and loses text that was not saved: if the user typed it, ask the user first.";
 export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
@@ -704,6 +716,7 @@ export class BrowserCdpEngine {
       enter: (
         values: readonly string[],
         vault: boolean,
+        entersCode: boolean,
         onValuesTyped: () => void,
       ) => Effect.Effect<void, BrowserOperationError>;
       clear: (secrets: readonly string[], keepPassword: boolean) => Effect.Effect<boolean, BrowserOperationError>;
@@ -921,8 +934,9 @@ export class BrowserCdpEngine {
         node.sessionId,
         node.contextId,
       );
-    const enter = (values: readonly string[], vault: boolean, onValuesTyped: () => void) =>
-      this.#leaseEffect((send) =>
+    const enter = (values: readonly string[], vault: boolean, entersCode: boolean, onValuesTyped: () => void) => {
+      const startedAt = Date.now();
+      return this.#leaseEffect((send) =>
         Effect.gen({ self: this }, function* () {
           if (generation !== this.#documentGeneration)
             return yield* browserFailure(new Error("Authentication page changed."));
@@ -1042,7 +1056,7 @@ export class BrowserCdpEngine {
             yield* this.#callOnNode(
               send,
               button.backendNodeId,
-              `function(origin, expected) {
+              `function(origin, expected, waitMs) {
                 return new Promise((resolve, reject) => {
                   const finish = (error) => { observer.disconnect(); clearTimeout(timer); error ? reject(new Error(error)) : resolve(); };
                   const check = () => {
@@ -1050,13 +1064,13 @@ export class BrowserCdpEngine {
                     if (!this.disabled && this.getAttribute('aria-disabled') !== 'true') finish();
                   };
                   const observer = new MutationObserver(check);
-                  const timer = setTimeout(() => finish('Authentication submit button is not ready.'), 2000);
+                  const timer = setTimeout(() => finish(${JSON.stringify(SUBMIT_BUTTON_NOT_READY)}), waitMs);
                   observer.observe(this, { attributes: true });
                   observer.observe(this.getRootNode(), { childList: true, subtree: true });
                   check();
                 });
               }`,
-              [nodes.origin, nodes.fingerprints.at(-1)],
+              [nodes.origin, nodes.fingerprints.at(-1), submitButtonWaitMs(Date.now() - startedAt, entersCode)],
               button.sessionId,
               button.contextId,
             );
@@ -1093,6 +1107,7 @@ export class BrowserCdpEngine {
           );
         }),
       );
+    };
     const keptPasswordNodes = () => [
       ...nodes.inputs.filter((_, index) => nodes.typedPasswords[index] && !nodes.kinds[index]?.oneTimeCode),
       ...(nodes.companion ? [nodes.companion] : []),
