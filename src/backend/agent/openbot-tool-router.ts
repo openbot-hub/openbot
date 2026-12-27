@@ -4673,8 +4673,10 @@ export class OpenBotToolRouter {
       agentId,
       threadId,
       turnId: params.turnId,
+      callId: request.id,
       tool: params.tool,
       arguments: params.arguments,
+      giveCard: (cardId, callId) => this.#attention.giveCard(cardId, callId),
       readInputs: (paths) => this.#readCreditMediaInputs(agentId, paths),
       approve: (reason, offer) =>
         this.#attention.awaitMediaApproval(client, request, approval(reason), offer).pipe(

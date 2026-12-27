@@ -26,10 +26,10 @@ import {
   type VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Exit, Fiber, Option, type Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, type Scope } from "effect";
 import { z } from "zod";
 import { imageSizeOfBytes } from "../image-size";
-import type { DynamicToolResult } from "../protocol";
+import type { DynamicToolResult, RequestId } from "../protocol";
 import type { CreditMediaInputRead, CreditMediaWorkflows } from "../workflows/credit-media";
 import type { CreditAnswerVia, CreditsHoldAnswer, CreditsHoldCall, CreditsHoldWallet } from "./attention-registry";
 import { generatedImageName, generatedVideoName } from "./image-generation";
@@ -51,6 +51,8 @@ export const DEFAULT_MEDIA_APPROVAL_CREDITS = 50;
 const FIRST_FRAME_SETS_ASPECT: ReadonlySet<string> = new Set(["seedance-2.6", "seedance-2.5", "seedance-2.5-flash"]);
 
 const UNFINISHED_JOB_MS = 60 * 60_000;
+
+const CALL_AGAIN_LIMIT_MS = 20 * 60_000;
 
 const localPath = z.string().trim().min(1).max(INPUT_LIMITS.path);
 const modelId = z.string().trim().min(1).max(80);
@@ -122,8 +124,10 @@ export interface CreditMediaToolCall {
   agentId: string;
   threadId: string;
   turnId: string;
+  callId: RequestId;
   tool: string;
   arguments: unknown;
+  giveCard: (cardId: RequestId, callId: RequestId | null) => void;
   readInputs: (paths: readonly string[]) => Effect.Effect<readonly Uint8Array[], CreditMediaToolInputFailed>;
   approve: (reason: string, offer: MediaApprovalOffer) => Effect.Effect<CreditMediaApproval>;
   hold: (
@@ -239,6 +243,31 @@ interface PlannedJob {
 
 const STILL_MAKING_NOTE =
   "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
+
+function callAgainResult({ run, current, cardId, startedAt }: WaitingCall): DynamicToolResult {
+  const { kind } = run.facts;
+  const again = `Call ${current.tool} again now with the same arguments`;
+  return openBotToolResult({
+    status: "waiting",
+    waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
+    next:
+      cardId === null
+        ? `The ${kind} is not ready yet. ${again} to wait for it; that call does not start or charge a second ${kind}.`
+        : `The user has not answered the card yet. The card stays open, and nothing was spent. ${again} to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
+  });
+}
+
+function waitEndedResult({ run, current }: WaitingCall): DynamicToolResult {
+  const { kind } = run.facts;
+  if (run.delivering)
+    return openBotToolResult({
+      status: "making",
+      next: `The ${kind} is still being made. It shows in the chat when it is ready. Do not call ${current.tool} again for it.`,
+    });
+  return openBotToolFailure(
+    `Nobody answered in ${CALL_AGAIN_LIMIT_MS / 60_000} minutes, so OpenBot stopped this step. The ${kind} was not made, and nothing was spent. Do not call ${current.tool} again in this turn. Tell the user this in one short sentence, and that they can ask for it again.`,
+  );
+}
 
 const lateResultSchema = z.object({ file: z.string().optional(), error: z.string().optional() });
 
@@ -611,6 +640,52 @@ interface RunningJob {
   lateNoted: boolean;
 }
 
+interface WaitingCall {
+  key: string;
+  current: CreditMediaToolCall;
+  limit: CreditMediaAnswerBefore;
+  run: CreditMediaRun;
+  startedAt: number;
+  cardId: RequestId | null;
+  nextCall: Deferred.Deferred<void> | null;
+}
+
+interface StartedCall extends WaitingCall {
+  fiber: Fiber.Fiber<DynamicToolResult>;
+}
+
+function waitingKey({ agentId, threadId, turnId, tool, arguments: args }: CreditMediaToolCall): string {
+  const parsed = (tool === GENERATE_IMAGE_TOOL ? generateImageToolSchema : generateVideoToolSchema).safeParse(args);
+  return JSON.stringify([agentId, threadId, turnId, tool, parsed.success ? parsed.data : args]);
+}
+
+function rejoinableCall(waiting: WaitingCall): CreditMediaToolCall {
+  const ask = <A>(show: (call: CreditMediaToolCall) => Effect.Effect<A>) =>
+    Effect.suspend(() => (waiting.nextCall ? Deferred.await(waiting.nextCall) : Effect.void)).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          waiting.startedAt = Date.now();
+          waiting.cardId = waiting.current.callId;
+          return show(waiting.current);
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          waiting.startedAt = Date.now();
+          waiting.cardId = null;
+        }),
+      ),
+    );
+  return {
+    ...waiting.current,
+    approve: (reason, offer) => ask((call) => call.approve(reason, offer)),
+    hold: (reason, hold) => ask((call) => call.hold(reason, hold)),
+    get answerBefore() {
+      return waiting.limit;
+    },
+  };
+}
+
 function requestKey(call: CreditMediaToolCall, args: JobArguments, inputs: Inputs): string {
   return JSON.stringify([call.agentId, call.tool, args, inputs]);
 }
@@ -723,6 +798,7 @@ export class CreditMediaTools {
   readonly #options: CreditMediaToolsOptions;
   readonly #unfinished = new Map<string, UnfinishedJob>();
   readonly #running = new Set<RunningJob>();
+  readonly #waiting = new Set<StartedCall>();
 
   constructor(options: CreditMediaToolsOptions) {
     this.#options = options;
@@ -734,11 +810,84 @@ export class CreditMediaTools {
       if (!media?.available()) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
       return yield* this.#list(media, call);
     }
+    yield* this.#dropEndedCalls(call);
+    const key = waitingKey(call);
+    const earlier = [...this.#waiting].find((waiting) => waiting.nextCall && waiting.key === key);
+    if (earlier) return yield* this.#untilLimit(this.#rejoin(earlier, call));
     const run = startRun(call, call.tool === GENERATE_IMAGE_TOOL ? "image" : "video");
-    return yield* this.#generateTool(media, call, run).pipe(
+    const limit = call.answerBefore;
+    if (!limit || limit.at === null) return yield* this.#reported(media, call, run);
+    const waiting: WaitingCall = {
+      key,
+      current: call,
+      limit,
+      run,
+      startedAt: run.window.startedAt,
+      cardId: null,
+      nextCall: null,
+    };
+    const fiber = yield* this.#reported(media, rejoinableCall(waiting), run).pipe(
+      Effect.forkIn(this.#options.scope(), { startImmediately: true }),
+    );
+    const started: StartedCall = Object.assign(waiting, { fiber });
+    this.#waiting.add(started);
+    return yield* this.#untilLimit(started);
+  }).bind(this);
+
+  #reported(media: CreditMediaWorkflows | null, call: CreditMediaToolCall, run: CreditMediaRun) {
+    return this.#generateTool(media, call, run).pipe(
       Effect.onExit((exit) => (run.delivering ? Effect.void : this.#report(run, exitOutcome(exit, run.facts.outcome)))),
     );
-  }).bind(this);
+  }
+
+  #dropEndedCalls({ threadId, turnId }: CreditMediaToolCall) {
+    const ended = [...this.#waiting].filter(
+      ({ current, startedAt, nextCall }) =>
+        nextCall &&
+        ((current.threadId === threadId && current.turnId !== turnId) || Date.now() - startedAt > UNFINISHED_JOB_MS),
+    );
+    for (const waiting of ended) this.#waiting.delete(waiting);
+    return Effect.forEach(ended, ({ run, fiber }) => (run.delivering ? Effect.void : Fiber.interrupt(fiber)), {
+      discard: true,
+    });
+  }
+
+  #rejoin(waiting: StartedCall, call: CreditMediaToolCall): StartedCall {
+    const { nextCall, cardId } = waiting;
+    waiting.current = call;
+    waiting.limit = call.answerBefore ?? { at: null, late: null };
+    waiting.nextCall = null;
+    if (cardId !== null) call.giveCard(cardId, call.callId);
+    if (nextCall) Deferred.doneUnsafe(nextCall, Effect.void);
+    return waiting;
+  }
+
+  #untilLimit(waiting: StartedCall): Effect.Effect<DynamicToolResult> {
+    const { fiber, run, limit } = waiting;
+    const result = Fiber.join(fiber);
+    return Effect.raceFirst(
+      result.pipe(Effect.map(Option.some)),
+      limitReached(limit).pipe(Effect.as(Option.none<DynamicToolResult>())),
+    ).pipe(
+      Effect.flatMap((ended) => {
+        if (Option.isSome(ended)) return Effect.succeed(ended.value);
+        if (run.delivering && limit.late) return result;
+        if (Date.now() - waiting.startedAt >= CALL_AGAIN_LIMIT_MS)
+          return (run.delivering ? Effect.void : Fiber.interrupt(fiber)).pipe(
+            Effect.andThen(Effect.sync(() => waitEndedResult(waiting))),
+          );
+        waiting.nextCall = Deferred.makeUnsafe<void>();
+        if (waiting.cardId !== null) waiting.current.giveCard(waiting.cardId, null);
+        return Effect.succeed(callAgainResult(waiting));
+      }),
+      Effect.onInterrupt(() => Fiber.interrupt(fiber)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!waiting.nextCall) this.#waiting.delete(waiting);
+        }),
+      ),
+    );
+  }
 
   #generateTool = Effect.fn("CreditMediaTools.generateTool")(function* (
     this: CreditMediaTools,

@@ -277,6 +277,8 @@ async function toolChecks() {
         agentId: "agent-1",
         threadId: "thread-1",
         turnId: "turn-1",
+        callId: "call-1",
+        giveCard: () => undefined,
         tool: "generate_video",
         arguments: args,
         readInputs: (paths) => Effect.succeed(paths.map(() => PNG)),

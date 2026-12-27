@@ -530,6 +530,7 @@ function creditsSum(values: readonly number[]): number {
 interface PendingApproval {
   client: AgentClient;
   id: RequestId;
+  callId?: RequestId | null;
   method: string;
   params: unknown;
   approval: AgentApproval;
@@ -2441,11 +2442,17 @@ export class AttentionRegistry {
     return this.#handedOverCalls.delete(requestId);
   }
 
+  giveCard(cardId: RequestId, callId: RequestId | null): void {
+    const pending = this.#approvals.get(cardId);
+    if (pending) pending.callId = callId;
+  }
+
   #approvalOfCall(client: AgentClient, requestId: RequestId): PendingApproval | undefined {
     for (const pending of this.#approvals.values()) {
       if (pending.client !== client) continue;
       const call = pending.ownerCall;
-      if (call ? !call.waiting && call.providerRequestId === requestId : pending.id === requestId) return pending;
+      const callId = pending.callId === undefined ? pending.id : pending.callId;
+      if (call ? !call.waiting && call.providerRequestId === requestId : callId === requestId) return pending;
     }
     return undefined;
   }

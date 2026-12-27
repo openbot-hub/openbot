@@ -278,6 +278,8 @@ const OPENBOT_TOOLS_REFUSED_NOTE =
 
 const MCP_TOOL_CALL_ANSWER_MARGIN_MS = 15_000;
 
+const MCP_TOOL_CALL_CUT_OFF_MARGIN_MS = 5_000;
+
 const SILENT_PROMPT = Symbol("silent prompt");
 
 const SESSION_STATE_UPDATES: ReadonlySet<SessionUpdate["sessionUpdate"]> = new Set([
@@ -8333,19 +8335,31 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         : [];
     const ownTurn = turn?.id === params.turnId ? turn : null;
     if (ownTurn) ownTurn.openbotToolCalls += 1;
+    const cutOff = new AbortController();
+    const cutOffTimer =
+      this.#flavor.ignoresMcpProgress && this.#flavor.mcpToolCallLimitMs !== undefined
+        ? setTimeout(
+            () => cutOff.abort(PROVIDER_STOPPED_WAITING),
+            this.#flavor.mcpToolCallLimitMs - MCP_TOOL_CALL_CUT_OFF_MARGIN_MS,
+          )
+        : undefined;
     const result = yield* this.#serverRequests
       .call(
         "item/tool/call",
         params,
-        signal,
+        AbortSignal.any([signal, cutOff.signal]),
         detachAfterMs,
         deadlines.length > 0 ? Math.min(...deadlines) : undefined,
         subagent,
       )
       .pipe(
         toProviderClientOperationError,
+        Effect.catch((failure) =>
+          cutOff.signal.aborted && !signal.aborted ? Effect.succeed(cutOffResult(params.tool)) : Effect.fail(failure),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
+            clearTimeout(cutOffTimer);
             if (!ownTurn) return;
             ownTurn.openbotToolCalls -= 1;
             ownTurn.lastActivityAt = Date.now();
@@ -8462,6 +8476,11 @@ type AcpToolCallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "
 
 const holdsPicture = (content: AcpToolCallUpdate["content"]) =>
   content?.some((block) => block.type === "content" && block.content.type === "image") === true;
+
+function cutOffResult(tool: string): DynamicToolResult {
+  const text = `OpenBot stopped waiting for ${tool}, because a tool call can take 3 minutes at most here. The step can be complete or not. Check its result before you call ${tool} again.`;
+  return { success: false, contentItems: [{ type: "inputText", text }] };
+}
 
 function waitsOrPolls(step: ThreadItem): boolean {
   const name = isString(step.name) ? step.name : "";
