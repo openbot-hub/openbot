@@ -420,6 +420,8 @@ export const messages = {
     "لا يمكن لـ {provider} استخدام خادم MCP ‏{name} لأنه لا يقبل اسم الأداة {tool}. لا يزال بإمكان المزوّدين الآخرين استخدام {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأن أداته {tool} لها تنسيق إدخال لا يدعمه {provider}. يعمل وكلاء {provider} بدون {name}. ولا يزال بإمكان الوكلاء مع مزوّدين آخرين استخدامه.",
+  "error.backend.mcpServerToolsLeftOut":
+    "لا يقبل {provider} هذه الأدوات من خادم MCP {name}: {tools}. تعمل الأدوات الأخرى في {name}. ويمكن للوكلاء مع مزوّدين آخرين استخدام جميع أدواته.",
   "error.backend.mcpServerToolCheckPending":
     "لا يستخدم وكلاء {provider} خادم MCP {name} في هذه الدردشة، لأن {name} لم يرسل قائمة أدواته في الوقت المحدد. يمكن لدردشة لاحقة استخدام {name} بعد أن يتحقق OpenBot من أدواته.",
   "error.backend.mcpServerStartAbandoned":

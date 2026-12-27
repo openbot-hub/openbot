@@ -484,6 +484,8 @@ export const messages = {
     "{provider} kann den MCP-Server {name} nicht verwenden, weil der Toolname {tool} nicht zulässig ist. Andere Anbieter können {name} weiter verwenden.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} kann den MCP-Server {name} nicht verwenden, weil sein Tool {tool} ein Eingabeformat hat, das {provider} nicht unterstützt. {provider}-Agenten arbeiten ohne {name}. Agenten mit anderen Anbietern können ihn weiter verwenden.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} akzeptiert diese Tools des MCP-Servers {name} nicht: {tools}. Die anderen Tools von {name} funktionieren. Agenten mit anderen Anbietern können alle seine Tools verwenden.",
   "error.backend.mcpServerToolCheckPending":
     "{provider}-Agenten verwenden den MCP-Server {name} in diesem Chat nicht, weil {name} seine Toolliste nicht rechtzeitig gesendet hat. Ein späterer Chat kann {name} verwenden, sobald OpenBot seine Tools geprüft hat.",
   "error.backend.mcpServerStartAbandoned":

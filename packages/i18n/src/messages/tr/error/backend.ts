@@ -441,6 +441,8 @@ export const messages = {
     "{provider}, {tool} araç adını kabul etmediği için {name} MCP sunucusunu kullanamıyor. Diğer sağlayıcılar {name} sunucusunu kullanmaya devam edebilir.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider}, {name} MCP sunucusunu kullanamıyor, çünkü {tool} aracının giriş biçimini {provider} desteklemiyor. {provider} ajanları {name} olmadan çalışır. Diğer sağlayıcılara sahip ajanlar onu kullanmaya devam edebilir.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider}, {name} MCP sunucusunun şu araçlarını kabul etmiyor: {tools}. {name} sunucusunun diğer araçları çalışır. Diğer sağlayıcılara sahip ajanlar tüm araçlarını kullanabilir.",
   "error.backend.mcpServerToolCheckPending":
     "{name} araç listesini zamanında göndermediği için {provider} ajanları bu sohbette {name} MCP sunucusunu kullanmıyor. OpenBot araçlarını kontrol ettikten sonra sonraki bir sohbet {name} sunucusunu kullanabilir.",
   "error.backend.mcpServerStartAbandoned":

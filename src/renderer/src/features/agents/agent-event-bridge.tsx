@@ -607,6 +607,7 @@ export function AgentEventBridge() {
         };
         if (event.code === "mcp_server_not_started") {
           showMcpStartFailureToast(activeServerId(), toastKey, {
+            message: event.message,
             ...(serverCanManageMcp(activeServer()) && mcpFailureFixableInMarketplace(event.message)
               ? {
                   action: {

@@ -887,11 +887,11 @@ function withClientInfo(
   return Buffer.from(JSON.stringify({ ...parsed, params }));
 }
 
-function allowedHost(host: string | undefined, port: number): boolean {
+export function allowedHost(host: string | undefined, port: number): boolean {
   return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 }
 
-function authorized(request: IncomingMessage, bearer: string): boolean {
+export function authorized(request: IncomingMessage, bearer: string): boolean {
   const header = request.headers.authorization;
   if (!header?.startsWith("Bearer ")) return false;
   const candidate = Buffer.from(header.slice("Bearer ".length));
@@ -899,7 +899,7 @@ function authorized(request: IncomingMessage, bearer: string): boolean {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-function refuse(response: ServerResponse, status: number): void {
+export function refuse(response: ServerResponse, status: number): void {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify({ error: "forbidden" }));
 }
@@ -937,8 +937,18 @@ const send = Effect.fn("McpOAuthProxy.send")(function* (
       signal: controller.signal,
     });
   }
-  const origin = new URL(target.url).origin;
-  let url = new URL(target.url);
+  return yield* sendToMcpServer(target.url, headers, method, body, controller);
+});
+
+export const sendToMcpServer = Effect.fn("McpOAuthProxy.sendToServer")(function* (
+  address: string,
+  headers: Headers,
+  method: string,
+  body: Buffer<ArrayBuffer> | null,
+  controller: AbortController,
+): Effect.fn.Return<Response, McpOperationError> {
+  const origin = new URL(address).origin;
+  let url = new URL(address);
   url.hash = "";
   for (let hop = 0; ; hop += 1) {
     const answer = yield* upstreamFetch(
@@ -975,6 +985,12 @@ function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHead
   for (const { key, value } of target.headers) {
     if (key.trim().toLowerCase() !== "authorization") headers.set(key.trim(), value);
   }
+  copyMcpRequestHeaders(headers, requestHeaders);
+  headers.set("authorization", `Bearer ${token}`);
+  return headers;
+}
+
+export function copyMcpRequestHeaders(headers: Headers, requestHeaders: IncomingHttpHeaders): void {
   for (const [name, value] of Object.entries(requestHeaders)) {
     if (
       isString(value) &&
@@ -982,8 +998,6 @@ function upstreamHeaders(target: McpOAuthProxyTarget, token: string, requestHead
     )
       headers.set(name, value);
   }
-  headers.set("authorization", `Bearer ${token}`);
-  return headers;
 }
 
 function upstreamFetch(
@@ -1024,7 +1038,7 @@ function discard(answer: Response): Effect.Effect<void> {
   return mcpCall(() => answer.body?.cancel()).pipe(Effect.catch(() => Effect.void));
 }
 
-async function pipeBody(
+export async function pipeBody(
   body: ReadableStream<Uint8Array>,
   response: ServerResponse,
   signal: AbortSignal,
@@ -1152,7 +1166,7 @@ function singleToolCallId(body: Buffer | null): JsonRpcId {
   return request && request.tool !== null ? request.id : null;
 }
 
-function forwardedHeaders(upstream: Response): Record<string, string> {
+export function forwardedHeaders(upstream: Response): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const name of FORWARDED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);

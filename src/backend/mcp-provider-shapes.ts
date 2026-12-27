@@ -71,6 +71,7 @@ type McpDropReason =
   | "failed_in_provider"
   | "unsupported_schema"
   | "unsupported_tool_name"
+  | "tools_left_out"
   | "schema_check_pending";
 
 export interface McpServerDrop {
@@ -82,9 +83,15 @@ export interface McpServerDrop {
 
 export type McpDropReporter = (provider: AgentProviderId, drops: readonly McpServerDrop[]) => void;
 
+export interface McpToolFilter {
+  server: string;
+  accepts: (name: string, inputSchema: unknown) => boolean;
+}
+
 export interface McpHandoff<T> {
   servers: T;
   dropped: McpServerDrop[];
+  filters?: McpToolFilter[];
 }
 
 const WORKING_DIRECTORY_UNSUPPORTED = "This provider cannot start a server in a working directory.";

@@ -391,6 +391,8 @@ export const messages = {
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้เพราะไม่ยอมรับชื่อเครื่องมือ {tool} ผู้ให้บริการรายอื่นยังคงใช้ {name} ได้",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเครื่องมือ {tool} มีรูปแบบอินพุตที่ {provider} ไม่รองรับ เอเจนต์ {provider} ทำงานโดยไม่มี {name} เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ได้",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} ไม่รองรับเครื่องมือเหล่านี้ของเซิร์ฟเวอร์ MCP {name}: {tools} เครื่องมืออื่นของ {name} ยังใช้ได้ เอเจนต์ที่ใช้ผู้ให้บริการอื่นใช้เครื่องมือได้ทั้งหมด",
   "error.backend.mcpServerToolCheckPending":
     "เอเจนต์ของ {provider} ไม่ใช้เซิร์ฟเวอร์ MCP {name} ในแชทนี้ เพราะ {name} ไม่ได้ส่งรายการเครื่องมือมาทันเวลา แชทถัดไปใช้ {name} ได้เมื่อ OpenBot ตรวจเครื่องมือของมันแล้ว",
   "error.backend.mcpServerStartAbandoned":

@@ -415,6 +415,8 @@ export const messages = {
     "{provider} לא יכול להשתמש בשרת ה-MCP ‏{name} כי הוא לא מקבל את שם הכלי {tool}. ספקים אחרים עדיין יכולים להשתמש ב-{name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי לכלי {tool} שלו יש פורמט קלט ש-{provider} לא תומך בו. הסוכנים של {provider} עובדים בלי {name}. סוכנים עם ספקים אחרים עדיין יכולים להשתמש בו.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} לא מקבל את הכלים האלה של שרת ה-MCP {name}: {tools}. שאר הכלים של {name} עובדים. סוכנים עם ספקים אחרים יכולים להשתמש בכל הכלים שלו.",
   "error.backend.mcpServerToolCheckPending":
     "הסוכנים של {provider} לא משתמשים בשרת ה-MCP {name} בצ׳אט הזה, כי {name} לא שלח את רשימת הכלים שלו בזמן. צ׳אט מאוחר יותר יוכל להשתמש ב-{name} אחרי ש-OpenBot יבדוק את הכלים שלו.",
   "error.backend.mcpServerStartAbandoned":

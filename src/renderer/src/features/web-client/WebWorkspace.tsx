@@ -2978,6 +2978,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (!claimErrorToast(description)) return;
       if (event.code === "mcp_server_not_started") {
         showMcpStartFailureToast(server()?.id ?? "", description, {
+          message: event.message,
           ...(serverCanManageMcp(server()) && mcpFailureFixableInMarketplace(event.message)
             ? { action: { label: t("agent.error.openMarketplace"), onClick: openMarketplace } }
             : {}),

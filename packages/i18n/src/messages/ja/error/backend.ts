@@ -468,6 +468,8 @@ export const messages = {
     "{provider} はツール名 {tool} を受け付けないため、MCP サーバー {name} を使用できません。他のプロバイダーは引き続き {name} を使用できます。",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} は MCP サーバー {name} を使えません。ツール {tool} の入力形式に {provider} が対応していないためです。{provider} のエージェントは {name} なしで動作します。ほかのプロバイダーのエージェントは引き続き使えます。",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} は MCP サーバー {name} の次のツールに対応していません: {tools}。{name} のほかのツールは使えます。ほかのプロバイダーのエージェントはすべてのツールを使えます。",
   "error.backend.mcpServerToolCheckPending":
     "{name} がツール一覧を時間内に送らなかったため、{provider} のエージェントはこのチャットで MCP サーバー {name} を使いません。OpenBot がツールを確認した後のチャットでは {name} を使えます。",
   "error.backend.mcpServerStartAbandoned":

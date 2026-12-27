@@ -41,7 +41,10 @@ interface Alert {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-start-alert-e2e-"));
-const report: { passed: boolean; alerts: Record<string, Alert>; error?: string } = { passed: false, alerts: {} };
+const report: { passed: boolean; alerts: Record<string, Alert>; toolsLeftOut?: string[]; error?: string } = {
+  passed: false,
+  alerts: {},
+};
 const clients: AgentClient[] = [];
 const database = new OpenBotDatabase(join(root, "data"));
 let gateway: McpGateway | undefined;
@@ -163,6 +166,19 @@ try {
       assert.doesNotMatch(alert.text, /\/home\/|ENOENT/u, "The alert has no raw cause.");
     }
   }
+
+  const leftOut = Array.from({ length: 12 }, (_, index) => `UpdateIssueTemplate${index}`);
+  const alertsBefore = sent.length;
+  opened.reportDrops("kimi", [{ name: LONGEST_NAME, reason: "tools_left_out", detail: leftOut.join(", ") }]);
+  const leftOutAlerts = sent.slice(alertsBefore).map(({ text }) => userErrorMessage(text, FALLBACK));
+  report.toolsLeftOut = leftOutAlerts;
+  assert.ok(leftOutAlerts.length > 1, "A long list of tools uses more than one alert.");
+  assert.ok(!leftOutAlerts.includes(FALLBACK), "Each alert is short enough to show.");
+  for (const tool of leftOut)
+    assert.ok(
+      leftOutAlerts.some((text) => new RegExp(`${tool}\\b`, "u").test(text)),
+      `An alert names ${tool}.`,
+    );
 
   const computerUse = alertOf(
     "computer use",

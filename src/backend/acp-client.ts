@@ -175,6 +175,7 @@ import {
   type McpEndpointSource,
   type McpReconnectSource,
   type McpServerSource,
+  type McpToolFilter,
   type McpToolRuntimeSource,
   mcpAgentParam,
   type ResolvedMcpServer,
@@ -189,6 +190,7 @@ import {
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { McpToolCheck } from "./mcp-tool-check";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import { insideFoldersOnDisk } from "./path-containment";
 import { PendingServerRequests } from "./pending-server-requests";
 import type { SpawnTarget } from "./process-confinement";
@@ -3087,6 +3089,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
+            if (handoff.filters?.length) {
+              const filtered = providerResult(yield* Effect.result(this.#filterMcpTools(given, handoff.filters, cwd)));
+              given = filtered.servers;
+              closeRelays = closeRelays ? Effect.andThen(filtered.close, closeRelays) : filtered.close;
+            }
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
@@ -3420,6 +3427,34 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           if (closeRelays) yield* closeRelays;
         }),
     );
+  });
+
+  readonly #filterMcpTools = Effect.fn("AcpAgentClient.filterMcpTools")(function* (
+    this: AcpAgentClient,
+    servers: readonly AcpMcpServer[],
+    filters: readonly McpToolFilter[],
+    cwd: string,
+  ) {
+    const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
+    const stdio = yield* this.#relayStdioMcpServers(
+      servers.filter((server) => acceptsOf.has(server.name)),
+      cwd,
+      "all",
+    );
+    const reachable = new Map(stdio.servers.map((server) => [server.name, server]));
+    const closes: Effect.Effect<void>[] = [stdio.close];
+    const close = Effect.suspend(() => Effect.forEach(closes.splice(0), (end) => end, { discard: true }));
+    const filtered = yield* Effect.forEach(servers, (server) =>
+      Effect.gen(function* () {
+        const accepts = acceptsOf.get(server.name);
+        const target = reachable.get(server.name);
+        if (!accepts || !target || !("type" in target)) return server;
+        const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(toProviderClientOperationError);
+        closes.unshift(relay.close);
+        return relay.server;
+      }),
+    ).pipe(Effect.onError(() => close));
+    return { servers: filtered, close };
   });
 
   readonly #relayStdioMcpServers = Effect.fn("AcpAgentClient.relayStdioMcpServers")(function* (
