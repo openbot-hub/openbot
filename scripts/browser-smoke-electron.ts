@@ -3464,6 +3464,7 @@ async function readRaisesAfterLeavingApp(
   window: BrowserWindow,
 ): Promise<string[]> {
   const raises: string[] = [];
+  const earlierTabIds = new Set(browser.listTabs().map((tab) => tab.id));
   const leaveApp = async () => {
     window.blur();
     await waitFor(async () => BrowserWindow.getFocusedWindow() === null, "another app in front");
@@ -3497,7 +3498,7 @@ async function readRaisesAfterLeavingApp(
     await step();
     await new Promise((resolve) => setImmediate(resolve));
     if (BrowserWindow.getFocusedWindow() !== null) raises.push(name);
-    for (const tab of browser.listTabs()) if (tab.id !== tabId) await runCauseEffect(browser.close(tab.id));
+    for (const tab of browser.listTabs()) if (!earlierTabIds.has(tab.id)) await runCauseEffect(browser.close(tab.id));
   }
   await focusAppWindow(window);
   return raises;
