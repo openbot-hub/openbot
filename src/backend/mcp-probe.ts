@@ -23,6 +23,7 @@ import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/tran
 import { type CallToolRequest, ErrorCode, type JSONRPCMessage, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
+import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -1312,6 +1313,8 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
   }
   if (config.id === GITHUB_CONNECTOR_MCP_SERVER_ID && isGitHubToolServerUnreachable(error))
     return GITHUB_TOOL_SERVER_UNREACHABLE;
+  const refusal = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? gitHubConnectionRefusal(error) : null;
+  if (refusal) return refusal;
   const status = httpStatus(error);
   if (status !== null) return httpStatusMessage(status, host);
   if (config.transport === "http" && isNetworkFailure(error)) return sourceText("error.backend.mcpServerUnreachable");
@@ -1399,6 +1402,12 @@ function isGitHubToolServerUnreachable(error: unknown): boolean {
   return causeChain(error).some(
     (current) => current instanceof StreamableHTTPError && current.message.includes(GITHUB_TOOL_SERVER_NETWORK_FAILURE),
   );
+}
+
+function gitHubConnectionRefusal(error: unknown): string | null {
+  if (!(error instanceof StreamableHTTPError) || (error.code !== 502 && error.code !== 503)) return null;
+  const body = parseRecord(error.message.slice(error.message.indexOf("{")));
+  return typeof body?.error === "string" ? body.error : null;
 }
 
 function describeConnectionFailure(error: unknown, url: string): string | null {
