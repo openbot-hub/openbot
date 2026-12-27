@@ -1625,7 +1625,7 @@ try {
       assert.equal(moved.status, "completed");
       assert.match(moved.secureInput ?? "", /Authentication target changed\./u);
       assert.match(moved.user ?? "", /selected “I’m done”.*the tab moved to another page.*does not prove/u);
-      assert.match(moved.next ?? "", /Call submit_secret again only if the page still asks/u);
+      assert.match(moved.next ?? "", /treat the step as done by the user.*Do not open the form again/u);
       const stayed = await userEnds("turn-stayed", false, "complete");
       assert.match(stayed.user ?? "", /did not see the tab move.*does not mean that the step failed/u);
       const cancelled = await userEnds("turn-cancelled", true, "cancel");
@@ -1639,7 +1639,7 @@ try {
       assert.equal(releasedAnswers.length, late + 1, "the late answer did not reach the agent once");
       const lateAnswer = releasedAnswers.at(-1) ?? "";
       assert.match(lateAnswer, /the tab moved to another page/u);
-      assert.match(lateAnswer, /Call submit_secret again only if/u);
+      assert.match(lateAnswer, /Do not open the form again/u);
       assert(!JSON.stringify([moved, stayed, cancelled, lateAnswer]).includes(SECRET), "the agent got the secret");
       return { moved, stayed, cancelled, lateAnswer };
     } finally {

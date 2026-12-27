@@ -1254,7 +1254,7 @@ const TAKEOVER_PAGE_LOADING_NEXT =
   "Wait a few seconds, then take a fresh snapshot. While the page loads, a snapshot can say that the page is protected; then wait and try again. Do not call request_takeover again for this step.";
 
 const USER_FINISHED_STEP_NEXT =
-  "Take a fresh snapshot to see if the site accepted the step. Call submit_secret again only if the page still asks for this value. Otherwise continue the task.";
+  "The user did this step. Take a fresh snapshot of the page that is open now. If it shows an error or still asks for this value, the step is not complete, and you can call submit_secret again. Otherwise treat the step as done by the user, say so in your reply, and continue the task. Do not open the form again and do not call submit_secret to check the result: that can send the value a second time.";
 
 export interface UserFinishedStep {
   tabMoved: boolean;
