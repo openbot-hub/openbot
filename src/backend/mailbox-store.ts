@@ -1770,6 +1770,16 @@ export class MailboxStore {
     return (delivery?.planContinuation?.turnIds ?? []).filter((turnId) => turnId !== delivery?.turnId);
   }
 
+  deliveryForScripts(deliveryId: string) {
+    const delivery = this.getDelivery(deliveryId)?.delivery;
+    if (!delivery) return null;
+    return {
+      ...delivery,
+      ...(this.deliveryInFinishCheck(deliveryId) ? { status: "running" as const } : {}),
+      earlierTurnIds: this.earlierTurnIds(deliveryId),
+    };
+  }
+
   laneActive(agentId: string, taskId: string | null): boolean {
     if (taskId === null && this.#inFinishCheck(agentId)) return true;
     const messages = this.#messagesById();
