@@ -1,4 +1,5 @@
 import type { WebContents } from "electron";
+import { liveFrames } from "./browser-live-frames";
 
 const USER_EDITS_WORLD = 1_020;
 
@@ -66,8 +67,8 @@ export async function pageHoldsUnsentText(contents: WebContents): Promise<boolea
       (held) => held === true,
       () => false,
     ),
-    ...mainFrame.framesInSubtree.map((frame) =>
-      frame === mainFrame || frame.isDestroyed()
+    ...liveFrames(contents).map((frame) =>
+      frame === mainFrame
         ? false
         : frame.executeJavaScript(FRAME_TEXT_SCRIPT).then(
             (held) => held === true,

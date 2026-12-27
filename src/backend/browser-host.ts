@@ -103,6 +103,7 @@ import {
   toPublicTab,
 } from "./browser-host-tab";
 import { BrowserHintRequests, sessionBrowserUserAgent } from "./browser-identity";
+import { liveFrames } from "./browser-live-frames";
 import { alwaysLocationKey, BrowserLocationRequests, EVERY_LOCATION_OWNER, locationOwner } from "./browser-location";
 import {
   closeAfterPageLeaves,
@@ -585,8 +586,7 @@ const AGENT_CODE_CARD_FILL =
   "Card fill is unavailable while a script from evaluate can still run in this page or in another open page of this site. First close or navigate each other tab of this site, also a popup or opener tab where you did not run evaluate. A tab of another chat or agent can also block the fill, and list_tabs does not show it: when no other tab of this site is in list_tabs, ask the user to close the other tabs of this site. Then reload this page with navigate direction=reload, not with evaluate or by opening its address again, take a fresh snapshot, and call fill_card again, or use request_takeover.";
 
 function frameOrigins(contents: WebContents): string[] {
-  if (contents.isDestroyed() || contents.mainFrame.isDestroyed()) return [];
-  return contents.mainFrame.framesInSubtree.flatMap((frame) => (frame.isDestroyed() ? [] : [frame.origin]));
+  return liveFrames(contents).map((frame) => frame.origin);
 }
 
 function markScriptedOrigin(tab: BrowserHostTab, origin: string): void {
