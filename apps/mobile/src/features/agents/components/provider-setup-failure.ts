@@ -62,6 +62,6 @@ export function showNoProviderReady(serverId: string, canManageProviders: boolea
   );
 }
 
-function openProvidersButton(serverId: string): AlertButton {
+export function openProvidersButton(serverId: string): AlertButton {
   return { text: currentText().t("mobile.agent.add.openProviders"), onPress: () => openProviders(serverId) };
 }
