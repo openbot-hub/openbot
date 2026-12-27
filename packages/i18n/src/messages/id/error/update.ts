@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/error/update";
 
 export const messages = {
   "error.update.unsupported": "Pembaruan tersedia di versi desktop yang terinstal.",
+  "error.update.reinstallToUpdate":
+    "Salinan OpenBot ini rusak dan tidak dapat memperbarui dirinya sendiri. Unduh OpenBot dan jalankan penginstal untuk memperbaikinya. Agen dan obrolan Anda tetap tersimpan.",
   "error.update.notReady": "Belum ada pembaruan yang siap diinstal.",
   "error.update.restartFailed": "OpenBot gagal dimulai ulang untuk menginstal pembaruan.",
   "error.update.downloadStalled": "Unduhan pembaruan berhenti merespons. Coba lagi.",

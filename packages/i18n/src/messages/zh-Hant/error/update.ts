@@ -4,6 +4,8 @@ import type { messages as source } from "../../en/error/update";
 
 export const messages = {
   "error.update.unsupported": "已安裝的桌面版本才提供更新。",
+  "error.update.reinstallToUpdate":
+    "此 OpenBot 副本已損壞，無法自行更新。請下載 OpenBot 並執行安裝程式進行修復。你的智慧體和聊天會保留。",
   "error.update.notReady": "沒有可安裝的更新。",
   "error.update.restartFailed": "OpenBot 重新啟動失敗，更新沒有安裝。",
   "error.update.downloadStalled": "更新下載沒有響應。請重試。",

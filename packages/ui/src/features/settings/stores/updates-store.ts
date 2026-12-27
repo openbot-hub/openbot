@@ -92,7 +92,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
   };
 
   async function runAction(): Promise<void> {
-    if (presentation().busy || !presentation().supported) return;
+    if (presentation().busy || !presentation().actionable) return;
     setError(null);
     const installing = props.updateStatus.phase === "ready";
     try {
