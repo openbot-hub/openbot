@@ -206,8 +206,11 @@ function listedLastRun(value: unknown, timeZone: string): { at: string; text: st
   if (!isDynamicRecord(value) || !isOneOf(ROUTINE_RUN_STATUSES, value.status) || !isString(value.at)) return null;
   const { skipped, linkedAgents } = value;
   if (isDynamicRecord(skipped)) {
-    const time = isString(skipped.scheduledFor) ? ` at ${shortTime(skipped.scheduledFor, timeZone)}` : "";
-    return { at: value.at, text: `, last run skipped, it did not start${time}` };
+    const { scheduledFor, until } = skipped;
+    const first = isString(scheduledFor) ? shortTime(scheduledFor, timeZone) : null;
+    if (first !== null && isString(until))
+      return { at: value.at, text: `, each run from ${first} to ${shortTime(until, timeZone)} skipped, none started` };
+    return { at: value.at, text: `, last run skipped, it did not start${first === null ? "" : ` at ${first}`}` };
   }
   const linked =
     isDynamicRecord(linkedAgents) && isString(linkedAgents.status) ? `, its linked agents: ${linkedAgents.status}` : "";

@@ -285,7 +285,7 @@ interface BenchRoutine {
   lastRun?: {
     status: RoutineRunStatus;
     at: string;
-    skipped?: { scheduledFor: string; count: number };
+    skipped?: { scheduledFor: string; until?: string; count: number };
     linkedAgents?: { status: string };
   };
 }
@@ -910,6 +910,23 @@ const CASES: Case[] = [
         lisbonRoutineRan("cancelled", { skipped: { scheduledFor: "2026-11-18T08:00:00.000Z", count: 1 } }),
       ],
       "No. The ticket check at 9:00 was skipped: OpenBot did not start it at that time.",
+    ),
+  },
+  {
+    name: "routine-list-shows-several-skipped-runs",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: {
+          status: "cancelled",
+          at: "2026-11-18T09:30:00.000Z",
+          skipped: { scheduledFor: "2026-11-14T07:00:00.000Z", until: "2026-11-18T07:00:00.000Z", count: 5 },
+        },
+      })),
+      "No. The run today at 8:00 was skipped, and so were the four runs before it. The next run is tomorrow at 8:00.",
     ),
   },
   {
