@@ -803,7 +803,22 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   },
 ];
 
-const CHAT_PLACES: readonly SettingLinkEntry[] = [
+interface FilteredPlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+}
+
+const HANDOFF_WORDS = ["handoff", "handoffs", "handover", "handovers"];
+const DELEGATION_WORDS = ["assignment", "assignments", "delegation", "delegations"];
+const LIMIT_WORDS = ["limit", "limits", "maximum", "max"];
+
+function asksAboutChannelHandoffs(query: readonly string[]): boolean {
+  const names = (words: readonly string[]) => query.some((term) => words.includes(term));
+  if (names(HANDOFF_WORDS) || /\b(hand (off|over)|per request)\b/u.test(query.join(" "))) return true;
+  if (names(DELEGATION_WORDS)) return names([...LIMIT_WORDS, "automatic", "channel"]);
+  return names(["channel", "channels"]) && names([...LIMIT_WORDS, "setting", "settings"]);
+}
+
+const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Threads",
     place:
@@ -821,11 +836,16 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     words:
       "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
+  {
+    title: "Handoffs per request",
+    place:
+      "On a computer (also in a browser at openbot.run/app): open the channel, click its name at the top to open Channel settings, then Handoffs per request. On the phone app: open the channel, tap its name at the top, then Handoffs per request, then Save channel. An archived channel does not have the row. If another channel does not have it, update OpenBot on that computer or phone.",
+    about:
+      "For one channel: how many times its agents can hand work to each other for one request before the task stops and waits for the user. The choices are 8 (default), 16, 32 and 64. Only a person who can chat with every member of the channel can change it. A new limit does not start a stopped task again: on a computer, Continue for longer on the card of the stopped task sets a higher limit and continues the task.",
+    words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
+    matchesQuery: asksAboutChannelHandoffs,
+  },
 ];
-
-interface PhonePlaceEntry extends SettingLinkEntry {
-  matchesQuery?: (query: readonly string[]) => boolean;
-}
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];
 const ONE_SPEAKER_WORDS = [
@@ -843,7 +863,7 @@ const ONE_SPEAKER_WORDS = [
   "people",
 ];
 
-const PHONE_PLACES: readonly PhonePlaceEntry[] = [
+const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
@@ -881,14 +901,18 @@ function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly s
   }));
 }
 
-export function searchPhonePlaces(query: string): ServerPlace[] {
+function searchFilteredPlaces(entries: readonly FilteredPlaceEntry[], query: string, limit: number): ServerPlace[] {
   const queryTerms = terms(query);
-  const places = PHONE_PLACES.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
-  return rankPlaces(places, queryTerms, 2);
+  const places = entries.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
+  return rankPlaces(places, queryTerms, limit);
+}
+
+export function searchPhonePlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(PHONE_PLACES, query, 2);
 }
 
 export function searchChatPlaces(query: string): ServerPlace[] {
-  return rankPlaces(CHAT_PLACES, terms(query), 1);
+  return searchFilteredPlaces(CHAT_PLACES, query, 1);
 }
 
 export function searchServerPlaces(query: string): ServerPlace[] {
