@@ -3,6 +3,7 @@ import type { ConversationMessage, RoutineRun } from "@openbot/contracts/ipc";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { splitsSurrogatePair } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
+import { isBareCompactCommand } from "../slash-command";
 import { HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
 
 const HANDOFF_CHARACTERS = 32_000;
@@ -29,6 +30,10 @@ function render(message: ConversationMessage, names: ReadonlyMap<string, string>
   return redactSecrets(`[messageId: ${message.id}]\n${renderHandoffMessage(message, names)}`);
 }
 
+function isTypedCompact({ message }: HistoryRow): boolean {
+  return message.author === "user" && isBareCompactCommand(message.text);
+}
+
 export function readHandoffHistory(
   database: OpenBotDatabase,
   agentId: string,
@@ -37,9 +42,9 @@ export function readHandoffHistory(
 ) {
   const recent: HistoryRow[] = [];
   const newest = ["user", "assistant"].map((author) =>
-    database.readAgentHistory(agentId, threadId, { author, limit: 1 }),
+    database.readAgentHistory(agentId, threadId, { author, limit: 20 }),
   );
-  const latest = newest.flatMap((page) => page.messages);
+  const latest = newest.flatMap((page) => page.messages.filter((row) => !isTypedCompact(row)).slice(0, 1));
   const resetMessageId = newest[0]?.resetMessageId ?? null;
   let before: string | undefined;
   let size = 0;
@@ -48,9 +53,10 @@ export function readHandoffHistory(
     const page = database.readAgentHistory(agentId, threadId, { ...(before ? { before } : {}), limit: 20 });
     if (!page.messages.length) break;
     for (const row of page.messages) {
+      before = row.message.id;
+      if (isTypedCompact(row)) continue;
       recent.push(row);
       size += Math.min(render(row.message, names).length, RECENT_CHARACTERS / 2);
-      before = row.message.id;
       if (size >= RECENT_CHARACTERS + OLDER_CHARACTERS) {
         hasOlder = true;
         break;

@@ -864,6 +864,15 @@ switch. The agent, thread, workspace and messages stay. Only the agent's own cha
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
 
+A person's message that is only `/compact`, in the main chat of such an agent, starts the same
+compaction as **Compact now** (#42441). The harness runs `/compact` only at the start of a prompt, and
+the sender line comes before it. `DrainScheduler.compactsTypedCommand` finds the message. It waits in
+the queue while a turn runs, and it ends with no turn, so the model does not get it. The handoff leaves
+it out. As with **Compact now**, it does not wait for a command that runs in the background, and with no
+open session the chat shows that it cannot compact. In a thread, or with text after the command, the
+message goes to the agent as text.
+`scripts/antigravity-background-command-e2e.ts` checks this.
+
 The close of the session also ends a command that runs in the background, so an automatic compaction
 waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
 at the end of a turn and before a queued message. While the chat shows "Waiting for background work…",

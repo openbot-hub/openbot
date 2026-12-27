@@ -3011,7 +3011,8 @@ A command that it marks as `builtin`, except `/compact`, thus stays in one text 
 does text such as `/status page is slow`. Claude Code also drops the notes when it runs `/compact`. The
 shown thread reports, the closed questions and the turn context blocks thus wait for the next
 message, and a pending history handoff keeps `/compact` as plain text. Other providers get one
-joined text. `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
+joined text. In the main chat of a Gemini agent, OpenBot compacts by itself for `/compact`
+([providers](providers.md)). `scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program and
 a local fake API.
 
 Claude can start a Bash command several seconds before it registers the task. If the steer comes

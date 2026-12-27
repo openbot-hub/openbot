@@ -67,7 +67,7 @@ import { runIdOrigins } from "./message-run-ids";
 import type { OpenBotDatabase } from "./openbot-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
-import { isSlashCommand } from "./slash-command";
+import { isBareCompactCommand, isSlashCommand } from "./slash-command";
 
 const logger = createOpenBotLogger("mailbox-store");
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
@@ -2985,12 +2985,15 @@ export class MailboxStore {
     );
   }
 
-  userMessagesToStartWith(deliveryId: string, commandsStartAlone = false): DeliveryContext[] {
+  userMessagesToStartWith(
+    deliveryId: string,
+    commandStartsAlone: (text: string) => boolean = () => false,
+  ): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
     const messages = this.#messagesById();
     const first = this.#requireMessage(next.messageId, messages);
-    const startsAlone = (message: StoredMessage) => commandsStartAlone && isSlashCommand(message.text);
+    const startsAlone = (message: StoredMessage) => commandStartsAlone(message.text);
     if (!isChatMessageFromPerson(first) || startsAlone(first)) return [];
     const lane = this.#laneOf(next, messages);
     const queued = this.#queuedFor(next.recipientAgentId).filter(
@@ -3099,6 +3102,18 @@ export class MailboxStore {
           this.#laneOf(candidate, messages) === lane &&
           !this.#isTypedCommand(candidate, messages),
       ),
+    );
+  }
+
+  isMainChatCompactCommand(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      message !== undefined &&
+      isChatMessageFromPerson(message) &&
+      message.attachments.length === 0 &&
+      isBareCompactCommand(message.text) &&
+      this.laneIdForDelivery(deliveryId) === null
     );
   }
 

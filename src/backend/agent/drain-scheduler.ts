@@ -23,6 +23,7 @@ import { classifyUserError, qoderSessionWriteError } from "@openbot/user-errors"
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
 import {
   type AgentProvider,
+  fixedContextCompaction,
   MuseSessionInUseError,
   ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
@@ -51,7 +52,7 @@ import {
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
-import { isCompactCommand, isSlashCommand } from "../slash-command";
+import { isBareCompactCommand, isCompactCommand, isSlashCommand } from "../slash-command";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { WindowsBlockedStartError } from "../windows-file-block";
 import { TimeoutError } from "../with-timeout";
@@ -1135,7 +1136,8 @@ export class DrainScheduler {
             ? this.#store.database.activeProviderSession(publicThreadId, agent.provider)
             : null;
         if (session) this.#compaction.expectInput(session.externalSessionId, context.delivery.text.length);
-        if (session && (yield* this.#compaction.reserveAtLimit(agentId, session.externalSessionId))) {
+        const typedCompact = agent !== undefined && this.compactsTypedCommand(agent, context.delivery.id);
+        if (session && !typedCompact && (yield* this.#compaction.reserveAtLimit(agentId, session.externalSessionId))) {
           yield* this.#compaction.request(agentId, session.externalSessionId);
           return;
         }
@@ -1192,6 +1194,46 @@ export class DrainScheduler {
       ),
   );
 
+  #startsNewSessionToCompact(agent: AgentSummary): boolean {
+    return (this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider)) === "handoff";
+  }
+
+  #commandStartsAlone(lane: Lane): ((text: string) => boolean) | undefined {
+    const agent = this.#runAgent(lane);
+    if (agent?.provider === "claude") return isSlashCommand;
+    return agent && lane.taskId === null && this.#startsNewSessionToCompact(agent) ? isBareCompactCommand : undefined;
+  }
+
+  compactsTypedCommand(agent: AgentSummary, deliveryId: string): boolean {
+    return this.#startsNewSessionToCompact(agent) && this.#mailbox.isMainChatCompactCommand(deliveryId);
+  }
+
+  readonly #compactForCommand = Effect.fn("DrainScheduler.compactForCommand")(function* (
+    this: DrainScheduler,
+    agent: AgentSummary,
+    deliveryId: string,
+  ) {
+    const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
+    if (snapshot.activeTurnId) {
+      yield* this.#mailbox.restoreQueued(deliveryId).pipe(toDeliveryStartFailed);
+      this.#mailboxSync.emitQueue(agent.id);
+      return;
+    }
+    yield* this.#mailbox.markTerminal(deliveryId, "completed").pipe(toDeliveryStartFailed);
+    this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+    this.#mailboxSync.emitQueue(agent.id);
+    this.#conversation.emitConversation(snapshot);
+    const session = agent.threadId ? this.#store.database.activeProviderSession(agent.threadId, agent.provider) : null;
+    if (session && this.#compaction.reserve(agent.id, session.externalSessionId, true))
+      yield* this.#compaction.request(agent.id, session.externalSessionId);
+    else
+      this.#hooks.emitError(
+        "context_compaction_failed",
+        new Error(sourceText("error.agent.compactContextUnavailable")),
+        agent.id,
+      );
+  });
+
   readonly startDelivery = Effect.fn("DrainScheduler.startDelivery")(function* (
     this: DrainScheduler,
     context: DeliveryContext,
@@ -1218,7 +1260,7 @@ export class DrainScheduler {
           ? []
           : this.#mailbox.userMessagesToStartWith(
               delivery.id,
-              this.#runAgent({ agentId: delivery.recipientAgentId, taskId: laneId })?.provider === "claude",
+              this.#commandStartsAlone({ agentId: delivery.recipientAgentId, taskId: laneId }),
             );
     const retried =
       planNote !== undefined || reminder || channelDelivery || ownSession || messagingDelivery
@@ -1311,6 +1353,7 @@ export class DrainScheduler {
         ),
         toDeliveryStartFailed,
       );
+      if (this.compactsTypedCommand(agent, delivery.id)) return yield* this.#compactForCommand(agent, delivery.id);
       const deliveryStart: DeliveryStart = {
         pickedAt,
         providerStartMs: client === runningClient ? null : Date.now() - providerStartedAt,
