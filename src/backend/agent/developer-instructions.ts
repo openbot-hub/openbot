@@ -35,6 +35,7 @@ import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
 import { MACOS_UNRESOLVED_WINDOW_RULE } from "./client-computer-tools";
+import { OWN_MEDIA_TOOL_FAILED_RULE } from "./credit-media-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -744,9 +745,9 @@ export function developerInstructionParts(
         : "Find built-ins with openbot.tool_search. Reuse schemas. Load missing schemas and guidance in one openbot.tool_describe({names:[...]}). Run them with openbot.tool_call and the exact namespace.tool name."
     }${
       agent.provider === "codex"
-        ? " In exec, ALL_TOOLS omits openbot, openbot_browser and image_gen tools; call them directly. Open a local image, or one for image_gen to copy, with openbot.read_image: view_image in exec drops a file over 6 MB. image_gen makes GPT Image pictures; use openbot.generate_image only when the user asks for OpenBot credits or names a model of another maker."
+        ? ` In exec, ALL_TOOLS omits openbot, openbot_browser and image_gen tools; call them directly. Open a local image, or one for image_gen to copy, with openbot.read_image: view_image in exec drops a file over 6 MB. image_gen makes GPT Image pictures; use openbot.generate_image only when the user asks for OpenBot credits or names a model of another maker. ${OWN_MEDIA_TOOL_FAILED_RULE}`
         : agent.provider === "opencode" || options.openCodeExecute === true
-          ? ` In execute, tools.openbot and tools.openbot_browser have only your listed tools; run each other tool as tools.openbot.tool_call({ name: "openbot.create_agent", arguments: {…} }), never as tools.openbot.create_agent or tools.openbot_browser.press. Send execute code as plain JavaScript, never in a \`\`\` fence; when execute fails with "The called value is not a function" at line 1, col 1, remove the fence and send the code again. Call ${ROUTINE_NO_UPDATE_TOOL} in execute as tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}), never as a separate tool; when OpenCode refuses it with "No tool named" in a routine run or for a teammate's update, answer only ${ROUTINE_NO_UPDATE_MARKER}.${
+          ? ` In execute, tools.openbot and tools.openbot_browser have only your listed tools; run each other tool as tools.openbot.tool_call({ name: "openbot.create_agent", arguments: {…} }), never as tools.openbot.create_agent or tools.openbot_browser.press. Send execute code as plain JavaScript, never in a \`\`\` fence; when execute fails with "The called value is not a function" at line 1, col 1, remove the fence and send the code again. Call ${ROUTINE_NO_UPDATE_TOOL} in execute as tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}), never as a separate tool; when OpenCode refuses it with "No tool named" in a routine run or for a teammate's update, answer only ${ROUTINE_NO_UPDATE_MARKER}. ${OWN_MEDIA_TOOL_FAILED_RULE} You have both in execute: get the signature with search({ namespace: "openbot", query: "generate_image" }), then call tools.openbot.generate_image or tools.openbot.generate_video. When you also have tools.generate_image or tools.generate_video, they are your own tools and never use credits.${
               platform === "win32"
                 ? " In execute, write Windows paths with forward slashes, such as C:/Users/…: JavaScript drops a single backslash. In shell commands, use only straight quotes and plain hyphens: OpenCode refuses a command with a curly quote or an en or em dash (invalid-structure). Write such a character as $([char]0x2013) inside double quotes, or read the text from a file."
                 : ""

@@ -16,7 +16,13 @@ Claude: as a deferred tool, agents started long work without it (#37741). Every 
 description says to call it only when the instructions say that the setting is on.
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
-OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
+OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
+balance, sign-in or usage limit, the agent gives the reason and asks one time whether to use OpenBot
+credits. It calls the credits tool only when the user agrees (#42335). The instructions of Codex and
+OpenCode agents also have this rule (`OWN_MEDIA_TOOL_FAILED_RULE`): an OpenCode agent sees its own
+`generate_image` in its first request, but not `openbot.generate_image`, so its instructions also say to
+get the signature with `search` in `execute`. External plugin registration stays with each provider
+adapter.
 
 Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its
 `.dat` continuation file as private, temporary links, and its instructions tell the agent to save them
