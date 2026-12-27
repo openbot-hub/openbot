@@ -1,6 +1,6 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { holdsInnerFence, MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -276,7 +276,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     const held = heldBlocks()[index];
     if (!held || body === undefined) return token;
     const nests = MARKDOWN_FENCE_START.test(token.raw);
-    if (!nests && !endsWithBlock(tokens(), held)) return token;
+    if (!holdsInnerFence(token.raw) && !endsWithBlock(tokens(), held)) return token;
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
     for (let end = nests ? body.length : props.body.length + WHOLE_PREVIEW_CHARACTERS; ; end *= 2) {
       const tokens = lexBlockTokens(body.slice(0, end), parser, fromAgentText());

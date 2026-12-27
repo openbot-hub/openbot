@@ -92,7 +92,7 @@ export function nestedMarkdownFence(source: string): NestedMarkdownFence | null 
   };
 }
 
-function holdsInnerFence(raw: string): boolean {
+export function holdsInnerFence(raw: string): boolean {
   if (!MARKDOWN_FENCE_START.test(raw)) return false;
   return raw
     .split("\n")
