@@ -1,6 +1,6 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -269,20 +269,18 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     streamed = { body, tokens, parser };
     return tokens;
   });
-  const cutBlock = createMemo(() => {
-    if (!props.wholeBody) return;
-    const blocks = sourceBlocks(tokens());
-    const block = blocks.at(-1);
-    return block && endsWithBlock(tokens(), block) ? { block, index: blocks.length - 1 } : undefined;
-  });
+  const heldBlocks = createMemo(() => (props.wholeBody ? sourceBlocks(tokens()) : []));
   const wholeBlock = (token: SourceToken): SourceToken => {
-    const cut = cutBlock();
     const body = props.wholeBody?.();
-    if (!cut || body === undefined || cut.block.type !== token.type || cut.block.raw !== token.raw) return token;
+    const index = heldBlocks().findLastIndex((block) => block.type === token.type && block.raw === token.raw);
+    const held = heldBlocks()[index];
+    if (!held || body === undefined) return token;
+    const nests = MARKDOWN_FENCE_START.test(token.raw);
+    if (!nests && !endsWithBlock(tokens(), held)) return token;
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
-    for (let end = props.body.length + WHOLE_PREVIEW_CHARACTERS; ; end *= 2) {
+    for (let end = nests ? body.length : props.body.length + WHOLE_PREVIEW_CHARACTERS; ; end *= 2) {
       const tokens = lexBlockTokens(body.slice(0, end), parser, fromAgentText());
-      const whole = sourceBlocks(tokens)[cut.index];
+      const whole = sourceBlocks(tokens)[index];
       if (whole?.type !== token.type || !whole.raw.startsWith(token.raw.trimEnd())) return token;
       if (end >= body.length || !endsWithBlock(tokens, whole)) return whole;
     }

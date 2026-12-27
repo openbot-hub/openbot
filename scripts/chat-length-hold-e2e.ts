@@ -662,9 +662,16 @@ async function checkLongReply(page: Page, { name, story, area, args }: (typeof C
   );
 }
 
+interface CutBlock {
+  name: string;
+  source: string;
+  body: (source: string) => string;
+  button: string;
+  copy?: string;
+}
 const longLines = (line: (index: number) => string) =>
   Array.from({ length: 900 }, (_, index) => line(index)).join("\n");
-const CUT_BLOCKS = [
+const CUT_BLOCKS: CutBlock[] = [
   {
     name: "code block",
     source: longLines((index) => `value_${index} = compute(${index}, "the plan")`),
@@ -677,9 +684,22 @@ const CUT_BLOCKS = [
     body: (source: string) => `The list:\n\n${source}\n\nThat is all.`,
     button: "Copy as Markdown",
   },
-] as const;
+  {
+    name: "table as CSV",
+    source: `| Name | Note | Text |\n| --- | --- | --- |\n${longLines((index) => `| row ${index} | ${["-", "> 90%", "1. Setup"][index % 3]} | text for row ${index} |`)}`,
+    body: (source: string) => `The list:\n\n${source}\n\nThat is all.`,
+    button: "Copy as CSV",
+    copy: `Name,Note,Text\n${longLines((index) => `row ${index},${["-", "> 90%", "1. Setup"][index % 3]},text for row ${index}`)}`,
+  },
+  {
+    name: "Markdown block with a closed inner block",
+    source: `# Guide\n\n\`\`\`js\nrun();\n\`\`\`\n\n${longLines((index) => `Line ${index} of the guide text.`)}`,
+    body: (source: string) => `Save this:\n\n\`\`\`markdown\n${source}\n\`\`\`\n\nThat is all.`,
+    button: "Copy code",
+  },
+];
 
-async function checkCutBlock(page: Page, { name, source, body, button }: (typeof CUT_BLOCKS)[number]): Promise<void> {
+async function checkCutBlock(page: Page, { name, source, body, button, copy = source }: CutBlock): Promise<void> {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (text: string) => document.body.setAttribute("data-copied", text) },
@@ -704,9 +724,9 @@ async function checkCutBlock(page: Page, { name, source, body, button }: (typeof
   await page.waitForFunction(() => document.body.hasAttribute("data-copied"));
   const copied = (await page.locator("body").getAttribute("data-copied")) ?? "";
   const held = await reply.getByRole("button", { name: "Show full message", exact: true }).isVisible();
-  check(`A ${name} that a very long reply cuts copies in full`, held && copied.trimEnd() === source, {
+  check(`A ${name} that a very long reply cuts copies in full`, held && copied.trimEnd() === copy, {
     held,
-    source: source.length,
+    expected: copy.length,
     copied: copied.length,
   });
 }
@@ -1084,7 +1104,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 42 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 44 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

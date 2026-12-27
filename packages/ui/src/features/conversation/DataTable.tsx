@@ -1,4 +1,4 @@
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
 import { Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import type { Tokens } from "marked";
@@ -76,7 +76,7 @@ function drawnTexts(table: HTMLTableElement | undefined): string[][] {
 }
 
 function tableTexts(table: Tokens.Table): string[][] {
-  return [table.header, ...table.rows].map((row) => row.map((cell) => markdownPreviewText(cell.text)));
+  return [table.header, ...table.rows].map((row) => row.map((cell) => markdownInlinePlainText(cell.text)));
 }
 
 export function TableRows(props: {

@@ -1,5 +1,5 @@
 const FENCE_LINE = /^( {0,3})(`{3,}|~{3,})(.*?)\r?$/u;
-const MARKDOWN_FENCE_START = /^ {0,3}`{3,}[ \t]*(?:markdown|md)(?:[ \t][^\n`]*)?(?:\n|$)/iu;
+export const MARKDOWN_FENCE_START = /^ {0,3}`{3,}[ \t]*(?:markdown|md)(?:[ \t][^\n`]*)?(?:\n|$)/iu;
 const NESTING_LANGUAGES = new Set(["markdown", "md"]);
 
 interface FenceLine {

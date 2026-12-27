@@ -358,17 +358,18 @@ export function MessageBody(props: {
     if (streamingBody.revealing()) streamedMessages.add(props.message.id);
     return streamedMessages.has(props.message.id);
   });
-  const foldedText = createMemo(() => {
-    const text = fullText();
+  const foldText = (text: string) => {
     if (props.pages?.ids.size || text.length <= LONG_MESSAGE_CHARACTERS) return text;
     return streamed() ? streamedMessageStart(text) : messagePreview(text);
-  });
+  };
+  const foldedText = createMemo(() => foldText(fullText()));
   const longMessage = createMemo(() => foldedText().length < fullText().length);
   const [expanded, setExpanded] = createSignal(() => {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
-  const cut = () => longMessage() && !expanded() && props.showFull !== true;
+  const folds = () => !expanded() && props.showFull !== true;
+  const cut = () => longMessage() && folds();
   const [arriving, setArriving] = createSignal(
     untrack(() => props.arriving === true && props.message.author === "agent"),
   );
@@ -443,7 +444,7 @@ export function MessageBody(props: {
           .map((attachment) => attachment.name),
       );
       const { body } = props.message;
-      const scanned = body.length > IMAGE_SCAN_CHARACTERS && cut() ? foldedText() : body;
+      const scanned = body.length > IMAGE_SCAN_CHARACTERS && folds() ? foldText(body) : body;
       return messageImageFiles(scanned).filter((file) => !attached.has(fileReferenceName(file.path)));
     },
     { equals: (previous, next) => imageFileKeys(previous) === imageFileKeys(next) },
