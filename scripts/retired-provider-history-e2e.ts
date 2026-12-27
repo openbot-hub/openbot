@@ -166,15 +166,14 @@ const SEEDED = {
   replaced: { provider: "grok", state: "complete", replaced: true, imported: 0 },
   failedImport: { provider: "grok", state: "failed", replaced: true, imported: 0 },
   codex: { provider: "codex", state: "complete", replaced: true, imported: 0 },
-  sharedId: { provider: "grok", state: "complete", replaced: true, imported: 0 },
   damagedSteps: { provider: "grok", state: "complete", replaced: false, imported: 0 },
 } as const;
 
 function seed(host: Host, agentId: string): Record<keyof typeof SEEDED, string> {
   const db = host.database.connection;
   const now = new Date().toISOString();
-  const ids = { replaced: "", failedImport: "", codex: "", sharedId: "", damagedSteps: "" };
-  for (const name of ["replaced", "failedImport", "codex", "sharedId", "damagedSteps"] as const) {
+  const ids = { replaced: "", failedImport: "", codex: "", damagedSteps: "" };
+  for (const name of ["replaced", "failedImport", "codex", "damagedSteps"] as const) {
     const { provider, state, replaced, imported } = SEEDED[name];
     const threadId = `thread-${name}`;
     const external = `external-${name}`;
@@ -200,7 +199,7 @@ function seed(host: Host, agentId: string): Record<keyof typeof SEEDED, string> 
       `INSERT INTO provider_history_imports
          (session_id, thread_id, provider, external_session_id, cursor_json, state, created_at, updated_at)
        VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`,
-    ).run(ids[name], threadId, provider, name === "sharedId" ? `${external}-newer` : external, state, now, later);
+    ).run(ids[name], threadId, provider, external, state, now, later);
     db.prepare(
       `INSERT INTO provider_history_turns (session_id, turn_id, turn_status, turn_started_at, complete, imported, updated_at)
        VALUES (?, 'turn', 'completed', 1, 1, 0, ?)`,
@@ -265,7 +264,6 @@ try {
   check("the last session of a chat without saved work steps keeps its rows", same("cleared"));
   check("the last session with a damaged work steps file keeps its rows", same("damagedSteps"));
   check("an import that is not complete keeps its rows", same("failedImport"));
-  check("a session ID that an active session uses keeps its rows", same("sharedId"));
   check("the Codex rows are not deleted", same("codex"));
   check("the chat messages do not change", messagesHash(host) === messages);
   const turns = host.database.stagedProviderHistoryTurnPage(sessions.switched).turns.length;

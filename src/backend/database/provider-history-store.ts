@@ -83,12 +83,7 @@ const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFI
 const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
   JOIN projection_provider_sessions session ON session.id = i.session_id
   WHERE i.provider NOT IN ${COMPACTED_PROVIDERS_SQL} AND i.state = 'complete'
-    AND session.state = 'inactive' AND i.updated_at >= session.updated_at
-    AND NOT EXISTS (
-      SELECT 1 FROM projection_provider_sessions active
-      WHERE active.provider = i.provider AND active.external_session_id = i.external_session_id
-        AND active.state = 'active'
-    )`;
+    AND session.state = 'inactive' AND i.updated_at >= session.updated_at`;
 const REPLACED_SESSION_SQL = `EXISTS (
   SELECT 1 FROM projection_provider_sessions newer
   WHERE newer.thread_id = session.thread_id
