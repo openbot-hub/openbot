@@ -13,7 +13,7 @@ import { HOST_STATE_RECHECK_MS, type HostStateStore } from "../src/server/host-s
 import type { HostStateFill, HostStateSnapshot } from "../src/server/host-state-object";
 import type { HostTruthStore } from "../src/server/host-truth";
 import type { HostTruthSourceStore } from "../src/server/host-truth-source";
-import type { MembershipTruth } from "../src/server/membership-truth";
+import type { HostReadStart, MembershipTruth } from "../src/server/membership-truth";
 import { primaryD1, sampledD1, setReplicaRoute } from "../src/server/observed-d1";
 import { RemoteControlPlane, type RemoteResumeClaims } from "../src/server/remote-control-plane";
 import { createChecks, reportChecks } from "./e2e-checks";
@@ -1043,7 +1043,7 @@ async function hostCopyBookmarksStaySeparate() {
   );
 }
 
-function ownerTruth(hostBookmark: string | null): MembershipTruth {
+function ownerTruth(hostReadStart: HostReadStart): MembershipTruth {
   return {
     mode: "read",
     compare: () => Effect.void,
@@ -1051,7 +1051,7 @@ function ownerTruth(hostBookmark: string | null): MembershipTruth {
       Effect.succeed({
         state: "valid",
         membership: { membership_id: "membership-owner", role: "owner" },
-        hostBookmark,
+        hostReadStart,
       }),
     members: () => Effect.succeed({ state: "unavailable" }),
   };
@@ -1066,8 +1066,14 @@ async function memberListStartsAtTheObjectBookmark() {
     { name: "an older client bookmark", client: older, object: newer, expected: newer },
     { name: "a newer client bookmark", client: newer, object: older, expected: newer },
     { name: "no object bookmark", client: newer, object: null, expected: null },
-    { name: "a wrong object bookmark", client: newer, object: "not-a-bookmark", expected: null },
-  ];
+    { name: "an unchanged object", client: null, object: "first-unconstrained", expected: "first-unconstrained" },
+    {
+      name: "an unchanged object and a client bookmark",
+      client: newer,
+      object: "first-unconstrained",
+      expected: newer,
+    },
+  ] as const;
   const listed = async (client: string | null, options: PlaneOptions) => {
     const mainBefore = target.mainBookmarks?.opened.length ?? 0;
     const hostBefore = target.hostBookmarks?.opened.length ?? 0;

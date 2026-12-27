@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isAccountBookmark, newerAccountBookmark } from "@openbot/contracts/account-bookmark";
+import { newerAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { AccountLiveTopic } from "@openbot/contracts/account-live";
 import { isAvatarColor } from "@openbot/contracts/avatar-color";
 import {
@@ -191,7 +191,7 @@ import {
   rememberReservationFree,
 } from "./hosted-absence-cache";
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
-import { type MembershipTruth, membershipTruth } from "./membership-truth";
+import { type HostReadStart, type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
   bookmarkedPrimaryD1,
   clientBookmarkD1,
@@ -674,12 +674,13 @@ function readsFrom(database: D1Database, reads: RemoteReads): D1Database {
 
 function memberRows(
   dependencies: { readonly hosts: D1Database; readonly hostTruthDatabase: D1Database | null },
-  objectBookmark: string | null,
+  readStart: HostReadStart,
 ): Pick<D1Database, "prepare"> {
   const { hosts, hostTruthDatabase } = dependencies;
-  if (!hostTruthDatabase || !isAccountBookmark(objectBookmark)) return hosts;
+  if (!hostTruthDatabase || readStart === null) return hosts;
   const clientBookmark = clientBookmarkD1(hostTruthDatabase);
-  return observedD1Session(hostTruthDatabase, newerAccountBookmark(clientBookmark, objectBookmark) ?? objectBookmark);
+  const objectBookmark = readStart === "first-unconstrained" ? null : readStart;
+  return observedD1Session(hostTruthDatabase, newerAccountBookmark(clientBookmark, objectBookmark) ?? readStart);
 }
 
 function machineTokenMatches(host: Pick<RemoteHostRow, "machine_token_hash">, providedHash: string): boolean {
@@ -800,7 +801,7 @@ interface RemoteMembershipRow {
 }
 
 interface CheckedMembership extends RemoteMembershipRow {
-  host_bookmark?: string | null;
+  host_read_start?: HostReadStart;
 }
 
 interface RemoteSessionRow extends RemoteMembershipRow {
@@ -2977,7 +2978,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const reader = yield* this.#requireRole(hostId, userId, ["owner", "admin", "member"], "replica");
       const memberships = yield* remoteCall(() =>
-        memberRows(dependencies, reader.host_bookmark ?? null)
+        memberRows(dependencies, reader.host_read_start ?? null)
           .prepare(
             `SELECT m.membership_id, m.user_id, m.role, m.status, m.created_at
          FROM remote_memberships m
@@ -6304,7 +6305,7 @@ export class RemoteControlPlane {
             host_id: hostId,
             user_id: userId,
             status: "active",
-            host_bookmark: answer.hostBookmark,
+            host_read_start: answer.hostReadStart,
           },
           roles,
         ),
