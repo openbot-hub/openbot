@@ -87,9 +87,12 @@ async function startRules(service: ChannelService, create: (members: AgentSummar
   const done = queued(main, "done-part", { id: "part-done", state: "completed" });
   const open = queued(main, "open-part", { id: "part-open", state: "waiting" });
   const root = queued(main, "stopped-root", { id: "root-paused", state: "paused" });
-  const held = queued(other, "folder-holder", { state: "running", resources: [`workspace:${folder}`] });
+  const held = queued(main, "folder-holder", { state: "running", resources: [`workspace:${folder}`] });
   const holding = channelAssignment(held, { resources: held.resources });
-  store.update(store.get(other), { tasks: [held], assignments: [holding] });
+  store.update(store.get(main), { tasks: [held], assignments: [holding] });
+  store.update(store.get(other), {
+    tasks: [queued(other, "folder-first", { resources: [`workspace:${join(folder, "drafts")}`] })],
+  });
   store.update(store.get(main), {
     tasks: [
       done,
@@ -98,7 +101,6 @@ async function startRules(service: ChannelService, create: (members: AgentSummar
       queued(main, "done-part", { dependencies: [done.id] }),
       queued(main, "open-part", { dependencies: [done.id, open.id] }),
       queued(main, "stopped-root", { rootTaskId: root.id }),
-      queued(main, "folder-first", { resources: [`workspace:${join(folder, "drafts")}`] }),
     ],
   });
   const started = () =>
@@ -114,7 +116,7 @@ async function startRules(service: ChannelService, create: (members: AgentSummar
   };
   report.startRules.started = await wake();
   assert.deepEqual(report.startRules.started, ["task-done-part"]);
-  const waits = service.taskWaits(main, store.tasks(main)).filter((wait) => wait.reason === "resource");
+  const waits = service.taskWaits(other, store.tasks(other));
   assert.deepEqual(waits, [
     {
       taskId: "task-folder-first",
@@ -125,11 +127,11 @@ async function startRules(service: ChannelService, create: (members: AgentSummar
       holderAgentId: "folder-holder",
     },
   ]);
-  store.update(store.get(other), {
-    tasks: [queued(other, "folder-second", { resources: [`workspace:${folder}`] })],
+  store.update(store.get(main), {
+    tasks: [queued(main, "folder-second", { resources: [`workspace:${folder}`] })],
   });
   assert.deepEqual(await wake(), ["task-done-part"]);
-  store.update(store.get(other), {
+  store.update(store.get(main), {
     tasks: [{ ...held, state: "completed" }],
     assignments: [{ ...holding, state: "completed" }],
   });
@@ -159,6 +161,11 @@ async function otherTurnEnd(service: ChannelService, channelId: string): Promise
   const single: string[] = [];
   const readTask = store.task.bind(store);
   const readTasks = store.tasks.bind(store);
+  const readTaskById = store.taskById.bind(store);
+  store.taskById = (taskId) => {
+    single.push(taskId);
+    return readTaskById(taskId);
+  };
   store.tasks = (id) => {
     const tasks = readTasks(id);
     single.push(...tasks.map((item) => item.id));
@@ -179,6 +186,7 @@ async function otherTurnEnd(service: ChannelService, channelId: string): Promise
   await steps();
   store.task = readTask;
   store.tasks = readTasks;
+  store.taskById = readTaskById;
   report.otherTurnEnd = {
     finished: finished.length,
     finishedReads: single.filter((id) => finished.includes(id)).length,
