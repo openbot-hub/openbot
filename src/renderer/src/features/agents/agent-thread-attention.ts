@@ -103,6 +103,16 @@ export function waitingSideThread(
   return waitingTasks(tasks, agent.id, waits)[0];
 }
 
+export function waitingThreadOffScreen(
+  tasks: AgentTasks | undefined,
+  agent: AgentThread | undefined,
+  waits: ThreadWaits,
+  shownThreadIds: readonly string[],
+): string | undefined {
+  const waiting = waitingSideThread(tasks, agent, waits);
+  return waiting && !shownThreadIds.includes(waiting.id) ? waiting.id : undefined;
+}
+
 function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {
   const inMainThread = (request: { agentId: string; threadId?: string | undefined }) =>
     request.agentId === agent.id && request.threadId === agent.threadId;
