@@ -201,6 +201,14 @@ which only electron-updater 7 has. The patch also accepts a drive that refuses `
 drive that belongs to another user: `mv` accepted it, and the fix of electron-builder does not. When you
 upgrade electron-updater, keep this patch until the new version has both. Then delete it.
 
+The same patch makes a partial update download accept only the part that it asked for: status 206, and a
+`Content-Range` that agrees when the server sends one. Some company web gateways ignore the request for
+a part and send the full file with status 200. electron-updater 6.8 then downloads the full installer one
+time for each changed part, which was 118 times and 32.5 GB from 0.96.6 to 0.96.7. With the patch, it
+stops at the first such answer and downloads the full installer one time. The fix of
+[electron-builder#10343](https://github.com/electron-userland/electron-builder/pull/10343) is only in
+electron-updater 7: 6.8.12 does not have it. Keep this part until the new version has it.
+
 When the earlier uninstaller fails during an update that OpenBot started, the installer starts the
 earlier copy again (`openBotStartRestoredApp` in `build/installer.nsh`). It reads the folder from
 the `InstallLocation` registry value: the template declares `$installationDir` after
