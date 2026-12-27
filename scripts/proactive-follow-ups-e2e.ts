@@ -3193,8 +3193,15 @@ try {
     let outcome: "done" | "dismissed" = "dismissed";
     const deliver = (id: string, text: string, extra: Partial<ConversationMessage> = {}) =>
       host.delivered("ada", [
-        say(id, text, "ada", owner, { author: "assistant", source: "agent", senderMember: undefined, ...extra }),
+        say(id, text, "ada", owner, {
+          author: "agent",
+          source: "agent",
+          itemType: "agent-exchange",
+          senderMember: undefined,
+          ...extra,
+        }),
       ]);
+    const answered = { author: "assistant", source: undefined, itemType: "final_answer" } as const;
     const beforeResults = requests.length;
     deliver("weather-result", "The weather is sunny in Lisbon.");
     deliver("failed-result", result, { status: "failed" });
@@ -3213,7 +3220,7 @@ try {
     assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
     assert.deepEqual(openOf(other), ["falcon-other"]);
     outcome = "done";
-    deliver("done-result", result);
+    deliver("done-result", result, answered);
     await settle(MINUTE);
     assert.deepEqual(openOf(), ["falcon-lee", "garden-task"]);
     assert.deepEqual(openOf(other), []);
@@ -3222,6 +3229,52 @@ try {
     deliver("late-result", result);
     await settle(5 * MINUTE);
     assert.equal(requests.length, afterResults);
+
+    for (const [name, date, failedFirst] of [
+      ["quick", "2036-04-29", false],
+      ["retried", "2036-04-30", true],
+    ] as const) {
+      reset(`${date}T10:00:00.000Z`);
+      host.change(other, { kind: "forget", revision: host.list(other).revision });
+      due = `${date}T13:00`;
+      ask(`${name}-lunch`, `I will order the ${name} lunch F-100 by ${date} 13:00.`);
+      await advanceTo(`${date}T11:20:00.000Z`);
+      due = null;
+      failing = failedFirst;
+      ask(`${name}-task`, `I will deliver the ${name} Falcon security report F-200.`);
+      if (failedFirst) await settle(MINUTE);
+      const beforeWait: number = requests.length;
+      deliver(`${name}-exchange`, result);
+      deliver(`${name}-answer`, result, answered);
+      assert.deepEqual(
+        stored.read(owner)?.pending.flatMap((signal) => (signal.result ? [signal.waitsFor] : [])),
+        [[`${name}-task`], [`${name}-task`]],
+      );
+      if (failedFirst) {
+        host = open(controlsDb);
+        const reminders = alertsTo();
+        await advanceTo(`${date}T12:01:00.000Z`);
+        assert.equal(alertsTo(), reminders + 1);
+        assert.equal(requests.length, beforeWait);
+        failing = false;
+      }
+      await advanceTo(`${date}T12:40:00.000Z`);
+      assert.deepEqual(
+        requests.slice(beforeWait).map(({ sources }) => sources.map(({ signal }) => signal.messageId)),
+        [[`${name}-task`], [`${name}-exchange`, `${name}-answer`]],
+      );
+      assert.deepEqual(openOf(), [`${name}-lunch`]);
+    }
+    pass(
+      "A result that arrives before the review of its request waits for that review, also after a failure and a restart. It then closes the new item and does not delay a reminder",
+    );
+    const beforeQuestion = requests.length;
+    ask("falcon-question", "Is the security report for project Falcon ready?");
+    deliver("question-result", result);
+    await settle(HOUR);
+    assert.ok(!requests.slice(beforeQuestion).some(({ sources }) => sources[0]?.signal.result));
+    assert.equal(host.list(owner).pending, 0);
+    pass("A result with no related open item uses no review");
     reviewResult = () => undefined;
     pass(
       "A delivered agent result closes only the matching open work of that agent, for each member. It cannot dismiss work or add new work",
