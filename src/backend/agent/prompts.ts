@@ -1253,6 +1253,20 @@ const TAKEOVER_PAGE_LOADING = "OpenBot is still loading the page again after the
 const TAKEOVER_PAGE_LOADING_NEXT =
   "Wait a few seconds, then take a fresh snapshot. While the page loads, a snapshot can say that the page is protected; then wait and try again. Do not call request_takeover again for this step.";
 
+const USER_FINISHED_STEP_NEXT =
+  "Take a fresh snapshot to see if the site accepted the step. Call submit_secret again only if the page still asks for this value. Otherwise continue the task.";
+
+export interface UserFinishedStep {
+  tabMoved: boolean;
+}
+
+function userFinishedStepNote({ tabMoved }: UserFinishedStep): string {
+  const page = tabMoved
+    ? "After OpenBot stopped, the tab moved to another page. This does not prove that the site accepted the step."
+    : "OpenBot did not see the tab move to another page. This does not mean that the step failed: some sites continue on the same page.";
+  return `The user then took over the page and selected “I’m done”, so the step can be complete. ${page}`;
+}
+
 export type TakeoverPageChange = "reloaded" | "cleared" | "loading" | undefined;
 
 export interface ClearedSecretCode {
@@ -1295,6 +1309,7 @@ function browserTakeoverNotes(
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
   pageAlert: string | undefined,
+  userFinished: UserFinishedStep | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1309,6 +1324,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
+    ...(userFinished ? { user: userFinishedStepNote(userFinished) } : {}),
     ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
@@ -1322,6 +1338,7 @@ export function browserTakeoverLateNotes(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
+  userFinished?: UserFinishedStep,
 ): string {
   const notes = browserTakeoverNotes(
     vault,
@@ -1331,10 +1348,11 @@ export function browserTakeoverLateNotes(
     page,
     clearedCode,
     pageAlert,
+    userFinished,
   );
   const next =
-    signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading"
-      ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page)
+    signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading" || userFinished
+      ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished)
       : undefined;
   if (Object.keys(notes).length === 0 && next === undefined) return "";
   return JSON.stringify(next === undefined ? notes : { ...notes, next });
@@ -1345,11 +1363,13 @@ function completedTakeoverNext(
   signInUnchecked: boolean,
   clearedCode: ClearedSecretCode | undefined,
   page: TakeoverPageChange,
+  userFinished: UserFinishedStep | undefined,
 ) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
   if (page === "cleared") return TAKEOVER_PAGE_CLEARED_NEXT;
   if (page === "loading") return TAKEOVER_PAGE_LOADING_NEXT;
   if (signInUnchecked) return TAKEOVER_SIGN_IN_UNCHECKED_NEXT;
+  if (userFinished) return USER_FINISHED_STEP_NEXT;
   return clearedCode ? clearedCodeNext(clearedCode) : "Take a fresh snapshot and continue the task.";
 }
 
@@ -1364,12 +1384,22 @@ export function browserTakeoverResult(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
+  userFinished?: UserFinishedStep,
 ): DynamicToolResult {
   return openBotToolResult({
     status: decision === "complete" ? "completed" : "cancelled",
-    ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode, pageAlert),
+    ...browserTakeoverNotes(
+      vault,
+      vaultSkipped,
+      signInMissing,
+      secureInputFailed,
+      page,
+      clearedCode,
+      pageAlert,
+      userFinished,
+    ),
     ...(decision === "complete"
-      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
+      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished) }
       : userCancelled
         ? { next: TAKEOVER_USER_CANCELLED_NEXT }
         : {}),

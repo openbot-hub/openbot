@@ -95,6 +95,7 @@ import { BrowserElementNotePicker } from "./browser-element-notes";
 import {
   type BrowserHostTab,
   type BrowserPreviewPage,
+  currentPageWithoutQuery,
   currentTabUrl,
   hasHistoryEntry,
   type KeepQueueBlocked,
@@ -2175,6 +2176,7 @@ export class BrowserHost {
   ): Effect.fn.Return<boolean, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    tab.takeoverStartPage = currentPageWithoutQuery(tab);
     const reloaded = yield* this.#leaveSilentPage(tabId);
     if (reloaded) yield* this.#reloadPage(tabId).pipe(Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS), Effect.ignore);
     if (this.#tabs.get(tabId) !== tab || tab.closing)
@@ -2947,6 +2949,11 @@ export class BrowserHost {
 
   takeoverSignInArrived(tabId: string): boolean {
     return this.#takeoverSignInTabIds.has(tabId);
+  }
+
+  takeoverMoved(tabId: string): boolean {
+    const tab = this.#liveTab(tabId);
+    return tab?.takeoverStartPage !== undefined && currentPageWithoutQuery(tab) !== tab.takeoverStartPage;
   }
 
   takeoverRecovery(tabId: string): Effect.Effect<boolean> | undefined {

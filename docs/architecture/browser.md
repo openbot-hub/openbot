@@ -1307,6 +1307,12 @@ response. The secret travels through a dedicated typed IPC endpoint or the optio
 Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
 carry validated metadata beside those projections. There is no database schema change.
 
+When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
+the reason why the entry stopped, and also says that the user finished the step and if the tab moved to
+another page. The host compares the tab address, without its query, from the start of the takeover and
+from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
+a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
+
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
 released route keeps its fields. A host with `vault-member-save-v1` takes the save from any member;

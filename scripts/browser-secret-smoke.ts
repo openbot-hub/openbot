@@ -372,8 +372,30 @@ const PASSCODE_PAGES = [
   { name: "inPageFieldStays", method: "password", moves: "address-only", after: 300, signsIn: false },
 ] as const;
 
+interface TakeoverMoves {
+  atStart: boolean;
+  afterReload: boolean;
+  afterNewPage: boolean;
+}
+
+async function takeoverMovesAfterStop(
+  browser: BrowserHost,
+  tabId: string,
+  contents: WebContents,
+): Promise<TakeoverMoves> {
+  await runCauseEffect(browser.beginTakeover(tabId));
+  const atStart = browser.takeoverMoved(tabId);
+  const [address] = contents.getURL().split("?");
+  await contents.loadURL(`${address}?state=2`);
+  const afterReload = browser.takeoverMoved(tabId);
+  await contents.loadURL("https://authentication.openbot.test/wrong");
+  const afterNewPage = browser.takeoverMoved(tabId);
+  browser.endTakeover(tabId, true);
+  return { atStart, afterReload, afterNewPage };
+}
+
 async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
-  const results: Record<string, { passed: boolean; outcome: string; url: string }> = {};
+  const results: Record<string, { passed: boolean; outcome: string; url: string; moved?: TakeoverMoves }> = {};
   for (const { name, method, moves, after, signsIn } of PASSCODE_PAGES) {
     const value = method === "password" ? "4821" : "482193";
     const tab = await runCauseEffect(
@@ -401,7 +423,9 @@ async function runPasscodeSignsInCase(browser: BrowserHost): Promise<void> {
         (error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       if (!signsIn) {
-        results[name] = { passed: outcome.startsWith("failed: "), outcome, url: contents.getURL() };
+        const moved = await takeoverMovesAfterStop(browser, tab.id, contents);
+        const passed = outcome.startsWith("failed: ") && !moved.atStart && !moved.afterReload && moved.afterNewPage;
+        results[name] = { passed, outcome, url: contents.getURL(), moved };
         continue;
       }
       const snapshot = await runCauseEffect(browser.snapshot(tab.id));

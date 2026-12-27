@@ -91,6 +91,7 @@ export interface BrowserHostTab {
   activeToolTurns?: Map<string, string>;
   personPressedAt?: number | undefined;
   takeoverInputAt?: number;
+  takeoverStartPage?: string;
   focusOnVisible: boolean;
   focusOnCommit?: boolean | undefined;
   focusedAtPageClose?: boolean | undefined;
@@ -198,6 +199,13 @@ function publicElementNotes(tab: BrowserHostTab): BrowserElementNotes | undefine
   const state = tab.elementNotes;
   if (!state || tab.secret || (!state.picking && !state.notes.length)) return undefined;
   return { picking: state.picking, notes: state.notes.map((note) => ({ ...note })) };
+}
+
+export function currentPageWithoutQuery(tab: BrowserHostTab): string {
+  const address = currentTabUrl(tab);
+  if (!URL.canParse(address)) return address;
+  const { origin, pathname, hash } = new URL(address);
+  return `${origin}${pathname}${hash}`;
 }
 
 export function currentTabUrl(tab: BrowserHostTab): string {

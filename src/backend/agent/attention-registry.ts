@@ -188,6 +188,7 @@ import {
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
   UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
+  type UserFinishedStep,
   uiBlockPromptResult,
   unknownLoginNote,
   userMessagePromptResult,
@@ -935,6 +936,7 @@ interface PendingBrowserTakeover {
   personCancelled?: true;
   typedPasswordNote?: string;
   secureInputFailed?: string;
+  userFinished?: UserFinishedStep;
   savedLoginNotKept?: string;
   pageReloaded?: true;
   clearedCode?: ClearedSecretCode;
@@ -1011,6 +1013,7 @@ export interface AttentionBrowserHost {
   endTakeover(tabId: string, completed?: boolean): void;
   untriedCheckHost?(tabId: string): string | undefined;
   takeoverSignInArrived?(tabId: string): boolean;
+  takeoverMoved?(tabId: string): boolean;
   takeoverInputAt?(tabId: string): number | undefined;
   takeoverRecovery?(tabId: string): Effect.Effect<boolean> | undefined;
 }
@@ -4445,6 +4448,8 @@ export class AttentionRegistry {
       pending.memberCompleted === true &&
       pending.request.reason === "sign-in-blocked" &&
       !signInMissing;
+    if (decision === "complete" && pending.personCompleted && pending.secureInputFailed !== undefined)
+      pending.userFinished = { tabMoved: this.#browser.takeoverMoved?.(pending.request.tabId) === true };
     let recovery: Effect.Effect<boolean> | undefined;
     if (![...this.#takeovers.values()].some((candidate) => candidate.request.tabId === pending.request.tabId)) {
       this.#browser.endTakeover(pending.request.tabId, pending.personCompleted === true);
@@ -4526,6 +4531,7 @@ export class AttentionRegistry {
         signInUnchecked,
         pending.clearedCode,
         pending.pageAlert,
+        pending.userFinished,
       );
       this.#sendLateAnswer(
         pending.request.agentId,
@@ -4547,6 +4553,7 @@ export class AttentionRegistry {
         signInUnchecked,
         pending.clearedCode,
         pending.pageAlert,
+        pending.userFinished,
       ),
     );
   }
