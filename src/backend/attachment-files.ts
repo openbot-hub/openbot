@@ -955,7 +955,7 @@ async function publishWithoutReplace(temporaryPath: string, targetPath: string):
     await link(temporaryPath, targetPath);
   } catch (error) {
     if (errorCode(error) === "EEXIST") return;
-    await copyFile(temporaryPath, targetPath, constants.COPYFILE_EXCL);
+    if (!(await fileExists(targetPath))) await rename(temporaryPath, targetPath);
   }
 }
 
