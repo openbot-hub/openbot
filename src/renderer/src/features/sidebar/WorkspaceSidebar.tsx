@@ -37,8 +37,8 @@ import {
   createSideThreadWaitLoading,
   sideThreadToOpen,
   threadIdsOnScreen,
+  threadToOpenFromShownRow,
   threadWaitsOf,
-  waitingThreadOffScreen,
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from "../channels/channel-threads";
@@ -287,15 +287,16 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
           )?.id,
     );
   const openAgentFromRow = (agentId: string) => {
-    const waitingThreadId = agentChatShown(agentId)
-      ? waitingThreadOffScreen(
+    const threadId = agentChatShown(agentId)
+      ? threadToOpenFromShownRow(
           agentTasks,
           activeAgent(),
           waits(),
+          sidebarAgentStates()[agentId],
           threadIdsOnScreen(agentId, agentThreads, conversationController),
         )
       : undefined;
-    if (waitingThreadId) selectAgent(agentId, waitingThreadId);
+    if (threadId) selectAgent(agentId, threadId);
     else openAgent(agentId);
   };
   const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
