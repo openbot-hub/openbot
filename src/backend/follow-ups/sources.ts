@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   type AgentSummary,
+  CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   isContextResetMarker,
@@ -17,7 +18,7 @@ import type { OpenBotDatabase } from "../openbot-database";
 import { fingerprint } from "./assistance-store";
 import type { CalendarCheck } from "./calendar";
 import { DAY, HOUR, iso, MINUTE } from "./policy";
-import { insertEntry, safeItem } from "./review";
+import { insertEntry, type ReviewInput, safeItem } from "./review";
 import {
   type FollowUpEntry,
   type FollowUpMail,
@@ -179,7 +180,14 @@ const acknowledgements = new Set([
 
 const ANSWERED_TEXT = 500;
 const REPLY_ITEM_TYPES = new Set([undefined, "agentMessage", "final_answer"]);
-const WORK_ITEM_TYPES = new Set(["commentary", "image_generation", CONVERSATION_SUBAGENTS_ITEM_TYPE]);
+const WORK_ITEM_TYPES = new Set([
+  "commentary",
+  "image_generation",
+  "video_generation",
+  "agent_attachment",
+  CONVERSATION_PLAN_ITEM_TYPE,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
+]);
 
 export function canReviewText(text: string): boolean {
   if (!/[\p{L}\p{N}]/u.test(text)) return false;
@@ -242,18 +250,20 @@ function isWorkOrNote(message: ConversationMessage) {
   return author === "assistant" && WORK_ITEM_TYPES.has(itemType);
 }
 
-export function answeredMessage(
+export function chatContext(
   message: ConversationMessage,
   earlier: readonly ConversationMessage[],
   redact: (text: string) => string,
-): string | undefined {
-  const previous = earlier.findLast((row) => !isWorkOrNote(row));
-  if (!previous || !isAgentReply(previous)) return;
-  if (message.replyToMessageId && message.replyToMessageId !== previous.id) return;
+): Pick<ReviewInput["sources"][number], "agentMessage" | "continues"> {
+  const previous = earlier.findLast((row) => row.createdAt <= message.createdAt && !isWorkOrNote(row));
+  if (!previous || (message.replyToMessageId && message.replyToMessageId !== previous.id)) return {};
+  const owner = messageOwner(previous);
+  if (owner && owner === messageOwner(message)) return { continues: previous.id };
+  if (!isAgentReply(previous)) return {};
   const text = redact(previous.text).trim();
-  if (text.length <= ANSWERED_TEXT) return text;
+  if (text.length <= ANSWERED_TEXT) return { agentMessage: text };
   const half = ANSWERED_TEXT / 2 - 2;
-  return `${text.slice(0, half)} … ${text.slice(-half)}`;
+  return { agentMessage: `${text.slice(0, half)} … ${text.slice(-half)}` };
 }
 
 export function chatSignal(agent: AgentSummary, message: ConversationMessage): FollowUpSignal {

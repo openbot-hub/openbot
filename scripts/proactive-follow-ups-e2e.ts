@@ -3765,6 +3765,7 @@ try {
   try {
     await runCauseEffect(answersDb.initialize());
     answersDb.replaceAgents("roster", agents, "agents.created");
+    now = Date.parse("2026-03-02T08:00:00.000Z");
     const answers = open(answersDb);
     const say = (id: string, text: string, overrides: Partial<ConversationMessage> = {}, sender = owner) => {
       now += 1000;
@@ -3785,6 +3786,8 @@ try {
     reply("proposal", `${proposal} ${secret}`);
     reply("step", "I will read the invoice again.", { itemType: "commentary" });
     reply("note", "The routine ran.", { author: "system", source: "system", itemType: "routine-run-event:succeeded" });
+    reply("video", "", { itemType: "video_generation" });
+    reply("file", "", { itemType: "agent_attachment" });
     say("accepted", accepted);
     say("second", "I will also call the printer.");
     reply("long", `Start ${"filler ".repeat(200)}${secret} end`, { itemType: "final_answer" });
@@ -3797,6 +3800,10 @@ try {
     reply("for-casey", "The contract is ready.", { itemType: undefined });
     say("sam", "I will sign the lease.", {}, other);
     say("casey", "I will sign the contract.");
+    say("menu", "I will print the menu.", { turnId: "menu-turn" });
+    const queuedAt = iso(now + 500);
+    reply("menu-ready", "The menu needs new prices.", { turnId: "menu-turn" });
+    say("queued", "I will do the other thing tonight.", { turnId: "queued-turn", createdAt: queuedAt });
     reply("before-report", "The menu needs new prices.");
     reply("report", "The backup is done.", { itemType: "routine_reported_answer" });
     say("after-report", "I will do that on Sunday.");
@@ -3853,6 +3860,14 @@ try {
       assert.ok(answered.has(id), id);
       assert.equal(answered.get(id), id === "sam" ? "The contract is ready." : undefined, id);
     }
+    const continued = new Map(
+      reviews.flatMap(({ sources }) => sources.map((source) => [source.signal.messageId, source.continues])),
+    );
+    assert.equal(answered.get("queued"), undefined);
+    assert.equal(continued.get("queued"), "menu");
+    assert.equal(continued.get("second"), "accepted");
+    for (const id of ["accepted", "after-failed", "old-reply", "casey", "after-card", "after-reset"])
+      assert.equal(continued.get(id), undefined, id);
     const bodies = reviews.map((review) => prompt(review, redact)).join("\n");
     assert.ok(bodies.includes(JSON.stringify(`${proposal} [redacted]`)));
     assert.ok(!bodies.includes(secret));

@@ -97,10 +97,10 @@ import {
   shownItems,
 } from "./review";
 import {
-  answeredMessage,
   applyPull,
   awaitsRetry,
   canReviewText,
+  chatContext,
   chatSignal,
   deferMailCheck,
   deferSignals,
@@ -196,7 +196,7 @@ const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
 const LATER_PAGES = 10;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
-const ANSWERED_MESSAGES = 10;
+const CONTEXT_MESSAGES = 10;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -463,12 +463,17 @@ export class FollowUps implements RoutineDueSource {
         agent.threadId,
         anchor,
       );
-      for (const message of messages) {
+      for (const [index, message] of messages.entries()) {
         const signal = chatSignal(agent, message);
         if (message.createdAt < since || keys.has(signalKey(signal)) || !senders.includes(messageOwner(message) ?? ""))
           continue;
         const text = this.options.redact(message.text);
-        later.push({ signal, text: text.slice(0, 1800), truncated: text.length > 1800 });
+        later.push({
+          signal,
+          text: text.slice(0, 1800),
+          truncated: text.length > 1800,
+          ...chatContext(message, messages.slice(0, index), this.options.redact),
+        });
       }
       if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
         const bytes = [...sources, ...later].reduce(
@@ -482,12 +487,13 @@ export class FollowUps implements RoutineDueSource {
     return null;
   }
 
-  #answeredMessage({ id, threadId }: AgentSummary, message: ConversationMessage) {
+  #chatContext({ id, threadId }: AgentSummary, message: ConversationMessage) {
     const { database, redact } = this.options;
     const cursor = threadId && database.conversationCursorAt(threadId, message.id);
-    if (!cursor) return;
-    const { messages } = database.readConversationPage(id, threadId, { type: "before", cursor }, ANSWERED_MESSAGES);
-    return answeredMessage(message, messages, redact);
+    if (!cursor) return {};
+    const anchor: ConversationPageAnchor = { type: "before", cursor };
+    const page = database.readConversationPage(id, threadId, anchor, CONTEXT_MESSAGES, { history: "cursor" });
+    return chatContext(message, page.messages, redact);
   }
 
   #results(agentId: string, ids: readonly string[]) {
@@ -2116,7 +2122,7 @@ export class FollowUps implements RoutineDueSource {
           signal,
           text: text.slice(0, 1800),
           truncated: text.length > 1800,
-          agentMessage: first.result ? undefined : this.#answeredMessage(agent, message),
+          ...(first.result ? {} : this.#chatContext(agent, message)),
         });
       }
     }
