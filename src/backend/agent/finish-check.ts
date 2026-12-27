@@ -183,7 +183,7 @@ const ROUTINE_LIST_TOOL = /(?:^|[._])list_routines$/;
 const ROUTINES_LEFT_OUT = "more active, not shown here";
 
 interface ListedRoutine {
-  state: "active, with the next run" | "active, runs on an event" | "paused";
+  state: "active, with the next run" | "active, runs on an event" | "paused" | "ended";
   text: string;
 }
 
@@ -192,7 +192,7 @@ function listedSchedule(value: unknown): ListedRoutine | null {
   const routine = { instruction: "", ...value };
   if (!isRoutineFields(routine)) return null;
   const name = `"${routine.name}"`;
-  if (!routine.active) return { state: "paused", text: name };
+  if (!routine.active) return { state: routine.ended ? "ended" : "paused", text: name };
   const nextRunAt = routine.failureHold?.nextAt ?? routine.trigger.nextRunAt;
   const nextRun = localTime(nextRunAt, routine.timezone)?.replace(/^\p{L}+, /u, "") ?? nextRunAt;
   return { state: "active, with the next run", text: `${name} ${nextRun}` };
@@ -211,8 +211,8 @@ export function routineListSummary(tool: string | null, input: string | null, re
   const listed = [...list.routines.map(listedSchedule), ...webhooks.map(listedWebhook)];
   const known = listed.filter((routine) => routine !== null);
   if (known.length !== listed.length) return null;
-  const active = known.filter(({ state }) => state !== "paused");
-  const routines = [...active, ...known.filter(({ state }) => state === "paused")];
+  const active = known.filter(({ state }) => state.startsWith("active"));
+  const routines = [...active, ...known.filter(({ state }) => !state.startsWith("active"))];
   const sent = parsedRecord(input);
   const scope = `${sent?.routineId ? "only the routine asked for" : "all routines"}${sent?.agentId ? " of the agent that the step asked for" : ""}`;
   const summary = (shown: number) => {
@@ -220,9 +220,9 @@ export function routineListSummary(tool: string | null, input: string | null, re
       .slice(0, shown)
       .map(({ state, text }, index) => (routines[index - 1]?.state === state ? text : `${state}: ${text}`));
     const activeLeft = Math.max(0, active.length - shown);
-    const pausedLeft = routines.length - shown - activeLeft;
+    const inactiveLeft = routines.length - shown - activeLeft;
     const rest = [
-      ...(pausedLeft > 0 ? [`${pausedLeft} more paused`] : []),
+      ...(inactiveLeft > 0 ? [`${inactiveLeft} more paused or ended`] : []),
       ...(activeLeft > 0 ? [`${activeLeft} ${ROUTINES_LEFT_OUT}`] : []),
     ];
     return [`${scope}, ${routines.length} in total`, ...lines, ...rest].join("; ");
