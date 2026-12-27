@@ -1707,16 +1707,13 @@ export function createConversationViewScope(props: ConversationProps) {
     JSON.stringify([agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""), promptKey]);
   const typedPromptAnswersOf = (promptKey: string | null) =>
     promptKey === null ? undefined : controller.typedPromptAnswers[typedPromptAnswersKey(promptKey)];
-  const confirmingActions = new Map<string, { key: string; actionId: string }>();
   const keepConfirmingAction = (actionId: string | undefined) => {
     const key = openPromptKey();
-    if (key === null) return;
-    if (actionId === undefined) confirmingActions.delete(openChatKey());
-    else confirmingActions.set(openChatKey(), { key, actionId });
+    if (key !== null) controller.keepConfirmingPromptAction(typedPromptAnswersKey(key), actionId);
   };
   const confirmingActionOfOpenPrompt = () => {
-    const kept = confirmingActions.get(openChatKey());
-    return kept !== undefined && kept.key === openPromptKey() ? kept.actionId : undefined;
+    const key = openPromptKey();
+    return key === null ? undefined : controller.confirmingPromptAction(typedPromptAnswersKey(key));
   };
   const keepUnsentPromptAnswer = (text: string | undefined) => {
     const key = openPromptKey();

@@ -785,7 +785,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setChannelDrafts({});
       controller.setThreadDrafts(draftsOfOtherHosts);
       controller.setTasksPageDrafts(() => ({}));
-      controller.clearTypedPromptAnswers();
+      if (revoked || host !== leftHost) controller.clearUnsentPromptAnswers();
       const editAgentId = untrack(controller.editingAgentId);
       const editServerId = untrack(controller.editingServerId);
       if (!revoked && editAgentId && editServerId) {

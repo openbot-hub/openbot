@@ -133,7 +133,7 @@ interface ConversationResources {
   >;
 }
 
-const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const KEPT_PROMPTS_LIMIT = 50;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
 export function createStableConversationState(
@@ -186,6 +186,7 @@ export function createStableConversationState(
   const attachmentUploads = createAttachmentUploadStore();
   const [promptSuggestions, setPromptSuggestions] = createStore<Record<string, PromptSuggestion>>({});
   const [typedPromptAnswers, setTypedPromptAnswers] = createStore<Record<string, Record<string, string>>>({});
+  const confirmingPromptActions = new Map<string, string>();
   const restoredAttachmentDraftKeys = restoredAttachmentKeys(storedDrafts?.agents);
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
@@ -468,10 +469,19 @@ export function createStableConversationState(
           return;
         }
         kept[key] = answers;
-        for (const oldest of Object.keys(kept).slice(0, -TYPED_PROMPT_ANSWERS_LIMIT)) delete kept[oldest];
+        for (const oldest of Object.keys(kept).slice(0, -KEPT_PROMPTS_LIMIT)) delete kept[oldest];
       });
     },
-    clearTypedPromptAnswers() {
+    confirmingPromptAction: (key: string) => confirmingPromptActions.get(key),
+    keepConfirmingPromptAction(key: string, actionId: string | undefined) {
+      confirmingPromptActions.delete(key);
+      if (actionId === undefined) return;
+      confirmingPromptActions.set(key, actionId);
+      for (const oldest of [...confirmingPromptActions.keys()].slice(0, -KEPT_PROMPTS_LIMIT))
+        confirmingPromptActions.delete(oldest);
+    },
+    clearUnsentPromptAnswers() {
+      confirmingPromptActions.clear();
       setTypedPromptAnswers((kept) => {
         for (const key of Object.keys(kept)) delete kept[key];
       });
