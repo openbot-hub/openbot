@@ -197,6 +197,9 @@ const LATER_PAGES = 10;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
 const CONTEXT_MESSAGES = 10;
+type RetriedSources = Record<"sources" | "later", ReviewInput["sources"]>;
+const byteLength = (texts: readonly string[]) => texts.reduce((total, text) => total + Buffer.byteLength(text), 0);
+const withoutAgentMessage = ({ agentMessage: _, ...source }: ReviewInput["sources"][number]) => source;
 const revision = () => randomInt(1, 2 ** 47);
 const decodeMailReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 
@@ -450,7 +453,7 @@ export class FollowUps implements RoutineDueSource {
       .filter((message) => senders.includes(messageOwner(message) ?? ""));
   }
 
-  #laterMessages(memberId: string, input: ReviewInput, keys: ReadonlySet<string>): ReviewInput["sources"] | null {
+  #laterMessages(memberId: string, input: ReviewInput, keys: ReadonlySet<string>): RetriedSources | null {
     const { agent, sources } = input;
     const since = sources[0]?.signal.at;
     if (!agent.threadId || !since) return null;
@@ -476,11 +479,11 @@ export class FollowUps implements RoutineDueSource {
         });
       }
       if (!pageInfo.olderCursor || messages.some((message) => message.createdAt < since)) {
-        const bytes = [...sources, ...later].reduce(
-          (total, { text, agentMessage = "" }) => total + Buffer.byteLength(text + agentMessage),
-          0,
-        );
-        return later.length <= LATER_MESSAGES && bytes <= REVIEW_BYTES ? later : null;
+        const all = [...sources, ...later];
+        if (later.length > LATER_MESSAGES || byteLength(all.map(({ text }) => text)) > REVIEW_BYTES) return null;
+        const context = all.map(({ text, agentMessage = "" }) => text + agentMessage);
+        if (byteLength(context) <= REVIEW_BYTES) return { sources, later };
+        return { sources: sources.map(withoutAgentMessage), later: later.map(withoutAgentMessage) };
       }
       anchor = { type: "before", cursor: pageInfo.olderCursor };
     }
@@ -2216,14 +2219,17 @@ export class FollowUps implements RoutineDueSource {
       }
     }
     if (primary) {
-      const later = !first.mail && awaitsRetry(first) ? this.#laterMessages(memberId, input, keys) : [];
-      if (!later) return this.#save(memberId, consume(state, null), false);
+      const retried =
+        !first.mail && awaitsRetry(first)
+          ? this.#laterMessages(memberId, input, keys)
+          : { sources: input.sources, later: [] };
+      if (!retried) return this.#save(memberId, consume(state, null), false);
       if (!first.mail) this.#save(memberId, state, false);
       return yield* discoverAssistance(this.#assistance, {
         memberId,
         initial: state,
-        input,
-        later,
+        input: { ...input, sources: retried.sources },
+        later: retried.later,
         keys,
         mail: incoming,
         current: permitted,

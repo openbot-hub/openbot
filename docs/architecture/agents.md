@@ -555,6 +555,7 @@ a cleared context, or when the user replies to a different message. It also igno
 a queued message. When the user wrote two messages in a row, `continuesSource` names the first one, if it is in
 the same review. The review uses this text only to understand the source. An evidence quote must still come
 from the user's message. When no text names the task of a new item, the prompt tells the model to skip the item.
+When a retried review of the primary agent has too much text, it goes on without the agent messages.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
