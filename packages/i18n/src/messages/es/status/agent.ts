@@ -249,6 +249,17 @@ export const messages = {
   "status.agent.planContinues": "El plan tiene pasos pendientes. El agente continúa ({current} de {limit}).",
   "status.agent.planStopped": "El agente se detuvo con pasos pendientes en su plan. Envía un mensaje para continuar.",
   "status.agent.turnStopped": "El agente se detuvo.",
+  "status.agent.turnStoppedVideo":
+    "El agente se detuvo, pero el vídeo que inició no se detiene. Cuesta {credits} créditos y aparecerá en este chat cuando esté listo.",
+  "status.agent.turnStoppedImage":
+    "El agente se detuvo, pero la imagen que inició no se detiene. Cuesta {credits} créditos y aparecerá en este chat cuando esté lista.",
+  "status.agent.turnStoppedMedia":
+    "El agente se detuvo, pero los {files} vídeos e imágenes que inició no se detienen. Cuestan {credits} créditos y aparecerán en este chat cuando estén listos.",
+  "status.agent.turnStoppedMediaNotMade":
+    "El agente se detuvo. Un vídeo o una imagen que inició no se generó y no usó créditos.",
+  "status.agent.turnStoppedMediaMissing":
+    "El agente se detuvo. OpenBot no pudo obtener un vídeo o una imagen que inició. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot no recibió otro vídeo u otra imagen que inició.",
   "status.agent.restartStopped":
     "OpenBot se reinició antes de que el agente terminara. Envía un mensaje para continuar.",
   "status.agent.restartContinues": "OpenBot se reinició antes de que el agente terminara. El agente continúa.",

@@ -626,15 +626,17 @@ function recheckMissingProvidersOnFocus(
   let armed = false;
   let lastRecheckAt = 0;
   let gapTimer: ReturnType<typeof setTimeout> | undefined;
-  const missing = () =>
-    status()?.providers?.some((row) => row.state === "not-installed" && !row.off && row.id !== "acp") === true;
+  const needsRecheck = () =>
+    status()?.providers?.some(
+      (row) => (row.state === "not-installed" || row.state === "outdated") && !row.off && row.id !== "acp",
+    ) === true;
   const clearGapTimer = () => {
     if (gapTimer) clearTimeout(gapTimer);
     gapTimer = undefined;
   };
   const blur = () => {
     clearGapTimer();
-    armed = recheck() !== undefined && missing();
+    armed = recheck() !== undefined && needsRecheck();
   };
   const focus = () => {
     const run = recheck();

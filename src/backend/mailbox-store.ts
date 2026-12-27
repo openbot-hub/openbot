@@ -68,7 +68,7 @@ import { runIdOrigins } from "./message-run-ids";
 import type { OpenBotDatabase } from "./openbot-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
-import { isSlashCommand } from "./slash-command";
+import { isBareCompactCommand, isSlashCommand } from "./slash-command";
 
 const logger = createOpenBotLogger("mailbox-store");
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
@@ -192,6 +192,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  fromScript?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
 }
@@ -417,6 +418,7 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
@@ -1121,6 +1123,7 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
       };
@@ -1524,6 +1527,10 @@ export class MailboxStore {
 
   isReminderDelivery(deliveryId: string): boolean {
     return this.#messageOfDelivery(deliveryId)?.reminder === true;
+  }
+
+  isScriptDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.fromScript === true;
   }
 
   isTakeoverAnswerDelivery(deliveryId: string): boolean {
@@ -2982,12 +2989,15 @@ export class MailboxStore {
     );
   }
 
-  userMessagesToStartWith(deliveryId: string, commandsStartAlone = false): DeliveryContext[] {
+  userMessagesToStartWith(
+    deliveryId: string,
+    commandStartsAlone: (text: string) => boolean = () => false,
+  ): DeliveryContext[] {
     const next = this.#deliveryById(deliveryId);
     if (!next) return [];
     const messages = this.#messagesById();
     const first = this.#requireMessage(next.messageId, messages);
-    const startsAlone = (message: StoredMessage) => commandsStartAlone && isSlashCommand(message.text);
+    const startsAlone = (message: StoredMessage) => commandStartsAlone(message.text);
     if (!isChatMessageFromPerson(first) || startsAlone(first)) return [];
     const lane = this.#laneOf(next, messages);
     const queued = this.#queuedFor(next.recipientAgentId).filter(
@@ -3096,6 +3106,18 @@ export class MailboxStore {
           this.#laneOf(candidate, messages) === lane &&
           !this.#isTypedCommand(candidate, messages),
       ),
+    );
+  }
+
+  isMainChatCompactCommand(deliveryId: string): boolean {
+    const delivery = this.#deliveryById(deliveryId);
+    const message = delivery && this.#messageById(delivery.messageId);
+    return (
+      message !== undefined &&
+      isChatMessageFromPerson(message) &&
+      message.attachments.length === 0 &&
+      isBareCompactCommand(message.text) &&
+      this.laneIdForDelivery(deliveryId) === null
     );
   }
 
@@ -6444,6 +6466,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.fromScript === undefined || value.fromScript === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
   );

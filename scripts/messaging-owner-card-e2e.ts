@@ -602,6 +602,34 @@ try {
     otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
+  const handoffPlace = "Handoffs per request";
+  const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];
+  const voiceQueries = ["hands free", "channel voice settings"];
+  const chatPlaceQueries = [...handoffQueries, ...voiceQueries, "feature request"];
+  const chatPlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${chatPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const chatPlaceTitles = new Map<string, string | undefined>();
+  for (const [index, setting] of chatPlaceQueries.entries()) {
+    const match = await logged(setting, chatPlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { chatPlaces?: { title: string }[] } = JSON.parse(match.text);
+    chatPlaceTitles.set(setting, result.chatPlaces?.[0]?.title);
+  }
+  pass(
+    "A question about handoffs in a channel finds Handoffs per request, and other questions keep their result",
+    handoffQueries.every((setting) => chatPlaceTitles.get(setting) === handoffPlace) &&
+      voiceQueries.every((setting) => chatPlaceTitles.get(setting) === "Voice conversation") &&
+      chatPlaceTitles.get("feature request") === undefined,
+    JSON.stringify(Object.fromEntries(chatPlaceTitles)),
+  );
   const say = (text: string, person = PERSON) =>
     runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, person));
   const nextCard = async (label: string, send: () => Promise<unknown>) => {

@@ -57,6 +57,7 @@ import {
   normalizeAccountUsage,
   readFailedUsageLimit,
   UsageReadFailed,
+  usageReadRefused,
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
@@ -251,10 +252,15 @@ export class ProviderAccounts {
     };
   }
 
-  homeEnvironments(provider: AgentProviderId): Array<Readonly<Record<string, string>>> {
+  homeEnvironments(
+    provider: AgentProviderId,
+  ): Array<{ accountId: string; environment: Readonly<Record<string, string>> }> {
     const support = ProviderAccounts.support(provider);
     if (!support || isKeyAccountSupport(support)) return [];
-    return this.#store.list(provider).map((account) => ({ [support.homeVariable]: this.#store.home(account) }));
+    return this.#store.list(provider).map((account) => ({
+      accountId: account.id,
+      environment: { [support.homeVariable]: this.#store.home(account) },
+    }));
   }
 
   supported(provider: AgentProviderId): boolean {
@@ -1070,6 +1076,10 @@ export class ProviderAccounts {
       .map((account) => account.id);
   }
 
+  endUsageFailureWaits(provider: AgentProviderId): void {
+    for (const account of this.#store.list(provider)) this.#usageGates.get(account.id)?.endFailureWait();
+  }
+
   #accountUsage(
     account: StoredProviderAccount,
     model: string | undefined,
@@ -1139,7 +1149,8 @@ export class ProviderAccounts {
 
   #noteUsageFailure(accountId: string, error: { readonly cause: unknown }, forgets: number): void {
     if ((this.#usageForgets.get(accountId) ?? 0) !== forgets) return;
-    if (error.cause instanceof UsageReadFailed) this.#usageFailures.set(accountId, error.cause.reason);
+    if (usageReadRefused(error)) this.#usageFailures.delete(accountId);
+    else this.#usageFailures.set(accountId, error.cause instanceof UsageReadFailed ? error.cause.reason : null);
   }
 
   #keptOrFailedUsage(
@@ -1506,7 +1517,10 @@ export class ProviderAccounts {
   ): Effect.Effect<AccountUsageLimit | null> {
     return Effect.sync(() => {
       const first = usage.limits[0];
-      if (!first || !accountUsageHasReading(first)) return null;
+      if (!first || !accountUsageHasReading(first)) {
+        this.#usageFailures.delete(account.id);
+        return null;
+      }
       const limit = { ...first, id: account.provider, accountId: account.id };
       this.#usage.set(account.id, { limit, resetCredits });
       this.#usageFailures.delete(account.id);

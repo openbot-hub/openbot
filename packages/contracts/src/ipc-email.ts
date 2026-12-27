@@ -530,7 +530,7 @@ export type EmailSendResult = { ok: true } | { ok: false; error: EmailErrorCode 
 
 const EMAIL_DRAFT_FOLDER_NAMES: readonly string[] = ["drafts", "draft"];
 
-function isTopLevelFolder(folder: EmailFolder): boolean {
+export function isTopLevelEmailFolder(folder: EmailFolder): boolean {
   return folder.parentPath === null || folder.parentPath.toUpperCase() === "INBOX";
 }
 
@@ -538,7 +538,7 @@ export function emailDraftsFolder(folders: readonly EmailFolder[], accountId: st
   const own = folders.filter((folder) => folder.accountId === accountId && folder.selectable);
   return (
     own.find((folder) => folder.role === "drafts") ??
-    own.find((folder) => isTopLevelFolder(folder) && EMAIL_DRAFT_FOLDER_NAMES.includes(folder.name.toLowerCase()))
+    own.find((folder) => isTopLevelEmailFolder(folder) && EMAIL_DRAFT_FOLDER_NAMES.includes(folder.name.toLowerCase()))
   );
 }
 

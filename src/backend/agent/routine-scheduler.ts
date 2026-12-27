@@ -255,6 +255,7 @@ interface RefusedRun {
   error: unknown;
   sideThreadId: string | null | undefined;
   taskId?: string | undefined;
+  waitThreadId?: string | undefined;
 }
 
 export interface RoutineSchedulerOptions {
@@ -485,6 +486,11 @@ export class RoutineScheduler implements RoutineDueSource {
       this.#mailbox.deliveryForKey(waitWakeKey(run.deliveryId, null))?.delivery.id === deliveryId ||
       this.#endedWakes(run).some((wake) => wake.id === deliveryId)
     );
+  }
+
+  runsInWaitThread(deliveryId: string): boolean {
+    const run = this.runForDelivery(deliveryId);
+    return run !== null && this.cards.waitThread(run) !== null;
   }
 
   endedRunOfWake(deliveryId: string): EndedRoutineRun | null {
@@ -835,7 +841,7 @@ export class RoutineScheduler implements RoutineDueSource {
           yield* routineStep(() => {
             const activeRuns: RoutineRun[] = [];
             for (const run of this.#runsToCancelOnDeletion(input.agentId, input.routineId, interruptedRuns)) {
-              if (this.cards.route(run)) this.#cancelRun(run);
+              if (this.cards.route(run) || this.cards.waitThread(run)) this.#cancelRun(run);
               else activeRuns.push(run);
             }
             if (options.recordConversationEvent === false || routine.trigger.kind !== "schedule") {
@@ -1470,7 +1476,9 @@ export class RoutineScheduler implements RoutineDueSource {
     if (run.status === status && run.error === error) return false;
     if (status === "queued") {
       const route = this.cards.route(run);
+      const waitThreadId = this.cards.waitThread(run);
       if (route) this.cards.transition(run, route, status, error);
+      else if (waitThreadId) this.cards.transitionInWaitThread(run, waitThreadId, status, error);
       else this.#routines.updateRunStatus(run.id, status, error);
     } else {
       const failure = delivery.status === "failed" && delivery.turnId ? this.#providerFailure(run) : undefined;
@@ -1586,13 +1594,13 @@ export class RoutineScheduler implements RoutineDueSource {
     }
   }
 
-  #settleRefusedRun({ run, error, sideThreadId, taskId }: RefusedRun): void {
+  #settleRefusedRun({ run, error, sideThreadId, taskId, waitThreadId }: RefusedRun): void {
     const saved = this.#mailbox.deliveryForKey(runDeliveryKey(run))?.delivery;
     const current = this.#routines.run(run.id);
     const open = current?.status === "queued" ? current : null;
     const waiting = saved?.status === "queued" ? saved : null;
     if (saved && !waiting && saved.status !== "cancelled") {
-      if (open && !open.deliveryId) this.#attachDelivery(open, saved.id, taskId, sideThreadId);
+      if (open && !open.deliveryId) this.#attachDelivery(open, saved.id, taskId, sideThreadId, waitThreadId);
     } else if (open || waiting) {
       withDatabaseTransaction(
         this.#store.database,
@@ -1620,11 +1628,13 @@ export class RoutineScheduler implements RoutineDueSource {
     deliveryId: string,
     taskId: string | undefined,
     sideThreadId: string | null | undefined,
+    waitThreadId?: string,
   ): RoutineRun {
     const returnsAnswer = this.#routines.getRecord(run.agentId, run.routineId)?.runIn !== "thread";
     const attached = withDatabaseTransaction(this.#store.database, () => {
       const attachedRun = this.#routines.attachDelivery(run.id, deliveryId);
       if (taskId) this.cards.start(attachedRun, taskId, returnsAnswer, sideThreadId);
+      if (waitThreadId) this.cards.rememberWaitThread(attachedRun, waitThreadId);
       return attachedRun;
     });
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
@@ -1940,6 +1950,7 @@ export class RoutineScheduler implements RoutineDueSource {
     }
     recordRestartActivity();
     let routineTaskId: string | undefined;
+    let waitThreadId: string | undefined;
     return yield* Effect.gen({ self: this }, function* () {
       const validateRecipient = yield* routineStep(() => this.#mailbox.prepareDelivery([run.agentId]));
       const agent = yield* this.#store.getOrCreate(run.agentId).pipe(
@@ -1971,6 +1982,7 @@ export class RoutineScheduler implements RoutineDueSource {
             sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentRoutines }),
           ),
         });
+      waitThreadId = waitThread?.threadId;
       if (!waitThread) routineTaskId = thread?.taskId;
       const receipt = yield* this.#mailbox
         .enqueue({
@@ -1997,7 +2009,7 @@ export class RoutineScheduler implements RoutineDueSource {
         const current = this.#routines.run(run.id);
         if (current?.deliveryId === deliveryId) return current;
         try {
-          return this.#attachDelivery(run, deliveryId, routineTaskId, sideThreadId);
+          return this.#attachDelivery(run, deliveryId, routineTaskId, sideThreadId, waitThreadId);
         } catch (error) {
           if (triesAgain(error)) throw error;
           this.#cancelIfQueued(agent.id, deliveryId);
@@ -2039,7 +2051,7 @@ export class RoutineScheduler implements RoutineDueSource {
           const error = failure.cause;
           if (triesAgain(error)) return;
           if (!retriesWhenBusy) {
-            this.#refuseRun({ run, error, sideThreadId, taskId: routineTaskId });
+            this.#refuseRun({ run, error, sideThreadId, taskId: routineTaskId, waitThreadId });
             return;
           }
           const current = this.#routines.getRecord(run.agentId, run.routineId) ? this.#routines.run(run.id) : null;
@@ -2238,6 +2250,8 @@ export class RoutineScheduler implements RoutineDueSource {
         () => this.#archiveIfLastRun(run, route.taskId),
       );
     }
+    const waitThreadId = this.cards.waitThread(run);
+    if (waitThreadId) return this.cards.transitionInWaitThread(run, waitThreadId, status, error);
     const database = this.#store.database;
     return this.#conversation.withConversationTransaction(run.agentId, ({ threadId, snapshot: nextSnapshot }) => {
       const transition = this.#appendRunTransition(nextSnapshot, run, status, error, failure?.count);

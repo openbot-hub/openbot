@@ -260,6 +260,17 @@ export const messages = {
   "status.agent.planStopped":
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.turnStopped": "Der Agent hat aufgehört.",
+  "status.agent.turnStoppedVideo":
+    "Der Agent hat aufgehört, aber das gestartete Video läuft weiter. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedImage":
+    "Der Agent hat aufgehört, aber das gestartete Bild wird weiter erstellt. Es kostet {credits} Credits und erscheint in diesem Chat, wenn es fertig ist.",
+  "status.agent.turnStoppedMedia":
+    "Der Agent hat aufgehört, aber die {files} gestarteten Videos und Bilder werden weiter erstellt. Sie kosten {credits} Credits und erscheinen in diesem Chat, wenn sie fertig sind.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Der Agent hat aufgehört. Ein gestartetes Video oder Bild wurde nicht erstellt und hat keine Credits gekostet.",
+  "status.agent.turnStoppedMediaMissing":
+    "Der Agent hat aufgehört. OpenBot konnte ein gestartetes Video oder Bild nicht abrufen. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} Ein weiteres gestartetes Video oder Bild hat OpenBot nicht erhalten.",
   "status.agent.restartStopped":
     "OpenBot wurde neu gestartet, bevor der Agent fertig war. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.restartContinues": "OpenBot wurde neu gestartet, bevor der Agent fertig war. Der Agent macht weiter.",

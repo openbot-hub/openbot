@@ -279,6 +279,15 @@ export const messages = {
   "status.agent.planContinues": "في الخطة خطوات مفتوحة. سيتابع الوكيل ({current} من {limit}).",
   "status.agent.planStopped": "توقف الوكيل وفي خطته خطوات مفتوحة. أرسل رسالة للمتابعة.",
   "status.agent.turnStopped": "توقف الوكيل.",
+  "status.agent.turnStoppedVideo":
+    "توقف الوكيل، لكن الفيديو الذي بدأه لا يتوقف. يستهلك {credits} من الأرصدة ويظهر في هذه المحادثة عندما يصبح جاهزًا.",
+  "status.agent.turnStoppedImage":
+    "توقف الوكيل، لكن الصورة التي بدأها لا تتوقف. تستهلك {credits} من الأرصدة وتظهر في هذه المحادثة عندما تصبح جاهزة.",
+  "status.agent.turnStoppedMedia":
+    "توقف الوكيل، لكن الفيديوهات والصور التي بدأها (العدد: {files}) لا تتوقف. تستهلك {credits} من الأرصدة وتظهر في هذه المحادثة عندما تصبح جاهزة.",
+  "status.agent.turnStoppedMediaNotMade": "توقف الوكيل. لم يتم إنشاء فيديو أو صورة بدأها ولم تُستهلك أي أرصدة.",
+  "status.agent.turnStoppedMediaMissing": "توقف الوكيل. تعذر على OpenBot الحصول على فيديو أو صورة بدأها. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} لم يحصل OpenBot على فيديو آخر أو صورة أخرى بدأها.",
   "status.agent.restartStopped": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. أرسل رسالة للمتابعة.",
   "status.agent.restartContinues": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. يتابع الوكيل.",
   "status.agent.continuationLimitReached":

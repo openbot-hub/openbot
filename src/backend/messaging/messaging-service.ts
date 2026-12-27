@@ -1692,11 +1692,10 @@ export class MessagingService {
       if (oldest !== undefined) this.#recent.delete(oldest);
     }
     const message = yield* this.#completeFiles(live, incoming);
-    const question = whatsappDirect
-      ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact)
-      : existing || message.replyTo
-        ? null
-        : ping;
+    const asked = whatsappDirect ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact) : null;
+    const ownerWrote =
+      asked !== null && this.#ownerWroteBetween(live.record.connectionId, message, asked, live.identity.botUserId);
+    const question = whatsappDirect ? (ownerWrote ? null : asked) : existing || message.replyTo ? null : ping;
     const chatter =
       !message.mentioned &&
       this.#whatsapp?.everyMessageGroup(live.record.connectionId, message.platformChannelId) === true;
@@ -1923,12 +1922,13 @@ export class MessagingService {
             yield* this.#react(live, message.target, message.platformMessageId, "failed");
             return;
           }
-          if (whatsappDirect && question)
+          if (asked)
             yield* this.#threads.forgetQuestion(
               live.record.connectionId,
               message.platformChannelId,
               message.threadKey,
-              question,
+              asked,
+              ownerWrote,
             );
           if (!result.merged) this.#targets.set(key, message.target);
           const receipt = this.#react(live, message.target, message.platformMessageId, "received");
@@ -2020,11 +2020,28 @@ export class MessagingService {
     return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
   }
 
+  #ownerWroteBetween(
+    connectionId: string,
+    message: InboundMessage,
+    question: MessagingQuestion,
+    ownerId: string,
+  ): boolean {
+    if (message.authorId === ownerId || message.quotedMessageId !== undefined) return false;
+    const { platformChannelId, platformMessageId } = message;
+    return this.#threads.history.ownerWroteBetween(
+      connectionId,
+      platformChannelId,
+      ownerId,
+      question,
+      platformMessageId,
+    );
+  }
+
   #claimQuestion(
     connectionId: string,
     message: InboundMessage,
     firstContact: boolean,
-  ): Effect.Effect<MessagingPing | null, never, Scope.Scope> {
+  ): Effect.Effect<MessagingQuestion | null, never, Scope.Scope> {
     const { platformChannelId } = message;
     const claimOf = (ping: MessagingPing) => [connectionId, platformChannelId, ping.userId, ping.createdAt].join(":");
     return Effect.acquireRelease(
@@ -3584,7 +3601,7 @@ function refusal(
 }
 
 function answersQuestion(message: InboundMessage, question: MessagingQuestion): boolean {
-  if (message.quotedMessageId === undefined) return true;
+  if (message.quotedMessageId === undefined) return !question.quoteOnly;
   if (question.messageIds) return question.messageIds.includes(message.quotedMessageId);
   return !message.replyTo || message.replyTo.ownPost === true;
 }

@@ -63,6 +63,7 @@ export function ConversationThread() {
     imageCopies,
     openThreadFile,
     browserTakeoverResolution,
+    locationAsked,
     installedSkills,
     installedSkillsLoadFailed,
     mcpServers,
@@ -96,7 +97,6 @@ export function ConversationThread() {
     changeMarkerActions,
     shownSubagentId,
     toggleSubagentPanel,
-    browserTabs,
     channel,
     canTeachBrowserTask,
     openBrowserTeach,
@@ -123,7 +123,6 @@ export function ConversationThread() {
   });
   const fromThread = (open: () => void) => openFileFromThread(props.threads?.open?.id, open);
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;
-  const locationAsked = () => browserTabs().some((tab) => tab.permissionRequest !== undefined);
   const convertedMessages = createMemo(() => {
     const conversation = props.threads?.conversation;
     const messages = conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
@@ -427,6 +426,7 @@ export function ConversationThread() {
             context={contextUsageView(current().threads.contextState)}
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={questionShown() || props.browserTakeover !== undefined}
+            locationAsked={locationAsked()}
             attention={attention()}
             messageCard={(message, quote) =>
               visualReplyCard(message, quote) ??

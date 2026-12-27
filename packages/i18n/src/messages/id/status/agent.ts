@@ -384,6 +384,17 @@ export const messages = {
   "status.agent.planStopped":
     "Agen berhenti saat masih ada langkah yang belum selesai dalam rencananya. Kirim pesan untuk melanjutkan.",
   "status.agent.turnStopped": "Agen berhenti.",
+  "status.agent.turnStoppedVideo":
+    "Agen berhenti, tetapi video yang dimulainya tidak berhenti. Video ini menggunakan {credits} kredit dan muncul di obrolan ini setelah siap.",
+  "status.agent.turnStoppedImage":
+    "Agen berhenti, tetapi gambar yang dimulainya tidak berhenti. Gambar ini menggunakan {credits} kredit dan muncul di obrolan ini setelah siap.",
+  "status.agent.turnStoppedMedia":
+    "Agen berhenti, tetapi {files} video dan gambar yang dimulainya tidak berhenti. Semuanya menggunakan {credits} kredit dan muncul di obrolan ini setelah siap.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Agen berhenti. Video atau gambar yang dimulainya gagal dibuat dan tidak menggunakan kredit.",
+  "status.agent.turnStoppedMediaMissing":
+    "Agen berhenti. OpenBot tidak dapat mengambil video atau gambar yang dimulainya. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot tidak mendapatkan video atau gambar lain yang dimulainya.",
   "status.agent.restartStopped": "OpenBot dimulai ulang sebelum agen selesai. Kirim pesan untuk melanjutkan.",
   "status.agent.restartContinues": "OpenBot dimulai ulang sebelum agen selesai. Agen melanjutkan pekerjaan.",
   "status.agent.continuationLimitReached":

@@ -13,6 +13,7 @@ import type { DynamicToolCallParams } from "../protocol";
 import {
   agentReasoningEffort,
   type HiddenModels,
+  recheckRequestedProviders,
   requestedRuntime,
   requestedToolModel,
   requireRunnableChange,
@@ -60,6 +61,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "poolModel"
       | "providerAccounts"
       | "providerStatuses"
+      | "recheckMissingProviders"
       | "customEndpoints"
       | "updateAgent"
       | "redactMcp"
@@ -75,6 +77,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     if (!hooks.listAgents().some((agent) => agent.id === senderAgentId)) {
       throw new Error("The calling agent no longer exists.");
     }
+    yield* recheckRequestedProviders([runtimeRequest], hooks);
     if (provider !== undefined || model !== undefined) {
       const accountOnly = AGENT_PROVIDERS.flatMap((id) =>
         (hooks.providerAccounts(id) ?? []).flatMap((account) => account.models ?? []),

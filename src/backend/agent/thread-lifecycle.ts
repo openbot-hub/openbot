@@ -22,6 +22,7 @@ import {
   type HostSharedInstructions,
   type McpServerConfig,
   type ResponseStyle,
+  type RoutineRun,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -318,6 +319,7 @@ export interface ThreadLifecycleHooks {
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
   logHandoffReadFailure(provider: AgentProvider, error: unknown): void;
   endThreadWork(externalThreadId: string): void;
+  endThreadContext(threadId: string): void;
 }
 
 export interface ThreadLifecycleOptions {
@@ -1258,7 +1260,7 @@ export class ThreadLifecycle {
   readonly addRoutineDigest = Effect.fn("ThreadLifecycle.addRoutineDigest")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
-    routineName: string,
+    run: Pick<RoutineRun, "id" | "routineName">,
     answer: string,
     sourceThreadId?: string,
   ) {
@@ -1274,7 +1276,7 @@ export class ThreadLifecycle {
         if (Result.isSuccess(stored)) existing = stored.success;
         else if (!missingSessionFile(stored.failure.cause)) return yield* stored.failure;
       }
-      const handoff = appendRoutineDigest(existing, routineName, answer);
+      const handoff = appendRoutineDigest(existing, run, answer);
       yield* threadIo(() =>
         mkdir(join(this.#store.database.userDataPath, "provider-handoffs"), { recursive: true, mode: 0o700 }),
       );
@@ -2502,6 +2504,7 @@ export class ThreadLifecycle {
     threadId: string,
   ) {
     yield* this.#refreshThreadRuntime(threadId);
+    this.#hooks.endThreadContext(threadId);
   }, Effect.uninterruptible).bind(this);
 
   #activeTurnOf(agentId: string, threadId: string): string | null {
@@ -2530,16 +2533,21 @@ export class ThreadLifecycle {
     this.#store.database.deactivateProviderSessions(threadId);
     this.#failedTurnImages.delete(threadId);
     this.#refusedFiles.delete(threadId);
-    for (const session of sessions) {
-      yield* this.#releaseProviderSession(session.externalSessionId);
-      this.#hooks.endThreadWork(session.externalSessionId);
-      this.#conversation.unbindThread(session.externalSessionId);
-      this.#conversation.unloadThread(session.externalSessionId);
-      this.#compaction.forgetThread(session.externalSessionId);
-      this.#pendingHandoffs.delete(session.externalSessionId);
-      this.#routineSources.delete(session.externalSessionId);
-    }
+    for (const session of sessions) yield* this.endSession(session.externalSessionId);
   }, Effect.uninterruptible);
+
+  readonly endSession = Effect.fn("ThreadLifecycle.endSession")(function* (
+    this: ThreadLifecycle,
+    externalSessionId: string,
+  ) {
+    yield* this.#releaseProviderSession(externalSessionId);
+    this.#hooks.endThreadWork(externalSessionId);
+    this.#conversation.unbindThread(externalSessionId);
+    this.#conversation.unloadThread(externalSessionId);
+    this.#compaction.forgetThread(externalSessionId);
+    this.#pendingHandoffs.delete(externalSessionId);
+    this.#routineSources.delete(externalSessionId);
+  }, Effect.uninterruptible).bind(this);
 
   #bindSession(
     agent: AgentSummary,

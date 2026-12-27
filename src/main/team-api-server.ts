@@ -425,7 +425,11 @@ import {
   NOTIFICATION_RULES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { type OptionalTeamEvent, optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
+import {
+  eventSkipsMessageExtensions,
+  type OptionalTeamEvent,
+  optionalTeamEvent,
+} from "@openbot/contracts/team-protocol/optional-events";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "@openbot/contracts/team-protocol/plugin-catalog-v1";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
@@ -2576,6 +2580,7 @@ export class TeamApiServer {
         turnStartedAt: capabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
       });
       if (encoded === null) return null;
+      if (eventSkipsMessageExtensions(visible.type)) return encoded;
       return this.#withMessageExtensions(encoded, visible, capabilities, JSON_LIMIT);
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);

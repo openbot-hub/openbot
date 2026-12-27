@@ -138,6 +138,7 @@ import {
   type DiagnosticOrigin,
   type ModelResponseSignal,
   ProviderModelNotOfferedError,
+  ProviderSavedSessionOpenTimedOutError,
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSignInUnreachableError,
@@ -277,6 +278,8 @@ const OPENBOT_TOOLS_REFUSED_NOTE =
   "This agent refused OpenBot's MCP servers, so no openbot.* tool and no MCP server above is available in this session. Do not call them. When a request needs one, tell the user that this agent cannot do it in OpenBot.";
 
 const MCP_TOOL_CALL_ANSWER_MARGIN_MS = 15_000;
+
+const MCP_TOOL_CALL_CUT_OFF_MARGIN_MS = 5_000;
 
 const SILENT_PROMPT = Symbol("silent prompt");
 
@@ -5773,7 +5776,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const failure = turn.replyFailure;
     if (failure && !SESSION_STATE_UPDATES.has(update.sessionUpdate)) {
       turn.replyFailure = null;
-      if (turn.providerError === failure.failure) turn.providerError = null;
+      if (turn.providerError === failure.failure) {
+        turn.providerError = null;
+        if (failure.planUsedUp) turn.failureCause = null;
+      }
       this.#applyTurnUpdate(thread, turn, {
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: failure.reply },
@@ -5796,6 +5802,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     turn.receivedOutput = true;
     turn.replyFailure = event;
+    if (event.planUsedUp && turn.providerError === null) turn.failureCause = "usage_limit";
     turn.providerError ??= event.failure;
     return true;
   }
@@ -5810,7 +5817,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const event = this.#flavor.replyEvent?.(message.method, message.params);
     const turn = event ? this.#threads.get(event.sessionId)?.activeTurn : undefined;
     if (!event || !turn || turn.completing || turn.stopped) return false;
-    turn.eventReplies.push({ reply: event.reply, failure: event.failure });
+    if (event.planUsedUp)
+      logger.warn("An ACP agent reported a used-up plan.", {
+        provider: this.provider,
+        message: this.#redact(event.reply),
+      });
+    turn.eventReplies.push({
+      reply: event.reply,
+      failure: event.planUsedUp ? sourceText("error.provider.acpPlanUsedUp", { provider: this.#label }) : event.failure,
+      planUsedUp: event.planUsedUp,
+    });
     return false;
   }
 
@@ -5966,10 +5982,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.providerError = sourceText("error.provider.acpSignInLost", { provider: this.#label });
         return;
       }
-      if (this.#flavor.planUsedUpChunk?.test(update.content.text)) {
+      const paymentNeeded = this.#flavor.paymentNeededChunk?.test(update.content.text) === true;
+      if (paymentNeeded || this.#flavor.planUsedUpChunk?.test(update.content.text)) {
+        logger.warn("An ACP agent sent a plan or payment notice as its answer.", {
+          provider: this.provider,
+          message: this.#redact(update.content.text.trim()),
+        });
         turn.receivedOutput = true;
         turn.failureCause = "usage_limit";
-        turn.providerError = sourceText("error.provider.acpPlanUsedUp", { provider: this.#label });
+        turn.providerError = sourceText(
+          paymentNeeded ? "error.provider.acpPaymentNeeded" : "error.provider.acpPlanUsedUp",
+          { provider: this.#label },
+        );
         return;
       }
       if (this.#flavor.connectionLostChunk?.test(update.content.text)) {
@@ -7037,7 +7061,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #sessionOpenTimeout(method: string): Error {
     const message = sourceText("error.provider.acpSessionOpenTimedOut", { provider: this.#label });
-    return method === "session/new" ? new ProviderSessionOpenTimedOutError(message) : new Error(message);
+    return method === "session/new"
+      ? new ProviderSessionOpenTimedOutError(message)
+      : new ProviderSavedSessionOpenTimedOutError(message);
   }
 
   #sentHistory(sessionId: string): boolean {
@@ -8333,19 +8359,31 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         : [];
     const ownTurn = turn?.id === params.turnId ? turn : null;
     if (ownTurn) ownTurn.openbotToolCalls += 1;
+    const cutOff = new AbortController();
+    const cutOffTimer =
+      this.#flavor.ignoresMcpProgress && this.#flavor.mcpToolCallLimitMs !== undefined
+        ? setTimeout(
+            () => cutOff.abort(PROVIDER_STOPPED_WAITING),
+            this.#flavor.mcpToolCallLimitMs - MCP_TOOL_CALL_CUT_OFF_MARGIN_MS,
+          )
+        : undefined;
     const result = yield* this.#serverRequests
       .call(
         "item/tool/call",
         params,
-        signal,
+        AbortSignal.any([signal, cutOff.signal]),
         detachAfterMs,
         deadlines.length > 0 ? Math.min(...deadlines) : undefined,
         subagent,
       )
       .pipe(
         toProviderClientOperationError,
+        Effect.catch((failure) =>
+          cutOff.signal.aborted && !signal.aborted ? Effect.succeed(cutOffResult(params.tool)) : Effect.fail(failure),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
+            clearTimeout(cutOffTimer);
             if (!ownTurn) return;
             ownTurn.openbotToolCalls -= 1;
             ownTurn.lastActivityAt = Date.now();
@@ -8462,6 +8500,11 @@ type AcpToolCallUpdate = Extract<SessionUpdate, { sessionUpdate: "tool_call" | "
 
 const holdsPicture = (content: AcpToolCallUpdate["content"]) =>
   content?.some((block) => block.type === "content" && block.content.type === "image") === true;
+
+function cutOffResult(tool: string): DynamicToolResult {
+  const text = `OpenBot stopped waiting for ${tool}, because a tool call can take 3 minutes at most here. The step can be complete or not. Check its result before you call ${tool} again.`;
+  return { success: false, contentItems: [{ type: "inputText", text }] };
+}
 
 function waitsOrPolls(step: ThreadItem): boolean {
   const name = isString(step.name) ? step.name : "";

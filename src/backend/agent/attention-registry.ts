@@ -2441,6 +2441,14 @@ export class AttentionRegistry {
     return this.#handedOverCalls.delete(requestId);
   }
 
+  closeCard(cardId: RequestId): void {
+    const pending = this.#approvals.get(cardId);
+    if (!pending) return;
+    this.#routines.markRunningForTurn(pending.approval.turnId);
+    this.#dismissApproval(cardId, pending);
+    this.#emitRuntimeSnapshot();
+  }
+
   #approvalOfCall(client: AgentClient, requestId: RequestId): PendingApproval | undefined {
     for (const pending of this.#approvals.values()) {
       if (pending.client !== client) continue;

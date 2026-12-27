@@ -376,6 +376,7 @@ import {
   type ProviderAccountRows,
   type ProviderStatusRow,
   providerAccountIdForEmail,
+  recheckRequestedProviders,
   requestedAccount,
   requestedBackupModels,
   requestedRuntime,
@@ -616,7 +617,8 @@ export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-tu
 export type ProviderWait =
   | { reason: "sign-in" | "provider-restart"; provider: AgentProvider }
   | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null }
-  | { reason: "server-busy"; lowMemory: boolean };
+  | { reason: "server-busy"; lowMemory: boolean }
+  | { reason: "model-change" };
 
 export type AgentMessageSteer =
   | OwnTurnReason
@@ -772,6 +774,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
+  recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
   accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
@@ -787,6 +790,7 @@ export interface OpenBotToolRouterHooks {
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions(): readonly MacPermissionId[];
+  computerUseProblem(): string | null;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -3088,6 +3092,7 @@ export class OpenBotToolRouter {
       computerUse && !computerUseReady
         ? this.#hooks.computerUseMissingPermissions().map((id) => MAC_PERMISSION_NAMES[id])
         : [];
+    const computerUseProblem = computerUse && !computerUseReady ? this.#hooks.computerUseProblem() : null;
     const computerUseArrival =
       computerUseReady && agentId === senderAgentId
         ? yield* this.#hooks.computerUseArrival(agentId, executionThreadId, externalThreadId)
@@ -3144,6 +3149,7 @@ export class OpenBotToolRouter {
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
+      ...(computerUseProblem ? { computerUseProblem } : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
       ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),
@@ -3631,6 +3637,7 @@ export class OpenBotToolRouter {
         this.#mcpTurnSenders(senderAgentId, params.turnId, params.threadId),
       );
       const storedActivity = this.#hooks.storedActivity();
+      const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
       const agents = reachable.map((agent) => {
@@ -3641,7 +3648,9 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const threadQueue = this.#hooks.threadQueue(agent.id);
-        const queuedWait = working ? null : (this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait);
+        const queuedChannelMessages = queuedInChannels.get(agent.id) ?? 0;
+        const wait = this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait;
+        const queuedWait = working && wait?.reason !== "model-change" ? null : wait;
         const limitResetsAt = queuedWait && limitResetTime(queuedWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
@@ -3663,13 +3672,14 @@ export class OpenBotToolRouter {
             ? "deleting"
             : working
               ? "working"
-              : queuedMessages + threadQueue.messages > 0
+              : queuedMessages + threadQueue.messages + queuedChannelMessages > 0
                 ? "queued"
                 : awaited
                   ? "waiting"
                   : "ready",
           queuedMessages,
           ...(threadQueue.messages > 0 ? { queuedThreadMessages: threadQueue.messages } : {}),
+          ...(queuedChannelMessages > 0 ? { queuedChannelMessages } : {}),
           ...(queuedWait ? { queuedBecause: queuedWait.reason } : {}),
           ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
@@ -3684,6 +3694,7 @@ export class OpenBotToolRouter {
 
     if (params.tool === "list_models") {
       const args = listModelsToolSchema.parse(params.arguments ?? {});
+      yield* this.#hooks.recheckMissingProviders(args.provider && [args.provider]);
       const payload = listModelsPayload(
         this.#hooks.listModels(),
         this.#hooks.preferredProvider(),
@@ -4820,6 +4831,7 @@ export class OpenBotToolRouter {
       turnId: params.turnId,
       tool: params.tool,
       arguments: params.arguments,
+      closeCard: () => this.#attention.closeCard(request.id),
       readInputs: (paths) => this.#readCreditMediaInputs(agentId, paths),
       approve: (reason, offer) =>
         this.#attention.awaitMediaApproval(client, request, approval(reason), offer).pipe(
@@ -5292,6 +5304,7 @@ export class OpenBotToolRouter {
     if (members.size > 1) return null;
     const [memberId] = [...members];
     if (memberId !== undefined) return [memberId];
+    if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return "script";
     return deliveries.length === 0 || deliveries.some((context) => this.#namesNoMember(context)) ? "unknown" : [];
   }
 
@@ -5697,6 +5710,7 @@ export class OpenBotToolRouter {
     ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
       const args = createAgentToolSchema.parse(params.arguments, { reportInput: true });
       const hue = args.avatarHue ?? null;
+      yield* recheckRequestedProviders([args], this.#hooks);
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
@@ -5882,6 +5896,7 @@ export class OpenBotToolRouter {
       ) {
         throw new Error("At least one profile field is required.");
       }
+      yield* recheckRequestedProviders([runtimeRequest, ...(backupModels?.order ?? [])], this.#hooks);
       const sender = this.#hooks.listAgents().find((agent) => agent.id === senderAgentId);
       if (!sender) throw new Error("The calling agent no longer exists.");
       const target = this.#requireAgent(agentId, senderAgentId);
@@ -6546,7 +6561,11 @@ const LOW_MEMORY_NOTE =
 const THREAD_LIMIT_NOTE =
   'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
 
+const MODEL_CHANGE_NOTE =
+  "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";
+
 function providerWaitNote(wait: ProviderWait): string {
+  if (wait.reason === "model-change") return MODEL_CHANGE_NOTE;
   if (wait.reason === "server-busy") return wait.lowMemory ? LOW_MEMORY_NOTE : THREAD_LIMIT_NOTE;
   const name = agentProviderName(wait.provider);
   if (wait.reason === "usage-limit") {

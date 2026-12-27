@@ -1227,8 +1227,11 @@ export function createEmailController(
   function relocateWithUndo(keys: readonly string[], to: string | null, message: string): void {
     const relocation = relocate(keys, to);
     if (relocation.saved.length === 0) return;
-    toast(message, {
+    const toastId = toast(message, {
       action: { label: t("email.toast.undo"), onClick: () => undoRelocation(relocation, to) },
+    });
+    void relocation.done.then((moved) => {
+      if (moved === null) toast.dismiss(toastId);
     });
   }
 

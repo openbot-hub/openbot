@@ -11,7 +11,12 @@ import {
   keepQuestionProgress,
   keptQuestionProgress,
 } from "@/features/chat/model/question-progress";
-import { nextUnansweredQuestion, questionOpens, secretQuestionsLast } from "@/features/chat/model/question-prompt";
+import {
+  apiKeyFormOf,
+  nextUnansweredQuestion,
+  questionOpens,
+  secretQuestionsLast,
+} from "@/features/chat/model/question-prompt";
 import { RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
@@ -75,17 +80,21 @@ export function useQuestionPrompt(
     onUnsentPreview?.(unsent.text);
   }, [scope, onUnsentPreview]);
   const prompt = message?.prompt;
-  const questions = useMemo(() => secretQuestionsLast(prompt?.questions ?? []), [prompt]);
+  const uiBlock = message?.uiBlock;
+  const allQuestions = useMemo(() => secretQuestionsLast(prompt?.questions ?? []), [prompt]);
+  const apiKeyForm = useMemo(() => apiKeyFormOf(allQuestions, uiBlock), [allQuestions, uiBlock]);
+  const questions = useMemo(() => (apiKeyForm ? [apiKeyForm.key] : allQuestions), [apiKeyForm, allQuestions]);
+  const index = Math.min(state.index, Math.max(questions.length - 1, 0));
   const resolution = prompt?.resolution ?? state.resolution;
-  const question = resolution ? undefined : questions[state.index];
+  const question = resolution ? undefined : questions[index];
   const locked = state.pending || Boolean(resolution) || !prompt;
   const disabled = !canSend || locked;
   const messageId = message?.id;
   useEffect(() => {
     if (messageId === undefined) return;
     if (resolution) deleteQuestionProgress(scope);
-    else keepQuestionProgress(serverId, scope, questions, state);
-  }, [serverId, scope, messageId, questions, state, resolution]);
+    else keepQuestionProgress(serverId, scope, allQuestions, state);
+  }, [serverId, scope, messageId, allQuestions, state, resolution]);
   const buttonsOnly =
     healthRequestOf(message?.uiBlock) !== null || waitsForHealthRequest(message?.prompt, message?.uiBlock);
 
@@ -95,6 +104,12 @@ export function useQuestionPrompt(
           .map((option) => option.label)
           .filter((label) => state.picks[question.id]?.includes(label))
       : [];
+    const apiKeyScope = apiKeyForm && {
+      question: apiKeyForm.scope,
+      chosen: state.answers[apiKeyForm.scope.id]?.[0] ?? apiKeyForm.defaultScope,
+    };
+    const apiKeyScopeAnswer = apiKeyScope ? { [apiKeyScope.question.id]: [apiKeyScope.chosen] } : {};
+
     function update(change: Partial<PromptState>): void {
       const kept = keptStates.current.get(scope);
       if (kept) keptStates.current.set(scope, { ...kept, ...change });
@@ -144,17 +159,28 @@ export function useQuestionPrompt(
 
     async function answer(values: string[]): Promise<boolean> {
       if (disabled || !question || !prompt || submitting.current.has(scope)) return false;
-      const answers = { ...state.answers, [question.id]: values };
-      const next = nextUnansweredQuestion(questions, answers, state.index);
+      if (apiKeyForm && values.length === 0) return submit({});
+      const answers = { ...state.answers, ...apiKeyScopeAnswer, [question.id]: values };
+      const next = nextUnansweredQuestion(questions, answers, index);
       update({
         answers,
         drafts: { ...state.drafts, [question.id]: "" },
         failedAnswers: null,
         refusal: null,
-        index: next ?? state.index,
+        index: next ?? index,
         replyInChat: false,
       });
       return next === null ? submit(answers) : false;
+    }
+
+    function chooseApiKeyScope(label: string): void {
+      if (disabled || !apiKeyForm) return;
+      void haptics.selection();
+      const chosen = { [apiKeyForm.scope.id]: [label] };
+      update({
+        answers: { ...state.answers, ...chosen },
+        failedAnswers: state.failedAnswers && { ...state.failedAnswers, ...chosen },
+      });
     }
 
     function togglePick(label: string): void {
@@ -172,7 +198,7 @@ export function useQuestionPrompt(
     return {
       agentId,
       messageId,
-      index: state.index,
+      index,
       questions,
       question,
       answers: state.answers,
@@ -203,6 +229,8 @@ export function useQuestionPrompt(
         void haptics.selection();
         update({ index, replyInChat: false });
       },
+      apiKeyScope,
+      chooseApiKeyScope,
       picked,
       togglePick,
       answer,
@@ -216,6 +244,8 @@ export function useQuestionPrompt(
     scope,
     messageId,
     state,
+    index,
+    apiKeyForm,
     questions,
     question,
     resolution,

@@ -920,9 +920,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         ? listed
         : yield* withSession(accountId, (session) => knownFolders(session, accountId, refFolders));
     const sent = folderWithRole(folders, "sent")?.path ?? null;
-    const drafts = input.drafts ? knownDraftsFolder(folders, accountId) : null;
+    const draftsPath = knownDraftsFolder(folders, accountId);
+    const drafts = input.drafts ? draftsPath : null;
     const inFolder: InFolder = (folderPath, use) => withSession(accountId, use, folderPath);
-    const found = yield* readThread(inFolder, access.account, input.refs, { sent, drafts }, messages, {
+    const threadFolders = { sent, drafts: draftsPath, readsDrafts: input.drafts === true };
+    const found = yield* readThread(inFolder, access.account, input.refs, threadFolders, messages, {
       listedIds: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
     });
@@ -1654,7 +1656,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       inFolder,
       access.account,
       [{ folderPath, uid }],
-      { sent, drafts: null },
+      { sent, drafts: knownDraftsFolder(folders, mailboxId), readsDrafts: false },
       messages,
       {
         listedIds: null,

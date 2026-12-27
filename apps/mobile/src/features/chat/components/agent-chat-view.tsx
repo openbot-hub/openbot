@@ -437,15 +437,25 @@ export function MobileChatView({
           );
     return lastUnreadLineIds.current;
   }, [unreadLineMessageId, conversation?.messages]);
-  const openPrompts = messages.filter(
-    (message) =>
-      message.kind === "question" &&
-      !message.prompt.resolution &&
-      ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
-        hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
+  const openPrompts = useMemo(
+    () =>
+      messages.filter(
+        (message) =>
+          message.kind === "question" &&
+          !message.prompt.resolution &&
+          ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
+            hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
+      ),
+    [messages, conversation?.activeTurnId, threadWaits, agent.id],
   );
-  const openPromptKey = JSON.stringify(openPrompts.map((message) => message.id));
-  const openPromptIds = useMemo(() => new Set<string>(JSON.parse(openPromptKey)), [openPromptKey]);
+  const lastOpenPromptIds = useRef<ReadonlySet<string> | null>(null);
+  const openPromptIds = useMemo(() => {
+    lastOpenPromptIds.current = keptIdSet(
+      lastOpenPromptIds.current,
+      openPrompts.map((message) => message.id),
+    );
+    return lastOpenPromptIds.current;
+  }, [openPrompts]);
   const newestPrompt = openPrompts.at(-1);
   const [promptSelection, setPromptSelection] = useState<{ promptId: string; newestId: string | undefined } | null>(
     null,

@@ -928,6 +928,18 @@ export class ChannelStore {
     return value;
   }
 
+  taskById(taskId: string): ChannelTask | null {
+    const row = databaseRow(
+      cachedStatement(this.database.connection, "SELECT task_json FROM projection_channel_tasks WHERE task_id = ?").get(
+        taskId,
+      ),
+    );
+    if (!row) return null;
+    const value = JSON.parse(requiredStringColumn(row, "task_json"));
+    if (!isChannelTask(value)) throw new Error("Invalid stored channel task.");
+    return value;
+  }
+
   tasks(channelId: string): ChannelTask[] {
     return databaseRows(
       this.database.connection
@@ -1014,6 +1026,20 @@ export class ChannelStore {
           WHERE channel_id = ? AND json_extract(assignment_json, '$.state') IN (${states.map(() => "?").join(", ")})
           ORDER BY rowid`,
       ).all(channelId, ...states),
+    ).map((row) => decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))));
+  }
+
+  allAssignmentsInStates(states: readonly ChannelAssignment["state"][]): ChannelAssignment[] {
+    if (!states.length) return [];
+    return databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT assignments.assignment_json AS assignment_json
+           FROM projection_channel_assignments AS assignments INDEXED BY channel_assignments_state
+           JOIN projection_channels AS channels ON channels.channel_id = assignments.channel_id
+          WHERE json_extract(assignments.assignment_json, '$.state') IN (${states.map(() => "?").join(", ")})
+          ORDER BY channels.rowid, assignments.rowid`,
+      ).all(...states),
     ).map((row) => decodeAssignment(JSON.parse(requiredStringColumn(row, "assignment_json"))));
   }
 

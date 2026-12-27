@@ -377,6 +377,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
   "status.agent.turnStopped": "The agent stopped.",
+  "status.agent.turnStoppedVideo":
+    "The agent stopped, but the video that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedImage":
+    "The agent stopped, but the image that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedMedia":
+    "The agent stopped, but the {files} videos and images that it started do not stop. They use {credits} credits and show in this chat when they are ready.",
+  "status.agent.turnStoppedMediaNotMade":
+    "The agent stopped. A video or image that it started was not made and used no credits.",
+  "status.agent.turnStoppedMediaMissing":
+    "The agent stopped. OpenBot could not get a video or image that it started. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot did not get another video or image that it started.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",
   "status.agent.continuationLimitReached":

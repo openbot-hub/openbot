@@ -36,6 +36,8 @@ import {
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
+  threadIdsOnScreen,
+  threadToOpenFromShownRow,
   threadWaitsOf,
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -43,6 +45,7 @@ import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from 
 import { useChannels, useChannelThreadTabs } from "../channels/channels-context";
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
+import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useServerActions } from "../servers/server-actions";
@@ -128,6 +131,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const { selectAgent, selectDirectMember, openSearchFromSidebar, chatHistory } = useNavigation();
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
+  const conversationController = useConversationController();
   const unreadAgentIds = createMemo(
     () => new Set(agentList().flatMap((agent) => ((agentUnreadReplies()[agent.id] ?? 0) > 0 ? [agent.id] : []))),
   );
@@ -282,6 +286,19 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
             sidebarAgentStates()[agentId],
           )?.id,
     );
+  const openAgentFromRow = (agentId: string) => {
+    const threadId = agentChatShown(agentId)
+      ? threadToOpenFromShownRow(
+          agentTasks,
+          activeAgent(),
+          waits(),
+          sidebarAgentStates()[agentId],
+          threadIdsOnScreen(agentId, agentThreads, conversationController),
+        )
+      : undefined;
+    if (threadId) selectAgent(agentId, threadId);
+    else openAgent(agentId);
+  };
   const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
   const channelThreads = createMemo(() =>
     platform.secondaryWindow
@@ -418,7 +435,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         onFolderUnpin={folderPinsSupported() ? unpinSidebarItemFromFolder : undefined}
         onReorderPinned={reorderPinnedSidebarItems}
         onReorderPeople={reorderSidebarPeople}
-        onSelectAgent={openAgent}
+        onSelectAgent={openAgentFromRow}
         onSelectPerson={(memberId) => void selectDirectMember(memberId)}
         onPreloadDirectConversation={props.peopleEnabled ? () => void DirectConversation.preload() : undefined}
         onCreateAgent={() => {

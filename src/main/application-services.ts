@@ -1776,11 +1776,10 @@ export async function createApplicationServices({
   const agentDefaults = createAgentDefaultsPreferenceStore(
     join(app.getPath("userData"), AGENT_DEFAULTS_PREFERENCE_FILE),
   );
-  await runCauseEffect(agentDefaults.load());
   const hostAgentLimitPreference = new HostAgentLimitPreferenceStore(
     join(app.getPath("userData"), HOST_AGENT_LIMIT_PREFERENCE_FILE),
   );
-  await runCauseEffect(hostAgentLimitPreference.load());
+  await Promise.all([runCauseEffect(agentDefaults.load()), runCauseEffect(hostAgentLimitPreference.load())]);
   const showsStartWindows = startWindowsShow(developmentRemoteRole, developmentTestClientEnabled);
   const defaultServer =
     hostedServer || serverModeEnvironment || localServerChild
@@ -1862,7 +1861,41 @@ export async function createApplicationServices({
   performance.mark("openbot:services.skills");
   const dashboardPages = new DashboardPagesStore(join(workspaceData, DASHBOARD_PAGES_FILE));
   const sharedGames = new SharedGamesStore(join(workspaceData, SHARED_GAMES_FILE));
-  await runCauseEffect(sharedGames.initialize());
+  const sidebarLayout = new SidebarLayoutStore(join(workspaceData, SIDEBAR_LAYOUT_FILE));
+  const libraryFolders = new LibraryFoldersStore(join(workspaceData, LIBRARY_FOLDERS_FILE));
+  const dashboard = new DashboardStore(join(workspaceData, DASHBOARD_FILE));
+  const customWidgets = new CustomWidgetStore(join(workspaceData, CUSTOM_WIDGETS_FILE));
+  const workflowFolders = new WorkflowFoldersStore(join(workspaceData, WORKFLOW_FOLDERS_FILE));
+  const browsingMemory = new BrowsingMemoryPreferenceStore(
+    join(app.getPath("userData"), BROWSING_MEMORY_PREFERENCE_FILE),
+  );
+  const remoteChatContent = new RemoteChatContentPreferenceStore(
+    join(app.getPath("userData"), REMOTE_CHAT_CONTENT_PREFERENCE_FILE),
+  );
+  const userBrowsing = new UserBrowsingLog(join(app.getPath("userData"), USER_BROWSING_FILE));
+  const certificateEnvironmentPromise: Promise<{ SSL_CERT_FILE?: string }> = Effect.runPromise(
+    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
+          return {};
+        }),
+      ),
+    ),
+  );
+  const [certificateEnvironment] = await Promise.all([
+    certificateEnvironmentPromise,
+    runCauseEffect(sharedGames.initialize()),
+    runCauseEffect(sidebarLayout.initialize()),
+    runCauseEffect(libraryFolders.initialize()),
+    runCauseEffect(dashboard.initialize()),
+    runCauseEffect(dashboardPages.initialize()),
+    runCauseEffect(customWidgets.initialize()),
+    runCauseEffect(workflowFolders.initialize()),
+    runCauseEffect(browsingMemory.load()),
+    runCauseEffect(remoteChatContent.load()),
+    Effect.runPromise(userBrowsing.load()),
+  ]);
   const hostedSites = new HostedSiteDesktopService(
     localServerChild ? localServerMarketplace : centralAuth,
     () => {
@@ -1906,22 +1939,6 @@ export async function createApplicationServices({
         refresh: () => remoteServers?.requestDirectoryRefresh(),
       })
     : null;
-  const sidebarLayout = new SidebarLayoutStore(join(workspaceData, SIDEBAR_LAYOUT_FILE));
-  await runCauseEffect(sidebarLayout.initialize());
-  const libraryFolders = new LibraryFoldersStore(join(workspaceData, LIBRARY_FOLDERS_FILE));
-  await runCauseEffect(libraryFolders.initialize());
-  const dashboard = new DashboardStore(join(workspaceData, DASHBOARD_FILE));
-  await runCauseEffect(dashboard.initialize());
-  const certificateEnvironment: { SSL_CERT_FILE?: string } = await Effect.runPromise(
-    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
-          return {};
-        }),
-      ),
-    ),
-  );
   const refreshCommandContext = (agentId: string, caller: LoginPathCaller) =>
     agentLaunchPath(caller).pipe(
       Effect.orElseSucceed(() => null),
@@ -1935,9 +1952,6 @@ export async function createApplicationServices({
     context: refreshCommandContext,
   });
   const dashboardService = new DashboardService({ store: dashboard, refresher: dashboardRefresher });
-  await runCauseEffect(dashboardPages.initialize());
-  const customWidgets = new CustomWidgetStore(join(workspaceData, CUSTOM_WIDGETS_FILE));
-  await runCauseEffect(customWidgets.initialize());
   const customWidgetRefresher = new CustomWidgetRefresher({
     store: customWidgets,
     context: refreshCommandContext,
@@ -1971,8 +1985,6 @@ export async function createApplicationServices({
     centralAuth.off("changed", gameSharing.resumeDeletes);
     return Effect.runPromise(gameSharing.stop());
   });
-  const workflowFolders = new WorkflowFoldersStore(join(workspaceData, WORKFLOW_FOLDERS_FILE));
-  await runCauseEffect(workflowFolders.initialize());
   const mailbox = new MailboxStore(workspaceData, store.sharedRoot, store.database);
   await runCauseEffect(mailbox.initialize());
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
@@ -2036,16 +2048,6 @@ export async function createApplicationServices({
   const browserProxyStore = new BrowserProxyStore(store.database);
   const siteMemoryStore = new AgentMemoryStore(store.database);
   const browserProxyCipher = safeStorageCipher("error.app.secretStorageUnavailable");
-  const browsingMemory = new BrowsingMemoryPreferenceStore(
-    join(app.getPath("userData"), BROWSING_MEMORY_PREFERENCE_FILE),
-  );
-  await runCauseEffect(browsingMemory.load());
-  const remoteChatContent = new RemoteChatContentPreferenceStore(
-    join(app.getPath("userData"), REMOTE_CHAT_CONTENT_PREFERENCE_FILE),
-  );
-  await runCauseEffect(remoteChatContent.load());
-  const userBrowsing = new UserBrowsingLog(join(app.getPath("userData"), USER_BROWSING_FILE));
-  await Effect.runPromise(userBrowsing.load());
   browsingMemory.onChange(({ enabled }) => {
     if (!enabled) Effect.runFork(userBrowsing.clear());
   });
@@ -2361,12 +2363,28 @@ export async function createApplicationServices({
     hasAgents: store.agentCount() > 0,
     server: runsAsServer,
   });
-  const analyticsPreference = await Effect.runPromise(
-    readAnalyticsPreference(analyticsPreferenceFile, setupState.completed),
+  const approvalAutomationFile = join(app.getPath("userData"), APPROVAL_AUTOMATION_FILE);
+  const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "openbot-provider-use-v1.json"));
+  const providerAccounts = new ProviderAccountStore(
+    join(app.getPath("userData"), "openbot-provider-accounts-v1.json"),
+    join(app.getPath("userData"), "provider-accounts"),
   );
-  const telemetryPreference = await Effect.runPromise(
-    readTelemetryPreference(join(app.getPath("userData"), TELEMETRY_PREFERENCE_FILE)),
-  );
+  const [analyticsPreference, telemetryPreference, updatePreference, initialApprovalAutomation] = await Promise.all([
+    Effect.runPromise(readAnalyticsPreference(analyticsPreferenceFile, setupState.completed)),
+    Effect.runPromise(readTelemetryPreference(join(app.getPath("userData"), TELEMETRY_PREFERENCE_FILE))),
+    runCauseEffect(readUpdatePreference(updatePreferenceFile)),
+    runCauseEffect(
+      readApprovalAutomation(
+        approvalAutomationFile,
+        store.list().map((agent) => agent.id),
+        [V2_APPROVAL_AUTOMATION_FILE, LEGACY_APPROVAL_AUTOMATION_FILE].map((file) =>
+          join(app.getPath("userData"), file),
+        ),
+      ),
+    ),
+    runCauseEffect(providerUse.load()),
+    runCauseEffect(providerAccounts.load()),
+  ]);
   const analyticsOnAtStart = analyticsPreference.enabled && !telemetryPreference.off;
   if (palettesWatch) teardown.push(TEARDOWN_ORDER.themePalettes, "the theme palette watch", palettesWatch);
   if (!rolesLoaded)
@@ -2381,27 +2399,11 @@ export async function createApplicationServices({
     );
   }
   const sessions = openRemoteSessions(centralAuth, sessionPreferences);
-  const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
-  const approvalAutomationFile = join(app.getPath("userData"), APPROVAL_AUTOMATION_FILE);
   const approvalAutomation = new ApprovalAutomation({
     path: approvalAutomationFile,
-    initial: await runCauseEffect(
-      readApprovalAutomation(
-        approvalAutomationFile,
-        store.list().map((agent) => agent.id),
-        [V2_APPROVAL_AUTOMATION_FILE, LEGACY_APPROVAL_AUTOMATION_FILE].map((file) =>
-          join(app.getPath("userData"), file),
-        ),
-      ),
-    ),
+    initial: initialApprovalAutomation,
     knownAgentIds: () => store.list().map((agent) => agent.id),
   });
-  const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "openbot-provider-use-v1.json"));
-  const providerAccounts = new ProviderAccountStore(
-    join(app.getPath("userData"), "openbot-provider-accounts-v1.json"),
-    join(app.getPath("userData"), "provider-accounts"),
-  );
-  await Promise.all([runCauseEffect(providerUse.load()), runCauseEffect(providerAccounts.load())]);
   const providerRuntimesRoot =
     localServerChild?.runtimeRoot ??
     providerRuntimeRoot({
@@ -2498,8 +2500,17 @@ export async function createApplicationServices({
     join(app.getPath("userData"), PROVIDER_CREDENTIAL_FILE),
     secretCipher,
   );
+  const mcpOAuthStore = new McpOAuthStore(join(app.getPath("userData"), MCP_OAUTH_FILE), secretCipher);
+  const mcpOAuthProxySettings = new McpOAuthProxySettingsFile(
+    join(app.getPath("userData"), MCP_OAUTH_PROXY_FILE),
+    secretCipher,
+  );
   performance.mark("openbot:services.provider-detection");
-  const credentialLoadError = await Effect.runPromise(providerCredentials.load());
+  const [credentialLoadError, mcpOAuthLoadError, mcpOAuthProxyLoadError] = await Promise.all([
+    Effect.runPromise(providerCredentials.load()),
+    Effect.runPromise(mcpOAuthStore.load()),
+    Effect.runPromise(mcpOAuthProxySettings.load()),
+  ]);
   if (credentialLoadError) {
     logger.warn(`OpenBot could not read the provider key file (${credentialLoadError.name}). It was left unchanged.`);
   }
@@ -2514,16 +2525,9 @@ export async function createApplicationServices({
       Effect.asVoid,
     ),
   );
-  const mcpOAuthStore = new McpOAuthStore(join(app.getPath("userData"), MCP_OAUTH_FILE), secretCipher);
-  const mcpOAuthLoadError = await Effect.runPromise(mcpOAuthStore.load());
   if (mcpOAuthLoadError) {
     logger.warn(`OpenBot could not read the MCP sign-in file (${mcpOAuthLoadError.name}). It was left unchanged.`);
   }
-  const mcpOAuthProxySettings = new McpOAuthProxySettingsFile(
-    join(app.getPath("userData"), MCP_OAUTH_PROXY_FILE),
-    secretCipher,
-  );
-  const mcpOAuthProxyLoadError = await Effect.runPromise(mcpOAuthProxySettings.load());
   if (mcpOAuthProxyLoadError) {
     logger.warn(
       `OpenBot could not read the MCP sign-in proxy file (${mcpOAuthProxyLoadError.name}). A new port is used.`,
@@ -2601,15 +2605,10 @@ export async function createApplicationServices({
     openExternal: openLink,
     fetch: sessionFetch,
   });
-  await runCauseEffect(githubConnector.load());
-  teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>
-    runCauseEffect(githubConnector.dispose()),
-  );
   const linkAccount = new LinkAccountService({
     store: new LinkAccountStore(join(app.getPath("userData"), LINK_ACCOUNT_FILE), secretCipher),
     openExternal: openLink,
   });
-  await Effect.runPromise(linkAccount.load());
   teardown.push(TEARDOWN_ORDER.linkAccount, "the Link account", () => Effect.runPromise(linkAccount.dispose()));
   const nearHost: { serverId: () => string | null } = { serverId: () => null };
   const nearSigningPageOrigin = app.isPackaged
@@ -2627,10 +2626,6 @@ export async function createApplicationServices({
       openExternal: openLink,
       loopback: !app.isPackaged,
     }),
-  });
-  await Effect.runPromise(nearWallet.load());
-  centralAuth.on("changed", (state) => {
-    if (state.status === "signed_in") void Effect.runPromise(nearWallet.refresh());
   });
   teardown.push(TEARDOWN_ORDER.nearWallet, "the NEAR wallet", () => Effect.runPromise(nearWallet.dispose()));
   const bitwardenCliTarget = runtimeTarget(process.platform, process.arch);
@@ -2651,17 +2646,13 @@ export async function createApplicationServices({
         : null,
     },
   });
-  await runCauseEffect(bitwardenConnector.load());
   teardown.push(TEARDOWN_ORDER.bitwardenConnector, "the Bitwarden connection", async () => {
     await runCauseEffect(bitwardenConnector.dispose());
   });
-
   const vault = new VaultService({
     store: new VaultStore(join(app.getPath("userData"), VAULT_FILE), secretCipher),
     canPersist: secretCipher.canPersist,
   });
-  await Effect.runPromise(vault.load());
-
   const onePasswordCliTarget = runtimeTarget(process.platform, process.arch);
   const restoreOnePasswordFetch = routeOnePasswordFetchThroughSession();
   const onePasswordConnector = new OnePasswordConnectorService({
@@ -2673,11 +2664,25 @@ export async function createApplicationServices({
       : null,
     openExternal: openLink,
   });
-  await runCauseEffect(onePasswordConnector.load());
-  performance.mark("openbot:services.connectors");
   teardown.push(TEARDOWN_ORDER.onePasswordConnector, "the 1Password connection", () =>
     runCauseEffect(onePasswordConnector.dispose()).finally(restoreOnePasswordFetch),
   );
+  const githubConnectorLoad = runCauseEffect(githubConnector.load());
+  teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>
+    githubConnectorLoad.catch(() => undefined).then(() => runCauseEffect(githubConnector.dispose())),
+  );
+  centralAuth.on("changed", (state) => {
+    if (state.status === "signed_in") void Effect.runPromise(nearWallet.refresh());
+  });
+  await Promise.all([
+    githubConnectorLoad,
+    Effect.runPromise(linkAccount.load()),
+    Effect.runPromise(nearWallet.load()),
+    runCauseEffect(bitwardenConnector.load()),
+    Effect.runPromise(vault.load()),
+    runCauseEffect(onePasswordConnector.load()),
+  ]);
+  performance.mark("openbot:services.connectors");
   const protonPassCliTarget = runtimeTarget(process.platform, process.arch);
   const passwordManagers = new PasswordManagersService([
     new ProtonPassDriver({
@@ -3137,6 +3142,7 @@ export async function createApplicationServices({
     computerUseInputRefused: () => agentsShareDisplay && cuaDriver.waylandInputRefused(),
     computerUseForegroundInput,
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
+    computerUseProblem: () => cuaDriver.lastState.message,
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
     providerAccounts,

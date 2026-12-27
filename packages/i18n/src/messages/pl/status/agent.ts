@@ -271,6 +271,17 @@ export const messages = {
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",
   "status.agent.turnStopped": "Agent się zatrzymał.",
+  "status.agent.turnStoppedVideo":
+    "Agent się zatrzymał, ale rozpoczęte wideo nadal powstaje. Koszt w kredytach: {credits}. Pojawi się w tym czacie, gdy będzie gotowe.",
+  "status.agent.turnStoppedImage":
+    "Agent się zatrzymał, ale rozpoczęty obraz nadal powstaje. Koszt w kredytach: {credits}. Pojawi się w tym czacie, gdy będzie gotowy.",
+  "status.agent.turnStoppedMedia":
+    "Agent się zatrzymał, ale rozpoczęte wideo i obrazy (liczba: {files}) nadal powstają. Koszt w kredytach: {credits}. Pojawią się w tym czacie, gdy będą gotowe.",
+  "status.agent.turnStoppedMediaNotMade":
+    "Agent się zatrzymał. Rozpoczęte wideo lub obraz nie powstały i nie zużyły kredytów.",
+  "status.agent.turnStoppedMediaMissing":
+    "Agent się zatrzymał. OpenBot nie mógł pobrać rozpoczętego wideo lub obrazu. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot nie otrzymał innego rozpoczętego wideo lub obrazu.",
   "status.agent.restartStopped":
     "OpenBot uruchomił się ponownie, zanim agent skończył. Wyślij wiadomość, aby kontynuować.",
   "status.agent.restartContinues": "OpenBot uruchomił się ponownie, zanim agent skończył. Agent kontynuuje.",

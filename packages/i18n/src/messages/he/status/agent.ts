@@ -263,6 +263,15 @@ export const messages = {
   "status.agent.planContinues": "בתוכנית יש שלבים פתוחים. הסוכן ממשיך ({current} מתוך {limit}).",
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.turnStopped": "הסוכן עצר.",
+  "status.agent.turnStoppedVideo":
+    "הסוכן עצר, אבל הסרטון שהוא התחיל לא נעצר. הוא עולה {credits} קרדיטים ויופיע בצ׳אט הזה כשיהיה מוכן.",
+  "status.agent.turnStoppedImage":
+    "הסוכן עצר, אבל התמונה שהוא התחיל לא נעצרת. היא עולה {credits} קרדיטים ותופיע בצ׳אט הזה כשתהיה מוכנה.",
+  "status.agent.turnStoppedMedia":
+    "הסוכן עצר, אבל {files} הסרטונים והתמונות שהוא התחיל לא נעצרים. הם עולים {credits} קרדיטים ויופיעו בצ׳אט הזה כשיהיו מוכנים.",
+  "status.agent.turnStoppedMediaNotMade": "הסוכן עצר. סרטון או תמונה שהוא התחיל לא נוצרו ולא נוצלו קרדיטים.",
+  "status.agent.turnStoppedMediaMissing": "הסוכן עצר. OpenBot לא הצליח לקבל סרטון או תמונה שהוא התחיל. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot לא קיבל סרטון נוסף או תמונה נוספת שהוא התחיל.",
   "status.agent.restartStopped": "OpenBot הופעל מחדש לפני שהסוכן סיים. שלחו הודעה כדי להמשיך.",
   "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.continuationLimitReached":
