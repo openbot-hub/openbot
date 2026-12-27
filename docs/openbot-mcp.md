@@ -132,8 +132,9 @@ keeps its permissions, so check them there.
   `list_channels` shows them with `own: true`. The members of such a channel get apps and Computer Use in it only while
   **Use the agents' apps and Computer Use** is on, also when a person writes there. The first turn of a person's own message there has the OpenBot tools of the agent. Later
   turns, work that a member assigns, and work that another agent posts there have the limits of the linked server, and
-  start only while **Post in its own channels** is on. Use another channel for your own work. After you unlink a server,
-  its channels stay and keep these limits permanently. Tasks of a new link cannot use them.
+  start only while **Post in its own channels** is on. Use another channel for your own work. On a server that gets the
+  unlink, the channels stay and keep these limits permanently, without apps, and tasks of a new link cannot use them. A
+  server that is offline then keeps the link, its channels and its permissions.
 - **Teammates.** Work for a teammate always runs in a new thread of that agent. It has the same limits as the first task:
   only the permitted tools, and no apps and no Computer Use without their permission. The limits also apply when that agent sends work to one more
   agent. The thread and the channel request show the name of the linked server.
