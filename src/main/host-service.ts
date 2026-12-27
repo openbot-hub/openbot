@@ -133,6 +133,7 @@ const logger = createOpenBotLogger("host-service");
 const REMOTE_CONTROL_QUESTION_MS = 30_000;
 const CONNECTED_MEMBER_DIRECTORY_GAP_MS = 60_000;
 const CONNECTED_DIRECTORY_RECHECK_MS = 5 * 60_000;
+const OWNER_ONLY_DIRECTORY_GAP_MS = 60 * 60_000;
 
 interface HostEvents {
   changed: [status: HostStatus];
@@ -388,6 +389,7 @@ export class HostService extends EventEmitter<HostEvents> {
   #legacyCredentialRemoved = false;
   #adoptedReaderKey: string | null = null;
   #directoryReadAt = 0;
+  #ownerIsOnlyMember = false;
   #directoryRecheck: Fiber.Fiber<never> | null = null;
   readonly #appSenders = new WeakSet<ConversationMessageSender>();
   readonly #remoteControlStreams = new Map<string, string>();
@@ -2025,6 +2027,7 @@ export class HostService extends EventEmitter<HostEvents> {
       keepOwner: this.#options.passwordOwner === true,
     });
     this.#directoryReadAt = Date.now();
+    this.#ownerIsOnlyMember = members.every((member) => member.role === "owner" || member.status !== "active");
     yield* this.#auditMembers(hostId, before, by);
     for (const sessionId of closed) yield* this.#closeLocalSession(sessionId);
     if (closed.length > 0 || membersChanged(before, this.#options.store.listStoredMembers())) {
@@ -2083,7 +2086,7 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   #directoryReadWithin(ms: number): boolean {
-    return Date.now() - this.#directoryReadAt < ms;
+    return Date.now() - this.#directoryReadAt < (this.#ownerIsOnlyMember ? OWNER_ONLY_DIRECTORY_GAP_MS : ms);
   }
 
   readonly #refreshAccountDirectory = Effect.fn("HostService.refreshAccountDirectory")(function* (
@@ -2098,6 +2101,7 @@ export class HostService extends EventEmitter<HostEvents> {
         Effect.gen({ self: this }, function* () {
           if (fresh()) return;
           this.#directoryReadAt = Date.now();
+          this.#ownerIsOnlyMember = false;
           const members = yield* listRemoteMembers(hostId);
           if (!this.#isActiveHost(hostId)) return;
           yield* this.#syncRemoteDirectory(hostId, members);
@@ -2357,6 +2361,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #stopRuntime = Effect.fn("HostService.stopRuntime")(function* (this: HostService) {
     this.#webRtcOnline = false;
     this.#directoryReadAt = 0;
+    this.#ownerIsOnlyMember = false;
     const pendingPushes = yield* Effect.forkChild(
       Effect.all([this.#liveActivityPush?.dispose() ?? Effect.void, this.#pushNotifications?.dispose() ?? Effect.void]),
     );

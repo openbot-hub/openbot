@@ -535,6 +535,10 @@ replica has the change. The role check of each action does not use this list.
 The reason is load: from 0.96.0 the desktop host reads this list each 5 minutes while a member is
 connected. On 2026-12-26 this was 2,401 of the 4,231 `HOST_DB` primary queries each minute.
 
+Most servers have only their owner. When the last read shows no other active member, the desktop host
+reads the list at most once an hour. A new member is still read when they connect, and the owner's own
+profile reaches the host through the account events.
+
 ## Bookmarks for each database
 
 A D1 bookmark is a position in one database. A bookmark of the main D1 means nothing to
