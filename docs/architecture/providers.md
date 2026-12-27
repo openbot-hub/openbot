@@ -18,10 +18,10 @@ description says to call it only when the instructions say that the setting is o
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
 balance, sign-in or usage limit, the agent gives the reason and asks one time whether to use OpenBot
-credits. It calls the credits tool only when the user agrees (#42335). The instructions of Codex and
-OpenCode agents also have this rule (`OWN_MEDIA_TOOL_FAILED_RULE`): an OpenCode agent sees its own
-`generate_image` in its first request, but not `openbot.generate_image`, so its instructions also say to
-get the signature with `search` in `execute`. External plugin registration stays with each provider
+credits. It calls the credits tool only when the user agrees (#42335). The tool descriptions have this
+rule in a short form. The instructions of OpenCode agents have it in full (`OWN_MEDIA_TOOL_FAILED_RULE`):
+an OpenCode agent sees its own `generate_image` in its first request, but not `openbot.generate_image`,
+so its instructions also say to get the signature with `search` in `execute`. External plugin registration stays with each provider
 adapter.
 
 Codex agents also get `download_file` as a direct tool. The Sound plugin of OpenAI gives its WAV and its

@@ -387,8 +387,7 @@ async function flow() {
     "an agent whose own media tool has no balance may use credits only when the user agrees",
     CREDIT_MEDIA_TOOL_DEFINITIONS.filter((definition) => definition.name !== "list_media_models").every(
       ({ description }) =>
-        description.includes("your own tool failed because of its balance") &&
-        description.includes("the user agrees to use credits"),
+        description.includes("yours fails for balance, sign-in or usage limit and the user, asked once, agrees"),
     ),
   );
 

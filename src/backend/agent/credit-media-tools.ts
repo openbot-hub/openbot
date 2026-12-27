@@ -87,14 +87,10 @@ const generateVideoToolSchema = z.strictObject({
   images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).describe("Local reference pictures.").optional(),
 });
 
-const PAID_RULE =
-  "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask yourself, except after your own tool failed.";
+const PAID_RULE = "It spends OpenBot credits. Else do not ask: OpenBot asks above a price limit.";
 
 const OWN_TOOL_RULE =
-  "only when you have no such tool of your own, when the user asks for OpenBot credits, when the user names a model that your own tool cannot make, or when your own tool failed because of its balance, sign-in or usage limit and the user agrees to use credits.";
-
-export const OWN_MEDIA_TOOL_FAILED_RULE =
-  "When your own picture or video tool fails because of its balance, sign-in or usage limit, do not call it again: tell the user why, and ask one time for the whole request whether to use OpenBot credits instead. Only when the user agrees, run openbot.generate_image or openbot.generate_video. When nobody can answer, such as in a routine, report the reason and spend no credits.";
+  "only if you have no such tool, the user asks for credits or a model yours lacks, or yours fails for balance, sign-in or usage limit and the user, asked once, agrees.";
 
 export const CREDIT_MEDIA_TOOL_DEFINITIONS = [
   {
