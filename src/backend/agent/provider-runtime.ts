@@ -2326,7 +2326,11 @@ export class ProviderRuntime implements ProviderPort {
     this.#resetRestarts(provider);
     this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
-    yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: !waitForModels });
+    yield* this.#startProvider(provider, {
+      preserveCheckErrors: true,
+      refreshRuntimeInBackground: true,
+      waitForModels,
+    });
     this.#recoverLoginPath();
     return this.status();
   }).bind(this);
@@ -2357,7 +2361,7 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (!mayChange) return;
     const recheck = yield* this.recheckMissingProviders({ providers, forAgent: true }).pipe(
-      Effect.forkIn(this.#scope, { startImmediately: true }),
+      Effect.forkDetach({ startImmediately: true }),
     );
     yield* Effect.interruptible(Fiber.await(recheck).pipe(Effect.timeoutOption(AGENT_RECHECK_WAIT_MS)));
   }).bind(this);
@@ -2426,6 +2430,7 @@ export class ProviderRuntime implements ProviderPort {
       notifyReady?: boolean;
       preserveCheckErrors?: boolean;
       refreshRuntimeInBackground?: boolean;
+      waitForModels?: boolean;
       startTimeoutMs?: number;
       wake?: boolean;
       background?: boolean;
@@ -5238,6 +5243,7 @@ export class ProviderRuntime implements ProviderPort {
     options: {
       preserveCheckErrors?: boolean;
       refreshRuntimeInBackground?: boolean;
+      waitForModels?: boolean;
       notifyReady?: boolean;
       startTimeoutMs?: number;
       preferInstalled?: boolean;
@@ -5583,13 +5589,14 @@ export class ProviderRuntime implements ProviderPort {
         yield* this.#hooks.onProvidersReady().pipe(toProviderOperationFailed);
     });
     if (options.refreshRuntimeInBackground) {
-      yield* refreshRuntime.pipe(
+      const refreshing = yield* refreshRuntime.pipe(
         Effect.catch((failure) =>
           Effect.sync(() => this.#emitError("provider_metadata_refresh_failed", failure.cause)),
         ),
         Effect.catchDefect((error) => Effect.sync(() => this.#emitError("provider_metadata_refresh_failed", error))),
         Effect.forkIn(this.#scope),
       );
+      if (options.waitForModels) yield* Fiber.await(refreshing);
       return;
     }
     yield* refreshRuntime;
