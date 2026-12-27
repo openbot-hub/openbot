@@ -3772,24 +3772,43 @@ try {
       answers.completed("ada", [message]);
     };
     const reply = (id: string, text: string, overrides: Partial<ConversationMessage> = {}) =>
-      say(id, text, { author: "assistant", source: undefined, senderMember: undefined, ...overrides });
+      say(id, text, {
+        author: "assistant",
+        source: undefined,
+        senderMember: undefined,
+        itemType: "agentMessage",
+        ...overrides,
+      });
     const proposal = "The invoices have no tax line. I propose three fixes.";
     const accepted = "Yes, let's do these three fixes. I'll check tonight.";
     say("form", "The signup form has the wrong spacing.");
     reply("proposal", `${proposal} ${secret}`);
-    reply("tool", "Read invoice.html", { itemType: "commandExecution" });
+    reply("step", "I will read the invoice again.", { itemType: "commentary" });
+    reply("note", "The routine ran.", { author: "system", source: "system", itemType: "routine-run-event:succeeded" });
     say("accepted", accepted);
     say("second", "I will also call the printer.");
-    reply("long", `Start ${"filler ".repeat(200)}${secret} end`);
+    reply("long", `Start ${"filler ".repeat(200)}${secret} end`, { itemType: "final_answer" });
     say("after-long", "I will read that report tonight.");
     reply("failed", "The report is ready.", { status: "failed" });
     say("after-failed", "I will order new cards.");
     reply("newest", "The travel plan is ready.");
     say("old-reply", "I will do that on Monday.", { replyToMessageId: "proposal" });
     say("new-reply", "I will book it on Monday.", { replyToMessageId: "old-reply" });
-    reply("for-casey", "The contract is ready.");
+    reply("for-casey", "The contract is ready.", { itemType: undefined });
     say("sam", "I will sign the lease.", {}, other);
     say("casey", "I will sign the contract.");
+    reply("before-report", "The menu needs new prices.");
+    reply("report", "The backup is done.", { itemType: "routine_reported_answer" });
+    say("after-report", "I will do that on Sunday.");
+    reply("before-card", "The garden needs water.");
+    reply("card", "Which day?", { itemType: "question_prompt" });
+    say("after-card", "I will do that on Tuesday.");
+    reply("before-agent", "The shelf needs paint.");
+    reply("agent", "The lamp is ready.", { source: "agent", itemType: undefined });
+    say("after-agent", "I will do that on Thursday.");
+    reply("before-call", "The door needs oil.");
+    reply("call", "Call ended", { author: "system", source: "system", itemType: "call-status" });
+    say("after-call", "I will do that on Friday.");
     reply("before-reset", "The poster needs a new logo.");
     reply("reset", "", { author: "system", source: "system", itemType: "context-reset" });
     say("after-reset", "I will do that tomorrow.");
@@ -3819,7 +3838,18 @@ try {
     assert.equal(answered.get("second"), undefined);
     const long = answered.get("after-long") ?? "";
     assert.ok(long.startsWith("Start filler") && long.endsWith("[redacted] end") && long.length <= 500);
-    for (const id of ["after-failed", "old-reply", "new-reply", "sam", "casey", "after-reset"]) {
+    for (const id of [
+      "after-failed",
+      "old-reply",
+      "new-reply",
+      "sam",
+      "casey",
+      "after-report",
+      "after-card",
+      "after-agent",
+      "after-call",
+      "after-reset",
+    ]) {
       assert.ok(answered.has(id), id);
       assert.equal(answered.get(id), id === "sam" ? "The contract is ready." : undefined, id);
     }

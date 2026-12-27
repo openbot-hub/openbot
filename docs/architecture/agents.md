@@ -549,8 +549,9 @@ delivered result and the answer. This review can only close an open item as done
 quote as evidence. It cannot add, change or dismiss an item.
 With each chat message, the review gets the agent message directly before it, redacted and then cut to
 500 characters (`answeredMessage` in `src/backend/follow-ups/sources.ts`). So "Yes, do these fixes" gets
-the correct task. The host sends none when the user message before it, a failed reply or a cleared context
-comes first, or when the user replies to a different message. The review uses this text only to understand
+the correct task. It passes over the agent's work rows and system notes. The host sends none when a different
+message comes first, such as a user message, a routine report, a question card, a failed reply or a call, after
+a cleared context, or when the user replies to a different message. The review uses this text only to understand
 the source. An evidence quote must still come from the user's message. When no text names the task of a
 new item, the prompt tells the model to skip the item.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can

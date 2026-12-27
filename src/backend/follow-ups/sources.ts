@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   type AgentSummary,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   isContextResetMarker,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
@@ -177,6 +178,8 @@ const acknowledgements = new Set([
 ]);
 
 const ANSWERED_TEXT = 500;
+const REPLY_ITEM_TYPES = new Set([undefined, "agentMessage", "final_answer"]);
+const WORK_ITEM_TYPES = new Set(["commentary", "image_generation", CONVERSATION_SUBAGENTS_ITEM_TYPE]);
 
 export function canReviewText(text: string): boolean {
   if (!/[\p{L}\p{N}]/u.test(text)) return false;
@@ -219,13 +222,33 @@ export function isAgentResult(message: ConversationMessage): boolean {
   return message.source === "agent" || (message.author === "assistant" && message.source !== "system");
 }
 
+function isAgentReply({ author, source, status, itemType, routine, questionPrompt, text }: ConversationMessage) {
+  return (
+    author === "assistant" &&
+    source !== "agent" &&
+    source !== "system" &&
+    status === "completed" &&
+    REPLY_ITEM_TYPES.has(itemType) &&
+    !routine &&
+    !questionPrompt &&
+    !!text.trim()
+  );
+}
+
+function isWorkOrNote(message: ConversationMessage) {
+  const { author, itemType } = message;
+  if (!itemType) return false;
+  if (author === "system") return !isContextResetMarker(message) && !itemType.startsWith("call-");
+  return author === "assistant" && WORK_ITEM_TYPES.has(itemType);
+}
+
 export function answeredMessage(
   message: ConversationMessage,
   earlier: readonly ConversationMessage[],
   redact: (text: string) => string,
 ): string | undefined {
-  const previous = earlier.findLast((row) => !row.itemType || isContextResetMarker(row));
-  if (!previous || !isAgentResult(previous)) return;
+  const previous = earlier.findLast((row) => !isWorkOrNote(row));
+  if (!previous || !isAgentReply(previous)) return;
   if (message.replyToMessageId && message.replyToMessageId !== previous.id) return;
   const text = redact(previous.text).trim();
   if (text.length <= ANSWERED_TEXT) return text;
