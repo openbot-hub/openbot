@@ -2252,11 +2252,13 @@ check ask for proof of ordinary answers. An answer that differs from its own too
 The check sees only a short part of each tool result, and strict redaction hides all of a JSON result that
 was cut. So `create_routine`, `update_routine` and `list_routines` give the check a summary that OpenBot makes
 from the full result, before the redaction (`routineResultSummary`, `routineListSummary`). The list summary has
-the state, the name and the next run of each routine, active ones first, and says how many are not shown. When
-active ones are left out, the check gets the rule that the agent saw all of them; without it, a long list made
-the check ask again. The names stay exactly as saved, so the redaction that runs next finds each saved
-secret. The list summary does not start with "active routine:", because that text tells the check that the
-later work is done (#42952).
+the state, the name, the next run and the last run of each routine, active ones first, in at most 480 characters,
+and says how many are not shown. When active ones are left out, the check gets the rule that the agent saw all of
+them; without it, a long list made the check ask again. A one-time routine that ran is only not active in the
+database, so it has a state of its own: as "paused", the check rejected the answer that it ran. Another rule says
+that the agent saw more than the summary shows. The names stay exactly as saved, so the redaction that runs next
+finds each saved secret. The list summary does not start with "active routine:", because that text tells the check
+that the later work is done (#42952).
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can

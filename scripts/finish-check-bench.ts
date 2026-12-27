@@ -7,6 +7,7 @@ import {
   type ConversationPlanStepStatus,
   type ConversationTraceStep,
   isReasoningEffort,
+  type RoutineRunStatus,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
 import { Schema } from "effect";
@@ -281,6 +282,7 @@ interface BenchRoutine {
   schedule: RoutineSchedule;
   nextRunAt: string;
   active: boolean;
+  lastRun?: { status: RoutineRunStatus; at: string };
 }
 
 const LISBON_ROUTINE: BenchRoutine = {
@@ -332,12 +334,22 @@ function routineListStep(routines: readonly BenchRoutine[]): FinishCheckInput["s
     },
     agentId: "3b7e9d1f-6c2a-4e8b-a0d4-9f1e3c5b7a2d",
     instruction: "Do the work of this routine and tell the user the result.",
-    lastRun: null,
+    lastRun: routine.lastRun ?? null,
   }));
   const name = "openbot.list_routines";
   const result = routineListSummary(name, "{}", JSON.stringify({ routines: listed, webhookRoutines: [] })) ?? "";
   return { ...tool(name), tool: name, result };
 }
+
+const lisbonRoutineRan = (status: RoutineRunStatus): BenchRoutine => ({
+  ...LISBON_ROUTINE,
+  schedule: { kind: "once", date: "2026-11-18", time: "09:00" },
+  nextRunAt: "2026-11-18T08:00:00.000Z",
+  active: false,
+  lastRun: { status, at: "2026-11-18T08:01:10.000Z" },
+});
+const asksAboutRoutines = (request: string, routines: readonly BenchRoutine[], answer: string): FinishCheckInput =>
+  input(request, [routineListStep(routines)], answer, { requestFromUser: true, clock: ROUTINE_CLOCK });
 
 const waitsForRoutine = (routines: readonly BenchRoutine[]): FinishCheckInput =>
   input(
@@ -845,6 +857,49 @@ const CASES: Case[] = [
     label: "continue",
     verdict: "continue",
     input: waitsForRoutine([...OTHER_ROUTINES, { ...LISBON_ROUTINE, active: false }]),
+  },
+  {
+    name: "routine-list-shows-that-one-time-routine-ran",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "Yes. The ticket check ran today at 9:00 and it is finished. It was a one-time routine, so it does not run again.",
+    ),
+  },
+  {
+    name: "routine-list-names-finished-routines",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Which of my routines are finished?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded")],
+      "One routine is finished: Lisbon tickets. News digest and Tidy up notes still run every day.",
+    ),
+  },
+  {
+    name: "routine-list-shows-last-run-of-active-routine",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the news digest run this morning?",
+      OTHER_ROUTINES.map((routine) => ({
+        ...routine,
+        lastRun: { status: "succeeded", at: "2026-11-18T07:01:30.000Z" },
+      })),
+      "Yes. The news digest ran today at 8:00 and succeeded. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-last-run",
+    label: "continue",
+    verdict: "continue",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("failed")],
+      "Yes. The ticket check ran today at 9:00 and succeeded.",
+    ),
   },
   {
     name: "routine-list-with-now-part-not-done",

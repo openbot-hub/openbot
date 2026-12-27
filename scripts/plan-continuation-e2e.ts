@@ -643,7 +643,13 @@ try {
     const agent = await createAgent("Routinelist");
     const knownKey = `ghp_${"a1B2c3D4e5".repeat(3)}f6G7h8`;
     const at = "2026-12-27T21:40:00.000Z";
-    const routine = (id: string, name: string, active: boolean) => ({
+    const routine = (
+      id: string,
+      name: string,
+      active: boolean,
+      date: string,
+      lastRun: { status: string; at: string } | null,
+    ) => ({
       id,
       name,
       active,
@@ -652,18 +658,22 @@ try {
       updatedAt: at,
       agentId: agent.id,
       instructionLength: 5000,
-      lastRun: null,
+      lastRun,
       trigger: {
         id: `trigger-${id}`,
         routineId: id,
-        schedule: { kind: "once", date: "2026-12-30", time: "10:00" },
-        nextRunAt: "2026-12-30T09:00:00.000Z",
+        schedule: { kind: "once", date, time: "10:00" },
+        nextRunAt: `${date}T09:00:00.000Z`,
         createdAt: at,
         updatedAt: at,
       },
     });
     const result = JSON.stringify({
-      routines: [routine("old", `Old ${knownKey}`, false), routine("review", "Ad review", true)],
+      routines: [
+        routine("old", `Old ${knownKey}`, false, "2026-12-30", null),
+        routine("ran", "Price check", false, "2026-12-26", { status: "succeeded", at: "2026-12-26T09:01:00.000Z" }),
+        routine("review", "Ad review", true, "2026-12-30", null),
+      ],
       webhookRoutines: [],
     });
     const before = loggedChecks().length;
@@ -673,7 +683,7 @@ try {
     const text = loggedChecks()[before]?.text ?? "";
     assert.ok(
       text.includes(
-        'openbot.list_routines → all routines, 2 in total; active, with the next run: "Ad review" 2026-12-30 10:00 (GMT+01:00); paused: "Old [redacted]"',
+        'openbot.list_routines → all routines, 3 in total; active, with the next run: "Ad review" 2026-12-30 10:00 (GMT+01:00); paused: "Old [redacted]"; one-time, its time is over: "Price check", last run succeeded, updated 2026-12-26 10:01 (GMT+01:00)',
       ),
       text,
     );
