@@ -8403,13 +8403,14 @@ export class TurnLifecycle {
       this.#showTimedWait(agentId, threadId, turnId);
       return;
     }
-    if (!running.timedWaits.delete(item.id) || running.timedWaits.size > 0 || running.openTools.size > 0) return;
+    if (!running.timedWaits.delete(item.id) || running.timedWaits.size > 0) return;
+    if (running.openTools.size > 0 || running.openRetry) return;
     this.#emitTurnProgress(agentId, threadId, turnId, sourceText("status.agent.thinkingAgain"));
   }
 
   #showTimedWait(agentId: string, threadId: string, turnId: string): void {
     const running = this.#runningTurns.get(turnId);
-    if (!running || running.timedWaits.size === 0 || running.openTools.size > 0) return;
+    if (!running || running.timedWaits.size === 0 || running.openTools.size > 0 || running.openRetry) return;
     this.#emitTurnProgress(
       agentId,
       threadId,
