@@ -1014,7 +1014,7 @@ export function createWorkflowsController(
   const lock = createMemo((): AppTextKey | undefined => {
     const detail = stored()?.detail;
     if (!detail) return undefined;
-    if (detail.needsNewerApp) return "workflow.page.needsNewerApp";
+    if (detail.needsNewerApp) return host.inBrowser() ? "workflow.page.needsReload" : "workflow.page.needsNewerApp";
     const known = levels();
     return known && graphAgentIds(detail.graph).some((agentId) => known[agentId] !== "manage")
       ? "workflow.page.manageOnly"
