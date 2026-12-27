@@ -6,7 +6,9 @@ import type { SidebarApproval, SidebarAttention } from "@openbot/ui/features/sid
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createEffect } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import type { AgentThreadTabsState } from "../agent-threads/agent-thread-tabs";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
+import type { ConversationController } from "../conversation/conversation-controller-context";
 import { attentionAgentId, type PendingAttentionPrompts } from "./agent-runtime-snapshot";
 
 export interface AgentThreadAttentionInput {
@@ -111,6 +113,15 @@ export function waitingThreadOffScreen(
 ): string | undefined {
   const waiting = waitingSideThread(tasks, agent, waits);
   return waiting && !shownThreadIds.includes(waiting.id) ? waiting.id : undefined;
+}
+
+export function threadIdsOnScreen(
+  agentId: string,
+  tabs: Pick<AgentThreadTabsState, "activeId" | "sideIds">,
+  panels: Pick<ConversationController, "rightPanels" | "sidePanels">,
+): string[] {
+  const inPanel = panels.rightPanels()[agentId] === "thread" ? panels.sidePanels.threads[agentId] : undefined;
+  return [tabs.activeId(agentId), ...tabs.sideIds(agentId).filter((id) => id === inPanel)];
 }
 
 function mainThreadWaits(agent: AgentThread, waits: ThreadWaits): boolean {

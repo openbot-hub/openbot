@@ -404,6 +404,7 @@ import {
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
+  threadIdsOnScreen,
   waitingThreadOffScreen,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
@@ -3666,8 +3667,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   function openSidebarAgent(id: string): void {
     const threads = agentThreads();
     const agent = workspace.state.agents.find((entry) => entry.id === id);
-    const shownThreadIds =
-      threads && !conversationHidden() ? [threads.tabs.activeId(id), ...threads.tabs.sideIds(id)] : [];
+    const shownThreadIds = threads && !conversationHidden() ? threadIdsOnScreen(id, threads.tabs, controller) : [];
     const tabId =
       id === sidebarActiveAgentId() && !pageCovered()
         ? (waitingThreadOffScreen(threads?.tasks, agent, threadWaits(), shownThreadIds) ?? MAIN_THREAD_ID)
