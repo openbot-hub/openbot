@@ -139,6 +139,41 @@
       }
     }
   },
+  "fa": {
+    "ios": {
+      "Localizable.strings": {
+        "Needs you": "نیاز به شما",
+        "See the agents that wait for your approval or answer.": "عامل‌هایی را ببینید که منتظر تأیید یا پاسخ شما هستند.",
+        "Agents": "عامل‌ها",
+        "Open the chat of a pinned agent and see its state.": "چت یک عامل سنجاق‌شده را باز کنید و وضعیت آن را ببینید.",
+        "Agent": "عامل",
+        "Choose the agent that the small widget shows.": "عاملی را انتخاب کنید که در ویجت کوچک نمایش داده شود.",
+        "First pinned agent": "اولین عامل سنجاق‌شده",
+        "Recent chats": "چت‌های اخیر",
+        "Read the newest replies of your agents.": "جدیدترین پاسخ‌های عامل‌های خود را بخوانید.",
+        "Routines": "روتین‌ها",
+        "See the next routine runs and the last run that failed.": "اجراهای بعدی روتین‌ها و آخرین اجرای ناموفق را ببینید.",
+        "Custom widget": "ویجت سفارشی",
+        "Show a widget that an agent made for you. Ask an agent in a chat to make one.": "ویجتی را که یک عامل برای شما ساخته نمایش دهید. در چت از یک عامل بخواهید یکی بسازد.",
+        "Widget": "ویجت",
+        "Choose the widget to show.": "ویجت موردنظر برای نمایش را انتخاب کنید.",
+        "Newest widget": "جدیدترین ویجت",
+        "Ask your agent": "از عامل خود بپرسید",
+        "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.": "از عاملی که در تنظیمات > میانبرها انتخاب کرده‌اید بپرسید، عکس اضافه کنید، تایپ صوتی انجام دهید یا گفت‌وگوی صوتی شروع کنید.",
+        "List Agents": "فهرست عامل‌ها",
+        "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.": "عامل‌های OpenBot شما را نمایش می‌دهد. ضربه زدن روی هر عامل چت آن را باز می‌کند. دکمه پیام، بدون باز کردن برنامه پیامی ارسال می‌کند.",
+        "Send Message": "ارسال پیام",
+        "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.": "بدون باز کردن برنامه، پیامی به عاملی که در تنظیمات OpenBot > میانبرها انتخاب کرده‌اید می‌فرستد.",
+        "Message": "پیام",
+        "What should it say?": "چه پیامی ارسال شود؟",
+        "Send ${message} to my agent": "ارسال ${message} به عاملم",
+        "Open Agent": "باز کردن عامل",
+        "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "چت عاملی را که در تنظیمات OpenBot > میانبرها انتخاب کرده‌اید باز می‌کند.",
+        "Talk to Agent": "گفت‌وگو با عامل",
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "یک گفت‌وگوی صوتی با عاملی که در تنظیمات OpenBot > میانبرها انتخاب کرده‌اید شروع می‌کند."
+      }
+    }
+  },
   "fr": {
     "ios": {
       "Localizable.strings": {

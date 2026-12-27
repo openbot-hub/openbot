@@ -144,7 +144,7 @@ function Scene({
 }) {
   const reduced = useReducedMotion();
   const loops = useLoopingMotion();
-  const layers = LANGUAGE_SCENE_ART[locale];
+  const layers = LANGUAGE_SCENE_ART[locale] ?? LANGUAGE_SCENE_ART.en ?? [];
   const width = sceneWidth(stage);
   const bleed = Math.min((stage.width / width - 1) / 2, SCENE_BLEED_LIMIT);
   const left = useRef(onLeft);

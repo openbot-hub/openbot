@@ -40,7 +40,7 @@ const PAIR: readonly ScenePlace[] = [
   { x: 0.18, y: -0.07, scale: 0.8, phase: 0 },
 ];
 
-export const LANGUAGE_SCENE_ART: Readonly<Record<TranslatedLocale, readonly SceneLayer[]>> = {
+export const LANGUAGE_SCENE_ART: Readonly<Partial<Record<TranslatedLocale, readonly SceneLayer[]>>> = {
   en: [
     {
       frames: [require("../../../../assets/language-scenes/layer-skyline.webp")],

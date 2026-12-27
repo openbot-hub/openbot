@@ -4,6 +4,7 @@ import { z } from "zod";
 import arUrl from "./whats-new/ar.json?url&no-inline";
 import deUrl from "./whats-new/de.json?url&no-inline";
 import esUrl from "./whats-new/es.json?url&no-inline";
+import faUrl from "./whats-new/fa.json?url&no-inline";
 import frUrl from "./whats-new/fr.json?url&no-inline";
 import heUrl from "./whats-new/he.json?url&no-inline";
 import idUrl from "./whats-new/id.json?url&no-inline";
@@ -25,6 +26,7 @@ const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
   ar: arUrl,
   de: deUrl,
   es: esUrl,
+  fa: faUrl,
   fr: frUrl,
   he: heUrl,
   id: idUrl,

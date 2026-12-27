@@ -54,6 +54,17 @@ export const schedules = {
     place: "Berlín",
     elsewhere: "Lisboa",
   },
+  fa: {
+    joined: "فردا قطار من ساعت 14:20 به برلین می‌رسد و ساعت 13:35 در برلین با کای قرار دارم.",
+    another: ["پرواز من فردا ساعت 14:20 در تهران می‌نشیند.", "فردا ساعت 13:35 در تهران جلسه دارم."],
+    arrival: "قطار من فردا ساعت 14:20 به برلین می‌رسد.",
+    meeting: "فردا ساعت 13:35 در برلین با کای قرار دارم.",
+    message: "قطار شما 45 دقیقه پس از شروع جلسه می‌رسد.",
+    draft: "کای، می‌توانیم پس از رسیدن قطارم همدیگر را ببینیم؟",
+    tentative: "شاید فردا ساعت 13:35 در برلین کای را ببینم.",
+    place: "برلین",
+    elsewhere: "لیسبون",
+  },
   fr: {
     joined: "Demain mon train arrive à Berlin à 14h20 et j’ai rendez-vous avec Kai à Berlin à 13h35.",
     another: ["J’arrive à Lyon demain à 14h20.", "Mon rendez-vous à Lyon est demain à 13h35."],

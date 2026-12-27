@@ -28,6 +28,12 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
     otherField:
       /recuper|respaldo|copia de seguridad|alternativ|emergenc|telefono|celular|movil|cupon|descuento|regalo|promocion|invitacion|referid|tarjeta|\bpais\b/,
   },
+  fa: {
+    code: /کد/,
+    authenticatorApp: /(?:اپلیکیشن|برنامه|اپ)\s*(?:احراز هویت|ت[أا]یید(?: هویت)?|اصالت\u200c?سنج)|اصالت\u200c?سنج/,
+    message: /ایمیل|پیامک|پیام\s*متنی|اس\s*ام\s*اس/,
+    otherField: /بازیابی|پشتیبان|جایگزین|اضطراری|تلفن|موبایل|شماره همراه|تخفیف|کوپن|هدیه|دعوت|معرفی|کارت|کشور|کد پستی/,
+  },
   fr: {
     code: /\bcode\b/,
     authenticatorApp: /\bauthentificat(?:eur|rice)\b|\bappli(?:cation)? d authentification\b/,
