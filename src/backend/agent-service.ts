@@ -6584,13 +6584,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#store.database.deactivateProviderSessions(threadId);
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
       yield* this.#moveWorkOffLeftOutAccount(agent.id, leftWork);
-    } else if (activeSession && (input.model || input.reasoningEffort)) {
-      this.#store.database.updateProviderSessionConfig(
-        activeSession.id,
-        activeSession.threadId,
-        agent.model,
-        agent.reasoningEffort,
-      );
+    } else if (input.model || input.reasoningEffort) {
+      if (activeSession && !this.#conversation.workingSnapshot(agent.id)?.activeTurnId)
+        this.#store.database.updateProviderSessionConfig(
+          activeSession.id,
+          activeSession.threadId,
+          agent.model,
+          agent.reasoningEffort,
+        );
+      yield* this.#changeModelOfOpenSessions(agent, this.#handedOverThreads(agent));
     }
     if (previous?.pendingRuntime && !agent.pendingRuntime) this.#drain.scheduleDrain(agent.id);
     if (profileChanged) this.#conversation.unloadAgentThreads(agent.id);
@@ -6982,6 +6984,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...this.channels.store.contextThreadsForAgent(agent.id),
     ];
   }
+
+  readonly #changeModelOfOpenSessions = Effect.fn("AgentService.changeModelOfOpenSessions")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    threadIds: readonly string[],
+  ) {
+    for (const threadId of threadIds) {
+      const lane = this.#laneOfThread(threadId);
+      const run = lane ? lane.models.runAgent(agent, lane.key) : agent;
+      const session = this.#store.database.activeProviderSession(threadId, run.provider);
+      if (!session) continue;
+      const client = this.#conversation.openClientFor(session.externalSessionId);
+      if (!client?.changeModelForNextTurn || client !== this.#providers.clientForAgent(run)) continue;
+      yield* client
+        .changeModelForNextTurn(session.externalSessionId, run.model, run.reasoningEffort)
+        .pipe(Effect.forkIn(this.#scope));
+    }
+  });
 
   #holdUnavailableLead(lead: AgentSummary, reason: string): void {
     logger.info("Routing cannot use the lead's model, so the lead moves to its backup model.", {
@@ -10544,7 +10564,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   setTaskModel({ agentId, taskId, model }: SetThreadModelInput): ThreadModelChoice | null {
     if (model) this.#threadModels.chosenByPerson(this.#tasks.require(agentId, taskId).threadId);
-    return this.#tasks.setModel(agentId, taskId, model);
+    const chosen = this.#tasks.setModel(agentId, taskId, model);
+    const agent = this.#store.get(agentId);
+    const threadId = this.#tasks.threadId(taskId);
+    if (agent && threadId) Effect.runFork(this.#changeModelOfOpenSessions(agent, [threadId]));
+    return chosen;
   }
 
   readonly openWorkflowBuilder = Effect.fn("AgentService.openWorkflowBuilder")(function* (

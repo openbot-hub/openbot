@@ -105,6 +105,7 @@ export interface AgentClient {
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
   keepsEffort?(externalThreadId: string, model: string): boolean;
+  changeModelForNextTurn?(externalThreadId: string, model: string, effort: string): Effect.Effect<void>;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;

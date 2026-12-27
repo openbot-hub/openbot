@@ -29,6 +29,7 @@ import {
   isAgentAnswer,
   isAgentContextCategories,
   isAgentModel,
+  isReasoningEffort,
   isTurnRetryWait,
   latestTurnAnswer,
   NO_ANSWER_NOTICE_ITEM_TYPE,
@@ -288,6 +289,14 @@ const turnMetrics = createOpenBotLogger("provider-turn");
 const RETRY_NOTICE_ATTEMPTS = 3;
 const UNLINKED_CODEX_CHILD_USAGE_LIMIT = 64;
 const RETRY_COUNTS = /\b(\d+)\/(\d+)\s*$/u;
+
+function onStartedModel(agent: AgentSummary, params: unknown): AgentSummary {
+  const model = getString(params, "model");
+  if (!isAgentModel(model)) return agent;
+  const effort = getString(params, "effort");
+  return { ...agent, model, reasoningEffort: isReasoningEffort(effort) ? effort : agent.reasoningEffort };
+}
+
 function retryNotice(cause: CauseCode) {
   switch (cause) {
     case "network":
@@ -3759,6 +3768,7 @@ export class TurnLifecycle {
         this.#traces.observeModelRequests(params.turnId, params.modelRequests);
       const usage = this.#usageSession(agentId, threadId, source);
       if (usage) {
+        if (notification.method === "turn/started") usage.agent = onStartedModel(usage.agent, params);
         try {
           collectProviderUsage(this.#store.database.usage, usage.agent, usage.session, notification.method, params);
         } catch {
@@ -3843,7 +3853,7 @@ export class TurnLifecycle {
           lastEventAt: Date.now(),
           ownFailureAt: null,
           unprompted,
-          startedOn: startedBy ? { ...runAccountOf(startedBy), model: startedBy.model } : null,
+          startedOn: startedBy ? { ...runAccountOf(startedBy), model: onStartedModel(startedBy, params).model } : null,
           reports: new Map(),
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
