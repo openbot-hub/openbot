@@ -2343,32 +2343,35 @@ export class ProviderRuntime implements ProviderPort {
       this.#providerConnectionCommands.size > 0
     )
       return this.status();
-    const missing = (this.#status.providers ?? [])
+    const candidates = (this.#status.providers ?? [])
       .filter(
         (row) =>
-          row.state === "not-installed" &&
+          (row.state === "not-installed" || row.state === "outdated") &&
           row.id !== "acp" &&
           !this.#off.has(row.id) &&
           !this.#clients.has(row.id) &&
           !this.#providerStarts.has(row.id) &&
           BUILT_IN_PROVIDER_DRIVERS.some((driver) => driver.id === row.id),
       )
-      .map((row) => row.id);
-    if (missing.length === 0) return this.status();
+      .map(({ id, state }) => ({ id, state }));
+    if (candidates.length === 0) return this.status();
     forgetLoginPath();
     forgetWindowsLookups();
-    const installed = yield* Effect.filter(
-      missing,
-      (provider) =>
-        this.#resolveProviderCli(provider).pipe(
+    const changed = yield* Effect.filter(
+      candidates,
+      ({ id, state }) =>
+        this.#resolveProviderCli(id).pipe(
           Effect.as(true),
           Effect.catch((failure) =>
-            Effect.succeed(!(failure.cause instanceof CodexCliError && failure.cause.code === "missing")),
+            Effect.succeed(
+              state === "not-installed" &&
+                !(failure.cause instanceof CodexCliError && failure.cause.code === "missing"),
+            ),
           ),
         ),
       { concurrency: 4 },
     );
-    yield* Effect.forEach(installed, (provider) => this.refreshProvider(provider).pipe(Effect.ignore), {
+    yield* Effect.forEach(changed, ({ id }) => this.refreshProvider(id).pipe(Effect.ignore), {
       discard: true,
     });
     return this.status();
