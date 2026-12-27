@@ -603,6 +603,65 @@ async function checkClosedSteps(page: Page, { name, story, area, args }: (typeof
   );
 }
 
+async function checkLongReply(page: Page, { name, story, area, args }: (typeof CLOSED_STEPS)[number]): Promise<void> {
+  await openStory(page, story, area, false);
+  const show = async (count: number, streaming: boolean) => {
+    const shown = args(answered(2, `${paragraphs(count)}\n\n`));
+    const messages = shown.messages.map((message) =>
+      message.id.endsWith(":assistant") ? { ...message, streaming } : message,
+    );
+    await updateStoryArgs(page, story, {
+      ...shown,
+      messages,
+      ...(streaming ? {} : { activeTurnId: null, running: false }),
+    });
+    await page.waitForTimeout(FRAME_WAIT_MS * 2);
+  };
+  const reply = page.locator(`${area} [data-chat-search-message$=":assistant"]`);
+  const drawn = async () => (await reply.innerText()).split(paragraph).length - 1;
+  const drawnUpTo = async (count: number) => {
+    const deadline = Date.now() + ROOM_CLOSES_WITHIN_MS;
+    while (Date.now() < deadline && (await drawn()) !== count) await page.waitForTimeout(100);
+    return drawn();
+  };
+  const press = (button: string) => reply.getByRole("button", { name: button, exact: true }).click();
+  if (story === CHAT) await updateStoryArgs(page, CHAT, { activeTurnId: null, messages: history, unreadCount: 0 });
+  do await show(100, true);
+  while ((await reply.count()) === 0);
+  const short = await drawnUpTo(100);
+  await show(200, true);
+  const held = await drawn();
+  await show(400, true);
+  const grown = await drawn();
+  const working = await page.locator(`${area} .agent-activity-entry`).isVisible();
+  await show(400, false);
+  const ended = await drawn();
+  await press("Show full message");
+  const opened = await drawnUpTo(400);
+  await press("Show less");
+  const folded = await drawnUpTo(held);
+  await show(420, true);
+  await press("Show full message");
+  const openedLive = await drawnUpTo(420);
+  await show(440, true);
+  const grownOpen = await drawnUpTo(440);
+  await show(440, false);
+  const endedOpen = await drawnUpTo(440);
+  check(
+    `${name}: a very long reply stops at its start while the agent writes, and opens in full on request`,
+    short === 100 &&
+      held > 100 &&
+      held < 200 &&
+      [grown, ended, folded].every((count) => count === held) &&
+      working &&
+      opened === 400 &&
+      openedLive === 420 &&
+      grownOpen === 440 &&
+      endedOpen === 440,
+    { short, held, grown, working, ended, opened, folded, openedLive, grownOpen, endedOpen },
+  );
+}
+
 async function checkPages(page: Page): Promise<void> {
   await openStory(page, CHAT);
   const slot = page.locator(".agent-activity-slot");
@@ -963,6 +1022,7 @@ try {
     checkThreadReader,
     checkThreadCards,
     ...CLOSED_STEPS.map((view) => (page: Page) => checkClosedSteps(page, view)),
+    ...CLOSED_STEPS.map((view) => (page: Page) => checkLongReply(page, view)),
     ...LATE_RECORDS.map((record) => (page: Page) => checkLateRecord(page, record)),
   ];
   const runWaiting = async () => {
@@ -974,7 +1034,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 37 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 40 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

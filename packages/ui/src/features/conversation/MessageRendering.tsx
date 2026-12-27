@@ -88,8 +88,11 @@ import { VideoGeneration } from "./VideoGeneration";
 const LONG_MESSAGE_CHARACTERS = 20_000;
 const MEDIA_ARRIVAL_MS = 4000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
+const STREAMED_LINE_END_CHARACTERS = 2_000;
 const expandedLongMessages = new Set<string>();
+const streamedMessages = new Set<string>();
 const EMPTY_ATTACHMENT_IDS: ReadonlySet<string> = new Set();
+const NO_REVEAL_TRAIL: StreamingRevealChunk[] = [];
 
 function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
   if (previous === next) return true;
@@ -98,12 +101,22 @@ function sameStringSet(previous: ReadonlySet<string>, next: ReadonlySet<string>)
   return true;
 }
 
+function textStart(text: string, end: number): string {
+  const last = text.charCodeAt(end - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end).trimEnd();
+}
+
 function messagePreview(text: string): string {
   const lineEnd = text.lastIndexOf("\n", MESSAGE_PREVIEW_CHARACTERS);
-  let end = lineEnd > MESSAGE_PREVIEW_CHARACTERS / 2 ? lineEnd : MESSAGE_PREVIEW_CHARACTERS;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return text.slice(0, end).trimEnd();
+  return textStart(text, lineEnd > MESSAGE_PREVIEW_CHARACTERS / 2 ? lineEnd : MESSAGE_PREVIEW_CHARACTERS);
+}
+
+function streamedMessageStart(text: string): string {
+  const latestEnd = LONG_MESSAGE_CHARACTERS + STREAMED_LINE_END_CHARACTERS;
+  const lineEnd = text.slice(0, latestEnd).indexOf("\n", LONG_MESSAGE_CHARACTERS);
+  if (lineEnd < 0 && text.length <= latestEnd) return text;
+  const start = textStart(text, lineEnd < 0 ? latestEnd : lineEnd);
+  return start.length < text.trimEnd().length ? start : text;
 }
 
 export function conversationBubbleVariant(message: AgentMessage): BubbleVariant {
@@ -339,16 +352,16 @@ export function MessageBody(props: {
   );
   const fullText = () =>
     props.message.author === "agent" ? streamedBody() : (selectionInstruction()?.instruction ?? props.message.body);
-  const longMessage = createMemo(
-    () =>
-      props.message.streaming !== true &&
-      !streamingBody.revealing() &&
-      !props.pages?.ids.size &&
-      fullText().length > LONG_MESSAGE_CHARACTERS,
-  );
-  untrack(() => {
-    if (props.message.streaming === true || streamingBody.revealing()) expandedLongMessages.add(props.message.id);
+  const streamed = createMemo(() => {
+    if (streamingBody.revealing()) streamedMessages.add(props.message.id);
+    return streamedMessages.has(props.message.id);
   });
+  const foldedText = createMemo(() => {
+    const text = fullText();
+    if (props.pages?.ids.size || text.length <= LONG_MESSAGE_CHARACTERS) return text;
+    return streamed() ? streamedMessageStart(text) : messagePreview(text);
+  });
+  const longMessage = createMemo(() => foldedText().length < fullText().length);
   const [expanded, setExpanded] = createSignal(() => {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
@@ -565,8 +578,10 @@ export function MessageBody(props: {
     },
   );
   const cut = () => longMessage() && !expanded() && props.showFull !== true;
-  const shownText = createMemo(() => (cut() ? messagePreview(fullText()) : fullText()));
-  const streamingTailAfter = () => (streamingBody.animateTail() ? 0 : undefined);
+  const shownText = createMemo(() => (cut() ? foldedText() : fullText()));
+  const animatesTail = () => streamingBody.animateTail() && !cut();
+  const streamingTailAfter = () => (animatesTail() ? 0 : undefined);
+  const revealTrail = () => (cut() ? NO_REVEAL_TRAIL : streamingBody.trail());
   let messageContentResize: HTMLDivElement | undefined;
   let mediaBefore: HTMLDivElement | undefined;
   let messageContent: HTMLDivElement | undefined;
@@ -741,10 +756,10 @@ export function MessageBody(props: {
       </Show>
       <div class="message-content-resize" ref={(element) => (messageContentResize = element)}>
         <div class="message-content-blocks" ref={(element) => (messageContent = element)}>
-          <StreamingRevealContext value={streamingBody.trail}>
+          <StreamingRevealContext value={revealTrail}>
             <Show when={props.message.author === "agent" ? streamedBody() : props.message.body}>
               <div
-                class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}
+                class={`message-copy message-markdown${animatesTail() ? " t-stream" : ""}`}
                 data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
                 ref={(element) => bindParagraphSelection(element, messageParagraphRange)}
               >
@@ -766,7 +781,7 @@ export function MessageBody(props: {
                   onOpenQuote={props.onOpenQuote}
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
-                  streaming={streamingBody.revealing()}
+                  streaming={streamingBody.revealing() && !cut()}
                   arriving={arriving()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}
