@@ -671,6 +671,37 @@ driver's own fields do not change. The driver finds the covering window from win
 it can be small or on purpose, and the text does not call the activation a failure. Remove the text
 when the pinned driver raises a covered window before a foreground click.
 
+On macOS, a window on another desktop (Space) can be the focused window of the front app while the screen
+shows a different desktop (#42435). The driver checks only the app and the focus before a foreground input. It
+then sends some inputs to the global input queue, so the visible desktop can get them, and the answer still
+says "exact window activated". Drivers 0.84.1 to 0.87.0 all do this. These inputs are a pixel click, a drag, a
+key, a shortcut, a click with a modifier key, `type_text` with `x` and `y` (the driver can click to focus the
+field), and `type_text` into Screen Sharing or the iOS Simulator. So the tap reads `list_windows` before such an input (`src/main/cua-driver-other-desktop.ts`). When
+`on_current_space` is `false` for the target window, the tap sends nothing. The refusal tells the agent to call
+`bring_to_front` once, to read the window list, and to ask the user to open that desktop when the window stays
+hidden. The read starts after the earlier calls of the connection have their answers, so a click right after
+`bring_to_front` sees its result. The tap sends the input as before when the desktop is not known, the window
+is not in the list, or the read fails. It does not check background input, desktop scope, an element press, a
+scroll, or other `type_text`, because the driver addresses these to the app.
+
+In `run_steps`, the tap checks each foreground step that it does not know as app-addressed, because the driver
+also takes other step names, such as `triple_click` or `Enter`. It finds the window with the rules of the
+driver: the step's own window, the window of its `wait_for`, or the last window before it. For a window by `app` or `window` name, the driver takes
+a visible match first, so the tap stops the call only when no match is visible and one is on another desktop. It
+does not check steps after one with desktop scope, because that step can change the desktop. With
+`foreground_fallback`, the driver sends a refused background step again in the foreground by itself. When that
+retry would go to a hidden window, the tap sends the call with `foreground_fallback: false`, so background steps
+still run. The input of a `run_script` stays in the driver, so the tap reads the script text. When it has the
+word "foreground", the tap checks each `pid`, window ID and app name in it. When the text does not show which
+window it uses, the tap stops the script while any window is on another desktop. A minimized or closed
+window can have no desktop at all (`space_ids` is empty). It then also has `on_current_space: false`, and the tap
+does not count it.
+
+A failed `bring_to_front` with `target_visible_ordinary: false` gets `withUnshownWindowLead` before the driver
+message. It is not known why macOS sometimes stays on the old desktop: the driver has no call that changes it.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks this. Remove the check when the pinned driver refuses such
+an input.
+
 On GNOME Wayland without the driver's Shell helper, the driver lists only XWayland windows and the apps on
 the accessibility bus. The driver turns accessibility on for the session (`IsEnabled`) when it starts. Open
 GTK apps join the bus then. Chromium reads the setting only at some moments and does not watch it, so a

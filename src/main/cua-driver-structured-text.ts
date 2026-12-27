@@ -33,6 +33,11 @@ const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 const COVERED_WINDOW_LEAD =
   "The window is active, but another window still covers part or all of it (observed.occluding_window). Do not say that it is in front or that the user can see it. Call get_desktop_state now to see what shows. A click with delivery_mode foreground or scope desktop goes to the other window at a covered point, so do not send one there. An element action, or a background click with this pid and window_id, can still reach this window. When it must be visible, move it to a free place with set_window_frame, or ask the user to move the other window.";
 
+const UNSHOWN_WINDOW_CODE = "bring_to_front_exact_window_unverified";
+
+const UNSHOWN_WINDOW_LEAD =
+  "The window is not visible on the screen. It can be on another desktop (Space) or minimized. A click or key with delivery_mode foreground or scope desktop can go to a different app now, so do not send one. Call list_windows with the same pid. If is_on_screen is still false for this window, do not call bring_to_front again: ask the user in one plain sentence to show the window, and continue when it is visible.";
+
 const DISABLED_CODE = "element_disabled";
 const DISABLED_CONTROL_TOOLS: ReadonlySet<string> = new Set([CLICK_TOOL, RUN_STEPS_TOOL, SET_VALUE_TOOL]);
 const DISABLED_CONTROL = /refusing (AXPress|set_value): the target reports AXEnabled=false/u;
@@ -104,6 +109,7 @@ export function rewriteCallAnswer(
     withClickSentLead(parsed.result) ??
     withMenuStoppedLead(parsed.result, tool) ??
     withCoveredWindowLead(parsed.result) ??
+    withUnshownWindowLead(parsed.result) ??
     (waylandShell === "gnome" ? withUnlistedAppLead(parsed.result, tool) : null) ??
     (waylandShell === "kde" ? withPasswordHelperLead(parsed.result) : null);
   const copied = withStructuredText(changed ?? parsed.result) ?? changed;
@@ -363,6 +369,14 @@ function withCoveredWindowLead(result: unknown): DynamicRecord | null {
   const effect = structured.exact_window_effect;
   if (!isDynamicRecord(effect) || effect.unobstructed !== false) return null;
   return withSuccessLead({ ...result, structuredContent: structured }, result.content, COVERED_WINDOW_LEAD);
+}
+
+function withUnshownWindowLead(result: unknown): DynamicRecord | null {
+  const structured = isDynamicRecord(result) ? result.structuredContent : null;
+  if (!isDynamicRecord(structured) || structured.code !== UNSHOWN_WINDOW_CODE) return null;
+  const effect = structured.exact_window_effect;
+  if (!isDynamicRecord(effect) || effect.target_visible_ordinary !== false) return null;
+  return withDriverText(result, (text) => afterLead(UNSHOWN_WINDOW_LEAD, text));
 }
 
 function withUnlistedAppLead(result: unknown, tool: string | undefined): DynamicRecord | null {

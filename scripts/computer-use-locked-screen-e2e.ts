@@ -325,6 +325,291 @@ async function checkFinderFolders(
   return results;
 }
 
+const GUEST = { pid: 6161, window_id: 601 };
+const FRONT_POINT = 'x: 1, y: 1, delivery_mode: "foreground"';
+const GUEST_TOKEN = "s0000060a:1";
+const FRONT = { ...GUEST, delivery_mode: "foreground" };
+const NOTHING_SENT = "OpenBot sent nothing: ";
+const HIDDEN_ACTIVATION =
+  "bring_to_front: exact window 601 for pid 6161 was not verified as the frontmost process's focused window and the front window of that process on its display (request_accepted=true, process_activated=true, focused=true, front_in_process_on_display=false).";
+
+const VISIBLE = { is_on_screen: true, on_current_space: true };
+
+class GuestDesktop {
+  shown: unknown = false;
+  listed = true;
+  readable = true;
+  activationShows = false;
+  keyForwarder = "";
+  spaces = [4];
+  windowReads = 0;
+  readonly received: string[] = [];
+  lastArgs: DynamicRecord = {};
+
+  answer(tool: string, args: DynamicRecord, fromAgent: boolean): DynamicRecord {
+    if (tool === "list_windows") {
+      this.windowReads += 1;
+      return this.#windows(args);
+    }
+    if (fromAgent) {
+      this.received.push(tool);
+      this.lastArgs = args;
+    }
+    if (tool === "get_window_state")
+      return {
+        content: [text(`window_id=${GUEST.window_id} pid=${GUEST.pid} elements=2 snapshot_id=s0000060a`)],
+        structuredContent: { ...GUEST, snapshot_id: "s0000060a", window_title: "Guest" },
+      };
+    if (tool !== "bring_to_front") return { content: [text("Posted")], structuredContent: { args } };
+    if (this.activationShows) this.shown = true;
+    const visible = this.shown === true;
+    return {
+      content: [text(visible ? "Brought exact window 601 for pid 6161 to the foreground." : HIDDEN_ACTIVATION)],
+      structuredContent: {
+        code: visible ? "bring_to_front_exact_window_verified" : "bring_to_front_exact_window_unverified",
+        exact_window_effect: { focused: true, target_visible_ordinary: visible, unobstructed: visible },
+      },
+      isError: !visible,
+    };
+  }
+
+  #windows(args: DynamicRecord): DynamicRecord {
+    if (!this.readable) return { content: [text("Window list failed")], isError: true };
+    if (args.app === "com.apple.ScreenSharing" || args.app === "com.apple.iphonesimulator")
+      return this.#list(args.app === this.keyForwarder ? [this.#guest()] : []);
+    if (args.app === "com.utmapp.UTM") return this.#list([this.#guest()]);
+    const sibling = { ...GUEST, app_name: "UTM", window_id: 602, title: "Library", ...VISIBLE };
+    return this.#list(this.listed ? [sibling, this.#guest()] : [sibling]);
+  }
+
+  #guest(): DynamicRecord {
+    const window = { ...GUEST, app_name: "UTM", title: "Guest" };
+    return { ...window, is_on_screen: this.shown === true, on_current_space: this.shown, space_ids: this.spaces };
+  }
+
+  #list(windows: DynamicRecord[]): DynamicRecord {
+    return { content: [text("Windows")], structuredContent: { windows } };
+  }
+}
+
+async function checkOtherDesktop(mac: LineClient, linux: LineClient, desktop: GuestDesktop): Promise<DynamicRecord[]> {
+  const results: DynamicRecord[] = [];
+  const steps = (list: DynamicRecord[], extra: DynamicRecord = {}) => ({ ...GUEST, ...extra, steps: list });
+  const pixel = { x: 10, y: 10 };
+  const script = (app: string, mode: string) =>
+    `const app = await cua.getApp(${app}); await app.click([10, 10], { delivery_mode: "${mode}" });`;
+  await mac.call("get_window_state", GUEST);
+  const withheld: Array<[string, string, DynamicRecord]> = [
+    ["click at a point", "click", { ...FRONT, ...pixel }],
+    ["double click at a point", "double_click", { ...FRONT, ...pixel }],
+    ["right click at a point", "right_click", { ...FRONT, ...pixel }],
+    ["drag", "drag", { ...FRONT, from_x: 1, from_y: 1, to_x: 9, to_y: 9 }],
+    ["key", "press_key", { ...FRONT, key: "return" }],
+    ["shortcut", "hotkey", { ...FRONT, keys: ["cmd", "a"] }],
+    ["key on an element", "press_key", { element_token: GUEST_TOKEN, key: "return", delivery_mode: "foreground" }],
+    ["element click with a modifier key", "click", { ...FRONT, element_token: GUEST_TOKEN, modifier: ["cmd"] }],
+    ["step list", "run_steps", steps([{ tool: "click", args: { ...FRONT, ...pixel } }])],
+    [
+      "second window of a step list",
+      "run_steps",
+      { steps: [{ click: { ...FRONT, window_id: 602, ...pixel } }, { press_key: { ...FRONT, key: "tab" } }] },
+    ],
+    [
+      "key that names the window and an unknown element",
+      "press_key",
+      { ...FRONT, element_token: "s0000099f:1", key: "a" },
+    ],
+    ["typing at a point", "type_text", { ...FRONT, ...pixel, text: "a" }],
+    [
+      "typing step at a point",
+      "run_steps",
+      steps([{ type: { ...pixel, text: "a" } }], { delivery_mode: "foreground" }),
+    ],
+    ["triple click step", "run_steps", steps([{ triple_click: pixel }], { delivery_mode: "foreground" })],
+    ["key step in capitals", "run_steps", steps([{ tool: "Enter" }], { delivery_mode: "foreground" })],
+    ["step with an empty field", "run_steps", steps([{ click: pixel, note: null }], { delivery_mode: "foreground" })],
+    ["step with an unknown name", "run_steps", steps([{ tap: pixel }], { delivery_mode: "foreground" })],
+    [
+      "step that takes the window of an earlier check",
+      "run_steps",
+      {
+        steps: [
+          { expect: [{ ...GUEST, text: "Continue" }] },
+          { press_key: { key: "tab", delivery_mode: "foreground" } },
+        ],
+      },
+    ],
+    ["script with a window ID", "run_script", { script: script("{ pid: 6161, windowId: 601 }", "foreground") }],
+    [
+      "script with its window in variables",
+      "run_script",
+      { script: `const pid = 6161, window_id = 601; await cua.call("click", { pid, window_id, ${FRONT_POINT} });` },
+    ],
+    [
+      "script with an unclear window",
+      "run_script",
+      { script: `for (const id of [601]) await cua.call("click", { pid: 6161, window_id: id, ${FRONT_POINT} });` },
+    ],
+    [
+      "script with an app in a variable",
+      "run_script",
+      { script: `const name = "UTM"; ${script("name", "foreground")}` },
+    ],
+    ["script with an app ID", "run_script", { script: script('"com.utmapp.UTM"', "foreground") }],
+    [
+      "script that calls a tool",
+      "run_script",
+      {
+        script: 'await cua.call("click", { "pid": 6161, "window_id": 601, x: 1, y: 1, delivery_mode: "foreground" });',
+      },
+    ],
+    ["step named after a key", "run_steps", steps([{ tool: "tab" }], { delivery_mode: "foreground" })],
+    [
+      "step list that names the window title",
+      "run_steps",
+      { app: "UTM", window: "guest", delivery_mode: "foreground", steps: [{ click: pixel }] },
+    ],
+    [
+      "step list that names the app by its ID",
+      "run_steps",
+      { app: "com.utmapp.UTM", steps: [{ press_key: { key: "tab", delivery_mode: "foreground" } }] },
+    ],
+    [
+      "step that takes the window of its wait",
+      "run_steps",
+      {
+        steps: [{ wait_for: { ...GUEST, text: "Continue" }, press_key: { key: "tab", delivery_mode: "foreground" } }],
+      },
+    ],
+    ["numbers sent as text", "click", { ...pixel, pid: "6161", window_id: "601", delivery_mode: "Foreground" }],
+    ["step list with one mode for all", "run_steps", steps([{ click: pixel }], { delivery_mode: "foreground" })],
+    [
+      "second step",
+      "run_steps",
+      steps([
+        { set_value: { element_token: GUEST_TOKEN, value: "a" } },
+        { press_key: { key: "tab", delivery_mode: "foreground" } },
+      ]),
+    ],
+  ];
+  const forwarded: Array<[string, string, DynamicRecord]> = [
+    ["background click", "click", { ...GUEST, ...pixel }],
+    ["background key", "press_key", { ...GUEST, key: "return" }],
+    ["element press", "click", { ...FRONT, element_token: GUEST_TOKEN }],
+    ["scroll", "scroll", { ...FRONT, ...pixel, direction: "down" }],
+    ["typing", "type_text", { ...FRONT, text: "a" }],
+    [
+      "press step on an element",
+      "run_steps",
+      steps([{ press: { element_token: GUEST_TOKEN } }], { delivery_mode: "foreground" }),
+    ],
+    [
+      "steps that go to the app",
+      "run_steps",
+      steps([{ scroll: { direction: "down" } }, { set: { element_token: GUEST_TOKEN, value: "a" } }], {
+        delivery_mode: "foreground",
+      }),
+    ],
+    [
+      "step list that names an app with a visible window",
+      "run_steps",
+      { app: "UTM", delivery_mode: "foreground", steps: [{ press_key: { key: "tab" } }] },
+    ],
+    ["background script", "run_script", { script: script("{ pid: 6161, windowId: 601 }", "background") }],
+    ["script for a visible window", "run_script", { script: script("{ pid: 6161, windowId: 602 }", "foreground") }],
+    ["script for an app with a visible window", "run_script", { script: script('"UTM"', "foreground") }],
+    ["desktop click", "click", { ...pixel, scope: "desktop" }],
+    ["click on the desktop target", "click", { ...FRONT, ...pixel, target: { kind: "desktop" } }],
+    [
+      "key with an unknown element",
+      "press_key",
+      { element_token: "s0000099f:1", key: "a", delivery_mode: "foreground" },
+    ],
+    [
+      "step list that uses the desktop first",
+      "run_steps",
+      steps([{ click: { ...pixel, scope: "desktop" } }, { press_key: { ...FRONT, key: "tab" } }]),
+    ],
+  ];
+  const send = async (client: LineClient, name: string, tool: string, args: DynamicRecord, passes: boolean) => {
+    desktop.received.length = 0;
+    const answer = await client.call(tool, args);
+    assert.deepEqual(desktop.received, passes ? [tool] : [], `other desktop, ${name}: what the driver got`);
+    if (passes) assert.equal(read(answer).isError, false, `other desktop, ${name}: isError`);
+    else {
+      assert.equal(answer.ok, false, `other desktop, ${name}: refused`);
+      const error = String(answer.error);
+      assert.ok(error.startsWith(NOTHING_SENT), `other desktop, ${name}: says that nothing was sent`);
+      for (const part of ["bring_to_front once", "list_windows", "ask the user", "scope desktop", "as numbers"])
+        assert.ok(error.includes(part), `other desktop, ${name}: ${part}`);
+    }
+    results.push({ name: `other desktop, ${name}: ${passes ? "sent" : "withheld"}` });
+  };
+  for (const [name, tool, args] of withheld) await send(mac, name, tool, args, false);
+  for (const [name, tool, args] of forwarded) await send(mac, name, tool, args, true);
+  const click = { ...FRONT, ...pixel };
+  for (const app of ["com.apple.ScreenSharing", "com.apple.iphonesimulator"]) {
+    desktop.keyForwarder = app;
+    await send(mac, `typing into ${app}`, "type_text", { ...FRONT, text: "a" }, false);
+  }
+  desktop.keyForwarder = "";
+  const fallback = steps([{ click: pixel }], { foreground_fallback: true });
+  const sentFallback = async (name: string, args: DynamicRecord, allowed: boolean) => {
+    await mac.call("run_steps", args);
+    assert.deepEqual(desktop.lastArgs, { ...args, foreground_fallback: allowed }, name);
+    results.push({ name: `other desktop, ${name}` });
+  };
+  await sentFallback("a background step list keeps no foreground retry", fallback, false);
+  const presses = steps([{ click: { element_token: GUEST_TOKEN } }], { foreground_fallback: true });
+  const tripleClick = steps([{ triple_click: pixel }], { foreground_fallback: true });
+  await sentFallback("a background triple click keeps no foreground retry", tripleClick, false);
+  await sentFallback("an element press keeps its foreground retry", presses, true);
+  desktop.shown = true;
+  desktop.windowReads = 0;
+  const keys = Array.from({ length: 20 }, () => ({ press_key: { key: "down" } }));
+  await send(mac, "20 keys in one step list", "run_steps", steps(keys, { delivery_mode: "foreground" }), true);
+  assert.equal(desktop.windowReads, 1, "one window read for a step list with one window");
+  const unclear = { script: script("name", "foreground") };
+  await send(mac, "script with an unclear window, no hidden window", "run_script", unclear, true);
+  await sentFallback("a visible window keeps the foreground retry", fallback, true);
+  desktop.shown = false;
+  await send(linux, "click on another system", "click", click, true);
+  desktop.spaces = [];
+  await send(mac, "minimized window with no desktop", "click", click, true);
+  await send(mac, "script with an unclear window, one closed window", "run_script", unclear, true);
+  desktop.spaces = [4];
+  desktop.shown = null;
+  await send(mac, "desktop not known", "click", click, true);
+  desktop.shown = false;
+  desktop.listed = false;
+  await send(mac, "window not in the list", "click", click, true);
+  desktop.listed = true;
+  desktop.readable = false;
+  await send(mac, "window list fails", "click", click, true);
+  desktop.readable = true;
+
+  const hidden = read(await mac.call("bring_to_front", GUEST));
+  assert.ok(hidden.isError && hidden.texts[0]?.startsWith("The window is not visible"), "a hidden window says so");
+  assert.ok(hidden.texts[0]?.includes(HIDDEN_ACTIVATION), "the driver message stays");
+  assert.ok(String(hidden.structured.message).startsWith("The window is not visible"), "the report says so too");
+  results.push({ name: "other desktop, bring_to_front that shows nothing: tells the agent to ask the user" });
+
+  desktop.activationShows = true;
+  desktop.received.length = 0;
+  const [front, clicked, after] = await Promise.all([
+    mac.call("bring_to_front", GUEST),
+    mac.call("click", click),
+    mac.call("get_window_state", GUEST),
+  ]);
+  assert.deepEqual(desktop.received, ["bring_to_front", "click", "get_window_state"], "the calls keep their order");
+  assert.equal(read(front).texts[0], "Brought exact window 601 for pid 6161 to the foreground.");
+  assert.deepEqual(read(clicked).texts[0], "Posted", "a click right after a successful bring_to_front is sent");
+  assert.equal(read(after).structured.window_id, GUEST.window_id, "the next call gets its own answer");
+  results.push({ name: "other desktop, bring_to_front that shows the window: the waiting click is sent" });
+  await send(mac, "window on the visible desktop", "click", click, true);
+  return results;
+}
+
 const CALENDAR = { pid: 5151, window_id: 501, title: "Calendar" };
 const SAVE_WINDOW = { pid: 5151, window_id: 502, title: "Save As" };
 const UNTITLED = { pid: 5151, window_id: 503, title: "" };
@@ -862,6 +1147,58 @@ async function checkLateReadAfterStop(
   return { name };
 }
 
+async function checkStopDuringDesktopRead(
+  tap: CuaDriverActionTap,
+  client: LineClient,
+  desktop: GuestDesktop,
+  holdRead: (tool?: string) => { held: Promise<void>; release: () => void },
+): Promise<DynamicRecord> {
+  const name = "a stop during the desktop check sends nothing";
+  desktop.shown = true;
+  desktop.received.length = 0;
+  tap.turnStarted(AGENT, "thread");
+  const { held, release } = holdRead("list_windows");
+  const click = client.call("click", { ...FRONT, x: 10, y: 10 });
+  await held;
+  await Effect.runPromise(tap.stopAgent(AGENT));
+  release();
+  const answer = await click;
+  tap.turnEnded(AGENT, "thread");
+  assert.equal(answer.ok, false, name);
+  assert.ok(!String(answer.error).startsWith(NOTHING_SENT), `${name}: the answer is the stop answer`);
+  assert.ok(!desktop.received.includes("click"), name);
+  return { name };
+}
+
+async function checkDesktopAfterTypingWait(
+  typist: LineClient,
+  waiting: LineClient,
+  other: LineClient,
+  desktop: GuestDesktop,
+  holdRead: (tool?: string) => { held: Promise<void>; release: () => void },
+): Promise<DynamicRecord> {
+  const name = "a desktop change while a call waits to type sends nothing";
+  const typing = { ...FRONT, text: "a" };
+  desktop.shown = true;
+  const { held, release } = holdRead("type_text");
+  const typed = typist.call("type_text", typing);
+  await held;
+  desktop.received.length = 0;
+  const batch = waiting.call("run_steps", {
+    ...FRONT,
+    steps: [{ press_key: { key: "tab" } }, { type_text: { text: "b" } }],
+  });
+  for (let turn = 0; turn < 5; turn += 1) await other.call("get_window_state", GUEST);
+  desktop.shown = false;
+  release();
+  await typed;
+  const answer = await batch;
+  assert.ok(!desktop.received.includes("run_steps"), name);
+  assert.ok(String(answer.error).startsWith(NOTHING_SENT), name);
+  assert.equal(read(await typist.call("type_text", typing)).isError, false, `${name}: the next agent can type`);
+  return { name };
+}
+
 const CASES: Case[] = [
   {
     name: "unlocked read keeps a screen copy",
@@ -1084,8 +1421,12 @@ async function main(): Promise<void> {
   let locked = false;
   let lockAtAnswer = false;
   const batches: DynamicRecord[] = [];
+  const guestDesktop = new GuestDesktop();
+  let onGuestDesktop = false;
   let heldRead: ((answer: () => void) => void) | null = null;
-  const holdRead = () => {
+  let heldTool = "get_window_state";
+  const holdRead = (tool = "get_window_state") => {
+    heldTool = tool;
     let release: () => void = () => undefined;
     const held = new Promise<void>((reached) => {
       heldRead = (answer) => {
@@ -1104,9 +1445,12 @@ async function main(): Promise<void> {
       const args = isDynamicRecord(request.args) ? request.args : {};
       if (request.name === "run_steps") batches.push(args);
       const answer = () => {
-        socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
+        const result = onGuestDesktop
+          ? guestDesktop.answer(String(request.name), args, request.session_id === "e2e")
+          : driverResult(request.name, args);
+        socket.write(`${JSON.stringify({ ok: true, result })}\n`);
       };
-      if (heldRead && request.name === "get_window_state") {
+      if (heldRead && request.name === heldTool) {
         heldRead(answer);
         heldRead = null;
       } else answer();
@@ -1152,7 +1496,13 @@ async function main(): Promise<void> {
     results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
-    await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
+    await Effect.runPromise(
+      macTap.listen({
+        upstream: address("driver"),
+        tap: address("mac-tap"),
+        agentAddress: (id) => address(`mac-${id}`),
+      }),
+    );
     const macClient = new LineClient(address("mac-tap"));
     clients.push(macClient);
     results.push(
@@ -1160,6 +1510,16 @@ async function main(): Promise<void> {
         openFails = true;
       })),
     );
+    onGuestDesktop = true;
+    results.push(...(await checkOtherDesktop(macClient, linuxClient, guestDesktop)));
+    const macAgentAddress = macTap.addressFor(AGENT);
+    assert.ok(macAgentAddress);
+    while (!macTap.openAddresses().includes(macAgentAddress)) await new Promise(setImmediate);
+    const macAgentClient = new LineClient(macAgentAddress);
+    clients.push(macAgentClient);
+    results.push(await checkDesktopAfterTypingWait(macClient, macAgentClient, linuxClient, guestDesktop, holdRead));
+    results.push(await checkStopDuringDesktopRead(macTap, macAgentClient, guestDesktop, holdRead));
+    onGuestDesktop = false;
     const agentAddress = windowsTap.addressFor(AGENT);
     assert.ok(agentAddress);
     while (!windowsTap.openAddresses().includes(agentAddress)) await new Promise(setImmediate);

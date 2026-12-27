@@ -43,6 +43,19 @@ import {
   UNFINISHED_INPUT_ANSWER,
 } from "./cua-driver-input-watch";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
+import {
+  distinctInputs,
+  KEY_FORWARDER_APPS,
+  OTHER_DESKTOP_REFUSAL,
+  pidOnAnotherDesktop,
+  type TargetWindow,
+  type VisibleInput,
+  visibleInputOf,
+  visibleInputsOfScript,
+  visibleInputsOfSteps,
+  windowListArgs,
+  windowsIn,
+} from "./cua-driver-other-desktop";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 import { WindowControls } from "./cua-driver-window-controls";
 import type { LinuxDesktopShell } from "./linux-desktop-entry";
@@ -112,6 +125,7 @@ interface ObservedRequest {
   input: boolean;
   controls: boolean;
   element: ElementTarget | null;
+  visibleInputs: readonly VisibleInput[];
   readScope: WindowReadScope | null;
   limitMs: number | null;
 }
@@ -242,6 +256,7 @@ const NOTHING: ObservedRequest = {
   input: false,
   controls: false,
   element: null,
+  visibleInputs: [],
   readScope: null,
   limitMs: null,
 };
@@ -325,6 +340,7 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
       connection: null,
       readScope,
       ...readSteps(args, at, screenshotWidth, sessionId),
+      visibleInputs: visibleInputsOfSteps(args, readStep),
     };
   return {
     tool,
@@ -338,6 +354,7 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     input: INPUT_TOOLS.has(tool),
     controls: CONTROL_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
+    visibleInputs: tool === RUN_SCRIPT_TOOL ? visibleInputsOfScript(args) : visibleInputOf(tool, args),
     readScope,
     limitMs: inputLimitMs(tool, args),
   };
@@ -357,6 +374,7 @@ const SESSION_TOOLS: ReadonlySet<string> = new Set([
 ]);
 const GET_CONFIG_TOOL = "get_config";
 const RUN_STEPS_TOOL = "run_steps";
+const RUN_SCRIPT_TOOL = "run_script";
 const TYPE_TEXT_TOOL = "type_text";
 const STEP_KEYS = new Set(["tool", "args", "wait_for", "expect", "timeout_ms"]);
 const WINDOW_KEYS = ["pid", "window_id", "app", "window"] as const;
@@ -405,7 +423,7 @@ function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
     if (isDynamicRecord(raw.args)) return { tool: raw.tool, args: raw.args };
     return { tool: raw.tool, args: Object.fromEntries(Object.entries(raw).filter(([key]) => !STEP_KEYS.has(key))) };
   }
-  const named = Object.keys(raw).filter((key) => !STEP_KEYS.has(key));
+  const named = Object.keys(raw).filter((key) => !STEP_KEYS.has(key) && raw[key] !== null);
   const tool = named[0];
   if (named.length !== 1 || tool === undefined) return null;
   const args = raw[tool];
@@ -452,6 +470,12 @@ function stepInForeground(step: DynamicRecord): DynamicRecord {
 }
 
 const MOVE_CURSOR_TOOL = "move_cursor";
+function withoutForegroundRetry(line: string): string {
+  const parsed = parseAnswerLine(line);
+  if (!parsed || !isDynamicRecord(parsed.args)) return line;
+  return JSON.stringify({ ...parsed, args: { ...parsed.args, foreground_fallback: false } });
+}
+
 const HOVER_STEPS: ReadonlySet<string> = new Set([MOVE_CURSOR_TOOL, "hover", "mouse_move"]);
 const WINDOW_HOVER_REFUSAL =
   "OpenBot sent nothing: on this desktop, move_cursor (hover) with a window target is not available, because it can stop the user's keyboard. Do not send it again. Read controls that show only on hover with get_window_state and act on their element_token, and leave the hover out of run_steps.";
@@ -670,6 +694,8 @@ interface CheckedLaunch {
   line: string | null;
 }
 
+type DesktopVerdict = "send" | "send-without-retry" | "withhold";
+
 type RequestPiece = { kind: "line" | "tail" | "chunk"; text: string };
 
 interface SessionRevival {
@@ -688,6 +714,7 @@ class CallAnswerLines extends Transform {
   #answering: ExpectedAnswer | null = null;
   #held: Buffer[] = [];
   #heldBytes = 0;
+  #whenAnswered: (() => void) | null = null;
   readonly #answered: (tool: string, ms: number) => void;
   readonly #captured: (windowId: number, width: number) => void;
   readonly #refused: () => void;
@@ -754,6 +781,18 @@ class CallAnswerLines extends Transform {
     );
   }
 
+  afterAnswers(next: () => void): void {
+    this.#whenAnswered = next;
+    this.#continueAfterAnswers();
+  }
+
+  #continueAfterAnswers(): void {
+    const next = this.#whenAnswered;
+    if (!next || this.unanswered().length > 0) return;
+    this.#whenAnswered = null;
+    next();
+  }
+
   takeUnanswered(): PendingCall[] {
     const calls = this.unanswered();
     this.#answering = null;
@@ -808,6 +847,7 @@ class CallAnswerLines extends Transform {
         this.#answering = null;
         this.#line = null;
         this.#sendReplies();
+        this.#continueAfterAnswers();
       }
     }
     callback();
@@ -1058,6 +1098,7 @@ export class CuaDriverActionTap {
   #elementReading = false;
   readonly #appReads = new CuaDriverDaemonClient(() => this.#upstream, APP_READ_SESSION_ID);
   readonly #checksLaunches: boolean;
+  readonly #checksDesktop: boolean;
   readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
   readonly #waylandShell: LinuxDesktopShell | null;
@@ -1079,6 +1120,7 @@ export class CuaDriverActionTap {
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
+    this.#checksDesktop = platform === "darwin";
     this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
     this.#inputWatch = platform === "win32" ? new InputWatch(inputTickMs) : null;
@@ -1465,6 +1507,9 @@ export class CuaDriverActionTap {
     let checkedLaunch: CheckedLaunch | null = null;
     let callHeld = false;
     let callWaited = false;
+    let desktopHeld = false;
+    let verdict: DesktopVerdict | null = null;
+    let releaseTyping: (() => void) | null = null;
     let begunConnectionId: string | null = null;
     const stopTypingWait = () => {
       if (typingWait) clearTimeout(typingWait);
@@ -1474,6 +1519,8 @@ export class CuaDriverActionTap {
       if (waitingToType) this.#stopWaitingToType(waitingToType);
       waitingToType = null;
       stopTypingWait();
+      releaseTyping?.();
+      releaseTyping = null;
       queue.length = 0;
       for (const call of answers.takeUnanswered()) {
         this.#logUnanswered(call.tool, this.#now() - call.at);
@@ -1657,8 +1704,20 @@ export class CuaDriverActionTap {
       callWaited = true;
       drain();
     };
+    const checkDesktop = (request: ObservedRequest) => {
+      desktopHeld = true;
+      answers.afterAnswers(() => {
+        Effect.runFork(
+          Effect.map(this.#desktopVerdict(request), (checked) => {
+            verdict = checked;
+            desktopHeld = false;
+            drain();
+          }),
+        );
+      });
+    };
     const drain = () => {
-      while (waitingToType === null && !launchHeld && !callHeld) {
+      while (waitingToType === null && !launchHeld && !callHeld && !desktopHeld) {
         const piece = queue[0];
         if (!piece) return;
         if (piece.kind === "chunk") daemon.write(piece.text);
@@ -1687,19 +1746,35 @@ export class CuaDriverActionTap {
             void Effect.runPromise(wait).then(resumeAfterWait, resumeAfterWait);
             return;
           }
-          checkedLaunch = null;
-          const locks = request.typesText && !isStopped(agent) && !skipTypingLock;
+          const locks = request.typesText && !isStopped(agent) && !skipTypingLock && releaseTyping === null;
           if (locks && !this.#startTyping(agent, resumeTyping)) {
             waitingToType = resumeTyping;
             typingWait = setTimeout(typeWithoutLock, TYPING_WAIT_MAX_MS);
             typingWait.unref?.();
             return;
           }
+          if (locks) releaseTyping = this.#typingSettler();
+          if (this.#checksDesktop && verdict === null && request.visibleInputs.length > 0 && !isStopped(agent)) {
+            checkDesktop(request);
+            return;
+          }
+          const withheld = verdict === "withhold" && !isStopped(agent);
+          const line = verdict === "send-without-retry" ? withoutForegroundRetry(piece.text) : piece.text;
+          const typed = releaseTyping ?? undefined;
+          releaseTyping = null;
           skipTypingLock = false;
           callWaited = false;
+          verdict = null;
+          if (withheld) {
+            answers.reply(refusedAnswer(OTHER_DESKTOP_REFUSAL));
+            queue.shift();
+            typed?.();
+            continue;
+          }
+          checkedLaunch = null;
           launchHeld = launchLine !== null;
-          const settle = launchHeld ? resumeAfterLaunch : locks ? this.#typingSettler() : undefined;
-          send(piece.text, at, request, settle, launchLine);
+          const settle = launchHeld ? resumeAfterLaunch : typed;
+          send(line, at, request, settle, launchLine);
         }
         queue.shift();
       }
@@ -1785,6 +1860,53 @@ export class CuaDriverActionTap {
     const snapshot = element ? this.#snapshots.get(snapshotKey(element.sessionId, element.snapshotId)) : undefined;
     if (!element || !snapshot) return null;
     return { tool: element.tool, pid: snapshot.pid, windowId: snapshot.windowId, at: element.at };
+  }
+
+  #desktopVerdict({ visibleInputs, sessionId }: ObservedRequest): Effect.Effect<DesktopVerdict> {
+    const inputs = visibleInputs.map((input) => ({ ...input, window: this.#inputWindow(input, sessionId) }));
+    const distinct = distinctInputs(inputs);
+    const lists = new Map<string, unknown>();
+    const reaches = ({ window, typesText }: VisibleInput) => {
+      if (!window) return Effect.succeed(false);
+      const args = windowListArgs(window);
+      const key = JSON.stringify(args);
+      const read = lists.has(key) ? Effect.succeed(lists.get(key)) : this.#windowList(args);
+      return Effect.flatMap(read, (list) => {
+        lists.set(key, list);
+        const pid = pidOnAnotherDesktop(list, window);
+        return pid !== null && typesText ? this.#forwardsKeys(pid) : Effect.succeed(pid !== null);
+      });
+    };
+    return Effect.forEach(distinct, reaches).pipe(
+      Effect.map((results) => {
+        const missed = distinct.filter((_, at) => results[at]);
+        if (missed.length === 0) return "send";
+        return missed.every((input) => input.onlyAsRetry) ? "send-without-retry" : "withhold";
+      }),
+    );
+  }
+
+  #inputWindow({ elementToken, window }: VisibleInput, sessionId: string | null): TargetWindow | null {
+    const element = this.#elementAction(elementOf("", { element_token: elementToken }, sessionId, 0));
+    return element ? { pid: element.pid, windowId: element.windowId, app: null, title: null } : window;
+  }
+
+  #forwardsKeys(pid: number): Effect.Effect<boolean> {
+    return Effect.forEach(KEY_FORWARDER_APPS, (app) => this.#windowList({ pid, app })).pipe(
+      Effect.map((lists) => lists.some((list) => windowsIn(list).length > 0)),
+    );
+  }
+
+  #windowList(args: DynamicRecord): Effect.Effect<unknown> {
+    return this.#appReads.call("list_windows", args, APP_READ_TIMEOUT_MS).pipe(
+      Effect.match({
+        onFailure: (failure) => {
+          logger.debug("Computer Use tap did not read the windows", { error: toLogValue(failure.cause) });
+          return null;
+        },
+        onSuccess: (answer) => (answer.ok ? answer.result : null),
+      }),
+    );
   }
 
   #placeOnElement(agent: AgentTap | null, session: DriverSession | null, element: ElementTarget): void {
