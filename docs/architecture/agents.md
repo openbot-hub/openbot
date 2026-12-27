@@ -2197,12 +2197,13 @@ a saved step of an earlier turn keeps no result of a command that succeeded. Wit
 agents then went around the limits of the user (#40900). The rule is a separate line, not a part of the "done"
 verdict: there, it made the check wait for the user after an offer to do the requested work. A second line below the
 notes of the earlier checks says that a note to try such an item again is wrong.
-When the last page load of the request failed because the browser refused the certificate (`certificateRefusedLastPage`),
-the check gets a rule that this page has no sign-in field. Without it, the rule about saved logins sent the agent back
+When the browser refused the certificate of a page and no page opened after that (`certificateRefusedLastPage`), the
+check gets a rule that this page has no sign-in field. Without it, the rule about saved logins sent the agent back
 to `submit_secret` again and again (#42377). The rule names other open work too, because without that part the check
 dropped it. It also says that the plan of the agent is a record: when the user asked to keep a plan updated, the check
-counted that as open work and continued the plan. A later page that opens removes the rule, so a skipped saved login on that page still counts. A certificate for another
-address (`ERR_CERT_COMMON_NAME_INVALID`) does not add the rule: the agent can still try the correct address.
+counted that as open work and continued the plan. A later load that fails for another reason keeps the rule. A later
+page that opens removes it, so a skipped saved login on that page still counts. A certificate for another address
+(`ERR_CERT_COMMON_NAME_INVALID`) does not add the rule: the agent can still try the correct address.
 The check reads tool results as text, so it cannot see a picture that a tool returned, such as a screenshot. A step
 that returned one (`toolReturnedPicture`) says so in the check text, and a rule says that values which the answer gives
 from such a picture are read. Without them, the check told an agent to read a live window again after a correct answer
