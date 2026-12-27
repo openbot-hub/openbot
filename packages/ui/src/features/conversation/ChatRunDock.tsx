@@ -1,4 +1,4 @@
-import { type AgentTask, routineCardMessageId } from "@openbot/contracts/ipc";
+import { type AgentTask, type ConversationSubagent, routineCardMessageId } from "@openbot/contracts/ipc";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { AgentMessage, RoutineRunMarkerModel } from "../../data";
 import { useText } from "../../text";
@@ -15,6 +15,13 @@ interface ChatRunDockDeps {
   scrollElement: () => HTMLElement | undefined;
   hidden?: () => boolean;
   showSubagents?: () => boolean;
+}
+
+function newestRowOfEachSubagent(newestFirst: readonly AgentMessage[]): ConversationSubagent[] {
+  const rows = new Map<string, ConversationSubagent>();
+  for (const card of newestFirst)
+    for (const subagent of card.subagents ?? []) if (!rows.has(subagent.id)) rows.set(subagent.id, subagent);
+  return [...rows.values()];
 }
 
 export function createChatRunDock(deps: ChatRunDockDeps) {
@@ -123,7 +130,7 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     routines: () => (!deps.hidden?.() && routineAway() && cards().runs.size ? cards().runs : undefined),
     subagents: () =>
       !deps.hidden?.() && subagentsAway() && cards().subagentCards.length
-        ? cards().subagentCards.flatMap((card) => card.subagents ?? [])
+        ? newestRowOfEachSubagent(cards().subagentCards)
         : undefined,
     subagentCardId: () => subagentAnchor,
     routineHeader: () => cardHeader(routineAnchor),
