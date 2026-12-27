@@ -317,6 +317,7 @@ export interface ThreadLifecycleHooks {
   logRecovery(agentId: string, provider: AgentProvider, outcome: "resumed" | "replaced"): void;
   logReleaseFailure(provider: AgentProvider, error: unknown): void;
   reportMcpDrops(provider: AgentProvider, drops: readonly McpServerDrop[]): void;
+  recordCodexMcpKeys(client: AgentClient, keys: ReadonlyMap<string, string>): void;
   logHandoffReadFailure(provider: AgentProvider, error: unknown): void;
   endThreadWork(externalThreadId: string): void;
   endThreadContext(threadId: string): void;
@@ -1565,6 +1566,14 @@ export class ThreadLifecycle {
     );
     const { servers, dropped } = yield* threadStep(() => codexMcpServers(usable, own.transports, this.#mcpReconnect));
     this.#hooks.reportMcpDrops(client.provider, dropped);
+    this.#hooks.recordCodexMcpKeys(
+      client,
+      new Map(
+        configs
+          .map((server) => [server.id, codexMcpServerKey(server, own.transports)] as const)
+          .filter(([, key]) => Object.hasOwn(servers, key)),
+      ),
+    );
     const route = yield* codexModelRoute(client);
     const mcpServers = codexThreadMcpServers(own.disabled, servers, route.routesToOpenai);
     return {
