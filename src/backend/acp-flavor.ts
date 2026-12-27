@@ -324,6 +324,7 @@ export interface AcpFlavor {
   startUnreachable?(error: RequestError): string | null;
   setupRequired?(error: RequestError): string | null;
   planUsedUpChunk?: RegExp;
+  paymentNeededChunk?: RegExp;
   connectionLostChunk?: RegExp;
   emptyReplyChunk?: RegExp;
   stallCancelNotice?: RegExp;
@@ -883,7 +884,8 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
       ? sourceText("error.provider.cursorSignInUnusable")
       : null,
   noModelsAfterRetry: () => sourceText("error.provider.cursorNoModels"),
-  planUsedUpChunk: /^(?:\n\nUpgrade your plan to continue|\s*Add a payment method to continue\.?\s*)$/u,
+  planUsedUpChunk: /^\n\nUpgrade your plan to continue$/u,
+  paymentNeededChunk: /^\s*Add a payment method to continue\.?\s*$/u,
   connectionLostChunk: new RegExp(
     String.raw`^\s*Error: RetriableError: (?:\[(?:canceled|aborted|unavailable|deadline_exceeded)\] [^\n]*|${CURSOR_SSL_FAILURE}[^\n]*|${CURSOR_CONNECTION_STALLED})\s*$`,
     "u",

@@ -153,6 +153,11 @@ const CURSOR_PROVIDER_CASES = [
     `RequestError: Internal error: ${CURSOR_DISK_FULL}`,
   ],
 ] as const;
+const CURSOR_PLAN_CASES = [
+  ["used-up plan notice", "Upgrade your plan to continue", "error.provider.acpPlanUsedUp"],
+  ["payment notice", "Add a payment method to continue", "error.provider.acpPaymentNeeded"],
+  ["quoted payment notice", "Cursor said: Add a payment method to continue", null],
+] as const;
 const CURSOR_FOLLOW_UP = "The background build passed.";
 const COPILOT_CREDITS =
   "You've run out of your included AI credits for the month. Manage budget: https://github.com/settings/copilot/features";
@@ -1417,6 +1422,16 @@ try {
     assert.equal(cursorCause, cause, `Cursor ${name}: the failure cause.`);
     assert.equal(result.error, error, `Cursor ${name}: the turn error.`);
     assert.equal(result.reply.trim(), cause ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
+  }
+
+  for (const [name, notice, key] of CURSOR_PLAN_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text: `CHUNK:${notice}`, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, key ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, key ? "usage_limit" : null, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, key && sourceText(key, { provider: "Cursor" }), `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), key ? "" : notice, `Cursor ${name}: the agent's reply.`);
   }
 
   cursorCause = null;

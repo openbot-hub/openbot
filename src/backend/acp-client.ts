@@ -5982,10 +5982,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.providerError = sourceText("error.provider.acpSignInLost", { provider: this.#label });
         return;
       }
-      if (this.#flavor.planUsedUpChunk?.test(update.content.text)) {
+      const paymentNeeded = this.#flavor.paymentNeededChunk?.test(update.content.text) === true;
+      if (paymentNeeded || this.#flavor.planUsedUpChunk?.test(update.content.text)) {
+        logger.warn("An ACP agent sent a plan or payment notice as its answer.", {
+          provider: this.provider,
+          message: this.#redact(update.content.text.trim()),
+        });
         turn.receivedOutput = true;
         turn.failureCause = "usage_limit";
-        turn.providerError = sourceText("error.provider.acpPlanUsedUp", { provider: this.#label });
+        turn.providerError = sourceText(
+          paymentNeeded ? "error.provider.acpPaymentNeeded" : "error.provider.acpPlanUsedUp",
+          { provider: this.#label },
+        );
         return;
       }
       if (this.#flavor.connectionLostChunk?.test(update.content.text)) {
