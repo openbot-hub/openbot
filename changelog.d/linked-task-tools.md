@@ -6,6 +6,7 @@
   new version.
 - Let the agents use their apps, such as Jira or GitHub, and Computer Use in tasks from a linked server and in the channels
   that these tasks create. This is one more permission for each linked server, and it is off by default.
+  Connections to other OpenBot servers stay off in this work.
 
 ### Changed
 

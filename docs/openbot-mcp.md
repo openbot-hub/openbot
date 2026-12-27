@@ -123,7 +123,7 @@ keeps its permissions, so check them there.
 | **Create and change its own channels** | `create_channel` and `update_channel` |
 | **Post in its own channels** | `send_to_channel`. Members of that channel can read its history, assign, transfer and reply to work, and post results. |
 | **Send work to agents** | `list_agents` and `send_message` |
-| **Use the agents' apps and Computer Use** | The MCP servers that the agent has in its own chat, such as Jira or GitHub, and Computer Use when it is on for the agent |
+| **Use the agents' apps and Computer Use** | The MCP servers that the agent has in its own chat, such as Jira or GitHub, and Computer Use when it is on for the agent. Connections to other OpenBot servers stay off |
 
 - **Only tasks.** The permissions apply to work that the other server starts with `start_task` or `ask_<name>_<hash>`, and to
   follow-ups in the same task with `send_task_message`. They do not apply to `send_chat_message`, which is for
@@ -140,7 +140,10 @@ keeps its permissions, so check them there.
   agent. The thread and the channel request show the name of the linked server.
 - **Apps.** The permission for apps applies to the tasks of the linked server, to its own channels and to the teammates that
   get its work. The agent uses the accounts that are signed in on this server, and it can write with them as in its own
-  chat. This includes connections to your other linked servers, so the work can start tasks there. Without this permission,
+  chat. The work never gets connections to
+  other OpenBot servers, so it cannot start tasks on a third server or send work back in a circle. OpenBot finds such a
+  connection by the address of a server link or of a public OpenBot address, by a name that starts with `peer-`, and by the
+  `openbot-mcp.mjs` command. It does not find one that you added by hand with another address and name. Without this permission,
   the linked server can still reach the apps of an agent with a chat message or a post in an ordinary channel. A change
   applies to the next turn: a turn that runs keeps the apps that it has. When you turn the permission off or unlink the
   servers, OpenBot also ends each open session with the apps in which no turn runs, with its background work. When a command of the agent still runs in the

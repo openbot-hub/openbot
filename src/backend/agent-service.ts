@@ -2370,11 +2370,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
-      threadWithoutApps: (threadId) => {
+      threadApps: (threadId) => {
         const channelId = this.channels.store.channelForThread(threadId);
         const owner = channelId === null ? null : this.channels.linkedSender(channelId);
         const senders = new Set([...this.#tasks.mcpSendersOfThread(threadId), ...(owner === null ? [] : [owner])]);
-        return senders.size > 0 && !linkedAppsPermitted(store.mcpRoot, [...senders]);
+        if (senders.size === 0) return "all";
+        return linkedAppsPermitted(store.mcpRoot, [...senders]) ? "linked" : "none";
       },
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),

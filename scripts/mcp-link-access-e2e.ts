@@ -4,8 +4,10 @@ import { join, resolve } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { decodeMcpManagementState, mcpLinkNames, supportedMcpLinkTools } from "@openbot/contracts/openbot-mcp";
 import { Effect } from "effect";
+import { leadsToOpenBotServer } from "../src/backend/mcp-provider-shapes";
 import { manageOpenBotMcp } from "../src/main/mcp-management";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { refusingMcpHost } from "./mcp-link-e2e-support";
 
 async function checkLinkAccess(root: string) {
@@ -133,6 +135,26 @@ async function checkLinkAccess(root: string) {
   }
 }
 
+function checkOpenBotConnections() {
+  const leads = (config: Partial<McpServerConfig>) =>
+    leadsToOpenBotServer(mcpServerConfig({ name: "office", ...config }));
+  const toOpenBot: Partial<McpServerConfig>[] = [
+    { url: "http://127.0.0.1:28418/link/11111111-a/mcp" },
+    { url: "https://signal.example.com/v1/mcp/route-1" },
+    { name: "peer-1a2b3c4d", url: "https://mcp.example.com/mcp" },
+    { transport: "stdio", url: "", command: "node", args: ["/opt/openbot-mcp.mjs", "serve", "peer-a"] },
+    { transport: "stdio", url: "", command: "ssh", args: ["office", "node /opt/openbot-mcp.mjs serve peer-a"] },
+  ];
+  for (const config of toOpenBot) assert.equal(leads(config), true);
+  const others: Partial<McpServerConfig>[] = [
+    { url: "https://jira.example.com/mcp" },
+    { url: "https://example.com/link/mcp" },
+    { url: "not an address" },
+    { transport: "stdio", url: "", command: "npx", args: ["bitbucket-mcp"] },
+  ];
+  for (const config of others) assert.equal(leads(config), false);
+}
+
 function checkLinkNames() {
   const links = [
     { hostId: "11111111-a", name: "Old name" },
@@ -152,6 +174,7 @@ await mkdir(out, { recursive: true });
 const dir = await mkdtemp(join(out, "run-"));
 try {
   checkLinkNames();
+  checkOpenBotConnections();
   await checkLinkAccess(join(dir, "mcp"));
   const result = {
     refusedBeforeWrite: true,
@@ -164,6 +187,7 @@ try {
     unknownFieldsIgnored: true,
     damagedLinkToolsOff: true,
     currentLinkNames: true,
+    openBotConnectionsFound: true,
   };
   await writeFile(join(out, "report.json"), JSON.stringify(result, null, 2));
   process.stdout.write("MCP link access checks passed.\n");

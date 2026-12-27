@@ -229,6 +229,7 @@ interface TaskSession {
   process: number;
   saysTaskLimit: boolean;
   apps: string[];
+  office: boolean;
 }
 
 const report: {
@@ -347,7 +348,8 @@ async function taskTurn(
   );
   await waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000);
   const apps = entry.servers.filter((name) => name.includes("github") || name.includes(COMPUTER_USE_MCP_SERVER_NAME));
-  const session = { step, provider, process: entry.pid, saysTaskLimit: entry.saysTaskLimit, apps };
+  const office = entry.servers.some((name) => name.includes("office"));
+  const session = { step, provider, process: entry.pid, saysTaskLimit: entry.saysTaskLimit, apps, office };
   report.tasks.push(session);
   return session;
 }
@@ -365,6 +367,7 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
     runCauseEffect(agents.startTask({ agentId: agent.id, text })),
   );
   assert.equal(own.apps.length, 2, `${provider}: a task of the user has Computer Use and GitHub: ${own.apps}`);
+  assert.equal(own.office, true, `${provider}: a task of the user has the connection to another OpenBot server`);
   assert.equal(own.saysTaskLimit, false, `${provider}: a task of the user has no note about a limit`);
 
   const sender = await linkedServerSender(store.mcpRoot, agent.id);
@@ -397,12 +400,14 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
   await permitApps(true);
   const permitted = await linkedTurn("the same task after the apps permission goes on");
   assert.equal(permitted.apps.length, 2, `${provider}: the task gets Computer Use and GitHub: ${permitted.apps}`);
+  assert.equal(permitted.office, false, `${provider}: the task gets no connection to another OpenBot server`);
   const kept = await linkedTurn("the next turn with the apps permission");
   assert.equal(kept.process, permitted.process, `${provider}: an unchanged permission keeps the session`);
   const personWithApps = await taskTurn("a message of the user with the apps permission", agent, provider, (text) =>
     runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text })),
   );
   assert.equal(personWithApps.apps.length, 2, `${provider}: the task keeps the apps when the user writes in it`);
+  assert.equal(personWithApps.office, false, `${provider}: the user's message gives no connection to another server`);
   assert.equal(personWithApps.saysTaskLimit, false, `${provider}: the agent gets no note that the apps are off`);
   await permitApps(false);
   const withdrawn = await linkedTurn("the same task after the apps permission goes off");
@@ -461,6 +466,8 @@ async function create(name: string, provider: Tested): Promise<AgentSummary> {
 
 try {
   await runCauseEffect(agents.initialize());
+  const office = mcpServerConfig({ name: "office", url: `http://127.0.0.1:${address.port}/link/other-host/mcp` });
+  await runCauseEffect(agents.saveMcpServer({ config: office }));
   const pairs = [];
   for (const provider of PROVIDERS)
     pairs.push({

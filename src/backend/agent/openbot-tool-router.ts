@@ -172,7 +172,12 @@ import {
   type TeammateRequestSender,
 } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
+import {
+  agentMcpServers,
+  codexDeferredMcpServers,
+  leadsToOpenBotServer,
+  openCodeMcpServers,
+} from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
@@ -1801,10 +1806,15 @@ export class OpenBotToolRouter {
     return agentId !== undefined && this.#threadWithoutApps(this.#conversation.publicThreadId(agentId, threadId));
   }
 
+  #threadServers(agentId: string, threadId: string): McpServerConfig[] {
+    const servers = this.#mcpServers.forAgent(agentId);
+    return this.#inMcpTask(threadId) ? servers.filter((config) => !leadsToOpenBotServer(config)) : servers;
+  }
+
   #runsLinkedAppTool(client: AgentClient, agentId: string, params: DynamicToolCallParams): boolean {
     if (!this.#inMcpTask(params.threadId) || this.#withoutApps(params.threadId)) return false;
     const call = this.#runsHiddenMcpTools(client, params.threadId) ? deferredCall(params) : null;
-    return call !== null && findAgentMcpTool(this.#mcpServers.forAgent(agentId), call.name) !== null;
+    return call !== null && findAgentMcpTool(this.#threadServers(agentId, params.threadId), call.name) !== null;
   }
 
   #threadChannel(agentId: string, threadId: string): string | null {
@@ -1905,7 +1915,7 @@ export class OpenBotToolRouter {
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
-    const found = agentId && call ? findAgentMcpTool(servers.forAgent(agentId), call.name) : null;
+    const found = agentId && call ? findAgentMcpTool(this.#threadServers(agentId, params.threadId), call.name) : null;
     if (!agentId || !call || !found) return null;
     const computerUse = found.config.id === COMPUTER_USE_MCP_SERVER_ID;
     if (computerUse && client.relaysMcpServer?.(params.threadId, found.config) !== true) return null;

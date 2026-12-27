@@ -31,7 +31,9 @@ A channel that such work creates belongs to the link. The host writes its owner 
 creates the channel (`linked-channels.ts`), so there is no schema change and an older version ignores it. An owner file
 that cannot be read counts as an unknown link, which has no permissions. All sessions of the channel get no MCP
 servers without the `apps` permission of its owner. Each delivery in it has the origin, except the first delivery of a root task that only messages of people started.
-`threadWithoutApps` decides for each session if it gets the agent's MCP servers and Computer Use. It reads the files
+`threadApps` decides for each session which MCP servers it gets: `all`, `none`, or `linked` for work with the `apps`
+permission. `linked` is all servers and Computer Use without the connections to other OpenBot servers (`leadsToOpenBotServer`),
+so the origin of the work does not get lost on a third server. It reads the files
 synchronously (`linkedAppsPermitted`), because a session start builds its settings in one step. Two linked servers behind one
 thread, a revoked grant and an unreadable file mean no apps. `ThreadLifecycle` compares the answer with the last one at the start
 of each turn and opens the session again when it changed.

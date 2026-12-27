@@ -12,6 +12,7 @@ import {
   type McpTransport,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
 import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
@@ -133,6 +134,13 @@ export function agentMcpServers(configs: readonly McpServerConfig[], computerUse
   return computerUse ? configs : configs.filter((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID);
 }
 
+export function leadsToOpenBotServer({ name, transport, url, command, args }: McpServerConfig): boolean {
+  if (name.startsWith("peer-")) return true;
+  if (transport !== "http") return [command, ...args].some((part) => part.includes("openbot-mcp.mjs"));
+  const path = URL.canParse(url) ? new URL(url).pathname : "";
+  return /^\/link\/[A-Za-z0-9-]{1,64}\/mcp$/.test(path) || path.startsWith(`${MCP_RELAY_PATH}/`);
+}
+
 export function computerUseParam(params: unknown): boolean {
   return !isDynamicRecord(params) || params.computerUse !== false;
 }
@@ -141,14 +149,17 @@ export function mcpAgentParam(params: unknown): string | null {
   return isDynamicRecord(params) && typeof params.openbotAgentId === "string" ? params.openbotAgentId : null;
 }
 
-export function withoutMcpServersParam(params: unknown): boolean {
-  return isDynamicRecord(params) && params.withoutMcpServers === true;
+export type WithheldMcpServers = boolean | "openbot";
+
+export function withoutMcpServersParam(params: unknown): WithheldMcpServers {
+  if (!isDynamicRecord(params)) return false;
+  return params.withoutMcpServers === "openbot" ? "openbot" : params.withoutMcpServers === true;
 }
 
 export interface SessionMcpScope {
   agentId: string | null;
   computerUse: boolean;
-  withoutMcpServers: boolean;
+  withoutMcpServers: WithheldMcpServers;
 }
 
 export function sessionMcpScope(params: unknown): SessionMcpScope {
@@ -163,7 +174,9 @@ export function sessionMcpServers(
   source: McpServerSource | undefined,
   { agentId, computerUse, withoutMcpServers }: SessionMcpScope,
 ): readonly McpServerConfig[] {
-  return withoutMcpServers ? [] : agentMcpServers(source?.(agentId) ?? [], computerUse);
+  if (withoutMcpServers === true) return [];
+  const configs = agentMcpServers(source?.(agentId) ?? [], computerUse);
+  return withoutMcpServers === "openbot" ? configs.filter((config) => !leadsToOpenBotServer(config)) : configs;
 }
 
 export const usableMcpServers = Effect.fnUntraced(function* (

@@ -388,8 +388,8 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
     automatic.add(agentId);
     const peerHostId = `peer-${id}`;
     const sender = await linkedServerSender(store.mcpRoot, agentId, { allAgents: true, peerHostId });
-    const run = async (step: string, taskId?: string) => {
-      const text = `<<PLAN${JSON.stringify({ id: step, calls: [[search(step)]] })}PLAN>>`;
+    const run = async (step: string, taskId?: string, call = search(step)) => {
+      const text = `<<PLAN${JSON.stringify({ id: step, calls: [[call]] })}PLAN>>`;
       const sent = taskId
         ? await runCauseEffect(agents.sendMessage({ agentId, taskId, text }, sender)).then(() => taskId)
         : (await runCauseEffect(agents.startTask({ agentId, text }, sender))).id;
@@ -402,6 +402,9 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
     await Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", true));
     const on = await run(`${id}-on`, off.taskId);
     assert.deepEqual([on.refused, on.runs], [false, 1], "the app tool did not run with the permission");
+    const office = { name: "office.search", arguments: { q: `${id}-office` } };
+    const third = await run(`${id}-office`, off.taskId, office);
+    assert.deepEqual([third.refused, third.runs], [true, 0], "the work reached another OpenBot server");
     await Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, peerHostId, "apps", false));
     const again = await run(`${id}-again`, off.taskId);
     assert.deepEqual([again.refused, again.runs], [true, 0], "the app tool ran after the permission went off");
@@ -413,6 +416,11 @@ try {
   await runCauseEffect(
     agents.saveMcpServer({
       config: mcpServerConfig({ name: "notes", url: `http://127.0.0.1:${address.port}/mcp` }),
+    }),
+  );
+  await runCauseEffect(
+    agents.saveMcpServer({
+      config: mcpServerConfig({ name: "office", url: `http://127.0.0.1:${address.port}/link/other-host/mcp` }),
     }),
   );
   const ready: { name: string; id: string; agentId: string; run: (agentId: string, id: string) => Promise<void> }[] =

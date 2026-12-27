@@ -184,6 +184,7 @@ import {
   sessionMcpServers,
   type UsableMcpServer,
   usableMcpServers,
+  type WithheldMcpServers,
   withoutMcpServersParam,
 } from "./mcp-provider-shapes";
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
@@ -626,7 +627,7 @@ interface AcpThread {
   dynamicTools: DynamicToolNamespace[];
   workspaceRoots: string[];
   computerUse: boolean;
-  withoutMcpServers: boolean;
+  withoutMcpServers: WithheldMcpServers;
   agentId: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
@@ -2769,7 +2770,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): boolean {
     return (
       this.#sessionProcesses ||
-      (withoutMcpServers && this.#flavor.mcpServersPerDirectory === true) ||
+      (withoutMcpServers !== false && this.#flavor.mcpServersPerDirectory === true) ||
       this.#handsOffComputerUse(usable, given)
     );
   }

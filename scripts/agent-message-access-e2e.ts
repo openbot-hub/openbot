@@ -2237,6 +2237,13 @@ async function checkLinkedTaskTools() {
           .every((session) => session.text.includes("The tools of your apps are not OpenBot tools")),
       JSON.stringify(appsSessions),
     );
+    const givesPeer = (session: { servers: string[] | null }) =>
+      session.servers?.some((name) => name.includes("peer-")) === true;
+    pass(
+      "The apps permission gives no connection to another OpenBot server, also when a person writes",
+      givesPeer(plain) && !appsSessions.some(givesPeer),
+      JSON.stringify([plain.servers, ...appsSessions.map((session) => session.servers)]),
+    );
     pass(
       "The apps permission turns on no OpenBot tool",
       appsCalls[0]?.result?.success === true && appsCalls[1]?.result?.success === false && !appsTeammate.success,
