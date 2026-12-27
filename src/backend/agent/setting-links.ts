@@ -604,7 +604,7 @@ const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "new
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
 const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
 const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
-const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive", "app", "apps"];
+const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
 const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
 
 function asksAboutNextMessage(query: readonly string[]): boolean {

@@ -635,7 +635,13 @@ try {
     JSON.stringify(Object.fromEntries(browserPlaceTitles)),
   );
   const nextMessagePlace = "Suggest the next message";
-  const nextMessageQueries = [nextMessagePlace, "suggested replies", "turn off suggestions", "composer autocomplete"];
+  const nextMessageQueries = [
+    nextMessagePlace,
+    "suggested replies",
+    "turn off suggestions",
+    "turn off message suggestions in the phone app",
+    "composer autocomplete",
+  ];
   const otherSuggestionQueries = ["skill suggestions", "stop suggesting skills", "proactivity suggestions"];
   const nextMessagePlaceQueries = [...nextMessageQueries, ...otherSuggestionQueries, "send message"];
   const nextMessagePlaceStart = toolLogs().length;
