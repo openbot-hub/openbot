@@ -1693,7 +1693,7 @@ export class MessagingService {
     }
     const message = yield* this.#completeFiles(live, incoming);
     const question = whatsappDirect
-      ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact)
+      ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact, live.identity.botUserId)
       : existing || message.replyTo
         ? null
         : ping;
@@ -2020,10 +2020,21 @@ export class MessagingService {
     return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
   }
 
+  #ownerWroteAfter(
+    connectionId: string,
+    message: InboundMessage,
+    question: MessagingQuestion,
+    ownerId: string,
+  ): boolean {
+    if (message.authorId === ownerId || message.quotedMessageId !== undefined) return false;
+    return this.#threads.history.ownerWroteAfter(connectionId, message.platformChannelId, ownerId, question);
+  }
+
   #claimQuestion(
     connectionId: string,
     message: InboundMessage,
     firstContact: boolean,
+    ownerId: string,
   ): Effect.Effect<MessagingPing | null, never, Scope.Scope> {
     const { platformChannelId } = message;
     const claimOf = (ping: MessagingPing) => [connectionId, platformChannelId, ping.userId, ping.createdAt].join(":");
@@ -2031,6 +2042,7 @@ export class MessagingService {
       Effect.sync(() => {
         const ping = this.#question(connectionId, message, firstContact);
         if (!ping || !answersQuestion(message, ping) || this.#claimedQuestions.has(claimOf(ping))) return null;
+        if (this.#ownerWroteAfter(connectionId, message, ping, ownerId)) return null;
         this.#claimedQuestions.add(claimOf(ping));
         return ping;
       }),

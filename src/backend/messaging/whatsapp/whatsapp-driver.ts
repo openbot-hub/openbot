@@ -32,6 +32,7 @@ import {
   type MessagingDriver,
   type MessagingPlace,
   type MessagingPlaces,
+  OPENBOT_AUTHOR_NAME,
   type RecentMessages,
   type SkippedUpload,
   type StatusReaction,
@@ -587,7 +588,7 @@ class WhatsAppAdapter implements MessagingAdapter {
       chatJid: target.platformChannelId,
       threadKey: this.#threadKey(target, postId),
       authorId: whatsAppIdentity(this.#handle)?.number ?? "",
-      authorName: "OpenBot",
+      authorName: OPENBOT_AUTHOR_NAME,
       text,
       sentAt: new Date().toISOString(),
     });

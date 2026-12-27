@@ -1240,6 +1240,49 @@ async function run() {
         );
         const quoted = await promptFor(jid, replyTo(jid, "Morning.", sentTexts(jid).at(-1)));
         assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
+
+        const ownerWrites = async (text: string) => {
+          phone.current().receive([message({ chat: jid, fromMe: true, text, pushName: "Ana" })]);
+          await until(
+            () => agents.messaging.history.latest(connectionId(agents), jid, 10).some((entry) => entry.text === text),
+            "the owner's message in the history",
+          );
+        };
+        const beforeOwner = "Shall I send the contract?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, beforeOwner);
+        await ownerWrites("Lunch tomorrow at noon?");
+        const toOwner = await promptFor(jid, message({ chat: jid, text: "Yes, sounds good." }));
+        assert.equal(
+          toOwner.includes(teammatePost(beforeOwner)),
+          false,
+          "A message after the owner's own message was shown as a reply to the older post (#42109).",
+        );
+        assert.ok(toOwner.includes("Ana: Lunch tomorrow at noon?"), "The owner's message is not in the prompt.");
+        assert.ok(toOwner.includes(`OpenBot: ${beforeOwner}`), "The older post is not in the earlier messages.");
+        agents.messaging.history.save(
+          connectionId(agents),
+          jid,
+          "dm",
+          OWNER,
+          { id: "AGENT-ANSWER", authorName: "OpenBot", text: "See you there.", sentAt: new Date().toISOString() },
+          new Date().toISOString(),
+        );
+        const afterAnswer = await promptFor(jid, message({ chat: jid, text: "Great." }));
+        assert.equal(
+          afterAnswer.includes(teammatePost(beforeOwner)),
+          false,
+          "An agent's answer brought the post back.",
+        );
+        const olderPost = sentTexts(jid).findLast(({ text }) => text === beforeOwner);
+        const toOlderPost = await promptFor(jid, replyTo(jid, "Yes, the contract too.", olderPost));
+        assert.ok(
+          toOlderPost.includes(teammatePost(beforeOwner)),
+          "A quoted reply after the owner's message lost Sales.",
+        );
+        const afterOwner = "Which address is right?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, afterOwner);
+        const toNewPost = await promptFor(jid, message({ chat: jid, text: "The office." }));
+        assert.ok(toNewPost.includes(teammatePost(afterOwner)), "A post after the owner's message lost Sales.");
         for (const id of [ASKED_LEAD, LATE_LEAD, UPDATED_LEAD])
           await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));
@@ -1249,6 +1292,7 @@ async function run() {
           quotedReply: "named",
           after8Days: "named",
           sameWords: "by message",
+          afterOwnerMessage: "not linked",
           files: asked,
         };
       },
