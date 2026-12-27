@@ -44,6 +44,17 @@ export const messages = {
     "Esta conversa encheu a janela de contexto do modelo, então o modelo ficou sem espaço para responder.",
   "status.agent.modelSwitchCauseStalled": "{provider} parou de responder.",
   "status.agent.modelSwitchCauseConnectionLost": "O {provider} perdeu a conexão.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "O Gemini recusou a solicitação porque um limite de requisições ou a cota do plano foi atingido.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "O Gemini recusou a solicitação porque sua chave de API do Gemini salva atingiu um limite de requisições ou a cota dela.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "O Google não tinha capacidade livre para o modelo anterior.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "O Gemini não conseguiu usar o modelo anterior.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "O serviço Gemini do Google não concluiu a solicitação.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "O Google não aceitou o login do Gemini para esta solicitação.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "O Gemini recusou a chave de API salva.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "O Google precisa verificar sua conta antes que o Gemini possa responder.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",

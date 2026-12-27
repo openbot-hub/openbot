@@ -7923,7 +7923,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? (this.#usageLimits.failureReason(usageLimitOf(left), agent.id) ?? this.#missingSignInText(left.provider))
         : null;
     const failureReason = failure ? redactText(this.#mcp.redact(failure)).trim() : "";
-    const cause = modelSwitchCause(failureReason);
+    const cause = left ? modelSwitchCause(failureReason, agentProviderName(left.provider)) : null;
     const note = (email: boolean) => {
       const model = name(joined, email);
       if (held === "spent" && left)
@@ -12715,12 +12715,23 @@ const MODEL_SWITCH_CAUSES = [
   ["error.agent.turnStalled", "status.agent.modelSwitchCauseStalled"],
   ["error.provider.acpServerLost", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.serviceUnreachableTryAgain", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityNetwork", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityConnectionLost", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityRateLimited", "status.agent.modelSwitchCauseGeminiLimit"],
+  ["error.provider.geminiKeyRateLimited", "status.agent.modelSwitchCauseGeminiKeyLimit"],
+  ["error.provider.geminiKeyQuotaZero", "status.agent.modelSwitchCauseGeminiKeyLimit"],
+  ["error.provider.antigravityModelAtCapacity", "status.agent.modelSwitchCauseGeminiCapacity"],
+  ["error.provider.antigravityModelUnavailable", "status.agent.modelSwitchCauseGeminiModelUnavailable"],
+  ["error.provider.antigravityServiceFailure", "status.agent.modelSwitchCauseGeminiServiceFailure"],
+  ["error.provider.antigravitySignInRefused", "status.agent.modelSwitchCauseGeminiSignInRefused"],
+  ["error.provider.geminiKeyRefused", "status.agent.modelSwitchCauseGeminiKeyRefused"],
+  ["error.provider.geminiVerificationRequired", "status.agent.modelSwitchCauseGeminiVerification"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
-function modelSwitchCause(failure: string): string | null {
+function modelSwitchCause(failure: string, failedProvider: string): string | null {
   for (const [failureKey, causeKey] of MODEL_SWITCH_CAUSES) {
     const values = sourceTextValues(failure, failureKey);
-    if (values) return sourceText(causeKey, { provider: values.provider ?? "" });
+    if (values) return sourceText(causeKey, { provider: values.provider ?? failedProvider });
   }
   return null;
 }

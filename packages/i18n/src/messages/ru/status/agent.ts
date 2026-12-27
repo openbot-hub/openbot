@@ -45,6 +45,17 @@ export const messages = {
     "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
   "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini отклонил запрос: достигнут лимит частоты запросов или квота тарифа.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini отклонил запрос: сохранённый ключ Gemini API достиг лимита частоты запросов или своей квоты.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "У Google не было свободных мощностей для предыдущей модели.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini не смог использовать предыдущую модель.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Сервис Gemini от Google не выполнил запрос.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google не принял вход в Gemini для этого запроса.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini отклонил сохранённый ключ API.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",

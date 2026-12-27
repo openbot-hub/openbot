@@ -38,6 +38,15 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "该对话已占满模型的上下文窗口，模型没有空间回复。",
   "status.agent.modelSwitchCauseStalled": "{provider} 停止了响应。",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} 的连接已断开。",
+  "status.agent.modelSwitchCauseGeminiLimit": "Gemini 因达到速率限制或套餐配额而拒绝了该请求。",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "由于已保存的 Gemini API 密钥触发速率限制或用尽配额，Gemini 拒绝了该请求。",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google 当时没有上一个模型的空闲容量。",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini 无法使用上一个模型。",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google 的 Gemini 服务没有完成该请求。",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google 未接受此请求的 Gemini 登录。",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini 拒绝了已保存的 API 密钥。",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini 回答前，Google 需要验证你的账号。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",

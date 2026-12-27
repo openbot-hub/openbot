@@ -45,6 +45,19 @@ export const messages = {
     "Questa chat ha riempito la finestra di contesto del modello, quindi il modello non aveva più spazio per rispondere.",
   "status.agent.modelSwitchCauseStalled": "{provider} ha smesso di rispondere.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} ha perso la connessione.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini ha rifiutato la richiesta perché è stato raggiunto un limite di frequenza o la quota del piano.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini ha rifiutato la richiesta perché la chiave API di Gemini salvata ha raggiunto un limite di richieste o la sua quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google non aveva capacità libera per il modello precedente.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini non ha potuto usare il modello precedente.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure":
+    "Il servizio Gemini di Google non ha portato a termine la richiesta.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google non ha accettato l'accesso a Gemini per questa richiesta.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini ha rifiutato la chiave API salvata.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google deve verificare il tuo account prima che Gemini possa rispondere.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ha terminato il turno senza risposta. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} non ha più crediti. Passaggio a {model}. Per usarlo di nuovo, aggiungi crediti e poi selezionalo.",

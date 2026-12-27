@@ -39,6 +39,15 @@ export const messages = {
   "status.agent.modelSwitchCauseContextFull": "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות.",
   "status.agent.modelSwitchCauseStalled": "{provider} הפסיק להגיב.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} איבד את החיבור שלו.",
+  "status.agent.modelSwitchCauseGeminiLimit": "Gemini דחה את הבקשה כי הושגה מגבלת קצב או מכסת התוכנית.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini דחה את הבקשה כי מפתח ה-API השמור של Gemini הגיע למגבלת קצב או למכסה שלו.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "ל-Google לא הייתה קיבולת פנויה למודל הקודם.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini לא הצליח להשתמש במודל הקודם.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "השירות Gemini של Google לא השלים את הבקשה.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google לא קיבלה את ההתחברות ל-Gemini עבור הבקשה הזו.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini דחה את מפתח ה-API השמור.",
+  "status.agent.modelSwitchCauseGeminiVerification": "נדרש אימות של החשבון שלך ב-Google לפני ש-Gemini יוכל לענות.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",

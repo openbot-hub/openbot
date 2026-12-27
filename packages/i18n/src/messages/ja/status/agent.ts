@@ -44,6 +44,17 @@ export const messages = {
     "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
   "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "レート制限またはプランの割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google に前のモデルの空き容量がありませんでした。",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini は前のモデルを使用できませんでした。",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google の Gemini サービスがリクエストを完了しませんでした。",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google はこのリクエストの Gemini サインインを受け付けませんでした。",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini は保存された API キーを拒否しました。",
+  "status.agent.modelSwitchCauseGeminiVerification": "Gemini が応答するには、Google でアカウントの確認が必要です。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",

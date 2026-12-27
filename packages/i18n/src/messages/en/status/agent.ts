@@ -60,6 +60,16 @@ export const messages = defineMessages("status.agent", {
     "This chat filled the model's context window, so the model had no room left to answer.",
   "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini refused the request because a rate limit or the plan's quota is reached.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had no free capacity for the previous model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini could not use the previous model.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google's Gemini service did not complete the request.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google did not accept the Gemini sign-in for this request.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini refused the saved API key.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google must verify your account before Gemini can answer.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",

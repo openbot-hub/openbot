@@ -47,6 +47,17 @@ export const messages = {
     "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden.",
   "status.agent.modelSwitchCauseStalled": "{provider} reageerde niet meer.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} heeft de verbinding verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini heeft het verzoek geweigerd, omdat een limiet op het aantal verzoeken of het quotum van het abonnement is bereikt.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini heeft het verzoek geweigerd, omdat je opgeslagen Gemini API-sleutel een limiet op het aantal verzoeken of zijn quotum heeft bereikt.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had geen vrije capaciteit voor het vorige model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini kon het vorige model niet gebruiken.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "De Gemini-service van Google heeft het verzoek niet voltooid.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google heeft de Gemini-aanmelding voor dit verzoek niet geaccepteerd.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini heeft de opgeslagen API-sleutel geweigerd.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google moet je account verifiëren voordat Gemini kan antwoorden.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":

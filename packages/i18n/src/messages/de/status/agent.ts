@@ -48,6 +48,18 @@ export const messages = {
     "Dieser Chat hat das Kontextfenster des Modells gefüllt, darum hatte das Modell keinen Platz mehr für eine Antwort.",
   "status.agent.modelSwitchCauseStalled": "{provider} hat nicht mehr reagiert.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} hat die Verbindung verloren.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini hat die Anfrage abgelehnt, weil ein Ratenlimit oder das Kontingent des Tarifs erreicht ist.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini hat die Anfrage abgelehnt, weil dein gespeicherter Gemini-API-Schlüssel ein Ratenlimit oder sein Kontingent erreicht hat.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google hatte für das vorherige Modell keine freie Kapazität.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini konnte das vorherige Modell nicht verwenden.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure":
+    "Der Gemini-Dienst von Google hat die Anfrage nicht abgeschlossen.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused":
+    "Google hat die Gemini-Anmeldung für diese Anfrage nicht akzeptiert.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini hat den gespeicherten API-Schlüssel abgelehnt.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google muss dein Konto bestätigen, bevor Gemini antworten kann.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",

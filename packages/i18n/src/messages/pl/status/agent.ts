@@ -45,6 +45,17 @@ export const messages = {
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź.",
   "status.agent.modelSwitchCauseStalled": "{provider} przestał odpowiadać.",
   "status.agent.modelSwitchCauseConnectionLost": "{provider} utracił połączenie.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini odrzucił żądanie, ponieważ osiągnięto limit zapytań lub limit planu.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini odrzucił żądanie, ponieważ zapisany klucz API Gemini osiągnął limit zapytań lub swój limit użycia.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google nie miał wolnej mocy dla poprzedniego modelu.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini nie mógł użyć poprzedniego modelu.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Usługa Gemini od Google nie ukończyła żądania.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google nie zaakceptował logowania do Gemini dla tego żądania.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini odrzucił zapisany klucz API.",
+  "status.agent.modelSwitchCauseGeminiVerification":
+    "Google musi zweryfikować twoje konto, zanim Gemini będzie mógł odpowiedzieć.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",
