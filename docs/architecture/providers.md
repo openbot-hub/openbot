@@ -2874,6 +2874,13 @@ than 8,191 characters, so a longer result is not used and the start-time `PATH` 
 and OpenBot's own lookup of MCP server commands (`agentLaunchPath`) keep the start-time `PATH`. A refresh
 by the user and a new start of one provider for a waiting routine read the registry again.
 
+OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
+when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,
+`create_agent`, `update_profile` or `update_agents`. The agent's call checks only the providers that it
+names, or all of them when it names none. It waits up to 20 seconds for the provider and its models,
+then answers with the present state, and the start continues. Calls that name no provider read the login
+shell `PATH`, the Windows registry and the version of an outdated CLI at most once in 15 seconds.
+
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
 OpenBot user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and OpenBot

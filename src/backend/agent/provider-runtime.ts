@@ -13,6 +13,7 @@ import type {
   AgentEvent,
   AgentModelId,
   AgentModelOption,
+  AgentProviderState,
   AgentProviderStatus,
   AgentReasoningEffort,
   AgentStatus,
@@ -235,6 +236,15 @@ interface WakeCli {
   preferInstalled: boolean;
 }
 const LAUNCH_START_CONCURRENCY = 2;
+const RECHECKED_STATES: ReadonlySet<AgentProviderState> = new Set(["not-installed", "outdated", "checking"]);
+const AGENT_RECHECK_WAIT_MS = 20_000;
+const AGENT_RECHECK_FRESH_LOOKUP_GAP_MS = 15_000;
+
+interface MissingRecheckRequest {
+  providers?: readonly AgentProvider[] | undefined;
+  forAgent?: boolean;
+}
+
 const SIGN_IN_FILE_POLL_MS = 2_000;
 const SIGN_IN_RECHECK_DELAYS_MS: readonly number[] = [5_000, 10_000, 20_000];
 const LONG_SIGN_IN_RECHECK_DELAYS_MS: readonly number[] = [...SIGN_IN_RECHECK_DELAYS_MS, 60_000, 120_000, 300_000];
@@ -591,7 +601,9 @@ export class ProviderRuntime implements ProviderPort {
   #signInChecking = false;
   #status: AgentStatus = structuredClone(INITIAL_STATUS);
   #providerRefresh: Deferred.Deferred<AgentStatus, ProviderOperationFailed> | null = null;
-  #missingRecheck: Deferred.Deferred<AgentStatus> | null = null;
+  #missingRecheck: { providers?: readonly AgentProvider[] | undefined; done: Deferred.Deferred<AgentStatus> } | null =
+    null;
+  #missingLookupsForgottenAt = 0;
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
   #providerActivation = Semaphore.makeUnsafe(1);
@@ -2307,6 +2319,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly refreshProvider = Effect.fn("ProviderRuntime.refreshProvider")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
+    { waitForModels = false }: { waitForModels?: boolean } = {},
   ) {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
     forgetLoginPath();
@@ -2314,25 +2327,45 @@ export class ProviderRuntime implements ProviderPort {
     this.#resetRestarts(provider);
     this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
-    yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
+    yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: !waitForModels });
     this.#recoverLoginPath();
     return this.status();
   }).bind(this);
 
   readonly recheckMissingProviders = Effect.fn("ProviderRuntime.recheckMissingProviders")(function* (
     this: ProviderRuntime,
+    request: MissingRecheckRequest,
   ) {
-    if (this.#missingRecheck) return yield* Deferred.await(this.#missingRecheck);
-    const completion = Deferred.makeUnsafe<AgentStatus>();
-    this.#missingRecheck = completion;
-    const exit = yield* Effect.exit(this.#recheckMissingProviders());
-    yield* Deferred.done(completion, exit);
-    if (this.#missingRecheck === completion) this.#missingRecheck = null;
+    while (this.#missingRecheck) {
+      const { providers, done } = this.#missingRecheck;
+      const status = yield* Deferred.await(done);
+      if (!providers || request.providers?.every((provider) => providers.includes(provider))) return status;
+    }
+    const recheck = { providers: request.providers, done: Deferred.makeUnsafe<AgentStatus>() };
+    this.#missingRecheck = recheck;
+    const exit = yield* Effect.exit(this.#recheckMissingProviders(request));
+    if (this.#missingRecheck === recheck) this.#missingRecheck = null;
+    yield* Deferred.done(recheck.done, exit);
     return yield* exit;
   }, Effect.uninterruptible).bind(this);
 
+  readonly recheckMissingForAgent = Effect.fn("ProviderRuntime.recheckMissingForAgent")(function* (
+    this: ProviderRuntime,
+    providers?: readonly AgentProvider[],
+  ) {
+    const mayChange = this.#status.providers?.some(
+      (row) => RECHECKED_STATES.has(row.state) && !this.#off.has(row.id) && (!providers || providers.includes(row.id)),
+    );
+    if (!mayChange) return;
+    const recheck = yield* this.recheckMissingProviders({ providers, forAgent: true }).pipe(
+      Effect.forkIn(this.#scope, { startImmediately: true }),
+    );
+    yield* Effect.interruptible(Fiber.await(recheck).pipe(Effect.timeoutOption(AGENT_RECHECK_WAIT_MS)));
+  }).bind(this);
+
   readonly #recheckMissingProviders = Effect.fn("ProviderRuntime.recheckMissingProviders.run")(function* (
     this: ProviderRuntime,
+    { providers, forAgent = false }: MissingRecheckRequest,
   ) {
     if (
       this.#providerRefresh ||
@@ -2343,10 +2376,15 @@ export class ProviderRuntime implements ProviderPort {
       this.#providerConnectionCommands.size > 0
     )
       return this.status();
+    const freshLookups =
+      !forAgent ||
+      providers !== undefined ||
+      Date.now() - this.#missingLookupsForgottenAt >= AGENT_RECHECK_FRESH_LOOKUP_GAP_MS;
     const candidates = (this.#status.providers ?? [])
       .filter(
         (row) =>
-          (row.state === "not-installed" || row.state === "outdated") &&
+          (row.state === "not-installed" || (row.state === "outdated" && freshLookups)) &&
+          (!providers || providers.includes(row.id)) &&
           row.id !== "acp" &&
           !this.#off.has(row.id) &&
           !this.#clients.has(row.id) &&
@@ -2355,8 +2393,11 @@ export class ProviderRuntime implements ProviderPort {
       )
       .map(({ id, state }) => ({ id, state }));
     if (candidates.length === 0) return this.status();
-    forgetLoginPath();
-    forgetWindowsLookups();
+    if (freshLookups) {
+      forgetLoginPath();
+      forgetWindowsLookups();
+      this.#missingLookupsForgottenAt = Date.now();
+    }
     const changed = yield* Effect.filter(
       candidates,
       ({ id, state }) =>
@@ -2371,7 +2412,8 @@ export class ProviderRuntime implements ProviderPort {
         ),
       { concurrency: 4 },
     );
-    yield* Effect.forEach(changed, ({ id }) => this.refreshProvider(id).pipe(Effect.ignore), {
+    const options = { waitForModels: forAgent };
+    yield* Effect.forEach(changed, ({ id }) => this.refreshProvider(id, options).pipe(Effect.ignore), {
       discard: true,
     });
     return this.status();
