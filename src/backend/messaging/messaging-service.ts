@@ -2020,14 +2020,21 @@ export class MessagingService {
     return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
   }
 
-  #ownerWroteAfter(
+  #ownerWroteBetween(
     connectionId: string,
     message: InboundMessage,
     question: MessagingQuestion,
     ownerId: string,
   ): boolean {
     if (message.authorId === ownerId || message.quotedMessageId !== undefined) return false;
-    return this.#threads.history.ownerWroteAfter(connectionId, message.platformChannelId, ownerId, question);
+    const { platformChannelId, platformMessageId } = message;
+    return this.#threads.history.ownerWroteBetween(
+      connectionId,
+      platformChannelId,
+      ownerId,
+      question,
+      platformMessageId,
+    );
   }
 
   #claimQuestion(
@@ -2042,7 +2049,7 @@ export class MessagingService {
       Effect.sync(() => {
         const ping = this.#question(connectionId, message, firstContact);
         if (!ping || !answersQuestion(message, ping) || this.#claimedQuestions.has(claimOf(ping))) return null;
-        if (this.#ownerWroteAfter(connectionId, message, ping, ownerId)) return null;
+        if (this.#ownerWroteBetween(connectionId, message, ping, ownerId)) return null;
         this.#claimedQuestions.add(claimOf(ping));
         return ping;
       }),

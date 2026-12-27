@@ -1248,6 +1248,11 @@ async function run() {
             "the owner's message in the history",
           );
         };
+        const saveAgentAnswer = (id: string, text: string) => {
+          const now = new Date().toISOString();
+          const entry = { id, authorName: "OpenBot", text, sentAt: now };
+          assert.ok(agents.messaging.history.save(connectionId(agents), jid, "dm", OWNER, entry, now));
+        };
         const beforeOwner = "Shall I send the contract?";
         await postAs(agents, sales.id, `+${ASKED_LEAD}`, beforeOwner);
         await ownerWrites("Lunch tomorrow at noon?");
@@ -1259,14 +1264,7 @@ async function run() {
         );
         assert.ok(toOwner.includes("Ana: Lunch tomorrow at noon?"), "The owner's message is not in the prompt.");
         assert.ok(toOwner.includes(`OpenBot: ${beforeOwner}`), "The older post is not in the earlier messages.");
-        agents.messaging.history.save(
-          connectionId(agents),
-          jid,
-          "dm",
-          OWNER,
-          { id: "AGENT-ANSWER", authorName: "OpenBot", text: "See you there.", sentAt: new Date().toISOString() },
-          new Date().toISOString(),
-        );
+        saveAgentAnswer("AGENT-ANSWER", "See you there.");
         const afterAnswer = await promptFor(jid, message({ chat: jid, text: "Great." }));
         assert.equal(
           afterAnswer.includes(teammatePost(beforeOwner)),
@@ -1281,8 +1279,15 @@ async function run() {
         );
         const afterOwner = "Which address is right?";
         await postAs(agents, sales.id, `+${ASKED_LEAD}`, afterOwner);
+        saveAgentAnswer("AGENT-ANSWER-2", "Tell me when you know it.");
         const toNewPost = await promptFor(jid, message({ chat: jid, text: "The office." }));
         assert.ok(toNewPost.includes(teammatePost(afterOwner)), "A post after the owner's message lost Sales.");
+        const answeredFirst = "Is ten o'clock good?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, answeredFirst);
+        const answerPrompt = promptFor(jid, message({ chat: jid, text: "Ten is good." }));
+        await ownerWrites("Thanks!");
+        const beforeThanks = await answerPrompt;
+        assert.ok(beforeThanks.includes(teammatePost(answeredFirst)), "The owner's later message removed the link.");
         for (const id of [ASKED_LEAD, LATE_LEAD, UPDATED_LEAD])
           await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));

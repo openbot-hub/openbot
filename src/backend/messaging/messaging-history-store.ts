@@ -93,11 +93,12 @@ export class MessagingHistoryStore {
     );
   }
 
-  ownerWroteAfter(
+  ownerWroteBetween(
     connectionId: string,
     platformChannelId: string,
     ownerId: string,
     post: Pick<MessagingQuestion, "messageIds" | "createdAt">,
+    beforeId: string,
   ): boolean {
     const row = this.#database.connection
       .prepare(
@@ -106,16 +107,20 @@ export class MessagingHistoryStore {
            WHERE connection_id = ? AND platform_channel_id = ?
          ), post AS (
            SELECT MAX(seq) AS seq FROM place WHERE message_id IN (SELECT value FROM json_each(?))
+         ), answer AS (
+           SELECT MAX(seq) AS seq FROM place WHERE message_id = ?
          )
-         SELECT 1 FROM place, post
+         SELECT 1 FROM place, post, answer
          WHERE place.author_id = ? AND place.author_name <> ?
            AND CASE WHEN post.seq IS NULL THEN place.sent_at > ? ELSE place.seq > post.seq END
+           AND (answer.seq IS NULL OR place.seq < answer.seq)
          LIMIT 1`,
       )
       .get(
         connectionId,
         platformChannelId,
         JSON.stringify(post.messageIds ?? []),
+        beforeId,
         ownerId,
         OPENBOT_AUTHOR_NAME,
         post.createdAt,
