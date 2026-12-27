@@ -275,6 +275,7 @@ export const messages = {
     "เอเจนต์หยุดแล้ว แต่วิดีโอและรูปภาพ {files} รายการที่เริ่มไว้จะไม่หยุด ใช้ {credits} เครดิต และจะแสดงในแชตนี้เมื่อพร้อม",
   "status.agent.turnStoppedMediaNotMade": "เอเจนต์หยุดแล้ว วิดีโอหรือรูปภาพที่เริ่มไว้ไม่ได้ถูกสร้าง และไม่ได้ใช้เครดิต",
   "status.agent.turnStoppedMediaMissing": "เอเจนต์หยุดแล้ว OpenBot รับวิดีโอหรือรูปภาพที่เริ่มไว้ไม่ได้ {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot ไม่ได้รับวิดีโอหรือรูปภาพอื่นที่เริ่มไว้",
   "status.agent.restartStopped": "OpenBot รีสตาร์ตก่อนที่เอเจนต์จะทำเสร็จ ส่งข้อความเพื่อทำต่อ",
   "status.agent.restartContinues": "OpenBot รีสตาร์ตก่อนที่เอเจนต์จะทำเสร็จ เอเจนต์กำลังทำต่อ",
   "status.agent.continuationLimitReached": "เอเจนต์หยุดก่อนที่คำขอจะเสร็จ และทำต่อเองไม่ได้อีกแล้ว ส่งข้อความเพื่อทำต่อ",

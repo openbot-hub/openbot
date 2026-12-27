@@ -252,6 +252,7 @@ export const messages = {
     "エージェントが停止しました。開始した動画または画像は生成されず、クレジットは使われませんでした。",
   "status.agent.turnStoppedMediaMissing":
     "エージェントが停止しました。OpenBot は開始した動画または画像を取得できませんでした。{reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot は、開始した別の動画または画像を受け取れませんでした。",
   "status.agent.restartStopped":
     "エージェントが終わる前に OpenBot が再起動しました。続けるにはメッセージを送信してください。",
   "status.agent.restartContinues": "エージェントが終わる前に OpenBot が再起動しました。エージェントは続行します。",

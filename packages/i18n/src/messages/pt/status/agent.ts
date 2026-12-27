@@ -253,6 +253,7 @@ export const messages = {
     "O agente parou. Um vídeo ou imagem que ele iniciou não foi gerado e não usou créditos.",
   "status.agent.turnStoppedMediaMissing":
     "O agente parou. O OpenBot não conseguiu obter um vídeo ou imagem que ele iniciou. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} O OpenBot não recebeu outro vídeo ou imagem que ele iniciou.",
   "status.agent.restartStopped": "O OpenBot reiniciou antes de o agente terminar. Envie uma mensagem para continuar.",
   "status.agent.restartContinues": "O OpenBot reiniciou antes de o agente terminar. O agente continua.",
   "status.agent.continuationLimitReached":

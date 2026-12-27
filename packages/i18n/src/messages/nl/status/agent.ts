@@ -290,6 +290,8 @@ export const messages = {
     "De agent is gestopt. Een video of afbeelding die hij startte is niet gemaakt en heeft geen credits gekost.",
   "status.agent.turnStoppedMediaMissing":
     "De agent is gestopt. OpenBot kon een video of afbeelding die hij startte niet ophalen. {reason}",
+  "status.agent.turnStoppedMediaPart":
+    "{detail} OpenBot heeft een andere video of afbeelding die hij startte niet ontvangen.",
   "status.agent.restartStopped":
     "OpenBot is opnieuw gestart voordat de agent klaar was. Stuur een bericht om verder te gaan.",
   "status.agent.restartContinues": "OpenBot is opnieuw gestart voordat de agent klaar was. De agent gaat verder.",

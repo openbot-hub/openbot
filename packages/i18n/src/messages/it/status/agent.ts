@@ -259,6 +259,8 @@ export const messages = {
     "L'agente si è fermato. Un video o un'immagine che ha avviato non è stato creato e non ha usato crediti.",
   "status.agent.turnStoppedMediaMissing":
     "L'agente si è fermato. OpenBot non è riuscito a ottenere un video o un'immagine che ha avviato. {reason}",
+  "status.agent.turnStoppedMediaPart":
+    "{detail} OpenBot non ha ricevuto un altro video o un'altra immagine che ha avviato.",
   "status.agent.restartStopped":
     "OpenBot si è riavviato prima che l'agente finisse. Invia un messaggio per continuare.",
   "status.agent.restartContinues": "OpenBot si è riavviato prima che l'agente finisse. L'agente continua.",

@@ -265,6 +265,7 @@ export const messages = {
     "Der Agent hat aufgehört. Ein gestartetes Video oder Bild wurde nicht erstellt und hat keine Credits gekostet.",
   "status.agent.turnStoppedMediaMissing":
     "Der Agent hat aufgehört. OpenBot konnte ein gestartetes Video oder Bild nicht abrufen. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} Ein weiteres gestartetes Video oder Bild hat OpenBot nicht erhalten.",
   "status.agent.restartStopped":
     "OpenBot wurde neu gestartet, bevor der Agent fertig war. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.restartContinues": "OpenBot wurde neu gestartet, bevor der Agent fertig war. Der Agent macht weiter.",

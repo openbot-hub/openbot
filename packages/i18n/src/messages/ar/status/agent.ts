@@ -284,6 +284,7 @@ export const messages = {
     "توقف الوكيل، لكن الفيديوهات والصور التي بدأها (العدد: {files}) لا تتوقف. تستهلك {credits} من الأرصدة وتظهر في هذه المحادثة عندما تصبح جاهزة.",
   "status.agent.turnStoppedMediaNotMade": "توقف الوكيل. لم يتم إنشاء فيديو أو صورة بدأها ولم تُستهلك أي أرصدة.",
   "status.agent.turnStoppedMediaMissing": "توقف الوكيل. تعذر على OpenBot الحصول على فيديو أو صورة بدأها. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} لم يحصل OpenBot على فيديو آخر أو صورة أخرى بدأها.",
   "status.agent.restartStopped": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. أرسل رسالة للمتابعة.",
   "status.agent.restartContinues": "أُعيد تشغيل OpenBot قبل أن ينتهي الوكيل. يتابع الوكيل.",
   "status.agent.continuationLimitReached":

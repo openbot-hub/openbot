@@ -256,6 +256,7 @@ export const messages = {
     "에이전트가 멈췄어요. 시작한 동영상 또는 이미지가 만들어지지 않았고 크레딧도 사용되지 않았어요.",
   "status.agent.turnStoppedMediaMissing":
     "에이전트가 멈췄어요. OpenBot이 시작한 동영상 또는 이미지를 가져오지 못했어요. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot이 시작한 다른 동영상 또는 이미지를 받지 못했어요.",
   "status.agent.restartStopped": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 계속하려면 메시지를 보내세요.",
   "status.agent.restartContinues": "에이전트가 끝나기 전에 OpenBot이 다시 시작됐어요. 에이전트가 계속해요.",
   "status.agent.continuationLimitReached":

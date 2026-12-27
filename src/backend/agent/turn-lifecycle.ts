@@ -975,7 +975,7 @@ export class TurnLifecycle {
   readonly #providerExitTurns = new Map<string, string | null>();
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
-  readonly #stopNotes = new Map<string, StopNote & { agentId: string; mediaTurnId?: string }>();
+  readonly #stopNotes = new Map<string, StopNote & { agentId: string; media?: { turnId: string; text: string } }>();
   readonly stoppedPrograms = new StoppedPrograms();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
@@ -1200,36 +1200,33 @@ export class TurnLifecycle {
     if (this.#conversation.isRoutineSession(threadId)) return;
     const stopText =
       !byUser && stop !== undefined && (status !== "completed" || stop === "quiet") ? [openBotStopNote(stop)] : [];
-    const mediaText =
-      status !== "completed" &&
-      this.#hooks
-        .stoppedMedia(this.#conversation.publicThreadId(agentId, threadId), turnId)
-        .some(({ agentKnows }) => !agentKnows)
-        ? [stoppedMediaNote(true)]
-        : [];
-    const texts = [...stopText, ...mediaText];
+    const unknown =
+      status === "completed"
+        ? []
+        : this.#hooks
+            .stoppedMedia(this.#conversation.publicThreadId(agentId, threadId), turnId)
+            .filter(({ agentKnows }) => !agentKnows);
+    const media = unknown.length > 0 ? { turnId, text: stoppedMediaNote(totalCredits(unknown)) } : undefined;
+    const texts = [...stopText, ...(media ? [media.text] : [])];
     if (texts.length > 0)
       this.#stopNotes.set(threadId, {
         agentId,
         text: texts.join("\n"),
-        ...(mediaText.length > 0 ? { mediaTurnId: turnId } : {}),
+        ...(media ? { media } : {}),
       });
   }
 
-  stoppedMediaNotMade({ agentId, threadId, turnId, creditsUsed, reason }: StoppedMediaNotMade): void {
+  stoppedMediaNotMade({ agentId, threadId, turnId, others, creditsUsed, reason }: StoppedMediaNotMade): void {
     for (const [noteThreadId, note] of this.#stopNotes)
-      if (note.mediaTurnId === turnId)
+      if (note.media?.turnId === turnId && others.length === 0)
         this.#stopNotes.set(noteThreadId, {
           ...note,
-          text: note.text.replace(stoppedMediaNote(true), stoppedMediaNote(false)),
+          text: note.text.replace(note.media.text, stoppedMediaNote(null)),
         });
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const line = snapshot.messages.find((message) => message.id === `${turnId}:stopped`);
     if (!line) return;
-    const text = creditsUsed
-      ? sourceText("status.agent.turnStoppedMediaMissing", { reason })
-      : sourceText("status.agent.turnStoppedMediaNotMade");
-    putLine(snapshot.messages, { ...line, text });
+    putLine(snapshot.messages, { ...line, text: missingMediaText(others, creditsUsed, reason) });
     this.#conversation.emitConversation(snapshot, "turn.stopped-media-not-made", { turnId });
   }
 
@@ -8343,14 +8340,25 @@ function systemNotice(id: string, itemType: string, text: string): ConversationM
   };
 }
 
+function totalCredits(jobs: readonly StoppedMediaJob[]): number {
+  return Math.round(jobs.reduce((total, { cost }) => total + cost, 0) * 100) / 100;
+}
+
 function stoppedText(jobs: readonly StoppedMediaJob[]): string {
   const [job] = jobs;
   if (!job) return sourceText("status.agent.turnStopped");
-  const credits = Math.round(jobs.reduce((total, { cost }) => total + cost, 0) * 100) / 100;
+  const credits = totalCredits(jobs);
   if (jobs.length > 1) return sourceText("status.agent.turnStoppedMedia", { files: jobs.length, credits });
   return sourceText(job.kind === "image" ? "status.agent.turnStoppedImage" : "status.agent.turnStoppedVideo", {
     credits,
   });
+}
+
+function missingMediaText(others: readonly StoppedMediaJob[], creditsUsed: boolean, reason: string): string {
+  if (others.length > 0) return sourceText("status.agent.turnStoppedMediaPart", { detail: stoppedText(others) });
+  return creditsUsed
+    ? sourceText("status.agent.turnStoppedMediaMissing", { reason })
+    : sourceText("status.agent.turnStoppedMediaNotMade");
 }
 
 export function turnStoppedNotice(turnId: string, text = stoppedText([])): ConversationMessage {

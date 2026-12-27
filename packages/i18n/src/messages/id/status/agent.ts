@@ -389,6 +389,7 @@ export const messages = {
     "Agen berhenti. Video atau gambar yang dimulainya gagal dibuat dan tidak menggunakan kredit.",
   "status.agent.turnStoppedMediaMissing":
     "Agen berhenti. OpenBot tidak dapat mengambil video atau gambar yang dimulainya. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot tidak mendapatkan video atau gambar lain yang dimulainya.",
   "status.agent.restartStopped": "OpenBot dimulai ulang sebelum agen selesai. Kirim pesan untuk melanjutkan.",
   "status.agent.restartContinues": "OpenBot dimulai ulang sebelum agen selesai. Agen melanjutkan pekerjaan.",
   "status.agent.continuationLimitReached":

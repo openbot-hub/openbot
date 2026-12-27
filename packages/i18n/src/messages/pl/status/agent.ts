@@ -276,6 +276,7 @@ export const messages = {
     "Agent się zatrzymał. Rozpoczęte wideo lub obraz nie powstały i nie zużyły kredytów.",
   "status.agent.turnStoppedMediaMissing":
     "Agent się zatrzymał. OpenBot nie mógł pobrać rozpoczętego wideo lub obrazu. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot nie otrzymał innego rozpoczętego wideo lub obrazu.",
   "status.agent.restartStopped":
     "OpenBot uruchomił się ponownie, zanim agent skończył. Wyślij wiadomość, aby kontynuować.",
   "status.agent.restartContinues": "OpenBot uruchomił się ponownie, zanim agent skończył. Agent kontynuuje.",

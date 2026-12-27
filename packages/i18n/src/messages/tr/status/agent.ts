@@ -250,6 +250,7 @@ export const messages = {
   "status.agent.turnStoppedMediaNotMade":
     "Ajan durdu. Başlattığı bir video veya görsel oluşturulmadı ve kredi kullanılmadı.",
   "status.agent.turnStoppedMediaMissing": "Ajan durdu. OpenBot, başlattığı bir videoyu veya görseli alamadı. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot, başlattığı başka bir videoyu veya görseli almadı.",
   "status.agent.restartStopped":
     "OpenBot, ajan işini bitirmeden yeniden başladı. Devam etmesi için bir mesaj gönderin.",
   "status.agent.restartContinues": "OpenBot, ajan işini bitirmeden yeniden başladı. Ajan devam ediyor.",

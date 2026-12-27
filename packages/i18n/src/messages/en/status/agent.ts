@@ -382,6 +382,7 @@ export const messages = defineMessages("status.agent", {
     "The agent stopped. A video or image that it started was not made and used no credits.",
   "status.agent.turnStoppedMediaMissing":
     "The agent stopped. OpenBot could not get a video or image that it started. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot did not get another video or image that it started.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",
   "status.agent.continuationLimitReached":

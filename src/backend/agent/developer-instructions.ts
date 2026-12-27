@@ -621,12 +621,12 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
-export function stoppedMediaNote(made: boolean): string {
+export function stoppedMediaNote(credits: number | null): string {
   return [
     OPENBOT_STOP_START,
-    ...(made
+    ...(credits !== null
       ? [
-          "OpenBot note, not a message from the user. Your last turn ended before a video or picture that you started with OpenBot credits was ready. That job does not stop: it uses its credits, and its file shows in the chat without you when it is ready.",
+          `OpenBot note, not a message from the user. Your last turn ended before a video or picture that you started with OpenBot credits was ready. OpenBot confirms that the job started and does not stop. It uses ${credits} credits. Its file shows in the chat without you when it is ready, possibly before this turn.`,
           "A tool result that says the call was interrupted, stopped or declined does not mean that the job was cancelled. Do not start the job again, and do not say that it was cancelled or cost nothing. When the user asks about it, tell them this in plain words.",
         ]
       : [

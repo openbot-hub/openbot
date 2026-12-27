@@ -263,6 +263,7 @@ export const messages = {
     "助手已停止，但它開始生成的 {files} 個影片和圖片不會停止。它們將花費 {credits} 點數，完成後會顯示在此聊天中。",
   "status.agent.turnStoppedMediaNotMade": "助手已停止。它開始生成的一個影片或圖片未能生成，沒有花費點數。",
   "status.agent.turnStoppedMediaMissing": "助手已停止。OpenBot 無法取得它開始生成的一個影片或圖片。{reason}",
+  "status.agent.turnStoppedMediaPart": "{detail}OpenBot 沒有收到它開始生成的另一個影片或圖片。",
   "status.agent.restartStopped": "助手完成前 OpenBot 已重新啟動。傳送訊息即可繼續。",
   "status.agent.restartContinues": "助手完成前 OpenBot 已重新啟動。助手將繼續工作。",
   "status.agent.continuationLimitReached": "請求完成前助手已停止，且無法再自動繼續。傳送訊息即可繼續。",

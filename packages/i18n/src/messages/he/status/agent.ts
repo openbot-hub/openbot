@@ -268,6 +268,7 @@ export const messages = {
     "הסוכן עצר, אבל {files} הסרטונים והתמונות שהוא התחיל לא נעצרים. הם עולים {credits} קרדיטים ויופיעו בצ׳אט הזה כשיהיו מוכנים.",
   "status.agent.turnStoppedMediaNotMade": "הסוכן עצר. סרטון או תמונה שהוא התחיל לא נוצרו ולא נוצלו קרדיטים.",
   "status.agent.turnStoppedMediaMissing": "הסוכן עצר. OpenBot לא הצליח לקבל סרטון או תמונה שהוא התחיל. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot לא קיבל סרטון נוסף או תמונה נוספת שהוא התחיל.",
   "status.agent.restartStopped": "OpenBot הופעל מחדש לפני שהסוכן סיים. שלחו הודעה כדי להמשיך.",
   "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.continuationLimitReached":

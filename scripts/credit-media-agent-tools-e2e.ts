@@ -961,6 +961,34 @@ async function stoppedJobNotMade() {
   );
 }
 
+async function oneOfTwoStoppedJobsNotMade() {
+  const jobIds: string[] = [];
+  const shown: CreditMediaShown[] = [];
+  const calls = [];
+  for (const prompt of ["First waves", "Second waves"]) {
+    const submitted = Deferred.makeUnsafe<string>();
+    heldJob = submitted;
+    const call = { ...stoppableCall("turn-4", shown), arguments: { prompt, duration: 4 } };
+    calls.push(Effect.runFork(tools.handle(call)));
+    jobIds.push(await Effect.runPromise(Deferred.await(submitted)));
+  }
+  for (const running of calls) await Effect.runPromise(Fiber.interrupt(running));
+  const stopped = tools.showStop("thread-1", "turn-4");
+  const outcomes: StoppedMediaNotMade[] = [];
+  for (const jobId of jobIds) {
+    const told = Deferred.makeUnsafe<StoppedMediaNotMade>();
+    nextNotMade = told;
+    failedJobs.add(jobId);
+    outcomes.push(await Effect.runPromise(Deferred.await(told)));
+  }
+  nextNotMade = null;
+  check(
+    "when one of two stopped jobs fails, the other job stays in the stop line until it fails too",
+    stopped.length === 2 && outcomes[0]?.others.length === 1 && outcomes[1]?.others.length === 0,
+    { stopped, outcomes },
+  );
+}
+
 function stoppableCall(turnId: string, shown: CreditMediaShown[]) {
   return {
     agentId: "agent-1",
@@ -968,6 +996,7 @@ function stoppableCall(turnId: string, shown: CreditMediaShown[]) {
     turnId,
     tool: "generate_video",
     arguments: { prompt: `Slow waves of ${turnId}`, duration: 4 },
+    closeCard: () => undefined,
     readInputs: (paths: readonly string[]) => Effect.succeed(paths.map(() => PNG)),
     approve: () => Effect.succeed({ accepted: true, choice: null, via: "remote" as const }),
     hold: () => Effect.succeed({ action: "skip" as const }),
@@ -1771,6 +1800,7 @@ try {
   await flow();
   await stoppedCall();
   await stoppedJobNotMade();
+  await oneOfTwoStoppedJobsNotMade();
   await answeredBeforeProviderLimit();
   await retryJoinsRunningJob();
   await nextCallWaitsForSlowJob();

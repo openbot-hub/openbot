@@ -200,8 +200,14 @@ export interface StoppedMediaNotMade {
   agentId: string;
   threadId: string;
   turnId: string;
+  others: readonly StoppedMediaJob[];
   creditsUsed: boolean;
   reason: string;
+}
+
+interface MediaStop {
+  jobs: Set<RunningJob>;
+  missing: Pick<StoppedMediaNotMade, "creditsUsed" | "reason">[];
 }
 
 interface CallWindow {
@@ -645,7 +651,7 @@ type Delivery = Pick<UnfinishedJob, "jobId" | "planned" | "roles"> & { files: re
 
 interface RunningJob {
   threadId: string;
-  turnId: string;
+  turnIds: Set<string>;
   kind: CreditMediaGenerationKind;
   window: CallWindow;
   key: string;
@@ -654,7 +660,11 @@ interface RunningJob {
   fiber: Fiber.Fiber<DynamicToolResult>;
   retries: number;
   lateNoted: boolean;
-  stopShown: boolean;
+  stops: Map<string, MediaStop>;
+}
+
+function stoppedMediaJob({ kind, planned, lateNoted }: RunningJob): StoppedMediaJob {
+  return { kind, cost: planned.cost, agentKnows: lateNoted };
 }
 
 interface WaitingCall {
@@ -938,9 +948,10 @@ export class CreditMediaTools {
   });
 
   showStop(threadId: string, turnId: string): StoppedMediaJob[] {
-    const jobs = [...this.#running].filter((job) => job.threadId === threadId && job.turnId === turnId);
-    for (const job of jobs) job.stopShown = true;
-    return jobs.map(({ kind, planned, lateNoted }) => ({ kind, cost: planned.cost, agentKnows: lateNoted }));
+    const jobs = [...this.#running].filter((job) => job.threadId === threadId && job.turnIds.has(turnId));
+    const stop: MediaStop = { jobs: new Set(jobs), missing: [] };
+    for (const job of jobs) job.stops.set(turnId, stop);
+    return jobs.map(stoppedMediaJob);
   }
 
   #reportNotMade = Effect.fn("CreditMediaTools.reportNotMade")(function* (
@@ -951,11 +962,22 @@ export class CreditMediaTools {
     running: RunningJob,
   ) {
     const result = yield* Fiber.join(running.fiber);
-    if (result.success || !running.stopShown) return;
+    if (result.success || running.stops.size === 0) return;
     const open = yield* Effect.result(media.unfinished(jobId));
     const creditsUsed = open._tag === "Failure" || open.success;
     const reason = lateResult(result).error ?? sourceText("error.agent.creditMediaNotSaved");
-    this.#options.stoppedNotMade?.({ agentId, threadId, turnId: running.turnId, creditsUsed, reason });
+    for (const [turnId, stop] of running.stops) {
+      stop.jobs.delete(running);
+      stop.missing.push({ creditsUsed, reason });
+      const told = stop.missing.find((job) => job.creditsUsed) ?? { creditsUsed, reason };
+      this.#options.stoppedNotMade?.({
+        agentId,
+        threadId,
+        turnId,
+        others: [...stop.jobs].map(stoppedMediaJob),
+        ...told,
+      });
+    }
   });
 
   #report(run: CreditMediaRun, outcome: CreditMediaOutcome) {
@@ -1138,7 +1160,7 @@ export class CreditMediaTools {
   #joinJob(call: CreditMediaToolCall, run: CreditMediaRun, running: RunningJob) {
     run.delivering = true;
     running.retries += 1;
-    running.turnId = call.turnId;
+    running.turnIds.add(call.turnId);
     return this.#answer(call, run, running).pipe(Effect.map((result) => joinedResult(run.facts.kind, result)));
   }
 
@@ -1163,7 +1185,7 @@ export class CreditMediaTools {
       Effect.flatMap((fiber) => {
         const running: RunningJob = {
           threadId: call.threadId,
-          turnId: call.turnId,
+          turnIds: new Set([call.turnId]),
           kind: run.facts.kind,
           window,
           key,
@@ -1172,7 +1194,7 @@ export class CreditMediaTools {
           fiber,
           retries: 0,
           lateNoted: false,
-          stopShown: false,
+          stops: new Map(),
         };
         this.#running.add(running);
         fiber.addObserver(() => this.#running.delete(running));
