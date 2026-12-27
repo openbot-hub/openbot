@@ -538,7 +538,12 @@ import {
 } from "./agent/workspace-instructions";
 import { confinedReadsAllowed, confinedWritesAllowed, effectiveAgentFolders } from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
-import { type AgentClient, type AgentProvider, fixedContextCompaction } from "./agent-client";
+import {
+  type AgentClient,
+  type AgentProvider,
+  fixedContextCompaction,
+  type UnfinishedBackgroundWork,
+} from "./agent-client";
 import type { AgentTables } from "./agent-data/agent-tables";
 import {
   AgentHistoryTransfer,
@@ -922,6 +927,11 @@ interface WorkflowModelInput {
 }
 
 const TURN_CLOSED_POLL = "50 millis";
+
+interface LeftAccountWork {
+  externalSessionId: string;
+  work: UnfinishedBackgroundWork[];
+}
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
@@ -2376,6 +2386,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logHandoffReadFailure: (provider, error) =>
           logger.warn("Could not read the work steps of an earlier provider session.", { provider, error }),
         endThreadWork: (externalThreadId) => this.#turn.endThreadWork(externalThreadId),
+        endThreadContext: (threadId) => this.#turn.forgetMovedWork(threadId),
       },
     });
     this.#codexIdleSessions = new CodexIdleSessions({
@@ -6495,10 +6506,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (providerChanged || previous?.model !== agent.model || previous?.reasoningEffort !== agent.reasoningEffort)
       this.#compaction.dropPreparedCompactions(agent.id);
     if (previous && providerChanged) {
-      if (move === "pool") yield* this.#moveWorkOffLeftOutAccount(previous);
+      const leftWork = move === "pool" ? this.#workOnLeftOutAccount(previous) : [];
       for (const threadId of this.#handedOverThreads(previous))
         this.#store.database.deactivateProviderSessions(threadId);
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
+      yield* this.#moveWorkOffLeftOutAccount(agent.id, leftWork);
     } else if (activeSession && (input.model || input.reasoningEffort)) {
       this.#store.database.updateProviderSessionConfig(
         activeSession.id,
@@ -6853,35 +6865,38 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return leftOut.includes(providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) && this.#movesInPool(agent);
   }
 
-  #workOnLeftOutAccount(agent: AgentSummary) {
+  #workOnLeftOutAccount(agent: AgentSummary): LeftAccountWork[] {
     if (!this.#onLeftOutAccount(agent)) return [];
     return this.#handedOverThreads(agent)
       .flatMap((threadId) => this.#store.database.listProviderSessions(threadId))
       .filter((session) => session.state === "active")
-      .flatMap(({ threadId, externalSessionId }) => {
+      .flatMap(({ externalSessionId }) => {
         const client = this.#conversation.openClientFor(externalSessionId);
         const work = client?.unfinishedBackgroundWork?.(externalSessionId) ?? [];
-        return work.length > 0 ? [{ threadId, externalSessionId, work }] : [];
+        return work.length > 0 ? [{ externalSessionId, work }] : [];
       });
   }
 
   readonly #moveWorkOffLeftOutAccount = Effect.fn("AgentService.moveWorkOffLeftOutAccount")(function* (
     this: AgentService,
-    agent: AgentSummary,
+    agentId: string,
+    sessions: readonly LeftAccountWork[],
   ) {
-    for (const { threadId, externalSessionId, work } of this.#workOnLeftOutAccount(agent)) {
-      yield* this.#turn.moveBackgroundWork(agent.id, externalSessionId, work).pipe(
+    for (const { externalSessionId, work } of sessions)
+      yield* this.#turn.moveBackgroundWork(agentId, externalSessionId, work).pipe(
         Effect.catch((failure) =>
           Effect.sync(() =>
             logger.warn("An agent left its account, but its stopped background work could not continue.", {
-              agentId: agent.id,
+              agentId,
               error: failure.cause,
             }),
           ),
         ),
       );
-      yield* this.#threads.endThreadContext(threadId);
-    }
+    yield* Effect.forEach(sessions, ({ externalSessionId }) => this.#threads.endSession(externalSessionId), {
+      concurrency: "unbounded",
+      discard: true,
+    });
   });
 
   #handedOverThreads(agent: AgentSummary): string[] {

@@ -1184,12 +1184,17 @@ export class TurnLifecycle {
   }
 
   stopNote(threadId: string): StopNote | undefined {
-    return this.#stopNotes.get(threadId) ?? this.#movedWorkNotes.get(this.#publicThreadOf(threadId));
+    return this.#stopNotes.get(threadId) ?? this.#movedWorkNotes.get(this.#movedWorkThread(threadId) ?? "");
   }
 
-  #publicThreadOf(threadId: string): string {
+  forgetMovedWork(threadId: string): void {
+    this.#movedWorkNotes.delete(threadId);
+  }
+
+  #movedWorkThread(threadId: string): string | null {
     const agentId = this.#conversation.agentForThread(threadId);
-    return agentId ? this.#conversation.publicThreadId(agentId, threadId) : threadId;
+    if (!agentId || this.#conversation.isRoutineSession(threadId)) return null;
+    return this.#conversation.publicThreadId(agentId, threadId);
   }
 
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean {
@@ -1199,8 +1204,8 @@ export class TurnLifecycle {
   clearStopNote(threadId: string, sent: StopNote | undefined): void {
     if (sent === undefined) return;
     if (this.#stopNotes.get(threadId) === sent) this.#stopNotes.delete(threadId);
-    const publicThreadId = this.#publicThreadOf(threadId);
-    if (this.#movedWorkNotes.get(publicThreadId) === sent) this.#movedWorkNotes.delete(publicThreadId);
+    const movedFrom = this.#movedWorkThread(threadId);
+    if (movedFrom && this.#movedWorkNotes.get(movedFrom) === sent) this.#movedWorkNotes.delete(movedFrom);
   }
 
   #keepStopNote(agentId: string, threadId: string, turnId: string, status: string): void {
@@ -3246,9 +3251,13 @@ export class TurnLifecycle {
         });
         continue;
       }
-      for (const { delivery } of found.deliveries) {
+      for (const { delivery, resumeAfterUsageLimit: earlier } of found.deliveries) {
+        const continuation = found.continuations.get(delivery.id);
+        if (!continuation) continue;
+        const previousTurnIds = [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])];
+        const outcome = earlier?.outcome ? { outcome: earlier.outcome } : {};
         yield* this.#mailbox
-          .requeueRefused(delivery.id, found.continuations.get(delivery.id), true)
+          .requeueRefused(delivery.id, { ...continuation, previousTurnIds, ...outcome }, true)
           .pipe(toTurnOperationFailed);
         this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
       }

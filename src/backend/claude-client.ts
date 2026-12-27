@@ -785,7 +785,7 @@ interface LostBackgroundWork {
 }
 
 const LOST_TASK_LABEL_LENGTH = 160;
-const ENDED_TASK_REPORT_LENGTH = 600;
+const ENDED_TASK_REPORT_LENGTH = 200;
 const STOPPED_WORK_LINES = 20;
 
 function finalReplyText({ text, joinedReply }: Pick<ActiveTurn, "text" | "joinedReply">): string {
@@ -895,7 +895,7 @@ function unfinishedBackgroundWork(runtime: ThreadRuntime): UnfinishedBackgroundW
   const add = (origin: string | null, line: string) => lines.set(origin, [...(lines.get(origin) ?? []), line]);
   for (const { origin, text } of runtime.endedTaskReports) add(origin, `- ${text.slice(0, ENDED_TASK_REPORT_LENGTH)}`);
   const endedOrigin = runtime.endedTaskTurns.find(isString) ?? null;
-  const ended = runtime.endedTaskReports.length > 0 ? [] : runtime.unreportedTasks;
+  const ended = runtime.unreportedTasks.length > runtime.endedTaskReports.length ? runtime.unreportedTasks : [];
   for (const task of [...runtime.backgroundRoster, ...ended]) {
     if (runtime.userStoppedTasks.has(task.id)) continue;
     const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;

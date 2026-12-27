@@ -407,6 +407,7 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   const tasks = await create("Tasks");
   const member = await create("Member");
   const busy = await create("Busy");
+  const both = await create("Both");
   const pinned = await create("Pinned");
   await pool([secondId, thirdId]);
   await runCauseEffect(agents.updateAgent({ agentId: pinned, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, pinned));
@@ -433,11 +434,14 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   await runCauseEffect(agents.channels.command({ ...operation(channelId), type: "save", draft }, author));
   await say(`${BACKGROUND} build-channel`);
   await send(busy, `${BACKGROUND} build-busy`);
+  await send(both, `${BACKGROUND} both-chat`);
+  const bothTask = await runCauseEffect(agents.startTask({ agentId: both, text: `${BACKGROUND} both-task` }));
+  await Promise.all(["both-chat", "both-task"].map(begun));
   await send(pinned, `${BACKGROUND} build-pinned`);
   const names = ["build-chat", "build-task", "build-channel", "build-busy", "build-pinned"];
   const [chatWork, taskWork, channelWork, busyWork, pinnedWork] = await Promise.all(names.map(begun));
   assert.ok(chatWork && taskWork && channelWork && busyWork && pinnedWork);
-  await waitFor("the first turns to end", () => [tasks, member].every(idle));
+  await waitFor("the first turns to end", () => [tasks, member, both].every(idle));
 
   await pool([DEFAULT_PROVIDER_ACCOUNT_ID, secondId, thirdId]);
   await send(chat, "Every account is left out.");
@@ -451,6 +455,17 @@ async function leftOutSteps(secondId: string, thirdId: string) {
   await pool([DEFAULT_PROVIDER_ACCOUNT_ID, thirdId]);
   const chatAgain = await continued("build-chat");
   const taskAgain = await continued("build-task");
+  await Promise.all(["both-chat", "both-task"].map(continued));
+  await waitFor("both threads to rest", () => idle(both));
+  await send(both, "Next both-message.");
+  step("a chat and a thread of one agent each continue once in one new session", both, () => {
+    const onPool = (text: string) =>
+      entries().filter((entry) => holds(entry, text) && accountOfProcess(entry.pid) === secondId);
+    assert.equal(onPool("both-task").length, 1);
+    assert.deepEqual([...new Set(onPool("both-").map(({ pid }) => pid))].length, 2);
+    for (const threadId of [store.get(both)?.threadId ?? "", bothTask.threadId])
+      assert.equal(store.database.listProviderSessions(threadId).length, 2);
+  });
   await waitFor("the channel member to move", () => accountOf(member) === secondId);
   step("a chat with background work leaves a left-out account at once and continues", chat, () => {
     assert.equal(accountOf(chat), secondId);
@@ -494,7 +509,7 @@ async function leftOutSteps(secondId: string, thirdId: string) {
       entries().some((entry) => entry.pid === pid && entry.event === "background-ended"),
     ),
   );
-  await waitFor("the agents to be idle", () => [chat, tasks, member, busy, pinned].every(idle));
+  await waitFor("the agents to be idle", () => [chat, tasks, member, busy, both, pinned].every(idle));
 }
 
 async function ownProcessSteps(accountId: string) {
