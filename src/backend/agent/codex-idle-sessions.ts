@@ -43,6 +43,12 @@ export class CodexIdleSessions {
     this.#releaseOver(client, this.#options.idleLimit);
   }
 
+  hastenRetiredApps(): void {
+    for (const [externalThreadId, session] of this.#sessions)
+      if (session.idleSince > 0 && !session.releasing && this.#options.holdsRetiredApp(externalThreadId))
+        this.#arm(externalThreadId, session);
+  }
+
   releaseIdle(): void {
     const clients = new Set([...this.#sessions.values()].map((session) => session.client));
     for (const client of clients) this.#releaseOver(client, 0);

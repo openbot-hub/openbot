@@ -710,7 +710,7 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   the routing before it sends `thread/unsubscribe`, so the next turn sends `thread/resume` after the
   unsubscribe. Codex unloads a thread with no subscriber after `thread_unload_delay_secs` (60 s by
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
-  When an MCP server is switched off, edited or removed while a turn runs, the session keeps its old copy
+  When an MCP server is switched off, edited or removed while a turn runs or starts, the session keeps its old copy
   (`ThreadLifecycle.holdsRetiredApp`). `CodexIdleSessions` then releases that session 15 s after the turn ends, and
   not after 5 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
   15 s, so the old copy stops soon after that work ends and not before it (#42916).

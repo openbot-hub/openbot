@@ -666,7 +666,7 @@ export class ThreadLifecycle {
 
   #noteRetiredApps(agentId: string): void {
     for (const { externalSessionId } of this.#pendingRuntimeRefreshes.get(agentId)?.sessions.values() ?? [])
-      if (this.#conversation.openClientFor(externalSessionId)) this.#sessionsWithRetiredApps.add(externalSessionId);
+      this.#sessionsWithRetiredApps.add(externalSessionId);
   }
 
   holdsRetiredApp(externalThreadId: string): boolean {
@@ -1416,7 +1416,9 @@ export class ThreadLifecycle {
         yield* threadStep(() => {
           const session = this.#bindSession(agent, client, publicThreadId, externalThreadId);
           const pending = this.#pendingRuntimeRefreshes.get(agent.id);
-          if (pending && pending !== refreshAtStart) pending.sessions.set(publicThreadId, session);
+          if (!pending || pending === refreshAtStart) return;
+          pending.sessions.set(publicThreadId, session);
+          if (this.#mcpRuntimeRefreshes.has(agent.id)) this.#sessionsWithRetiredApps.add(externalThreadId);
         });
       }),
     );

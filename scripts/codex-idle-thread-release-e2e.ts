@@ -481,7 +481,7 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
 async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOffApp"]>> {
   await runCauseEffect(app.agents.stop());
   app.database.close();
-  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 10, retiredAppReleaseMs: 200 });
+  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 10, retiredAppReleaseMs: 20 });
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the app", () => app.agents.getStatus().phase === "ready");
   const servers = await runCauseEffect(
@@ -506,7 +506,7 @@ async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOff
   const from = protocol().length;
   const released = () => count("thread/unsubscribe", thread, from) > 0;
   const checks = () => count("thread/backgroundTerminals/list", thread, from);
-  control({ holdTurns: true, terminals: true, subagent: true });
+  control({ holdTurns: true, subagent: true });
   await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start a server." }));
   await waitFor("the turn that uses the app", () => count("turn/start", thread, from) > 0);
   await waitFor("the running message", () =>
@@ -514,9 +514,10 @@ async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOff
   );
   await runCauseEffect(app.agents.setMcpServerEnabled({ mcpServerId, enabled: false }));
   const keptDuringTurn = !released();
-  control({ terminals: true, subagent: true });
+  control({ subagent: true });
   await waitFor("the turn to end", () => idle(app, agentId));
   const other = await createAgent(app, "Other");
+  await nextTurn(app, other.agentId, other.thread);
   control({ terminals: true });
   const child = `child-of-${thread}`;
   const keptWithSubagent = !released();
