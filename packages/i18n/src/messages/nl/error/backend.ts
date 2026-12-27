@@ -496,7 +496,7 @@ export const messages = {
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
-    "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen lijst met tools die het kan gebruiken. Controleer of de app die de server draait open, klaar en bijgewerkt is en stuur dan een nieuw bericht. Als de tools nog steeds ontbreken, stuur dan na een minuut nog een bericht.",
+    "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":

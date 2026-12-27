@@ -33,6 +33,7 @@ import { installFakeAgent, runTurn, startThread, stopClients } from "./provider-
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-start-alert-e2e");
 const FALLBACK = "The agent could not continue. Try again.";
+const NOTICE_LIMIT = 300;
 const LONGEST_NAME = "N".repeat(INPUT_LIMITS.mcpServerName);
 
 interface Alert {
@@ -220,7 +221,8 @@ try {
     },
   ]);
   assert.deepEqual(noToolList.keys, ["error.backend.mcpServerNoToolListInProvider"]);
-  assert.ok(noToolList.shown.includes(LONGEST_NAME), "The alert is short enough to show.");
+  assert.ok(noToolList.shown.includes(LONGEST_NAME), "The alert names the app.");
+  assert.ok(noToolList.shown.length <= NOTICE_LIMIT, "The notice shows the full alert.");
   assert.equal(
     codexMcpFailureKind("MCP startup failed: Mcp error: -32001: HTTP 503 service unavailable"),
     "unavailable",

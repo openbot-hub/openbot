@@ -492,7 +492,7 @@ export const messages = {
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} non è riuscito a raggiungere il server MCP {name}. Apri {name} in Marketplace, App, e verifica che l’indirizzo sia corretto e che il server sia attivo. Poi avvia una nuova chat per riprovare.",
   "error.backend.mcpServerNoToolListInProvider":
-    "{provider} ha raggiunto il server MCP {name}, ma non ha ricevuto un elenco di strumenti utilizzabile. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata, poi invia un nuovo messaggio. Se gli strumenti mancano ancora, invia un altro messaggio dopo un minuto.",
+    "{provider} ha raggiunto il server MCP {name}, ma non ha ricevuto un elenco di strumenti utilizzabile. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata. Attendi un minuto, poi invia un nuovo messaggio.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} non è riuscito ad avviare il server MCP {name} perché OpenBot non ha trovato il suo programma. Avvia una nuova chat per riprovare. Se ancora non si avvia, apri {name} in Marketplace, App, scegli Modifica e controlla il suo comando.",
   "error.backend.mcpServerNameConflictForProvider":

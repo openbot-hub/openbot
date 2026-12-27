@@ -482,7 +482,7 @@ export const messages = {
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
-    "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru, lalu kirim pesan baru. Jika alatnya masih belum ada, kirim pesan lagi setelah satu menit.",
+    "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":

@@ -465,7 +465,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} could not reach the MCP server {name}. Open {name} in Marketplace, Apps, and make sure that its address is correct and that the server is running. Then start a new chat to try again.",
   "error.backend.mcpServerNoToolListInProvider":
-    "{provider} reached the MCP server {name}, but did not get a list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date, then send a new message. If the tools are still missing, send another message after a minute.",
+    "{provider} reached the MCP server {name}, but got no list of tools that it can use. Make sure that the app that runs the server is open, ready and up to date. Wait a minute, then send a new message.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} could not start the MCP server {name}, because OpenBot could not find its program. Start a new chat to try again. If it still does not start, open {name} in Marketplace, Apps, choose Edit, and check its command.",
   "error.backend.mcpServerNameConflictForProvider":
