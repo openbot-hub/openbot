@@ -330,6 +330,7 @@ class LoopbackLink {
   readonly client = new ClientLoopbackBridge(this);
   peerId: string | null = null;
   down = false;
+  breakAtSignInFrame: "auth-init" | "auth-complete" | null = null;
   dropSyncEvent: ((message: SyncServerMessage) => boolean) | null = null;
   #heldDial: string | null = null;
 
@@ -397,6 +398,12 @@ class LoopbackLink {
   fromClient(hostId: string, channel: Channel, sent: string | ArrayBuffer, deflate = false) {
     const peerId = this.peerId;
     if (this.down || hostId !== this.hostId || !peerId) return linkClosed();
+    const signInFrame = this.breakAtSignInFrame;
+    if (signInFrame && channel === "rpc" && isString(sent) && sent.includes(`"type":"${signInFrame}"`)) {
+      this.breakAtSignInFrame = null;
+      setImmediate(() => this.#drop());
+      return linkClosed();
+    }
     const data = this.#carry("client", channel, sent, deflate);
     const request = channel === "rpc" ? rpcRequest(data) : null;
     if (request?.carriesCapabilities === true) this.counts.requestsWithCapabilities += 1;
@@ -865,6 +872,28 @@ try {
       };
     },
   );
+
+  for (const frame of ["auth-init", "auth-complete"] as const)
+    await step(`A link that breaks at the ${frame} sign-in frame connects again with no Retry`, async () => {
+      const errors: string[] = [];
+      const onError = (_hostId: string, code: string) => errors.push(code);
+      transport.on("error", onError);
+      const dialsBefore = loopback.counts.dials;
+      loopback.breakAtSignInFrame = frame;
+      loopback.cut();
+      loopback.restore();
+      await runCauseEffect(client.wake());
+      const online = await until(client, () => {
+        const summary = client.list().find((entry) => entry.id === serverId);
+        return summary?.state === "online" && transport.isConnected(serverId) ? summary : null;
+      });
+      transport.off("error", onError);
+      assert.equal(loopback.breakAtSignInFrame, null, "The link did not break at the sign-in frame.");
+      assert.ok(!errors.includes("protocol_error"), "The app read the broken link as unsafe data.");
+      assert.equal(online.issue, null, "The connection issue stayed after the reconnect.");
+      assert.ok((await hostList()).length > 0, "A read failed after the reconnect.");
+      return { errors, dials: loopback.counts.dials - dialsBefore };
+    });
 
   await step("A lost sync event frame causes event-reset, and the resubscribe delivers the lost change", async () => {
     const resetsBefore = resets();

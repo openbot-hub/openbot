@@ -1924,7 +1924,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       clientFingerprint: binding.localFingerprint,
       hostFingerprint: binding.remoteFingerprint,
     });
-    yield* remoteDecode(() =>
+    const frame = yield* remoteDecode(() =>
       encodeTeamProtocolV2Frame({
         version: 2,
         type: "auth-init",
@@ -1934,10 +1934,26 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         signature: sign(null, Buffer.from(transcript), authentication.clientPrivateKey).toString("base64url"),
       }),
     ).pipe(
-      Effect.flatMap((frame) => TeamClientBridge.use((bridge) => bridge.send(hostId, "rpc", frame))),
-      Effect.catch(() => Effect.sync(() => this.#failProtocol(hostId, "The client authentication handshake failed."))),
+      Effect.tapError(() =>
+        Effect.sync(() => this.#failProtocol(hostId, "The client authentication handshake failed.")),
+      ),
     );
+    yield* this.#sendSignInFrame(hostId, active, frame);
   });
+
+  #sendSignInFrame(hostId: string, active: ActiveHost, frame: string): Effect.Effect<void, never, TeamClientBridge> {
+    return TeamClientBridge.use((bridge) => bridge.send(hostId, "rpc", frame)).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          if (this.#active.get(hostId) === active && !active.connected) this.#emitSignInClosed(hostId);
+        }),
+      ),
+    );
+  }
+
+  #emitSignInClosed(hostId: string): void {
+    this.emit("error", hostId, "sign_in_closed", sourceText("error.remote.signInConnectionClosed"));
+  }
 
   #finishConnected(
     hostId: string,
@@ -2055,7 +2071,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       const completion = yield* remoteDecode(() =>
         encodeAuthenticationCompletion(authentication.clientNonce, frame.hostNonce, sync),
       );
-      yield* TeamClientBridge.use((bridge) => bridge.send(hostId, "rpc", completion));
+      yield* this.#sendSignInFrame(hostId, active, completion);
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
@@ -2265,7 +2281,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     const active = this.#active.get(hostId);
     if (!active) return;
     if (code === "data_channel_error" && !active.connected && active.authentication?.started)
-      this.emit("error", hostId, "sign_in_closed", sourceText("error.remote.signInConnectionClosed"));
+      this.#emitSignInClosed(hostId);
     else this.emit("error", hostId, code, message);
   };
 
