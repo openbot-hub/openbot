@@ -142,7 +142,8 @@ keeps its permissions, so check them there.
   get its work. The agent uses the accounts that are signed in on this server, and it can write with them as in its own
   chat. This includes connections to your other linked servers, so the work can start tasks there. Without this permission,
   the linked server can still reach the apps of an agent with a chat message or a post in an ordinary channel. A change
-  applies to the next turn: a turn that runs keeps the apps that it has. When a command of the agent still runs in the
+  applies to the next turn: a turn that runs keeps the apps that it has. When you turn the permission off or unlink the
+  servers, OpenBot also ends each open session with the apps in which no turn runs, with its background work. When a command of the agent still runs in the
   background, the apps come after it ends.
 - **Results.** The result of a teammate or a channel starts a new turn in the task. The first receipt has the answer of
   the first turn, which can be interim, such as "I gave the work to the reviewer". OpenBot does not send the later result

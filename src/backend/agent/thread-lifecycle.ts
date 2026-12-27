@@ -951,6 +951,20 @@ export class ThreadLifecycle {
     );
   });
 
+  readonly endWithdrawnApps = Effect.fn("ThreadLifecycle.endWithdrawnApps")(function* (this: ThreadLifecycle) {
+    for (const agent of this.#store.list()) {
+      for (const [externalThreadId, client] of this.#conversation.openAgentThreads(agent.id)) {
+        const threadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+        if (this.#sessionWithoutApps.get(externalThreadId) !== false || !this.#threadWithoutApps(threadId)) continue;
+        if (this.#activeTurnOf(agent.id, threadId) !== null || !this.#mayRefreshSessions(agent, new Set())) continue;
+        yield* this.#refreshThreadRuntime(
+          threadId,
+          RUNTIME_RELOADED_ON_RESUME.has(client.provider) ? client.provider : null,
+        );
+      }
+    }
+  }, Effect.uninterruptible).bind(this);
+
   withoutApps(threadId: string): boolean {
     return this.#threadWithoutApps(threadId);
   }

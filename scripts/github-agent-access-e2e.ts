@@ -352,6 +352,14 @@ async function taskTurn(
   return session;
 }
 
+function runs(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Promise<void> {
   const own = await taskTurn("a task of the user", agent, provider, (text) =>
     runCauseEffect(agents.startTask({ agentId: agent.id, text })),
@@ -399,6 +407,15 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
   await permitApps(false);
   const withdrawn = await linkedTurn("the same task after the apps permission goes off");
   assert.deepEqual(withdrawn.apps, [], `${provider}: the next turn has no apps after the permission goes off`);
+  await permitApps(true);
+  const again = await linkedTurn("the same task after the apps permission goes on again");
+  assert.equal(again.apps.length, 2, `${provider}: the task gets the apps again: ${again.apps}`);
+  await runCauseEffect(agents.endWithdrawnApps());
+  assert.equal(runs(again.process), true, `${provider}: a session with the permission stays open`);
+  await permitApps(false);
+  await runCauseEffect(agents.endWithdrawnApps());
+  if (provider === "claude")
+    await waitForProvider("the session with the apps to end without a new message", () => !runs(again.process), 10_000);
 
   await turn("the agent's own chat after a task from a linked server", agent, provider);
   expectGitHub(true);

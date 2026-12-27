@@ -1234,6 +1234,14 @@ export class DrainScheduler {
     return access && place && linkedTaskNote(access, place);
   });
 
+  personLacksApps(delivery: DeliveryContext["delivery"], publicThreadId: string | null): boolean {
+    return (
+      publicThreadId !== null &&
+      personWritesInMcpTask(this.#mailbox, delivery) &&
+      this.#threads.withoutApps(publicThreadId)
+    );
+  }
+
   readonly linkedChatNote = Effect.fn("DrainScheduler.linkedChatNote")(function* (
     this: DrainScheduler,
     delivery: DeliveryContext["delivery"],
@@ -1628,9 +1636,10 @@ export class DrainScheduler {
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
-              personInMcpTask:
-                personWritesInMcpTask(this.#mailbox, item.delivery) &&
-                this.#threads.withoutApps(this.#conversation.publicThreadId(agent.id, threadId)),
+              personInMcpTask: this.personLacksApps(
+                item.delivery,
+                this.#conversation.publicThreadId(agent.id, threadId),
+              ),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),

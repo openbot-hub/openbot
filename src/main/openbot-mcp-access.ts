@@ -497,6 +497,7 @@ export class McpAccess {
         if (grant.relay) yield* this.closeUnusedPublicAddress();
       } else return yield* invalid();
     }
+    if (input.action !== "list") yield* this.options.agents.endWithdrawnApps?.() ?? Effect.void;
     if ("name" in input) yield* this.audit(input.name, input.action, "ok");
     const names = yield* this.#clientNames();
     const port = names.length ? yield* this.#savedPort() : null;

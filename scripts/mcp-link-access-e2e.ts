@@ -12,10 +12,18 @@ async function checkLinkAccess(root: string) {
   const link = { action: "link", peerHostId: "peer", peerName: "Peer" } as const;
   const servers: McpServerConfig[] = [];
   let checks = 0;
+  let appsChecks = 0;
   let issue: "ineligible" | "unverified" | null = "ineligible";
   const start = () =>
     new OpenBotMcpServer(root, {
       ...refusingMcpHost,
+      agents: {
+        ...refusingMcpHost.agents,
+        endWithdrawnApps: () =>
+          Effect.sync(() => {
+            appsChecks++;
+          }),
+      },
       hostId: () => "own",
       checkLink: (own, peer) =>
         Effect.sync(() => {
@@ -63,7 +71,11 @@ async function checkLinkAccess(root: string) {
       "agents",
       "apps",
     ]);
+    const checksBefore = appsChecks;
     await manageOpenBotMcp(server, { ...allow, tool: "apps", on: false });
+    assert.equal(appsChecks, checksBefore + 1);
+    await manageOpenBotMcp(server, { action: "list" });
+    assert.equal(appsChecks, checksBefore + 1);
     const [toolsFile] = await readdir(join(root, "link-tools"));
     assert.ok(toolsFile);
     const toolsPath = join(root, "link-tools", toolsFile);
@@ -108,8 +120,10 @@ async function checkLinkAccess(root: string) {
     assert.deepEqual((await manageOpenBotMcp(server, list)).linkIssues, []);
     issue = "unverified";
     const before = checks;
+    const appsBefore = appsChecks;
     const removed = await manageOpenBotMcp(server, { action: "unlink", peerHostId: "peer" });
     assert.equal(checks, before);
+    assert.equal(appsChecks, appsBefore + 1);
     assert.deepEqual(removed.links, []);
     assert.equal(servers.length, 0);
     assert.equal(await Effect.runPromise(server.linkAllowed("peer")), false);

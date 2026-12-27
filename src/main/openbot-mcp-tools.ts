@@ -77,7 +77,8 @@ export interface OpenBotMcpOptions {
     | "taskWaitsForPerson"
     | "on"
     | "off"
-  >;
+  > &
+    Partial<Pick<AgentService, "endWithdrawnApps">>;
   mailbox: Pick<
     MailboxStore,
     | "getDelivery"
