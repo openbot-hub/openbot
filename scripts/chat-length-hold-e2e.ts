@@ -662,6 +662,55 @@ async function checkLongReply(page: Page, { name, story, area, args }: (typeof C
   );
 }
 
+const longLines = (line: (index: number) => string) =>
+  Array.from({ length: 900 }, (_, index) => line(index)).join("\n");
+const CUT_BLOCKS = [
+  {
+    name: "code block",
+    source: longLines((index) => `value_${index} = compute(${index}, "the plan")`),
+    body: (source: string) => `Run this:\n\n\`\`\`python\n${source}\n\`\`\`\n\nThat is all.`,
+    button: "Copy code",
+  },
+  {
+    name: "table",
+    source: `| Name | Note |\n| --- | --- |\n${longLines((index) => `| row ${index} | text for row ${index} |`)}`,
+    body: (source: string) => `The list:\n\n${source}\n\nThat is all.`,
+    button: "Copy as Markdown",
+  },
+] as const;
+
+async function checkCutBlock(page: Page, { name, source, body, button }: (typeof CUT_BLOCKS)[number]): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => document.body.setAttribute("data-copied", text) },
+    });
+  });
+  await openStory(page, CHAT);
+  const reply = page.locator('[data-chat-search-message="cut:assistant"]');
+  const show = async (streaming: boolean) => {
+    const [message] = answerMessages("cut", answered(0, body(source)));
+    await updateStoryArgs(page, CHAT, {
+      activeTurnId: streaming ? "cut" : null,
+      responseStyle: "classic",
+      messages: [{ ...message, streaming }],
+      unreadCount: 0,
+    });
+    await page.waitForTimeout(FRAME_WAIT_MS);
+  };
+  await show(true);
+  await reply.getByRole("button", { name: "Show full message", exact: true }).waitFor();
+  await show(false);
+  await reply.getByRole("button", { name: button, exact: true }).click();
+  await page.waitForFunction(() => document.body.hasAttribute("data-copied"));
+  const copied = (await page.locator("body").getAttribute("data-copied")) ?? "";
+  const held = await reply.getByRole("button", { name: "Show full message", exact: true }).isVisible();
+  check(`A ${name} that a very long reply cuts copies in full`, held && copied.trimEnd() === source, {
+    held,
+    source: source.length,
+    copied: copied.length,
+  });
+}
+
 async function checkPages(page: Page): Promise<void> {
   await openStory(page, CHAT);
   const slot = page.locator(".agent-activity-slot");
@@ -1023,6 +1072,7 @@ try {
     checkThreadCards,
     ...CLOSED_STEPS.map((view) => (page: Page) => checkClosedSteps(page, view)),
     ...CLOSED_STEPS.map((view) => (page: Page) => checkLongReply(page, view)),
+    ...CUT_BLOCKS.map((block) => (page: Page) => checkCutBlock(page, block)),
     ...LATE_RECORDS.map((record) => (page: Page) => checkLateRecord(page, record)),
   ];
   const runWaiting = async () => {
@@ -1034,7 +1084,7 @@ try {
     }
   };
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, runWaiting));
-  report.passed = report.checks.length === 40 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 42 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

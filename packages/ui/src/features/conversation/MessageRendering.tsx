@@ -89,6 +89,7 @@ const LONG_MESSAGE_CHARACTERS = 20_000;
 const MEDIA_ARRIVAL_MS = 4000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
 const STREAMED_LINE_END_CHARACTERS = 2_000;
+const IMAGE_SCAN_CHARACTERS = 100_000;
 const expandedLongMessages = new Set<string>();
 const streamedMessages = new Set<string>();
 const EMPTY_ATTACHMENT_IDS: ReadonlySet<string> = new Set();
@@ -352,6 +353,7 @@ export function MessageBody(props: {
   );
   const fullText = () =>
     props.message.author === "agent" ? streamedBody() : (selectionInstruction()?.instruction ?? props.message.body);
+  const wholeBody = () => props.message.body;
   const streamed = createMemo(() => {
     if (streamingBody.revealing()) streamedMessages.add(props.message.id);
     return streamedMessages.has(props.message.id);
@@ -366,6 +368,7 @@ export function MessageBody(props: {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
+  const cut = () => longMessage() && !expanded() && props.showFull !== true;
   const [arriving, setArriving] = createSignal(
     untrack(() => props.arriving === true && props.message.author === "agent"),
   );
@@ -439,7 +442,9 @@ export function MessageBody(props: {
           .filter((attachment) => !referencedIds.has(attachment.id))
           .map((attachment) => attachment.name),
       );
-      return messageImageFiles(props.message.body).filter((file) => !attached.has(fileReferenceName(file.path)));
+      const { body } = props.message;
+      const scanned = body.length > IMAGE_SCAN_CHARACTERS && cut() ? foldedText() : body;
+      return messageImageFiles(scanned).filter((file) => !attached.has(fileReferenceName(file.path)));
     },
     { equals: (previous, next) => imageFileKeys(previous) === imageFileKeys(next) },
   );
@@ -577,7 +582,6 @@ export function MessageBody(props: {
       }
     },
   );
-  const cut = () => longMessage() && !expanded() && props.showFull !== true;
   const shownText = createMemo(() => (cut() ? foldedText() : fullText()));
   const animatesTail = () => streamingBody.animateTail() && !cut();
   const streamingTailAfter = () => (animatesTail() ? 0 : undefined);
@@ -767,6 +771,7 @@ export function MessageBody(props: {
                   body={shownText()}
                   agentReply={props.message.author === "agent"}
                   cut={cut()}
+                  wholeBody={cut() && streamed() ? wholeBody : undefined}
                   agents={props.agents}
                   skills={props.skills}
                   attachments={props.message.attachments}
@@ -781,7 +786,7 @@ export function MessageBody(props: {
                   onOpenQuote={props.onOpenQuote}
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
-                  streaming={streamingBody.revealing() && !cut()}
+                  streaming={cut() ? props.message.streaming === true : streamingBody.revealing()}
                   arriving={arriving()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}
