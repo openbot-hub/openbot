@@ -8,6 +8,7 @@ import {
   type AgentHostSettings,
   type AgentMemoryApp,
   type AgentMemorySource,
+  type AgentMemorySourceAccount,
   type AgentMemorySourceSettings,
   type AgentNewChatSettings,
   type AgentPlanCardSettings,
@@ -18,6 +19,7 @@ import {
   agentAutomationAllowed,
   agentComputerUseEnabled,
   agentFastModeSettings,
+  agentMemoryAppAccountId,
   agentMemoryAppHasAuthHeader,
   agentMemoryAppOwnsUrl,
   agentMemoryAppServerId,
@@ -27,7 +29,11 @@ import {
   agentOpenBotMemoryActive,
   agentQuickAcknowledgementEnabled,
   agentSpeed,
+  hindsightSingleBankUrl,
   isAgentMemoryApp,
+  isMarketplaceHindsightSelfHosted,
+  isMarketplaceHindsightServer,
+  type McpServerConfig,
   type UpdateAgentBackupModelsInput,
   type UpdateAgentBuiltinMemoryInput,
   type UpdateAgentEmailSendInput,
@@ -60,7 +66,7 @@ export interface AgentHostSettingsDependencies {
   >;
   busyMessageMode: Pick<BusyMessageModePreferenceStore, "get">;
   agentDefaults: Pick<AgentDefaultsPreferenceStore, "get">;
-  mcpAccess: Pick<McpAccessControl, "get" | "set" | "revision">;
+  mcpAccess: Pick<McpAccessControl, "get" | "set" | "revision" | "allowsAgent">;
   voiceAudio: Pick<VoiceAudioControl, "enabled">;
   email: Pick<EmailService, "settings" | "sendsWithoutAsking" | "setSendsWithoutAsking">;
 }
@@ -199,41 +205,72 @@ export function createAgentHostSettings({
     yield* removeOldMemoryApp(agentId, before, null);
     return builtinMemory(agent);
   });
+  function sharedAccount(config: McpServerConfig, signedIn: boolean): AgentMemorySourceAccount {
+    return {
+      shared: true,
+      mcpServerId: config.id,
+      name: config.name.slice(0, 200),
+      url: withoutMcpAccountFragment(config.url).replace(/\?.*$/u, ""),
+      signedIn:
+        config.enabled && (isMarketplaceHindsightSelfHosted(config) || agentMemoryAppHasAuthHeader(config) || signedIn),
+    };
+  }
   const memorySource = (agent: AgentSummary): AgentMemorySourceSettings => {
     const memory = agentMemoryChoice(agent);
     const source = agent.memorySource;
-    if (!source || !isAgentMemoryApp(memory)) return { memory, account: null };
-    const config = agents.listMcpServers().find((candidate) => candidate.id === source.mcpServerId);
-    const selfHosted = config !== undefined && agentMemoryAppUsesSelfHosted(source.app, config);
-    const signedIn = agents
-      .listMcpSignIns()
-      .some((state) => state.mcpServerId === source.mcpServerId && state.signedIn);
-    return {
+    const configs = agents.listMcpServers();
+    const signedIn = new Set(
+      agents
+        .listMcpSignIns()
+        .filter((state) => state.signedIn)
+        .map((state) => state.mcpServerId),
+    );
+    const sharedServers = configs
+      .filter((config) => isMarketplaceHindsightServer(config) && mcpAccess.allowsAgent(config.id, agent.id))
+      .map((config) => sharedAccount(config, signedIn.has(config.id)))
+      .filter((server) => server.signedIn);
+    const settings: AgentMemorySourceSettings = {
       memory,
-      account: {
-        mcpServerId: source.mcpServerId,
-        name: (config?.name ?? AGENT_MEMORY_APP_NAMES[source.app]).slice(0, 200),
-        signedIn: config?.enabled === true && (selfHosted || signedIn),
-        ...(selfHosted
-          ? {
-              selfHosted: true,
-              url: withoutMcpAccountFragment(config.url),
-              ...(agentMemoryAppHasAuthHeader(config) ? { hasApiKey: true } : {}),
-            }
-          : {}),
-        ...(source.bankId ? { bankId: source.bankId } : {}),
-      },
+      account: null,
+      sharedServers,
     };
+    if (!source || !isAgentMemoryApp(memory)) return settings;
+    const { mcpServerId, bankId, recallBankIds } = source;
+    const config = configs.find((candidate) => candidate.id === mcpServerId);
+    const shared = mcpServerId !== agentMemoryAppServerId(memory, agent.id);
+    const selfHosted = !shared && config !== undefined && agentMemoryAppUsesSelfHosted(memory, config);
+    settings.account = {
+      mcpServerId,
+      name: shared ? AGENT_MEMORY_APP_NAMES[memory] : (config?.name ?? AGENT_MEMORY_APP_NAMES[memory]).slice(0, 200),
+      signedIn: !shared && config?.enabled === true && (selfHosted || signedIn.has(mcpServerId)),
+      ...(shared ? (sharedServers.find((server) => server.mcpServerId === mcpServerId) ?? { shared: true }) : {}),
+      ...(selfHosted
+        ? {
+            selfHosted: true,
+            url: withoutMcpAccountFragment(config.url),
+            ...(agentMemoryAppHasAuthHeader(config) ? { hasApiKey: true } : {}),
+          }
+        : {}),
+      ...(bankId ? { bankId } : {}),
+      ...(recallBankIds && !hindsightSingleBankUrl(config?.url ?? "") ? { recallBankIds } : {}),
+    };
+    return settings;
   };
-  function requireMemoryApp(agentId: string, app: AgentMemoryApp, mcpServerId: string | undefined): string {
+  function requireMemoryApp(agentId: string, app: AgentMemoryApp, mcpServerId: string | undefined): McpServerConfig {
     const config = agents.listMcpServers().find((candidate) => candidate.id === mcpServerId);
-    if (config?.transport !== "http" || config.id !== agentMemoryAppServerId(app, agentId))
-      throw new MemorySourceAccountError(sourceText("error.agent.memorySourceAccount"));
-    if (agentMemoryAppUsesSelfHosted(app, config)) return config.id;
+    if (config?.transport !== "http") throw new MemorySourceAccountError(sourceText("error.agent.memorySourceAccount"));
     const signedIn = agents.listMcpSignIns().some((state) => state.mcpServerId === mcpServerId && state.signedIn);
-    if (!agentMemoryAppOwnsUrl(app, config.url) || !signedIn)
-      throw new MemorySourceAccountError(sourceText("error.agent.memorySourceAccount"));
-    return config.id;
+    if (config.id === agentMemoryAppServerId(app, agentId)) {
+      if (agentMemoryAppUsesSelfHosted(app, config) || (agentMemoryAppOwnsUrl(app, config.url) && signedIn))
+        return config;
+    } else if (app === "hindsight" && isMarketplaceHindsightServer(config)) {
+      if (!mcpAccess.allowsAgent(config.id, agentId))
+        throw new MemorySourceAccountError(
+          sourceText("error.agent.mcpServerNotForAgent", { name: AGENT_MEMORY_APP_NAMES.hindsight }),
+        );
+      if (sharedAccount(config, signedIn).signedIn) return config;
+    }
+    throw new MemorySourceAccountError(sourceText("error.agent.memorySourceAccount"));
   }
   const removeOldMemoryApp = Effect.fn("AgentHostSettings.removeOldMemoryApp")(function* (
     agentId: string,
@@ -257,6 +294,7 @@ export function createAgentHostSettings({
     memory,
     mcpServerId,
     bankId,
+    recallBankIds,
   }: UpdateAgentMemorySourceInput) {
     yield* sync(() => requireAgent(agentId));
     const before = requireAgent(agentId).memorySource;
@@ -267,13 +305,24 @@ export function createAgentHostSettings({
       yield* removeOldMemoryApp(agentId, before, null);
       return memorySource(agent);
     }
-    const id = yield* sync(() => requireMemoryApp(agentId, memory, mcpServerId));
-    yield* keepAppFromAgents(id);
+    const { id, url } = yield* sync(() => requireMemoryApp(agentId, memory, mcpServerId));
+    if (id === agentMemoryAppServerId(memory, agentId)) yield* keepAppFromAgents(id);
+    const primary = bankId ?? agentMemoryAppAccountId(agentId);
+    const banks =
+      memory === "hindsight" && !hindsightSingleBankUrl(url)
+        ? (recallBankIds ??
+          (before?.mcpServerId === id ? before.recallBankIds?.filter((bank) => bank !== primary) : undefined))
+        : undefined;
     const agent = yield* agents
       .updateAgent({
         agentId,
         memory: true,
-        memorySource: { app: memory, mcpServerId: id, ...(memory === "hindsight" && bankId ? { bankId } : {}) },
+        memorySource: {
+          app: memory,
+          mcpServerId: id,
+          ...(memory === "hindsight" && bankId ? { bankId } : {}),
+          ...(banks?.length ? { recallBankIds: banks } : {}),
+        },
       })
       .pipe(toAgentHostSettingsFailure);
     yield* removeOldMemoryApp(agentId, before, id);

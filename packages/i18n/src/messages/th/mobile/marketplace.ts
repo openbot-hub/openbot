@@ -140,4 +140,10 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "เพิ่มสกิลให้เอเจนต์เพื่อทดลองใช้",
   "mobile.marketplace.try.skillNotReady": "เปิดหรืออัปเดตสกิลนี้บนเอเจนต์เพื่อทดลองใช้",
   "mobile.marketplace.try.appNotConnected": "เชื่อมต่อแอปเพื่อทดลองใช้",
+  "mobile.marketplace.app.hindsightServer": "เชื่อมต่อกับ",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "เซิร์ฟเวอร์ที่โฮสต์เอง",
+  "mobile.marketplace.app.hindsightCloudNote": "แอปนี้เชื่อมต่อกับ Hindsight Cloud ความจำจะไปยังบัญชี Hindsight ของคุณ",
+  "mobile.marketplace.app.hindsightSelfHostedNote": "แอปนี้เชื่อมต่อกับ {host} ความจำจะไปยังเซิร์ฟเวอร์นั้น ไม่ใช่ Hindsight Cloud",
+  "mobile.marketplace.app.hindsightAddressHint": "คอมพิวเตอร์ที่เรียกใช้ OpenBot จะเปิดที่อยู่นี้",
 } as const satisfies PartialTranslation<typeof source>;

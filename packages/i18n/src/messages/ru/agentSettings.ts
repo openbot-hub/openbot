@@ -349,6 +349,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "По умолчанию для этого агента",
   "agentSettings.memorySource.urlInvalid": "Введите адрес сервера http:// или https://.",
   "agentSettings.memorySource.bankInvalid": "Введите более короткое название банка памяти.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} сохраняет и находит воспоминания на сервере {name} из Маркетплейса. Агенты с одним банком памяти используют общие воспоминания.",
+  "agentSettings.memorySource.sharedEmpty":
+    "Для {agent} нет доступного сервера {name}. Подключите его в разделе «Маркетплейс > Приложения» или откройте там доступ для {agent}.",
+  "agentSettings.memorySource.moreBanks": "Другие банки памяти",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} ищет воспоминания и в этих банках, а сохраняет только в свой банк памяти.",
+  "agentSettings.memorySource.moreBanksHint": "По одному банку в строке, не более {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Введите не более {limit} разных банков, не включая собственный банк памяти агента.",
   "agentSettings.memorySource.readFailed": "Не удалось прочитать настройку памяти.",
   "agentSettings.browserProfile.label": "Профиль браузера",
   "agentSettings.browserProfile.shared": "Общий",

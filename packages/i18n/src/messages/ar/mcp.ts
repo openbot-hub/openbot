@@ -187,4 +187,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "يحتوي الرابط على ترويسات أو متغيرات بيئة. لا يقبل OpenBot مفاتيح من رابط. يجب أن يستخدم الخادم تسجيل الدخول.",
   "mcp.installLink.refused.url": "عنوان الخادم في الرابط ليس عنوان http أو https صالحًا.",
+  "mcp.hindsight.selfHosted": "استضافة ذاتية",
+  "mcp.hindsight.cloudDescription":
+    "يتصل OpenBot على {host} بـ Hindsight Cloud. تُرسل الذكريات التي يحفظها الوكلاء إلى حسابك في Hindsight Cloud.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "بعد ذلك، سيرسل الوكلاء الذين يستخدمون هذا الخادم للذاكرة ذكرياتهم إلى Hindsight Cloud.",
+  "mcp.hindsight.selfHostedDescription":
+    "يتصل OpenBot على {host} بـ {address}. تُرسل الذكريات التي يحفظها الوكلاء إلى هذا الخادم، وليس إلى Hindsight Cloud.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "أدخل عنوان خادم Hindsight الخاص بك. تُرسل الذكريات التي يحفظها الوكلاء إلى ذلك الخادم، وليس إلى Hindsight Cloud.",
 } as const satisfies PartialTranslation<typeof source>;

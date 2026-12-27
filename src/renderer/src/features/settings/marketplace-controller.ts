@@ -23,10 +23,13 @@ import type {
   SaveMcpSignInAppInput,
 } from "@openbot/contracts/ipc";
 import {
+  agentMemoryServerHostLabel,
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
+  HINDSIGHT_MARKETPLACE_APP_ID,
   isGithubSkillId,
+  isMarketplaceHindsightSelfHosted,
   isOtherGithubCommit,
   isRemovableSkill,
   isSkillEnabled,
@@ -153,6 +156,7 @@ export interface PendingConnect {
   subject: McpConnectSubject;
   flows: readonly [McpConnectFlow, ...McpConnectFlow[]];
   steps?: readonly string[] | undefined;
+  hindsightCloud?: McpServerConfig | undefined;
   settle: (config: McpServerConfig | null) => void;
 }
 
@@ -923,14 +927,24 @@ export function createMarketplaceController(
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
     mcpAccountFragment(row.url) !== null ||
     (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
+  const selfHostedAddress = (row: McpServerConfig) =>
+    isMarketplaceHindsightSelfHosted(row) ? (agentMemoryServerHostLabel(row.url) ?? undefined) : undefined;
+  function hindsightCloudConfig(app: MarketplacePluginApp, config: McpServerConfig): McpServerConfig | undefined {
+    if (app.id !== HINDSIGHT_MARKETPLACE_APP_ID) return undefined;
+    if (!isMarketplaceHindsightSelfHosted(config)) return config;
+    const { id, name, enabled } = config;
+    const others = servers().filter((row) => row.id !== id);
+    return withOwnMcpAccount({ ...createPluginAppConfig(app), id, name, enabled }, others, crypto.randomUUID());
+  }
   function appConnection(app: MarketplacePluginApp): MarketplaceAppConnection {
     const rows = heldApps(app);
     const accounts = rows.map((row) => ({
       id: row.id,
       name: accountName(app, row),
       signInNeeded: signIns()[row.id]?.needsSignIn === true,
-      signedIn: signIns()[row.id]?.signedIn ?? true,
+      signedIn: isMarketplaceHindsightSelfHosted(row) || (signIns()[row.id]?.signedIn ?? true),
       renamable: accountRenamable(app, row),
+      address: selfHostedAddress(row),
     }));
     return {
       held: accounts.length > 0,
@@ -938,6 +952,7 @@ export function createMarketplaceController(
       accounts,
       multipleAccounts: accounts.length > 0 && accountsOffered(app),
       keySaved: rows[0] !== undefined && savedKeyFlow(app.server.auth, rows[0]) !== null,
+      address: rows[0] && selfHostedAddress(rows[0]),
       paused: rows.length > 0 && rows.every((row) => !row.enabled),
     };
   }
@@ -1229,6 +1244,7 @@ export function createMarketplaceController(
         subject: { name: app.name, iconUrl: app.iconUrl, config },
         flows: [first, ...rest],
         steps,
+        hindsightCloud: hindsightCloudConfig(app, config),
         settle: (answer) => {
           if (answer === null) cancelSignIn();
           setConnecting(null);

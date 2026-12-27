@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isReservedMcpServerName, type McpServerConfig } from "@openbot/contracts/ipc";
+import { isMarketplaceHindsightServer, isReservedMcpServerName, type McpServerConfig } from "@openbot/contracts/ipc";
 import { isMcpAppAccount } from "@openbot/contracts/mcp-accounts";
 import type { CatalogPlugin } from "@openbot/contracts/plugin-catalog";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -99,6 +99,7 @@ export function catalogPluginSlug(
 }
 
 function isListingAccount(config: McpServerConfig, server: CatalogPluginServer): boolean {
+  if (server.slug === "hindsight") return isMarketplaceHindsightServer(config);
   return config.transport === "http" && isMcpAppAccount(config, server, (url) => isListingAddress(url, server.url));
 }
 

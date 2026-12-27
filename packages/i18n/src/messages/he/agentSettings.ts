@@ -306,6 +306,15 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "ברירת המחדל לסוכן זה",
   "agentSettings.memorySource.urlInvalid": "יש להזין כתובת שרת שמתחילה ב-http:// או https://.",
   "agentSettings.memorySource.bankInvalid": "יש להזין שם קצר יותר למאגר הזיכרון.",
+  "agentSettings.memorySource.sharedDescription":
+    "הזיכרונות של {agent} נשמרים ונמצאים בשרת {name} מהחנות. סוכנים שמשתמשים באותו מאגר זיכרון חולקים זיכרונות.",
+  "agentSettings.memorySource.sharedEmpty":
+    "אין שרת {name} זמין עבור {agent}. אפשר לחבר שרת בחנות > אפליקציות, או לתת שם גישה אל {agent}.",
+  "agentSettings.memorySource.moreBanks": "מאגרי זיכרון נוספים",
+  "agentSettings.memorySource.moreBanksDescription":
+    "החיפוש של {agent} כולל גם את המאגרים האלה. השמירה היא רק במאגר הזיכרון של הסוכן.",
+  "agentSettings.memorySource.moreBanksHint": "מאגר אחד בכל שורה, עד {limit}",
+  "agentSettings.memorySource.moreBanksInvalid": "יש להזין עד {limit} מאגרים שונים, בלי מאגר הזיכרון של הסוכן עצמו.",
   "agentSettings.memorySource.readFailed": "לא ניתן לקרוא את הגדרת הזיכרון.",
   "agentSettings.browserProfile.label": "פרופיל דפדפן",
   "agentSettings.browserProfile.shared": "משותף",

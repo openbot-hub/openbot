@@ -184,4 +184,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "Bağlantıda başlıklar veya ortam değişkenleri var. OpenBot bağlantıdan anahtar almaz. Sunucu oturum açmayı kullanmalı.",
   "mcp.installLink.refused.url": "Bağlantıdaki sunucu adresi geçerli bir http veya https adresi değil.",
+  "mcp.hindsight.selfHosted": "Kendi sunucum",
+  "mcp.hindsight.cloudDescription":
+    "{host} üzerindeki OpenBot, Hindsight Cloud'a bağlanır. Ajanların kaydettiği anılar Hindsight Cloud hesabınıza gider.",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "Bundan sonra, bellek için bu sunucuyu kullanan ajanlar anılarını Hindsight Cloud'a gönderir.",
+  "mcp.hindsight.selfHostedDescription":
+    "{host} üzerindeki OpenBot, {address} adresine bağlanır. Ajanların kaydettiği anılar Hindsight Cloud'a değil, bu sunucuya gider.",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Hindsight sunucunuzun adresini girin. Ajanların kaydettiği anılar Hindsight Cloud'a değil, o sunucuya gider.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1470,7 +1470,15 @@
 }
 
 .agent-memory-source-mode-tabs {
+  max-width: 100%;
   margin-bottom: var(--openbot-space-3);
+}
+
+.agent-memory-source-mode-tabs .agent-memory-source-mode-tab {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: var(--openbot-space-2);
+  text-overflow: ellipsis;
 }
 
 .agent-memory-source-dialog-fields {

@@ -363,6 +363,15 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "الافتراضي لهذا الوكيل",
   "agentSettings.memorySource.urlInvalid": "أدخل عنوان خادم يبدأ بـ http:// أو https://.",
   "agentSettings.memorySource.bankInvalid": "أدخل اسمًا أقصر لبنك الذاكرة.",
+  "agentSettings.memorySource.sharedDescription":
+    "يحفظ {agent} ذكرياته ويبحث عنها على خادم {name} من المتجر. يتشارك الوكلاء الذين يستخدمون بنك الذاكرة نفسه الذكريات.",
+  "agentSettings.memorySource.sharedEmpty":
+    "لا يوجد خادم {name} يمكن أن يستخدمه {agent}. صِل خادمًا من المتجر > التطبيقات، أو امنح {agent} حق الوصول هناك.",
+  "agentSettings.memorySource.moreBanks": "بنوك ذاكرة إضافية",
+  "agentSettings.memorySource.moreBanksDescription":
+    "يبحث {agent} عن الذكريات في هذه البنوك أيضًا، ويحفظ في بنك الذاكرة الخاص به فقط.",
+  "agentSettings.memorySource.moreBanksHint": "بنك واحد في كل سطر، بحد أقصى {limit}",
+  "agentSettings.memorySource.moreBanksInvalid": "أدخل بنوكًا مختلفة بحد أقصى {limit}، دون بنك الذاكرة الخاص بالوكيل.",
   "agentSettings.memorySource.readFailed": "تعذّرت قراءة إعداد الذاكرة.",
   "agentSettings.browserProfile.label": "ملف تعريف المتصفح",
   "agentSettings.browserProfile.shared": "مشترك",

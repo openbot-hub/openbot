@@ -142,4 +142,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "יש להוסיף את המיומנות לסוכן כדי לנסות אותה.",
   "mobile.marketplace.try.skillNotReady": "יש להפעיל או לעדכן את המיומנות אצל סוכן כדי לנסות אותה.",
   "mobile.marketplace.try.appNotConnected": "יש לחבר את האפליקציה כדי לנסות אותה.",
+  "mobile.marketplace.app.hindsightServer": "התחברות אל",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "שרת באירוח עצמי",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "האפליקציה הזו מתחברת אל Hindsight Cloud. הזיכרונות נשלחים לחשבון Hindsight שלך.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "האפליקציה הזו מתחברת אל {host}. הזיכרונות נשלחים לאותו שרת, ולא אל Hindsight Cloud.",
+  "mobile.marketplace.app.hindsightAddressHint": "המחשב שמריץ את OpenBot פותח את הכתובת הזו.",
 } as const satisfies PartialTranslation<typeof source>;

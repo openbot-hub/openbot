@@ -142,4 +142,12 @@ export const messages = defineMessages("mobile.marketplace", {
   "mobile.marketplace.try.skillNotAdded": "Add the skill to an agent to try it.",
   "mobile.marketplace.try.skillNotReady": "Turn on or update this skill on an agent to try it.",
   "mobile.marketplace.try.appNotConnected": "Connect the app to try it.",
+  "mobile.marketplace.app.hindsightServer": "Connect to",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "Self-hosted server",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "This app connects to Hindsight Cloud. Memories go to your Hindsight account.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "This app connects to {host}. Memories go to that server, not to Hindsight Cloud.",
+  "mobile.marketplace.app.hindsightAddressHint": "The computer that runs OpenBot opens this address.",
 });

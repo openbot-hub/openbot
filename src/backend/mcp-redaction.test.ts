@@ -2,11 +2,17 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue } from "@openbot/logging";
+import { createOpenBotLogger, redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  redactMcpModelText,
+  redactMcpRecord,
+  registerMcpSecretValues,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -200,6 +206,34 @@ describe("mcpSecretValues", () => {
     url: "",
     headers: [{ key: "X-Api-Key", value: "header-value" }],
   };
+
+  it("does not register a three-character bare bearer token", () => {
+    const config = { ...server, env: [], headers: [{ key: "Authorization", value: "Bearer dev" }] };
+    registerMcpSecretValues(config);
+    expect(mcpSecretValues([config])).not.toContain("dev");
+    expect(redactText("dev server")).toBe("dev server");
+    expect(redactText("Bearer dev")).not.toContain("dev");
+  });
+
+  it("masks a five-character bare bearer token in logs and MCP records", () => {
+    const token = "q9X2w";
+    const config: McpServerConfig = {
+      ...server,
+      transport: "http",
+      url: "http://localhost:8888/mcp",
+      env: [],
+      envPassthrough: [],
+      headers: [{ key: "Authorization", value: `Bearer ${token}` }],
+    };
+    const values = mcpSecretValues([config]);
+    expect(values).toContain(token);
+    expect(redactMcpRecord({ text: `echo ${token}` }, values)).toEqual({ text: "echo •••" });
+    registerMcpSecretValues(config);
+    const lines: string[] = [];
+    createOpenBotLogger("mcp", (line) => lines.push(line), "warn").warn(`echo ${token}`);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("echo [redacted]");
+  });
 
   it("leaves this computer's home folder unmasked", () => {
     const values = mcpSecretValues([server]);

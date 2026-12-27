@@ -147,4 +147,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "Tambahkan keahlian ke agen untuk mencobanya.",
   "mobile.marketplace.try.skillNotReady": "Aktifkan atau perbarui keahlian ini pada agen untuk mencobanya.",
   "mobile.marketplace.try.appNotConnected": "Hubungkan aplikasi untuk mencobanya.",
+  "mobile.marketplace.app.hindsightServer": "Hubungkan ke",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "Server sendiri",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "Aplikasi ini terhubung ke Hindsight Cloud. Memori masuk ke akun Hindsight Anda.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "Aplikasi ini terhubung ke {host}. Memori masuk ke server itu, bukan ke Hindsight Cloud.",
+  "mobile.marketplace.app.hindsightAddressHint": "Komputer yang menjalankan OpenBot membuka alamat ini.",
 } as const satisfies PartialTranslation<typeof source>;

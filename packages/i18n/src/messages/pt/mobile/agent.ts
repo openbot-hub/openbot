@@ -528,6 +528,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "Padrão deste agente",
   "mobile.agent.memorySource.urlInvalid": "Digite um endereço de servidor http:// ou https://.",
   "mobile.agent.memorySource.bankInvalid": "Digite um nome menor para o banco de memória.",
+  "mobile.agent.memorySource.sharedOption": "{name} em {host}",
+  "mobile.agent.memorySource.notConnected": "Não conectado",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "Este agente não pode usar este servidor agora. Verifique o app e o acesso dos agentes.",
+  "mobile.agent.memorySource.banks": "Bancos de memória",
+  "mobile.agent.memorySource.recallBanks": "Mais bancos para buscar",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Digite um banco por linha, até {count}. O agente busca nestes bancos e salva apenas no próprio banco de memória.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Digite até {count} bancos diferentes, sem incluir o banco de memória do próprio agente.",
   "mobile.agent.builtinMemory.label": "Memória do OpenBot",
   "mobile.agent.builtinMemory.footer":
     "O agente salva e lê as próprias memórias. Desative para usar só um app de memória, como o Mem0. As memórias salvas continuam.",

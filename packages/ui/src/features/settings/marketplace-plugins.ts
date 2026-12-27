@@ -1,4 +1,5 @@
 import type { MacAutomationTarget, McpServerConfig, McpTransport, SkillCategory } from "@openbot/contracts/ipc";
+import { HINDSIGHT_MARKETPLACE_APP_ID, isMarketplaceHindsightServer } from "@openbot/contracts/ipc";
 import { isMcpAppAccount, mcpAccountFragment, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isListingUrl, type McpAuth, mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
 
@@ -28,6 +29,7 @@ interface MarketplacePluginServerBase {
 }
 
 export function isPluginAppConfig(config: McpServerConfig, app: MarketplacePluginApp): boolean {
+  if (app.id === HINDSIGHT_MARKETPLACE_APP_ID) return isMarketplaceHindsightServer(config);
   const server = app.server;
   if (config.transport !== server.transport) return false;
   if (server.transport === "http") {

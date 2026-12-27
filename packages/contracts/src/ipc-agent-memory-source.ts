@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import type { McpServerConfig } from "./ipc-mcp-servers";
-import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "./mcp-accounts";
+import { mcpAccountFragment, mcpAccountUrl, sameSignInAddress, withoutMcpAccountFragment } from "./mcp-accounts";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const AGENT_MEMORY_APPS = ["hindsight", "mem0"] as const;
@@ -23,11 +23,16 @@ export const AGENT_MEMORY_APP_NAMES: Readonly<Record<AgentMemoryApp, string>> = 
 };
 
 export const AGENT_MEMORY_BANK_ID_LIMIT = 128;
+export const AGENT_MEMORY_RECALL_BANK_LIMIT = 8;
+export const HINDSIGHT_MARKETPLACE_APP_ID = "app-hindsight-mcp";
+const HINDSIGHT_MARKETPLACE_URL = "https://api.hindsight.vectorize.io/mcp";
+const HINDSIGHT_ACCOUNT_PREFIX = "hindsight-";
 
 export type AgentMemorySource = {
   app: AgentMemoryApp;
   mcpServerId: string;
   bankId?: string;
+  recallBankIds?: string[];
 };
 
 export interface AgentMemorySourceAccount {
@@ -35,14 +40,17 @@ export interface AgentMemorySourceAccount {
   name: string;
   signedIn: boolean;
   selfHosted?: boolean;
+  shared?: boolean;
   url?: string;
   bankId?: string;
+  recallBankIds?: string[];
   hasApiKey?: boolean;
 }
 
 export interface AgentMemorySourceSettings {
   memory: AgentMemoryChoice;
   account: AgentMemorySourceAccount | null;
+  sharedServers?: AgentMemorySourceAccount[];
 }
 
 export interface UpdateAgentMemorySourceInput {
@@ -50,6 +58,7 @@ export interface UpdateAgentMemorySourceInput {
   memory: AgentMemoryChoice;
   mcpServerId?: string;
   bankId?: string;
+  recallBankIds?: string[];
 }
 
 const ACCOUNT_NAME_LIMIT = 200;
@@ -81,13 +90,27 @@ export function isAgentMemoryBankId(value: unknown): value is string {
   );
 }
 
+export function isAgentMemoryRecallBankIds(value: unknown, primaryBankId?: string): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= AGENT_MEMORY_RECALL_BANK_LIMIT &&
+    value.every(isAgentMemoryBankId) &&
+    (primaryBankId === undefined || !value.includes(primaryBankId)) &&
+    new Set(value).size === value.length
+  );
+}
+
 export function isAgentMemorySource(value: unknown): value is AgentMemorySource {
   return (
     isDynamicRecord(value) &&
-    Object.keys(value).every((key) => key === "app" || key === "mcpServerId" || key === "bankId") &&
+    Object.keys(value).every(
+      (key) => key === "app" || key === "mcpServerId" || key === "bankId" || key === "recallBankIds",
+    ) &&
     isAgentMemoryApp(value.app) &&
     isIdentifier(value.mcpServerId) &&
-    (value.bankId === undefined || (value.app === "hindsight" && isAgentMemoryBankId(value.bankId)))
+    (value.bankId === undefined || (value.app === "hindsight" && isAgentMemoryBankId(value.bankId))) &&
+    (value.recallBankIds === undefined ||
+      (value.app === "hindsight" && isAgentMemoryRecallBankIds(value.recallBankIds, value.bankId)))
   );
 }
 
@@ -167,6 +190,38 @@ export function agentMemoryAppConfig(
   };
 }
 
+export function marketplaceHindsightConfig(config: McpServerConfig, url: string, apiKey?: string): McpServerConfig {
+  if (config.transport !== "http" || !isValidMemoryAppUrl(url)) throw new Error("Invalid memory source.");
+  const id = mcpAccountFragment(config.url)?.slice("#account-".length) ?? "shared";
+  const account = id.startsWith(HINDSIGHT_ACCOUNT_PREFIX)
+    ? id
+    : (HINDSIGHT_ACCOUNT_PREFIX + id).slice(0, MCP_ACCOUNT_FRAGMENT_MAX_LENGTH - "#account-".length);
+  const key = apiKey?.trim();
+  return {
+    ...config,
+    url: mcpAccountUrl(url.trim(), account),
+    headers: key ? [{ key: "Authorization", value: `Bearer ${key}` }] : [],
+  };
+}
+
+export function isMarketplaceHindsightSelfHosted(config: McpServerConfig): boolean {
+  return (
+    config.transport === "http" &&
+    !isAgentMemoryAppServerId(config.id) &&
+    mcpAccountFragment(config.url)?.startsWith(`#account-${HINDSIGHT_ACCOUNT_PREFIX}`) === true &&
+    isValidMemoryAppUrl(withoutMcpAccountFragment(config.url))
+  );
+}
+
+export function isMarketplaceHindsightServer(config: McpServerConfig): boolean {
+  return (
+    isMarketplaceHindsightSelfHosted(config) ||
+    (config.transport === "http" &&
+      !isAgentMemoryAppServerId(config.id) &&
+      sameSignInAddress(withoutMcpAccountFragment(config.url), HINDSIGHT_MARKETPLACE_URL))
+  );
+}
+
 export function agentMemoryAppOwnsUrl(app: AgentMemoryApp, url: string): boolean {
   return mcpAccountFragment(url) !== null && withoutMcpAccountFragment(url) === AGENT_MEMORY_APP_URLS[app];
 }
@@ -212,33 +267,41 @@ function isAccount(value: unknown): value is AgentMemorySourceAccount {
     isBoundedString(value.name, ACCOUNT_NAME_LIMIT) &&
     isBoolean(value.signedIn) &&
     (value.selfHosted === undefined || isBoolean(value.selfHosted)) &&
+    (value.shared === undefined || isBoolean(value.shared)) &&
     (value.url === undefined || isBoundedString(value.url, INPUT_LIMITS.mcpUrl)) &&
     (value.bankId === undefined || isAgentMemoryBankId(value.bankId)) &&
+    (value.recallBankIds === undefined || isAgentMemoryRecallBankIds(value.recallBankIds, value.bankId)) &&
     (value.hasApiKey === undefined || isBoolean(value.hasApiKey))
   );
+}
+
+function decodeAccount(value: unknown): AgentMemorySourceAccount {
+  if (!isAccount(value)) throw new Error("Invalid memory source.");
+  return {
+    mcpServerId: value.mcpServerId,
+    name: value.name,
+    signedIn: value.signedIn,
+    ...(value.selfHosted === undefined ? {} : { selfHosted: value.selfHosted }),
+    ...(value.shared === undefined ? {} : { shared: value.shared }),
+    ...(value.url === undefined ? {} : { url: value.url }),
+    ...(value.bankId === undefined ? {} : { bankId: value.bankId }),
+    ...(value.recallBankIds === undefined ? {} : { recallBankIds: value.recallBankIds }),
+    ...(value.hasApiKey === undefined ? {} : { hasApiKey: value.hasApiKey }),
+  };
 }
 
 export function decodeAgentMemorySourceSettings(value: unknown): AgentMemorySourceSettings {
   if (
     !isDynamicRecord(value) ||
     !isAgentMemoryChoice(value.memory) ||
-    (value.account !== null && !isAccount(value.account))
+    (value.sharedServers !== undefined &&
+      (!Array.isArray(value.sharedServers) || value.sharedServers.length > INPUT_LIMITS.mcpServers))
   )
     throw new Error("Invalid memory source.");
   return {
     memory: value.memory,
-    account:
-      value.account === null
-        ? null
-        : {
-            mcpServerId: value.account.mcpServerId,
-            name: value.account.name,
-            signedIn: value.account.signedIn,
-            ...(value.account.selfHosted === undefined ? {} : { selfHosted: value.account.selfHosted }),
-            ...(value.account.url === undefined ? {} : { url: value.account.url }),
-            ...(value.account.bankId === undefined ? {} : { bankId: value.account.bankId }),
-            ...(value.account.hasApiKey === undefined ? {} : { hasApiKey: value.account.hasApiKey }),
-          },
+    account: value.account === null ? null : decodeAccount(value.account),
+    ...(value.sharedServers === undefined ? {} : { sharedServers: value.sharedServers.map(decodeAccount) }),
   };
 }
 
@@ -249,7 +312,10 @@ export function parseUpdateAgentMemorySourceInput(value: unknown): UpdateAgentMe
     !isAgentMemoryChoice(value.memory) ||
     (value.mcpServerId !== undefined && !isIdentifier(value.mcpServerId)) ||
     isAgentMemoryApp(value.memory) !== (value.mcpServerId !== undefined) ||
-    (value.bankId !== undefined && (value.memory !== "hindsight" || !isAgentMemoryBankId(value.bankId)))
+    (value.bankId !== undefined && (value.memory !== "hindsight" || !isAgentMemoryBankId(value.bankId))) ||
+    (value.recallBankIds !== undefined &&
+      (value.memory !== "hindsight" ||
+        !isAgentMemoryRecallBankIds(value.recallBankIds, value.bankId ?? agentMemoryAppAccountId(value.agentId))))
   )
     throw new Error("Invalid memory source.");
   return {
@@ -257,5 +323,6 @@ export function parseUpdateAgentMemorySourceInput(value: unknown): UpdateAgentMe
     memory: value.memory,
     ...(value.mcpServerId === undefined ? {} : { mcpServerId: value.mcpServerId }),
     ...(value.bankId === undefined ? {} : { bankId: value.bankId }),
+    ...(value.recallBankIds === undefined ? {} : { recallBankIds: value.recallBankIds }),
   };
 }

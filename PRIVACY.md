@@ -1614,6 +1614,16 @@ API key and bank name. The text that the agent saves, and its search text, go to
 with the application's secret redaction. OpenBot then sends no memories of that agent to the memory
 review. Memories that OpenBot saved before stay in the local database.
 
+You can also connect self-hosted Hindsight servers in Marketplace > Apps > Hindsight. Each server
+has its own address (`http` or `https`), optional API key and agent access. The agents that have
+access to a server can use it as their memory, and they can use the same bank. With `http` to
+another computer, the key and the text are not encrypted on the network. For Hindsight you can also
+add more banks to an agent. The agent then sends its search text to its own bank and to each of
+these banks, and saves only in its own bank. When the self-hosted server does not answer or refuses
+the key, the memory tool fails. OpenBot does not send the text to Hindsight Cloud instead. A
+Hindsight Cloud connection from Marketplace > Apps can also be the memory of the agents that have
+access to it; they then use the same sign-in or key.
+
 Server settings > General > Learn from my browsing is off by default. When it is on, and you or a
 team member control a page of an agent's browser, OpenBot records the address of each page (the host
 and the path, without the query or the hash, and with each path part that looks like a code or an id

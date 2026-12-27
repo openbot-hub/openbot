@@ -297,6 +297,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "このエージェントの既定",
   "agentSettings.memorySource.urlInvalid": "http:// または https:// で始まるサーバーアドレスを入力してください。",
   "agentSettings.memorySource.bankInvalid": "メモリーバンク名はもっと短く入力してください。",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} はマーケットプレイスの {name} サーバーでメモリーを保存、検索します。同じメモリーバンクを使うエージェントはメモリーを共有します。",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} が使える {name} サーバーがありません。「マーケットプレイス > アプリ」で接続するか、そこで {agent} にアクセスを許可してください。",
+  "agentSettings.memorySource.moreBanks": "その他のメモリーバンク",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} はこれらのバンクのメモリーも検索します。保存先は自分のメモリーバンクだけです。",
+  "agentSettings.memorySource.moreBanksHint": "1 行に 1 つ、最大 {limit} 個",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "異なるバンクを {limit} 個まで入力してください。エージェント自身のメモリーバンクは含めないでください。",
   "agentSettings.memorySource.readFailed": "メモリー設定を読み込めませんでした。",
   "agentSettings.browserProfile.label": "ブラウザープロファイル",
   "agentSettings.browserProfile.shared": "共有",

@@ -2,9 +2,10 @@ import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
 import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
 import { Button } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Match, Show, Switch } from "solid-js";
+import { createSignal, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import type { McpConnectSubject } from "./McpConnectShell";
+import { HINDSIGHT_CLOUD_NAME, McpHindsightServerDialog } from "./McpHindsightServerDialog";
 import { McpKeyDialog } from "./McpKeyDialog";
 import { McpLocalDialog } from "./McpLocalDialog";
 import { McpSignInDialog } from "./McpSignInDialog";
@@ -24,11 +25,17 @@ export interface McpConnectDialogProps {
   onPasteSignInAddress?: ((address: string) => Promise<void>) | undefined;
   signInExtra?: JSX.Element;
   signInStepper?: JSX.Element;
+  hindsightCloud?: McpServerConfig | undefined;
 }
 
 export function McpConnectDialog(props: McpConnectDialogProps) {
   const { t } = useText();
   const [index, setIndex] = createSignal(0);
+  const [choosing, setChoosing] = createSignal(untrack(() => props.hindsightCloud !== undefined));
+  const subject = (): McpConnectSubject =>
+    props.hindsightCloud
+      ? { ...props.subject, name: HINDSIGHT_CLOUD_NAME, config: props.hindsightCloud }
+      : props.subject;
   const flow = () => props.flows[index()] ?? props.flows[0];
   const keyFlow = () => {
     const current = flow();
@@ -62,10 +69,21 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
   );
   return (
     <Switch>
+      <Match when={choosing()}>
+        <McpHindsightServerDialog
+          open={true}
+          subject={props.subject}
+          onTest={props.onTest}
+          onConnected={props.onConnected}
+          onCancel={props.onCancel}
+          onCloud={() => setChoosing(false)}
+          hostName={props.hostName}
+        />
+      </Match>
       <Match when={flow().kind === "link"}>
         <McpSignInDialog
           open={true}
-          subject={props.subject}
+          subject={subject()}
           onTest={props.onSignIn}
           onConnected={props.onConnected}
           onCancel={props.onCancel}
@@ -82,7 +100,7 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
         {(key) => (
           <McpKeyDialog
             open={true}
-            subject={props.subject}
+            subject={subject()}
             flow={key}
             onTest={props.onTest}
             onConnected={props.onConnected}
@@ -97,7 +115,7 @@ export function McpConnectDialog(props: McpConnectDialogProps) {
         {(local) => (
           <McpLocalDialog
             open={true}
-            subject={props.subject}
+            subject={subject()}
             flow={local}
             onTest={props.onTest}
             onConnected={props.onConnected}

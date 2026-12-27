@@ -537,6 +537,16 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "По умолчанию для этого агента",
   "mobile.agent.memorySource.urlInvalid": "Введите адрес сервера http:// или https://.",
   "mobile.agent.memorySource.bankInvalid": "Введите более короткое название банка памяти.",
+  "mobile.agent.memorySource.sharedOption": "{name} на {host}",
+  "mobile.agent.memorySource.notConnected": "Не подключено",
+  "mobile.agent.memorySource.sharedUnavailable":
+    "Сейчас этот агент не может использовать этот сервер. Проверьте приложение и доступ агентов к нему.",
+  "mobile.agent.memorySource.banks": "Банки памяти",
+  "mobile.agent.memorySource.recallBanks": "Другие банки для поиска",
+  "mobile.agent.memorySource.recallBanksHint":
+    "Введите по одному банку в строке, не более {count}. Агент ищет в этих банках, а сохраняет только в свой банк памяти.",
+  "mobile.agent.memorySource.recallBanksInvalid":
+    "Введите не более {count} разных банков, не включая собственный банк памяти агента.",
   "mobile.agent.builtinMemory.label": "Память OpenBot",
   "mobile.agent.builtinMemory.footer":
     "Агент сохраняет и читает свою память. Выключите, чтобы использовать только приложение памяти, например Mem0. Сохранённая память остаётся.",

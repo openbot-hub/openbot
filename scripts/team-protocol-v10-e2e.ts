@@ -17,10 +17,14 @@ import {
 import {
   type AgentEvent,
   type AgentModelOption,
+  agentMemoryAppConfig,
   type ConversationMessage,
   type ConversationPage,
   type CreateAgentInput,
+  DEFAULT_MCP_SERVER_ACCESS,
   LEGACY_AGENT_REASONING_EFFORTS,
+  LOCAL_SERVER_ID,
+  marketplaceHindsightConfig,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -86,6 +90,7 @@ import {
 } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { TEAM_PROTOCOL_V2_CHANNELS } from "@openbot/contracts/team-protocol/webrtc-framing";
+import { sourceText } from "@openbot/i18n/source";
 import { createRemoteTeamPeer } from "@openbot/team-client/remote-peer";
 import { TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
 import { plugin } from "bun";
@@ -95,10 +100,12 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
+import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
 import { readWebHostCompatibility } from "../src/renderer/src/features/web-client/web-host-compatibility";
+import { mcpServerConfig } from "./mcp-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-protocol-v10-e2e");
 const FIXTURES = resolve(import.meta.dirname, "../packages/contracts/src/team-protocol/fixtures");
@@ -115,6 +122,9 @@ const SHARED_GAME: StudioShareResult = {
   current: true,
 };
 
+type IpcListener = (event: { senderFrame: { url: string } }, payload: unknown) => unknown;
+const listeners = new Map<string, IpcListener>();
+
 plugin({
   name: "team-api-electron-boundary",
   setup(build) {
@@ -128,7 +138,11 @@ plugin({
         Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
         clipboard: {},
         dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
+        ipcMain: {
+          handle: (channel: string, listener: IpcListener) => listeners.set(channel, listener),
+          removeHandler: (channel: string) => listeners.delete(channel),
+          on: () => undefined,
+        },
         nativeImage: {},
         net: {},
         powerMonitor: { on: () => undefined },
@@ -150,6 +164,9 @@ const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer")
 const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 const { RemoteServerClient } = await import("../src/main/remote-server-client");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
+const { createAgentHostSettings } = await import("../src/main/agent-host-settings");
+const { agentAdminIpcHandlers } = await import("../src/main/ipc/agent-admin-handlers");
+const { MCP_ACCESS_FILE, McpAccessStore } = await import("../src/main/mcp-access-store");
 
 interface Step {
   name: string;
@@ -406,6 +423,64 @@ try {
     supportedReasoningEfforts: [...TEAM_REASONING_EFFORTS],
   };
   const hostAgents = agents;
+  await step("local IPC checks shared Hindsight access and preserves banks across a restart", async () => {
+    const { id: agentId } = await runCauseEffect(
+      hostAgents.createAgentProfile({
+        name: "Memory",
+        description: "Recalls facts.",
+        avatarSeed: "m",
+        avatarHue: null,
+      }),
+    );
+    const servers = new McpServerStore(database);
+    const local = servers.save(agentMemoryAppConfig("hindsight", agentId, { url: "http://localhost:8888/mcp" }));
+    const previous = { app: "hindsight", mcpServerId: local.id, bankId: "P" } as const;
+    await runCauseEffect(hostAgents.updateAgent({ agentId, memory: true, memorySource: previous }));
+    const readAfterRestart = async () => {
+      const reopened = new AgentStore(userData, home, database);
+      await runCauseEffect(reopened.initialize());
+      return reopened.get(agentId)?.memorySource;
+    };
+    assert.deepEqual(await readAfterRestart(), previous);
+    assert.deepEqual(servers.list(), [local]);
+    const row = servers.save(
+      marketplaceHindsightConfig(mcpServerConfig({ name: "Hindsight" }), "http://127.0.0.1/mcp"),
+    );
+    const mcpAccess = new McpAccessStore(join(userData, MCP_ACCESS_FILE));
+    const grant = (ids: string[]) =>
+      Effect.runPromise(
+        mcpAccess.set(
+          {
+            mcpServerId: row.id,
+            revision: mcpAccess.revision(),
+            access: { ...DEFAULT_MCP_SERVER_ACCESS, agents: ids },
+          },
+          new Set([row.id]),
+        ),
+      );
+    const hostSettings = createAgentHostSettings(Object.assign(Object.create(null), { agents: hostAgents, mcpAccess }));
+    const { agentAdmin } = agentAdminIpcHandlers(Object.assign(Object.create(null), { hostSettings }));
+    agentAdmin.updateAgentMemorySource("memory-source");
+    const listener = listeners.get("memory-source");
+    assert.ok(listener);
+    const payload = { agentId, memory: "hindsight", mcpServerId: row.id, bankId: "P", recallBankIds: ["X", "Y"] };
+    const update = async () =>
+      listener({ senderFrame: { url: "openbot-app://app/" } }, { serverId: LOCAL_SERVER_ID, payload });
+    await grant([source.id]);
+    await assert.rejects(update, { message: sourceText("error.agent.mcpServerNotForAgent", { name: "Hindsight" }) });
+    assert.deepEqual(agentStore.get(agentId)?.memorySource, previous);
+    await grant([source.id, agentId]);
+    const revision = mcpAccess.revision();
+    await update();
+    const original = { app: "hindsight", mcpServerId: row.id, bankId: "P" };
+    assert.deepEqual(database.listAgents().find((agent) => agent.id === agentId)?.memorySource, original);
+    assert.deepEqual(await readAfterRestart(), { ...original, recallBankIds: payload.recallBankIds });
+    assert.deepEqual(servers.list(), [row]);
+    await runCauseEffect(hostAgents.deleteAgent(agentId));
+    assert.equal(mcpAccess.revision(), revision);
+    assert.deepEqual(servers.list(), [row]);
+    servers.remove(row.id);
+  });
   const listAgents = hostAgents.listAgents.bind(hostAgents);
   hostAgents.listModels = () => [wideModel];
   hostAgents.listAgents = () =>

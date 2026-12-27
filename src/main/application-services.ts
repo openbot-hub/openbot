@@ -4681,6 +4681,7 @@ export async function createApplicationServices({
   const mcpAccess: McpAccessControl = {
     revision: () => mcpAccessStore.revision(),
     get: (mcpServerId) => mcpAccessStore.get(mcpServerId),
+    allowsAgent: (mcpServerId, agentId) => mcpAccessStore.allowsAgent(mcpServerId, agentId),
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;

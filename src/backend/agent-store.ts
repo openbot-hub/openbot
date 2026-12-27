@@ -35,6 +35,7 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  agentMemoryAppAccountId,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -47,6 +48,7 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentMemoryRecallBankIds,
   isAgentMemorySource,
   isAgentModel,
   isAgentPendingRuntime,
@@ -862,6 +864,7 @@ export class AgentStore {
           app: input.memorySource.app,
           mcpServerId: input.memorySource.mcpServerId,
           ...(input.memorySource.bankId === undefined ? {} : { bankId: input.memorySource.bankId }),
+          ...(input.memorySource.recallBankIds ? { recallBankIds: [...input.memorySource.recallBankIds] } : {}),
         };
       }
       if (input.quickAcknowledgement === null) delete next.quickAcknowledgement;
@@ -2098,10 +2101,15 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       ? value.quickAcknowledgement
       : reset("quickAcknowledgement", undefined);
   const memory = value.memory === undefined || value.memory === false ? value.memory : reset("memory", undefined);
-  const memorySource =
+  let memorySource =
     value.memorySource === undefined || isAgentMemorySource(value.memorySource)
       ? value.memorySource
       : reset("memorySource", undefined);
+  if (memorySource?.app === "hindsight" && value.memoryRecallBankIds !== undefined) {
+    if (isAgentMemoryRecallBankIds(value.memoryRecallBankIds, memorySource.bankId ?? agentMemoryAppAccountId(id)))
+      memorySource = { ...memorySource, recallBankIds: value.memoryRecallBankIds };
+    else repaired.push("memoryRecallBankIds");
+  }
   const ownBrowserSession =
     value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)
       ? value.ownBrowserSession

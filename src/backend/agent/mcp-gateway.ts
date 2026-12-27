@@ -21,6 +21,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   hasMcpCredentialHeader,
+  isMarketplaceHindsightSelfHosted,
   mcpConfigErrors,
   normalizeMcpConfig,
 } from "@openbot/contracts/ipc";
@@ -470,7 +471,8 @@ export class McpGateway {
     const saved = rows.find((row) => row.id === config.id);
     if (saved && signsInAs(saved)) return config;
     if (!rows.some((row) => row.id !== config.id && signsInAs(row))) return config;
-    return { ...config, url: mcpAccountUrl(config.url, randomUUID()) };
+    const accountId = isMarketplaceHindsightSelfHosted(config) ? `hindsight-${randomUUID()}` : randomUUID();
+    return { ...config, url: mcpAccountUrl(config.url, accountId) };
   }
 
   readonly remove = Effect.fn("McpGateway.remove")(function* (this: McpGateway, input: RemoveMcpServerInput) {

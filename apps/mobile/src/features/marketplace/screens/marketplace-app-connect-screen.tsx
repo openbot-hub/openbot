@@ -1,3 +1,4 @@
+import { agentMemoryServerHostLabel, HINDSIGHT_LOCAL_DEFAULT_URL, isValidMemoryAppUrl } from "@openbot/contracts/ipc";
 import { type McpAuthValues, mcpFlowComplete } from "@openbot/contracts/mcp-connect-flows";
 import { META_ADS_MCP_URL, mcpSignInReturnsToLoopback } from "@openbot/contracts/mcp-sign-in-return";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -6,11 +7,12 @@ import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import { useCSSVariable, useUniwind } from "uniwind";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { takesLoopbackSignInReturns } from "@/features/servers/model/loopback-sign-in-return";
 import { RELAY_PASTE_PLACEHOLDER } from "@/features/servers/model/use-mcp-sign-in-relay";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -21,12 +23,15 @@ import { typeScale } from "@/shared/lib/type-scale";
 import { Check, Lock } from "@/shared/ui/icons";
 import { ListingIcon } from "../components/marketplace-parts";
 import { appListings } from "../model/marketplace-listings";
-import { pluginConnectMethod } from "../model/plugin-connect";
+import { isHindsightApp, pluginConnectMethod } from "../model/plugin-connect";
 import { useMobilePlugins } from "../model/use-mobile-plugins";
 import { usePluginConnect } from "../model/use-plugin-connect";
 
+type HindsightServerChoice = "cloud" | "selfHosted";
+
 export function MarketplaceAppConnectScreen() {
   const { t } = useText();
+  const { theme } = useUniwind();
   const [muted] = useThemeColor(["muted"]);
   const actionForeground = String(useCSSVariable("--openbot-action-foreground"));
   const { serverId, slug } = useLocalSearchParams<{ serverId: string; slug: string }>();
@@ -36,6 +41,7 @@ export function MarketplaceAppConnectScreen() {
   const plugin = listing?.kind === "app" && listing.source === "plugin" ? listing.plugin : null;
   const app = plugin?.apps[0] ?? null;
   const canRelay = useMobileWorkspaceSelector((workspace) => workspace.canRelayMcpSignIn(serverId));
+  const offersSelfHosted = app !== null && isHindsightApp(app);
   const canReturnToApp = useMobileWorkspaceSelector((workspace) => workspace.canReturnMcpSignInToApp(serverId));
   const startMethod = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, startMethod);
@@ -43,6 +49,9 @@ export function MarketplaceAppConnectScreen() {
   const method = relaying && app ? pluginConnectMethod(app, true) : startMethod;
   const [values, setValues] = useState<McpAuthValues>({});
   const [address, setAddress] = useState("");
+  const [serverChoice, setServerChoice] = useState<HindsightServerChoice>("cloud");
+  const [serverUrl, setServerUrl] = useState("");
+  const [serverKey, setServerKey] = useState("");
   const phase = connect.state.phase;
   const working = phase === "working" || phase === "waiting";
   usePreventRemove(phase === "working", () => undefined);
@@ -57,6 +66,8 @@ export function MarketplaceAppConnectScreen() {
       </SheetScrollView>
     );
 
+  const selfHosted = offersSelfHosted && serverChoice === "selfHosted";
+  const selfHostedHost = isValidMemoryAppUrl(serverUrl) ? agentMemoryServerHostLabel(serverUrl) : null;
   const ready = method.kind === "link" || mcpFlowComplete(method.flow, values);
   const signingIn = connect.state.phase === "signIn" ? connect.state : null;
   const appUrl = app?.server.transport === "http" ? app.server.url : null;
@@ -78,14 +89,14 @@ export function MarketplaceAppConnectScreen() {
           headerBackButtonDisplayMode: "minimal",
         }}
       />
-      {method.kind === "key" ? (
+      {selfHosted || method.kind === "key" ? (
         <SheetSaveAction
           dirty
-          canSave={ready}
+          canSave={selfHosted ? serverUrl.trim().length > 0 : ready}
           pending={phase === "working"}
           label={t("mobile.marketplace.app.connect")}
           pendingLabel={t("mobile.marketplace.app.connecting")}
-          onSave={() => void connect.connect(values)}
+          onSave={() => void (selfHosted ? connect.connectSelfHosted(serverUrl, serverKey) : connect.connect(values))}
         />
       ) : null}
       <View className="items-center gap-3 px-4 pt-2">
@@ -95,11 +106,72 @@ export function MarketplaceAppConnectScreen() {
             {listing.name}
           </Typography.Heading>
           <Typography.Paragraph type="body-sm" align="center" className="text-grouped-secondary">
-            {method.kind === "key" ? t("mobile.marketplace.app.keyIntro") : method.flow.label}
+            {selfHosted
+              ? t("mobile.marketplace.app.hindsightSelfHosted")
+              : method.kind === "key"
+                ? t("mobile.marketplace.app.keyIntro")
+                : method.flow.label}
           </Typography.Paragraph>
         </View>
       </View>
-      {method.kind === "key" ? (
+      {offersSelfHosted ? (
+        <SettingsSection
+          footer={
+            selfHosted
+              ? selfHostedHost
+                ? t("mobile.marketplace.app.hindsightSelfHostedNote", { host: selfHostedHost })
+                : undefined
+              : t("mobile.marketplace.app.hindsightCloudNote")
+          }
+        >
+          <SettingsRow
+            trailing={
+              <SettingsPicker<HindsightServerChoice>
+                value={serverChoice}
+                options={[
+                  { value: "cloud", label: t("mobile.marketplace.app.hindsightCloud") },
+                  { value: "selfHosted", label: t("mobile.marketplace.app.hindsightSelfHosted") },
+                ]}
+                enabled={phase === "idle"}
+                dark={theme === "dark"}
+                label={t("mobile.marketplace.app.hindsightServer")}
+                onChange={(next) => {
+                  setServerChoice(next);
+                  connect.clearError();
+                }}
+              />
+            }
+          >
+            <Typography.Paragraph>{t("mobile.marketplace.app.hindsightServer")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
+      {selfHosted ? (
+        <View className="gap-4">
+          <SheetFormField
+            label={t("mobile.agent.memorySource.serverAddress")}
+            hint={t("mobile.marketplace.app.hindsightAddressHint")}
+            isRequired
+            placeholder={HINDSIGHT_LOCAL_DEFAULT_URL}
+            value={serverUrl}
+            editable={!working}
+            autoCapitalize="none"
+            autoCorrect={false}
+            inputMode="url"
+            onChangeText={setServerUrl}
+          />
+          <SheetFormField
+            label={t("mobile.agent.memorySource.apiKey")}
+            placeholder={t("mobile.agent.memorySource.apiKeyPlaceholder")}
+            value={serverKey}
+            editable={!working}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            onChangeText={setServerKey}
+          />
+        </View>
+      ) : method.kind === "key" ? (
         <View className="gap-4">
           {method.flow.fields.map((field) => (
             <SheetFormField
@@ -190,12 +262,14 @@ export function MarketplaceAppConnectScreen() {
         </View>
       )}
       <SaveError error={connect.error} cause={connect.errorCause} className="px-1" />
-      <View className="flex-row items-start justify-center gap-2 px-4">
-        <Lock color={String(muted)} size={14} style={{ marginTop: 2 }} />
-        <Typography.Paragraph type="body-xs" className="shrink text-grouped-secondary">
-          {method.kind === "key" ? t("mobile.marketplace.app.keySecure") : t("mobile.marketplace.app.signInIntro")}
-        </Typography.Paragraph>
-      </View>
+      {selfHosted ? null : (
+        <View className="flex-row items-start justify-center gap-2 px-4">
+          <Lock color={String(muted)} size={14} style={{ marginTop: 2 }} />
+          <Typography.Paragraph type="body-xs" className="shrink text-grouped-secondary">
+            {method.kind === "key" ? t("mobile.marketplace.app.keySecure") : t("mobile.marketplace.app.signInIntro")}
+          </Typography.Paragraph>
+        </View>
+      )}
     </SheetScrollView>
   );
 }

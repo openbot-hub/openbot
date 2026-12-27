@@ -24,6 +24,12 @@ export interface AgentRosterOptions {
   core: DatabaseCore;
 }
 
+function storedAgent(agent: AgentSummary) {
+  if (!agent.memorySource?.recallBankIds) return agent;
+  const { recallBankIds, ...memorySource } = agent.memorySource;
+  return { ...agent, memorySource, memoryRecallBankIds: recallBankIds };
+}
+
 export class AgentRoster {
   readonly #core: DatabaseCore;
 
@@ -78,7 +84,8 @@ export class AgentRoster {
     return payload.agents;
   }
 
-  replaceAgents(commandId: string, agents: AgentSummary[], eventType: string, modelChange?: AgentModelChange): void {
+  replaceAgents(commandId: string, roster: AgentSummary[], eventType: string, modelChange?: AgentModelChange): void {
+    const agents = roster.map(storedAgent);
     this.#core.dispatch(
       commandId,
       [
@@ -116,7 +123,7 @@ export class AgentRoster {
           aggregateType: "agents",
           aggregateId: "agents",
           eventType: "agents.rebased-after-delete",
-          payload: { agents: remainingAgents },
+          payload: { agents: remainingAgents.map(storedAgent) },
         },
       ],
       (db, sequences) => {

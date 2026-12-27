@@ -495,6 +495,14 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "该助手默认",
   "mobile.agent.memorySource.urlInvalid": "请输入 http:// 或 https:// 服务器地址。",
   "mobile.agent.memorySource.bankInvalid": "请输入更短的记忆库名称。",
+  "mobile.agent.memorySource.sharedOption": "{host} 上的 {name}",
+  "mobile.agent.memorySource.notConnected": "未连接",
+  "mobile.agent.memorySource.sharedUnavailable": "该助手目前无法使用此服务器。请检查应用及其助手访问权限。",
+  "mobile.agent.memorySource.banks": "记忆库",
+  "mobile.agent.memorySource.recallBanks": "更多要搜索的记忆库",
+  "mobile.agent.memorySource.recallBanksHint":
+    "每行输入一个记忆库，最多 {count} 个。助手会搜索这些记忆库，但只保存到自己的记忆库。",
+  "mobile.agent.memorySource.recallBanksInvalid": "请输入最多 {count} 个不同的记忆库，不要包含助手自己的记忆库。",
   "mobile.agent.builtinMemory.label": "OpenBot 记忆",
   "mobile.agent.builtinMemory.footer":
     "助手会保存并读取自己的记忆。关闭后只使用记忆应用，例如 Mem0。已保存的记忆会保留。",

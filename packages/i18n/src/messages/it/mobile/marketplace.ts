@@ -147,4 +147,12 @@ export const messages = {
   "mobile.marketplace.try.skillNotAdded": "Aggiungi la skill a un agente per provarla.",
   "mobile.marketplace.try.skillNotReady": "Attiva o aggiorna questa skill su un agente per provarla.",
   "mobile.marketplace.try.appNotConnected": "Connetti l’app per provarla.",
+  "mobile.marketplace.app.hindsightServer": "Connetti a",
+  "mobile.marketplace.app.hindsightCloud": "Hindsight Cloud",
+  "mobile.marketplace.app.hindsightSelfHosted": "Server self-hosted",
+  "mobile.marketplace.app.hindsightCloudNote":
+    "Questa app si connette a Hindsight Cloud. I ricordi vanno nel tuo account Hindsight.",
+  "mobile.marketplace.app.hindsightSelfHostedNote":
+    "Questa app si connette a {host}. I ricordi vanno su quel server, non su Hindsight Cloud.",
+  "mobile.marketplace.app.hindsightAddressHint": "Il computer che esegue OpenBot apre questo indirizzo.",
 } as const satisfies PartialTranslation<typeof source>;

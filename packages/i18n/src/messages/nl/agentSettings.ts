@@ -295,6 +295,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "Standaard voor deze agent",
   "agentSettings.memorySource.urlInvalid": "Voer een http://- of https://-serveradres in.",
   "agentSettings.memorySource.bankInvalid": "Voer een kortere naam voor de geheugenbank in.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} bewaart en vindt herinneringen op de {name}-server uit de Marktplaats. Agents met dezelfde geheugenbank delen herinneringen.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} heeft geen {name}-server om te gebruiken. Verbind er een in Marktplaats > Apps of geef {agent} daar toegang.",
+  "agentSettings.memorySource.moreBanks": "Meer geheugenbanken",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} vindt ook herinneringen in deze banken. Opslaan gebeurt alleen in de eigen geheugenbank.",
+  "agentSettings.memorySource.moreBanksHint": "Eén bank per regel, maximaal {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Voer maximaal {limit} verschillende banken in, zonder de eigen geheugenbank van de agent.",
   "agentSettings.memorySource.readFailed": "Kan de geheugeninstelling niet lezen.",
   "agentSettings.browserProfile.label": "Browserprofiel",
   "agentSettings.browserProfile.shared": "Gedeeld",

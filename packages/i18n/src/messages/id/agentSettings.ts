@@ -287,6 +287,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "Bawaan untuk agen ini",
   "agentSettings.memorySource.urlInvalid": "Masukkan alamat server http:// atau https://.",
   "agentSettings.memorySource.bankInvalid": "Gunakan nama bank memori yang lebih pendek.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} menyimpan dan mencari memorinya di server {name} dari Marketplace. Agen yang memakai bank memori yang sama berbagi memori.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} tidak punya server {name} yang bisa dipakai. Hubungkan server di Marketplace > Aplikasi, atau beri {agent} akses di sana.",
+  "agentSettings.memorySource.moreBanks": "Bank memori lain",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} juga mencari memori di bank ini. Penyimpanan hanya ke bank memorinya sendiri.",
+  "agentSettings.memorySource.moreBanksHint": "Satu bank per baris, maksimal {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Masukkan maksimal {limit} bank yang berbeda, tanpa bank memori milik agen sendiri.",
   "agentSettings.memorySource.readFailed": "Gagal membaca pengaturan memori.",
   "agentSettings.browserProfile.label": "Profil browser",
   "agentSettings.browserProfile.shared": "Bersama",

@@ -487,6 +487,14 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "ค่าเริ่มต้นสำหรับเอเจนต์นี้",
   "mobile.agent.memorySource.urlInvalid": "ป้อนที่อยู่เซิร์ฟเวอร์ http:// หรือ https://",
   "mobile.agent.memorySource.bankInvalid": "ป้อนชื่อคลังความจำที่สั้นกว่านี้",
+  "mobile.agent.memorySource.sharedOption": "{name} บน {host}",
+  "mobile.agent.memorySource.notConnected": "ไม่ได้เชื่อมต่อ",
+  "mobile.agent.memorySource.sharedUnavailable": "เอเจนต์นี้ใช้เซิร์ฟเวอร์นี้ไม่ได้ในขณะนี้ ตรวจสอบแอปและสิทธิ์เข้าถึงของเอเจนต์",
+  "mobile.agent.memorySource.banks": "คลังความจำ",
+  "mobile.agent.memorySource.recallBanks": "คลังอื่นที่จะค้นหา",
+  "mobile.agent.memorySource.recallBanksHint":
+    "ป้อนหนึ่งคลังต่อบรรทัด สูงสุด {count} คลัง เอเจนต์จะค้นหาในคลังเหล่านี้และบันทึกเฉพาะในคลังความจำของตัวเอง",
+  "mobile.agent.memorySource.recallBanksInvalid": "ป้อนคลังที่ไม่ซ้ำกันได้สูงสุด {count} คลัง โดยไม่รวมคลังความจำของเอเจนต์เอง",
   "mobile.agent.builtinMemory.label": "ความจำของ OpenBot",
   "mobile.agent.builtinMemory.footer":
     "เอเจนต์บันทึกและอ่านความจำของตัวเอง ปิดเพื่อใช้เฉพาะแอปความจำ เช่น Mem0 ความจำที่บันทึกไว้ยังคงอยู่",

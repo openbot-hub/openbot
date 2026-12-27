@@ -180,4 +180,13 @@ export const messages = {
   "mcp.installLink.refused.credentials":
     "リンクにヘッダーまたは環境変数が含まれています。OpenBot はリンクからキーを受け取りません。サーバーはサインインを使う必要があります。",
   "mcp.installLink.refused.url": "リンク内のサーバーアドレスは有効な http または https アドレスではありません。",
+  "mcp.hindsight.selfHosted": "セルフホスト",
+  "mcp.hindsight.cloudDescription":
+    "{host} の OpenBot が Hindsight Cloud に接続します。エージェントが保存したメモリーは、あなたの Hindsight Cloud アカウントに送られます。",
+  "mcp.hindsight.cloudReplacesSelfHosted":
+    "その後、このサーバーをメモリーに使っているエージェントは、メモリーを Hindsight Cloud に送るようになります。",
+  "mcp.hindsight.selfHostedDescription":
+    "{host} の OpenBot が {address} に接続します。エージェントが保存したメモリーは Hindsight Cloud ではなく、このサーバーに送られます。",
+  "mcp.hindsight.selfHostedNoAddress":
+    "Hindsight サーバーのアドレスを入力してください。エージェントが保存したメモリーは Hindsight Cloud ではなく、そのサーバーに送られます。",
 } as const satisfies PartialTranslation<typeof source>;

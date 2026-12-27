@@ -277,6 +277,14 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "ค่าเริ่มต้นสำหรับเอเจนต์นี้",
   "agentSettings.memorySource.urlInvalid": "ป้อนที่อยู่เซิร์ฟเวอร์ http:// หรือ https://",
   "agentSettings.memorySource.bankInvalid": "ป้อนชื่อคลังความจำที่สั้นกว่านี้",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} บันทึกและค้นหาความจำบนเซิร์ฟเวอร์ {name} จากมาร์เก็ตเพลส เอเจนต์ที่ใช้คลังความจำเดียวกันจะใช้ความจำร่วมกัน",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} ไม่มีเซิร์ฟเวอร์ {name} ให้ใช้ เชื่อมต่อเซิร์ฟเวอร์ในมาร์เก็ตเพลส > แอป หรือให้สิทธิ์เข้าถึงแก่ {agent} ที่นั่น",
+  "agentSettings.memorySource.moreBanks": "คลังความจำเพิ่มเติม",
+  "agentSettings.memorySource.moreBanksDescription": "{agent} ค้นหาความจำในคลังเหล่านี้ด้วย แต่บันทึกเฉพาะในคลังความจำของตัวเอง",
+  "agentSettings.memorySource.moreBanksHint": "หนึ่งคลังต่อบรรทัด สูงสุด {limit}",
+  "agentSettings.memorySource.moreBanksInvalid": "ป้อนคลังที่ไม่ซ้ำกันได้สูงสุด {limit} คลัง โดยไม่รวมคลังความจำของเอเจนต์เอง",
   "agentSettings.memorySource.readFailed": "อ่านการตั้งค่าความจำไม่ได้",
   "agentSettings.browserProfile.label": "โปรไฟล์เบราว์เซอร์",
   "agentSettings.browserProfile.shared": "แชร์",

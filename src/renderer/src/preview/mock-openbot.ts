@@ -44,6 +44,7 @@ import {
   type AgentMemoryLimitPreference,
   type AgentMemorySelection,
   type AgentMemorySelectionState,
+  type AgentMemorySourceAccount,
   type AgentProviderId,
   type AgentRuntimeSnapshot,
   type AgentSkillLimitPreference,
@@ -75,7 +76,9 @@ import {
   agentExclusionCoverage,
   agentExternalMemory,
   agentFolderCoverage,
+  agentMemoryAppAccountId,
   agentMemoryAppHasAuthHeader,
+  agentMemoryAppServerId,
   agentMemoryAppUsesSelfHosted,
   agentMemoryChoice,
   agentMemoryEnabled,
@@ -160,6 +163,7 @@ import {
   type FilePreview,
   folderInside,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  hindsightSingleBankUrl,
   hostAgentMemoryLimit,
   hostAgentSkillLimit,
   hostMemoryReview,
@@ -168,6 +172,8 @@ import {
   isAgentMemoryLimit,
   isAgentSkillLimit,
   isAgentSummary,
+  isMarketplaceHindsightSelfHosted,
+  isMarketplaceHindsightServer,
   isMemoryReviewInterval,
   isPromptCacheTtl,
   isSkillLearningMode,
@@ -176,6 +182,7 @@ import {
   type MacPermissionId,
   type McpAccessSnapshot,
   type McpServerAccess,
+  type McpServerConfig,
   MESSAGE_PIN_TEXT_LIMIT,
   MESSAGE_PIN_THREAD_TITLE_LIMIT,
   MESSAGE_PINS_LIMIT,
@@ -956,7 +963,28 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     mine: Object.fromEntries(mcpServers.map((server) => [server.id, "manage" as const])),
     servers: { [GITHUB_CONNECTOR_MCP_SERVER_ID]: copyMcpServerAccess(DEFAULT_MCP_SERVER_ACCESS), ...clone(mcpAccess) },
   });
+  const mockAgentCanUseMcp = (agentId: string, mcpServerId: string) => {
+    const allowed = mcpAccess[mcpServerId]?.agents ?? null;
+    return allowed === null || allowed.includes(agentId);
+  };
   let mcpSignedIn = new Set<string>();
+  const mockSharedMemoryServer = (config: McpServerConfig): AgentMemorySourceAccount => ({
+    mcpServerId: config.id,
+    name: config.name.slice(0, 200),
+    signedIn:
+      config.enabled &&
+      (isMarketplaceHindsightSelfHosted(config) ||
+        agentMemoryAppHasAuthHeader(config) ||
+        mcpSignedIn.has(config.id) ||
+        mcpSignedInUrls.has(config.url)),
+    shared: true,
+    url: withoutMcpAccountFragment(config.url).replace(/\?.*$/u, ""),
+  });
+  const mockSharedMemoryServers = (agentId: string) =>
+    mcpServers
+      .filter((config) => isMarketplaceHindsightServer(config) && mockAgentCanUseMcp(agentId, config.id))
+      .map(mockSharedMemoryServer)
+      .filter((server) => server.signedIn);
   let mcpLost = new Set<string>(["mcp-figma"]);
   let mcpSignedInUrls = new Set<string>();
   let cancelPendingMcpSignIn: (() => void) | null = null;
@@ -3003,8 +3031,28 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const source = agentExternalMemory(agent);
         const config = source ? mcpServers.find((candidate) => candidate.id === source.mcpServerId) : undefined;
         const selfHosted = source !== null && config !== undefined && agentMemoryAppUsesSelfHosted(source.app, config);
+        const sharedServers = mockSharedMemoryServers(agentId);
+        const banks = {
+          ...(source?.bankId ? { bankId: source.bankId } : {}),
+          ...(source?.recallBankIds?.length && !hindsightSingleBankUrl(config?.url ?? "")
+            ? { recallBankIds: source.recallBankIds }
+            : {}),
+        };
+        if (source && source.mcpServerId !== agentMemoryAppServerId(source.app, agentId)) {
+          const { app, mcpServerId } = source;
+          const server = sharedServers.find((candidate) => candidate.mcpServerId === mcpServerId);
+          return {
+            memory: agentMemoryChoice(agent),
+            account: {
+              ...(server ?? { mcpServerId, name: AGENT_MEMORY_APP_NAMES[app], signedIn: false, shared: true }),
+              ...banks,
+            },
+            sharedServers,
+          };
+        }
         return {
           memory: agentMemoryChoice(agent),
+          sharedServers,
           account: source
             ? {
                 mcpServerId: source.mcpServerId,
@@ -3017,12 +3065,28 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
                       ...(agentMemoryAppHasAuthHeader(config) ? { hasApiKey: true } : {}),
                     }
                   : {}),
-                ...(source.bankId ? { bankId: source.bankId } : {}),
+                ...banks,
               }
             : null,
         };
       },
       updateAgentMemorySource: async (input) => {
+        const before = requireMockAgent(input.agentId).memorySource;
+        const config = mcpServers.find((server) => server.id === input.mcpServerId);
+        if (
+          isAgentMemoryApp(input.memory) &&
+          input.mcpServerId !== agentMemoryAppServerId(input.memory, input.agentId) &&
+          !(
+            input.memory === "hindsight" &&
+            mockSharedMemoryServers(input.agentId).some((server) => server.mcpServerId === input.mcpServerId)
+          )
+        )
+          throw new Error(sourceText("error.agent.memorySourceAccount"));
+        const primaryBankId = input.bankId ?? agentMemoryAppAccountId(input.agentId);
+        const kept = before?.mcpServerId === input.mcpServerId ? (before?.recallBankIds ?? []) : [];
+        const recallBankIds = hindsightSingleBankUrl(config?.url ?? "")
+          ? []
+          : (input.recallBankIds ?? kept.filter((bank) => bank !== primaryBankId));
         await api.agent.updateAgent({
           agentId: input.agentId,
           memory: input.memory !== "off",
@@ -3032,6 +3096,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
                   app: input.memory,
                   mcpServerId: input.mcpServerId,
                   ...(input.memory === "hindsight" && input.bankId ? { bankId: input.bankId } : {}),
+                  ...(input.memory === "hindsight" && recallBankIds.length > 0 ? { recallBankIds } : {}),
                 }
               : null,
         });

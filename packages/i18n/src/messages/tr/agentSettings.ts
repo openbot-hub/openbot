@@ -297,6 +297,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "Bu ajan için varsayılan",
   "agentSettings.memorySource.urlInvalid": "Bir http:// veya https:// sunucu adresi girin.",
   "agentSettings.memorySource.bankInvalid": "Daha kısa bir bellek bankası adı girin.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent}, anılarını Pazar yeri'ndeki {name} sunucusuna kaydeder ve orada bulur. Aynı bellek bankasını kullanan ajanlar anıları paylaşır.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} için kullanılabilir bir {name} sunucusu yok. Pazar yeri > Uygulamalar bölümünde bir sunucu bağlayın veya {agent} için orada erişim verin.",
+  "agentSettings.memorySource.moreBanks": "Diğer bellek bankaları",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent} bu bankalardaki anıları da bulur. Yalnızca kendi bellek bankasına kaydeder.",
+  "agentSettings.memorySource.moreBanksHint": "Her satıra bir banka, en fazla {limit}",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "Ajanın kendi bellek bankası hariç en fazla {limit} farklı banka girin.",
   "agentSettings.memorySource.readFailed": "Bellek ayarı okunamadı.",
   "agentSettings.browserProfile.label": "Tarayıcı profili",
   "agentSettings.browserProfile.shared": "Paylaşılan",

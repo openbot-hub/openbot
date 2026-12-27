@@ -291,6 +291,14 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "该助手默认",
   "agentSettings.memorySource.urlInvalid": "请输入 http:// 或 https:// 服务器地址。",
   "agentSettings.memorySource.bankInvalid": "请输入更短的记忆库名称。",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} 在市场中连接的 {name} 服务器上保存和查找记忆。使用同一记忆库的助手会共享记忆。",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} 没有可用的 {name} 服务器。请在“市场 > 应用”中连接服务器，或在那里授予 {agent} 访问权限。",
+  "agentSettings.memorySource.moreBanks": "更多记忆库",
+  "agentSettings.memorySource.moreBanksDescription": "{agent} 也会在这些记忆库中查找记忆，但只保存到自己的记忆库。",
+  "agentSettings.memorySource.moreBanksHint": "每行一个记忆库，最多 {limit} 个",
+  "agentSettings.memorySource.moreBanksInvalid": "请输入最多 {limit} 个不同的记忆库，不要包含助手自己的记忆库。",
   "agentSettings.memorySource.readFailed": "无法读取记忆设置。",
   "agentSettings.browserProfile.label": "浏览器配置文件",
   "agentSettings.browserProfile.shared": "共用",

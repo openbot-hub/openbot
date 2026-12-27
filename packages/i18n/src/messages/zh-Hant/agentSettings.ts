@@ -293,6 +293,14 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "該助手預設",
   "agentSettings.memorySource.urlInvalid": "請輸入 http:// 或 https:// 伺服器地址。",
   "agentSettings.memorySource.bankInvalid": "請輸入更短的記憶庫名稱。",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent} 在市場中連線的 {name} 伺服器上儲存和查詢記憶。使用同一記憶庫的助手會共享記憶。",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent} 沒有可用的 {name} 伺服器。請在「市場 > 應用」中連線伺服器，或在那裡授予 {agent} 存取權限。",
+  "agentSettings.memorySource.moreBanks": "更多記憶庫",
+  "agentSettings.memorySource.moreBanksDescription": "{agent} 也會在這些記憶庫中查詢記憶，但只儲存到自己的記憶庫。",
+  "agentSettings.memorySource.moreBanksHint": "每行一個記憶庫，最多 {limit} 個",
+  "agentSettings.memorySource.moreBanksInvalid": "請輸入最多 {limit} 個不同的記憶庫，不要包含助手自己的記憶庫。",
   "agentSettings.memorySource.readFailed": "無法讀取記憶設定。",
   "agentSettings.browserProfile.label": "瀏覽器設定檔",
   "agentSettings.browserProfile.shared": "共用",

@@ -286,6 +286,16 @@ export const messages = {
   "agentSettings.memorySource.bankPlaceholder": "이 에이전트 기본값",
   "agentSettings.memorySource.urlInvalid": "http:// 또는 https:// 서버 주소를 입력하세요.",
   "agentSettings.memorySource.bankInvalid": "메모리 뱅크 이름을 더 짧게 입력하세요.",
+  "agentSettings.memorySource.sharedDescription":
+    "{agent}이(가) 마켓플레이스의 {name} 서버에 메모리를 저장하고 찾습니다. 같은 메모리 뱅크를 쓰는 에이전트는 메모리를 공유합니다.",
+  "agentSettings.memorySource.sharedEmpty":
+    "{agent}이(가) 사용할 수 있는 {name} 서버가 없습니다. 마켓플레이스 > 앱에서 서버를 연결하거나 {agent}에게 접근 권한을 주세요.",
+  "agentSettings.memorySource.moreBanks": "추가 메모리 뱅크",
+  "agentSettings.memorySource.moreBanksDescription":
+    "{agent}이(가) 이 뱅크에서도 메모리를 찾습니다. 저장은 자신의 메모리 뱅크에만 합니다.",
+  "agentSettings.memorySource.moreBanksHint": "한 줄에 하나씩, 최대 {limit}개",
+  "agentSettings.memorySource.moreBanksInvalid":
+    "서로 다른 뱅크를 최대 {limit}개까지 입력하세요. 에이전트 자신의 메모리 뱅크는 제외하세요.",
   "agentSettings.memorySource.readFailed": "메모리 설정을 읽지 못했어요.",
   "agentSettings.browserProfile.label": "브라우저 프로필",
   "agentSettings.browserProfile.shared": "공유",

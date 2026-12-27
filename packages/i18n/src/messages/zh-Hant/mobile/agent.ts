@@ -497,6 +497,14 @@ export const messages = {
   "mobile.agent.memorySource.bankPlaceholder": "該助手預設",
   "mobile.agent.memorySource.urlInvalid": "請輸入 http:// 或 https:// 伺服器地址。",
   "mobile.agent.memorySource.bankInvalid": "請輸入更短的記憶庫名稱。",
+  "mobile.agent.memorySource.sharedOption": "{host} 上的 {name}",
+  "mobile.agent.memorySource.notConnected": "未連線",
+  "mobile.agent.memorySource.sharedUnavailable": "該助手目前無法使用此伺服器。請檢查應用及其助手存取權限。",
+  "mobile.agent.memorySource.banks": "記憶庫",
+  "mobile.agent.memorySource.recallBanks": "更多要搜尋的記憶庫",
+  "mobile.agent.memorySource.recallBanksHint":
+    "每行輸入一個記憶庫，最多 {count} 個。助手會搜尋這些記憶庫，但只儲存到自己的記憶庫。",
+  "mobile.agent.memorySource.recallBanksInvalid": "請輸入最多 {count} 個不同的記憶庫，不要包含助手自己的記憶庫。",
   "mobile.agent.builtinMemory.label": "OpenBot 記憶",
   "mobile.agent.builtinMemory.footer":
     "助手會儲存並讀取自己的記憶。關閉後只使用記憶應用，例如 Mem0。已儲存的記憶會保留。",
