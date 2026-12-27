@@ -602,6 +602,38 @@ try {
     otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
+  const browserProxyPlace = "Browser proxy";
+  const browserProxyQueries = ["proxy", "HTTPS_PROXY", "browser proxy", "socks5 for the browser", "browser vpn"];
+  const otherBrowserQueries = ["open links in browser", "network", "browser cookies"];
+  const providerProxyQuery = "Claude proxy";
+  const browserPlaceQueries = [...browserProxyQueries, ...otherBrowserQueries, providerProxyQuery];
+  const browserPlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${browserPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const browserPlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of browserPlaceQueries.entries()) {
+    const match = await logged(setting, browserPlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    browserPlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A question about a proxy for the browser finds Browser proxy, and other questions keep their result",
+    browserProxyQueries.every((setting) => browserPlaceTitles.get(setting)?.[0] === browserProxyPlace) &&
+      otherBrowserQueries.every((setting) => !browserPlaceTitles.get(setting)?.includes(browserProxyPlace)) &&
+      browserPlaceTitles.get(providerProxyQuery)?.includes("Providers") === true,
+    JSON.stringify(Object.fromEntries(browserPlaceTitles)),
+  );
   const handoffPlace = "Handoffs per request";
   const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];
   const voiceQueries = ["hands free", "channel voice settings"];
