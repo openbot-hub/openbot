@@ -1538,21 +1538,8 @@ export class ChannelService {
     };
   }
 
-  #scheduling(): { tasks: ReadonlyMap<string, ChannelTask>; assignments: ChannelAssignment[] } {
-    const ids = this.store.ids();
-    return {
-      tasks: new Map(ids.flatMap((id) => this.store.tasks(id)).map((task) => [task.id, task])),
-      assignments: ids.flatMap((id) => this.store.assignments(id)).filter(activeAssignment),
-    };
-  }
-
-  #waitsForWork(
-    task: ChannelTask,
-    tasks: ReadonlyMap<string, ChannelTask>,
-    assignments: readonly ChannelAssignment[],
-  ): boolean {
-    const root = tasks.get(task.rootTaskId);
-    if (stopped(root)) return true;
+  #waitsForWork(task: ChannelTask, assignments: readonly ChannelAssignment[]): boolean {
+    if (stopped(this.store.taskById(task.rootTaskId))) return true;
     return (
       assignments.some(
         (assignment) =>
@@ -1562,7 +1549,7 @@ export class ChannelService {
       (task.ownerAgentId !== null && this.#agentAtChannelLimit(task.ownerAgentId, assignments)) ||
       this.#channelFull(task.channelId, assignments) ||
       task.dependencies.some((id) => {
-        const dependency = tasks.get(id);
+        const dependency = this.store.taskById(id);
         return !dependency || !settled(dependency);
       })
     );
@@ -1584,14 +1571,10 @@ export class ChannelService {
     return this.hooks.channelTurnLimit?.(agentId) ?? 1;
   }
 
-  #waiterReady(
-    waiter: ChannelTask,
-    tasks: ReadonlyMap<string, ChannelTask>,
-    assignments: readonly ChannelAssignment[],
-  ): boolean {
+  #waiterReady(waiter: ChannelTask, assignments: readonly ChannelAssignment[]): boolean {
     const ownerAgentId = waiter.ownerAgentId;
     if (waiter.state !== "queued" || !ownerAgentId || this.#deletedChannels.has(waiter.channelId)) return false;
-    if (this.#waitsForWork(waiter, tasks, assignments)) return false;
+    if (this.#waitsForWork(waiter, assignments)) return false;
     if (this.hooks.busy(ownerAgentId, waiter.channelId) || this.hooks.usageLimited?.(ownerAgentId)) return false;
     const channel = this.store.get(waiter.channelId);
     return (
@@ -1601,14 +1584,10 @@ export class ChannelService {
     );
   }
 
-  #olderWaiter(
-    task: ChannelTask,
-    tasks: ReadonlyMap<string, ChannelTask>,
-    assignments: readonly ChannelAssignment[],
-  ): ChannelTask | undefined {
+  #olderWaiter(task: ChannelTask, assignments: readonly ChannelAssignment[]): ChannelTask | undefined {
     let ahead = true;
     for (const id of this.#resourceQueue) {
-      const candidate = tasks.get(id);
+      const candidate = this.store.taskById(id);
       if (candidate?.state !== "queued") {
         this.#resourceQueue.delete(id);
       } else if (task.id === id) {
@@ -1616,7 +1595,7 @@ export class ChannelService {
       } else if (
         ahead &&
         resourcesConflict(task.resources, candidate.resources) &&
-        this.#waiterReady(candidate, tasks, assignments)
+        this.#waiterReady(candidate, assignments)
       ) {
         return candidate;
       }
@@ -1624,13 +1603,9 @@ export class ChannelService {
     return undefined;
   }
 
-  #reserveResources(
-    task: ChannelTask,
-    tasks: ReadonlyMap<string, ChannelTask>,
-    assignments: readonly ChannelAssignment[],
-  ): boolean {
+  #reserveResources(task: ChannelTask, assignments: readonly ChannelAssignment[]): boolean {
     const occupied = assignments.some(({ resources }) => resourcesConflict(task.resources, resources));
-    const first = occupied ? undefined : this.#olderWaiter(task, tasks, assignments);
+    const first = occupied ? undefined : this.#olderWaiter(task, assignments);
     if (!occupied && !first) {
       this.#resourceQueue.delete(task.id);
       return true;
@@ -1647,10 +1622,10 @@ export class ChannelService {
   #wakeHeldBehind(): Effect.Effect<void, ChannelOperationError> {
     return Effect.gen({ self: this }, function* () {
       if (!this.#heldBehind.size) return;
-      const { tasks, assignments } = yield* channelSync(() => this.#scheduling());
+      const assignments = yield* channelSync(() => this.store.allAssignmentsInStates(ACTIVE_ASSIGNMENT_STATES));
       for (const [waiterId, channelIds] of [...this.#heldBehind]) {
-        const waiter = tasks.get(waiterId);
-        if (waiter && (yield* channelSync(() => this.#waiterReady(waiter, tasks, assignments)))) continue;
+        const waiter = yield* channelSync(() => this.store.taskById(waiterId));
+        if (waiter && (yield* channelSync(() => this.#waiterReady(waiter, assignments)))) continue;
         this.#heldBehind.delete(waiterId);
         for (const channelId of channelIds) yield* this.wake(channelId);
       }
@@ -2308,9 +2283,9 @@ export class ChannelService {
         this.publish(channelId);
         continue;
       }
-      const { tasks: allTasks, assignments: allAssignments } = yield* channelSync(() => this.#scheduling());
-      if (this.#waitsForWork(task, allTasks, allAssignments)) continue;
-      const ready = yield* channelSync(() => this.#reserveResources(task, allTasks, allAssignments));
+      const active = yield* channelSync(() => this.store.allAssignmentsInStates(ACTIVE_ASSIGNMENT_STATES));
+      if (yield* channelSync(() => this.#waitsForWork(task, active))) continue;
+      const ready = yield* channelSync(() => this.#reserveResources(task, active));
       if (!ready) continue;
       const assignment: ChannelAssignment = {
         id: randomUUID(),
@@ -2613,7 +2588,7 @@ export class ChannelService {
 
   taskWaits(channelId: string, tasks: readonly ChannelTask[]): ChannelTaskWait[] {
     const assignments = this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES);
-    let scheduling: { tasks: ReadonlyMap<string, ChannelTask>; assignments: ChannelAssignment[] } | undefined;
+    let active: ChannelAssignment[] | undefined;
     const parallelLimit = channelParallelLimit(this.store.get(channelId));
     const byId = new Map(tasks.map((task) => [task.id, task]));
     let stored: Map<string, ChannelTask> | undefined;
@@ -2666,8 +2641,8 @@ export class ChannelService {
         ];
       if (this.hooks.busy(agentId, channelId)) return [{ taskId: task.id, agentId, reason: "agent-working" }];
       if (!task.resources.some(reserves)) return [];
-      scheduling ??= this.#scheduling();
-      const held = this.#resourceWait(task, scheduling.tasks, scheduling.assignments);
+      active ??= this.store.allAssignmentsInStates(ACTIVE_ASSIGNMENT_STATES);
+      const held = this.#resourceWait(task, active);
       return held ? [{ taskId: task.id, agentId, reason: "resource", ...held }] : [];
     });
   }
@@ -2701,12 +2676,10 @@ export class ChannelService {
 
   #resourceWait(
     task: ChannelTask,
-    tasks: ReadonlyMap<string, ChannelTask>,
     assignments: readonly ChannelAssignment[],
   ): { resource: "browser" | "folder"; folderName?: string; holderAgentId?: string } | null {
     const holding = assignments.find((assignment) => resourcesConflict(task.resources, assignment.resources));
-    const waiter =
-      holding || !this.#resourceQueue.has(task.id) ? undefined : this.#olderWaiter(task, tasks, assignments);
+    const waiter = holding || !this.#resourceQueue.has(task.id) ? undefined : this.#olderWaiter(task, assignments);
     const holderAgentId = holding?.agentId ?? waiter?.ownerAgentId;
     const resource = conflictingResource(task.resources, holding?.resources ?? waiter?.resources ?? []);
     if (!holderAgentId || !resource) return null;
