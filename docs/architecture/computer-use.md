@@ -455,7 +455,7 @@ the game data (at most 24 MB) and loads the engine from `openbot-game-engine://e
 scheme that serves only the four engine files. The build runs before each test and after each
 completed turn, before the version is saved. A build with the same source files is skipped. The page
 runs in the same sandbox as a web game. The private test uses the debug engine, so script errors
-reach the agent.
+reach the agent. A host without the engine refuses to test a Godot game and tells the agent why.
 
 `GameEngineStatus` holds the last problem of each game: `offline` (the download has no connection),
 `space` (the disk is full) or `broken` (the project does not build). When a build fails, the older
