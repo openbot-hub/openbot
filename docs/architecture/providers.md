@@ -3706,9 +3706,11 @@ the old provider value. No SQL migration is required.
 The ACP registry uses `https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json`.
 Registry installation records are separate from saved custom-agent configuration. Native and npm
 distributions use staged installation and published integrity data. A `uvx` entry requires `uvx`
-on the host. An ACP initialization check runs before activation. Failed or cancelled preparation
-keeps the previous command. Removal stops the idle ACP runtime and removes managed files only;
-it keeps saved agent IDs, settings, secrets, workspaces, and conversations. Manual commands remain
+on the host. A `.tar.bz2` entry, such as Goose, requires `bzip2` on a Linux host, because GNU `tar`
+starts it; `scripts/hosting/packages.txt` installs it on servers. Other archive types, such as
+`.tar.xz`, are refused before the download. An ACP initialization check runs before activation.
+Failed or cancelled preparation keeps the previous command. Removal stops the idle ACP runtime and
+removes managed files only; it keeps saved agent IDs, settings, secrets, workspaces, and conversations. Manual commands remain
 available. Installation always targets the selected host.
 
 ## Pi
