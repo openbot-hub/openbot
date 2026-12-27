@@ -5,9 +5,11 @@ type IdleSessionRelease = "released" | "held" | "gone";
 
 export interface CodexIdleSessionsOptions {
   releaseAfterMs: number;
+  retiredAppReleaseMs: number;
   idleLimit: number;
   scope(): Scope.Scope;
   tracks(externalThreadId: string, client: AgentClient): boolean;
+  holdsRetiredApp(externalThreadId: string): boolean;
   release(externalThreadId: string, client: AgentClient): Effect.Effect<IdleSessionRelease>;
 }
 
@@ -70,10 +72,12 @@ export class CodexIdleSessions {
 
   #arm(externalThreadId: string, session: IdleSession): void {
     this.#disarm(session);
+    const { holdsRetiredApp, releaseAfterMs, retiredAppReleaseMs } = this.#options;
+    const delayMs = holdsRetiredApp(externalThreadId) ? Math.min(retiredAppReleaseMs, releaseAfterMs) : releaseAfterMs;
     session.timer = setTimeout(() => {
       session.timer = null;
       this.#release(externalThreadId, session);
-    }, this.#options.releaseAfterMs);
+    }, delayMs);
     session.timer.unref?.();
   }
 

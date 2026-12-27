@@ -223,6 +223,13 @@ interface Report {
     replacedAfterSubagent: boolean;
     replacedAfterRestart: boolean;
   };
+  switchedOffApp?: {
+    keptDuringTurn: boolean;
+    keptWithTerminal: boolean;
+    keptWithSubagent: boolean;
+    otherChatKept: boolean;
+    nextSessionKept: boolean;
+  };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
   archivedThreads?: {
     archivedWhileAgentWorks: boolean;
@@ -298,7 +305,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 let sharedInstructions = EMPTY_HOST_SHARED_INSTRUCTIONS;
 
 async function startApp(
-  codexIdleSessions: { releaseAfterMs: number; idleLimit: number },
+  codexIdleSessions: { releaseAfterMs: number; idleLimit: number; retiredAppReleaseMs?: number },
   providerIdleRelease?: { afterMs: number; checkMs: number },
 ) {
   const database = new OpenBotDatabase(userData);
@@ -468,6 +475,74 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     keptWithSubagentAfterRelease,
     replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
     replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
+  };
+}
+
+async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOffApp"]>> {
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 10, retiredAppReleaseMs: 200 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready for the app", () => app.agents.getStatus().phase === "ready");
+  const servers = await runCauseEffect(
+    app.agents.saveMcpServer({
+      config: {
+        id: "",
+        name: "notes",
+        transport: "stdio",
+        enabled: false,
+        command: "notes-app",
+        args: [],
+        env: [],
+        envPassthrough: [],
+        workingDirectory: "",
+        url: "",
+        headers: [],
+      },
+    }),
+  );
+  const mcpServerId = servers.find(({ name }) => name === "notes")?.id ?? "";
+  const { agentId, thread } = await createAgent(app, "Apps");
+  const from = protocol().length;
+  const released = () => count("thread/unsubscribe", thread, from) > 0;
+  const checks = () => count("thread/backgroundTerminals/list", thread, from);
+  control({ holdTurns: true, terminals: true, subagent: true });
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start a server." }));
+  await waitFor("the turn that uses the app", () => count("turn/start", thread, from) > 0);
+  await waitFor("the running message", () =>
+    app.agents.listQueue(agentId).deliveries.some((delivery) => delivery.status === "running"),
+  );
+  await runCauseEffect(app.agents.setMcpServerEnabled({ mcpServerId, enabled: false }));
+  const keptDuringTurn = !released();
+  control({ terminals: true, subagent: true });
+  await waitFor("the turn to end", () => idle(app, agentId));
+  const other = await createAgent(app, "Other");
+  control({ terminals: true });
+  const child = `child-of-${thread}`;
+  const keptWithSubagent = !released();
+  await waitFor("the subagent to end", () =>
+    protocol()
+      .slice(from)
+      .some((line) => line.sent && line.threadId === child),
+  );
+  const held = checks();
+  await waitFor("two more terminal checks", () => checks() >= held + 2);
+  const keptWithTerminal = !released();
+  control({});
+  await waitFor("the release after the background work", released);
+  const otherChatKept = count("thread/unsubscribe", other.thread, from) === 0;
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Continue without the app." }));
+  const session = await waitFor("the next message to end", () => {
+    const current = app.store.activeProviderSession(agentId)?.externalSessionId;
+    return current && current !== thread && count("turn/start", current) > 0 && idle(app, agentId) ? current : null;
+  });
+  const again = await nextTurn(app, agentId, session);
+  return {
+    keptDuringTurn,
+    keptWithTerminal,
+    keptWithSubagent,
+    otherChatKept,
+    nextSessionKept: again.sameSession && !again.resumedBeforeTurn && again.newThreads === 0,
   };
 }
 
@@ -1030,6 +1105,9 @@ try {
   errors.push(...app.errors.splice(0));
   report.sharedRules = await changeSharedRules();
 
+  report.switchedOffApp = await switchOffAppDuringTurn();
+  errors.push(...app.errors.splice(0));
+
   const deleted = await createAgent(app, "Delete");
   const workspace = app.store.list().find((agent) => agent.id === deleted.agentId)?.workspacePath ?? "";
   const deleteFrom = protocol().length;
@@ -1089,6 +1167,7 @@ try {
         voice.next.newThreads === 0 &&
         !voice.next.resumedBeforeTurn,
     ) &&
+    Object.values(report.switchedOffApp).every(Boolean) &&
     report.delete.archivedBeforeReturn &&
     report.delete.workspaceRemoved &&
     report.archivedThreads.archivedWhileAgentWorks &&
