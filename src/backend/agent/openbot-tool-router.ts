@@ -3490,6 +3490,7 @@ export class OpenBotToolRouter {
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       const storedActivity = this.#hooks.storedActivity();
+      const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
       const agents = reachable.map((agent) => {
@@ -3500,6 +3501,7 @@ export class OpenBotToolRouter {
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
         const threadQueue = this.#hooks.threadQueue(agent.id);
+        const queuedChannelMessages = queuedInChannels.get(agent.id) ?? 0;
         const wait = this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait;
         const queuedWait = working && wait?.reason !== "model-change" ? null : wait;
         const limitResetsAt = queuedWait && limitResetTime(queuedWait);
@@ -3523,13 +3525,14 @@ export class OpenBotToolRouter {
             ? "deleting"
             : working
               ? "working"
-              : queuedMessages + threadQueue.messages > 0
+              : queuedMessages + threadQueue.messages + queuedChannelMessages > 0
                 ? "queued"
                 : awaited
                   ? "waiting"
                   : "ready",
           queuedMessages,
           ...(threadQueue.messages > 0 ? { queuedThreadMessages: threadQueue.messages } : {}),
+          ...(queuedChannelMessages > 0 ? { queuedChannelMessages } : {}),
           ...(queuedWait ? { queuedBecause: queuedWait.reason } : {}),
           ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),

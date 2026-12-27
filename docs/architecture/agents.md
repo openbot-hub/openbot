@@ -2326,8 +2326,10 @@ An agent that delegates work can follow and stop it. `openbot.list_agents` repor
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
-(channel work excluded), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
-that waits in a thread makes the agent `queued` and not `ready`), `queuedBecause`, `turnStartedAt`,
+(its main chat only), `queuedThreadMessages` (messages that wait in its threads, so a workflow step
+that waits in a thread makes the agent `queued` and not `ready`), `queuedChannelMessages` (channel tasks
+of the agent that wait to start, from `ChannelService.queuedTaskCounts`: a task that waits for another
+part, a stopped request and an archived channel do not count), `queuedBecause`, `turnStartedAt`,
 `waitingFor`, and `lastActivityAt`. When no message of the main chat gives a reason, `queuedBecause` is the
 hold of a thread message, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
 uses it for a queued step (`queuedBecause`, `limitResetsAt` and a `note` that the agent must not run the step again).

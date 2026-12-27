@@ -3,7 +3,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, latestTurnAnswer, type WorkflowGraph, type WorkflowRunDetail } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type ChannelTask,
+  latestTurnAnswer,
+  type WorkflowGraph,
+  type WorkflowRunDetail,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
@@ -29,6 +35,7 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { WorkflowGitHubStore } = await import("../src/backend/workflows/workflow-github-store");
 const { WorkflowRunStore } = await import("../src/backend/workflows/workflow-run-store");
 const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
+const { channelAssignment, channelTask } = await import("./channel-service-e2e-support");
 const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
 const { createWorkflows } = await import("../src/backend/workflows/workflows");
 
@@ -453,6 +460,27 @@ try {
   await waitFor("the limit to hold the thread", async () =>
     agents.listTasks(limited.id).tasks.some((task) => task.hold === "usage-limit"),
   );
+  const saveTeamChannel = async () => {
+    const channelId = crypto.randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: {
+            name: "Team",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }, { agentId: limited.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        { id: "local", name: "Alex" },
+      ),
+    );
+    return channelId;
+  };
   const readTool = async (tool: string, args: Record<string, string>) => {
     const before = toolLogs().length;
     await runCauseEffect(
@@ -489,6 +517,47 @@ try {
     "An agent with no waiting thread message has no thread count",
     freeRow !== undefined && !("queuedThreadMessages" in freeRow) && !("queuedBecause" in freeRow),
     JSON.stringify(freeRow),
+  );
+
+  const team = await saveTeamChannel();
+  const archivedTeam = await saveTeamChannel();
+  const channelStore = agents.channels.store;
+  const queuedPart = (channelId: string, fields: Partial<ChannelTask> = {}) =>
+    channelTask({ channelId, ownerAgentId: agent.id, state: "queued", ...fields });
+  const runningPart = channelTask({ channelId: team, ownerAgentId: agent.id });
+  const stoppedPart = queuedPart(team, { state: "paused" });
+  channelStore.update(channelStore.get(team), {
+    tasks: [
+      runningPart,
+      stoppedPart,
+      queuedPart(team),
+      queuedPart(team),
+      queuedPart(team, { rootTaskId: stoppedPart.id }),
+      queuedPart(team, { dependencies: [runningPart.id] }),
+      queuedPart(team, { ownerAgentId: null }),
+    ],
+    assignments: [channelAssignment(runningPart)],
+  });
+  channelStore.update(channelStore.get(archivedTeam), { tasks: [queuedPart(archivedTeam)] });
+  channelStore.update({ ...channelStore.get(archivedTeam), archived: true }, {});
+  const waitingRow = async () => {
+    const { agents: listed } = await readTool("list_agents", {});
+    return listed.find(({ id }: { id: string }) => id === agent.id);
+  };
+  const busyRow = await waitingRow();
+  pass(
+    "The agent list counts the messages that wait for an agent in a channel (#42420)",
+    busyRow?.queuedMessages === 0 && busyRow.queuedChannelMessages === 2,
+    JSON.stringify(busyRow),
+  );
+  channelStore.update(channelStore.get(team), {
+    tasks: channelStore.tasks(team).map((task) => ({ ...task, state: "cancelled" as const })),
+  });
+  const clearedRow = await waitingRow();
+  pass(
+    "An agent with no waiting channel message has no channel count",
+    clearedRow !== undefined && !("queuedChannelMessages" in clearedRow),
+    JSON.stringify(clearedRow),
   );
 
   report.passed = true;
