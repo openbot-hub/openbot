@@ -128,7 +128,7 @@ export const messages = {
   "settings.showInDock.description": "Jika opsi ini nonaktif, ikon Dock hanya muncul saat jendela OpenBot terbuka.",
   "settings.keepAwake.title": "Cegah komputer ini tidur",
   "settings.keepAwake.description":
-    "Rutinitas berjalan tepat waktu saat komputer tersambung ke listrik. Layar tetap dapat mati.",
+    "Mencegah mode tidur saat komputer tidak aktif dan tersambung ke listrik. Layar dapat mati. Menutup laptop masih dapat mengaktifkan mode tidur.",
   "settings.keepAwakeOnBattery.title": "Juga saat memakai baterai",
   "settings.keepAwakeOnBattery.description":
     "Cegah komputer tidur saat menggunakan baterai. Baterai akan lebih cepat habis.",

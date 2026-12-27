@@ -128,7 +128,7 @@ export const messages = {
     "Gdy ta opcja jest wyłączona, ikona w Docku jest widoczna tylko wtedy, gdy okno OpenBot jest otwarte.",
   "settings.keepAwake.title": "Nie usypiaj komputera",
   "settings.keepAwake.description":
-    "Rutyny działają o czasie, gdy komputer jest podłączony do zasilania. Ekran nadal może się wyłączyć.",
+    "Zapobiega uśpieniu z powodu bezczynności przy zasilaniu sieciowym. Ekran może się wyłączyć. Zamknięcie pokrywy nadal może uśpić laptopa.",
   "settings.keepAwakeOnBattery.title": "Także na baterii",
   "settings.keepAwakeOnBattery.description": "Nie usypiaj komputera także na baterii. Bateria rozładuje się szybciej.",
   "settings.restoreWorkspace.title": "Przywracaj ostatni obszar roboczy po uruchomieniu",

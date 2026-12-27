@@ -130,7 +130,7 @@ export const messages = {
     "Si cette option est désactivée, l’icône du Dock n’apparaît que lorsqu’une fenêtre OpenBot est ouverte.",
   "settings.keepAwake.title": "Empêcher la mise en veille",
   "settings.keepAwake.description":
-    "Les routines s’exécutent à l’heure tant que l’ordinateur est branché. L’écran peut quand même s’éteindre.",
+    "Empêche la veille automatique en cas d’inactivité sur secteur. L’écran peut s’éteindre. Fermer le capot peut toujours mettre le portable en veille.",
   "settings.keepAwakeOnBattery.title": "Aussi sur batterie",
   "settings.keepAwakeOnBattery.description":
     "Garder l’ordinateur éveillé aussi sur batterie. La batterie se décharge plus vite.",

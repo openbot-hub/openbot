@@ -129,7 +129,7 @@ export const messages = {
     "Quando desativado, o ícone no Dock só aparece enquanto uma janela do OpenBot estiver aberta.",
   "settings.keepAwake.title": "Manter o computador ativo",
   "settings.keepAwake.description":
-    "As rotinas rodam no horário enquanto o computador está ligado na tomada. A tela ainda pode desligar.",
+    "Impede a suspensão por inatividade quando o computador está na tomada. A tela pode desligar. Fechar a tampa ainda pode suspender o notebook.",
   "settings.keepAwakeOnBattery.title": "Também na bateria",
   "settings.keepAwakeOnBattery.description":
     "Mantenha o computador acordado também na bateria. A bateria descarrega mais rápido.",

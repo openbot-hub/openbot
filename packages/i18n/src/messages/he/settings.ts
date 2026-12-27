@@ -124,7 +124,8 @@ export const messages = {
   "settings.showInDock.title": "הצגת OpenBot ב-Dock",
   "settings.showInDock.description": "כשהאפשרות כבויה, סמל ה-Dock מוצג רק כשחלון של OpenBot פתוח.",
   "settings.keepAwake.title": "השארת המחשב הזה ער",
-  "settings.keepAwake.description": "שגרות רצות בזמן כשהמחשב מחובר לחשמל. התצוגה עדיין יכולה להיכבות.",
+  "settings.keepAwake.description":
+    "מונע מעבר לשינה עקב חוסר פעילות כשהמחשב מחובר לחשמל. המסך עשוי להיכבות. סגירת המכסה עדיין עלולה להעביר את המחשב הנייד למצב שינה.",
   "settings.keepAwakeOnBattery.title": "גם על סוללה",
   "settings.keepAwakeOnBattery.description": "השארת המחשב ער גם בעבודה על סוללה. הסוללה מתרוקנת מהר יותר.",
   "settings.restoreWorkspace.title": "שחזור סביבת העבודה האחרונה בהפעלה",

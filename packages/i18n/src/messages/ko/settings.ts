@@ -125,7 +125,8 @@ export const messages = {
   "settings.showInDock.title": "Dock에 OpenBot 표시",
   "settings.showInDock.description": "끄면 OpenBot 창이 열려 있을 때만 Dock에 아이콘이 표시돼요.",
   "settings.keepAwake.title": "이 컴퓨터를 절전 모드로 전환하지 않기",
-  "settings.keepAwake.description": "컴퓨터가 전원에 연결되어 있으면 루틴이 제시간에 실행돼요. 화면은 꺼질 수 있어요.",
+  "settings.keepAwake.description":
+    "전원 연결 시 사용하지 않아도 절전 모드로 전환되지 않습니다. 화면은 꺼질 수 있습니다. 노트북 덮개를 닫으면 절전 모드로 전환될 수 있습니다.",
   "settings.keepAwakeOnBattery.title": "배터리 사용 중에도 적용",
   "settings.keepAwakeOnBattery.description":
     "배터리 전원일 때도 컴퓨터를 절전 모드로 전환하지 않아요. 배터리가 더 빨리 닳아요.",

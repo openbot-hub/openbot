@@ -124,7 +124,7 @@ export const messages = {
   "settings.showInDock.description": "عند إيقاف هذا الخيار، تظهر أيقونة Dock فقط أثناء فتح نافذة OpenBot.",
   "settings.keepAwake.title": "إبقاء هذا الحاسوب في وضع التشغيل",
   "settings.keepAwake.description":
-    "تعمل المهام الدورية في موعدها ما دام الحاسوب متصلًا بالكهرباء. يمكن أن تنطفئ الشاشة مع ذلك.",
+    "يمنع السكون عند الخمول أثناء توصيل الكمبيوتر بالكهرباء. قد تنطفئ الشاشة. قد يظل الكمبيوتر المحمول يدخل في وضع السكون عند إغلاق الغطاء.",
   "settings.keepAwakeOnBattery.title": "على البطارية أيضًا",
   "settings.keepAwakeOnBattery.description": "إبقاء الحاسوب في وضع التشغيل على البطارية أيضًا. تنفد البطارية أسرع.",
   "settings.restoreWorkspace.title": "استعادة آخر مساحة عمل عند التشغيل",

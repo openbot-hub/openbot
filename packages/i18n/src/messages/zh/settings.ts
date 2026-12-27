@@ -122,7 +122,8 @@ export const messages = {
   "settings.showInDock.title": "在 Dock 中显示 OpenBot",
   "settings.showInDock.description": "关闭后，只有在 OpenBot 窗口打开时，Dock 中才会显示图标。",
   "settings.keepAwake.title": "让这台电脑保持唤醒",
-  "settings.keepAwake.description": "电脑接通电源时，自动化任务会按时运行。显示器仍可关闭。",
+  "settings.keepAwake.description":
+    "接通电源时防止电脑因空闲而睡眠。显示器仍可关闭。合上笔记本电脑的盖子仍可能使电脑进入睡眠状态。",
   "settings.keepAwakeOnBattery.title": "使用电池时也保持唤醒",
   "settings.keepAwakeOnBattery.description": "使用电池供电时也让电脑保持唤醒。电池耗电会更快。",
   "settings.restoreWorkspace.title": "启动时回到上次的工作区",

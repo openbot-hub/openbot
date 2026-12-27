@@ -129,7 +129,7 @@ export const messages = {
     "Si está desactivado, el icono del Dock solo aparece mientras haya una ventana de OpenBot abierta.",
   "settings.keepAwake.title": "Mantener el ordenador activo",
   "settings.keepAwake.description":
-    "Las rutinas se ejecutan a tiempo mientras el ordenador está conectado a la corriente. La pantalla puede apagarse.",
+    "Evita la suspensión por inactividad cuando el equipo está enchufado. La pantalla puede apagarse. Al cerrar la tapa, el portátil puede entrar en suspensión.",
   "settings.keepAwakeOnBattery.title": "También con batería",
   "settings.keepAwakeOnBattery.description":
     "Mantener el ordenador activo también con batería. La batería se agota antes.",

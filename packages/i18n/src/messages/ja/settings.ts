@@ -127,7 +127,7 @@ export const messages = {
     "オフにすると、OpenBot のウインドウが開いているときだけ Dock にアイコンを表示します。",
   "settings.keepAwake.title": "このコンピュータをスリープさせない",
   "settings.keepAwake.description":
-    "電源に接続している間、ルーティンが予定どおりに実行されます。ディスプレイはオフになることがあります。",
+    "電源接続時に操作がなくてもスリープしません。画面はオフになることがあります。ノートパソコンのふたを閉じるとスリープすることがあります。",
   "settings.keepAwakeOnBattery.title": "バッテリー駆動中も",
   "settings.keepAwakeOnBattery.description": "バッテリー駆動中もスリープさせません。バッテリーの消耗が早くなります。",
   "settings.restoreWorkspace.title": "起動時に前回のワークスペースを復元する",

@@ -124,7 +124,7 @@ export const messages = defineMessages("settings", {
   "settings.showInDock.description": "When this is off, the Dock icon shows only while an OpenBot window is open.",
   "settings.keepAwake.title": "Keep this computer awake",
   "settings.keepAwake.description":
-    "Routines run on time while the computer is connected to power. The display can still turn off.",
+    "Prevent idle sleep while plugged in. The display can turn off. Closing the lid can still put a laptop to sleep.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
     "Keep the computer awake on battery power too. The battery runs down faster.",

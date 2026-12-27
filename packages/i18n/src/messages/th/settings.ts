@@ -122,7 +122,8 @@ export const messages = {
   "settings.showInDock.title": "แสดง OpenBot ใน Dock",
   "settings.showInDock.description": "เมื่อปิดไว้ ไอคอนใน Dock จะแสดงเฉพาะตอนที่หน้าต่าง OpenBot เปิดอยู่",
   "settings.keepAwake.title": "ไม่ให้คอมพิวเตอร์นี้เข้าสู่โหมดพัก",
-  "settings.keepAwake.description": "งานประจำจะทำงานตรงเวลาขณะที่คอมพิวเตอร์เสียบไฟอยู่ หน้าจอยังคงปิดได้",
+  "settings.keepAwake.description":
+    "ป้องกันการพักเครื่องเมื่อไม่ได้ใช้งานขณะเสียบปลั๊ก หน้าจอยังปิดได้ การปิดฝาแล็ปท็อปอาจทำให้เครื่องเข้าสู่โหมดพักได้",
   "settings.keepAwakeOnBattery.title": "ใช้กับแบตเตอรี่ด้วย",
   "settings.keepAwakeOnBattery.description": "ไม่ให้คอมพิวเตอร์เข้าสู่โหมดพักขณะใช้แบตเตอรี่ด้วย แบตเตอรี่จะหมดเร็วขึ้น",
   "settings.restoreWorkspace.title": "กู้คืนเวิร์กสเปซล่าสุดเมื่อเปิดแอป",

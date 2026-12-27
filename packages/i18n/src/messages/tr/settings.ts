@@ -127,7 +127,7 @@ export const messages = {
   "settings.showInDock.description": "Kapalıyken Dock simgesi yalnızca bir OpenBot penceresi açıkken görünür.",
   "settings.keepAwake.title": "Bilgisayarı uyanık tut",
   "settings.keepAwake.description":
-    "Bilgisayar prize takılıyken rutinler zamanında çalışır. Ekran yine de kapanabilir.",
+    "Prize takılıyken bilgisayarın boşta kaldığında uykuya geçmesini önler. Ekran kapanabilir. Kapağı kapatmak dizüstü bilgisayarı yine de uykuya geçirebilir.",
   "settings.keepAwakeOnBattery.title": "Pildeyken de",
   "settings.keepAwakeOnBattery.description": "Bilgisayarı pildeyken de uyanık tut. Pil daha hızlı biter.",
   "settings.restoreWorkspace.title": "Açılışta son çalışma alanını geri yükle",

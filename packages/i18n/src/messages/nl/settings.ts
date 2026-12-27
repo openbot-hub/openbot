@@ -129,7 +129,7 @@ export const messages = {
     "Als dit uit staat, zie je het Dock-symbool alleen zolang er een OpenBot-venster open is.",
   "settings.keepAwake.title": "Houd deze computer wakker",
   "settings.keepAwake.description":
-    "Routines starten op tijd zolang de computer op netstroom is aangesloten. Het scherm kan nog steeds uitgaan.",
+    "Voorkomt de slaapstand bij inactiviteit op netstroom. Het scherm kan uitgaan. De laptop kan nog steeds in slaapstand gaan als je de klep sluit.",
   "settings.keepAwakeOnBattery.title": "Ook op batterij",
   "settings.keepAwakeOnBattery.description":
     "Houd de computer ook op batterijstroom wakker. De batterij loopt dan sneller leeg.",
