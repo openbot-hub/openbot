@@ -422,6 +422,12 @@ interface OwnProcessKeys {
   readonly settings: string;
 }
 
+interface AccountHistoryRead {
+  readonly provider: AgentProvider;
+  readonly stop: Deferred.Deferred<void>;
+  readonly ended: Deferred.Deferred<void>;
+}
+
 interface ConfinedClient {
   readonly client: AgentClient;
   readonly keys: OwnProcessKeys;
@@ -510,7 +516,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
   readonly #confined = new Map<string, ConfinedClient>();
-  readonly #accountHistoryClients = new Map<string, AgentClient>();
+  readonly #accountHistoryReads = new Map<string, AccountHistoryRead>();
   readonly #confinedStarts = new Map<string, Deferred.Deferred<AgentClient, ProviderOperationFailed>>();
   readonly #gitHubWithheld = new Map<string, boolean>();
   readonly #activations = new Map<AgentProvider, number>();
@@ -809,13 +815,7 @@ export class ProviderRuntime implements ProviderPort {
               ),
               ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
-            ).pipe(
-              Effect.andThen(
-                Effect.suspend(() => this.#accountHistoryClients.get(accountId)?.stop() ?? Effect.void).pipe(
-                  Effect.ignore,
-                ),
-              ),
-            ),
+            ).pipe(Effect.andThen(this.#stopAccountHistoryReads(provider, accountId))),
           readUsage: (client, model) =>
             this.#refreshUsage(client, model, false).pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
@@ -3324,6 +3324,7 @@ export class ProviderRuntime implements ProviderPort {
       ([agentId, confined]) => this.#stopConfined(agentId, confined),
       { concurrency: "unbounded", discard: true },
     );
+    yield* this.#stopAccountHistoryReads(provider);
   }, Effect.uninterruptible);
 
   changeProviderCredential(
@@ -3681,20 +3682,40 @@ export class ProviderRuntime implements ProviderPort {
         confined.client.provider === provider && confined.accountId === account.id && confined.client.running,
     );
     if (running) return yield* read(running.client);
+    const stop = Deferred.makeUnsafe<void>();
+    const ended = Deferred.makeUnsafe<void>();
+    this.#accountHistoryReads.set(account.id, { provider, stop, ended });
     yield* Effect.acquireUseRelease(
       this.#authenticateClient(provider, cli, {
         accountEnvironment: accounts.environment(account),
+        startTimeoutMs: this.#longStartWaitMs(provider),
         interruptibleStart: true,
-      }).pipe(Effect.tap(({ client }) => Effect.sync(() => this.#accountHistoryClients.set(account.id, client)))),
+      }),
       ({ client }) => read(client),
       ({ client }) =>
-        Effect.gen({ self: this }, function* () {
-          this.#accountHistoryClients.delete(account.id);
-          yield* client.stop().pipe(Effect.ignore);
-          yield* this.#hooks.onClientStopped(client).pipe(Effect.ignore);
+        client.stop().pipe(Effect.ignore, Effect.andThen(this.#hooks.onClientStopped(client).pipe(Effect.ignore))),
+    ).pipe(
+      Effect.raceFirst(Deferred.await(stop)),
+      Effect.ensuring(
+        Effect.suspend(() => {
+          this.#accountHistoryReads.delete(account.id);
+          return Deferred.succeed(ended, undefined);
         }),
+      ),
     );
   }).bind(this);
+
+  #stopAccountHistoryReads(provider: AgentProvider, accountId?: string): Effect.Effect<void> {
+    return Effect.suspend(() =>
+      Effect.forEach(
+        [...this.#accountHistoryReads].filter(
+          ([id, history]) => history.provider === provider && (accountId === undefined || id === accountId),
+        ),
+        ([, { stop, ended }]) => Deferred.succeed(stop, undefined).pipe(Effect.andThen(Deferred.await(ended))),
+        { discard: true },
+      ),
+    );
+  }
 
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined {
     return this.#compactionModes.get(agent.provider);
