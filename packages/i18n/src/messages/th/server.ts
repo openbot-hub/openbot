@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "สร้างและเปลี่ยนช่องของตนเอง",
   "server.links.toolChannelPost": "โพสต์ในช่องของตนเอง",
   "server.links.toolAgents": "ส่งงานให้เอเจนต์",
+  "server.links.toolApps": "ใช้แอปของเอเจนต์และ Computer Use",
   "server.mcp.place": "ตำแหน่งที่แอปทำงาน",
   "server.mcp.placeLocal": "บนคอมพิวเตอร์ของเซิร์ฟเวอร์นี้",
   "server.mcp.placeLocalHint": "ใช้ที่อยู่ภายในเครื่อง คอมพิวเตอร์เครื่องอื่นเชื่อมต่อไม่ได้",

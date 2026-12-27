@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "자체 채널 만들기 및 변경",
   "mobile.server.incomingMcp.toolChannelPost": "자체 채널에 게시",
   "mobile.server.incomingMcp.toolAgents": "에이전트에게 작업 보내기",
+  "mobile.server.incomingMcp.toolApps": "에이전트의 앱과 Computer Use 사용",
   "mobile.server.incomingMcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
   "mobile.server.drawer.local": "로컬",
   "mobile.server.remoteDesktop.title": "컴퓨터 제어",

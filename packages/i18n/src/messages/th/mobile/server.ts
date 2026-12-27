@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "สร้างและเปลี่ยนช่องของตนเอง",
   "mobile.server.incomingMcp.toolChannelPost": "โพสต์ในช่องของตนเอง",
   "mobile.server.incomingMcp.toolAgents": "ส่งงานให้เอเจนต์",
+  "mobile.server.incomingMcp.toolApps": "ใช้แอปของเอเจนต์และ Computer Use",
   "mobile.server.incomingMcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
   "mobile.server.drawer.local": "ในเครื่อง",
   "mobile.server.remoteDesktop.title": "ควบคุมคอมพิวเตอร์",

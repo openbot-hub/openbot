@@ -40,7 +40,11 @@ export function providerExited(pid: number) {
   }
 }
 
-export async function linkedServerSender(mcpRoot: string, agentId: string): Promise<{ id: string; name: string }> {
+export async function linkedServerSender(
+  mcpRoot: string,
+  agentId: string,
+  link: { allAgents?: true; peerHostId?: string } = {},
+): Promise<{ id: string; name: string }> {
   const name = `peer-${agentId.slice(-8)}`;
   const token = `linked-server-token-${agentId}`;
   const grantId = createHash("sha256").update(token).digest("hex");
@@ -48,7 +52,7 @@ export async function linkedServerSender(mcpRoot: string, agentId: string): Prom
   await writeFile(resolve(mcpRoot, "clients", name), token);
   await writeFile(
     resolve(mcpRoot, "grants", `${grantId}.json`),
-    JSON.stringify({ name, agentIds: [agentId], expiresAt: null }),
+    JSON.stringify({ name, agentIds: [agentId], expiresAt: null, ...link }),
   );
   return { id: mcpTaskSenderId(grantId), name: `MCP · ${name}` };
 }

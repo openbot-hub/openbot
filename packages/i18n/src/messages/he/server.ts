@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "ליצור ולשנות ערוצים משלו",
   "server.links.toolChannelPost": "לפרסם בערוצים משלו",
   "server.links.toolAgents": "לשלוח עבודה לסוכנים",
+  "server.links.toolApps": "להשתמש באפליקציות של הסוכנים וב-Computer Use",
   "server.mcp.place": "היכן האפליקציה פועלת",
   "server.mcp.placeLocal": "במחשב של השרת הזה",
   "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",

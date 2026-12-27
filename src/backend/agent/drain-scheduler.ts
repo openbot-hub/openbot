@@ -1584,7 +1584,9 @@ export class DrainScheduler {
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
-              personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery),
+              personInMcpTask:
+                personWritesInMcpTask(this.#mailbox, item.delivery) &&
+                this.#threads.withoutApps(this.#conversation.publicThreadId(agent.id, threadId)),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),

@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "Crear y cambiar sus propios canales",
   "server.links.toolChannelPost": "Publicar en sus propios canales",
   "server.links.toolAgents": "Enviar trabajo a agentes",
+  "server.links.toolApps": "Usar las apps de los agentes y Computer Use",
   "server.mcp.place": "Dónde se ejecuta la app",
   "server.mcp.placeLocal": "En el ordenador de este servidor",
   "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",

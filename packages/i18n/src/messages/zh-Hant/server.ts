@@ -12,6 +12,7 @@ export const messages = {
   "server.links.toolChannelEdit": "建立和更改自己的頻道",
   "server.links.toolChannelPost": "在自己的頻道中發布",
   "server.links.toolAgents": "向智慧體傳送工作",
+  "server.links.toolApps": "使用智慧體的應用和 Computer Use",
   "server.mcp.place": "應用執行位置",
   "server.mcp.placeLocal": "在此伺服器的電腦上",
   "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",

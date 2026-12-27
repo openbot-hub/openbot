@@ -119,7 +119,6 @@ import {
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import type { McpLinkTool } from "@openbot/contracts/openbot-mcp";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
@@ -351,6 +350,7 @@ import {
   linkedChatToolRefusal,
   linkedTaskPermissionRefusal,
   linkedTaskToolRefusal,
+  type OpenBotToolPermission,
   readLinkedTaskAccess,
 } from "./mcp-link-tools";
 import { isLinkedTaskRequester, isMcpTaskSender, linkedTaskRequesterId, mcpEligible } from "./mcp-task-access";
@@ -879,6 +879,7 @@ export interface OpenBotToolRouterOptions {
   creditMediaTools: CreditMediaTools;
   avatarDecoder?: AvatarImageDecoder | null | undefined;
   linkedChannels: LinkedChannels;
+  threadWithoutApps: (threadId: string) => boolean;
   mcpServers: AgentMcpServers;
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
@@ -1018,6 +1019,7 @@ export class OpenBotToolRouter {
   readonly #creditMediaTools: CreditMediaTools;
   readonly #avatarDecoder: AvatarImageDecoder | null;
   readonly #linkedChannels: LinkedChannels;
+  readonly #threadWithoutApps: (threadId: string) => boolean;
   readonly #mcpServers: AgentMcpServers;
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
@@ -1131,6 +1133,7 @@ export class OpenBotToolRouter {
     this.#creditMediaTools = options.creditMediaTools;
     this.#avatarDecoder = options.avatarDecoder ?? null;
     this.#linkedChannels = options.linkedChannels;
+    this.#threadWithoutApps = options.threadWithoutApps;
     this.#mcpServers = options.mcpServers;
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
@@ -1230,7 +1233,9 @@ export class OpenBotToolRouter {
                   )
                 : null;
             const refusal = !call
-              ? (deferredCallArgumentsError(params, client.provider) ?? sourceText("error.agent.toolRequestInvalid"))
+              ? this.#runsLinkedAppTool(client, caller, params)
+                ? null
+                : (deferredCallArgumentsError(params, client.provider) ?? sourceText("error.agent.toolRequestInvalid"))
               : this.#inMcpTask(params.threadId)
                 ? linkedTaskToolRefusal(
                     delegated ? null : yield* this.#linkedTaskAccess(mcpSenders, params.threadId),
@@ -1787,6 +1792,17 @@ export class OpenBotToolRouter {
     );
   }
 
+  #withoutApps(threadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(threadId);
+    return agentId !== undefined && this.#threadWithoutApps(this.#conversation.publicThreadId(agentId, threadId));
+  }
+
+  #runsLinkedAppTool(client: AgentClient, agentId: string, params: DynamicToolCallParams): boolean {
+    if (!this.#inMcpTask(params.threadId) || this.#withoutApps(params.threadId)) return false;
+    const call = this.#runsHiddenMcpTools(client, params.threadId) ? deferredCall(params) : null;
+    return call !== null && findAgentMcpTool(this.#mcpServers.forAgent(agentId), call.name) !== null;
+  }
+
   #threadChannel(agentId: string, threadId: string): string | null {
     return this.#channels.store.channelForThread(this.#conversation.publicThreadId(agentId, threadId));
   }
@@ -1808,7 +1824,7 @@ export class OpenBotToolRouter {
   #linkedWorkRefusal(
     senderIds: readonly string[],
     threadId: string,
-    permission: McpLinkTool,
+    permission: OpenBotToolPermission,
   ): Effect.Effect<string | null> {
     return this.#linkedTaskAccess(senderIds, threadId).pipe(
       Effect.map((access) => linkedTaskPermissionRefusal(access, permission)),
@@ -1818,7 +1834,7 @@ export class OpenBotToolRouter {
   #linkedWriteGuard(
     senderIds: readonly string[],
     threadId: string,
-    permission: McpLinkTool,
+    permission: OpenBotToolPermission,
   ): Effect.Effect<void, ChannelOperationError> {
     return this.#linkedWorkRefusal(senderIds, threadId, permission).pipe(
       Effect.flatMap((refusal) => (refusal ? channelFailure(new LinkedWriteRefused(refusal)) : Effect.void)),
@@ -1848,7 +1864,7 @@ export class OpenBotToolRouter {
   }
 
   #deferredMcpNote(client: AgentClient, threadId: string): string | null {
-    if (this.#inMcpTask(threadId)) return null;
+    if (this.#withoutApps(threadId)) return null;
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
       return openCodeMcpServers(this.#mcpServers.list()).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
@@ -1861,7 +1877,7 @@ export class OpenBotToolRouter {
   }
 
   #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
-    if (this.#inMcpTask(params.threadId)) return null;
+    if (this.#withoutApps(params.threadId)) return null;
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
@@ -1880,7 +1896,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
-    if (this.#inMcpTask(params.threadId)) return null;
+    if (this.#withoutApps(params.threadId)) return null;
     const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
@@ -4278,7 +4294,7 @@ export class OpenBotToolRouter {
         const caller = {
           agentId: senderAgentId,
           threadId: executionThreadId,
-          inMcpTask: this.#inMcpTask(params.threadId),
+          inMcpTask: this.#withoutApps(params.threadId),
         };
         if (!inAgentTask)
           return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
@@ -4895,7 +4911,7 @@ export class OpenBotToolRouter {
       tool: params.tool,
       agentId,
       threadId,
-      inMcpTask: this.#inMcpTask(params.threadId),
+      inMcpTask: this.#withoutApps(params.threadId),
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention

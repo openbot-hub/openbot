@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "Creare e modificare i propri canali",
   "mobile.server.incomingMcp.toolChannelPost": "Pubblicare nei propri canali",
   "mobile.server.incomingMcp.toolAgents": "Inviare lavoro agli agenti",
+  "mobile.server.incomingMcp.toolApps": "Usare le app degli agenti e Computer Use",
   "mobile.server.incomingMcp.relayHint": "Le richieste e le risposte passano da OpenBot. OpenBot non le memorizza.",
   "mobile.server.drawer.local": "In locale",
   "mobile.server.remoteDesktop.title": "Controlla computer",

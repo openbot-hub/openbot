@@ -1070,8 +1070,12 @@ export class AgentTasks implements TaskLanes {
   }
 
   isMcpTaskThread(threadId: string): boolean {
+    return this.mcpSendersOfThread(threadId).length > 0;
+  }
+
+  mcpSendersOfThread(threadId: string): string[] {
     const taskId = this.taskForThread(threadId);
-    return taskId !== null && this.#mailbox.mcpSendersOfTask(taskId).length > 0;
+    return taskId === null ? [] : this.#mailbox.mcpSendersOfTask(taskId);
   }
 
   isRoutineThreadId(threadId: string): boolean {

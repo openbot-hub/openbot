@@ -57,6 +57,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
+const { saveMcpLinkTool } = await import("../src/backend/agent/mcp-link-tools");
 const { MCP_ACCESS_FILE, McpAccessStore } = await import("../src/main/mcp-access-store");
 
 const HEAD = `#!${process.execPath}
@@ -79,7 +80,7 @@ const lines = (handle) => {
 };
 const write = (message) => fs.writeSync(1, JSON.stringify(message) + NL);
 const saysTaskLimit = (text) => text.includes("the agents on other servers are off in it");
-const marker = (text) => text.match(/MARK-[0-9]+-end/g)?.at(-1) ?? null;
+const marker = (text) => text.includes("OpenBot thread title.") ? null : text.match(/MARK-[0-9]+-end/g)?.at(-1) ?? null;
 `;
 
 const FAKES: Record<Tested, string> = {
@@ -377,6 +378,27 @@ async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Pro
   );
   assert.deepEqual(person.apps, [], `${provider}: the task has no apps when the user writes in it`);
   assert.equal(person.saysTaskLimit, true, `${provider}: the agent gets the reason why the task has no apps`);
+
+  const PEER = "peer-host";
+  await linkedServerSender(store.mcpRoot, agent.id, { allAgents: true, peerHostId: PEER });
+  const permitApps = (on: boolean) => Effect.runPromise(saveMcpLinkTool(store.mcpRoot, sender.id, PEER, "apps", on));
+  const linkedTurn = (step: string) =>
+    taskTurn(step, agent, provider, (text) =>
+      runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
+    );
+  await permitApps(true);
+  const permitted = await linkedTurn("the same task after the apps permission goes on");
+  assert.equal(permitted.apps.length, 2, `${provider}: the task gets Computer Use and GitHub: ${permitted.apps}`);
+  const kept = await linkedTurn("the next turn with the apps permission");
+  assert.equal(kept.process, permitted.process, `${provider}: an unchanged permission keeps the session`);
+  const personWithApps = await taskTurn("a message of the user with the apps permission", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text })),
+  );
+  assert.equal(personWithApps.apps.length, 2, `${provider}: the task keeps the apps when the user writes in it`);
+  assert.equal(personWithApps.saysTaskLimit, false, `${provider}: the agent gets no note that the apps are off`);
+  await permitApps(false);
+  const withdrawn = await linkedTurn("the same task after the apps permission goes off");
+  assert.deepEqual(withdrawn.apps, [], `${provider}: the next turn has no apps after the permission goes off`);
 
   await turn("the agent's own chat after a task from a linked server", agent, provider);
   expectGitHub(true);

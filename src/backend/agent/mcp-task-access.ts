@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -104,18 +105,44 @@ export function mcpEligible(agent: AgentSummary): boolean {
   return !agent.hiddenAt && !isWorkflowBuilderAgentId(agent.id);
 }
 
-export function readMcpTaskGrant(root: string, senderId: string) {
+function grantIdOf(senderId: string): string | null {
   const grantId = senderId.slice(PREFIX.length);
-  if (!isMcpTaskSender(senderId) || !/^[a-f0-9]{64}$/.test(grantId)) return Effect.succeed(null);
+  return isMcpTaskSender(senderId) && /^[a-f0-9]{64}$/.test(grantId) ? grantId : null;
+}
+
+function usableGrant(raw: string): McpTaskGrant | null {
+  const grant = grantSchema.parse(JSON.parse(raw));
+  return grant.actions.includes("review") || mcpGrantExpired(grant) ? null : grant;
+}
+
+function tokenOpensGrant(token: string, grantId: string): boolean {
+  return createHash("sha256").update(token.trim()).digest("hex") === grantId;
+}
+
+export function readMcpTaskGrant(root: string, senderId: string) {
+  const grantId = grantIdOf(senderId);
+  if (!grantId) return Effect.succeed(null);
   return mcpCall(() => readFile(join(root, "grants", `${grantId}.json`), "utf8")).pipe(
-    Effect.flatMap((raw) => mcpSync(() => grantSchema.parse(JSON.parse(raw)))),
-    Effect.flatMap((grant) => {
-      if (grant.actions.includes("review") || mcpGrantExpired(grant)) return Effect.succeed(null);
-      return mcpCall(async () => {
-        const token = await readFile(join(root, "clients", grant.name), "utf8");
-        return createHash("sha256").update(token.trim()).digest("hex") === grantId ? grant : null;
-      });
-    }),
+    Effect.flatMap((raw) => mcpSync(() => usableGrant(raw))),
+    Effect.flatMap((grant) =>
+      grant
+        ? mcpCall(async () => {
+            const token = await readFile(join(root, "clients", grant.name), "utf8");
+            return tokenOpensGrant(token, grantId) ? grant : null;
+          })
+        : Effect.succeed(null),
+    ),
     Effect.orElseSucceed(() => null),
   );
+}
+
+export function readMcpTaskGrantSync(root: string, senderId: string): McpTaskGrant | null {
+  const grantId = grantIdOf(senderId);
+  if (!grantId) return null;
+  try {
+    const grant = usableGrant(readFileSync(join(root, "grants", `${grantId}.json`), "utf8"));
+    return grant && tokenOpensGrant(readFileSync(join(root, "clients", grant.name), "utf8"), grantId) ? grant : null;
+  } catch {
+    return null;
+  }
 }

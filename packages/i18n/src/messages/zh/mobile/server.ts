@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "创建和更改自己的频道",
   "mobile.server.incomingMcp.toolChannelPost": "在自己的频道中发布",
   "mobile.server.incomingMcp.toolAgents": "向智能体发送工作",
+  "mobile.server.incomingMcp.toolApps": "使用智能体的应用和 Computer Use",
   "mobile.server.incomingMcp.relayHint": "请求和回复会经过 OpenBot。OpenBot 不会存储它们。",
   "mobile.server.drawer.local": "本机",
   "mobile.server.remoteDesktop.title": "控制电脑",

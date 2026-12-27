@@ -86,7 +86,7 @@ delegated task cannot use this route to delegate again. A refused call tells the
 OpenBot tools are off in the task and that it must give its answer as text.
 
 OpenBot also gives an incoming task no MCP servers, with every provider and also after its session opens
-again. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
+again. Only a permission for a [linked server](#permit-openbot-tools-in-tasks-from-a-linked-server) changes this. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
 for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's
 instructions say this and do not send the user to Settings. In such a task, `test_mcp_server` also says
 it when the server works.
@@ -111,8 +111,8 @@ When one account owns two or more servers, the owner or an admin of those server
 
 ### Permit OpenBot tools in tasks from a linked server
 
-An agent that works on a task from another server has no OpenBot tools. For each linked server, the owner or
-an admin can permit four groups in **Server settings → MCP access → Tasks from linked servers**. Set them on the
+An agent that works on a task from another server has no OpenBot tools and no apps. For each linked server, the owner or
+an admin can permit five groups in **Server settings → MCP access → Tasks from linked servers**. Set them on the
 server that receives the tasks. All are off for each new and each existing link. When you link two servers, also
 again, all go off on each server that is online then. A server that is offline when you unlink and when you link again
 keeps its permissions, so check them there.
@@ -123,26 +123,33 @@ keeps its permissions, so check them there.
 | **Create and change its own channels** | `create_channel` and `update_channel` |
 | **Post in its own channels** | `send_to_channel`. Members of that channel can read its history, assign, transfer and reply to work, and post results. |
 | **Send work to agents** | `list_agents` and `send_message` |
+| **Use the agents' apps and Computer Use** | The MCP servers that the agent has in its own chat, such as Jira or GitHub, and Computer Use when it is on for the agent |
 
 - **Only tasks.** The permissions apply to work that the other server starts with `start_task` or `ask_<name>_<hash>`, and to
   follow-ups in the same task with `send_task_message`. They do not apply to `send_chat_message`, which is for
   conversation, or to a post in a channel that another task or a person created. The agent gets this reason with the message and can ask the other server to start a task.
 - **Own channels.** A task can change and post only in channels that a task of the same linked server created.
-  `list_channels` shows them with `own: true`. The members of such a channel never get apps or Computer Use in it, also
-  when a person writes there. The first turn of a person's own message there has the OpenBot tools of the agent. Later
+  `list_channels` shows them with `own: true`. The members of such a channel get apps and Computer Use in it only while
+  **Use the agents' apps and Computer Use** is on, also when a person writes there. The first turn of a person's own message there has the OpenBot tools of the agent. Later
   turns, work that a member assigns, and work that another agent posts there have the limits of the linked server, and
   start only while **Post in its own channels** is on. Use another channel for your own work. After you unlink a server,
   its channels stay and keep these limits permanently. Tasks of a new link cannot use them.
 - **Teammates.** Work for a teammate always runs in a new thread of that agent. It has the same limits as the first task:
-  only the permitted tools, no apps and no Computer Use. The limits also apply when that agent sends work to one more
+  only the permitted tools, and no apps and no Computer Use without their permission. The limits also apply when that agent sends work to one more
   agent. The thread and the channel request show the name of the linked server.
+- **Apps.** The permission for apps applies to the tasks of the linked server, to its own channels and to the teammates that
+  get its work. The agent uses the accounts that are signed in on this server, and it can write with them as in its own
+  chat. This includes connections to your other linked servers, so the work can start tasks there. Without this permission,
+  the linked server can still reach the apps of an agent with a chat message or a post in an ordinary channel. A change
+  applies to the next turn: a turn that runs keeps the apps that it has. When a command of the agent still runs in the
+  background, the apps come after it ends.
 - **Results.** The result of a teammate or a channel starts a new turn in the task. The first receipt has the answer of
   the first turn, which can be interim, such as "I gave the work to the reviewer". OpenBot does not send the later result
   to the other server. To get it, ask for it with `send_task_message` in the same task. Do not start the work again. When
   an agent posts work in a channel of a linked server from its own work, the result that it gets names the linked server.
-- **Always off.** All other OpenBot tools stay off, also with all permissions: the Vault, API keys, MCP servers, agent
+- **Always off.** All other OpenBot tools stay off, also with all permissions: the Vault, API keys, changes to MCP servers, agent
   access and profiles, members, routines and memories.
-- **Changes.** A change applies to the next tool call, also in a running task. When you turn off a permission or unlink the
+- **Changes.** A change applies to the next tool call, also in a running task. Only a change for apps waits for the next turn. When you turn off a permission or unlink the
   servers, waiting work that needs it does not start, and later results of that work do not come back to the task. A turn
   that runs continues without the tools.
 - **A person in the task.** When the owner writes in the task, the tools are available for that turn only. A later turn,

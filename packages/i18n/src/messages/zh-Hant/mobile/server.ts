@@ -10,6 +10,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "建立和更改自己的頻道",
   "mobile.server.incomingMcp.toolChannelPost": "在自己的頻道中發布",
   "mobile.server.incomingMcp.toolAgents": "向智慧體傳送工作",
+  "mobile.server.incomingMcp.toolApps": "使用智慧體的應用和 Computer Use",
   "mobile.server.incomingMcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "mobile.server.drawer.local": "本機",
   "mobile.server.remoteDesktop.title": "控制電腦",

@@ -27,6 +27,7 @@ export const messages = defineMessages("server", {
   "server.links.toolChannelEdit": "Create and change its own channels",
   "server.links.toolChannelPost": "Post in its own channels",
   "server.links.toolAgents": "Send work to agents",
+  "server.links.toolApps": "Use the agents' apps and Computer Use",
   "server.mcp.tasks": "Send tasks and read replies",
   "server.mcp.control": "Stop, close and reopen tasks",
   "server.mcp.files": "Task files",

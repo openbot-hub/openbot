@@ -49,7 +49,7 @@ async function checkLinkAccess(root: string) {
     const saved = await manageOpenBotMcp(server, link);
     assert.deepEqual(saved.links, [{ hostId: "peer", name: "Peer", tools: [] }]);
     const { linkTools, ...olderHost } = decodeMcpManagementState(saved);
-    assert.deepEqual(linkTools, ["channels", "channelEdit", "channelPost", "agents"]);
+    assert.deepEqual(linkTools, ["channels", "channelEdit", "channelPost", "agents", "apps"]);
     assert.deepEqual(supportedMcpLinkTools(saved), linkTools);
     assert.deepEqual(supportedMcpLinkTools(decodeMcpManagementState(olderHost)), []);
     const allow = { action: "linkTool", peerHostId: "peer", tool: "channels", on: true } as const;
@@ -59,6 +59,11 @@ async function checkLinkAccess(root: string) {
       "agents",
     ]);
     assert.deepEqual((await manageOpenBotMcp(server, { ...allow, on: false })).links?.[0]?.tools, ["agents"]);
+    assert.deepEqual((await manageOpenBotMcp(server, { ...allow, tool: "apps" })).links?.[0]?.tools, [
+      "agents",
+      "apps",
+    ]);
+    await manageOpenBotMcp(server, { ...allow, tool: "apps", on: false });
     const [toolsFile] = await readdir(join(root, "link-tools"));
     assert.ok(toolsFile);
     const toolsPath = join(root, "link-tools", toolsFile);

@@ -28,6 +28,7 @@ export const messages = {
   "server.links.toolChannelEdit": "Buat dan ubah salurannya sendiri",
   "server.links.toolChannelPost": "Posting di salurannya sendiri",
   "server.links.toolAgents": "Kirim pekerjaan ke agen",
+  "server.links.toolApps": "Gunakan aplikasi agen dan Computer Use",
   "server.mcp.tasks": "Kirim tugas dan baca balasan",
   "server.mcp.control": "Hentikan, tutup, dan buka kembali tugas",
   "server.mcp.files": "File tugas",

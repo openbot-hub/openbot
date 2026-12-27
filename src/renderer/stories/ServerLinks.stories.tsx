@@ -99,7 +99,7 @@ function mcpState(hostId: string, links: McpServerLink[]): McpManagementState {
     actions: ["tasks"],
     activity: [],
     hostId,
-    linkTools: ["channels", "channelEdit", "channelPost", "agents"],
+    linkTools: ["channels", "channelEdit", "channelPost", "agents", "apps"],
     links,
   };
 }

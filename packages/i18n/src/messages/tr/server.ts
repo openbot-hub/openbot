@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "Kendi kanallarını oluşturma ve değiştirme",
   "server.links.toolChannelPost": "Kendi kanallarında paylaşma",
   "server.links.toolAgents": "Ajanlara iş gönderme",
+  "server.links.toolApps": "Ajanların uygulamalarını ve Computer Use'u kullanma",
   "server.mcp.place": "Uygulamanın çalıştığı yer",
   "server.mcp.placeLocal": "Bu sunucunun bilgisayarında",
   "server.mcp.placeLocalHint": "Yerel bir adres kullanır. Diğer bilgisayarlar bağlanamaz.",

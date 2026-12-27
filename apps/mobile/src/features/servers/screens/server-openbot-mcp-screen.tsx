@@ -32,6 +32,7 @@ const LINK_TOOL_LABELS = {
   channelEdit: "mobile.server.incomingMcp.toolChannelEdit",
   channelPost: "mobile.server.incomingMcp.toolChannelPost",
   agents: "mobile.server.incomingMcp.toolAgents",
+  apps: "mobile.server.incomingMcp.toolApps",
 } as const satisfies Record<McpLinkTool, MobileTextKey>;
 
 type McpAccessPath =

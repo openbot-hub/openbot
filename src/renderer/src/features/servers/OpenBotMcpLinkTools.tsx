@@ -20,6 +20,7 @@ const TOOL_LABELS = {
   channelEdit: "server.links.toolChannelEdit",
   channelPost: "server.links.toolChannelPost",
   agents: "server.links.toolAgents",
+  apps: "server.links.toolApps",
 } as const satisfies Record<McpLinkTool, AppTextKey>;
 
 export function OpenBotMcpLinkTools(props: {

@@ -39,6 +39,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.incomingMcp.toolChannelEdit": "Create and change its own channels",
   "mobile.server.incomingMcp.toolChannelPost": "Post in its own channels",
   "mobile.server.incomingMcp.toolAgents": "Send work to agents",
+  "mobile.server.incomingMcp.toolApps": "Use the agents' apps and Computer Use",
   "mobile.server.incomingMcp.connectionsTitle": "Connected apps and servers",
   "mobile.server.incomingMcp.newConnection": "New connection",
   "mobile.server.incomingMcp.serverBadge": "Server",

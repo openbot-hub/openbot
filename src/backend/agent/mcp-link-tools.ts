@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { isMcpLinkTool, isMcpPeerHostId, type McpLinkTool } from "@openbot/contracts/openbot-mcp";
@@ -8,13 +9,17 @@ import { z } from "zod";
 import { writeFileAtomically } from "../atomic-json-file";
 import { mcpCall, mcpSync, toMcpOperationError } from "../mcp-effects";
 import type { DynamicToolCallParams } from "../protocol";
-import { isMcpTaskSender, readMcpTaskGrant } from "./mcp-task-access";
+import { isMcpTaskSender, readMcpTaskGrant, readMcpTaskGrantSync } from "./mcp-task-access";
 
 const savedTools = z.object({
   peerHostId: z.string().refine(isMcpPeerHostId),
   tools: z.array(z.string().max(64)).max(64),
 });
+const APPS = "apps" satisfies McpLinkTool;
+type OpenBotToolPermission = Exclude<McpLinkTool, typeof APPS>;
 const savedLink = z.object({ hostId: z.string(), name: z.string().min(1).max(256) });
+
+export type { OpenBotToolPermission };
 
 export interface LinkedTaskAccess {
   server: string;
@@ -82,6 +87,20 @@ export const readLinkedTaskAccess = Effect.fn("McpLinkTools.readAccess")(functio
   return { server: redactText(server).replace(/\s+/gu, " ").trim() || peerHostId, tools };
 });
 
+export function linkedAppsPermitted(root: string, senderIds: readonly string[]): boolean {
+  const [senderId, other] = senderIds;
+  if (senderId === undefined || other !== undefined) return false;
+  const grant = readMcpTaskGrantSync(root, senderId);
+  const path = linkToolsPath(root, senderId);
+  if (!grant?.allAgents || !grant.peerHostId || !path) return false;
+  try {
+    const saved = savedTools.parse(JSON.parse(readFileSync(path, "utf8")));
+    return saved.peerHostId === grant.peerHostId && saved.tools.includes(APPS);
+  } catch {
+    return false;
+  }
+}
+
 export function linkedChannelOrigin(root: string, senderId: string): Effect.Effect<string> {
   return readLinkedTaskAccess(root, [senderId]).pipe(
     Effect.map((access) =>
@@ -94,26 +113,31 @@ export function linkedChannelOrigin(root: string, senderId: string): Effect.Effe
 
 type ToolPlace = "thread" | "channel";
 
-const TOOL_PERMISSIONS: ReadonlyMap<string, { permission: McpLinkTool; places: readonly ToolPlace[] }> = new Map([
-  ["list_channels", { permission: "channels", places: ["thread", "channel"] }],
-  ["create_channel", { permission: "channelEdit", places: ["thread"] }],
-  ["update_channel", { permission: "channelEdit", places: ["thread"] }],
-  ["send_to_channel", { permission: "channelPost", places: ["thread"] }],
-  ["channel_history", { permission: "channelPost", places: ["channel"] }],
-  ["channel_assign", { permission: "channelPost", places: ["channel"] }],
-  ["channel_transfer", { permission: "channelPost", places: ["channel"] }],
-  ["channel_reply", { permission: "channelPost", places: ["channel"] }],
-  ["channel_result", { permission: "channelPost", places: ["channel"] }],
-  ["list_agents", { permission: "agents", places: ["thread", "channel"] }],
-  ["send_message", { permission: "agents", places: ["thread"] }],
-]);
+const TOOL_PERMISSIONS: ReadonlyMap<string, { permission: OpenBotToolPermission; places: readonly ToolPlace[] }> =
+  new Map([
+    ["list_channels", { permission: "channels", places: ["thread", "channel"] }],
+    ["create_channel", { permission: "channelEdit", places: ["thread"] }],
+    ["update_channel", { permission: "channelEdit", places: ["thread"] }],
+    ["send_to_channel", { permission: "channelPost", places: ["thread"] }],
+    ["channel_history", { permission: "channelPost", places: ["channel"] }],
+    ["channel_assign", { permission: "channelPost", places: ["channel"] }],
+    ["channel_transfer", { permission: "channelPost", places: ["channel"] }],
+    ["channel_reply", { permission: "channelPost", places: ["channel"] }],
+    ["channel_result", { permission: "channelPost", places: ["channel"] }],
+    ["list_agents", { permission: "agents", places: ["thread", "channel"] }],
+    ["send_message", { permission: "agents", places: ["thread"] }],
+  ]);
 
 const PERMISSION_OFF = {
   channels: (server) => sourceText("error.agent.linkedTaskChannelsOff", { server }),
   channelEdit: (server) => sourceText("error.agent.linkedTaskChannelEditOff", { server }),
   channelPost: (server) => sourceText("error.agent.linkedTaskChannelPostOff", { server }),
   agents: (server) => sourceText("error.agent.linkedTaskAgentsOff", { server }),
-} satisfies Record<McpLinkTool, (server: string) => string>;
+} satisfies Record<OpenBotToolPermission, (server: string) => string>;
+
+function permitsOpenBotTools(access: LinkedTaskAccess | null): access is LinkedTaskAccess {
+  return access !== null && [...access.tools].some((tool) => tool !== APPS);
+}
 
 function permittedToolNames({ tools }: LinkedTaskAccess, place: ToolPlace): string[] {
   return [...TOOL_PERMISSIONS].flatMap(([tool, { permission, places }]) =>
@@ -122,13 +146,13 @@ function permittedToolNames({ tools }: LinkedTaskAccess, place: ToolPlace): stri
 }
 
 export function linkedChatToolRefusal(access: LinkedTaskAccess | null): string {
-  return access?.tools.size
+  return permitsOpenBotTools(access)
     ? sourceText("error.agent.linkedChatToolsOff", { server: access.server })
     : sourceText("error.agent.mcpChatToolsOff");
 }
 
 export function linkedChatNote(access: LinkedTaskAccess | null): string | null {
-  return access?.tools.size
+  return permitsOpenBotTools(access)
     ? `This message comes from the linked server ${JSON.stringify(access.server)}. Permissions for linked servers apply only to tasks, so OpenBot tools refuse for this message. Do not try them. When the message asks for work that needs them, do not do a part of it: say in your answer that the other server must start the work as a new task with start_task.`
     : null;
 }
@@ -145,7 +169,10 @@ export function linkedWorkStartRefusal(
     : sourceText("error.agent.linkedWorkChannelPostOff", { server });
 }
 
-export function linkedTaskPermissionRefusal(access: LinkedTaskAccess | null, permission: McpLinkTool): string | null {
+export function linkedTaskPermissionRefusal(
+  access: LinkedTaskAccess | null,
+  permission: OpenBotToolPermission,
+): string | null {
   if (!access) return sourceText("error.agent.mcpTaskToolsOff");
   return access.tools.has(permission) ? null : PERMISSION_OFF[permission](access.server);
 }
@@ -175,7 +202,7 @@ export function linkedTaskNote(access: LinkedTaskAccess, place: ToolPlace): stri
   if (permitted.length === 0) return null;
   const inThread = place === "thread";
   return [
-    `This work comes from the linked server ${JSON.stringify(access.server)}. An administrator of this server permits only these OpenBot tools for it now: ${permitted.join(", ")}. Every other OpenBot tool, your apps and Computer Use refuse here. Do not try them.`,
+    `This work comes from the linked server ${JSON.stringify(access.server)}. An administrator of this server permits only these OpenBot tools for it now: ${permitted.join(", ")}. ${access.tools.has(APPS) ? "Every other OpenBot tool refuses here. Do not try them. The tools of your apps are not OpenBot tools: use the ones that you have as usual." : "Every other OpenBot tool, your apps and Computer Use refuse here. Do not try them."}`,
     "When a tool is not in your tool list, run it with openbot.tool_call. openbot.tool_describe gives the schemas of these tools only.",
     ...(inThread && access.tools.has("agents")
       ? [

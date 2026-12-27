@@ -26,6 +26,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { LinkedChannels } from "../src/backend/agent/linked-channels";
+import { linkedAppsPermitted } from "../src/backend/agent/mcp-link-tools";
 import { isLinkedTaskRequester, isMcpTaskSender, mcpTaskSenderId } from "../src/backend/agent/mcp-task-access";
 import { channelLinkedRequesterId } from "../src/backend/channel-service";
 import { readJsonLines } from "./complete-lines";
@@ -2202,6 +2203,74 @@ async function checkLinkedTaskTools() {
       "A note in the channel keeps its origin",
       noted.success && savedNote !== undefined && channelLinkedRequesterId(savedNote) === `linked-task:${before.id}`,
       JSON.stringify(savedNote),
+    );
+
+    const givesNotes = (session: { servers: string[] | null }) =>
+      session.servers?.some((name) => name.includes("notes")) === true;
+    await permit("agents", true);
+    await permit("apps", true);
+    plan({
+      "apps-post": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:apps-channel" } },
+      "apps-channel": [[{ tool: "channel_history", args: {} }], [{ tool: "create_routine", args: {} }]],
+      "apps-send": send("STEP:apps-teammate"),
+      "apps-teammate": { tool: "create_routine", args: {} },
+      "apps-person": { tool: "list_agents", args: {} },
+    });
+    await startTask("apps-post");
+    await linkedResult("apps-post");
+    const appsCalls = await channelCalls("apps-channel", 2);
+    await startTask("apps-send");
+    const appsTeammate = await linkedResult("apps-teammate");
+    await postAs(PERSON, ownChannel, "apps-person");
+    await linkedResult("apps-person");
+    const appsSessions = [
+      await sessionOf("STEP:apps-post"),
+      await assignmentSession("STEP:apps-channel"),
+      await sessionOf("STEP:apps-teammate"),
+      await assignmentSession("STEP:apps-person"),
+    ];
+    pass(
+      "With the apps permission, the task, its channel, a teammate and a person in the channel have the apps",
+      appsSessions.every(givesNotes) &&
+        appsSessions
+          .slice(0, 3)
+          .every((session) => session.text.includes("The tools of your apps are not OpenBot tools")),
+      JSON.stringify(appsSessions),
+    );
+    pass(
+      "The apps permission turns on no OpenBot tool",
+      appsCalls[0]?.result?.success === true && appsCalls[1]?.result?.success === false && !appsTeammate.success,
+      JSON.stringify([appsCalls, appsTeammate]),
+    );
+    const linkSender = `mcp:${before.id}`;
+    const linkFile = join(mcpRoot, "link-tools", `${before.id}.json`);
+    const savedPermissions = readFileSync(linkFile, "utf8");
+    const appsAllowed = linkedAppsPermitted(mcpRoot, [linkSender]);
+    writeFileSync(linkFile, "{");
+    const damagedAllows = linkedAppsPermitted(mcpRoot, [linkSender]);
+    writeFileSync(linkFile, savedPermissions);
+    pass(
+      "Apps stay off for work of two linked servers, for an unknown sender and with a damaged permission file",
+      appsAllowed &&
+        !damagedAllows &&
+        !linkedAppsPermitted(mcpRoot, [linkSender, other.id]) &&
+        !linkedAppsPermitted(mcpRoot, [other.id]) &&
+        !linkedAppsPermitted(mcpRoot, ["mcp:unknown"]) &&
+        !linkedAppsPermitted(mcpRoot, []),
+    );
+    await permit("apps", false);
+    plan({
+      "apps-off-post": { tool: "send_to_channel", args: { channelId: ownChannel, text: "STEP:apps-off-channel" } },
+      "apps-off-channel": { tool: "channel_history", args: {} },
+    });
+    await startTask("apps-off-post");
+    await linkedResult("apps-off-post");
+    await linkedResult("apps-off-channel");
+    const appsOff = [await sessionOf("STEP:apps-off-post"), await assignmentSession("STEP:apps-off-channel")];
+    pass(
+      "After the apps permission goes off, the next turn in the task and in the channel has no apps",
+      !appsOff.some(givesNotes),
+      JSON.stringify(appsOff),
     );
 
     plan({

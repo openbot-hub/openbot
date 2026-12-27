@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "自分のチャンネルを作成・変更する",
   "mobile.server.incomingMcp.toolChannelPost": "自分のチャンネルに投稿する",
   "mobile.server.incomingMcp.toolAgents": "エージェントに作業を送る",
+  "mobile.server.incomingMcp.toolApps": "エージェントのアプリとComputer Useを使う",
   "mobile.server.incomingMcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "mobile.server.drawer.local": "ローカル",
   "mobile.server.remoteDesktop.title": "コンピューターを操作",

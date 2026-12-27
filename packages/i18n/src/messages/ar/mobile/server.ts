@@ -9,6 +9,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "إنشاء قنواته الخاصة وتغييرها",
   "mobile.server.incomingMcp.toolChannelPost": "النشر في قنواته الخاصة",
   "mobile.server.incomingMcp.toolAgents": "إرسال العمل إلى الوكلاء",
+  "mobile.server.incomingMcp.toolApps": "استخدام تطبيقات الوكلاء وComputer Use",
   "mobile.server.incomingMcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
   "mobile.server.drawer.local": "محلي",
   "mobile.server.remoteDesktop.title": "التحكم في الحاسوب",

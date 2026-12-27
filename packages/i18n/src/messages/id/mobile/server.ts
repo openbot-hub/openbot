@@ -41,6 +41,7 @@ export const messages = {
   "mobile.server.incomingMcp.toolChannelEdit": "Buat dan ubah salurannya sendiri",
   "mobile.server.incomingMcp.toolChannelPost": "Posting di salurannya sendiri",
   "mobile.server.incomingMcp.toolAgents": "Kirim pekerjaan ke agen",
+  "mobile.server.incomingMcp.toolApps": "Gunakan aplikasi agen dan Computer Use",
   "mobile.server.incomingMcp.connectionsTitle": "Aplikasi dan server terhubung",
   "mobile.server.incomingMcp.newConnection": "Koneksi baru",
   "mobile.server.incomingMcp.serverBadge": "Server",

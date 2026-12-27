@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "自分のチャンネルを作成・変更する",
   "server.links.toolChannelPost": "自分のチャンネルに投稿する",
   "server.links.toolAgents": "エージェントに作業を送る",
+  "server.links.toolApps": "エージェントのアプリとComputer Useを使う",
   "server.mcp.place": "アプリの実行場所",
   "server.mcp.placeLocal": "このサーバーのコンピューター",
   "server.mcp.placeLocalHint": "ローカルアドレスを使用します。ほかのコンピューターからは接続できません。",

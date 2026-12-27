@@ -16,7 +16,7 @@ export type McpGrantSettings = {
 export const MCP_LINK_CHECK_CAPABILITY = "mcp-link-check-v1";
 export type McpLinkIssue = "ineligible" | "unverified";
 
-export const MCP_LINK_TOOLS = ["channels", "channelEdit", "channelPost", "agents"] as const;
+export const MCP_LINK_TOOLS = ["channels", "channelEdit", "channelPost", "agents", "apps"] as const;
 export type McpLinkTool = (typeof MCP_LINK_TOOLS)[number];
 
 export type McpServerLink = { hostId: string; name: string; tools?: McpLinkTool[] };

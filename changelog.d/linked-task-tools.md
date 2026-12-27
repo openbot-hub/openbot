@@ -4,6 +4,8 @@
   while it works on a task from a linked server. Turn on each permission for each linked server in Server settings >
   MCP access > Tasks from linked servers. All are off by default. The server that receives the tasks must be on the
   new version.
+- Let the agents use their apps, such as Jira or GitHub, and Computer Use in tasks from a linked server and in the channels
+  that these tasks create. This is one more permission for each linked server, and it is off by default.
 
 ### Changed
 

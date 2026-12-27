@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "자체 채널 만들기 및 변경",
   "server.links.toolChannelPost": "자체 채널에 게시",
   "server.links.toolAgents": "에이전트에게 작업 보내기",
+  "server.links.toolApps": "에이전트의 앱과 Computer Use 사용",
   "server.mcp.place": "앱이 실행되는 위치",
   "server.mcp.placeLocal": "이 서버의 컴퓨터",
   "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",

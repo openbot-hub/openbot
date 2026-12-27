@@ -11,6 +11,7 @@ export const messages = {
   "server.links.toolChannelEdit": "إنشاء قنواته الخاصة وتغييرها",
   "server.links.toolChannelPost": "النشر في قنواته الخاصة",
   "server.links.toolAgents": "إرسال العمل إلى الوكلاء",
+  "server.links.toolApps": "استخدام تطبيقات الوكلاء وComputer Use",
   "server.mcp.place": "مكان تشغيل التطبيق",
   "server.mcp.placeLocal": "على كمبيوتر هذا الخادم",
   "server.mcp.placeLocalHint": "يستخدم عنوانًا محليًا. لا يمكن لأجهزة الكمبيوتر الأخرى الاتصال.",
