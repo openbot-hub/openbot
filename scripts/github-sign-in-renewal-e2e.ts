@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { callMcpServerTool } from "../src/backend/mcp-probe";
 import { GitHubConnectorService } from "../src/main/github-connector-service";
 import { GitHubConnectorStore } from "../src/main/github-connector-store";
+import { asTransport } from "./mcp-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-sign-in-renewal-e2e");
 const HOUR_MS = 3_600_000;
@@ -168,7 +169,7 @@ async function connectionError(url: string, authorization: string): Promise<stri
   const client = new Client({ name: "agent-e2e", version: "1.0.0" }, { capabilities: {} });
   const requestInit = { headers: { Authorization: `Bearer ${authorization}` } };
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit }));
+    await client.connect(asTransport(new StreamableHTTPClientTransport(new URL(url), { requestInit })));
     return "";
   } catch (cause) {
     return cause instanceof Error ? cause.message : String(cause);
