@@ -601,8 +601,7 @@ export class ProviderRuntime implements ProviderPort {
   #signInChecking = false;
   #status: AgentStatus = structuredClone(INITIAL_STATUS);
   #providerRefresh: Deferred.Deferred<AgentStatus, ProviderOperationFailed> | null = null;
-  #missingRecheck: { providers?: readonly AgentProvider[] | undefined; done: Deferred.Deferred<AgentStatus> } | null =
-    null;
+  #missingRecheck: { forAgent: boolean; done: Deferred.Deferred<AgentStatus> } | null = null;
   #missingLookupsForgottenAt = 0;
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
@@ -2337,11 +2336,11 @@ export class ProviderRuntime implements ProviderPort {
     request: MissingRecheckRequest,
   ) {
     while (this.#missingRecheck) {
-      const { providers, done } = this.#missingRecheck;
+      const { forAgent, done } = this.#missingRecheck;
       const status = yield* Deferred.await(done);
-      if (!providers || request.providers?.every((provider) => providers.includes(provider))) return status;
+      if (!forAgent && !request.forAgent) return status;
     }
-    const recheck = { providers: request.providers, done: Deferred.makeUnsafe<AgentStatus>() };
+    const recheck = { forAgent: request.forAgent === true, done: Deferred.makeUnsafe<AgentStatus>() };
     this.#missingRecheck = recheck;
     const exit = yield* Effect.exit(this.#recheckMissingProviders(request));
     if (this.#missingRecheck === recheck) this.#missingRecheck = null;
@@ -2413,9 +2412,10 @@ export class ProviderRuntime implements ProviderPort {
       { concurrency: 4 },
     );
     const options = { waitForModels: forAgent };
-    yield* Effect.forEach(changed, ({ id }) => this.refreshProvider(id, options).pipe(Effect.ignore), {
-      discard: true,
-    });
+    for (const { id } of changed) {
+      if (this.#hooks.isStopping()) break;
+      yield* this.refreshProvider(id, options).pipe(Effect.ignore);
+    }
     return this.status();
   }).bind(this);
 
