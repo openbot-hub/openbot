@@ -639,6 +639,47 @@ try {
     return { turns: turns.length, line: continuationLines(agent.id)[0]?.id, shown };
   });
 
+  await check("the finish check reads the routines that list_routines returned", async () => {
+    const agent = await createAgent("Routinelist");
+    const knownKey = `ghp_${"a1B2c3D4e5".repeat(3)}f6G7h8`;
+    const at = "2026-12-27T21:40:00.000Z";
+    const routine = (id: string, name: string, active: boolean) => ({
+      id,
+      name,
+      active,
+      timezone: "Europe/Madrid",
+      createdAt: at,
+      updatedAt: at,
+      agentId: agent.id,
+      instructionLength: 5000,
+      lastRun: null,
+      trigger: {
+        id: `trigger-${id}`,
+        routineId: id,
+        schedule: { kind: "once", date: "2026-12-30", time: "10:00" },
+        nextRunAt: "2026-12-30T09:00:00.000Z",
+        createdAt: at,
+        updatedAt: at,
+      },
+    });
+    const result = JSON.stringify({
+      routines: [routine("old", `Old ${knownKey}`, false), routine("review", "Ad review", true)],
+      webhookRoutines: [],
+    });
+    const before = loggedChecks().length;
+    const listed = { namespace: "openbot", tool: "list_routines", arguments: {}, result };
+    const request = plan({ steps: [], toolSteps: [listed], answer: "The ad review is still scheduled." });
+    await settled(await send(agent.id, `Wait for the ad review. ${request}`));
+    const text = loggedChecks()[before]?.text ?? "";
+    assert.ok(
+      text.includes(
+        'openbot.list_routines → all routines, 2 in total; active, with the next run: "Ad review" 2026-12-30 10:00 (GMT+01:00); paused: "Old [redacted]"',
+      ),
+      text,
+    );
+    return { checks: loggedChecks().length - before };
+  });
+
   await check("local scripts see a request that waits for its next plan turn as queued", async () => {
     const agent = await createAgent("Waitstoscript");
     const { mailbox, service } = current;

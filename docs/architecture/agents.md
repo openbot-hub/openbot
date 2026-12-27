@@ -2249,6 +2249,14 @@ The check also gets the rule that tool results and sources are newer than its ow
 (`EVIDENCE_RULE`). Without it, the check used an old time zone rule and told an agent again and again to replace a
 correct answer (#42639). The rule also says that an answer needs no source: a text with only the first part made the
 check ask for proof of ordinary answers. An answer that differs from its own tool result is still wrong.
+The check sees only a short part of each tool result, and strict redaction hides all of a JSON result that
+was cut. So `create_routine`, `update_routine` and `list_routines` give the check a summary that OpenBot makes
+from the full result, before the redaction (`routineResultSummary`, `routineListSummary`). The list summary has
+the state, the name and the next run of each routine, active ones first, and says how many are not shown. When
+active ones are left out, the check gets the rule that the agent saw all of them; without it, a long list made
+the check ask again. The names stay exactly as saved, so the redaction that runs next finds each saved
+secret. The list summary does not start with "active routine:", because that text tells the check that the
+later work is done (#42952).
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can

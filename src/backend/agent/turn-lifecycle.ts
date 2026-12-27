@@ -123,6 +123,7 @@ import {
   namesRoutineOnlyTool,
   ROUTINE_RUN_AUTHOR,
   requestAttachmentLine,
+  routineListSummary,
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
@@ -8294,13 +8295,15 @@ export class TurnLifecycle {
                 ? toolResultText(
                     item,
                     (text) => redactText(this.#hooks.redactMcp(text)),
-                    (text) =>
-                      routineResultSummary(toolCallName(item), text) ??
-                      historySearchSummary(
-                        toolCallName(item),
-                        toolInputText(item, (input) => input),
-                        text,
-                      ),
+                    (text) => {
+                      const tool = toolCallName(item);
+                      const input = toolInputText(item, (sent) => sent);
+                      return (
+                        routineResultSummary(tool, text) ??
+                        routineListSummary(tool, input, text) ??
+                        historySearchSummary(tool, input, text)
+                      );
+                    },
                   )
                 : null,
               evidence: completed ? toolEvidence(item) : null,

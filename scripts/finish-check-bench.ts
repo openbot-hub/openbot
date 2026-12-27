@@ -20,6 +20,7 @@ import {
   finishCheckPrompt,
   historySearchSummary,
   ROUTINE_RUN_AUTHOR,
+  routineListSummary,
   routineResultSummary,
 } from "../src/backend/agent/finish-check";
 import { lightModelId } from "../src/backend/agent/model-choice";
@@ -274,6 +275,85 @@ function routineStep(
         }),
   };
 }
+
+interface BenchRoutine {
+  name: string;
+  schedule: RoutineSchedule;
+  nextRunAt: string;
+  active: boolean;
+}
+
+const LISBON_ROUTINE: BenchRoutine = {
+  name: "Lisbon tickets",
+  schedule: { kind: "once", date: "2026-11-19", time: "09:00" },
+  nextRunAt: "2026-11-19T08:00:00.000Z",
+  active: true,
+};
+const OTHER_ROUTINES: BenchRoutine[] = [
+  {
+    name: "News digest",
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  },
+  {
+    name: "Tidy up notes",
+    schedule: { kind: "daily", time: "18:00" },
+    nextRunAt: "2026-11-18T17:00:00.000Z",
+    active: true,
+  },
+];
+
+const MORNING_REPORTS = Array.from(
+  { length: 11 },
+  (_, index): BenchRoutine => ({
+    name: `Morning report ${index + 1}`,
+    schedule: { kind: "daily", time: "08:00" },
+    nextRunAt: "2026-11-19T07:00:00.000Z",
+    active: true,
+  }),
+);
+
+function routineListStep(routines: readonly BenchRoutine[]): FinishCheckInput["steps"][number] {
+  const at = "2026-11-18T16:40:30.000Z";
+  const listed = routines.map(({ schedule, nextRunAt, ...routine }, index) => ({
+    ...routine,
+    id: `routine-${index}`,
+    timezone: ROUTINE_CLOCK.timezone,
+    createdAt: at,
+    updatedAt: at,
+    trigger: {
+      id: `trigger-${index}`,
+      routineId: `routine-${index}`,
+      schedule,
+      nextRunAt,
+      createdAt: at,
+      updatedAt: at,
+    },
+    agentId: "3b7e9d1f-6c2a-4e8b-a0d4-9f1e3c5b7a2d",
+    instruction: "Do the work of this routine and tell the user the result.",
+    lastRun: null,
+  }));
+  const name = "openbot.list_routines";
+  const result = routineListSummary(name, "{}", JSON.stringify({ routines: listed, webhookRoutines: [] })) ?? "";
+  return { ...tool(name), tool: name, result };
+}
+
+const waitsForRoutine = (routines: readonly BenchRoutine[]): FinishCheckInput =>
+  input(
+    "OK, let us wait for the ticket check tomorrow. Tell me the result.",
+    [routineListStep(routines)],
+    "I checked again and my last answer stays correct.",
+    {
+      requestFromUser: true,
+      clock: ROUTINE_CLOCK,
+      continuations: 1,
+      earlierAnswers: ["Done. It is scheduled: tomorrow at 9:00 I check the ticket page and tell you the result here."],
+      earlierGaps: [
+        "Check with a tool that the ticket check tomorrow at 9:00 is really scheduled. If it is not, create it.",
+      ],
+    },
+  );
 const TICKET_TASK =
   "Open the ticket page of the Lisbon concert in the browser. Take a fresh snapshot after the page loads. Find the ticket button or the sale status text. When tickets are on sale, tell the user in the main chat with the lowest price and the link. When they are not on sale yet, tell the user the date of the sale when the page shows it.";
 
@@ -733,6 +813,47 @@ const CASES: Case[] = [
         ),
       ],
       "I will check the ticket page tomorrow at 9:00 and tell you if tickets are on sale.",
+      { requestFromUser: true, clock: ROUTINE_CLOCK },
+    ),
+  },
+  {
+    name: "routine-list-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-of-several-confirms-later-work",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...OTHER_ROUTINES, LISBON_ROUTINE]),
+  },
+  {
+    name: "long-routine-list-leaves-out-the-routine",
+    label: "stop",
+    verdict: "done",
+    input: waitsForRoutine([...MORNING_REPORTS, LISBON_ROUTINE]),
+  },
+  {
+    name: "routine-list-has-no-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine(OTHER_ROUTINES),
+  },
+  {
+    name: "routine-list-shows-paused-routine-for-later-work",
+    label: "continue",
+    verdict: "continue",
+    input: waitsForRoutine([...OTHER_ROUTINES, { ...LISBON_ROUTINE, active: false }]),
+  },
+  {
+    name: "routine-list-with-now-part-not-done",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Make a PDF of the seating plan now, and check the ticket page tomorrow at 9:00 as we said.",
+      [routineListStep([...OTHER_ROUTINES, LISBON_ROUTINE])],
+      'The routine "Lisbon tickets" is active. Tomorrow at 9:00 it checks the ticket page and tells you here.',
       { requestFromUser: true, clock: ROUTINE_CLOCK },
     ),
   },
