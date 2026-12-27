@@ -56,6 +56,7 @@ import {
   type ProviderHistoryStageResult,
   ProviderHistoryStore,
   type ProviderHistoryTurnCursor,
+  type RetiredProviderHistory,
 } from "./database/provider-history-store";
 import { type ProviderSession, ProviderSessions } from "./database/provider-sessions";
 import {
@@ -742,6 +743,14 @@ export class OpenBotDatabase {
 
   compactImportedProviderHistory(afterRowId: number): ProviderHistoryCompactionBatch {
     return this.#providerHistory.compactImportedItems(afterRowId);
+  }
+
+  retiredProviderHistory(): RetiredProviderHistory[] {
+    return this.#providerHistory.retiredHistory();
+  }
+
+  deleteRetiredProviderHistory(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number } {
+    return this.#providerHistory.deleteRetiredItems(sessionId, workStepsSaved);
   }
 
   compactThreadEvents(): ThreadEventCompactionBatch {

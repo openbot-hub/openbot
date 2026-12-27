@@ -33,7 +33,7 @@ import {
   threadTurnBaseTime,
 } from "./conversation-snapshots";
 import { databaseRow, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
-import type { ProviderHistoryItemCursor } from "./database/provider-history-store";
+import type { ProviderHistoryItemCursor, RetiredProviderHistory } from "./database/provider-history-store";
 import { storedMessageId } from "./database/stored-message-ids";
 import type { DeliveryContext } from "./mailbox-store";
 import { runIdOrigins } from "./message-run-ids";
@@ -246,10 +246,39 @@ export function compactImportedProviderHistory(
       result.bytes += batch.bytes;
       result.batches += 1;
       afterRowId = batch.lastRowId;
-      yield* Effect.sleep(
-        Duration.isZero(pause) ? pause : Duration.max(pause, Duration.millis(worked * COMPACTION_REST)),
-      );
+      yield* restAfter(worked, pause);
     }
+  });
+}
+
+function restAfter(worked: number, pause: Duration.Duration): Effect.Effect<void> {
+  return Effect.sleep(Duration.isZero(pause) ? pause : Duration.max(pause, Duration.millis(worked * COMPACTION_REST)));
+}
+
+export function deleteRetiredProviderHistory<E>(
+  database: {
+    retiredProviderHistory(): RetiredProviderHistory[];
+    deleteRetiredProviderHistory(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number };
+  },
+  workStepsSaved: (session: RetiredProviderHistory) => Effect.Effect<boolean, E>,
+  pause: Duration.Duration = COMPACTION_PAUSE,
+): Effect.Effect<ProviderHistoryCompactionResult, ProviderClientOperationError | E> {
+  return Effect.gen(function* () {
+    const result = { rows: 0, bytes: 0, batches: 0 };
+    for (const session of yield* providerSync(() => database.retiredProviderHistory())) {
+      const saved = !session.replaced && (yield* workStepsSaved(session));
+      if (!session.replaced && !saved) continue;
+      for (;;) {
+        const started = performance.now();
+        const batch = yield* providerSync(() => database.deleteRetiredProviderHistory(session.sessionId, saved));
+        if (batch.rows === 0) break;
+        result.rows += batch.rows;
+        result.bytes += batch.bytes;
+        result.batches += 1;
+        yield* restAfter(performance.now() - started, pause);
+      }
+    }
+    return result;
   });
 }
 

@@ -21,6 +21,7 @@ import { providerSync } from "../provider-client-effects";
 import type { ReadProviderHistory } from "../provider-history";
 import {
   compactImportedProviderHistory,
+  deleteRetiredProviderHistory,
   importProviderHistory,
   retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
@@ -1023,7 +1024,29 @@ export class BootRecovery {
       eventLogger.info("Pruned old database retention records.", toLogValue(pruned));
   });
 
+  readonly #deleteRetiredHistory = Effect.fn("BootRecovery.deleteRetiredHistory")(function* (this: BootRecovery) {
+    const database = this.#store.database;
+    yield* deleteRetiredProviderHistory(database, ({ sessionId, threadId }) =>
+      Effect.gen({ self: this }, function* () {
+        const session = database.listProviderSessions(threadId).find((one) => one.id === sessionId);
+        return session !== undefined && (yield* this.#threads.capturedWorkSteps(session)) !== null;
+      }),
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result.rows > 0) logger.info("Deleted the history copy of ended provider sessions.", toLogValue(result));
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("Could not delete the history copy of ended provider sessions.", toLogValue(failure.cause));
+        }),
+      ),
+    );
+  });
+
   readonly #compactThreadEventsOnce = Effect.fn("BootRecovery.compactThreadEvents")(function* (this: BootRecovery) {
+    yield* this.#deleteRetiredHistory();
     yield* this.#pruneRetention();
     yield* compactThreadEvents(this.#store.database).pipe(
       Effect.tap((result) =>
