@@ -299,19 +299,20 @@ A run's status comes from its queue delivery (`routineStatusForDelivery`), so a 
 `succeeded` run, also when the task inside it failed. Every run prompt names the
 `routine_report_failure` tool, the Test run and a flow handoff too. The agent calls it with a short
 `reason` when the task could not be done. Models also call it after they did the task, with a reason
-that their steps do not support (#39228). So the first call in a turn does not fail the run: its result
-has the status `not-failed-yet` and asks the agent to compare the reason with its step results. A second
-call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does
-not call again, the run is a success. So is a run with no text that delivered its result with a tool,
-such as `channel_result`, `messaging_post` or `workflow_answer`, or that waits for a teammate or a
-channel member (`#ownWorkDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer
-or only a no-update marker, the run fails with the first reason. A routine that the run paused is on
-again when the run fails or stops. After the first call, `routine_no_update` answers `shown`. The
-history import keeps the answer of such a turn too: it looks for an accepted `routine_report_failure`
-call (`isAcceptedFailureReport`), because a withdrawn failure leaves no error on the delivery. A
+that their steps do not support (#39228). So the result of the first call has the status
+`check-your-reason` and asks the agent to compare the reason with its step results. The run fails with
+that reason unless the agent takes the report back: it calls the tool again with `withdraw` set to true.
+An answer, a picture, a file or a result that it posts with a tool does not take the report back, because
+the prompt asks for an answer after a failure too (#42654). `workflow_answer` does, because it gives the
+result of the step. A run that waits for a teammate or a channel member (`#ownWorkWaits`,
+`ChannelService.waitsForMember`) does not fail yet. A second report in the same turn confirms the
+failure, and the agent cannot take that one back. A routine that the run paused is on again when the run
+fails or stops. After the first report, `routine_no_update` answers `shown`, until the agent takes the
+report back. The history import follows the same calls (`isAcceptedFailureReport`,
+`withdrawsFailureReport`), because a withdrawn failure leaves no error on the delivery. A
 workflow step that OpenBot already refused because its reason says that nothing failed is not asked
 again. The question works in the same way for channel routines, flow handoffs and workflow steps. The
-confirmed reason is held in memory until the turn completes. When the turn completes, each routine
+reason is held in memory until the turn completes. When the turn completes, each routine
 delivery of the turn ends `completed` with the reason in its `error` column (redacted as other errors).
 The agent did answer, so the answer, the chat digest and the notification are as before.
 `routineStatusForDelivery` maps a completed delivery with an error to a `failed` run with that error, so
@@ -1287,8 +1288,8 @@ names the agent whose flows changed.
   finish. `list_routine_flows` gives the steps of the last run of each routine, with these reasons.
 - A handoff is a mailbox delivery from the routine (`RoutineScheduler.enqueueHandoff`). It names the
   same routine and run, but `reconcileDelivery` finds a run only by its own delivery, so the run status
-  does not change. A confirmed `routine_report_failure` call in a handoff turn fails only that step,
-  through its completed delivery's error, and the agents after it are skipped.
+  does not change. A `routine_report_failure` call in a handoff turn that the agent does not take back
+  fails only that step, through its completed delivery's error, and the agents after it are skipped.
 - The run status is always the result of the routine's own agent. When a linked agent fails, the host adds
   `linkedFailure` to the listed run: the agent, its name and the reason (`RoutineScheduler.listRuns`).
   It reads this from the saved steps, so there is no migration. The run history then shows the run as

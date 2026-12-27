@@ -224,7 +224,8 @@ const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOption
 export const routineNoUpdateToolSchema = z.object({ forNextAgent: z.string().trim().nullish() });
 
 export const routineReportFailureToolSchema = z.object({
-  reason: z.string().trim().min(1).max(INPUT_LIMITS.routineFailureReason).describe("Why, in one short line"),
+  reason: z.string().trim().max(INPUT_LIMITS.routineFailureReason).nullish().describe("Why, in one short line"),
+  withdraw: z.boolean().nullish().describe("true takes back your report: the whole task was done after all"),
 });
 
 export const ACKNOWLEDGE_REQUEST_ACTIONS = { start: "start", alternative: "alternative", cancel: "cancel" } as const;
@@ -820,7 +821,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
-      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news.",
+      "Only in a routine run whose task could not be done, such as when a server, file or service it needs is not available. OpenBot ends the run as failed with your reason. Still give your answer. Not when it was done or nothing failed, also with bad news. To take back a wrong report, set withdraw to true.",
     shape: routineReportFailureToolSchema.shape,
   },
   {

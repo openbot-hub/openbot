@@ -3289,7 +3289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
         keepChannelDelivery: (deliveryId, costUsd) => this.channels.keepForRetry(deliveryId, costUsd),
         channelAnswerMissing: (deliveryId) => this.channels.answerMissing(deliveryId),
-        channelDeliveredOrWaits: (deliveryId) => this.channels.deliveredOrWaits(deliveryId),
+        channelWaitsForMember: (deliveryId) => this.channels.waitsForMember(deliveryId),
         channelResultPosted: (deliveryId) => {
           const assignment = this.channels.store.assignmentForDelivery(deliveryId);
           return (
@@ -3645,6 +3645,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
         reportRoutineFailure: (agentId, turnId, reason, channelRun, alreadyAsked) =>
           this.#turn.reportRoutineFailure(agentId, turnId, reason, channelRun, alreadyAsked),
+        withdrawRoutineFailure: (agentId, turnId, channelRun) =>
+          this.#turn.withdrawRoutineFailure(agentId, turnId, channelRun),
         requestNewChat: (agentId, routineDeliveryId) => {
           if (routineDeliveryId === null) this.#requestedNewChats.set(agentId, { by: "self" });
           else if (this.#noNewChatRequestOutsideRoutines(agentId))
