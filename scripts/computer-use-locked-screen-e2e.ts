@@ -121,7 +121,7 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
 const KDE_HELPER = "polkit-kde-authentication-agent-1";
 const PROMPT_HINT = "tell the user what it asks and wait.";
 const HELPER_ADVICE =
-  "Call list_windows now, after this refusal and before you answer, and read the entry of the helper. Do this after each refusal";
+  "Call list_windows now, after this refusal and before you answer, and read the entry of every password helper, not only of the one that the driver names. Do this after each refusal";
 const HELPER_LATER_ADVICE = "asks about this later, call list_windows again before you answer";
 
 function promptRefusal(tool: string, owner: string): DynamicRecord {
@@ -785,6 +785,8 @@ async function checkPasswordHelper(kde: LineClient, other: LineClient): Promise<
     ["a click that the KDE password helper stops says how to check it", kde, "click", KDE_HELPER, true],
     ["typing that the KDE password helper stops says it too", kde, "type_text", `org.kde.${KDE_HELPER}`, true],
     ["a step that the KDE password helper stops says it too", kde, "run_steps", KDE_HELPER, true],
+    ["a click that the KDE wallet service stops says how to check it", kde, "click", "ksecretd", true],
+    ["a step that the older KDE wallet service stops says it too", kde, "run_steps", "kwalletd6", true],
     ["another password window on KDE keeps the driver answer", kde, "click", "pinentry-qt", false],
     ["another desktop keeps the driver answer", other, "click", KDE_HELPER, false],
   ];
