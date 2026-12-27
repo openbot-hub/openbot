@@ -43,7 +43,7 @@ export interface UsageSample {
   processTotals?: boolean;
   restartedTotals?: boolean;
   costCounterId?: string;
-  costLimit?: number | null;
+  costLimit?: number | null | undefined;
   zeroCostUnpriced?: boolean;
   skipEmpty?: boolean;
 }
