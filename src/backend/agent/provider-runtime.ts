@@ -1143,6 +1143,11 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
+  programIsGone(provider: AgentProvider): boolean {
+    const executable = this.#cli.get(provider)?.executable;
+    return executable ? filesVersion([executable]) === "missing" : false;
+  }
+
   wakesAfterIdleStop(provider: AgentProvider): boolean {
     return (
       this.#status.phase === "ready" &&

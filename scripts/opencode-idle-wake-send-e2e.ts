@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
+import { sourceText } from "@openbot/i18n/source";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
 import { isProcessAlive } from "./dev-automation/registry-files";
@@ -61,6 +62,13 @@ interface ModelChange {
   messageRanOnOpenCode: boolean;
 }
 
+interface RefusedChange {
+  error: string | null;
+  provider: string | undefined;
+  queuedProvider: string | undefined;
+  state: string | undefined;
+}
+
 interface Report {
   passed: boolean;
   failures: string[];
@@ -74,6 +82,7 @@ interface Report {
   };
   changeAfterIdleStop?: ModelChange;
   changeAfterExit?: ModelChange;
+  changeWithNoProgram?: { idle: RefusedChange; busy: RefusedChange; healthyAgain: string | undefined };
   failedWake?: { send: Sent; status: string | null; error: string | null };
   afterFailure?: { send: Sent; stored: boolean };
   error?: string;
@@ -228,6 +237,33 @@ async function changeModelDuringStart(name: string, stopOpenCode: () => Promise<
   };
 }
 
+async function createGeminiAgent(name: string): Promise<string> {
+  const { id } = await runCauseEffect(
+    agents.createAgentProfile({ name, description: "", avatarSeed: "model-change", avatarHue: null }),
+  );
+  await runCauseEffect(agents.updateAgent({ agentId: id, ...GEMINI }));
+  return id;
+}
+
+const openCodeState = () => agents.getStatus().providers?.find((row) => row.id === "opencode")?.state;
+
+async function changeWithNoProgram(agentId: string): Promise<RefusedChange> {
+  await idleStop();
+  const removed = `${executable}.removed`;
+  renameSync(executable, removed);
+  try {
+    const error = await runCauseEffect(agents.updateAgent({ agentId, ...OPENCODE })).then(
+      () => null,
+      (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)),
+    );
+    const { provider, pendingRuntime } = agentNow(agentId) ?? {};
+    return { error, provider, queuedProvider: pendingRuntime?.provider, state: openCodeState() };
+  } finally {
+    renameSync(removed, executable);
+    await runCauseEffect(agents.refreshProvider("opencode"));
+  }
+}
+
 async function endOpenCode(): Promise<void> {
   const last = (await fakeLines()).filter((line) => line.event === "ready").at(-1);
   if (!last) throw new Error("OpenCode never started.");
@@ -303,6 +339,35 @@ try {
   if (afterExit.savedBeforeStart) report.failures.push("A model change did not wait for an OpenCode that had exited.");
   if (afterExit.error || afterExit.provider !== "opencode")
     report.failures.push("A message during the start of OpenCode lost the model change.");
+
+  setFlag("hold", false);
+  setFlag("go", false);
+  const idleAgent = await createGeminiAgent("No program, idle");
+  const idleChange = await changeWithNoProgram(idleAgent);
+  const busyAgent = await createGeminiAgent("No program, busy");
+  await runCauseEffect(agents.sendMessage({ agentId: busyAgent, text: "hold this turn" }));
+  await waitForProvider("the Gemini turn to run", () =>
+    deliveries(busyAgent, "hold this turn").some((delivery) => delivery.status === "running"),
+  );
+  const busyChange = await changeWithNoProgram(busyAgent);
+  setFlag("go", true);
+  await waitForProvider("the Gemini turn to end", () => idle(busyAgent));
+  await runCauseEffect(agents.updateAgent({ agentId: idleAgent, ...OPENCODE }));
+  report.changeWithNoProgram = {
+    idle: idleChange,
+    busy: busyChange,
+    healthyAgain: agentNow(idleAgent)?.provider,
+  };
+  for (const [name, change] of Object.entries({ idle: idleChange, busy: busyChange })) {
+    if (change.error !== sourceText("error.provider.opencodeMissing"))
+      report.failures.push(`A change of the ${name} agent to an OpenCode with no program was not refused.`);
+    if (change.provider !== "antigravity" || change.queuedProvider !== undefined)
+      report.failures.push(`The ${name} agent left its working model for an OpenCode with no program.`);
+    if (change.state !== "not-installed")
+      report.failures.push(`OpenCode showed as ${change.state} after its program went away.`);
+  }
+  if (report.changeWithNoProgram.healthyAgain !== "opencode")
+    report.failures.push("The change did not work after the OpenCode program came back.");
 
   await idleStop();
   setFlag("hold", false);
