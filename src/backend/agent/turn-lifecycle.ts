@@ -382,6 +382,7 @@ const OWN_ADVICE_KEYS: ReadonlySet<string> = new Set([
 const QUIET_END_MS = 30_000;
 const QUIET_END_MAX_MS = 2 * 60_000;
 const QUIET_REPEAT_POLL_MS = 1_000;
+const WAKE_AFTER_WORK_WAIT_MS = 60_000;
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
 const TEXT_RESET_MARGIN_MS = 60_000;
 export const FAILOVER_CAUSES: ReadonlySet<CauseCode> = new Set([
@@ -953,7 +954,12 @@ export class TurnLifecycle {
   readonly #selfStartedOrigins = new Map<string, SelfStartedOrigins>();
   readonly #lastResults = new Map<
     string,
-    { turnIds: readonly string[]; requests: readonly DeliveryContext[]; interim?: true }
+    {
+      turnIds: readonly string[];
+      requests: readonly DeliveryContext[];
+      skipped?: readonly DeliveryContext[];
+      interim?: true;
+    }
   >();
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   readonly #turnTimings = new Map<string, TurnTiming>();
@@ -1758,7 +1764,11 @@ export class TurnLifecycle {
   }
 
   forgetBackgroundWork(externalThreadId: string): void {
-    if (this.#waitingThreads.delete(externalThreadId)) this.#hooks.emitRuntimeSnapshot();
+    const work = this.#waitingThreads.get(externalThreadId);
+    if (!work) return;
+    this.#waitingThreads.delete(externalThreadId);
+    this.#tellSkippedWhenIdle(work.agentId, externalThreadId);
+    this.#hooks.emitRuntimeSnapshot();
   }
 
   forgetDeletedThreadWork(externalThreadId: string): void {
@@ -1832,6 +1842,8 @@ export class TurnLifecycle {
   #loseBackgroundWork(threadId: string, agentId: string, client: AgentClient, waker: AgentClient | null = null): void {
     this.#waitingThreads.delete(threadId);
     const taskId = this.#taskForThread(agentId, threadId);
+    const wakes = taskId === null && waker?.wakeAfterLostWork !== undefined;
+    this.#tellSkippedWhenIdle(agentId, threadId, wakes ? WAKE_AFTER_WORK_WAIT_MS : 0);
     if (taskId !== null || !waker?.wakeAfterLostWork) client.skipLostWorkWake?.(threadId);
     if (taskId !== null && this.#hooks.taskOpen(taskId)) {
       if (this.#hooks.taskReportsLostWork(taskId)) client.forgetBackgroundStop?.(threadId);
@@ -4267,7 +4279,8 @@ export class TurnLifecycle {
           this.#loseBackgroundWork(threadId, agentId, source, params.lost === true ? source : null);
         if (runs === waited) return;
         if (runs) this.#waitingThreads.set(threadId, { agentId, client: source, since: Date.now() });
-        else this.#waitingThreads.delete(threadId);
+        else if (this.#waitingThreads.delete(threadId))
+          this.#tellSkippedWhenIdle(agentId, threadId, WAKE_AFTER_WORK_WAIT_MS);
         this.#hooks.emitRuntimeSnapshot();
         return;
       }
@@ -5441,16 +5454,30 @@ export class TurnLifecycle {
     if (this.#conversation.channelForThread(snapshot.threadId) !== null) return false;
     return deliveries.every(({ delivery }) => {
       const request = this.#mailbox.ownRequestOfResult(delivery);
-      if (request === null || !snapshot.messages.some((message) => message.turnId === request.turnId)) return false;
+      if (request === null) return false;
+      const { threadId } = snapshot;
+      const storedTurn = (id: string) =>
+        threadId ? this.#store.database.readTurnConversation(snapshot.agentId, threadId, id).messages : [];
+      if (
+        !snapshot.messages.some((message) => message.turnId === request.turnId) &&
+        storedTurn(request.turnId).length === 0
+      )
+        return false;
       const requestedAt = Date.parse(request.createdAt);
-      return snapshot.messages.some(
-        (message) =>
-          message.turnId !== undefined &&
-          message.turnId !== request.turnId &&
-          message.turnId !== turnId &&
-          Date.parse(message.createdAt) > requestedAt &&
-          isAgentAnswer(message) &&
-          this.#tookTeammateResult(snapshot.agentId, message.turnId),
+      const answersLater = (message: ConversationMessage) =>
+        Date.parse(message.createdAt) > requestedAt && isAgentAnswer(message);
+      const otherTurn = (id: string | undefined): id is string =>
+        id !== undefined && id !== request.turnId && id !== turnId;
+      return (
+        snapshot.messages.some(
+          (message) =>
+            otherTurn(message.turnId) &&
+            answersLater(message) &&
+            this.#tookTeammateResult(snapshot.agentId, message.turnId),
+        ) ||
+        this.#mailbox
+          .resultTurnsSince(snapshot.agentId, request.createdAt)
+          .some((id) => otherTurn(id) && storedTurn(id).some(answersLater))
       );
     });
   }
@@ -6571,6 +6598,7 @@ export class TurnLifecycle {
             )),
           );
         }
+        yield* this.#tellSkipped(resultsKey, agentId, this.#waitingThreads.has(threadId));
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
             turnIds: [turnId],
@@ -6627,23 +6655,30 @@ export class TurnLifecycle {
         !noUpdateCalled &&
         (answerText?.trim() || hiddenAnswer !== undefined)
       ) {
-        const stillWorks = hiddenAnswer !== undefined && this.#waitingThreads.has(threadId);
-        const laterResult = answerText?.trim() ? answerText : nothingToAddNote(stillWorks);
+        const laterText = answerText?.trim() ? answerText : undefined;
+        const stillWorks = this.#waitingThreads.has(threadId);
         const last = this.#lastResults.get(resultsKey);
         if (last && (running.continues.length === 0 || running.continues.some((id) => last.turnIds.includes(id)))) {
           laterResultOf = last.turnIds;
           const kept: DeliveryContext[] = [];
-          for (const request of last.requests)
-            if (yield* this.#relayLaterResult(agentId, turnId, request, laterResult)) kept.push(request);
+          const skipped: DeliveryContext[] = [];
+          for (const request of last.requests) {
+            const relayed = yield* this.#relayLaterResult(agentId, turnId, request, laterText, stillWorks);
+            if (relayed !== "none") kept.push(request);
+            if (relayed === "skipped") skipped.push(request);
+          }
           if (kept.length > 0)
             this.#lastResults.set(resultsKey, {
               turnIds: [...last.turnIds, turnId],
               requests: kept,
-              ...(running.startedBackgroundWork || stillWorks ? { interim: true as const } : {}),
+              ...(skipped.length > 0 ? { skipped } : {}),
+              ...(running.startedBackgroundWork || skipped.length > 0 ? { interim: true as const } : {}),
             });
           else this.#lastResults.delete(resultsKey);
         }
       }
+      if (deliveries.length === 0 && !continuation && !this.#waitingThreads.has(threadId))
+        yield* this.#tellSkipped(resultsKey, agentId, false);
       if (latestAssistant && !markerAnswer) {
         if (!this.#conversation.isExecutionThread(snapshot.threadId)) {
           yield* this.#store
@@ -7551,13 +7586,62 @@ export class TurnLifecycle {
     agentId: string,
     turnId: string,
     { delivery }: DeliveryContext,
-    text: string,
-  ) {
-    if (delivery.sender.kind !== "agent" || !this.#store.has(delivery.sender.agentId)) return false;
-    if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return false;
-    yield* this.#sendResult(agentId, turnId, delivery.messageId, delivery.sender.agentId, text);
-    return true;
+    text: string | undefined,
+    stillWorks: boolean,
+  ): Effect.fn.Return<"sent" | "skipped" | "none", TurnOperationFailed> {
+    if (delivery.sender.kind !== "agent" || !this.#store.has(delivery.sender.agentId)) return "none";
+    if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return "none";
+    const addsNothing =
+      text === undefined || this.#mailbox.lastReplyText(agentId, delivery.messageId)?.trim() === text.trim();
+    if (stillWorks && addsNothing) return "skipped";
+    yield* this.#sendResult(
+      agentId,
+      turnId,
+      delivery.messageId,
+      delivery.sender.agentId,
+      text ?? nothingToAddNote(false),
+    );
+    return "sent";
   });
+
+  readonly #tellSkipped = Effect.fn("TurnLifecycle.tellSkipped")(function* (
+    this: TurnLifecycle,
+    resultsKey: string,
+    agentId: string,
+    stillWorks: boolean,
+  ) {
+    const last = this.#lastResults.get(resultsKey);
+    const turnId = last?.turnIds.at(-1);
+    if (!last?.skipped || !turnId) return;
+    this.#lastResults.set(resultsKey, { turnIds: last.turnIds, requests: last.requests });
+    for (const { delivery } of last.skipped)
+      if (delivery.sender.kind === "agent" && this.#store.has(agentId) && this.#store.has(delivery.sender.agentId))
+        yield* this.#sendResult(
+          agentId,
+          turnId,
+          delivery.messageId,
+          delivery.sender.agentId,
+          nothingToAddNote(stillWorks),
+        );
+  });
+
+  #tellSkippedWhenIdle(agentId: string, threadId: string, wakeWaitMs = 0): void {
+    const resultsKey = `${agentId}\u0000${this.#conversation.publicThreadId(agentId, threadId)}`;
+    if (!this.#lastResults.get(resultsKey)?.skipped) return;
+    const tell = Effect.suspend(() =>
+      this.#waitingThreads.has(threadId) || [...this.#runningTurns.values()].some((turn) => turn.threadId === threadId)
+        ? Effect.void
+        : this.#tellSkipped(resultsKey, agentId, false),
+    );
+    Effect.runFork(
+      (wakeWaitMs > 0 ? Effect.delay(tell, wakeWaitMs) : tell).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => this.#hooks.emitError("turn_completion_failed", Cause.squash(cause), agentId)),
+        ),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+  }
 
   readonly #relayTaskResults = Effect.fn("TurnLifecycle.relayTaskResults")(function* (
     this: TurnLifecycle,

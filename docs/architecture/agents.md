@@ -150,9 +150,13 @@ message from anybody, OpenBot removes this answer and the turn ends quiet (#3741
 the agent started, the turn does not end quiet: its report closes the wait of the agent and of a
 teammate whose request the thread holds. When the agent answered a teammate's request before that work
 ended, OpenBot tells the teammate that the work ended and that there is nothing to add
-(`nothingToAddNote`), so the teammate does not wait. When other background work of the agent still runs,
-the note says so and tells the teammate not to send the request again. In a teammate's
-update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
+(`nothingToAddNote`), so the teammate does not wait. While other background work of the agent still runs,
+OpenBot sends nothing for a turn with nothing to add, or with the same text as the agent's last reply to
+that request (`#relayLaterResult`, #42976). A new text still goes to the teammate at once. After a skipped
+turn the teammate always gets one last message: the answer of the last turn, or the note when the work is
+lost, ends with no turn, or a new message to the agent ends the link to the request (`#tellSkipped`).
+A skipped turn is in memory only, so a restart of OpenBot drops that last message. In a teammate's
+update or result it also removes the placeholder. It holds the text back until the turn ends, except in a teammate's
 turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
 and the only answer to a teammate's request keep it. The history import uses the same rules
 (`selfStartedClaudeTurn`).
@@ -220,7 +224,8 @@ request and a reply from a later turn do not count. The import also reads the st
 messages of the turn, because the provider history does not hold them. A reply to a message of the
 agent can hold the result that the user asked for, so it is never quiet.
 A teammate result that comes after the agent already answered in the same chat
-(`#resultsAfterAnswer`, #19898) is the exception: it ends quiet after a `routine_no_update` call. Text
+(`#resultsAfterAnswer`, #19898) is the exception: it ends quiet after a `routine_no_update` call. The
+check also reads the stored chat, because the loaded chat holds only the last 100 messages (#42976). Text
 that the agent writes in that turn becomes quiet answers too, because the tool told it that the turn
 ends without a message (#35580). A file, an image or a question keeps the turn shown. So does an
 answer that the turn wrote before its first `routine_no_update` call, such as the answer to an earlier

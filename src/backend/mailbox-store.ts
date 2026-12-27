@@ -3797,6 +3797,17 @@ export class MailboxStore {
     return { createdAt: request.createdAt, turnId };
   }
 
+  resultTurnsSince(agentId: string, since: string): string[] {
+    const turnIds = this.#contexts(
+      this.#deliveriesFor(agentId).filter(({ status, turnId }) => status === "completed" && turnId !== null),
+    ).flatMap(({ delivery }) =>
+      delivery.turnId && delivery.createdAt > since && this.ownRequestOfResult(delivery) !== null
+        ? [delivery.turnId]
+        : [],
+    );
+    return [...new Set(turnIds)];
+  }
+
   isChannelReturn(delivery: QueueDelivery): boolean {
     if (delivery.sender.kind !== "agent" || delivery.expectsReply !== false || !delivery.replyToMessageId) return false;
     return this.#queuedWithKeyPrefix(delivery.messageId, CHANNEL_RETURN_KEY_PREFIX);
@@ -3919,6 +3930,13 @@ export class MailboxStore {
       },
     );
     return this.#keptAgentReplyKeys.index.has(`${messageId}:${agentId}`);
+  }
+
+  lastReplyText(agentId: string, messageId: string): string | undefined {
+    return this.#state.messages.findLast(
+      ({ sender, replyToMessageId }) =>
+        replyToMessageId === messageId && sender.kind === "agent" && sender.agentId === agentId,
+    )?.text;
   }
 
   hasResultFrom(agentId: string, messageId: string): boolean {
