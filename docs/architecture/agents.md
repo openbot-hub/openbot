@@ -2314,7 +2314,9 @@ that waits in a thread makes the agent `queued` and not `ready`), `queuedBecause
 hold of a thread message, such as `task-limit`. `AgentService.queuedWait` gives that reason, and `read_workflow_runs`
 uses it for a queued step (`queuedBecause`, `limitResetsAt` and a `note` that the agent must not run the step again).
 `queuedBecause` is `sign-in`, `provider-restart` or `usage-limit` when a queued message waits for the agent's provider,
-and `server-busy` when it waits for a free turn slot or for memory.
+and `server-busy` when it waits for a free turn slot or for memory. It is `model-change` when a queued change of the
+agent's model, provider or account holds the message (the `pending-runtime` drain hold), usually until a side thread
+ends (#42196). A `working` agent shows only this reason: its other queued messages wait for the running turn.
 With `usage-limit`, `limitResetsAt` gives the reset time of the current account when OpenBot knows it. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
@@ -3060,7 +3062,8 @@ message is saved and starts by itself, and names the approval, answer or browser
 When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in`,
 `provider-restart` (#37945) or `usage-limit` (#40740) (`ProviderWait`), with a `note`. There is no reason when a
 backup model takes the message at once. When all turn slots are in use or memory is low, `queuedBecause` is
-`server-busy`, and the `note` says which of the two holds the message (#41026).
+`server-busy`, and the `note` says which of the two holds the message (#41026). When a queued model, provider or
+account change holds the message, `queuedBecause` is `model-change`, with a `note` (#42196).
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.

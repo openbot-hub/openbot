@@ -10126,6 +10126,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return this.#mailbox.laneActive(agentId, laneId)
           ? null
           : { reason: "server-busy", lowMemory: !this.#memoryHold.mayDrain() };
+      case "pending-runtime":
+        return this.#mailbox.laneActive(agentId, laneId) ? null : { reason: "model-change" };
       default:
         return null;
     }
@@ -10158,7 +10160,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .queuedThreadDeliveryIds(agentId)
       .filter((id) => this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(id)) !== "task-closed");
     const waits = ids.flatMap((id) => this.queuedWait(id) ?? []);
-    const wait = waits.find(({ reason }) => reason === "sign-in" || reason === "usage-limit") ?? waits[0] ?? null;
+    const wait =
+      waits.find(({ reason }) => reason === "sign-in" || reason === "usage-limit") ??
+      waits.find(({ reason }) => reason === "model-change") ??
+      waits[0] ??
+      null;
     return { messages: ids.length, wait };
   }
 

@@ -205,7 +205,7 @@ export const TASK_HOLD_REASON = {
 } as const satisfies Record<AgentTaskHold, string>;
 
 export interface QueuedWait {
-  reason: AgentTaskHold | "provider-restart";
+  reason: AgentTaskHold | "provider-restart" | "model-change";
   endsAt: number | null;
 }
 
@@ -214,6 +214,8 @@ export function queuedStepNote(wait: QueuedWait | null): string {
     return "This step waits in the agent's queue, and OpenBot has no reason for the wait. A queued step normally starts by itself, so do not run it again now.";
   if (wait.reason === "sign-in")
     return `This step ${TASK_HOLD_REASON["sign-in"]}. Tell the user to sign in. The step starts by itself after that, so do not run it again.`;
+  if (wait.reason === "model-change")
+    return "This step waits for a change of the agent's model, provider or account, usually until the agent's other work ends. It starts by itself after that, so do not run it again. Tell the user that it waits and why.";
   const hold = wait.reason === "provider-restart" ? "agent-restarting" : wait.reason;
   return `This step ${TASK_HOLD_REASON[hold]}. It starts by itself after that, so do not run it again. Tell the user that it waits and why.`;
 }

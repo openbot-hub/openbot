@@ -5592,6 +5592,63 @@ try {
       }
     });
 
+  await check("a message that waits for a model change behind a side thread tells the sender why", async () => {
+    failing([]);
+    await deleteAgentsWithWaitingWork();
+    await restart();
+    await rm(heldTurnFile, { force: true });
+    try {
+      await createCodex("Model Change Lead");
+      const callTool = codexTools;
+      assert.ok(callTool, "The Codex agent ran a turn.");
+      const agent = await createReady("ModelChanger");
+      const listed = async () => (await callTool("list_agents", {})).agents.find(({ id }) => id === agent.id);
+      const before = turns().length;
+      const thread = await runCauseEffect(service.startTask({ agentId: agent.id, text: "held-answer" }));
+      await waitFor("the side thread to start", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.input.includes("held-answer")),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL }));
+      assert.equal(agentOf(agent.id).pendingRuntime?.provider, "codex", "The change waits for the side thread.");
+      const idleQueue = await listed();
+      assert.equal(idleQueue?.status, "working");
+      assert.equal(idleQueue?.queuedBecause, undefined, "No message waits, so there is no reason.");
+
+      const second = await runCauseEffect(service.startTask({ agentId: agent.id, text: "second thread" }));
+      const onlyThread = await listed();
+      assert.equal(onlyThread?.queuedBecause, "model-change", "A message that waits in a thread gives the reason.");
+
+      const { deliveries } = await callTool("send_message", {
+        recipientAgentIds: [agent.id],
+        text: "work behind the change",
+        expectsReply: false,
+      });
+      const receipt = deliveries[0];
+      assert.ok(receipt, "The message has a delivery.");
+      assert.equal(receipt.queuedBecause, "model-change");
+      assert.ok(receipt.note?.includes("do not send it again"), "The note tells the sender not to send it again.");
+      const row = await listed();
+      assert.equal(row?.status, "working");
+      assert.equal(row?.queuedBecause, "model-change");
+
+      writeFileSync(heldTurnFile, "release");
+      await waitFor("the message to run after the change", () => {
+        return mailbox.getDelivery(receipt.id)?.delivery.status === "completed";
+      });
+      await waitFor("the second thread to end", () => service.readTask(agent.id, second.id).activeTurnId === null);
+      assert.equal(service.readTask(agent.id, thread.id).activeTurnId, null, "The first thread ended.");
+      assert.equal(agentOf(agent.id).provider, "codex", "The change applied.");
+      assert.equal((await listed())?.queuedBecause, undefined, "No reason stays.");
+      return { note: receipt.note };
+    } finally {
+      writeFileSync(heldTurnFile, "release");
+      await deleteAgentsWithWaitingWork();
+      await restart();
+    }
+  });
+
   failing([]);
   const idleAgents = service
     .listAgents()
