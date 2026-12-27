@@ -1287,6 +1287,9 @@ async function run() {
           false,
           "The post came back after the owner deleted their message.",
         );
+        const olderPost = sentTexts(jid).findLast(({ text }) => text === beforeOwner);
+        const toOlderPost = await promptFor(jid, replyTo(jid, "Yes, the contract too.", olderPost));
+        assert.ok(toOlderPost.includes(teammatePost(beforeOwner)), "A quoted reply to the older post lost Sales.");
         const quotedLater = "Shall I send the brochure?";
         await postAs(agents, sales.id, `+${ASKED_LEAD}`, quotedLater);
         const quotedPost = sentTexts(jid).at(-1);

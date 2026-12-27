@@ -37,8 +37,8 @@ import type { MessagingOperationFailed } from "./messaging-service";
 import {
   type MessagingConnectionRecord,
   type MessagingLink,
-  type MessagingPing,
   type MessagingPingInput,
+  type MessagingQuestion,
   MessagingStore,
 } from "./messaging-store";
 import { boundedHistory, parseMessagingOutboundTool, parseMessagingTool } from "./messaging-tools";
@@ -726,9 +726,14 @@ export class MessagingThreads {
     connectionId: string,
     platformChannelId: string,
     threadKey: string,
-    ping: MessagingPing,
+    question: MessagingQuestion,
+    keepForQuotes: boolean,
   ) {
-    yield* Effect.try(() => this.store.deleteQuestion(connectionId, platformChannelId, threadKey, ping)).pipe(
+    yield* Effect.try(() =>
+      keepForQuotes && question.messageIds
+        ? this.store.keepQuestionForQuotes(connectionId, platformChannelId, threadKey, question)
+        : this.store.deleteQuestion(connectionId, platformChannelId, threadKey, question),
+    ).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
           logger.warn("An answered question was not deleted.", {

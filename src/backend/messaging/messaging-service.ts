@@ -1928,6 +1928,7 @@ export class MessagingService {
               message.platformChannelId,
               message.threadKey,
               asked,
+              ownerWrote,
             );
           if (!result.merged) this.#targets.set(key, message.target);
           const receipt = this.#react(live, message.target, message.platformMessageId, "received");
@@ -3600,7 +3601,7 @@ function refusal(
 }
 
 function answersQuestion(message: InboundMessage, question: MessagingQuestion): boolean {
-  if (message.quotedMessageId === undefined) return true;
+  if (message.quotedMessageId === undefined) return !question.quoteOnly;
   if (question.messageIds) return question.messageIds.includes(message.quotedMessageId);
   return !message.replyTo || message.replyTo.ownPost === true;
 }
