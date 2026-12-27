@@ -324,6 +324,7 @@ interface TruthApplied {
 
 interface HostStateObject {
   syncTruth(snapshot: HostTruthSnapshot): TruthApplied;
+  readTruthMembership(userId: string): { readonly state: string; readonly host_bookmark?: unknown };
   readTruthMembers(): { readonly state: string; readonly user_ids?: readonly string[]; readonly bookmark?: unknown };
   readTruthSession(sessionId: string, now: number): Promise<{ readonly state: string }>;
   startTruthSession(input: HostTruthStartInput): Promise<{ readonly state: string }>;
@@ -516,6 +517,12 @@ check(
   `truth sync: the members answer has a ${GATE_ON ? "null" : "main D1"} bookmark`,
   bookmarkKind(members.bookmark) === (GATE_ON ? "none" : "main"),
   { bookmark: bookmarkKind(members.bookmark), synced },
+);
+const memberAnswer = stub.readTruthMembership("owner");
+check(
+  `truth sync: the membership answer has a ${GATE_ON ? "HOST_DB" : "null"} host bookmark`,
+  memberAnswer.state === "valid" && bookmarkKind(memberAnswer.host_bookmark) === (GATE_ON ? "host" : "none"),
+  { state: memberAnswer.state, bookmark: bookmarkKind(memberAnswer.host_bookmark) },
 );
 
 const started = await flow("truth start", () =>

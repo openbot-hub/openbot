@@ -17,7 +17,11 @@ interface MembershipTruthBindings extends TruthCounterBindings {
 type ActiveMembership = { readonly membership_id: string; readonly role: RemoteMemberRole };
 
 type MembershipTruthAnswer =
-  | { readonly state: "valid"; readonly membership: ActiveMembership | null }
+  | {
+      readonly state: "valid";
+      readonly membership: ActiveMembership | null;
+      readonly hostBookmark: string | null;
+    }
   | { readonly state: "unavailable" };
 
 type MembersAnswer =
@@ -187,18 +191,15 @@ export function membershipTruth(
         ? yield* options.repair(hostId, now).pipe(Effect.andThen(askObject(hostId, userId)))
         : first;
     if (reply.state === "valid" || reply.state === "deleted") {
-      const answer: MembershipTruthAnswer = {
-        state: "valid",
-        membership: reply.state === "valid" ? reply.membership : null,
-      };
-      yield* later(sharedCache.put(key, JSON.stringify(answer), now));
+      const membership = reply.state === "valid" ? reply.membership : null;
+      yield* later(sharedCache.put(key, JSON.stringify({ state: "valid", membership }), now));
       yield* count("read.object", now);
-      return answer;
+      return { state: "valid", membership, hostBookmark: reply.state === "valid" ? reply.host_bookmark : null };
     }
     const cached = fallback === "cache" ? yield* sharedCache.get(key, now, MEMBERSHIP_ANSWER_MAX_AGE_MS) : null;
     const found = cached === null ? null : Option.getOrNull(decodeCached(cached));
     yield* count(found ? "read.cache" : "read.unavailable", now);
-    return found ?? UNAVAILABLE;
+    return found ? { ...found, hostBookmark: null } : UNAVAILABLE;
   });
 
   const members = Effect.fn("MembershipTruth.members")(function* (
