@@ -203,8 +203,8 @@ All notable changes to OpenBot will be documented here. The project follows
 - Keep a chat file available after you open it in another app, such as Excel, and save it. Before, the
   save changed the file that OpenBot keeps for the chat, and OpenBot then showed "This file is no longer
   available." Now **Open** and **Show in folder** use a copy, and your saved changes are there when you
-  open the file again. Preview, **Download** and agents use the original file. If a file already shows
-  this message, **attach it again**. On a joined server, **Open** still shows the original file each time.
+  open the file again. Preview, **Download** and agents use the original file. **If a file already shows
+  this message, attach it again.** On a joined server, **Open** still shows the original file each time.
 - When Gmail sends an email from another address than the alias you selected, the Email page and the agent now tell you which address it used and where to add the alias in Gmail. Before, OpenBot said that the email went out from the alias. A server must also be on the new version.
 - When an app of a Codex plugin cannot start, OpenBot no longer says that your own app with the same name needs a
   sign-in. For a server that you joined, the server must also be on the new version.
