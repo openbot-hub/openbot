@@ -259,7 +259,7 @@ export function createWorkflowsController(
   const [build, setBuild] = createSignal<WorkflowBuild>();
   const [opening, setOpening] = createSignal<string>();
   const [updating, setUpdating] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
+  const [failure, setFailure] = createSignal<{ error: unknown }>();
   const [deleting, setDeleting] = createSignal<ReadonlySet<string>>(new Set());
   const [none, setNone] = createSignal(false);
   const shownSummaries = createMemo(() => {
@@ -340,7 +340,13 @@ export function createWorkflowsController(
   const show = (value: StoredWorkflow) => {
     if (stored()?.detail.summary.id !== value.detail.summary.id) setBase(value.detail);
     setStored(value);
+    setFailure(undefined);
     remember(value);
+  };
+  const openFailed = (error: unknown, ticket: number) => {
+    if (disposed) return;
+    if (ticket === opens && untrack(stored) === undefined) setFailure({ error });
+    else report(error);
   };
   const dropPending = (workflowId: string) => {
     if (pending?.workflowId !== workflowId) return;
@@ -519,9 +525,14 @@ export function createWorkflowsController(
     current = workflowId;
     limit = RUN_PAGE;
     setNone(false);
+    setFailure(undefined);
     const known = cached(workflowId);
     if (known) show(known);
-    await readOpening(workflowId, ticket, listed);
+    try {
+      await readOpening(workflowId, ticket, listed);
+    } catch (error) {
+      openFailed(error, ticket);
+    }
   };
 
   const loadAfterWrites = (task: () => Promise<unknown>) => {
@@ -771,6 +782,13 @@ export function createWorkflowsController(
     return libraryPictures();
   };
 
+  const readSurroundings = () => {
+    readPlaces();
+    readLevels();
+    readGitHubCatalog();
+    readFolders();
+  };
+
   const refreshNow = (workflowId: string | null, agentId?: string) => {
     if (
       workflowId !== null &&
@@ -786,12 +804,9 @@ export function createWorkflowsController(
       open(workflowId);
       return;
     }
-    read(workflowId ?? current, agentId).catch(report);
-    if (workflowId !== null) return;
-    readPlaces();
-    readLevels();
-    readGitHubCatalog();
-    readFolders();
+    if (failure() === undefined) read(workflowId ?? current, agentId).catch(report);
+    else void startOpening();
+    if (workflowId === null) readSurroundings();
   };
 
   const flushRefresh = () => {
@@ -958,14 +973,9 @@ export function createWorkflowsController(
     };
   });
 
-  untrack(() => {
-    readPlaces();
-    readLevels();
-    readGitHubCatalog();
-    readFolders();
-  });
-  const openFirst = async () => {
-    const ticket = ++opens;
+  untrack(readSurroundings);
+  const openFirst = async (ticket: number) => {
+    setFailure(undefined);
     const asked = untrack(() => requested?.workflowId());
     const remembered = hostKey === undefined ? undefined : (readStored(lastWorkflowKey(hostKey)) ?? undefined);
     const known = asked ?? (current === "" ? remembered : current);
@@ -989,18 +999,24 @@ export function createWorkflowsController(
     }
     showNone();
   };
-  void Promise.resolve()
-    .then(openFirst)
-    .catch((error: unknown) => {
-      report(error);
-      setFailed(true);
-    });
+  const startOpening = () => {
+    const ticket = ++opens;
+    return Promise.resolve(ticket)
+      .then(openFirst)
+      .catch((error: unknown) => openFailed(error, ticket));
+  };
+  const retryLoad = async () => {
+    await startOpening();
+    if (!disposed && untrack(failure) === undefined) readSurroundings();
+  };
+  void startOpening();
   createEffect(
     () => requested?.workflowId(),
     (workflowId) => {
-      if (workflowId === undefined || (current === "" && !untrack(none))) return;
+      const stuck = untrack(failure) !== undefined;
+      if (workflowId === undefined || (current === "" && !untrack(none) && !stuck)) return;
       requested?.taken();
-      if (workflowId === current) return;
+      if (workflowId === current && !stuck) return;
       flush();
       closePreview();
       loadAfterWrites(async () => {
@@ -1276,7 +1292,7 @@ export function createWorkflowsController(
       flush();
       return queued(() => tracked("create", () => host.workflows.create(input))).then(
         async (created) => {
-          await load(created.summary.id).catch(report);
+          await load(created.summary.id);
           return true;
         },
         () => false,
@@ -1361,7 +1377,11 @@ export function createWorkflowsController(
   return {
     detail: () => stored()?.detail,
     none,
-    failed,
+    loadError: () => {
+      const failed = failure();
+      return failed && errorMessage(failed.error, t("workflow.page.loadFailed"));
+    },
+    retryLoad,
     places,
     channels,
     discord,

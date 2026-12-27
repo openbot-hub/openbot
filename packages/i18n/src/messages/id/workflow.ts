@@ -779,6 +779,7 @@ export const messages = {
   "workflow.builder.change.removed": "Dihapus",
   "workflow.builder.change.linked": "Terhubung",
   "workflow.page.failed": "OpenBot gagal melakukan tindakan ini. Coba lagi.",
+  "workflow.page.loadFailed": "Gagal memuat alur kerja.",
   "workflow.page.needsNewerApp":
     "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui OpenBot untuk mengubahnya.",
   "workflow.page.manageOnly":

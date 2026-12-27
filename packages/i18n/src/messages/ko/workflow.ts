@@ -793,6 +793,7 @@ export const messages = {
   "workflow.builder.change.removed": "제거됨",
   "workflow.builder.change.linked": "연결됨",
   "workflow.page.failed": "OpenBot이 이 작업을 할 수 없었어요. 다시 시도해 주세요.",
+  "workflow.page.loadFailed": "워크플로를 불러올 수 없어요.",
   "workflow.page.needsNewerApp":
     "이 워크플로에는 최신 버전 OpenBot의 단계가 있어요. 변경하려면 OpenBot을 업데이트하세요.",
   "workflow.page.manageOnly": "이 워크플로를 변경하려면 각 에이전트에 대해 ‘관리 가능’ 권한이 있어야 해요.",

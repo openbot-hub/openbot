@@ -793,6 +793,7 @@ export const messages = {
   "workflow.builder.change.removed": "削除",
   "workflow.builder.change.linked": "接続",
   "workflow.page.failed": "OpenBot で実行できませんでした。もう一度お試しください。",
+  "workflow.page.loadFailed": "ワークフローを読み込めませんでした。",
   "workflow.page.needsNewerApp":
     "このワークフローには新しいバージョンの OpenBot のステップがあります。変更するには OpenBot を更新してください。",
   "workflow.page.manageOnly": "このワークフローを変更するには、各エージェントの管理アクセスが必要です。",

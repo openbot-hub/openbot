@@ -786,6 +786,7 @@ export const messages = {
   "workflow.builder.change.removed": "นำออกแล้ว",
   "workflow.builder.change.linked": "เชื่อมต่อแล้ว",
   "workflow.page.failed": "OpenBot ทำสิ่งนี้ไม่ได้ ลองอีกครั้ง",
+  "workflow.page.loadFailed": "ไม่สามารถโหลดเวิร์กโฟลว์ได้",
   "workflow.page.needsNewerApp": "เวิร์กโฟลว์นี้มีขั้นตอนจาก OpenBot เวอร์ชันที่ใหม่กว่า อัปเดต OpenBot เพื่อแก้ไข",
   "workflow.page.manageOnly": "หากต้องการแก้ไขเวิร์กโฟลว์นี้ คุณต้องมีสิทธิ์ “จัดการได้” ในเอเจนต์ทุกตัวของเวิร์กโฟลว์",
 } as const satisfies PartialTranslation<typeof source>;
