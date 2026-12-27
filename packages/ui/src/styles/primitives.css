@@ -1,5 +1,11 @@
 @import "./icons.css";
 
+:root:dir(rtl) {
+  --openbot-tracking-tight: 0;
+  --openbot-tracking-text: 0;
+  --openbot-tracking-wide: 0;
+}
+
 :where(.ui-text, .ui-heading) {
   margin: 0;
   color: var(--openbot-text-primary);

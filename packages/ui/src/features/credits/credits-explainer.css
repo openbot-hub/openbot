@@ -402,8 +402,8 @@
 }
 
 .credits-explainer-count {
-  padding-left: var(--openbot-space-2);
-  border-left: 1px solid var(--openbot-border-strong);
+  padding-inline-start: var(--openbot-space-2);
+  border-inline-start: 1px solid var(--openbot-border-strong);
   color: var(--openbot-text-muted);
   font-variant-numeric: tabular-nums;
 }

@@ -387,7 +387,7 @@ body[data-browser-full-view] .app-frame {
 .browser-http-sign-in::before {
   position: absolute;
   top: -6px;
-  left: var(--openbot-space-4);
+  inset-inline-start: var(--openbot-space-4);
   width: 10px;
   height: 10px;
   border-top: 1px solid var(--ui-menu-edge);

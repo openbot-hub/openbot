@@ -1594,7 +1594,7 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
 }
 
 .marketplace-library-head > :first-child {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .marketplace-library-all {

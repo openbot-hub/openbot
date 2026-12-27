@@ -137,6 +137,19 @@
     filter var(--acc-expand) var(--acc-ease);
 }
 
+.question-prompt-title,
+.question-prompt-detail,
+.question-prompt-option-label,
+.question-prompt-option-description,
+.question-prompt-given-value,
+.question-prompt-unsent > span,
+.question-prompt-custom-input.ui-input,
+.question-prompt-bubble .ui-block-other-input,
+.question-prompt-section .ui-block-outcome {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
 .question-prompt-header {
   padding-block-end: var(--openbot-space-1-5);
 }

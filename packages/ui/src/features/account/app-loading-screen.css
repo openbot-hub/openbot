@@ -223,7 +223,7 @@
   line-height: var(--openbot-leading-md);
 }
 .server-connection-toast-title {
-  padding-right: var(--openbot-space-1);
+  padding-inline-end: var(--openbot-space-1);
   font-weight: var(--openbot-weight-semibold);
   text-wrap: balance;
 }

@@ -193,7 +193,13 @@
   background-size:
     5px 5px,
     5px 5px;
-  padding-right: 32px;
+  padding-inline-end: 32px;
+}
+
+.settings-field select:dir(rtl) {
+  background-position:
+    11px 16px,
+    16px 16px;
 }
 
 .settings-field select option {

@@ -7,7 +7,7 @@
 .referral-split {
   position: absolute;
   top: calc(-1 * (var(--openbot-leading-3xl) + var(--openbot-space-6)));
-  right: 0;
+  inset-inline-end: 0;
   display: flex;
   align-items: center;
   height: calc(var(--openbot-leading-3xl) + var(--openbot-space-6) + var(--openbot-leading-lg));
@@ -16,17 +16,27 @@
 
 .referral-fork {
   --ui-plush-size: 44px;
+  --referral-throw-dir: 1;
   display: flex;
   align-items: center;
+}
+
+.referral-fork:dir(rtl) {
+  --referral-throw-dir: -1;
 }
 
 .referral-fork-stem {
   width: var(--openbot-space-3);
   height: 2px;
-  margin-left: var(--openbot-space-2);
+  margin-inline-start: var(--openbot-space-2);
   background: linear-gradient(90deg, var(--openbot-beam-pink), var(--openbot-beam-teal));
   transform-origin: left center;
   animation: referral-draw-x 300ms var(--openbot-ease-out) 100ms backwards;
+}
+
+.referral-fork-stem:dir(rtl) {
+  background: linear-gradient(270deg, var(--openbot-beam-pink), var(--openbot-beam-teal));
+  transform-origin: right center;
 }
 
 .referral-fork-branches {
@@ -37,25 +47,30 @@
   transform-origin: left center;
 }
 
+.referral-fork-branches:dir(rtl) {
+  transform-origin: right center;
+}
+
 .referral-fork-branches > span {
   border: 2px solid var(--openbot-beam-pink);
-  border-right: 0;
+  border-inline-end: 0;
   border-bottom: 0;
-  border-top-left-radius: var(--openbot-radius-md);
+  border-start-start-radius: var(--openbot-radius-md);
 }
 
 .referral-fork-branches > [data-side="you"] {
   border-color: var(--openbot-beam-teal);
   border-top: 0;
   border-bottom: 2px solid var(--openbot-beam-teal);
-  border-radius: 0 0 0 var(--openbot-radius-md);
+  border-radius: 0;
+  border-end-start-radius: var(--openbot-radius-md);
 }
 
 .referral-fork-rows {
   display: grid;
   gap: var(--openbot-space-2);
   justify-items: start;
-  margin-left: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-1);
 }
 
 .referral-chip {
@@ -126,11 +141,11 @@
 @keyframes referral-throw {
   0% {
     opacity: 0;
-    transform: translateX(-48px) scale(0.3);
+    transform: translateX(calc(var(--referral-throw-dir, 1) * -48px)) scale(0.3);
   }
   60% {
     opacity: 1;
-    transform: translateX(4px) scale(1.04);
+    transform: translateX(calc(var(--referral-throw-dir, 1) * 4px)) scale(1.04);
   }
 }
 
@@ -155,7 +170,7 @@
 }
 
 .referral-credit > div + div {
-  border-left: 1px solid var(--openbot-border);
+  border-inline-start: 1px solid var(--openbot-border);
 }
 
 .referral-credit dt {

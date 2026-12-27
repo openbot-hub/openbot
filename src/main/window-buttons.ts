@@ -1,16 +1,13 @@
-import type { LayoutDirection } from "@openbot/i18n";
+import { type LayoutDirection, localeDirection } from "@openbot/i18n";
 import { app, type BrowserWindow } from "electron";
 
 export const WINDOW_BUTTON_INSET = { x: 12, y: 13 } as const;
 const WINDOW_BUTTON_GROUP_WIDTH = 59;
 
-const RIGHT_TO_LEFT_LANGUAGES: ReadonlySet<string> = new Set(["ar", "fa", "he", "iw", "ps", "sd", "ug", "ur", "yi"]);
-
 const placements = new WeakMap<BrowserWindow, () => void>();
 
 function chromiumDirection(): LayoutDirection {
-  const language = app.getLocale().split("-")[0]?.toLowerCase() ?? "";
-  return RIGHT_TO_LEFT_LANGUAGES.has(language) ? "rtl" : "ltr";
+  return localeDirection(app.getLocale());
 }
 
 export function followWindowButtonSide(window: BrowserWindow, direction: () => LayoutDirection): void {
