@@ -1059,24 +1059,7 @@ export function agentIpcHandlers({
       }),
       listAgents: scopedQueryHandler({
         local: () => withoutWorkflowBuilder(service.listAgents()),
-        remote: (serverId) =>
-          runCauseEffect(
-            Effect.all(
-              [
-                remoteServers.sync.settledOrRequest(
-                  serverId,
-                  "workspace",
-                  "agents",
-                  () => remoteServers.sync.agents.values(serverId),
-                  () => remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries),
-                ),
-                remoteServers.readAgentColors(serverId).pipe(Effect.catch(() => Effect.void)),
-                remoteServers.readChatColors(serverId).pipe(Effect.catch(() => Effect.void)),
-                remoteServers.readAgentVoices(serverId).pipe(Effect.catch(() => Effect.void)),
-              ],
-              { concurrency: "unbounded" },
-            ).pipe(Effect.map(([agents]) => remoteServers.withAgentColors(serverId, agents))),
-          ),
+        remote: (serverId) => runCauseEffect(remoteServers.listAgents(serverId)),
       }),
       listInstalledSkills: scopedHandler(parseAgentId, {
         local: (agentId) => runCauseEffect(skills.listInstalledForChatTags(agentId, { problems: true })),

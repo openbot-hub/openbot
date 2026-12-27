@@ -962,6 +962,11 @@ function healthWriteRequest(params: DynamicToolCallParams): PreparedHealthReques
   return health ? { reason: parsed.data.reason, health } : { error: "The entries are not valid." };
 }
 
+interface WorkflowRequest {
+  requestId: string;
+  reportedRunIds?: readonly string[];
+}
+
 export class OpenBotToolRouter {
   readonly #history: HistoryTools;
   readonly #store: AgentStore;
@@ -3897,10 +3902,14 @@ export class OpenBotToolRouter {
       return answered;
     }
 
-    if (
-      WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) &&
-      !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
-    )
+    const workflowRequest = WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool)
+      ? this.#workflowRequest(senderAgentId, params.turnId, executionThreadId)
+      : null;
+    if (workflowRequest === "stopped")
+      return openBotToolFailure(
+        "The user stopped this work, so this turn cannot change, delete or run a workflow. Do not retry in this turn: ask the user to send a new message when they want to continue.",
+      );
+    if (WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) && !workflowRequest)
       return openBotToolFailure(
         "Only a person's message, in your OpenBot chat or a thread they opened, can change, delete or run a workflow. This turn did not start with one, and an answer to ask_user or ask_ui does not change that. Do not retry in this turn: ask the user to send the request there as a new message.",
       );
@@ -3937,7 +3946,9 @@ export class OpenBotToolRouter {
           taskId: this.#tasks.taskForThread(executionThreadId),
           turnId: params.turnId,
           requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+          ...(workflowRequest ? { requestId: workflowRequest.requestId } : {}),
         },
+        workflowRequest?.reportedRunIds,
       );
       if (workflowResult) return workflowResult;
     }
@@ -5058,6 +5069,21 @@ export class OpenBotToolRouter {
       deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
       this.#isPersonChat(agentId, threadId)
     );
+  }
+
+  #workflowRequest(agentId: string, turnId: string, threadId: string): WorkflowRequest | "stopped" | null {
+    if (!this.#isPersonChat(agentId, threadId)) return null;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    const reports = deliveries.flatMap(({ workflowRunReport }) => (workflowRunReport ? [workflowRunReport] : []));
+    const messages = deliveries.filter(({ delivery }) => delivery.sender.kind === "user");
+    if (messages.length + reports.length < deliveries.length) return null;
+    if (messages[0]) return { requestId: messages[0].delivery.id };
+    const requestId = reports[0]?.requestId;
+    if (requestId === undefined || reports.some((report) => report.requestId !== requestId)) return null;
+    const { stoppedByUser, reportedRunIds } = this.#mailbox.workflowRequest(agentId, requestId);
+    const runs = this.#workflowTools?.().requestRuns(agentId, requestId) ?? [];
+    if (stoppedByUser || runs.some(({ status }) => status === "stopping" || status === "stopped")) return "stopped";
+    return { requestId, reportedRunIds };
   }
 
   #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {

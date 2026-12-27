@@ -144,6 +144,7 @@ const LANGUAGE_LABELS: Partial<Record<ShjBuiltinLanguage, string>> = {
 
 export function CodeBlock(props: {
   block: MessageCodeBlock;
+  copyText?: (() => string) | undefined;
   document?: boolean | undefined;
   streaming?: boolean | undefined;
   previewTitle?: string | undefined;
@@ -230,7 +231,7 @@ export function CodeBlock(props: {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(props.block.code);
+      await navigator.clipboard.writeText(props.copyText?.() ?? props.block.code);
       setCopied(true);
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => setCopied(false), 1_500);

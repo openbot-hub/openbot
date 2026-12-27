@@ -1,6 +1,6 @@
 import { fileReferenceName, fileReferenceTone, fileUrlPath, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { holdsInnerFence, MARKDOWN_FENCE_START, nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
 import { chatMathMarked, type MathToken } from "@openbot/contracts/chat-math-marked";
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -52,6 +52,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   streaming?: boolean;
   arriving?: boolean | undefined;
   cut?: boolean | undefined;
+  wholeBody?: (() => string) | undefined;
   pages?: MessagePages | undefined;
   chatLinkAgent?: ((link: ChatLink) => ComposerAgent | undefined) | undefined;
   imagesAsLinks?: boolean | undefined;
@@ -70,8 +71,9 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut" | "wholeBody"
 > & {
+  wholeBlock?: ((token: SourceToken) => SourceToken) | undefined;
   fromAgent?: boolean | undefined;
   lineBreakTags?: boolean | undefined;
   fileDirectory: FileDirectoryContext | null;
@@ -102,6 +104,8 @@ interface MarkdownTokenByType {
   attachmentTag: AttachmentTagToken;
   chatPage: ChatPageToken;
 }
+
+type SourceToken = Tokens.Code | Tokens.Table;
 
 interface AttachmentTagToken extends Tokens.Generic {
   type: "attachmentTag";
@@ -171,6 +175,7 @@ function headingLevel(depth: number): 1 | 2 | 3 | 4 | 5 | 6 {
   return 6;
 }
 
+const WHOLE_PREVIEW_CHARACTERS = 100_000;
 const LEXER_CACHE_LIMIT = 200;
 const LEXER_CACHE_CHARACTERS = 2 * 1024 * 1024;
 
@@ -232,6 +237,21 @@ export function markdownBlocks(body: string): DashboardPageBlocks {
   return dashboardPageBlocks(lexBlockTokens(body));
 }
 
+function sourceBlocks(tokens: Token[]): SourceToken[] {
+  const blocks: SourceToken[] = [];
+  void markdown.walkTokens(tokens, (token) => {
+    if (tokenIs(token, "code") || tokenIs(token, "table")) blocks.push(token);
+  });
+  return blocks;
+}
+
+function endsWithBlock(tokens: Token[], block: SourceToken): boolean {
+  const last = tokens.findLast((token) => token.type !== "space" && token.type !== "def");
+  if (!last || last === block) return last === block;
+  if (tokenIs(last, "list")) return endsWithBlock(last.items.at(-1)?.tokens ?? [], block);
+  return tokenIs(last, "blockquote") && endsWithBlock(last.tokens, block);
+}
+
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedMarkdown | undefined;
   const fromAgentText = () => props.agentReply === true || props.agentText === true;
@@ -249,6 +269,22 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
     streamed = { body, tokens, parser };
     return tokens;
   });
+  const heldBlocks = createMemo(() => (props.wholeBody ? sourceBlocks(tokens()) : []));
+  const wholeBlock = (token: SourceToken): SourceToken => {
+    const body = props.wholeBody?.();
+    const index = heldBlocks().findLastIndex((block) => block.type === token.type && block.raw === token.raw);
+    const held = heldBlocks()[index];
+    if (!held || body === undefined) return token;
+    const nests = MARKDOWN_FENCE_START.test(token.raw);
+    if (!holdsInnerFence(token.raw) && !endsWithBlock(tokens(), held)) return token;
+    const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
+    for (let end = nests ? body.length : props.body.length + WHOLE_PREVIEW_CHARACTERS; ; end *= 2) {
+      const tokens = lexBlockTokens(body.slice(0, end), parser, fromAgentText());
+      const whole = sourceBlocks(tokens)[index];
+      if (whole?.type !== token.type || !whole.raw.startsWith(token.raw.trimEnd())) return token;
+      if (end >= body.length || !endsWithBlock(tokens, whole)) return whole;
+    }
+  };
   const shownTokens = createMemo(() => {
     const all = tokens();
     if (props.excerpt)
@@ -261,6 +297,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
       fromAgent: fromAgentText(),
+      wholeBlock: props.wholeBody ? wholeBlock : undefined,
       pages: props.pages,
       chatLinkAgent: props.chatLinkAgent,
       imagesAsLinks: props.imagesAsLinks,
@@ -466,15 +503,28 @@ function MarkdownBlocks(props: {
 
 function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps; streaming: boolean }) {
   const codePreviewKind = useCodePreviewKind();
-  const block = createMemo((): MessageCodeBlock => {
-    const [language = "", ...name] = props.token.lang?.trim().split(/\s+/u) ?? [];
-    const filename = name.join(" ");
-    return { type: "code", language, code: props.token.text, ...(filename ? { filename } : {}) };
+  const language = createMemo(() => props.token.lang?.trim().split(/\s+/u)[0] ?? "");
+  const wholeToken = (): Tokens.Code => {
+    const whole = props.content.wholeBlock?.(props.token);
+    return whole && tokenIs(whole, "code") ? whole : props.token;
+  };
+  const previewToken = createMemo(() => {
+    if (!codePreviewKind(language())) return;
+    const token = props.streaming ? props.token : wholeToken();
+    return token === props.token || token.text.length <= WHOLE_PREVIEW_CHARACTERS ? token : undefined;
   });
+  const block = createMemo((): MessageCodeBlock => {
+    const [, ...name] = props.token.lang?.trim().split(/\s+/u) ?? [];
+    const filename = name.join(" ");
+    const { text } = previewToken() ?? props.token;
+    return { type: "code", language: language(), code: text, ...(filename ? { filename } : {}) };
+  });
+  const copyText = () => untrack(() => wholeToken().text);
   const preview = createMemo(
     () => {
-      const kind = codePreviewKind(block().language);
-      return kind && { kind, source: props.streaming ? undefined : props.token.raw };
+      const kind = codePreviewKind(language());
+      const token = previewToken();
+      return kind && token && { kind, source: props.streaming ? undefined : token.raw };
     },
     { equals: (previous, next) => previous?.kind === next?.kind && previous?.source === next?.source },
   );
@@ -486,7 +536,11 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
     return first;
   };
   return (
-    <Switch fallback={<CodeBlock block={block()} streaming={props.streaming} document={props.content.document} />}>
+    <Switch
+      fallback={
+        <CodeBlock block={block()} copyText={copyText} streaming={props.streaming} document={props.content.document} />
+      }
+    >
       <Match when={props.content.excerpt}>
         <pre class="message-markdown-excerpt-code" dir="ltr">
           <code>{props.token.text}</code>
@@ -499,6 +553,7 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
         {({ kind }) => (
           <CodePreview
             block={block()}
+            copyText={copyText}
             kind={kind}
             document={props.content.document}
             streaming={props.streaming}
@@ -699,6 +754,10 @@ function MarkdownTable(props: {
       headers().length >= 3 &&
       rows().every((row) => row.slice(1).every((cell) => cell.text === "✓" || cell.text === "—")),
   );
+  const wholeTable = () => {
+    const whole = untrack(() => props.content.wholeBlock?.(props.token));
+    return whole && whole !== props.token && tokenIs(whole, "table") ? whole : undefined;
+  };
   const lineBreakContent = createMemo((): MarkdownContentProps => ({ ...props.content, lineBreakTags: true }));
   const renderCell = (cell: Tokens.TableCell) => (
     <MarkdownInline
@@ -731,7 +790,7 @@ function MarkdownTable(props: {
         <ComparisonTable table={table()} renderCell={renderCell} />
       </Match>
       <Match when={replyTable()}>
-        <DataTable table={table()} renderCell={renderCell} />
+        <DataTable table={table()} wholeTable={wholeTable} renderCell={renderCell} />
       </Match>
     </Switch>
   );

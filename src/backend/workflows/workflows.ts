@@ -186,7 +186,7 @@ import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-gi
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
 import { publicQueuedEvent, type QueuedTriggerSource, type StoredQueuedEvent } from "./workflow-queue-store";
-import { agentRunKey, type WorkflowRunStarter } from "./workflow-run-starter";
+import { agentRunKey, MAX_RUNS_IN_REQUEST, type WorkflowRunStarter } from "./workflow-run-starter";
 import {
   isOpenRun,
   isOpenStep,
@@ -335,10 +335,19 @@ export interface WorkflowRunEnd {
   stepKinds: WorkflowNodeKind[];
 }
 
+const REQUEST_RUN_LIMIT_TEXT = `One request of the user can start at most ${MAX_RUNS_IN_REQUEST} workflow runs without a new message. Do not retry in this turn: tell the user what the runs gave and what is left, and ask them to send a message to continue.`;
+
 export interface StartedWorkflowRunEnd {
   starter: WorkflowRunStarter;
   reportKey: string;
-  report: { workflowId: string; runId: string; number: number; title: string; status: WorkflowRunEnd["status"] };
+  report: {
+    workflowId: string;
+    runId: string;
+    number: number;
+    title: string;
+    status: WorkflowRunEnd["status"];
+    requestId?: string;
+  };
 }
 
 type WorkflowToolAnswer =
@@ -496,7 +505,9 @@ interface WorkflowsShape {
     input: StartWorkflowRunInput,
     runInput?: string,
     starter?: WorkflowRunStarter,
+    reportedRunIds?: readonly string[],
   ): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
+  requestRuns(agentId: string, requestId: string): { id: string; status: string }[];
   agentRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   startScheduled(start: ScheduledWorkflowStart): Effect.Effect<void, WorkflowFailed>;
   receiveWebhook(delivery: WorkflowWebhookDelivery): Effect.Effect<WorkflowWebhookResult, WorkflowFailed>;
@@ -1686,7 +1697,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           yield* dependencies.reportToStarter({
             starter,
             reportKey: `workflow-run-report:${run.id}:${runs.steps(run.id).length}`,
-            report: { workflowId: run.workflowId, runId: run.id, number: run.number, title, status },
+            report: {
+              workflowId: run.workflowId,
+              runId: run.id,
+              number: run.number,
+              title,
+              status,
+              ...(starter.requestId === undefined ? {} : { requestId: starter.requestId }),
+            },
           });
         });
 
@@ -2064,9 +2082,19 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           input: StartWorkflowRunInput,
           runInput?: string,
           starter?: WorkflowRunStarter,
+          reportedRunIds?: readonly string[],
         ) {
           return yield* locked(
             Effect.gen(function* () {
+              if (
+                starter?.requestId !== undefined &&
+                reportedRunIds !== undefined &&
+                new Set([
+                  ...reportedRunIds,
+                  ...runs.requestRuns(starter.agentId, starter.requestId).map(({ id }) => id),
+                ]).size >= MAX_RUNS_IN_REQUEST
+              )
+                return yield* refuse("refused", REQUEST_RUN_LIMIT_TEXT);
               const detail = yield* attempt(() => detailOf(input.workflowId));
               const from = input.fromNodeId ? detail.graph.nodes.find((node) => node.id === input.fromNodeId) : null;
               if (from === undefined) return yield* refuse("missing", sourceText("error.workflow.nodeMissing"));
@@ -3148,6 +3176,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           restoreVersion,
           versionGraph,
           startRun,
+          requestRuns: (agentId, requestId) => runs.requestRuns(agentId, requestId),
           agentRunWorks,
           startScheduled,
           receiveWebhook,

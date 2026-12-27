@@ -197,6 +197,15 @@ finds the bundle from the path that starts the process, so do not start the driv
 outside the app. `mcpFingerprintValues` leaves the app folder out of the driver path, so stored Codex
 sessions from releases with the bare binary go on.
 
+When the driver runs from an app, it also looks for that app in the macOS list of approved screen
+captures. It refuses each screenshot with `direct_capture_consent_required` when it can read the list and
+the app is not there, or when there is no list. macOS connects the captures to OpenBot, not to
+`CuaDriver.app`, and `cua-driver permissions grant` does not count for an embedded driver (#42790,
+v0.96.8). Thus the daemon gets `CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT=1` on macOS, which turns off only
+this check, as with the bare binary. macOS can then show its own question about screen capture at the
+first screenshot. Drivers 0.84.1 to 0.87.0 have this check. Only the daemon gets the variable, not the
+`mcp` proxies.
+
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
 user set it for a driver of their own. Without it, the daemon shares its history, skills, extensions
 and release channel with a Cua Driver that the user installed. A Computer History preview turned on
