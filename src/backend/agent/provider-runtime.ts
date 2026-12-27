@@ -257,6 +257,12 @@ function unlessEnded<A, E, R>(
       Effect.interruptible(Deferred.await(end)).pipe(
         Effect.andThen(Effect.fail(new ProviderOperationFailed({ cause: new AgentStartEnded() }))),
       ),
+    ).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          if (Deferred.isDoneUnsafe(end)) running.interruptUnsafe();
+        }),
+      ),
     );
   });
 }
@@ -1061,8 +1067,13 @@ export class ProviderRuntime implements ProviderPort {
   readonly #resolveProviderCli = Effect.fn("ProviderRuntime.resolveCli")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
-    { preferInstalled = true, wake = false }: { preferInstalled?: boolean; wake?: boolean } = {},
+    {
+      preferInstalled = true,
+      wake = false,
+      agentEnd,
+    }: { preferInstalled?: boolean; wake?: boolean; agentEnd?: Deferred.Deferred<void> | undefined } = {},
   ) {
+    const ended = () => agentEnd !== undefined && Deferred.isDoneUnsafe(agentEnd);
     return yield* Effect.gen({ self: this }, function* () {
       yield* providerStep(() => this.requireProviderOn(provider));
       if (provider === "acp" && savedCustomAgents(this.#credentials).length === 0) {
@@ -1101,6 +1112,7 @@ export class ProviderRuntime implements ProviderPort {
             : failure,
         ),
       );
+      if (ended()) return cli;
       this.#cliSources.set(provider, cli);
       const offeredCopy =
         passedOver ??
@@ -1116,6 +1128,7 @@ export class ProviderRuntime implements ProviderPort {
     }).pipe(
       Effect.onError(() =>
         Effect.sync(() => {
+          if (ended()) return;
           this.#cliSources.delete(provider);
           this.#passedOverClis.delete(provider);
           this.#wakeClis.delete(provider);
@@ -5433,6 +5446,7 @@ export class ProviderRuntime implements ProviderPort {
             this.#resolveProviderCli(provider, {
               preferInstalled: options.preferInstalled ?? true,
               wake: options.wake === true && this.#released.has(provider),
+              agentEnd,
             }),
           );
           cli = resolvedCli;
