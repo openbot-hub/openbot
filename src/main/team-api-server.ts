@@ -32,8 +32,9 @@ import {
   WORKFLOW_BUILDER_AGENT_ID,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
+import { parseJsonValue } from "@openbot/contracts/json-value";
 import { MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
-import { isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@openbot/contracts/team-protocol/acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
@@ -415,11 +416,7 @@ import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protoco
 import { MODEL_STEERING_CAPABILITY } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { MODEL_SWITCH_ERROR_CAPABILITY } from "@openbot/contracts/team-protocol/model-switch-error-v1";
 import { MODEL_VISIBILITY_KEPT_CAPABILITY } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
-import {
-  addNearPayments,
-  TEAM_NEAR_PAYMENT_CAPABILITY,
-  withNearPayments,
-} from "@openbot/contracts/team-protocol/near-payment-v1";
+import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
@@ -436,17 +433,14 @@ import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactiv
 import {
   addPromptAnsweringAgents,
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
-  withPromptAnsweringAgents,
 } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
-  withPromptCloseReasons,
 } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
-  withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
@@ -515,7 +509,7 @@ import {
   SIDEBAR_FOLDER_PINS_CAPABILITY,
   SIDEBAR_PINS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
-import { addSkillSuggestionNames, withSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import {
   noticeTurnsForPeer,
   STOPPED_NOTICE_TURN_CAPABILITY,
@@ -547,41 +541,31 @@ import {
   CONVERSATION_PAGE_META_SYNC_COLLECTION,
 } from "@openbot/contracts/team-protocol/sync-logs";
 import { decodeSyncClientMessage, SYNC_CAPABILITY, syncName } from "@openbot/contracts/team-protocol/sync-v1";
-import {
-  addRecipientThreads,
-  TEAMMATE_THREADS_CAPABILITY,
-  withRecipientThreads,
-} from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import {
   addUiBlockAdminActions,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
-  withUiBlockAdminActions,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import {
   addUiBlockArchiveThreads,
   TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
-  withUiBlockArchiveThreads,
 } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import {
   addUiBlockAutoAnswers,
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
-  withUiBlockAutoAnswers,
 } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import {
   addUiBlockHealthRequests,
   TEAM_UI_BLOCK_HEALTH_CAPABILITY,
-  withUiBlockHealthRequests,
 } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import {
   addUiBlockLocationRequests,
   TEAM_UI_BLOCK_LOCATION_CAPABILITY,
-  withUiBlockLocationRequests,
 } from "@openbot/contracts/team-protocol/ui-block-location-v1";
 import {
   addUiBlockVaultRequests,
   TEAM_UI_BLOCK_VAULT_CAPABILITY,
-  withUiBlockVaultRequests,
 } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { USAGE_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { USAGE_LIMIT_EVENT_CAPABILITY } from "@openbot/contracts/team-protocol/usage-limit-event-v1";
@@ -615,7 +599,6 @@ import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol
 import {
   addVoiceRecordings,
   VOICE_MESSAGE_AUDIO_CAPABILITY,
-  withVoiceRecordings,
 } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WATCH_RELAY_TEAM_CAPABILITY } from "@openbot/contracts/team-protocol/watch-relay-v1";
@@ -918,61 +901,48 @@ import { TeamStoreError } from "./team-store";
 import type { WatchRelayTeamApi } from "./watch-relay-commands";
 
 const EVENT_PAYLOAD_LIMIT = 256 * 1_024;
+const MESSAGE_EXTENSION_SCAN_DEPTH = 12;
 const NO_HIDDEN_AGENTS: ReadonlySet<string> = new Set();
+
+function hasMessageExtensionCandidate(value: unknown, depth = 0): boolean {
+  if (depth > MESSAGE_EXTENSION_SCAN_DEPTH) return false;
+  if (Array.isArray(value)) {
+    for (const item of value) if (hasMessageExtensionCandidate(item, depth + 1)) return true;
+    return false;
+  }
+  if (!isDynamicRecord(value)) return false;
+  if (
+    value.uiBlock !== undefined ||
+    value.nearPayment !== undefined ||
+    value.skillSuggestion !== undefined ||
+    value.questionPrompt !== undefined ||
+    Array.isArray(value.questions) ||
+    (isDynamicRecord(value.exchange) && value.exchange.recipientThread !== undefined) ||
+    value.voiceRecording !== undefined ||
+    value.kind === "image"
+  )
+    return true;
+  for (const key in value)
+    if (Object.hasOwn(value, key) && hasMessageExtensionCandidate(value[key], depth + 1)) return true;
+  return false;
+}
 const MESSAGE_EXTENSIONS: readonly {
   readonly capability: string;
   readonly apply: (target: unknown, source: unknown) => void;
-  readonly withText: (encoded: string, source: unknown) => string;
 }[] = [
-  {
-    capability: TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
-    apply: addUiBlockAutoAnswers,
-    withText: withUiBlockAutoAnswers,
-  },
-  {
-    capability: TEAM_UI_BLOCK_VAULT_CAPABILITY,
-    apply: addUiBlockVaultRequests,
-    withText: withUiBlockVaultRequests,
-  },
-  {
-    capability: TEAM_UI_BLOCK_LOCATION_CAPABILITY,
-    apply: addUiBlockLocationRequests,
-    withText: withUiBlockLocationRequests,
-  },
-  {
-    capability: TEAM_UI_BLOCK_HEALTH_CAPABILITY,
-    apply: addUiBlockHealthRequests,
-    withText: withUiBlockHealthRequests,
-  },
-  {
-    capability: TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
-    apply: addUiBlockAdminActions,
-    withText: withUiBlockAdminActions,
-  },
-  {
-    capability: TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
-    apply: addUiBlockArchiveThreads,
-    withText: withUiBlockArchiveThreads,
-  },
-  { capability: TEAM_NEAR_PAYMENT_CAPABILITY, apply: addNearPayments, withText: withNearPayments },
-  { capability: SKILL_LEARNING_CAPABILITY, apply: addSkillSuggestionNames, withText: withSkillSuggestionNames },
-  {
-    capability: TEAM_PROMPT_DETAIL_CAPABILITY,
-    apply: addPromptQuestionDetails,
-    withText: withPromptQuestionDetails,
-  },
-  {
-    capability: TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
-    apply: addPromptCloseReasons,
-    withText: withPromptCloseReasons,
-  },
-  {
-    capability: TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
-    apply: addPromptAnsweringAgents,
-    withText: withPromptAnsweringAgents,
-  },
-  { capability: TEAMMATE_THREADS_CAPABILITY, apply: addRecipientThreads, withText: withRecipientThreads },
-  { capability: VOICE_MESSAGE_AUDIO_CAPABILITY, apply: addVoiceRecordings, withText: withVoiceRecordings },
+  { capability: TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY, apply: addUiBlockAutoAnswers },
+  { capability: TEAM_UI_BLOCK_VAULT_CAPABILITY, apply: addUiBlockVaultRequests },
+  { capability: TEAM_UI_BLOCK_LOCATION_CAPABILITY, apply: addUiBlockLocationRequests },
+  { capability: TEAM_UI_BLOCK_HEALTH_CAPABILITY, apply: addUiBlockHealthRequests },
+  { capability: TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY, apply: addUiBlockAdminActions },
+  { capability: TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY, apply: addUiBlockArchiveThreads },
+  { capability: TEAM_NEAR_PAYMENT_CAPABILITY, apply: addNearPayments },
+  { capability: SKILL_LEARNING_CAPABILITY, apply: addSkillSuggestionNames },
+  { capability: TEAM_PROMPT_DETAIL_CAPABILITY, apply: addPromptQuestionDetails },
+  { capability: TEAM_PROMPT_CLOSE_REASON_CAPABILITY, apply: addPromptCloseReasons },
+  { capability: TEAM_PROMPT_ANSWERED_BY_CAPABILITY, apply: addPromptAnsweringAgents },
+  { capability: TEAMMATE_THREADS_CAPABILITY, apply: addRecipientThreads },
+  { capability: VOICE_MESSAGE_AUDIO_CAPABILITY, apply: addVoiceRecordings },
 ];
 const SLOW_SYNC_CLIENT_CLOSE_REASON = "Sync client is too slow";
 const LATEST_STATE_EVENT_TYPES: ReadonlySet<AgentEvent["type"]> = new Set([
@@ -2605,11 +2575,15 @@ export class TeamApiServer {
     capabilities: ReadonlySet<string>,
     replyStepsLimit: number,
   ): string {
+    const hasMessageExtension =
+      capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY) ||
+      MESSAGE_EXTENSIONS.some((extension) => capabilities.has(extension.capability));
     let current = encoded;
-    for (const extension of MESSAGE_EXTENSIONS)
-      if (capabilities.has(extension.capability)) current = extension.withText(current, source);
-    if (capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
-      current = withAttachmentDimensions(current, source, this.#attachmentSizes, this.#thumbhashesFor(capabilities));
+    if (hasMessageExtension && hasMessageExtensionCandidate(source)) {
+      const parsed = parseJsonValue(encoded);
+      this.#applyMessageExtensions(parsed, source, capabilities, false);
+      current = JSON.stringify(parsed);
+    }
     return capabilities.has(TEAM_REPLY_STEPS_CAPABILITY) ? withReplySteps(current, source, replyStepsLimit) : current;
   }
 
@@ -2969,7 +2943,10 @@ export class TeamApiServer {
             connection.capabilities,
             JSON_LIMIT,
           );
-        else if (connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
+        else if (
+          connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY) &&
+          !eventSkipsMessageExtensions(optional.type)
+        )
           outgoing = withAttachmentDimensions(
             outgoing,
             optional,
