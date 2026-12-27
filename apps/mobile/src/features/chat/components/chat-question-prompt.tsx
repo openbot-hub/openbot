@@ -15,6 +15,7 @@ import {
   answeredSelect,
   ChatChoicePrompt,
   ChatConfirmPrompt,
+  ChoiceRow,
   ConfirmBody,
   choiceBlockOf,
   confirmBlockOf,
@@ -232,6 +233,8 @@ export function ChatQuestionPrompt({
     setReplyInChat,
     picked,
     togglePick,
+    apiKeyScope,
+    chooseApiKeyScope,
   } = controller;
 
   const described = question.options?.filter((option) => option.description) ?? [];
@@ -306,8 +309,24 @@ export function ChatQuestionPrompt({
         ) : null}
         {question.isSecret ? (
           <Typography type="body-xs" className="text-text-secondary">
-            {t("mobile.chat.question.secretBelow")}
+            {t(apiKeyScope ? "mobile.chat.question.apiKeyBelow" : "mobile.chat.question.secretBelow")}
           </Typography>
+        ) : null}
+        {apiKeyScope ? (
+          <View className="pt-2">
+            <Typography type="body-sm" className="text-text-secondary">
+              {sourceText(apiKeyScope.question.question)}
+            </Typography>
+            {apiKeyScope.question.options?.map(({ label }) => (
+              <ChoiceRow
+                key={label}
+                label={sourceText(label)}
+                checked={label === apiKeyScope.chosen}
+                disabled={disabled}
+                onPress={() => chooseApiKeyScope(label)}
+              />
+            ))}
+          </View>
         ) : null}
         {hasPages ? (
           <View className="flex-row items-center gap-1 pt-1">
