@@ -27,7 +27,7 @@ import {
   networkFailureCode,
 } from "../backend/mcp-probe";
 import { GITHUB_TEXT_PAGES_HEADER } from "../backend/mcp-provider-shapes";
-import { REQUEST_TOO_LARGE_CODE, readLimitedBody } from "../backend/mcp-request-body";
+import { REQUEST_TOO_LARGE_CODE, readMcpRequestBody } from "../backend/mcp-request-body";
 import type { GitHubFetch } from "./github-device-flow";
 import { GitHubOperationError, githubCall } from "./github-effects";
 import {
@@ -250,7 +250,7 @@ export class GitHubMcpProxy {
     yield* Effect.gen(function* () {
       yield* githubCall(() => mcp.connect(transport));
       const read = yield* githubCall(() =>
-        readLimitedBody(request, { maxBytes: MAX_BODY_BYTES, maxDiscardedBytes: MAX_DISCARDED_BODY_BYTES }),
+        readMcpRequestBody(request, { maxBytes: MAX_BODY_BYTES, maxDiscardedBytes: MAX_DISCARDED_BODY_BYTES }),
       );
       if ("tooLargeBytes" in read) {
         logger.warn("The GitHub proxy refused a request because of its size.", { bytes: read.tooLargeBytes });

@@ -37,12 +37,12 @@ export class RequestEdges {
   }
 }
 
-export type LimitedBody = { body: Buffer } | { tooLargeBytes: number; id: string | number | undefined };
+export type McpRequestBody = { body: Buffer } | { tooLargeBytes: number; id: string | number | undefined };
 
-export async function readLimitedBody(
+export async function readMcpRequestBody(
   request: IncomingMessage,
   limits: { maxBytes: number; maxDiscardedBytes: number },
-): Promise<LimitedBody> {
+): Promise<McpRequestBody> {
   const chunks: Buffer[] = [];
   const edges = new RequestEdges();
   let size = 0;
