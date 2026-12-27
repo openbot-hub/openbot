@@ -86,8 +86,9 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   succeeds. Agent deletion and queue edits record file removals in the mailbox transaction; the
   deletion outbox retries failed removals.
   Open and Show in folder on the host's desktop never give out a stored chat file. They use one working
-  copy for each file, in `opened-files` in the app data folder, so a save in another app stays for the
-  next Open. Preview, Download, agents and clients read the stored file, and its size and hash check does
+  copy for each file, in `~/OpenBot/Opened`, so a save in another app stays for the next Open. The folder
+  is not hidden, because a Snap app on Linux cannot read a hidden folder, and it is outside `Shared`, so
+  agents do not get the copies. Preview, Download, agents and clients read the stored file, and its size and hash check does
   not change. The deletion outbox removes the working copy with the stored file. A joined desktop writes
   its cached copy again on each Open.
 - `src/backend/provider-history.ts` defines the internal fragment reader. Provider adapters own

@@ -1106,7 +1106,7 @@ try {
   pass("A Workspace only agent attaches the file after the user adds the real folder", added.success, added.text);
 
   async function runEditedFileChecks() {
-    const copiesFolder = join(root, "user-data-bare", "opened-files");
+    const copiesFolder = join(home, "OpenBot", "Opened");
     const readStored = async (id: string) => {
       const stored = await runCauseEffect(bare.mailbox.resolveAttachment(id));
       return stored && (await readFile(stored.path, "utf8"));

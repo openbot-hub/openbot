@@ -1916,8 +1916,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 
 Attachments copied into OpenBot remain in managed storage after their original file is moved or
 deleted. When you open a chat file in another app or show it in its folder on the computer that runs
-OpenBot, OpenBot keeps one more copy in the `opened-files` folder of its data folder, so that the changes
-you save there stay. OpenBot deletes this copy when it deletes the chat file. By default, all agents share one embedded browser profile, including cookies and website
+OpenBot, OpenBot keeps one more copy in `~/OpenBot/Opened`, so that the changes you save there stay. OpenBot deletes this copy when it deletes the chat file. By default, all agents share one embedded browser profile, including cookies and website
 sessions. An agent can instead use a profile of its own, or a named profile that only the agents
 assigned to it share. Profile names stay in the local database of the computer that runs the agents.
 On a joined server, an owner or admin reads the names, colors and agents of the host's profiles through

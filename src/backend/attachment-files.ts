@@ -97,7 +97,7 @@ export interface AttachmentFilesOptions {
 }
 
 export const TRANSFERS_FOLDER = "Transfers";
-const WORKING_COPIES_FOLDER = "opened-files";
+const WORKING_COPIES_FOLDER = "Opened";
 
 export class AttachmentFiles {
   readonly #draftsRoot: string;
@@ -108,7 +108,7 @@ export class AttachmentFiles {
   constructor(options: AttachmentFilesOptions) {
     this.#draftsRoot = join(options.userDataPath, "attachment-drafts");
     this.#transfersRoot = join(options.sharedRoot, TRANSFERS_FOLDER);
-    this.#workingCopiesRoot = join(options.userDataPath, WORKING_COPIES_FOLDER);
+    this.#workingCopiesRoot = join(dirname(options.sharedRoot), WORKING_COPIES_FOLDER);
   }
 
   readonly initialize = Effect.fn("AttachmentFiles.initialize")(function* (
