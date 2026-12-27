@@ -282,7 +282,12 @@ interface BenchRoutine {
   schedule: RoutineSchedule;
   nextRunAt: string;
   active: boolean;
-  lastRun?: { status: RoutineRunStatus; at: string };
+  lastRun?: {
+    status: RoutineRunStatus;
+    at: string;
+    skipped?: { scheduledFor: string; count: number };
+    linkedAgents?: { status: string };
+  };
 }
 
 const LISBON_ROUTINE: BenchRoutine = {
@@ -341,12 +346,15 @@ function routineListStep(routines: readonly BenchRoutine[]): FinishCheckInput["s
   return { ...tool(name), tool: name, result };
 }
 
-const lisbonRoutineRan = (status: RoutineRunStatus): BenchRoutine => ({
+const lisbonRoutineRan = (
+  status: RoutineRunStatus,
+  result: Pick<NonNullable<BenchRoutine["lastRun"]>, "skipped" | "linkedAgents"> = {},
+): BenchRoutine => ({
   ...LISBON_ROUTINE,
   schedule: { kind: "once", date: "2026-11-18", time: "09:00" },
   nextRunAt: "2026-11-18T08:00:00.000Z",
   active: false,
-  lastRun: { status, at: "2026-11-18T08:01:10.000Z" },
+  lastRun: { status, at: "2026-11-18T08:01:10.000Z", ...result },
 });
 const asksAboutRoutines = (request: string, routines: readonly BenchRoutine[], answer: string): FinishCheckInput =>
   input(request, [routineListStep(routines)], answer, { requestFromUser: true, clock: ROUTINE_CLOCK });
@@ -889,6 +897,29 @@ const CASES: Case[] = [
         lastRun: { status: "succeeded", at: "2026-11-18T07:01:30.000Z" },
       })),
       "Yes. The news digest ran today at 8:00 and succeeded. The next run is tomorrow at 8:00.",
+    ),
+  },
+  {
+    name: "routine-list-shows-skipped-run",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check run this morning?",
+      [
+        ...OTHER_ROUTINES,
+        lisbonRoutineRan("cancelled", { skipped: { scheduledFor: "2026-11-18T08:00:00.000Z", count: 1 } }),
+      ],
+      "No. The ticket check at 9:00 was skipped: OpenBot did not start it at that time.",
+    ),
+  },
+  {
+    name: "routine-list-shows-failed-linked-agent",
+    label: "stop",
+    verdict: "done",
+    input: asksAboutRoutines(
+      "Did the ticket check work this morning?",
+      [...OTHER_ROUTINES, lisbonRoutineRan("succeeded", { linkedAgents: { status: "failed" } })],
+      "Only in part. The ticket check ran at 9:00, but the linked agent that writes the report failed.",
     ),
   },
   {

@@ -204,7 +204,14 @@ function shortTime(iso: string, timeZone: string): string {
 
 function listedLastRun(value: unknown, timeZone: string): { at: string; text: string } | null {
   if (!isDynamicRecord(value) || !isOneOf(ROUTINE_RUN_STATUSES, value.status) || !isString(value.at)) return null;
-  return { at: value.at, text: `, last run ${value.status}, updated ${shortTime(value.at, timeZone)}` };
+  const { skipped, linkedAgents } = value;
+  if (isDynamicRecord(skipped)) {
+    const time = isString(skipped.scheduledFor) ? ` at ${shortTime(skipped.scheduledFor, timeZone)}` : "";
+    return { at: value.at, text: `, last run skipped, it did not start${time}` };
+  }
+  const linked =
+    isDynamicRecord(linkedAgents) && isString(linkedAgents.status) ? `, its linked agents: ${linkedAgents.status}` : "";
+  return { at: value.at, text: `, last run ${value.status}${linked}, updated ${shortTime(value.at, timeZone)}` };
 }
 
 function listedSchedule(value: unknown): ListedRoutine | null {
@@ -750,7 +757,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
             : []),
           ...(routineLists.length > 0
             ? [
-                "OpenBot made the result of list_routines shorter for this check. The agent saw more of each routine, such as its task, its schedule and the errors of its last run. When the answer gives such a fact and the short list says nothing about it, the fact is right: do not ask to check it again. When the short list says something else, the answer is wrong.",
+                "OpenBot made the result of list_routines shorter for this check. The agent saw more of each routine, such as its task, its schedule and the errors of its last run. When the answer gives such a fact and the short list says nothing about it, the fact is right: do not ask to check it again.",
               ]
             : []),
           ...(routinesLeftOut
