@@ -963,8 +963,8 @@ function healthWriteRequest(params: DynamicToolCallParams): PreparedHealthReques
 }
 
 interface WorkflowRequest {
-  requestTurnId?: string;
-  reportedRunIds: readonly string[];
+  requestId: string;
+  reportedRunIds?: readonly string[];
 }
 
 export class OpenBotToolRouter {
@@ -3946,7 +3946,7 @@ export class OpenBotToolRouter {
           taskId: this.#tasks.taskForThread(executionThreadId),
           turnId: params.turnId,
           requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
-          ...(workflowRequest?.requestTurnId === undefined ? {} : { requestTurnId: workflowRequest.requestTurnId }),
+          ...(workflowRequest ? { requestId: workflowRequest.requestId } : {}),
         },
         workflowRequest?.reportedRunIds,
       );
@@ -5077,11 +5077,13 @@ export class OpenBotToolRouter {
     const reports = deliveries.flatMap(({ workflowRunReport }) => (workflowRunReport ? [workflowRunReport] : []));
     const messages = deliveries.filter(({ delivery }) => delivery.sender.kind === "user");
     if (messages.length + reports.length < deliveries.length) return null;
-    if (messages.length > 0) return { reportedRunIds: [] };
-    const requestTurnId = reports[0]?.requestTurnId;
-    if (requestTurnId === undefined || reports.some((report) => report.requestTurnId !== requestTurnId)) return null;
-    const { stoppedByUser, reportedRunIds } = this.#mailbox.workflowRequest(agentId, requestTurnId);
-    return stoppedByUser ? "stopped" : { requestTurnId, reportedRunIds };
+    if (messages[0]) return { requestId: messages[0].delivery.id };
+    const requestId = reports[0]?.requestId;
+    if (requestId === undefined || reports.some((report) => report.requestId !== requestId)) return null;
+    const { stoppedByUser, reportedRunIds } = this.#mailbox.workflowRequest(agentId, requestId);
+    const runs = this.#workflowTools?.().requestRuns(agentId, requestId) ?? [];
+    if (stoppedByUser || runs.some(({ status }) => status === "stopping" || status === "stopped")) return "stopped";
+    return { requestId, reportedRunIds };
   }
 
   #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {

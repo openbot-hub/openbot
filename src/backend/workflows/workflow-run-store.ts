@@ -35,7 +35,7 @@ import type { OpenBotDatabase } from "../openbot-database";
 import { webhookReceiptCutoff } from "../webhook-route-store";
 import { isShortenedInput } from "./shortened-input";
 import { WorkflowQueueStore } from "./workflow-queue-store";
-import { AGENT_RUN_KEY_PREFIX, agentRunStarter, requestTurnOf, type WorkflowRunStarter } from "./workflow-run-starter";
+import { AGENT_RUN_KEY_PREFIX, agentRunStarter, type WorkflowRunStarter } from "./workflow-run-starter";
 
 export interface StoredWorkflowRun extends WorkflowRun {
   graph: WorkflowGraph;
@@ -261,18 +261,18 @@ export class WorkflowRunStore {
     return row ? agentRunStarter(requiredStringColumn(row, "idempotency_key")) : null;
   }
 
-  requestRunIds(agentId: string, requestTurnId: string): string[] {
+  requestRuns(agentId: string, requestId: string): { id: string; status: string }[] {
     return databaseRows(
       this.#database.connection
         .prepare(
-          `SELECT run_id, idempotency_key FROM workflow_runs
+          `SELECT run_id, idempotency_key, status FROM workflow_runs
            WHERE idempotency_key LIKE '${AGENT_RUN_KEY_PREFIX}%' AND instr(idempotency_key, ?) > 0`,
         )
-        .all(requestTurnId),
+        .all(requestId),
     ).flatMap((row) => {
       const starter = agentRunStarter(requiredStringColumn(row, "idempotency_key"));
-      return starter?.agentId === agentId && requestTurnOf(starter) === requestTurnId
-        ? [requiredStringColumn(row, "run_id")]
+      return starter?.agentId === agentId && starter.requestId === requestId
+        ? [{ id: requiredStringColumn(row, "run_id"), status: requiredStringColumn(row, "status") }]
         : [];
     });
   }

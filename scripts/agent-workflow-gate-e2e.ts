@@ -3,9 +3,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { CreditMediaModel } from "@openbot/contracts/credit-media";
 import { AGENT_PROVIDERS, type AgentAccessLevel } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
+import { creditWorkflowModel, creditWorkflowModelId } from "../src/backend/workflows/credit-media";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
@@ -138,6 +140,27 @@ await writeFile(
 );
 let workflows: WorkflowsHandle | null = null;
 let builderId = "";
+let heldRunMayEnd = false;
+let paidPictureMayEnd = false;
+const PAID_MODEL: CreditMediaModel = {
+  id: "image-one",
+  name: "Image One",
+  maker: "Maker",
+  variant: null,
+  kind: "image",
+  aspects: ["1:1"],
+  defaultAspect: "1:1",
+  resolutions: [],
+  defaultResolution: null,
+  durations: [],
+  defaultDuration: null,
+  frames: 0,
+  references: 0,
+  audio: false,
+  maxCount: 1,
+  promptRequired: true,
+  prices: [{ resolution: null, unit: "item", credits: 1.5, silentCredits: null }],
+};
 const approvals: { requestId: string | number; reason: string | null }[] = [];
 const openAgents = () => {
   const database = new OpenBotDatabase(userData);
@@ -184,13 +207,21 @@ const openWorkflows = () =>
       generateText: ({ prompt }) =>
         prompt.startsWith("Wait")
           ? Effect.never
-          : Effect.promise(() => waitFor("the turn that started the run to end", () => isIdle(agents, builderId))).pipe(
+          : Effect.promise(() =>
+              waitFor(
+                "the turn that started the run to end",
+                () => (heldRunMayEnd || !prompt.startsWith("Hold")) && isIdle(agents, builderId),
+              ),
+            ).pipe(
               Effect.andThen(
                 prompt.startsWith("Break")
                   ? Effect.fail({ message: "The prompt is wrong." })
                   : Effect.succeed("Passed."),
               ),
             ),
+      mediaCatalog: () => Effect.succeed({ models: [creditWorkflowModel(PAID_MODEL)] }),
+      generateMedia: () =>
+        Effect.promise(() => waitFor("the paid picture", () => paidPictureMayEnd)).pipe(Effect.as("picture-1")),
       reportToStarter: (end) => agents.reportWorkflowRun(end),
       notify: () => {},
       connectionOn: () => false,
@@ -491,6 +522,11 @@ try {
     removed.text,
   );
 
+  const startFromChat = async (name: string, args: WorkflowToolArgs, sender = PERSON) => {
+    const before = toolLogs().length;
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: callText("run_workflow", args) }, sender));
+    return logged(name, before);
+  };
   const planReport = (...plans: ReportPlan[]) => writeFileSync(reportPlan, JSON.stringify(plans));
   const promptWorkflow = async (title: string, prompt: string) => {
     const made = await callFromChat(`create ${title}`, agent.id, "edit_workflow", {
@@ -515,7 +551,7 @@ try {
   const tests = await promptWorkflow("Test cases", "Check the case.");
   planReport({ calls: [{ tool: "run_workflow", args: { workflowId: tests.workflowId } }] });
   let at = toolLogs().length;
-  await callFromChat("first test run", agent.id, "run_workflow", { workflowId: tests.workflowId });
+  await startFromChat("first test run", { workflowId: tests.workflowId });
   const secondRun = await logged("second test run from the report", at + 1);
   await runsEnded(tests.workflowId);
   pass(
@@ -537,7 +573,7 @@ try {
     ],
   });
   at = toolLogs().length;
-  await callFromChat("run that fails", agent.id, "run_workflow", { workflowId: broken.workflowId });
+  await startFromChat("run that fails", { workflowId: broken.workflowId });
   const fixed = await logged("fix from the report", at + 1);
   await runsEnded(broken.workflowId);
   assert.ok(workflows);
@@ -552,7 +588,7 @@ try {
   const loopCall = { tool: "run_workflow", args: { workflowId: loop.workflowId } };
   planReport({ calls: [loopCall, loopCall, loopCall, loopCall], always: true });
   at = toolLogs().length;
-  await callFromChat("run that never stops", agent.id, "run_workflow", { workflowId: loop.workflowId });
+  await startFromChat("run that never stops", { workflowId: loop.workflowId });
   await waitFor("each report turn of the loop", () => toolLogs().length === at + 1 + 10 * 4);
   await runsEnded(loop.workflowId);
   rmSync(reportPlan);
@@ -574,7 +610,7 @@ try {
   const waitsCall = { tool: "run_workflow", args: { workflowId: waits.workflowId } };
   planReport({ calls: [waitsCall] });
   at = toolLogs().length;
-  await callFromChat("run to stop", agent.id, "run_workflow", { workflowId: waits.workflowId });
+  await startFromChat("run to stop", { workflowId: waits.workflowId });
   const [openRun] = await runsOf(waits.workflowId);
   assert.ok(openRun);
   await Effect.runPromise(workflows.stopRun(openRun.id));
@@ -605,7 +641,7 @@ try {
   const loopRun = { tool: "run_workflow", args: { workflowId: loop.workflowId } };
   planReport({ calls: [testRun, loopRun] }, { calls: [] }, { calls: [testRun] });
   at = toolLogs().length;
-  await callFromChat("run before two runs", agent.id, "run_workflow", { workflowId: tests.workflowId });
+  await startFromChat("run before two runs", { workflowId: tests.workflowId });
   await waitFor("two open runs", () => toolLogs().length === at + 3);
   const earlierTurns = toolLogs().map(({ turnId }) => turnId);
   const stoppedReportTurn = await waitFor("the report turn to stop", async () => {
@@ -622,6 +658,45 @@ try {
     afterStoppedReport.text,
   );
 
+  const held = await promptWorkflow("Held", "Hold until the other run stops.");
+  const paid = await Effect.runPromise(
+    workflows.create({
+      title: "Paid picture",
+      graph: {
+        nodes: [
+          {
+            id: "picture",
+            kind: "image",
+            at: { x: 0, y: 0 },
+            fields: { media: "image", model: creditWorkflowModelId(PAID_MODEL.id), prompt: "A red boat" },
+          },
+        ],
+        edges: [],
+        strokes: [],
+      },
+    }),
+  );
+  const heldRun = { tool: "run_workflow", args: { workflowId: held.workflowId } };
+  const paidRun = { tool: "run_workflow", args: { workflowId: paid.summary.id } };
+  planReport({ calls: [heldRun, paidRun], inOrder: true }, { calls: [testRun] });
+  at = toolLogs().length;
+  await startFromChat("run before a stopping run", { workflowId: tests.workflowId });
+  await waitFor("the held run and the paid run", () => toolLogs().length === at + 3);
+  const [stoppingRun] = await runsOf(paid.summary.id);
+  assert.ok(stoppingRun);
+  await Effect.runPromise(workflows.stopRun(stoppingRun.id));
+  assert.equal((await runsOf(paid.summary.id))[0]?.status, "stopping");
+  heldRunMayEnd = true;
+  const whileStopping = await logged("run while another run stops", at + 3);
+  await runsEnded(held.workflowId);
+  paidPictureMayEnd = true;
+  await runsEnded(paid.summary.id);
+  pass(
+    "A run that still stops keeps the other report of the request from continuing",
+    !whileStopping.success && whileStopping.text.includes(STOPPED),
+    whileStopping.text,
+  );
+
   const old = await promptWorkflow("Old", "Check the case.");
   planReport({
     calls: [
@@ -636,7 +711,7 @@ try {
   });
   at = toolLogs().length;
   const approvalsBefore = approvals.length;
-  await callFromChat("run before a delete", agent.id, "run_workflow", { workflowId: old.workflowId });
+  await startFromChat("run before a delete", { workflowId: old.workflowId });
   const deletion = await waitFor("the approval of the delete", () => approvals[approvalsBefore]);
   await runCauseEffect(agents.respondToApproval({ requestId: deletion.requestId, decision: "accept" }));
   const replacement = await logged("replacement after the delete", at + 2);
@@ -695,7 +770,7 @@ try {
     ],
   });
   at = toolLogs().length;
-  await callFromChat("run from a member who only chats", agent.id, "run_workflow", sharedRun, MEMBER);
+  await startFromChat("run from a member who only chats", sharedRun, MEMBER);
   await waitFor("both calls of the member's report turn", () => toolLogs().length === at + 3);
   const memberCalls = [await logged("member call 1", at + 1), await logged("member call 2", at + 2)];
   await runsEnded(sharedFlow.workflowId);
@@ -719,6 +794,23 @@ try {
   await threadsIdle(agent.id);
   await runsEnded(tests.workflowId);
   pass("A report continues a request whose turn a restart cut off", afterRestart.success, afterRestart.text);
+
+  planReport({ calls: [testRun], holdsTurn: true });
+  at = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage({ agentId: agent.id, text: callText("run_workflow", { workflowId: waits.workflowId }) }, PERSON),
+  );
+  await waitFor("the run before the message is queued again", () => toolLogs()[at]);
+  await restart();
+  const resumed = await waitFor("the same message in a new turn", () => toolLogs()[at + 1]);
+  assert.notEqual(resumed.turnId, toolLogs()[at]?.turnId);
+  await runCauseEffect(agents.interrupt(agent.id, resumed.turnId));
+  const afterResumedStop = await logged("run after a stop of the new turn", at + 2);
+  pass(
+    "A stop also holds after the message got a new turn",
+    !afterResumedStop.success && afterResumedStop.text.includes(STOPPED),
+    afterResumedStop.text,
+  );
 
   report.passed = true;
 } catch (error) {

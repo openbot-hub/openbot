@@ -135,7 +135,7 @@ const WorkflowRunReport = Schema.Struct({
   number: Schema.Number,
   title: Schema.String,
   status: Schema.Literals(["done", "failed", "stopped"]),
-  requestTurnId: Schema.optionalKey(Schema.NonEmptyString),
+  requestId: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type WorkflowRunReport = typeof WorkflowRunReport.Type;
 const isWorkflowRunReport = Schema.is(WorkflowRunReport);
@@ -3441,17 +3441,18 @@ export class MailboxStore {
     );
   }
 
-  workflowRequest(agentId: string, requestTurnId: string): { stoppedByUser: boolean; reportedRunIds: string[] } {
+  workflowRequest(agentId: string, requestId: string): { stoppedByUser: boolean; reportedRunIds: string[] } {
     const messages = this.#messagesById();
     let stoppedByUser = false;
     const reportedRunIds: string[] = [];
     for (const delivery of this.#deliveriesFor(agentId)) {
       const report = messages.get(delivery.messageId)?.workflowRunReport;
-      const reportsRequest = report?.requestTurnId === requestTurnId;
-      if (!reportsRequest && delivery.turnId !== requestTurnId) continue;
+      const reportsRequest = report?.requestId === requestId;
+      if (!reportsRequest && delivery.id !== requestId) continue;
       if (reportsRequest) reportedRunIds.push(report.runId);
       stoppedByUser ||=
         (delivery.status === "interrupted" && delivery.error === null) ||
+        (delivery.id === requestId && delivery.status === "cancelled") ||
         (reportsRequest && report.status === "stopped");
     }
     return { stoppedByUser, reportedRunIds };

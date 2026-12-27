@@ -70,6 +70,7 @@ export type WorkflowTools = Pick<
   | "remove"
   | "saveGraph"
   | "startRun"
+  | "requestRuns"
   | "agentRunWorks"
   | "runStep"
   | "runs"
