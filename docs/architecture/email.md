@@ -335,6 +335,11 @@ or on the joined server, also while the Email page is closed.
 The renderer controller (`src/renderer/src/features/email/email-controller.ts`) shows each own edit
 before the host answers.
 
+- A mail server answers `OK` to a move of a message number that is no longer in the folder. The host
+  looks for the messages before a move. When the server does not confirm the new numbers, it also
+  checks after the move that they left; All Mail and Starred keep their mail, so they have no second
+  check. The messages that are there move. When one is gone, the change gives `missing`; when the
+  server ignores the move, it gives `server`.
 - Flags, tags and moves change the cached lists, and the side panel counts change with them. Each
   count change is an overlay that stays on each overview load that started before the edit settled.
   A failure drops the overlay and loads the overview again.
@@ -878,6 +883,9 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
+  ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
+  of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the
