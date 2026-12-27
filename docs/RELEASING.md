@@ -465,8 +465,9 @@ the user installs nothing.
 bun run pin:cua-driver 0.34.0
 ```
 
-The script downloads all four `-binary` release assets, hashes each shipped file, and refuses a
-release that renamed an asset or dropped a file. It prints the block for review instead of rewriting
+The script downloads the release asset of each target, hashes each shipped file, and refuses a
+release that renamed an asset or dropped a file. For macOS this is the asset with `CuaDriver.app`; for
+the other systems it is the `-binary` asset. It prints the block for review instead of rewriting
 the lock, so paste it over the `cuaDriver` entry. Use the versioned `cua-driver-rs-v*` tags; the
 `nightly-cua-driver-rs-v*` tags are rebuilt daily and are not a pin.
 
@@ -483,7 +484,8 @@ On macOS the driver arrives signed by Cua AI with the hardened runtime, a secure
 Automation entitlement. `mac.signIgnore` keeps that signature: re-signing it under OpenBot's
 inherited entitlements would drop the entitlement and break the driver's Automation route.
 Notarization accepts a nested binary signed by another Developer ID team, and
-`verify-macos-package.ts` fails if the Cua AI authority or the hardened runtime flag is ever lost.
+`verify-macos-package.ts` fails if the Cua AI authority or the hardened runtime flag is ever lost. It
+also fails if the signature of `CuaDriver.app` is not valid or its `LSUIElement` flag is gone.
 
 ## Pin the Bun tool runtime
 
