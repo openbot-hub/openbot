@@ -41,15 +41,21 @@ async function openApp(page: Page): Promise<void> {
   });
 }
 
-async function expectUnsaved(page: Page, form: string, step: string, unsaved: boolean): Promise<void> {
-  const expected = unsaved ? "edit" : "";
+async function expectUnsaved(
+  page: Page,
+  form: string,
+  step: string,
+  unsaved: boolean,
+  kind: "edit" | "voice" = "edit",
+): Promise<void> {
+  const expected = unsaved ? kind : "";
   await page
     .waitForFunction((kinds) => window.__unsavedWork?.join() === kinds, expected, { timeout: 8_000 })
     .catch(async () => {
       const seen = await page.evaluate(() => window.__unsavedWork?.join());
       assert.equal(seen, expected, `${form}: ${step}`);
     });
-  steps.push({ form, step, unsaved: unsaved ? ["edit"] : [] });
+  steps.push({ form, step, unsaved: unsaved ? [kind] : [] });
 }
 
 async function openEmailDialog(page: Page, item: string, title: string) {
@@ -129,11 +135,40 @@ async function checkProviderVariables(page: Page): Promise<void> {
   await expectUnsaved(page, form, "discarded", false);
 }
 
+async function checkTasksDictation(page: Page): Promise<void> {
+  const form = "Threads page dictation";
+  await page.getByRole("button", { name: "Threads", exact: true }).click();
+  await page.getByRole("button", { name: "Create prompt with voice" }).last().click();
+  await expectUnsaved(page, form, "recording", true, "voice");
+  await page.getByRole("button", { name: "Cancel voice recording" }).click();
+  await expectUnsaved(page, form, "cancelled", false);
+}
+
+async function checkEmailDictation(page: Page): Promise<void> {
+  const form = "email dictation";
+  await page.getByRole("button", { name: "Email", exact: true }).click();
+  await page.getByRole("button", { name: "New email" }).first().click();
+  await page.getByRole("button", { name: "Dictate", exact: true }).click();
+  await expectUnsaved(page, form, "recording", true, "voice");
+  await page.getByRole("button", { name: "Stop voice recording" }).click();
+  await expectUnsaved(page, form, "text in the email", false);
+}
+
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+});
 try {
   const results = await Promise.allSettled(
-    [checkTemplate, checkSignature, checkServerLogo, checkProviderVariables].map(async (check) => {
+    [
+      checkTemplate,
+      checkSignature,
+      checkServerLogo,
+      checkProviderVariables,
+      checkTasksDictation,
+      checkEmailDictation,
+    ].map(async (check) => {
       const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
       try {
         await openApp(page);

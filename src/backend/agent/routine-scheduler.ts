@@ -829,7 +829,7 @@ export class RoutineScheduler implements RoutineDueSource {
           );
     if (pauses) this.#cancelRunsNotStarted(input.agentId, input.routineId);
     this.stateChanged(input.agentId);
-    this.arm();
+    this.#armChanged(input.routineId);
     return routine;
   }
 
@@ -926,7 +926,7 @@ export class RoutineScheduler implements RoutineDueSource {
         : this.#routines.saveRecord(agentId, routineId, input);
     if (pauses) this.#cancelRunsNotStarted(agentId, routine.id);
     this.stateChanged(agentId);
-    this.arm();
+    this.#armChanged(routine.id);
     return routine;
   }
 
@@ -1016,7 +1016,7 @@ export class RoutineScheduler implements RoutineDueSource {
             }
             this.#hooks.emitQueue(input.agentId);
             this.stateChanged(input.agentId);
-            this.arm();
+            this.#armChanged(input.routineId);
           });
         }),
       () =>
@@ -1523,7 +1523,7 @@ export class RoutineScheduler implements RoutineDueSource {
       if (ended) {
         this.#cancelQueuedRunsOfEnded(senderAgentId, routineId);
         this.stateChanged(senderAgentId);
-        this.arm();
+        this.#armChanged(routineId);
       }
       return openBotToolResult({ routineId, completed: ended !== null, ended: ended?.ended ?? null });
     }
@@ -1836,6 +1836,11 @@ export class RoutineScheduler implements RoutineDueSource {
 
   arm(): void {
     this.#timer.arm();
+  }
+
+  #armChanged(routineId: string): void {
+    this.#dueRetries.delete(routineId);
+    this.arm();
   }
 
   nextDueAt(): string | null {

@@ -328,6 +328,11 @@ export function createPendingSendStore(saving: PendingSendSaving) {
           pump(key);
           return;
         }
+        const latest = "messageId" in result ? null : savedElsewhere(next);
+        if (latest === "missing") {
+          finishElsewhere(key, next);
+          return;
+        }
         if ("messageId" in result) {
           deliverers.delete(next.clientMessageId);
           connectionRetries.delete(next.clientMessageId);
@@ -350,11 +355,6 @@ export function createPendingSendStore(saving: PendingSendSaving) {
           const again =
             ("connectionDrop" in result && result.connectionDrop) || ("notDelivered" in result && result.notDelivered);
           if (again && pendingSendRetrySafe(next)) {
-            const latest = savedElsewhere(next);
-            if (latest === "missing") {
-              finishElsewhere(key, next);
-              return;
-            }
             next.state = "waiting";
             const waits = !latest || follow(next, latest) === "waiting";
             if (waits && !waitForConnection(key, next)) failAfterConnectionDrop(next);
@@ -393,6 +393,10 @@ export function createPendingSendStore(saving: PendingSendSaving) {
       window.setTimeout(() => {
         connectionTimers.delete(id);
         if (find(key, id) !== send || send.state !== "waiting") return;
+        if (savedElsewhere(send) === "missing") {
+          finishElsewhere(key, send);
+          return;
+        }
         if (!serverFor(send).online && !waitForConnection(key, send)) {
           failAfterConnectionDrop(send);
           save(send);
@@ -601,7 +605,8 @@ export function createPendingSendStore(saving: PendingSendSaving) {
     const accountId = link?.accountId;
     if (!accountId) return;
     for (const send of [...queues.values()].flat())
-      if (savedIds.has(send.clientMessageId)) writeSavedSend(savedSend(send, accountId, false));
+      if (savedIds.has(send.clientMessageId) && savedElsewhere(send) !== "missing")
+        writeSavedSend(savedSend(send, accountId, false));
   }
 
   if (saving === "restore") window.addEventListener("storage", takeSavedChange);

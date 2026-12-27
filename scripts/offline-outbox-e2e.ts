@@ -52,7 +52,10 @@ Object.assign(globalThis, {
   localStorage,
 });
 
-type SendResult = { messageId: string } | { error: string; connectionDrop?: true; notDelivered?: true };
+type SendResult =
+  | { messageId: string }
+  | { error: string; unconfirmed: true }
+  | { error: string; connectionDrop?: true; notDelivered?: true };
 
 interface OutgoingSend {
   clientMessageId: string;
@@ -160,7 +163,7 @@ interface MobileStoreView {
   snapshot(): { messages: readonly MobileMessage[] };
 }
 
-const { createPendingSendStore }: { createPendingSendStore(saving: "restore"): StoreView } = await import(
+const { createPendingSendStore }: { createPendingSendStore(saving: "restore" | "window"): StoreView } = await import(
   pathToFileURL(STORE).href
 );
 const {
@@ -600,6 +603,58 @@ const cases: { name: string; run: () => Promise<void> }[] = [
       restarted.setOnline(true);
       assert.deepEqual(restarted.states(), ["kept:failed"]);
       assert.equal(restarted.host.attempts, 0);
+    },
+  },
+  {
+    name: "A failure in one tab does not bring back a message that another tab finished",
+    run: async () => {
+      const failures: SendResult[] = [
+        { error: "timed out" },
+        { error: "no answer", unconfirmed: true },
+        { error: "connection lost", connectionDrop: true },
+      ];
+      for (const failure of failures) {
+        const first = new Client(new Host(true));
+        for (const text of ["finished", "next"]) first.write(text);
+        const second = new Client(new Host(true));
+        const answers: ((result: SendResult) => void)[] = [];
+        second.store.connect({
+          accountId: ACCOUNT_ID,
+          server: () => ({ online: true, repeatSafe: true }),
+          send: () => new Promise((answer) => answers.push(answer)),
+        });
+        assert.equal(second.store.list(TARGET)[0]?.state, "sending");
+        first.setOnline(true);
+        await waitFor("the first tab delivers both", () => first.host.messages.length === 2);
+        announceSaved(second.id("finished"));
+        announceSaved(second.id("next"));
+        answers[0]?.(failure);
+        await waitFor("the second tab settles", () => second.store.list(TARGET)[0]?.state !== "sending");
+        assert.deepEqual(second.states(), []);
+        assert.equal(savedCount(), 0);
+        closeClients();
+      }
+    },
+  },
+  {
+    name: "A closed chat window does not bring back a message that the sign-out deleted",
+    run: async () => {
+      const chatWindow = createPendingSendStore("window");
+      const host = new Host(true);
+      const send = (outgoing: OutgoingSend) => host.receive(outgoing);
+      chatWindow.connect({ accountId: ACCOUNT_ID, server: () => ({ online: false, repeatSafe: null }), send });
+      chatWindow.add(
+        TARGET,
+        { draft: { text: "kept", attachments: [], replyToMessageId: null }, text: "kept", retrySafe: true },
+        { deliver: send, online: () => false, onFailed: () => undefined },
+      );
+      assert.equal(savedCount(), 1);
+      window.dispatchEvent(new Event("pagehide"));
+      assert.equal(savedCount(), 1);
+      saved.clear();
+      window.dispatchEvent(new Event("pagehide"));
+      assert.equal(savedCount(), 0);
+      chatWindow.connect(null);
     },
   },
   {

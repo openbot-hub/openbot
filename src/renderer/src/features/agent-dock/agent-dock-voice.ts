@@ -8,7 +8,7 @@ import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
 import { voiceStopText } from "../conversation/voice-status";
-import { reportUnsavedWork } from "../updates/unsaved-work";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 
 export function composerVoice(
   voice: AgentDockVoice,
@@ -47,7 +47,7 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
-  reportUnsavedWork(`agent-dock-voice:${crypto.randomUUID()}`, () => (phase() === "idle" ? [] : ["voice"]));
+  reportUnsavedVoice(() => phase() !== "idle");
   let current: AgentDockVoiceTarget | undefined;
   let showLeftReason: ((message: string) => void) | undefined;
   const target = () => current;

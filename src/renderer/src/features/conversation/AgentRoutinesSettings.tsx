@@ -900,12 +900,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     }
   }
 
-  const editedHoldLabel = () => {
-    const id = draft()?.id;
-    const routine = id ? routines().find((candidate) => candidate.id === id) : undefined;
-    return routine && routineFailureHoldLabel(routine, text);
-  };
-
   function showRoutine(routine: RoutineEditorRecord, active: boolean): void {
     setRoutines((items) =>
       items.map((item) =>
@@ -1136,6 +1130,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         current?.triggerKind === "schedule" &&
         current.scheduleDraft.kind !== "once",
     );
+  };
+  const editedHoldLabel = () => {
+    const routine = savedRoutine();
+    return routine && routineFailureHoldLabel(routine, text);
   };
   const endedRoutine = () => {
     const routine = savedRoutine();

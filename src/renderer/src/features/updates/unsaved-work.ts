@@ -50,6 +50,10 @@ export function reportUnsavedEdits(edited: Accessor<boolean>): void {
   reportUnsavedWork(`edits:${createUniqueId()}`, () => (edited() ? ["edit"] : []));
 }
 
+export function reportUnsavedVoice(recording: Accessor<boolean>): void {
+  reportUnsavedWork(`voice:${createUniqueId()}`, () => (recording() ? ["voice"] : []));
+}
+
 type EditedField = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
 function editedField(event: Event): EditedField | null {
