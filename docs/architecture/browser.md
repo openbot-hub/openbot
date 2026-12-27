@@ -153,6 +153,13 @@ a text wait look in nested frames only when the page and its direct frames have 
 reads of a nested frame stops after 1 second, so a frozen ad cannot hold the page. A wait for a quiet
 page ignores nested frames.
 
+A frame on another origin of the same site, such as `idmsa.apple.com` in `appstoreconnect.apple.com`,
+stays in the process of the page and gets no session. A node of such a frame does not resolve in the
+automation world of the page. `resolveInOwnFrame` then tries the worlds of the other frames of the
+session (#42604), and the scan for documents that hold uploaded files reads those worlds too. CSS and
+visible text targets do not look in such a frame. `bun run test:browser --scenario=typing-focus` and
+`--scenario=file-input-pages` cover it.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,

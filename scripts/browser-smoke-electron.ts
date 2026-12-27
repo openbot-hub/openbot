@@ -529,6 +529,16 @@ const server = createServer((request, response) => {
     );
     return;
   }
+  if (url.pathname === "/same-site-controls") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      `<body><button onclick="document.body.dataset.clicks = Number(document.body.dataset.clicks ?? 0) + 1">Send</button>
+       <select aria-label="Mode" onchange="document.body.dataset.mode = this.value"><option value="a">Alpha</option><option value="b">Beta</option></select>
+       <input type="file" aria-label="Report" onchange="document.body.dataset.files = (document.body.dataset.files ?? '') + this.files[0].name + ';'" />
+       <button onclick="document.querySelector('[type=file]').click()">Choose file</button>`,
+    );
+    return;
+  }
   if (url.pathname === "/frame-next") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(
@@ -2832,6 +2842,7 @@ const typingSurfaces = [
   "closed shadow",
   "same-origin frame",
   "cross-origin frame",
+  "same-site frame",
   "closed-shadow cross-origin frame",
   "contenteditable",
 ] as const;
@@ -2910,6 +2921,7 @@ async function typingDocument(contents: WebContents, surface: TypingSurface, ori
   if (!surface.endsWith("frame")) return contents.mainFrame;
   const url = new URL("/frame?typing-focus", origin);
   if (surface.includes("cross-origin")) url.hostname = "localhost";
+  if (surface === "same-site frame") url.hostname = "b.app.localhost";
   await contents.executeJavaScript(
     `new Promise(done => {
     const mount = document.createElement('section');
@@ -3261,12 +3273,14 @@ async function runTypingAtFocusScenario(browser: BrowserHost, origin: string): P
 }
 
 async function runTypingFocusScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const { tab, contents } = await openTabWithContents(browser, new URL("/blocking-frame?typing-focus", origin).href);
+  const pageUrl = new URL("/blocking-frame?typing-focus", origin);
+  pageUrl.hostname = "a.app.localhost";
+  const { tab, contents } = await openTabWithContents(browser, pageUrl.href);
   const cases = [];
   try {
     await waitForKeyInput(browser, tab.id, contents);
     for (const surface of typingSurfaces) {
-      const frame = await typingDocument(contents, surface, origin);
+      const frame = await typingDocument(contents, surface, pageUrl.origin);
       for (const trial of typingTrials(surface)) {
         const name = `${surface}: ${trial.name}`;
         const transfer = trial.change === "sibling" || trial.change === "parent";
@@ -3312,7 +3326,7 @@ async function runTypingFocusScenario(browser: BrowserHost, origin: string): Pro
     const failures = cases.filter(({ safe }) => !safe);
     const report = { status: failures.length ? "issues_found" : "passed", versions: process.versions, cases };
     await writeJsonReport(".openbot-build/browser-typing-focus.json", report);
-    assert.equal(cases.length, 53);
+    assert.equal(cases.length, 59);
     assert.deepEqual(failures, []);
   } finally {
     await runCauseEffect(browser.close(tab.id));
@@ -4655,9 +4669,77 @@ async function runFileInputPagesScenario(browser: BrowserHost, origin: string, t
   report.sameRefUploadsTwice = (await contents.executeJavaScript("document.body.dataset.uploads", true)) === "2";
   await runCauseEffect(browser.close(tab.id));
   Object.assign(report, await pointUploadReport(browser, new URL(origin).port, path));
+  Object.assign(report, await sameSiteFrameReport(browser, new URL(origin).port, path));
   await writeJsonReport(".openbot-build/browser-file-input-pages.json", report);
   if (Object.values(report).includes(false))
     throw new Error(`A file input changed how a page is read: ${JSON.stringify(report)}`);
+}
+
+async function sameSiteFrameReport(browser: BrowserHost, port: string, path: string): Promise<Record<string, boolean>> {
+  const page = `http://a.app.localhost:${port}`;
+  const frameUrl = `http://b.app.localhost:${port}/same-site-controls`;
+  const { tab, contents } = await openTabWithContents(browser, `${page}/child`);
+  await contents.executeJavaScript(
+    `new Promise((done) => {
+      document.body.innerHTML = '<iframe id="controls" style="border:0;width:600px;height:300px"></iframe>';
+      const frame = document.querySelector('#controls');
+      frame.onload = () => done(true);
+      frame.src = ${JSON.stringify(frameUrl)};
+    })`,
+    true,
+  );
+  await waitForPresentedFrame(contents);
+  const frame = contents.mainFrame.framesInSubtree.find(({ url }) => url === frameUrl);
+  assert.ok(frame);
+  const act = async (tool: string, name: string, input: { values?: string[]; paths?: string[] } = {}) => {
+    const { elements, revision } = await runCauseEffect(browser.snapshot(tab.id));
+    const target = { kind: "ref", ref: elements.find((element) => element.name === name)?.ref, revision };
+    return callBrowserTool(browser, tool, { tabId: tab.id, target, ...input });
+  };
+  const state = async () => String(await frame.executeJavaScript("JSON.stringify(document.body.dataset)", true));
+  const documents: Array<ReadonlySet<string>> = [];
+  const stopWatching = browser.onDocumentChanged((tabId, ids) => {
+    if (tabId === tab.id) documents.push(ids);
+  });
+  const changedDocuments = async (script: string) => {
+    documents.length = 0;
+    await contents.executeJavaScript(script, true);
+    await waitFor(async () => documents.length > 0, "the documents of the page after a frame change");
+    return documents.at(-1)?.size;
+  };
+  try {
+    const clicked = await act("click", "Send");
+    const selected = await act("select_option", "Mode", { values: ["b"] });
+    const uploaded = await act("upload_files", "Report", { paths: [path] });
+    const chosen = await act("upload_files", "Choose file", { paths: [path] });
+    const observed = await state();
+    const kept = await changedDocuments(
+      "document.body.append(Object.assign(document.createElement('iframe'), { src: '/child' }))",
+    );
+    const left = await changedDocuments("document.querySelector('#controls').src = '/child'");
+    await contents.executeJavaScript(`document.querySelector("#controls").src = ${JSON.stringify(frameUrl)}`, true);
+    await waitFor(
+      async () => (await runCauseEffect(browser.snapshot(tab.id))).elements.some(({ name }) => name === "Send"),
+      "the same-site frame",
+    );
+    await contents.executeJavaScript(
+      "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0\"></div>')",
+      true,
+    );
+    await waitForPresentedFrame(contents);
+    const covered = await act("click", "Send");
+    return {
+      sameSiteFrameInPageProcess: frame.processId === contents.mainFrame.processId,
+      sameSiteFrameActions: clicked.success && selected.success && uploaded.success && chosen.success,
+      sameSiteFrameState: observed === '{"clicks":"1","mode":"b","files":"report.txt;report.txt;"}',
+      sameSiteFrameUploadKept: kept === 1,
+      sameSiteFrameUploadLeft: left === 0,
+      sameSiteFrameCoveredClickRefused: !covered.success && toolError(covered).includes("covered by div"),
+    };
+  } finally {
+    stopWatching();
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function pointUploadReport(browser: BrowserHost, port: string, path: string): Promise<Record<string, boolean>> {
