@@ -621,17 +621,21 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
-export function stoppedMediaNote(credits: number | null): string {
+export function stoppedMediaNote(credits: number | null, missing?: { userTold: boolean }): string {
   return [
     OPENBOT_STOP_START,
-    ...(credits !== null
-      ? [
-          `OpenBot note, not a message from the user. Your last turn ended before a video or picture that you started with OpenBot credits was ready. OpenBot confirms that the job started and does not stop. It uses ${credits} credits. Its file shows in the chat without you when it is ready, possibly before this turn.`,
-          "A tool result that says the call was interrupted, stopped or declined does not mean that the job was cancelled. Do not start the job again, and do not say that it was cancelled or cost nothing. When the user asks about it, tell them this in plain words.",
-        ]
+    "OpenBot note, not a message from the user. Your last turn ended before a video or picture that you started with OpenBot credits was ready.",
+    ...(credits === null
+      ? []
       : [
-          "OpenBot note, not a message from the user. A video or picture that you started with OpenBot credits was not made after your last turn ended. The chat already tells the user. Do not start it again unless the user asks.",
+          `OpenBot confirms that the job started and does not stop. It uses ${credits} credits. Its file shows in the chat without you when it is ready, possibly before this turn.`,
+          "A tool result that says the call was interrupted, stopped or declined does not mean that the job was cancelled. Do not start the job again, and do not say that it was cancelled or cost nothing. When the user asks about it, tell them this in plain words.",
         ]),
+    ...(missing
+      ? [
+          `${credits === null ? "Its file" : "The file of another job that you started"} did not arrive and does not show in the chat. ${missing.userTold ? "The chat already tells the user." : "The chat does not tell the user, so tell them in one short sentence."} Do not start it again unless the user asks.`,
+        ]
+      : []),
     "</openbot_stop>",
   ].join("\n");
 }

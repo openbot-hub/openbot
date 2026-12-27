@@ -1217,14 +1217,19 @@ export class TurnLifecycle {
   }
 
   stoppedMediaNotMade({ agentId, threadId, turnId, others, creditsUsed, reason }: StoppedMediaNotMade): void {
-    for (const [noteThreadId, note] of this.#stopNotes)
-      if (note.media?.turnId === turnId && others.length === 0)
-        this.#stopNotes.set(noteThreadId, {
-          ...note,
-          text: note.text.replace(note.media.text, stoppedMediaNote(null)),
-        });
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const line = snapshot.messages.find((message) => message.id === `${turnId}:stopped`);
+    const unknown = others.filter(({ agentKnows }) => !agentKnows);
+    const mediaText = stoppedMediaNote(unknown.length > 0 ? totalCredits(unknown) : null, {
+      userTold: line !== undefined,
+    });
+    for (const [noteThreadId, note] of this.#stopNotes)
+      if (note.media?.turnId === turnId)
+        this.#stopNotes.set(noteThreadId, {
+          ...note,
+          text: note.text.replace(note.media.text, mediaText),
+          media: { turnId, text: mediaText },
+        });
     if (!line) return;
     putLine(snapshot.messages, { ...line, text: missingMediaText(others, creditsUsed, reason) });
     this.#conversation.emitConversation(snapshot, "turn.stopped-media-not-made", { turnId });

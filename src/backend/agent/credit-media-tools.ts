@@ -206,7 +206,7 @@ export interface StoppedMediaNotMade {
 }
 
 interface MediaStop {
-  jobs: Set<RunningJob>;
+  jobs: Map<RunningJob, StoppedMediaJob>;
   missing: Pick<StoppedMediaNotMade, "creditsUsed" | "reason">[];
 }
 
@@ -948,10 +948,10 @@ export class CreditMediaTools {
   });
 
   showStop(threadId: string, turnId: string): StoppedMediaJob[] {
-    const jobs = [...this.#running].filter((job) => job.threadId === threadId && job.turnIds.has(turnId));
-    const stop: MediaStop = { jobs: new Set(jobs), missing: [] };
-    for (const job of jobs) job.stops.set(turnId, stop);
-    return jobs.map(stoppedMediaJob);
+    const running = [...this.#running].filter((job) => job.threadId === threadId && job.turnIds.has(turnId));
+    const stop: MediaStop = { jobs: new Map(running.map((job) => [job, stoppedMediaJob(job)])), missing: [] };
+    for (const job of running) job.stops.set(turnId, stop);
+    return [...stop.jobs.values()];
   }
 
   #reportNotMade = Effect.fn("CreditMediaTools.reportNotMade")(function* (
@@ -974,7 +974,7 @@ export class CreditMediaTools {
         agentId,
         threadId,
         turnId,
-        others: [...stop.jobs].map(stoppedMediaJob),
+        others: [...stop.jobs.values()],
         ...told,
       });
     }
