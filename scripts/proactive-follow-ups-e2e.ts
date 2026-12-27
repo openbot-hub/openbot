@@ -3161,12 +3161,14 @@ try {
     ask("garden-task", "I will water the garden plants.");
     ask("falcon-lee", "I will print posters of the security report for project Falcon.", "lee");
     await advanceTo("2036-04-28T10:00:00.000Z");
-    const openOf = (member = owner) =>
-      host
-        .list(member)
-        .items.filter((item) => item.state === "open")
+    const openOf = (member = owner) => {
+      const list = host.list(member);
+      assert.ok(isFollowUpSnapshot(list));
+      return list.items
+        .filter((item) => item.state === "open")
         .map((item) => item.messageId)
         .sort();
+    };
     assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
     assert.deepEqual(openOf(other), ["falcon-other"]);
     const result = "The security report for project Falcon is delivered.";
@@ -3225,6 +3227,11 @@ try {
     assert.deepEqual(openOf(), ["falcon-lee", "garden-task"]);
     assert.deepEqual(openOf(other), []);
     assert.ok([owner, other].every((id) => !host.list(id).items.some((item) => item.title.startsWith("Invented"))));
+    const closed = host.list(owner).items.find((item) => item.messageId === "falcon-task");
+    assert.equal(closed?.state, "done");
+    host.change(owner, { kind: "item", id: closed.id, action: "reopen" });
+    assert.deepEqual(openOf(), ["falcon-lee", "falcon-task", "garden-task"]);
+    host.change(owner, { kind: "item", id: closed.id, action: "done" });
     const afterResults = requests.length;
     deliver("late-result", result);
     await settle(5 * MINUTE);
@@ -3244,7 +3251,7 @@ try {
       ask(`${name}-task`, `I will deliver the ${name} Falcon security report F-200.`);
       if (failedFirst) await settle(MINUTE);
       const beforeWait: number = requests.length;
-      deliver(`${name}-exchange`, result);
+      deliver(`${name}-exchange`, `${result}\n\nI did not send this to Ada, because I used no tools.`);
       deliver(`${name}-answer`, result, answered);
       assert.deepEqual(
         stored.read(owner)?.pending.flatMap((signal) => (signal.result ? [signal.waitsFor] : [])),

@@ -548,7 +548,9 @@ One exception: when a delivery from another agent starts a main chat turn, the h
 delivered result and the answer. This review can only close an open item as done, with an exact
 quote as evidence. It cannot add, change or dismiss an item. When the result arrives before the review of the
 user's message on the same subject, it waits for that review (`waitsFor`), so it can close the new item. A
-waiting result does not delay a reminder.
+waiting result does not delay a reminder. The prompt (`resultPrompt`) says that each result is already in the
+user's chat, so a teammate's note that it did not forward the result does not keep the item open. Missing
+facts, blanks and open decisions do.
 With each chat message, the review gets the agent message directly before it, redacted and then cut to
 500 characters (`chatContext` in `src/backend/follow-ups/sources.ts`). So "Yes, do these fixes" gets
 the correct task. It passes over the agent's work rows and system notes. The host sends none when a different
