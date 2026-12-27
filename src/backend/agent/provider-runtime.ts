@@ -241,6 +241,7 @@ const AGENT_RECHECK_WAIT_MS = 20_000;
 const AGENT_RECHECK_FRESH_LOOKUP_GAP_MS = 15_000;
 const NAMED_PAUSED_START_GAP_MS = 30_000;
 const UNNAMED_PAUSED_START_GAP_MS = 5 * 60_000;
+const AGENT_START_TIMEOUT_MS = 60_000;
 
 interface MissingRecheckRequest {
   providers?: readonly AgentProvider[] | undefined;
@@ -607,6 +608,8 @@ export class ProviderRuntime implements ProviderPort {
   #missingRecheck: { forAgent: boolean; done: Deferred.Deferred<AgentStatus> } | null = null;
   #missingLookupsForgottenAt = 0;
   readonly #agentStartedAt = new Map<AgentProvider, number>();
+  readonly #agentStartClients = new Map<AgentProvider, AgentClient>();
+  readonly #endedAgentStarts = new WeakSet<AgentClient>();
   readonly #unnamedAgentStarts = Semaphore.makeUnsafe(LAUNCH_START_CONCURRENCY);
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
@@ -981,6 +984,7 @@ export class ProviderRuntime implements ProviderPort {
         return yield* new ProviderOperationFailed({
           cause: new Error(sourceText("error.provider.inUse", { provider: agentProviderName(provider) })),
         });
+      yield* this.#endAgentStart(provider);
       if (
         this.#providerRefresh ||
         this.#providerStarts.has(provider) ||
@@ -2410,20 +2414,42 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     named: boolean,
   ) {
-    const running = this.#providerStarts.get(provider);
-    if (running) return yield* Deferred.await(running).pipe(Effect.ignore);
+    yield* this.#startEnded(provider);
     const start = Effect.gen({ self: this }, function* () {
       if (!this.#mayStartPausedForAgent(provider, named)) return;
       logger.info("An agent asked for a paused provider, so OpenBot starts it again.", { provider });
+      this.#agentStartedAt.set(provider, Date.now());
       yield* this.#startProvider(provider, {
         preserveCheckErrors: true,
         refreshRuntimeInBackground: true,
         waitForModels: true,
-        quietFailure: true,
+        startTimeoutMs: AGENT_START_TIMEOUT_MS,
+        forAgent: true,
       }).pipe(Effect.ignore);
-      this.#agentStartedAt.set(provider, Date.now());
     });
     yield* named ? start : this.#unnamedAgentStarts.withPermits(1)(start);
+  });
+
+  readonly #endAgentStart = Effect.fn("ProviderRuntime.endAgentStart")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const client = this.#agentStartClients.get(provider);
+    if (!client) return;
+    this.#endedAgentStarts.add(client);
+    this.#agentStartedAt.set(provider, Date.now());
+    yield* client.stop().pipe(Effect.ignore);
+    yield* this.#startEnded(provider);
+  });
+
+  readonly #startEnded = Effect.fn("ProviderRuntime.startEnded")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const start = this.#providerStarts.get(provider);
+    if (!start) return;
+    yield* Deferred.await(start).pipe(Effect.ignore);
+    while (this.#providerStarts.get(provider) === start) yield* Effect.yieldNow;
   });
 
   #forgetStartFailures(provider: AgentProvider): void {
@@ -2499,11 +2525,12 @@ export class ProviderRuntime implements ProviderPort {
       startTimeoutMs?: number;
       wake?: boolean;
       background?: boolean;
-      quietFailure?: boolean;
+      forAgent?: boolean;
     },
     phase: "starting" | "restarting" = "starting",
   ) {
     if (this.#off.has(provider) || (provider === "acp" && this.#removingCustomRuntime)) return;
+    if (!options.forAgent) yield* this.#endAgentStart(provider);
     const pending = this.#providerStarts.get(provider);
     if (pending) return yield* Deferred.await(pending);
     const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
@@ -2536,6 +2563,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     const state = () => this.#status.providers?.find((row) => row.id === provider)?.state;
     const before = state();
+    yield* this.#endAgentStart(provider);
     this.#forgetStartFailures(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -3130,6 +3158,7 @@ export class ProviderRuntime implements ProviderPort {
     if (!codeSignIn) {
       throw new Error(sourceText("error.provider.noCodeSignIn", { provider: agentProviderName(provider) }));
     }
+    yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     return yield* this.#runProviderConnectionCommand(provider, () =>
@@ -3395,6 +3424,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#hooks.onProviderHeld?.("acp");
           recordRestartActivity();
           return yield* Effect.gen({ self: this }, function* () {
+            yield* this.#endAgentStart("acp");
             const start = this.#providerStarts.get("acp");
             if (start) yield* Deferred.await(start).pipe(Effect.ignore);
             for (const pending of this.#confinedStarts.values()) yield* Deferred.await(pending).pipe(Effect.ignore);
@@ -3455,6 +3485,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     change: () => Effect.Effect<void, ProviderOperationFailed>,
   ) {
+    yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     if (this.#hooks.isProviderBusy(provider)) {
@@ -3632,6 +3663,7 @@ export class ProviderRuntime implements ProviderPort {
     install: () => Effect.Effect<string, ProviderOperationFailed>,
     keepsWorkingCopy: boolean,
   ) {
+    yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     const realtimeLimitZero = sourceText("error.provider.realtimeLimitZero");
@@ -4544,6 +4576,10 @@ export class ProviderRuntime implements ProviderPort {
     candidates: AgentProvider[],
     stillNeeded: (provider: AgentProvider) => boolean = () => true,
   ) {
+    yield* Effect.forEach(candidates, (provider) => this.#endAgentStart(provider), {
+      concurrency: "unbounded",
+      discard: true,
+    });
     const pendingStarts = () => candidates.flatMap((provider) => this.#providerStarts.get(provider) ?? []);
     for (let pending = pendingStarts(); pending.length > 0; pending = pendingStarts()) {
       yield* Effect.forEach(pending, (start) => Deferred.await(start).pipe(Effect.ignore), {
@@ -5319,7 +5355,7 @@ export class ProviderRuntime implements ProviderPort {
       skipReadyHook?: boolean;
       wake?: boolean;
       quietWindowsBlock?: boolean;
-      quietFailure?: boolean;
+      forAgent?: boolean;
     } = {},
   ) {
     requestedProviders = requestedProviders.filter((provider) => !this.#off.has(provider));
@@ -5401,7 +5437,11 @@ export class ProviderRuntime implements ProviderPort {
           });
           startTimeoutMs =
             options.startTimeoutMs ?? (requestedProviders.length === 1 ? this.#slowStarts.get(provider) : undefined);
-          yield* this.#initializeProviderClient(candidate, startTimeoutMs ?? this.#defaultStartTimeoutMs(provider));
+          if (options.forAgent) this.#agentStartClients.set(provider, candidate);
+          yield* this.#initializeProviderClient(
+            candidate,
+            startTimeoutMs ?? this.#defaultStartTimeoutMs(provider),
+          ).pipe(Effect.ensuring(Effect.sync(() => this.#agentStartClients.delete(provider))));
           logger.info("A provider answered initialize.", { provider, durationMs: stageMs() });
           stage = "account";
           stageStartedAt = performance.now();
@@ -5484,6 +5524,7 @@ export class ProviderRuntime implements ProviderPort {
               if (failedClient) yield* failedClient.stop().pipe(Effect.catch(() => Effect.void));
               const thrown = problem.cause;
               if (this.#clients.has(provider)) return null;
+              if (failedClient && this.#endedAgentStarts.has(failedClient)) return this.#showStartStopped(provider);
               const error = this.#withExitDetail(thrown);
               logger.warn("A provider did not start.", {
                 provider,
@@ -5495,7 +5536,8 @@ export class ProviderRuntime implements ProviderPort {
               if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
                 noteManagedStartFailure(cli.executable);
               const timedOut = isProviderTimeout(error);
-              if (timedOut && stage === "initialize") this.#countSlowStart(provider, startTimeoutMs);
+              if (timedOut && stage === "initialize" && !options.forAgent)
+                this.#countSlowStart(provider, startTimeoutMs);
               const unreachable =
                 error instanceof ProviderUnreachableError ||
                 (provider === "codex" && stage === "account" && isCodexServiceUnreachable(error)) ||
@@ -5519,7 +5561,7 @@ export class ProviderRuntime implements ProviderPort {
               }
               const alreadyReported = unreachable && this.#quickRetriesUsed(provider);
               const retrying =
-                unreachable && this.#scheduleUnreachableRetry(provider, !disposed() && !options.quietFailure);
+                unreachable && this.#scheduleUnreachableRetry(provider, !disposed() && !options.forAgent);
               const failed =
                 stage === "account" && classifyUserError(error) === "auth"
                   ? new ProviderSignInError({
@@ -5554,7 +5596,7 @@ export class ProviderRuntime implements ProviderPort {
               }
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
-                if (alreadyReported || options.quietFailure) this.#recordProviderError(provider, failed);
+                if (alreadyReported || options.forAgent) this.#recordProviderError(provider, failed);
                 else if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
                 if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
                   if (this.#countStartFailure(provider, message))

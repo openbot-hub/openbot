@@ -38,6 +38,7 @@ const fakePi = join(root, "bin", "pi");
 const fakeHermes = join(root, "bin", "hermes");
 const hermesLog = join(root, "hermes.jsonl");
 const hermesBroken = join(root, "hermes-is-broken");
+const hermesHangs = join(root, "hermes-hangs");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
@@ -201,7 +202,11 @@ const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await installFakeAgent(fakeGrok, "grok-settings-hang", {});
-await installFakeAgent(fakeHermes, "paused-hermes", { FAKE_LOG: hermesLog, FAKE_BROKEN: hermesBroken });
+await installFakeAgent(fakeHermes, "paused-hermes", {
+  FAKE_LOG: hermesLog,
+  FAKE_BROKEN: hermesBroken,
+  FAKE_HANGS: hermesHangs,
+});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -600,6 +605,30 @@ try {
       [stillBroken, askedAgain].every(({ body }) => body?.unavailableProviders?.[0]?.state === "error") &&
       hermesRow()?.message === paused,
     JSON.stringify({ starts: hermesStarts() - startsBefore, alerts, answer: askedAgain.text }),
+  );
+  const askWhileHermesHangs = async (name: string) => {
+    await pauseHermes();
+    await rm(hermesBroken);
+    await writeFile(hermesHangs, "");
+    const starts = hermesStarts();
+    const answer = listHermes(name);
+    await waitFor("the hanging Hermes start", () => hermesStarts() > starts);
+    await rm(hermesHangs);
+    return { answer };
+  };
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  const turnedOffWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is turned off");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await turnedOffWhileAsked.answer;
+  pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  const refreshedRow = hermesRow();
+  await refreshedWhileAsked.answer;
+  pass(
+    "A refresh by the user finds a repaired provider while an agent's start of it hangs",
+    refreshedRow?.state === "available",
+    JSON.stringify(refreshedRow),
   );
   await runCauseEffect(agents.setProviderOn("hermes", false));
 

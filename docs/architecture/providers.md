@@ -2896,7 +2896,9 @@ plans no retry of its own, and it shows no alert. After such a try, a call that 
 it again only after 30 seconds, and a call that names no provider only after 5 minutes; an action of the user
 on the provider ends this wait. Calls that name no provider start at most two of them at a time. A provider that waits for a fix by the user stays stopped
 (`userMustFixStart`), and one with an open sign-in or a CLI update is not started. The Providers page and the
-automatic refresh do not start a paused provider.
+automatic refresh do not start a paused provider. Such a start ends after 60 seconds and does not change the
+learned start limit. A message, a refresh, a sign-in, a new key, a CLI update or a switch to off ends it at
+once (`#endAgentStart`), so a program that hangs does not hold an action of the user.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the

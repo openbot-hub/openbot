@@ -6,6 +6,7 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
+const hangs = existsSync(process.env.FAKE_HANGS ?? "");
 logEntry({ event: "start" });
 if (existsSync(process.env.FAKE_BROKEN ?? "")) process.exit(1);
 
@@ -14,7 +15,9 @@ const models = { currentModelId: model, availableModels: [{ modelId: model, name
 let count = 0;
 
 serveFakeAcpAgent({
-  initialize: (request, peer) =>
-    peer.reply(request, { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: {} } }),
+  initialize: (request, peer) => {
+    if (hangs) return;
+    peer.reply(request, { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: {} } });
+  },
   "session/new": (request, peer) => peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models }),
 });
