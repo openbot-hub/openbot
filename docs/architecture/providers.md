@@ -2890,6 +2890,13 @@ names, or all of them when it names none. It waits up to 20 seconds for the prov
 then answers with the present state, and the start continues. Calls that name no provider read the login
 shell `PATH`, the Windows registry and the version of an outdated CLI at most once in 15 seconds.
 
+The same agent calls start a provider that OpenBot paused after 3 failed starts, one time for each call and
+with the same 20 second wait (`#startPausedForAgent`, #42828). The failures stay counted, so a failed try
+plans no retry of its own, and it shows no alert. After a failed try, a call that names the provider starts
+it again only after 30 seconds, and a call that names no provider only after 5 minutes. A provider that waits
+for a fix by the user stays stopped (`userMustFixStart`). The Providers page and the automatic refresh do
+not start a paused provider.
+
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
 OpenBot user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and OpenBot

@@ -1,0 +1,20 @@
+import { existsSync } from "node:fs";
+import { logEntry, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("Hermes Agent v1.1.1\n");
+  process.exit(0);
+}
+
+logEntry({ event: "start" });
+if (existsSync(process.env.FAKE_BROKEN ?? "")) process.exit(1);
+
+const model = "custom:scripted";
+const models = { currentModelId: model, availableModels: [{ modelId: model, name: "Scripted" }] };
+let count = 0;
+
+serveFakeAcpAgent({
+  initialize: (request, peer) =>
+    peer.reply(request, { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: {} } }),
+  "session/new": (request, peer) => peer.reply(request, { sessionId: `ses_${process.pid}_${++count}`, models }),
+});

@@ -239,6 +239,8 @@ const LAUNCH_START_CONCURRENCY = 2;
 const RECHECKED_STATES: ReadonlySet<AgentProviderState> = new Set(["not-installed", "outdated", "checking"]);
 const AGENT_RECHECK_WAIT_MS = 20_000;
 const AGENT_RECHECK_FRESH_LOOKUP_GAP_MS = 15_000;
+const NAMED_PAUSED_START_GAP_MS = 30_000;
+const UNNAMED_PAUSED_START_GAP_MS = 5 * 60_000;
 
 interface MissingRecheckRequest {
   providers?: readonly AgentProvider[] | undefined;
@@ -604,6 +606,7 @@ export class ProviderRuntime implements ProviderPort {
   #providerRefresh: Deferred.Deferred<AgentStatus, ProviderOperationFailed> | null = null;
   #missingRecheck: { forAgent: boolean; done: Deferred.Deferred<AgentStatus> } | null = null;
   #missingLookupsForgottenAt = 0;
+  readonly #agentStartFailedAt = new Map<AgentProvider, number>();
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
   #providerActivation = Semaphore.makeUnsafe(1);
@@ -2360,12 +2363,46 @@ export class ProviderRuntime implements ProviderPort {
     const mayChange = this.#status.providers?.some(
       (row) => RECHECKED_STATES.has(row.state) && !this.#off.has(row.id) && (!providers || providers.includes(row.id)),
     );
-    if (!mayChange) return;
-    const recheck = yield* this.recheckMissingProviders({ providers, forAgent: true }).pipe(
-      Effect.forkDetach({ startImmediately: true }),
-    );
+    const paused = this.#pausedProvidersToStart(providers);
+    if (!mayChange && paused.length === 0) return;
+    const recheck = yield* Effect.all(
+      [
+        ...(mayChange ? [this.recheckMissingProviders({ providers, forAgent: true })] : []),
+        ...paused.map((provider) => this.#startPausedForAgent(provider)),
+      ],
+      { concurrency: "unbounded", discard: true },
+    ).pipe(Effect.forkDetach({ startImmediately: true }));
     yield* Effect.interruptible(Fiber.await(recheck).pipe(Effect.timeoutOption(AGENT_RECHECK_WAIT_MS)));
   }).bind(this);
+
+  #pausedProvidersToStart(named?: readonly AgentProvider[]): AgentProvider[] {
+    if (this.#hooks.isStopping()) return [];
+    const gapMs = named ? NAMED_PAUSED_START_GAP_MS : UNNAMED_PAUSED_START_GAP_MS;
+    return (this.#status.providers ?? [])
+      .map((row) => row.id)
+      .filter((provider) => {
+        if (named && !named.includes(provider)) return false;
+        if (!this.startPausedAfterFailures(provider)) return false;
+        if (this.#cliLogin.has(provider) || this.#providerConnectionCommands.has(provider)) return false;
+        if (this.#providerStarts.has(provider)) return named !== undefined;
+        return Date.now() - (this.#agentStartFailedAt.get(provider) ?? 0) >= gapMs;
+      });
+  }
+
+  readonly #startPausedForAgent = Effect.fn("ProviderRuntime.startPausedForAgent")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    logger.info("An agent asked for a paused provider, so OpenBot starts it again.", { provider });
+    yield* this.#startProvider(provider, {
+      preserveCheckErrors: true,
+      refreshRuntimeInBackground: true,
+      waitForModels: true,
+      quietFailure: true,
+    }).pipe(Effect.ignore);
+    if (this.#clients.has(provider)) this.#agentStartFailedAt.delete(provider);
+    else this.#agentStartFailedAt.set(provider, Date.now());
+  });
 
   readonly #recheckMissingProviders = Effect.fn("ProviderRuntime.recheckMissingProviders.run")(function* (
     this: ProviderRuntime,
@@ -2435,6 +2472,7 @@ export class ProviderRuntime implements ProviderPort {
       startTimeoutMs?: number;
       wake?: boolean;
       background?: boolean;
+      quietFailure?: boolean;
     },
     phase: "starting" | "restarting" = "starting",
   ) {
@@ -5254,6 +5292,7 @@ export class ProviderRuntime implements ProviderPort {
       skipReadyHook?: boolean;
       wake?: boolean;
       quietWindowsBlock?: boolean;
+      quietFailure?: boolean;
     } = {},
   ) {
     requestedProviders = requestedProviders.filter((provider) => !this.#off.has(provider));
@@ -5487,7 +5526,7 @@ export class ProviderRuntime implements ProviderPort {
               }
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
-                if (alreadyReported) this.#recordProviderError(provider, failed);
+                if (alreadyReported || options.quietFailure) this.#recordProviderError(provider, failed);
                 else if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
                 if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
                   if (this.#countStartFailure(provider, message))
