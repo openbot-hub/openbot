@@ -399,6 +399,7 @@ import {
   readableAgentError,
   remoteAgentError,
 } from "../agents/agent-error-text";
+import { keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
   agentTakeoverTabIds,
   createNewestThreadLoading,
@@ -3102,17 +3103,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ),
     };
   });
-  const sidebarChannelWaitStates = createMemo(() =>
-    sidebarChannelWaits({
+  const sidebarChannelWaitStates = createMemo((previous?: ReturnType<typeof sidebarChannelWaits>) => {
+    const next = sidebarChannelWaits({
       channels: channelsSupported() ? withThreadActivity(channels.state.channels, channels.state.threads) : [],
       prompts: workspace.state.prompts,
       takeovers: workspace.state.takeovers,
       approvals: workspace.state.approvals,
-    }),
-  );
-  const agentWaits = createMemo(() => sidebarAgentWaits(sidebarActivity()));
+    });
+    return previous ? keepEqualRecord(previous, next) : next;
+  });
+  const agentWaits = createMemo((previous?: ReturnType<typeof sidebarAgentWaits>) => {
+    const next = sidebarAgentWaits(sidebarActivity());
+    return previous ? keepEqualRecord(previous, next) : next;
+  });
   const agentTakeoverTabs = createMemo(() => agentTakeoverTabIds(workspace.state.agents, workspace.state.takeovers));
-  const sidebarAgentMoods = createMemo(() => computeAgentAvatarMoods(sidebarActivity()));
+  const sidebarAgentMoods = createMemo((previous?: ReturnType<typeof computeAgentAvatarMoods>) => {
+    const next = computeAgentAvatarMoods(sidebarActivity());
+    return previous ? keepEqualRecord(previous, next) : next;
+  });
   const browserEnabled = createMemo(
     () =>
       workspace.state.status === "online" &&
@@ -3408,20 +3416,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }));
   const muteSupported = () =>
     workspace.state.status === "online" && workspace.state.capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
-  const sidebarAgentStates = createMemo(() => {
+  const sidebarAgentStates = createMemo((previous?: ReturnType<typeof computeSidebarAgentStates>) => {
     const activity = sidebarActivity();
-    return computeSidebarAgentStates({
+    const next = computeSidebarAgentStates({
       ...activity,
       ...withSideThreadAttention(activity, agentThreads()?.tasks, activity.agentIds, threadWaits()),
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
+    return previous ? keepEqualRecord(previous, next) : next;
   });
-  const studioProjectStates = createMemo(() =>
-    computeSidebarAgentStates({
+  const studioProjectStates = createMemo((previous?: ReturnType<typeof computeSidebarAgentStates>) => {
+    const next = computeSidebarAgentStates({
       ...sidebarActivity(),
       agentIds: workspace.state.studioProjects.map((project) => project.id),
-    }),
-  );
+    });
+    return previous ? keepEqualRecord(previous, next) : next;
+  });
   createSideThreadWaitLoading({
     tasks: () => agentThreads()?.tasks,
     agents: () => workspace.state.agents,
