@@ -3137,6 +3137,7 @@ export async function createApplicationServices({
     computerUseInputRefused: () => agentsShareDisplay && cuaDriver.waylandInputRefused(),
     computerUseForegroundInput,
     computerUseMissingPermissions: () => cuaDriver.missingPermissions(),
+    computerUseProblem: () => cuaDriver.lastState.message,
     requestTimeoutMs: 30_000,
     offProviders: providerUse.off(),
     providerAccounts,

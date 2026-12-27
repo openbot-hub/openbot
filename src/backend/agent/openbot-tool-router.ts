@@ -774,6 +774,7 @@ export interface OpenBotToolRouterHooks {
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions(): readonly MacPermissionId[];
+  computerUseProblem(): string | null;
   computerUseArrival(
     agentId: string,
     threadId: string,
@@ -2986,6 +2987,7 @@ export class OpenBotToolRouter {
       computerUse && !computerUseReady
         ? this.#hooks.computerUseMissingPermissions().map((id) => MAC_PERMISSION_NAMES[id])
         : [];
+    const computerUseProblem = computerUse && !computerUseReady ? this.#hooks.computerUseProblem() : null;
     const computerUseArrival =
       computerUseReady && agentId === senderAgentId
         ? yield* this.#hooks.computerUseArrival(agentId, executionThreadId, externalThreadId)
@@ -3042,6 +3044,7 @@ export class OpenBotToolRouter {
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
+      ...(computerUseProblem ? { computerUseProblem } : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
       ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),

@@ -129,10 +129,14 @@ const GAME_STUDIO_INSTRUCTIONS = [
 ];
 
 function computerUseNotReadyRule(serverHost: boolean): string {
-  const next = serverHost
-    ? " on this server, so you cannot do that step"
-    : "; when openbot.read_agent for you gives computerUseMissingPermissions, name them. Then call openbot.show_setting with computer-use.permissions: its card opens Settings, then Computer Use, where OpenBot starts it or shows what is missing and the user can grant it; it works from their next message";
-  return `Computer Use is on for you, but it is not ready on this ${serverHost ? "server" : "computer"} now, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a task needs a desktop application on this ${serverHost ? "server" : "computer"} outside the embedded browser, say in one plain sentence that Computer Use is not ready${next}.`;
+  const place = serverHost ? "server" : "computer";
+  const card = serverHost
+    ? ""
+    : " Then call openbot.show_setting with computer-use.permissions: its card opens Settings, then Computer Use, where OpenBot starts it or shows what is missing and the user can grant it; it works from their next message.";
+  const detail = serverHost
+    ? ", and that you cannot do that step"
+    : ". When it gives computerUseMissingPermissions, name them";
+  return `Computer Use is on for you, but it is not ready on this ${place} now, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a task needs a desktop application on this ${place} outside the embedded browser, first call openbot.read_agent for yourself.${card} In your final answer, say in one plain sentence that Computer Use is not ready on this ${place}${detail}. When read_agent gives computerUseProblem, always give that reason too, in plain words, without a folder path, and do not blame a missing permission.`;
 }
 
 const MCP_TASK_RULE = `Another server or an app sent this task, so OpenBot gives it no MCP servers: you have no tools of your apps or of other servers here, also when the user writes in it. A notice that these servers disconnected, or that their tools are no longer available, means only this. Do not search for these tools, test the servers or ask for a sign-in or a new connection. When a request needs one, say in one plain sentence that your apps and other servers are not available in a task from another server or app, and that the user can ask in your own chat instead. Computer Use is not available in this task, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools; do not search for them or use another desktop-control plugin. When a step needs a desktop application outside the embedded browser, say in one plain sentence that Computer Use is not available in a task from another server or app, so you cannot do that step here. Do not say that it is not ready. No setting, permission or access turns it on in such a task, for the sender or on this computer: when asked what to change, say so, and say that the user can ask in your own chat instead. Do not ask for a change to settings, permissions or access.`;
