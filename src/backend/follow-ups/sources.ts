@@ -545,8 +545,9 @@ export function enqueue(
     : [...state.pending.map((signal) => ({ ...signal, collectUntil: undefined })), ...add];
   const capacity = Math.max(0, FOLLOW_UP_LIMITS.pending - (state.parked?.pending.length ?? 0));
   while (pending.length > capacity) {
+    const result = pending.findIndex((input) => input.result);
     const mail = pending.findIndex((input) => input.mail !== null);
-    pending.splice(Math.max(0, mail), 1);
+    pending.splice(result < 0 ? Math.max(0, mail) : result, 1);
   }
   const reviewAt = reviewSchedule(pending, iso(now)).next;
   return { ...state, pending, reviewAt };

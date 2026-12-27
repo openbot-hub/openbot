@@ -1521,7 +1521,9 @@ export class FollowUps implements RoutineDueSource {
           const waitsFor = requests
             .filter(
               ({ createdAt, text }) =>
-                createdAt <= message.createdAt && sharesSubject(text.slice(0, 1800), message.text, 2),
+                createdAt <= message.createdAt &&
+                !separateReferences(text, message.text) &&
+                sharesSubject(text.slice(0, 1800), message.text, 2),
             )
             .map(({ id }) => id);
           const result = { ...chatSignal(agent, message), result: true };
@@ -2343,6 +2345,7 @@ export class FollowUps implements RoutineDueSource {
           signal.agentId === agentId &&
           !signal.mail &&
           !signal.result === !first.result &&
+          !waitsForChat(signal, latest.pending) &&
           !known.has(signalKey(signal)),
       )
     ) {

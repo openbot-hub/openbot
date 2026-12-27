@@ -3268,6 +3268,25 @@ try {
     pass(
       "A result that arrives before the review of its request waits for that review, also after a failure and a restart. It then closes the new item and does not delay a reminder",
     );
+
+    reset("2036-05-01T10:00:00.000Z");
+    ask("first-task", "I will deliver the Falcon security report F-100.");
+    await settle(MINUTE);
+    failing = true;
+    ask("second-task", "I will deliver the Falcon security report F-200.");
+    await settle(MINUTE);
+    failing = false;
+    deliver("first-result", `${result} Reference F-100.`);
+    await settle(MINUTE);
+    assert.deepEqual(openOf(), []);
+    for (let index = 0; index < FOLLOW_UP_LIMITS.pending; index++)
+      deliver(`second-result-${index}`, `${result} Reference F-200.`);
+    assert.equal(stored.read(owner)?.pending.length, FOLLOW_UP_LIMITS.pending);
+    assert.equal(host.list(owner).pending, 1);
+    await settle(2 * HOUR);
+    assert.deepEqual(openOf(), []);
+    assert.ok(host.list(owner).items.some((item) => item.messageId === "second-task" && item.state === "done"));
+    pass("A result does not wait for a request with a different reference, and waiting results never remove a request");
     const beforeQuestion = requests.length;
     ask("falcon-question", "Is the security report for project Falcon ready?");
     deliver("question-result", result);
