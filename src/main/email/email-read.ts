@@ -215,7 +215,7 @@ const readTextOnly = Effect.fn("EmailRead.textOnly")(function* (
   const partFetch = yield* fetchParts(session, fetched.uid, [...wanted.values()]);
   const text = joinParts(parts.text.map((part) => partFetch && partText(partFetch, part)));
   const html = mailHtml(joinParts(htmlParts.map((part) => partFetch && partHtml(partFetch, part))));
-  const body = clip(collapseBlankLines(text), EMAIL_LIMITS.text);
+  const body = clip(text.trim() ? collapseBlankLines(text) : htmlToText(html ?? ""), EMAIL_LIMITS.text);
   const whole =
     parts.complete &&
     (parts.html.length === 0 || html !== null) &&
