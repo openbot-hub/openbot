@@ -34,6 +34,9 @@ export const messages = {
   "mobile.emailCompose.send": "Wyślij",
   "mobile.emailCompose.envelopeTo": "Do {name}",
   "mobile.emailCompose.envelopeNoSubject": "Bez tematu",
+  "mobile.emailCompose.senderReplaced": "Wysłano z adresu {address}",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail nie użył adresu {alias}. Sprawdź w Gmailu, czy jest dodany i zweryfikowany: Ustawienia > Konta > Wyślij pocztę jako.",
   "mobile.emailCompose.failed": "Nie udało się wysłać e-maila.",
   "mobile.emailCompose.saving": "Zapisywanie…",
   "mobile.emailCompose.saved": "Wersja robocza zapisana",

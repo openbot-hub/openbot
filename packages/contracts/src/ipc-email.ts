@@ -526,7 +526,11 @@ export interface EmailSendInput {
   draft?: EmailMessageRef;
 }
 
-export type EmailSendResult = { ok: true } | { ok: false; error: EmailErrorCode };
+export type EmailSendResult = { ok: true; sentId?: string } | { ok: false; error: EmailErrorCode };
+
+export interface EmailSentFromResult {
+  from: string | null;
+}
 
 const EMAIL_DRAFT_FOLDER_NAMES: readonly string[] = ["drafts", "draft"];
 
@@ -1629,7 +1633,12 @@ export function isEmailSuggestResult(value: unknown): value is EmailSuggestResul
 
 export function isEmailSendResult(value: unknown): value is EmailSendResult {
   if (!isDynamicRecord(value)) return false;
-  return value.ok === true || (value.ok === false && isErrorCode(value.error));
+  if (value.ok === true) return isOptional(value.sentId, isEmailMessageId);
+  return value.ok === false && isErrorCode(value.error);
+}
+
+export function isEmailSentFromResult(value: unknown): value is EmailSentFromResult {
+  return isDynamicRecord(value) && isNullable(value.from, isEmailAddress);
 }
 
 export function isEmailNoReplyAddress(address: string): boolean {

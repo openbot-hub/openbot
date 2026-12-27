@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { domainToASCII } from "node:url";
 import type {
   EmailAccount,
   EmailAccountInput,
@@ -32,6 +33,7 @@ import type {
   EmailSaveResult,
   EmailSendInput,
   EmailSendResult,
+  EmailSentFromResult,
   EmailServer,
   EmailSettings,
   EmailSignatureCardInput,
@@ -47,7 +49,13 @@ import type {
   EmailThread,
   EmailThreadInput,
 } from "@openbot/contracts/ipc";
-import { canSendFromEmailAddress, EMAIL_LIMITS, EMAIL_PICTURE_ERROR, ownsEmailAddress } from "@openbot/contracts/ipc";
+import {
+  canSendFromEmailAddress,
+  EMAIL_LIMITS,
+  EMAIL_PICTURE_ERROR,
+  isEmailAddress,
+  ownsEmailAddress,
+} from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Result, Scope, Semaphore } from "effect";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
@@ -113,7 +121,7 @@ import {
   type EmailAutoSubmitted,
   type MailFile,
   markAnswered,
-  newestSentIds,
+  newestSentCopies,
   replyHeaders,
   SmtpPool,
   sentFolder,
@@ -190,6 +198,11 @@ function sameOwner(left: EmailOwner, right: EmailOwner): boolean {
     left.aliases.length === right.aliases.length &&
     left.aliases.every((alias, index) => alias === right.aliases[index])
   );
+}
+
+function gmailCanReplaceSender(account: StoredEmailAccount, from: string): boolean {
+  const comparableInSent = domainToASCII(domainOf(from)) === domainOf(from);
+  return account.savesSent && comparableInSent && from.toLowerCase() !== account.address.toLowerCase();
 }
 
 interface MorePage {
@@ -1351,7 +1364,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   ) {
     for (const wait of SERVER_COPY_WAITS_MS) {
       yield* Effect.sleep(wait);
-      const ids = yield* withSession(accountId, (session) => newestSentIds(session, path), path);
+      const copies = yield* withSession(accountId, (session) => newestSentCopies(session, path), path);
+      const ids = copies.map((copy) => copy.messageId);
       const filed = ids.includes(messageId);
       const someEmailShowsTwice = new Set(ids).size < ids.length;
       if (filed || someEmailShowsTwice) serverFilesSent.set(accountId, true);
@@ -1408,7 +1422,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       templateStore.readPicture(id),
     );
     yield* track(accountId, smtp.send(access, message));
-    if (access.account.savesSent && !replyTo && !draft) return;
+    const { messageId } = message;
+    if (access.account.savesSent && !replyTo && !draft) return messageId;
     const tidy = withSession(accountId, (session) =>
       Effect.gen(function* () {
         const folders = yield* folderList(session, accountId, false);
@@ -1433,6 +1448,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       ),
       background,
     );
+    return messageId;
   });
 
   const sendLetter = Effect.fn("EmailService.sendLetter")(function* (
@@ -1449,7 +1465,25 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     yield* options.drafts.discard(input.attachments ?? []);
     const sentPath = rolePath(input.accountId, ["sent"]);
     yield* touched(input.accountId, sentPath === null ? [] : [sentPath], []);
-    return { ok: true } satisfies EmailSendResult;
+    return {
+      ok: true,
+      ...(gmailCanReplaceSender(access.success.account, input.from) ? { sentId: sent.success } : {}),
+    } satisfies EmailSendResult;
+  });
+
+  const sentFrom = Effect.fn("EmailService.sentFrom")(function* ({ accountId, messageId }: EmailLocateInput) {
+    yield* load;
+    const path =
+      rolePath(accountId, ["sent"]) ??
+      folderWithRole(yield* withSession(accountId, (session) => folderList(session, accountId, false)), "sent")?.path;
+    if (path === undefined) return { from: null } satisfies EmailSentFromResult;
+    for (const wait of SERVER_COPY_WAITS_MS) {
+      yield* Effect.sleep(wait);
+      const copies = yield* withSession(accountId, (session) => newestSentCopies(session, path), path);
+      const copy = copies.find((candidate) => candidate.messageId === messageId);
+      if (copy) return { from: isEmailAddress(copy.from) ? copy.from : null } satisfies EmailSentFromResult;
+    }
+    return { from: null } satisfies EmailSentFromResult;
   });
 
   const send = (input: EmailSendInput) => sendLetter(input, null);
@@ -1805,6 +1839,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     attachment: gated(attachment),
     messageLink: gated(messageLink),
     locate: gated(locate),
+    sentFrom: gated(sentFrom),
     start: () => {
       const unscanned = Effect.suspend(() =>
         detectAliasesLater(

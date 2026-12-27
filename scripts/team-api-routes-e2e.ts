@@ -536,6 +536,7 @@ import {
   EMAIL_ORDER_CAPABILITY,
   EMAIL_LINK_ROUTES,
   EMAIL_LINKS_CAPABILITY,
+  EMAIL_SENT_FROM_ROUTE,
   EMAIL_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -7946,6 +7947,25 @@ try {
         ...links,
       }),
     ]);
+    const [memberSender, noEmailSender, invalidSender, signedOutSender] = await Promise.all([
+      call("POST", EMAIL_SENT_FROM_ROUTE, { token: bobToken, json: locateRequest, ...email }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, {
+        token: bobToken,
+        json: locateRequest,
+        capabilities: [],
+        protocol: TEAM_PROTOCOL_V10,
+      }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, { token: bobToken, json: { ...locateRequest, extra: true }, ...email }),
+      call("POST", EMAIL_SENT_FROM_ROUTE, { json: locateRequest, ...email }),
+    ]);
+    check(
+      "a member asks the host for the sender of a sent email; a client without email and a request that is not valid are refused",
+      memberSender.status === 404 &&
+        errorIs(noEmailSender, 400, sourceText("error.email.serverTooOld")) &&
+        invalidSender.status === 400 &&
+        signedOutSender.status === 401,
+      [memberSender, noEmailSender, invalidSender, signedOutSender].map(summary),
+    );
     const signedOutLinks = await Promise.all([
       call("POST", EMAIL_LINK_ROUTES.messageLink, { json: linkRequest, ...links }),
       call("POST", EMAIL_LINK_ROUTES.locate, { json: locateRequest, ...links }),

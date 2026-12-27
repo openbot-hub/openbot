@@ -15,6 +15,7 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_ROUTES,
   EMAIL_SEND_REFUSALS_CAPABILITY,
+  EMAIL_SENT_FROM_ROUTE,
   EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -65,7 +66,12 @@ import {
 
 const DRAFT_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_DRAFTS_ROUTES));
 const LINK_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_LINK_ROUTES));
-const EMAIL_PATHS: ReadonlySet<string> = new Set([...Object.values(EMAIL_ROUTES), ...DRAFT_PATHS, ...LINK_PATHS]);
+const EMAIL_PATHS: ReadonlySet<string> = new Set([
+  ...Object.values(EMAIL_ROUTES),
+  ...DRAFT_PATHS,
+  ...LINK_PATHS,
+  EMAIL_SENT_FROM_ROUTE,
+]);
 const CARD_PATHS: ReadonlySet<string> = new Set(Object.values(EMAIL_SIGNATURE_CARD_ROUTES));
 const TEMPLATE_PATHS: ReadonlySet<string> = new Set([...Object.values(EMAIL_TEMPLATE_ROUTES), ...CARD_PATHS]);
 
@@ -273,6 +279,8 @@ export async function routeEmail(
       return json(200, await run(email.messageLink(parse(parseEmailMessageLink, body))));
     case EMAIL_LINK_ROUTES.locate:
       return json(200, fitted(await run(email.locate(parse(parseEmailLocate, body)))));
+    case EMAIL_SENT_FROM_ROUTE:
+      return json(200, await run(email.sentFrom(parse(parseEmailLocate, body))));
     case EMAIL_ROUTES.attachment:
       return sendEmailFile(response, await run(email.attachment(parse(parseEmailAttachment, body))));
   }

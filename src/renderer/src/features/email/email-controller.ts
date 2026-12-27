@@ -30,6 +30,7 @@ import {
   type EmailThreadSummary,
   emailDomainCovers,
 } from "@openbot/contracts/ipc";
+import { replacedEmailSender } from "@openbot/team-client/email-host-calls";
 import { toast } from "@openbot/ui";
 import {
   accountById,
@@ -58,6 +59,7 @@ import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from
 const CHANGE_DELAY_MS = 200;
 const SEARCH_DELAY_MS = 300;
 const UNDO_SEND_MS = 5_000;
+const SENDER_REPLACED_MS = 15_000;
 const INBOX: EmailPlace = { kind: "inbox" };
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -918,6 +920,18 @@ export function createEmailController(
     });
   }
 
+  function warnWhenSenderReplaced(input: EmailSendInput, result: EmailSendResult): void {
+    void replacedEmailSender(host, input, result)
+      .then((address) => {
+        if (address === null) return;
+        toast.warning(t("email.compose.senderReplaced", { address }), {
+          description: t("email.compose.senderReplacedHint", { alias: input.from }),
+          duration: SENDER_REPLACED_MS,
+        });
+      })
+      .catch(() => undefined);
+  }
+
   function deliver(entry: QueuedSend, leaving = false): void {
     if (!queuedSends.delete(entry)) return;
     clearTimeout(entry.timer);
@@ -930,7 +944,9 @@ export function createEmailController(
       .then((result) => {
         if (!result.ok && result.error === "maybe-sent") undelivered(undefined, t(EMAIL_ERROR_KEYS[result.error]));
         else if (!result.ok) undelivered(t(EMAIL_ERROR_KEYS[result.error]));
-        else if (!disposed) {
+        else {
+          warnWhenSenderReplaced(entry.input, result);
+          if (disposed) return;
           forgetThreadsWithDrafts();
           scheduleRefresh();
         }

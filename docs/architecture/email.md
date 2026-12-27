@@ -86,7 +86,9 @@ and thread routes already take one `accountId`, so they need no change.
   Fastmail and other providers allow. An entry without `aliases` reads as no aliases. The list does
   not contain the primary address, and each address is there once (case is ignored). OpenBot does
   not verify an alias with the provider: the SMTP server can refuse a From address that it does not
-  allow, and the send then fails with the server error.
+  allow, and the send then fails with the server error. Gmail does not refuse it: it sends the email
+  from another address of the account. So OpenBot reads the sender from the Sent copy after the send
+  (see [Sender check](#sender-check)).
 - `aliasesFound` records that OpenBot looked for the aliases of the account; an entry without it
   reads as false. It stays in the store and is not in the `EmailAccount` contract. While it is false
   and Email is on, `email-aliases.ts` runs once in the background, after the account is added or
@@ -385,6 +387,25 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
+
+## Sender check
+
+Gmail accepts a From address that is not in its "Send mail as" list, and replaces it with no error.
+
+- When the server is Gmail (`savesSent`) and `from` is not the primary address, the send result has
+  `sentId`, the Message-ID of the email. The send result does not wait for the check, so a client
+  that goes to the background does not show a sent email as failed.
+- The client then asks `/v1/email/sent-from` (`EmailService.sentFrom`). The host looks for the
+  Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s, and gives the From address of the
+  copy, or null when no copy is there.
+- The Email page and the phone show a message only when the address is another one.
+- `email_send` waits for the check. Its result names the address that Sent shows. When no copy is
+  there or the look fails, a note says that the sender is not confirmed. The email stays sent.
+- `sentId` is the sign that the host has the route. There is no capability for it, because the
+  protocol 10 list is full (`TEAM_PROTOCOL_V10_CAPABILITY_LIMIT`). An older client ignores `sentId`,
+  and an older host does not send it.
+- An alias with a domain that is not ASCII gets no check, because Sent shows the domain in another
+  form.
 
 ## Joined servers
 

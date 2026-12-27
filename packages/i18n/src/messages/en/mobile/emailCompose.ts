@@ -33,6 +33,9 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.send": "Send",
   "mobile.emailCompose.envelopeTo": "To {name}",
   "mobile.emailCompose.envelopeNoSubject": "No subject",
+  "mobile.emailCompose.senderReplaced": "Sent from {address}",
+  "mobile.emailCompose.senderReplacedHint":
+    "Gmail did not use {alias}. In Gmail, check that it is added and verified in Settings > Accounts > Send mail as.",
   "mobile.emailCompose.failed": "The email could not be sent.",
   "mobile.emailCompose.saving": "Saving…",
   "mobile.emailCompose.saved": "Draft saved",
