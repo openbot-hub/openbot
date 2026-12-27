@@ -326,6 +326,7 @@ export interface AgentThreadViewProps {
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
+  locationAsked?: boolean | undefined;
   attention?: JSX.Element | undefined;
   olderMessages?: AgentThreadOlderMessages | undefined;
   newerMessages?: AgentThreadOlderMessages | undefined;
@@ -610,7 +611,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       element,
       list,
       () => untrack(() => props.waitsForAnswer === true),
-      () => atEnd && !placeToRestore && !readerMovesUp() && untrack(running) !== undefined,
+      () =>
+        atEnd &&
+        !placeToRestore &&
+        !readerMovesUp() &&
+        untrack(() => running() !== undefined && props.locationAsked !== true),
     );
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
