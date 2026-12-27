@@ -39,6 +39,7 @@ const fakeHermes = join(root, "bin", "hermes");
 const hermesLog = join(root, "hermes.jsonl");
 const hermesBroken = join(root, "hermes-is-broken");
 const hermesHangs = join(root, "hermes-hangs");
+const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
@@ -206,6 +207,7 @@ await installFakeAgent(fakeHermes, "paused-hermes", {
   FAKE_LOG: hermesLog,
   FAKE_BROKEN: hermesBroken,
   FAKE_HANGS: hermesHangs,
+  FAKE_SLOW_VERSION: hermesSlowVersion,
 });
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
@@ -621,6 +623,19 @@ try {
   await runCauseEffect(agents.setProviderOn("hermes", false));
   await turnedOffWhileAsked.answer;
   pass("The user can turn a provider off while an agent's start of it hangs", hermesRow()?.off === true);
+  await pauseHermes();
+  await writeFile(hermesSlowVersion, "");
+  const startsBeforeVersion = hermesStarts();
+  const slowVersion = listHermes("list Hermes while its version is slow and it is turned off");
+  await waitFor("the slow version read", () => hermesRow()?.state === "checking");
+  await runCauseEffect(agents.setProviderOn("hermes", false));
+  await slowVersion;
+  await rm(hermesSlowVersion);
+  pass(
+    "The user can turn a provider off while an agent's start of it reads the version",
+    hermesRow()?.off === true && hermesStarts() === startsBeforeVersion,
+    JSON.stringify({ row: hermesRow(), starts: hermesStarts() - startsBeforeVersion }),
+  );
   const refreshedWhileAsked = await askWhileHermesHangs("list Hermes while it hangs and is refreshed");
   await runCauseEffect(agents.refreshProviders({ automatic: false }));
   const refreshedRow = hermesRow();
