@@ -212,9 +212,10 @@ export function appendRoutineDigest(
   run: Pick<RoutineRun, "id" | "routineName">,
   answer: string,
 ): string {
-  const digest = redactSecrets(
-    historyExcerpt(`[runId: ${run.id}] [routine: ${run.routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
+  const result = redactSecrets(
+    historyExcerpt(`[routine: ${run.routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
   );
+  const digest = `[runId: ${run.id}] ${result}`;
   const { history, digests } = handoffParts(existing);
   if (!digests.includes(digest)) digests.push(digest);
   while (digests.length > 1 && digests.join(ROUTINE_DIGEST_MARKER).length > ROUTINE_DIGESTS_CHARACTERS) digests.shift();
