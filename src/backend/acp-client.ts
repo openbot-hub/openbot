@@ -4704,6 +4704,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     const stored = this.#storedTurnUsage(thread, turn);
+    if (!stored) thread.lastBookedRequestAt = Date.now();
     const sameReply = stored !== null && stored.replyTokens === response.usage?.totalTokens;
     const cost = Math.max(turn.reportedCost ?? 0, stored?.sessionCost ?? 0) || turn.reportedCost;
     this.#emitUsage(thread, turn, sameReply ? stored.usage : usage, cost, null, stored?.subagentUsage);

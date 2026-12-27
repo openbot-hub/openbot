@@ -113,10 +113,11 @@ function handle(message) {
       const toolCallId = "subagent-" + wake.subagent.id;
       update({ sessionUpdate: "tool_call", toolCallId, title: "subagent", kind: "other", status: "in_progress", rawInput: { description: "Index", prompt: "Index every file.", agent: "general" } });
       update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput: { metadata: { status: "running", sessionID: wake.subagent.id } } });
-      update({ sessionUpdate: "agent_message_chunk", messageId: "msg-started", content: { type: "text", text: "The subagent works." } });
+      update({ sessionUpdate: "agent_message_chunk", messageId: "started-" + wake.subagent.id, content: { type: "text", text: "The subagent works." } });
       setTimeout(() => {
+        lock(false);
         saveRequests(params.sessionId, wake.sessionCost, [wake.step], false, [wake.subagent]).close();
-        update({ sessionUpdate: "agent_message_chunk", messageId: "msg-wake", content: { type: "text", text: "The subagent is done." } });
+        update({ sessionUpdate: "agent_message_chunk", messageId: "reply-" + wake.subagent.id, content: { type: "text", text: "The subagent is done." } });
       }, 1500);
     }
     if (cost)
@@ -450,31 +451,44 @@ try {
     ["opencode/big-pickle", PARENT_TOKENS, 0],
     ["opencode/helper-model", [2_000, 0, 0, 10], 0.01],
   ]);
-  const late: Subagent = { id: "late", model: "opencode/helper-model", tokens: [3_000, 0, 0, 30, 0], cost: 0.05 };
-  await sendWork(
-    agent.id,
-    0.72,
-    { wake: { subagent: late, step: [1_000, 100, 0, 20, 5], sessionCost: 0.78 } },
-    "turn that starts a background subagent",
-  );
-  await checkModels("turn that starts a background subagent", threadId, 17, [
-    ["opencode/big-pickle", PARENT_TOKENS, 0.01],
-  ]);
-  await checkModels("turn that OpenCode starts itself", threadId, 18, [
-    ["opencode/big-pickle", PARENT_TOKENS, 0.01],
-    ["opencode/helper-model", [3_000, 0, 0, 30], 0.05],
-  ]);
-  await waitFor("the agent to be idle after its own turn", () => isIdle(agents, agent.id));
   await runCauseEffect(agents.updateAgent({ agentId: agent.id, model: "opencode-go/plan-model" }));
-  const paid: Subagent = { ...late, tokens: [4_000, 0, 0, 40, 0], cost: 0.07 };
-  await sendWork(agent.id, 1.3, { subagents: [paid] }, "subagent of a plan model");
-  await checkModels("subagent of a plan model", threadId, 19, [
+  const paid: Subagent = { ...unread, tokens: [9_000, 400, 0, 90, 7], cost: 0.17 };
+  await sendWork(agent.id, 1.23, { subagents: [paid] }, "subagent of a plan model");
+  await checkModels("subagent of a plan model", threadId, 17, [
     ["opencode-go/plan-model", PARENT_TOKENS, null],
     ["opencode/helper-model", [1_000, 0, 0, 10], 0.02],
   ]);
   await runCauseEffect(agents.updateAgent({ agentId: agent.id, model: "opencode/big-pickle" }));
-  await sendWork(agent.id, 1.31, { subagents: [] }, "paid model after a plan model");
-  await checkModels("paid model after a plan model", threadId, 20, [["opencode/big-pickle", PARENT_TOKENS, 0.01]]);
+  await sendWork(agent.id, 1.24, { subagents: [] }, "paid model after a plan model");
+  await checkModels("paid model after a plan model", threadId, 18, [["opencode/big-pickle", PARENT_TOKENS, 0.01]]);
+  const late: Subagent = { id: "late", model: "opencode/helper-model", tokens: [3_000, 0, 0, 30, 0], cost: 0.05 };
+  await sendWork(
+    agent.id,
+    1.25,
+    { wake: { subagent: late, step: [1_000, 100, 0, 20, 5], sessionCost: 1.31 } },
+    "turn that starts a background subagent",
+  );
+  await checkModels("turn that starts a background subagent", threadId, 19, [
+    ["opencode/big-pickle", PARENT_TOKENS, 0.01],
+  ]);
+  await checkModels("turn that OpenCode starts itself", threadId, 20, [
+    ["opencode/big-pickle", PARENT_TOKENS, 0.01],
+    ["opencode/helper-model", [3_000, 0, 0, 30], 0.05],
+  ]);
+  const unreadLate: Subagent = { ...late, id: "unread-late" };
+  await sendWork(
+    agent.id,
+    1.32,
+    { locked: true, wake: { subagent: unreadLate, step: [7, 0, 0, 3, 0], sessionCost: 1.38 } },
+    "background subagent while the database cannot be read",
+  );
+  await checkModels("background subagent while the database cannot be read", threadId, 21, [
+    ["opencode/big-pickle", PARENT_TOKENS, 0.01],
+  ]);
+  await checkModels("own turn after a failed read", threadId, 22, [
+    ["opencode/big-pickle", [7, 0, 0, 3], 0.01],
+    ["opencode/helper-model", [3_000, 0, 0, 30], 0.05],
+  ]);
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
@@ -487,7 +501,7 @@ try {
     (sum, { sent: turn }) => sum + turn.input + turn.cached + turn.written + turn.output + turn.thought,
     subagentTurnTokens,
   );
-  assert.equal(analytics.totals.turns, 21, "Analytics count every turn.");
+  assert.equal(analytics.totals.turns, 23, "Analytics count every turn.");
   assert.equal(analytics.totals.missingUsageTurns, 1, "Only the failed turn with no saved step has no usage.");
   assert.equal(analytics.totals.processedTokens, sent, "Analytics count every turn's tokens once.");
   report.passed = true;
