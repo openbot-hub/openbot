@@ -491,13 +491,19 @@ const toolRefusedItem = (input: FinishCheckInput) =>
   [...(input.earlierAnswers ?? []), input.answer].some((answer) => REPORTED_REFUSAL.test(answer));
 
 const PAGE_LOAD_TOOL = /(?:^|[._])(?:open|navigate)$/;
-const CERTIFICATE_REFUSAL = /\bERR_CERT_|security certificate of this site is not trusted/;
+const CERTIFICATE_REFUSAL = /\bERR_CERT_(?!COMMON_NAME_INVALID)/;
+
+const loadsPage = (step: FinishCheckStep) =>
+  [step.tool, step.toolName].some((name) => name !== undefined && PAGE_LOAD_TOOL.test(name));
+
+const certificateRefused = (step: FinishCheckStep) =>
+  step.failed === true && CERTIFICATE_REFUSAL.test(step.error ?? "");
 
 function certificateRefusedLastPage(input: FinishCheckInput): boolean {
-  const lastLoad = [...(input.earlierSteps ?? []), ...input.steps].findLast((step) =>
-    PAGE_LOAD_TOOL.test(step.tool ?? step.toolName ?? ""),
+  const lastPage = [...(input.earlierSteps ?? []), ...input.steps].findLast(
+    (step) => loadsPage(step) && (!step.failed || certificateRefused(step)),
   );
-  return lastLoad?.failed === true && CERTIFICATE_REFUSAL.test(lastLoad.error ?? "");
+  return lastPage !== undefined && certificateRefused(lastPage);
 }
 
 export function finishCheckPrompt(input: FinishCheckInput): string {
