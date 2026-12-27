@@ -1256,6 +1256,9 @@ const TAKEOVER_PAGE_LOADING_NEXT =
 const USER_FINISHED_STEP_NEXT =
   "The user did this step. Take a fresh snapshot of the page that is open now. If it shows an error or still asks for this value, the step is not complete, and you can call submit_secret again. Otherwise treat the step as done by the user, say so in your reply, and continue the task. Do not open the form again and do not call submit_secret to check the result: that can send the value a second time.";
 
+const USER_FINISHED_PAGE_CLEARED_NEXT =
+  "The user did this step before the page closed. Open the site again in this tab and check if the step is done. Repeat the step only if the site still asks for it.";
+
 export interface UserFinishedStep {
   tabMoved: boolean;
 }
@@ -1366,8 +1369,9 @@ function completedTakeoverNext(
   userFinished: UserFinishedStep | undefined,
 ) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
-  if (page === "cleared") return TAKEOVER_PAGE_CLEARED_NEXT;
-  if (page === "loading") return TAKEOVER_PAGE_LOADING_NEXT;
+  if (page === "cleared") return userFinished ? USER_FINISHED_PAGE_CLEARED_NEXT : TAKEOVER_PAGE_CLEARED_NEXT;
+  if (page === "loading")
+    return userFinished ? `${TAKEOVER_PAGE_LOADING_NEXT} ${USER_FINISHED_STEP_NEXT}` : TAKEOVER_PAGE_LOADING_NEXT;
   if (signInUnchecked) return TAKEOVER_SIGN_IN_UNCHECKED_NEXT;
   if (userFinished) return USER_FINISHED_STEP_NEXT;
   return clearedCode ? clearedCodeNext(clearedCode) : "Take a fresh snapshot and continue the task.";

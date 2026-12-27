@@ -1628,6 +1628,15 @@ try {
       assert.match(moved.next ?? "", /treat the step as done by the user.*Do not open the form again/u);
       const stayed = await userEnds("turn-stayed", false, "complete");
       assert.match(stayed.user ?? "", /did not see the tab move.*does not mean that the step failed/u);
+      pageRecovery = Deferred.makeUnsafe<boolean>();
+      Effect.runSync(Deferred.succeed(pageRecovery, true));
+      const cleared = await userEnds("turn-finished-cleared", false, "complete");
+      assert.match(cleared.next ?? "", /check if the step is done/u);
+      assert.doesNotMatch(cleared.next ?? "", /must be done again/u);
+      pageRecovery = Deferred.makeUnsafe<boolean>();
+      const loading = await userEnds("turn-finished-loading", false, "complete");
+      assert.match(loading.next ?? "", /Wait a few seconds.*Do not open the form again/u);
+      pageRecovery = undefined;
       const cancelled = await userEnds("turn-cancelled", true, "cancel");
       assert.equal(cancelled.status, "cancelled");
       assert.equal(cancelled.user, undefined, "a cancelled step was reported as finished");
@@ -1640,10 +1649,14 @@ try {
       const lateAnswer = releasedAnswers.at(-1) ?? "";
       assert.match(lateAnswer, /the tab moved to another page/u);
       assert.match(lateAnswer, /Do not open the form again/u);
-      assert(!JSON.stringify([moved, stayed, cancelled, lateAnswer]).includes(SECRET), "the agent got the secret");
-      return { moved, stayed, cancelled, lateAnswer };
+      assert(
+        !JSON.stringify([moved, stayed, cleared, loading, cancelled, lateAnswer]).includes(SECRET),
+        "the agent got the secret",
+      );
+      return { moved, stayed, cleared, loading, cancelled, lateAnswer };
     } finally {
       fillFailure = undefined;
+      pageRecovery = undefined;
       tabMoved = false;
     }
   });
