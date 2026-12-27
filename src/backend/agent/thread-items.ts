@@ -1044,6 +1044,10 @@ function boundedResultText(
     : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`;
 }
 
+export function isTimedWait(item: ThreadItem): boolean {
+  return item.type === "sleep";
+}
+
 export function isToolItem(item: ThreadItem): boolean {
   return /(tool.*call|commandexecution|filechange|websearch|computeraction)/u.test(item.type.toLowerCase());
 }

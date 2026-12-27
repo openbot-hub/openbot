@@ -193,6 +193,7 @@ export const messages = {
   "status.agent.browserPaying": "جارٍ إرسال الدفعة…",
   "status.agent.browserReviewing": "جارٍ مراجعة صفحة الويب…",
   "status.agent.sharedComputerWaiting": "في انتظار {computer}. إذا ظهر طلب عليه، فاسمح بالإجراء هناك.",
+  "status.agent.nextStepWaiting": "في انتظار الخطوة التالية…",
   "status.agent.memoriesSearching": "جارٍ البحث في ذكرياته…",
   "status.agent.chatsSearching": "جارٍ البحث في دردشاته السابقة…",
   "status.agent.memoriesSearched": {

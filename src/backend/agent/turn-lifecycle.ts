@@ -248,6 +248,7 @@ import {
   isNonActionableCodexWarning,
   isSearchTool,
   isTextBeforeWake,
+  isTimedWait,
   isToolItem,
   isToolLoading,
   openBotTool,
@@ -843,6 +844,7 @@ interface RunningTurn {
   narrationLaterTools: Set<string>;
   openTools: Map<string, OpenTool>;
   waitLines: Map<string, string>;
+  timedWaits: Set<string>;
   modelResponses: number;
   lastToolResponse: number;
   lastProgress: TurnProgressEvent | null;
@@ -3844,6 +3846,7 @@ export class TurnLifecycle {
           narrationLaterTools: new Set(),
           openTools: new Map(),
           waitLines: new Map(),
+          timedWaits: new Set(),
           modelResponses: 0,
           lastToolResponse: 0,
           lastProgress: null,
@@ -7756,6 +7759,10 @@ export class TurnLifecycle {
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
     if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
+    if (isTimedWait(item)) {
+      this.#applyTimedWait(agentId, this.#conversation.publicThreadId(agentId, threadId), turnId, item, completed);
+      return;
+    }
     const toolProgress = toolProgressText(item, completed, (text) => this.#hooks.redactMcp(text));
     const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
@@ -7805,7 +7812,8 @@ export class TurnLifecycle {
         callId,
       );
       if (openRetry && !openRetry.wait) this.#emitTurnProgress(agentId, publicThreadId, turnId, openRetry.detail);
-      else if (toolClosed) this.#repeatWaitLine(agentId, publicThreadId, turnId);
+      else if (toolClosed && !this.#repeatWaitLine(agentId, publicThreadId, turnId))
+        this.#showTimedWait(agentId, publicThreadId, turnId);
       return;
     }
     if (completed && item.type !== "agentMessage" && isString(item.id)) {
@@ -8385,6 +8393,41 @@ export class TurnLifecycle {
     if (!text) return false;
     this.#emitTurnProgress(agentId, threadId, turnId, text, null, null, null, true);
     return true;
+  }
+
+  #applyTimedWait(agentId: string, threadId: string, turnId: string, item: ThreadItem, completed: boolean): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || !isString(item.id)) return;
+    if (!completed) {
+      running.timedWaits.add(item.id);
+      this.#showTimedWait(agentId, threadId, turnId);
+      return;
+    }
+    if (!running.timedWaits.delete(item.id) || running.timedWaits.size > 0 || running.openTools.size > 0) return;
+    this.#emitTurnProgress(
+      agentId,
+      threadId,
+      turnId,
+      sourceText("status.agent.toolResultReviewing"),
+      "reviewing",
+      null,
+      running.openRetry?.wait,
+    );
+  }
+
+  #showTimedWait(agentId: string, threadId: string, turnId: string): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.timedWaits.size === 0 || running.openTools.size > 0) return;
+    this.#emitTurnProgress(
+      agentId,
+      threadId,
+      turnId,
+      sourceText("status.agent.nextStepWaiting"),
+      null,
+      null,
+      null,
+      true,
+    );
   }
 
   noteTurnProgress(event: TurnProgressEvent): void {

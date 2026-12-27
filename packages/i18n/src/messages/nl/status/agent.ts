@@ -211,6 +211,7 @@ export const messages = {
   "status.agent.browserReviewing": "Bekijkt de webpagina…",
   "status.agent.sharedComputerWaiting":
     "Wachten op {computer}. Als daar een verzoek verschijnt, sta de actie daar toe.",
+  "status.agent.nextStepWaiting": "Wachten tot de volgende stap…",
   "status.agent.memoriesSearching": "Doorzoekt de herinneringen…",
   "status.agent.chatsSearching": "Doorzoekt eerdere chats…",
   "status.agent.memoriesSearched": {

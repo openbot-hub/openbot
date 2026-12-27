@@ -216,6 +216,7 @@ export const messages = {
   "status.agent.browserReviewing": "Analyse de la page web…",
   "status.agent.sharedComputerWaiting":
     "En attente de {computer}. Si une demande s’y affiche, autorisez l’action là-bas.",
+  "status.agent.nextStepWaiting": "En attente avant l’étape suivante…",
   "status.agent.memoriesSearching": "Recherche dans ses souvenirs…",
   "status.agent.chatsSearching": "Recherche dans ses anciennes discussions…",
   "status.agent.memoriesSearched": {

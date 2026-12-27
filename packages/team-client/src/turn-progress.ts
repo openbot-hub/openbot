@@ -3,6 +3,12 @@ import { sourceText } from "@openbot/i18n/source";
 
 type TurnProgressEvent = Extract<AgentEvent, { type: "turn-progress" }>;
 
+const TIMED_WAIT_PROGRESS = sourceText("status.agent.nextStepWaiting");
+
+export function isStepLine(text: string): boolean {
+  return text.trim() !== "" && text !== TIMED_WAIT_PROGRESS;
+}
+
 export function shownTurnProgress(event: TurnProgressEvent): { detail: string; activity?: string; openCount?: number } {
   const { detail, activity, openCalls } = event;
   if (!openCalls) return { detail, ...(activity ? { activity } : {}) };

@@ -188,6 +188,7 @@ export const messages = {
   "status.agent.browserPaying": "שולח את התשלום…",
   "status.agent.browserReviewing": "בודק את דף האינטרנט…",
   "status.agent.sharedComputerWaiting": "ממתין ל-{computer}. אם מופיעה שם בקשה, יש לאשר שם את הפעולה.",
+  "status.agent.nextStepWaiting": "ממתין לפני השלב הבא…",
   "status.agent.memoriesSearching": "מחפש בזיכרונות שלו…",
   "status.agent.chatsSearching": "מחפש בצ'אטים הקודמים שלו…",
   "status.agent.memoriesSearched": {
