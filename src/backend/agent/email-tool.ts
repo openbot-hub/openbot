@@ -464,6 +464,7 @@ export class AgentEmailTools {
   send(
     letter: EmailSendInput,
     sentBy: EmailSentBy = "person",
+    whenSent: Effect.Effect<Readonly<Record<string, string>>> = Effect.succeed({}),
   ): Effect.Effect<Readonly<Record<string, string>>, { readonly cause: unknown }> {
     const email = this.email();
     if (!email) return Effect.fail({ cause: new Error(sourceText(EMAIL_ERROR_KEYS.missing)) });
@@ -471,9 +472,13 @@ export class AgentEmailTools {
       Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
       Effect.flatMap((result) =>
         result.ok
-          ? shownSender(email, letter, result.sentId).pipe(
-              Effect.map((sender) => ({ status: "sent", sentBy, ...sender, to: letter.to.join(", ") })),
-            )
+          ? Effect.map(Effect.all([whenSent, shownSender(email, letter, result.sentId)]), ([settled, sender]) => ({
+              status: "sent",
+              sentBy,
+              ...sender,
+              to: letter.to.join(", "),
+              ...settled,
+            }))
           : Effect.fail({ cause: new Error(sourceText(EMAIL_ERROR_KEYS[result.error])) }),
       ),
     );
@@ -502,14 +507,11 @@ export class AgentEmailTools {
   ): Effect.Effect<Readonly<Record<string, string>>, { readonly cause: unknown }> {
     const email = this.email();
     if (!email) return Effect.fail({ cause: new Error(sourceText(EMAIL_ERROR_KEYS.missing)) });
-    return this.send(letter).pipe(
-      Effect.flatMap((sent) =>
-        email.setSendsWithoutAsking(agentId, true).pipe(
-          Effect.as({ ...sent, sendMode: "automatic" }),
-          Effect.orElseSucceed(() => ({ ...sent, sendMode: "ask" })),
-        ),
-      ),
+    const stopAsking = email.setSendsWithoutAsking(agentId, true).pipe(
+      Effect.as({ sendMode: "automatic" }),
+      Effect.orElseSucceed(() => ({ sendMode: "ask" })),
     );
+    return this.send(letter, "person", stopAsking);
   }
 
   #rememberMailRead(context: EmailToolContext): void {

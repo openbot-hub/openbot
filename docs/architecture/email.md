@@ -392,15 +392,18 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 
 Gmail accepts a From address that is not in its "Send mail as" list, and replaces it with no error.
 
-- When the server is Gmail (`savesSent`) and `from` is not the primary address, the send result has
+- When the server is Gmail (`savesSent`) and `from` is not the address of the Gmail sign-in (the
+  username, or the primary address when the username is not an address), the send result has
   `sentId`, the Message-ID of the email. The send result does not wait for the check, so a client
   that goes to the background does not show a sent email as failed.
 - The client then asks `/v1/email/sent-from` (`EmailService.sentFrom`). The host looks for the
   Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s, and gives the From address of the
-  copy, or null when no copy is there.
+  copy, or null when no copy is there. A failed look counts as no copy. The check ends after 8 s
+  (`SENDER_CHECK_TIMEOUT_MS`), also when the connection hangs.
 - The Email page and the phone show a message only when the address is another one.
 - `email_send` waits for the check. Its result names the address that Sent shows. When no copy is
   there or the look fails, a note says that the sender is not confirmed. The email stays sent.
+  "Send, don't ask again" is saved before the check.
 - `sentId` is the sign that the host has the route. There is no capability for it, because the
   protocol 10 list is full (`TEAM_PROTOCOL_V10_CAPABILITY_LIMIT`). An older client ignores `sentId`,
   and an older host does not send it.

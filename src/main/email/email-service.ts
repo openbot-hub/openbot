@@ -57,7 +57,7 @@ import {
   ownsEmailAddress,
 } from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
-import { Deferred, Effect, Exit, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
 import { EmailAccountStore } from "./email-account-store";
 import { findAliases } from "./email-aliases";
@@ -146,6 +146,7 @@ import { type EmailArrival, EmailWatcher } from "./email-watcher";
 const HUES = [155, 75, 300, 25, 240, 95, 200, 340] as const;
 const GMAIL_EXTENSION = "X-GM-EXT-1";
 const SERVER_COPY_WAITS_MS = [0, 1_000, 1_000, 2_000] as const;
+const SENDER_CHECK_TIMEOUT_MS = 8_000;
 const QUIT_SAVE_TIMEOUT_MS = 3_000;
 const LISTING_CACHE_SIZE = 5_000;
 const MESSAGE_CACHE_SIZE = 120;
@@ -202,7 +203,8 @@ function sameOwner(left: EmailOwner, right: EmailOwner): boolean {
 
 function gmailCanReplaceSender(account: StoredEmailAccount, from: string): boolean {
   const comparableInSent = domainToASCII(domainOf(from)) === domainOf(from);
-  return account.savesSent && comparableInSent && from.toLowerCase() !== account.address.toLowerCase();
+  const signedInAs = isEmailAddress(account.username) ? account.username : account.address;
+  return account.savesSent && comparableInSent && from.toLowerCase() !== signedInAs.toLowerCase();
 }
 
 interface MorePage {
@@ -1471,19 +1473,30 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     } satisfies EmailSendResult;
   });
 
-  const sentFrom = Effect.fn("EmailService.sentFrom")(function* ({ accountId, messageId }: EmailLocateInput) {
-    yield* load;
+  const senderInSent = Effect.fn("EmailService.senderInSent")(function* (accountId: string, messageId: string) {
     const path =
       rolePath(accountId, ["sent"]) ??
       folderWithRole(yield* withSession(accountId, (session) => folderList(session, accountId, false)), "sent")?.path;
-    if (path === undefined) return { from: null } satisfies EmailSentFromResult;
+    if (path === undefined) return null;
     for (const wait of SERVER_COPY_WAITS_MS) {
       yield* Effect.sleep(wait);
-      const copies = yield* withSession(accountId, (session) => newestSentCopies(session, path), path);
+      const copies = yield* withSession(accountId, (session) => newestSentCopies(session, path), path).pipe(
+        Effect.orElseSucceed(() => []),
+      );
       const copy = copies.find((candidate) => candidate.messageId === messageId);
-      if (copy) return { from: isEmailAddress(copy.from) ? copy.from : null } satisfies EmailSentFromResult;
+      if (copy) return isEmailAddress(copy.from) ? copy.from : null;
     }
-    return { from: null } satisfies EmailSentFromResult;
+    return null;
+  });
+
+  const sentFrom = Effect.fn("EmailService.sentFrom")(function* ({ accountId, messageId }: EmailLocateInput) {
+    yield* load;
+    yield* requireAccess(accountId);
+    const check = yield* Effect.forkIn(senderInSent(accountId, messageId), background);
+    const from = yield* Fiber.join(check).pipe(
+      Effect.timeoutOrElse({ duration: SENDER_CHECK_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
+    );
+    return { from } satisfies EmailSentFromResult;
   });
 
   const send = (input: EmailSendInput) => sendLetter(input, null);
