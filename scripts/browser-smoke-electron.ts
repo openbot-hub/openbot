@@ -3457,6 +3457,52 @@ async function readNewTabFocus(
   };
 }
 
+async function readRaisesAfterLeavingApp(
+  browser: BrowserHost,
+  origin: string,
+  tabId: string,
+  window: BrowserWindow,
+): Promise<string[]> {
+  const raises: string[] = [];
+  const leaveApp = async () => {
+    window.blur();
+    await waitFor(async () => BrowserWindow.getFocusedWindow() === null, "another app in front");
+  };
+  const leaveWhileLoading = async (load: () => Promise<unknown>) => {
+    const loading = load();
+    await leaveApp();
+    await loading;
+  };
+  const slowPage = `${origin}/slow-document`;
+  const steps = {
+    agentOpen: () => leaveWhileLoading(() => runCauseEffect(browser.open(slowPage, "smoke-thread", "smoke-bot"))),
+    personOpen: () =>
+      leaveWhileLoading(() => runCauseEffect(browser.open(slowPage, "smoke-thread", "smoke-bot", true))),
+    personAddress: () => leaveWhileLoading(() => runCauseEffect(browser.loadUrl(tabId, slowPage))),
+    agentNewTab: async () => {
+      await runCauseEffect(browser.loadUrl(tabId, `${origin}/focus-navigation`));
+      await focusAppWindow(window);
+      await leaveApp();
+      const result = await callBrowserTool(browser, "click", {
+        tabId,
+        target: { kind: "role", role: "link", name: "New tab", exact: true },
+      });
+      if (!result.success) throw new Error(`The new tab click behind another app failed: ${toolError(result)}`);
+      await waitFor(async () => browser.activeTabId !== tabId, "new tab shown behind another app");
+    },
+  };
+  for (const [name, step] of Object.entries(steps)) {
+    await runCauseEffect(browser.activate(tabId));
+    await focusAppWindow(window);
+    await step();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (BrowserWindow.getFocusedWindow() !== null) raises.push(name);
+    for (const tab of browser.listTabs()) if (tab.id !== tabId) await runCauseEffect(browser.close(tab.id));
+  }
+  await focusAppWindow(window);
+  return raises;
+}
+
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
   await focusAppWindow(window);
   const { tab: sameWindowTab, contents: sameWindowContents } = await openTabWithContents(browser, origin);
@@ -3511,6 +3557,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   if (!afterFragment.success) throw new Error(`The navigation after a fragment failed: ${toolError(afterFragment)}`);
   sameWindowFocus.afterFragment = webContents.getFocusedWebContents() === window.webContents;
   const newTabFocus = await readNewTabFocus(browser, sameWindowTab.id, sameWindowContents, window);
+  const raisesAfterLeavingApp = await readRaisesAfterLeavingApp(browser, origin, sameWindowTab.id, window);
   await runCauseEffect(browser.close(sameWindowTab.id));
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus for open");
@@ -3528,6 +3575,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     sameWindowFocus,
     appWindowBlurs,
     newTabFocus,
+    raisesAfterLeavingApp,
     hiddenAddressKeptAppFocus,
     addressFocusedTab,
     openedFocusedTab,
@@ -3541,6 +3589,8 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     throw new Error("A new tab from an agent click took the focus from the app window until its page loaded.");
   if (!newTabFocus.personClickFocusedNewTab)
     throw new Error("A new tab from a click of the person did not have focus when its page loaded.");
+  if (raisesAfterLeavingApp.length > 0)
+    throw new Error(`The app window came in front of another app: ${raisesAfterLeavingApp.join(", ")}.`);
   if (!hiddenAddressKeptAppFocus)
     throw new Error("A page that loaded in a hidden view took focus from the app window.");
   if (!addressFocusedTab)
