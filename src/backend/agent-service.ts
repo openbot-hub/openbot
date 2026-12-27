@@ -12169,7 +12169,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
           )
         : Effect.succeed(null);
-    return this.#threads.addRoutineDigest(agent, run.routineName, answer.text, route?.sideThreadId ?? undefined).pipe(
+    return this.#threads.addRoutineDigest(agent, run, answer.text, route?.sideThreadId ?? undefined).pipe(
       Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agentId))),
       Effect.andThen(report),
     );

@@ -1,5 +1,5 @@
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import type { ConversationMessage } from "@openbot/contracts/ipc";
+import type { ConversationMessage, RoutineRun } from "@openbot/contracts/ipc";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { splitsSurrogatePair } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
@@ -207,12 +207,16 @@ const ROUTINE_DIGEST_CHARACTERS = 1_500;
 const ROUTINE_DIGESTS_CHARACTERS = 6_000;
 const ROUTINE_DIGEST_MARKER = "\n\n--- routine run in its own session (also in the conversation history) ---\n";
 
-export function appendRoutineDigest(existing: string | undefined, routineName: string, answer: string): string {
+export function appendRoutineDigest(
+  existing: string | undefined,
+  run: Pick<RoutineRun, "id" | "routineName">,
+  answer: string,
+): string {
   const digest = redactSecrets(
-    historyExcerpt(`[routine: ${routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
+    historyExcerpt(`[runId: ${run.id}] [routine: ${run.routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
   );
   const { history, digests } = handoffParts(existing);
-  digests.push(digest);
+  if (!digests.includes(digest)) digests.push(digest);
   while (digests.length > 1 && digests.join(ROUTINE_DIGEST_MARKER).length > ROUTINE_DIGESTS_CHARACTERS) digests.shift();
   return handoffPacket(history, digests);
 }

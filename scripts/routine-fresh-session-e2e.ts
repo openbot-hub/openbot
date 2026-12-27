@@ -347,6 +347,7 @@ const report: {
   waitInRoutineThread?: unknown[];
   waitInStartedTask?: unknown;
   digestInNextTurn?: { marker: boolean; answers: string[] };
+  repeatedResult?: { firstTurn: number; nextTurn: number };
   chatRoutine?: { threads: number; answersInChat: number; runStatus: string };
   checks: { name: string; passed: boolean }[];
   passed: boolean;
@@ -1343,6 +1344,55 @@ try {
   pass(
     "Chat startup does not restore a removed card",
     !(await mainMessages()).some((message) => message.id === routineCardMessageId(overlap.id)),
+  );
+  const repeatRoutine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Repeat check",
+    instruction: `${CARD_MARK}: report the same result.`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "18:00" },
+    runIn: "thread",
+  });
+  const repeatRun = () => runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: repeatRoutine.id }));
+  const repeatEnded = (runId: string) =>
+    waitFor("the repeat run to end", () => runStatus(repeatRoutine.id, runId) === "succeeded");
+  const heldChatStarts = () =>
+    fakeEntries().filter((entry) => entry.method === "turn/start-held" && entry.threadId === mainBefore).length;
+  const repeatDigests = (mark: string) => {
+    const text = fakeEntries().find(
+      (entry) =>
+        entry.method === "turn/start" &&
+        entry.threadId === mainBefore &&
+        entry.text?.split(CURRENT_MESSAGE_SEPARATOR).at(-1)?.includes(mark),
+    )?.text;
+    assert.ok(text, `${mark}: no chat turn`);
+    return text.split("[routine: Repeat check]\nCard result: 42.").length - 1;
+  };
+  await repeatEnded((await repeatRun()).id);
+  await writeFile(fakeHold, "");
+  const repeated = await repeatRun();
+  const repeatedId = repeated.deliveryId;
+  assert.ok(repeatedId);
+  await waitFor("the repeat run to start", () => mailbox.getDelivery(repeatedId)?.delivery.status === "running");
+  const heldBefore = heldChatStarts();
+  await writeFile(fakeStartHold, "");
+  const repeatChat = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "REPEAT-FIRST-TURN" }));
+  const repeatChatId = repeatChat.deliveries[0]?.id;
+  assert.ok(repeatChatId);
+  await waitFor("the held chat start", () => heldChatStarts() > heldBefore);
+  await rm(fakeHold);
+  await repeatEnded(repeated.id);
+  await rm(fakeStartHold);
+  await settled(repeatChatId, "chat turn with the first repeat result");
+  await send(agent.id, "REPEAT-NEXT-TURN", "chat turn after the same result");
+  report.repeatedResult = {
+    firstTurn: repeatDigests("REPEAT-FIRST-TURN"),
+    nextTurn: repeatDigests("REPEAT-NEXT-TURN"),
+  };
+  pass(
+    "A run with the same result that ends during a chat start reaches the next chat turn (#42412)",
+    report.repeatedResult.firstTurn === 1 && report.repeatedResult.nextTurn === 1,
   );
   const workspace = store.get(agent.id)?.workspacePath;
   assert.ok(workspace);
