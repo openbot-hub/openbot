@@ -179,6 +179,8 @@ export const messages = {
   },
   "billing.license.change.increase": "Eklenen kullanıcılar için bu ayın kalanını şimdi ödersiniz.",
   "billing.license.change.increaseYear": "Eklenen kullanıcılar için bu yılın kalanını şimdi ödersiniz.",
+  "billing.license.change.confirmPayment":
+    "Bankanızın ödemeyi onaylaması gerekiyor. Açılan sayfada onaylayın. Ardından lisans yeni kullanıcıları alır.",
   "billing.license.plan.teamDescription": "Team, {min} ile {max} arası kullanıcı içindir.",
   "billing.license.plan.yearDescription": "Bir yıllık ödeyin, %{percent} tasarruf edin.",
   "billing.license.plan.confirm": "Planı değiştir",
@@ -275,6 +277,8 @@ export const messages = {
   "billing.license.invite.title": "Lisansa kullanıcı eklensin mi?",
   "billing.license.invite.description": "Bu davet lisansınıza 1 kullanıcı ekler: ayda {price} daha fazla.",
   "billing.license.invite.confirm": "Ekle ve davet et",
+  "billing.license.invite.confirmPayment":
+    "Bankanızın ödemeyi onaylaması gerekiyor. Açılan sayfada onaylayın. Ardından kişiyi davet edin.",
   "billing.license.invite.linkDescription":
     "Yeni bir kişinin bu bağlantıyla katılması için lisansınıza 1 kullanıcı ekleyin: ayda {price} daha fazla.",
   "billing.license.invite.linkOneUser":

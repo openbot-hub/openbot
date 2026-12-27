@@ -90,7 +90,11 @@ export function createWebLicenseCalls(accountFetch: typeof fetch): LicenseDeskto
       const url = await request("v1/me/license/checkout", parseLicenseCheckoutUrl, body, NOT_STRIPE_PAGE);
       window.location.assign(url);
     },
-    setUsers: (users) => state("v1/me/license/users", JSON.stringify(users)),
+    async setUsers(users) {
+      const license = await state("v1/me/license/users", JSON.stringify({ ...users, confirmPayment: true }));
+      if (license.paymentUrl) navigate(license.paymentUrl);
+      return license;
+    },
     changePlan: (plan) => state("v1/me/license/plan", JSON.stringify(plan)),
     setRenewal: (renewal) => state("v1/me/license/renewal", JSON.stringify(renewal)),
   };

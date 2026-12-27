@@ -176,6 +176,8 @@ export const messages = {
   },
   "billing.license.change.increase": "Você paga agora pelos usuários adicionados pelo resto deste mês.",
   "billing.license.change.increaseYear": "Você paga agora pelos usuários adicionados pelo resto deste ano.",
+  "billing.license.change.confirmPayment":
+    "Seu banco precisa confirmar o pagamento. Confirme na página que abriu. Depois, a licença recebe os novos usuários.",
   "billing.license.plan.teamDescription": "O Team atende de {min} a {max} usuários.",
   "billing.license.plan.yearDescription": "Pague por um ano e economize {percent}%.",
   "billing.license.plan.confirm": "Alterar plano",
@@ -276,6 +278,8 @@ export const messages = {
   "billing.license.invite.title": "Adicionar um usuário à licença?",
   "billing.license.invite.description": "Este convite adiciona 1 usuário à sua licença: {price} a mais por mês.",
   "billing.license.invite.confirm": "Adicionar e convidar",
+  "billing.license.invite.confirmPayment":
+    "Seu banco precisa confirmar o pagamento. Confirme na página que abriu. Depois, convide a pessoa.",
   "billing.license.invite.linkDescription":
     "Para que uma pessoa nova entre com este link, adicione 1 usuário à sua licença: {price} a mais por mês.",
   "billing.license.invite.linkOneUser":

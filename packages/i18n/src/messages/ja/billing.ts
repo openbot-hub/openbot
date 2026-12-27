@@ -177,6 +177,8 @@ export const messages = {
   },
   "billing.license.change.increase": "追加したユーザーの今月の残り期間分を、今お支払いいただきます。",
   "billing.license.change.increaseYear": "追加したユーザーの今年の残り期間分を、今お支払いいただきます。",
+  "billing.license.change.confirmPayment":
+    "銀行による支払いの確認が必要です。開いたページで確認してください。確認後、新しいユーザーがライセンスに追加されます。",
   "billing.license.plan.teamDescription": "Team は {min}〜{max} ユーザー向けです。",
   "billing.license.plan.yearDescription": "1 年分をお支払いいただくと {percent}% お得です。",
   "billing.license.plan.confirm": "プランを変更",
@@ -268,6 +270,8 @@ export const messages = {
   "billing.license.invite.title": "ライセンスにユーザーを追加しますか？",
   "billing.license.invite.description": "この招待でライセンスにユーザーが 1 人追加され、月額が {price} 増えます。",
   "billing.license.invite.confirm": "追加して招待",
+  "billing.license.invite.confirmPayment":
+    "銀行による支払いの確認が必要です。開いたページで確認してください。その後、相手を招待してください。",
   "billing.license.invite.linkDescription":
     "新しい人がこのリンクで参加するには、ライセンスにユーザーを 1 人追加してください。月額が {price} 増えます。",
   "billing.license.invite.linkOneUser":
