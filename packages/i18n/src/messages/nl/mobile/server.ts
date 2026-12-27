@@ -523,6 +523,8 @@ export const messages = {
   "mobile.server.library.fileType": "Bestandstype",
   "mobile.server.library.emptyTitle": "Nog geen bestanden",
   "mobile.server.library.emptyBody": "Bestanden die je bijvoegt en bestanden die agents maken, verschijnen hier.",
+  "mobile.server.library.leftOut":
+    "Sommige bestanden worden niet getoond. De bibliotheek toont maximaal {limit} bestanden.",
   "mobile.server.library.noMatches": "Geen overeenkomende bestanden",
   "mobile.server.library.showInChat": "Toon in chat",
   "mobile.server.library.share": "Delen",

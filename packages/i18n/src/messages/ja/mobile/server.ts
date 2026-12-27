@@ -516,6 +516,7 @@ export const messages = {
   "mobile.server.library.fileType": "ファイルの種類",
   "mobile.server.library.emptyTitle": "ファイルはまだありません",
   "mobile.server.library.emptyBody": "添付したファイルとエージェントが作成したファイルがここに表示されます。",
+  "mobile.server.library.leftOut": "一部のファイルは表示されていません。ライブラリに表示できるのは{limit}件までです。",
   "mobile.server.library.noMatches": "一致するファイルはありません",
   "mobile.server.library.showInChat": "チャットで表示",
   "mobile.server.library.share": "共有",

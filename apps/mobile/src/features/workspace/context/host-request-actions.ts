@@ -2023,6 +2023,14 @@ export function createHostRequestActions({
         input,
       );
     },
+    loadLibraryFiles: async (serverId, force = false) => {
+      requireCapability(capabilities, serverId, STORAGE_CAPABILITY, "mobile.workspace.error.filesUnsupported");
+      const input = { scope: "host" as const, filesOnly: true, ...(force ? { force: true } : {}) };
+      return assertStorageUsageScope(
+        await request("POST", STORAGE_ROUTES.usage, decodeStorageUsage, input, serverId),
+        input,
+      );
+    },
     loadLibraryFolders: async (serverId) => {
       requireCapability(
         capabilities,

@@ -872,6 +872,7 @@ export interface MobileWorkspaceContextValue {
   canControlComputer: (serverId: string) => boolean;
   remoteDesktopConnection: (serverId: string) => RemoteDesktopConnection | null;
   loadServerStorage: (serverId: string, force?: boolean) => Promise<StorageUsage>;
+  loadLibraryFiles: (serverId: string, force?: boolean) => Promise<StorageUsage>;
   loadLibraryFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
   changeLibraryFolders: (action: LibraryFolderAction, serverId: string) => Promise<LibraryFoldersSnapshot>;
   loadDashboard: (serverId: string) => Promise<DashboardSnapshot>;

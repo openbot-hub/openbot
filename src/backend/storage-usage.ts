@@ -227,14 +227,18 @@ function breakdownRow(category: StorageCategory, bytes: number): StorageBreakdow
   return { category, bytes, removable: isOneOf(CLEARABLE_STORAGE_CATEGORIES, category) };
 }
 
-function libraryFilesFirst(
-  largestFirstRows: readonly StoredFileRow[],
-  libraryFiles: ReadonlySet<string>,
-): StoredFileRow[] {
+function libraryFilesFirst(sortedRows: readonly StoredFileRow[], libraryFiles: ReadonlySet<string>): StoredFileRow[] {
   const inLibrary = (row: StoredFileRow) => libraryFiles.has(row.id);
-  const kept = new Set(largestFirstRows.filter(inLibrary).slice(0, STORAGE_LIMITS.files));
+  const kept = new Set(sortedRows.filter(inLibrary).slice(0, STORAGE_LIMITS.files));
   let room = STORAGE_LIMITS.files - kept.size;
-  return largestFirstRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
+  return sortedRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
+}
+
+function newestAvailableFirst(rows: readonly StoredFileRow[]): StoredFileRow[] {
+  return rows
+    .map((row) => ({ row, missing: row.status === "missing" ? 1 : 0, time: Date.parse(row.createdAt) }))
+    .sort((left, right) => left.missing - right.missing || right.time - left.time)
+    .map((entry) => entry.row);
 }
 
 function largestFirst<T extends { bytes: number }>(rows: T[], limit: number): { rows: T[]; cut: boolean } {
@@ -649,8 +653,15 @@ export class StorageUsageService {
   ) {
     const scan = yield* this.#scan(input);
     const libraryFiles = this.#sources.libraryFiles?.() ?? new Set<string>();
-    if (libraryFiles.size === 0 && !visibleFile) return scan.usage;
+    const listsLibrary = input.scope === "host" && input.filesOnly === true;
+    if (libraryFiles.size === 0 && !visibleFile && !listsLibrary) return scan.usage;
     const files = visibleFile ? scan.files.filter(visibleFile) : scan.files;
+    if (listsLibrary)
+      return {
+        ...scan.usage,
+        files: libraryFilesFirst(newestAvailableFirst(files), libraryFiles),
+        truncated: files.length > STORAGE_LIMITS.files,
+      };
     return { ...scan.usage, files: libraryFilesFirst(files, libraryFiles) };
   }).bind(this);
 

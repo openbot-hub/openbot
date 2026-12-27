@@ -510,6 +510,7 @@ export const messages = {
   "mobile.server.library.fileType": "檔案型別",
   "mobile.server.library.emptyTitle": "還沒有檔案",
   "mobile.server.library.emptyBody": "你附加的檔案和助手生成的檔案會顯示在這裡。",
+  "mobile.server.library.leftOut": "部分檔案未顯示。檔案庫最多顯示 {limit} 個檔案。",
   "mobile.server.library.noMatches": "沒有匹配的檔案",
   "mobile.server.library.showInChat": "在對話中顯示",
   "mobile.server.library.share": "分享",

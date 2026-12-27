@@ -624,6 +624,7 @@ export const messages = {
   "mobile.server.library.fileType": "Jenis file",
   "mobile.server.library.emptyTitle": "Belum ada file",
   "mobile.server.library.emptyBody": "File yang Anda lampirkan dan yang dibuat agen muncul di sini.",
+  "mobile.server.library.leftOut": "Beberapa file tidak ditampilkan. Pustaka menampilkan hingga {limit} file.",
   "mobile.server.library.noMatches": "Tidak ada file yang cocok",
   "mobile.server.library.showInChat": "Tampilkan di obrolan",
   "mobile.server.library.share": "Bagikan",

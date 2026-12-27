@@ -527,6 +527,7 @@ export const messages = {
   "mobile.server.library.fileType": "Dosya türü",
   "mobile.server.library.emptyTitle": "Henüz dosya yok",
   "mobile.server.library.emptyBody": "Eklediğiniz dosyalar ve ajanların oluşturduğu dosyalar burada gösterilir.",
+  "mobile.server.library.leftOut": "Bazı dosyalar gösterilmiyor. Kitaplık en fazla {limit} dosya gösterir.",
   "mobile.server.library.noMatches": "Eşleşen dosya yok",
   "mobile.server.library.showInChat": "Sohbette göster",
   "mobile.server.library.share": "Paylaş",

@@ -542,6 +542,7 @@ export const messages = {
   "mobile.server.library.fileType": "סוג קובץ",
   "mobile.server.library.emptyTitle": "אין קבצים עדיין",
   "mobile.server.library.emptyBody": "קבצים שמצרפים וקבצים שסוכנים יוצרים מופיעים כאן.",
+  "mobile.server.library.leftOut": "חלק מהקבצים לא מוצגים. הספרייה מציגה עד {limit} קבצים.",
   "mobile.server.library.noMatches": "אין קבצים תואמים",
   "mobile.server.library.showInChat": "הצגה בצ'אט",
   "mobile.server.library.share": "שיתוף",
