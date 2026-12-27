@@ -867,12 +867,8 @@ export function createRemoteApiApp(
       },
       async message(ws, message) {
         const socket = socketAdapter(ws, config.trustProxy);
-        const textMessage = z.string().safeParse(message);
-        const input = textMessage.success
-          ? textMessage.data
-          : message instanceof Uint8Array
-            ? message
-            : JSON.stringify(message);
+        const input =
+          typeof message === "string" ? message : message instanceof Uint8Array ? message : JSON.stringify(message);
         await runtime.runPromise(signal.receive(socket, input));
       },
       async close(ws) {
