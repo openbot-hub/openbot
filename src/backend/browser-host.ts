@@ -5506,13 +5506,13 @@ export class BrowserHost {
           this.#bindTabEvents(popup);
           tab.popupFailure = undefined;
           popup.focusOnVisible = this.#tabHasFocus();
-          this.#schedulePersist();
           const created = popup;
           const showCreated = () => {
             if (this.#tabs.get(created.id) !== created) return;
             if (this.#tabWatched(tab) || !this.#pageWatched()) this.#activeTabId = created.id;
             this.#syncAttachedView();
             this.#emitChanged();
+            this.#schedulePersist();
           };
           const chromiumFocusCanRaiseWindow = !BrowserWindow.getFocusedWindow();
           if (chromiumFocusCanRaiseWindow) setImmediate(showCreated);
