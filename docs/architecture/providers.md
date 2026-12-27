@@ -2892,10 +2892,11 @@ shell `PATH`, the Windows registry and the version of an outdated CLI at most on
 
 The same agent calls start a provider that OpenBot paused after 3 failed starts, one time for each call and
 with the same 20 second wait (`#startPausedForAgent`, #42828). The failures stay counted, so a failed try
-plans no retry of its own, and it shows no alert. After a failed try, a call that names the provider starts
-it again only after 30 seconds, and a call that names no provider only after 5 minutes. A provider that waits
-for a fix by the user stays stopped (`userMustFixStart`). The Providers page and the automatic refresh do
-not start a paused provider.
+plans no retry of its own, and it shows no alert. After such a try, a call that names the provider starts
+it again only after 30 seconds, and a call that names no provider only after 5 minutes; an action of the user
+on the provider ends this wait. A provider that waits for a fix by the user stays stopped
+(`userMustFixStart`), and one with an open sign-in or a CLI update is not started. The Providers page and the
+automatic refresh do not start a paused provider.
 
 A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the

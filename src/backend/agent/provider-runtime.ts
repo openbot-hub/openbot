@@ -606,7 +606,7 @@ export class ProviderRuntime implements ProviderPort {
   #providerRefresh: Deferred.Deferred<AgentStatus, ProviderOperationFailed> | null = null;
   #missingRecheck: { forAgent: boolean; done: Deferred.Deferred<AgentStatus> } | null = null;
   #missingLookupsForgottenAt = 0;
-  readonly #agentStartFailedAt = new Map<AgentProvider, number>();
+  readonly #agentStartedAt = new Map<AgentProvider, number>();
   readonly #codexLogin: CodexLoginFlow;
   readonly #cliLogin: CliLoginFlow;
   #providerActivation = Semaphore.makeUnsafe(1);
@@ -1004,7 +1004,7 @@ export class ProviderRuntime implements ProviderPort {
     } else {
       this.#resetRestarts(provider);
       this.#tryInstalledCliAgain(provider);
-      this.#startFailures.delete(provider);
+      this.#forgetStartFailures(provider);
       this.cancelProviderRestart(provider);
       this.#released.delete(provider);
       this.#exitRecovery.delete(provider);
@@ -2301,6 +2301,7 @@ export class ProviderRuntime implements ProviderPort {
     if (!options.automatic) {
       this.#tryInstalledCliAgain("opencode");
       this.#startFailures.clear();
+      this.#agentStartedAt.clear();
       forgetWindowsLookups();
     }
     if (
@@ -2329,7 +2330,7 @@ export class ProviderRuntime implements ProviderPort {
     forgetWindowsLookups();
     this.#resetRestarts(provider);
     this.#tryInstalledCliAgain(provider);
-    this.#startFailures.delete(provider);
+    this.#forgetStartFailures(provider);
     yield* this.#startProvider(provider, {
       preserveCheckErrors: true,
       refreshRuntimeInBackground: true,
@@ -2365,10 +2366,17 @@ export class ProviderRuntime implements ProviderPort {
     );
     const paused = this.#pausedProvidersToStart(providers);
     if (!mayChange && paused.length === 0) return;
+    if (paused.length > 0) {
+      forgetLoginPath();
+      forgetWindowsLookups();
+    }
     const recheck = yield* Effect.all(
       [
-        ...(mayChange ? [this.recheckMissingProviders({ providers, forAgent: true })] : []),
-        ...paused.map((provider) => this.#startPausedForAgent(provider)),
+        mayChange ? this.recheckMissingProviders({ providers, forAgent: true }) : Effect.void,
+        Effect.forEach(paused, (provider) => this.#startPausedForAgent(provider), {
+          concurrency: LAUNCH_START_CONCURRENCY,
+          discard: true,
+        }),
       ],
       { concurrency: "unbounded", discard: true },
     ).pipe(Effect.forkDetach({ startImmediately: true }));
@@ -2383,9 +2391,9 @@ export class ProviderRuntime implements ProviderPort {
       .filter((provider) => {
         if (named && !named.includes(provider)) return false;
         if (!this.startPausedAfterFailures(provider)) return false;
-        if (this.#cliLogin.has(provider) || this.#providerConnectionCommands.has(provider)) return false;
+        if (this.#signInOpen(provider) || this.isReplacingCli(provider)) return false;
         if (this.#providerStarts.has(provider)) return named !== undefined;
-        return Date.now() - (this.#agentStartFailedAt.get(provider) ?? 0) >= gapMs;
+        return Date.now() - (this.#agentStartedAt.get(provider) ?? 0) >= gapMs;
       });
   }
 
@@ -2400,9 +2408,13 @@ export class ProviderRuntime implements ProviderPort {
       waitForModels: true,
       quietFailure: true,
     }).pipe(Effect.ignore);
-    if (this.#clients.has(provider)) this.#agentStartFailedAt.delete(provider);
-    else this.#agentStartFailedAt.set(provider, Date.now());
+    this.#agentStartedAt.set(provider, Date.now());
   });
+
+  #forgetStartFailures(provider: AgentProvider): void {
+    this.#startFailures.delete(provider);
+    this.#agentStartedAt.delete(provider);
+  }
 
   readonly #recheckMissingProviders = Effect.fn("ProviderRuntime.recheckMissingProviders.run")(function* (
     this: ProviderRuntime,
@@ -2509,7 +2521,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     const state = () => this.#status.providers?.find((row) => row.id === provider)?.state;
     const before = state();
-    this.#startFailures.delete(provider);
+    this.#forgetStartFailures(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     if (start && this.#clients.has(provider) && this.#accounts.has(provider)) return this.status();
@@ -4205,7 +4217,7 @@ export class ProviderRuntime implements ProviderPort {
       return this.status();
     }
     this.#tryInstalledCliAgain(provider);
-    this.#startFailures.delete(provider);
+    this.#forgetStartFailures(provider);
     if (!this.#clients.has(provider)) {
       if (this.#released.has(provider)) {
         yield* this.ensureProvider(provider).pipe(Effect.ignore);
@@ -5491,7 +5503,8 @@ export class ProviderRuntime implements ProviderPort {
                 return message;
               }
               const alreadyReported = unreachable && this.#quickRetriesUsed(provider);
-              const retrying = unreachable && this.#scheduleUnreachableRetry(provider, !disposed());
+              const retrying =
+                unreachable && this.#scheduleUnreachableRetry(provider, !disposed() && !options.quietFailure);
               const failed =
                 stage === "account" && classifyUserError(error) === "auth"
                   ? new ProviderSignInError({
