@@ -57,6 +57,7 @@ export interface AgentDockWindowControllerOptions {
   ensureMainWindow?: () => Promise<BrowserWindow>;
   presentMainWindow: (window: BrowserWindow) => void;
   sendMessage: (action: AgentDockSendAction) => Effect.Effect<void, AgentDockFailed>;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
 }
@@ -281,7 +282,7 @@ export class AgentDockWindowController {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
     if (this.#options.windowKind === "x11") {
-      entry.window.setShape(rects);
+      if (!this.#options.desktopIgnoresWindowShape) entry.window.setShape(rects);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
@@ -508,7 +509,7 @@ export class AgentDockWindowController {
           keepPanelStationary(window);
         }
         if (this.#options.windowKind === "x11") {
-          window.setShape([]);
+          if (!this.#options.desktopIgnoresWindowShape) window.setShape([]);
           const restoreInputShape = () => {
             if (owned()) this.#scheduleInputShape(entry);
           };

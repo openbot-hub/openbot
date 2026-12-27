@@ -1433,6 +1433,7 @@ export async function createApplicationServices({
   const dynamicIsland: DynamicIslandWindowController | null = desktop
     ? new desktop.DynamicIslandWindowController({
         windowKind,
+        desktopIgnoresWindowShape: hyprlandWorkAreas !== null,
         preferencePath: join(app.getPath("userData"), DYNAMIC_ISLAND_PREFERENCE_FILE),
         ...(process.env.ELECTRON_RENDERER_URL
           ? { defaultPreference: { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE, enabled: false } }
@@ -1488,6 +1489,7 @@ export async function createApplicationServices({
   const agentDock: AgentDockWindowController | null = desktop
     ? new desktop.AgentDockWindowController({
         windowKind,
+        desktopIgnoresWindowShape: hyprlandWorkAreas !== null,
         createWindow: (bounds) => createAgentDockWindow(bounds, language.translate),
         loadWindow: loadAgentDockRenderer,
         screen: overlayScreen,

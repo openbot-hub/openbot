@@ -66,6 +66,7 @@ export interface DynamicIslandWindowControllerOptions {
   performHaptic: () => void;
   performCriticalAction: (action: CriticalAction) => Effect.Effect<void, DynamicIslandFailed>;
   showContextMenu?: (window: BrowserWindow) => void;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
 }
@@ -254,6 +255,7 @@ export class DynamicIslandWindowController {
   }
 
   #setShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number | undefined): void {
+    if (this.#options.desktopIgnoresWindowShape) return;
     const drawnShape = shape.length > 0 ? shape : NOTHING_DRAWN_X11_SHAPE;
     const key = `${scaleFactor ?? ""}:${JSON.stringify(drawnShape)}`;
     if (this.#appliedShapes.get(window) === key) return;
