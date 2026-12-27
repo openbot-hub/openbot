@@ -382,6 +382,13 @@ export class SkillMarketplaceService {
     });
   }
 
+  separateFolders(agentId: string, skillId: string): Effect.Effect<string[], SkillMarketplaceFailure> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<string[], SkillMarketplaceFailure> {
+      const agent = yield* skillSync(() => this.requireAgent(agentId));
+      return (yield* readLock(agent.workspacePath)).skills[skillId]?.folders ?? [];
+    });
+  }
+
   #availableVersion(skillId: string): Effect.Effect<number, SkillMarketplaceFailure> {
     return skillId.startsWith("local-skill-")
       ? Effect.suspend(() => this.requireLocalLibrary().revision(skillId)).pipe(toSkillMarketplaceFailure)
@@ -1113,7 +1120,7 @@ function removingDirectory(workspace: string): string {
   return join(workspace, ".openbot", "skills-removing");
 }
 
-function packChildren<T>(slug: string, files: Record<string, T>): string[] {
+export function packChildren<T>(slug: string, files: Record<string, T>): string[] {
   return Object.keys(files)
     .flatMap((path) => {
       const child = /^skills\/([^/]+)\/SKILL\.md$/u.exec(path)?.[1];
