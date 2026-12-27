@@ -314,6 +314,9 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
+  One request can be at most 4 MiB. The proxy reads a larger request to its end, at most 256 MiB, and
+  does not send it. It answers JSON-RPC error `-32000` with the request ID, or 413 when it cannot
+  find the ID. The text gives the limit and tells the agent to split the files.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account

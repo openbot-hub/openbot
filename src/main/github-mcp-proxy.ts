@@ -19,7 +19,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { readJsonBody } from "../backend/local-mcp-bridge";
+import { decodeJsonRpcBody } from "../backend/local-mcp-bridge";
 import {
   GITHUB_TOOL_SERVER_NETWORK_FAILURE,
   GITHUB_TOOL_SERVER_UNREACHABLE,
@@ -27,8 +27,9 @@ import {
   networkFailureCode,
 } from "../backend/mcp-probe";
 import { GITHUB_TEXT_PAGES_HEADER } from "../backend/mcp-provider-shapes";
+import { REQUEST_TOO_LARGE_CODE, readLimitedBody } from "../backend/mcp-request-body";
 import type { GitHubFetch } from "./github-device-flow";
-import { GitHubOperationError, githubCall, toGitHubOperationError } from "./github-effects";
+import { GitHubOperationError, githubCall } from "./github-effects";
 import {
   failed,
   GITHUB_PAGE_TOOL,
@@ -42,7 +43,9 @@ const logger = createOpenBotLogger("github-mcp-proxy");
 
 const UPSTREAM_TIMEOUT_MS = 5 * 60_000;
 const UPSTREAM_CONNECT_TIMEOUT_MS = 20_000;
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_BODY_MB = 4;
+const MAX_BODY_BYTES = MAX_BODY_MB * 1024 * 1024;
+const MAX_DISCARDED_BODY_BYTES = 256 * 1024 * 1024;
 const MISSING_PERMISSION = "Resource not accessible by integration";
 const REPOSITORY_CREATION_HINT =
   'OpenBot cannot create repositories for this owner. GitHub needs the "Administration: write" permission of the ' +
@@ -88,6 +91,11 @@ const GITHUB_HAS_A_PROBLEM =
   "The GitHub tool server (api.githubcopilot.com) has a problem now, so the GitHub tools cannot run. The GitHub " +
   "sign-in of OpenBot is not the cause. Try again in a few minutes. If it still fails, tell the user to look at " +
   "https://www.githubstatus.com and to try again later.";
+const REQUEST_TOO_LARGE =
+  "This request is too large, so OpenBot did not send it to GitHub and nothing changed there. One call of a GitHub " +
+  `tool can hold at most ${MAX_BODY_MB} MB in total, with the content of all its files. Do not send the same request ` +
+  "again. Split the files into smaller push_files calls. Each call makes its own commit. When one file alone is too " +
+  "large, commit it with git in a local checkout and push it.";
 const unexpectedAnswer = (status: number | null) =>
   "The GitHub tools cannot run now, because the GitHub tool server (api.githubcopilot.com) gave an unexpected answer" +
   `${status === null ? "" : ` (status ${status})`}. Try one more time. If it fails again, tell the user to check that a ` +
@@ -241,8 +249,14 @@ export class GitHubMcpProxy {
     const transport = new StreamableHTTPServerTransport({});
     yield* Effect.gen(function* () {
       yield* githubCall(() => mcp.connect(transport));
-      const body = yield* readJsonBody(request, MAX_BODY_BYTES).pipe(toGitHubOperationError);
-      yield* githubCall(() => transport.handleRequest(request, response, body));
+      const read = yield* githubCall(() =>
+        readLimitedBody(request, { maxBytes: MAX_BODY_BYTES, maxDiscardedBytes: MAX_DISCARDED_BODY_BYTES }),
+      );
+      if ("tooLargeBytes" in read) {
+        logger.warn("The GitHub proxy refused a request because of its size.", { bytes: read.tooLargeBytes });
+        return refuseLargeRequest(response, read.id);
+      }
+      yield* githubCall(async () => transport.handleRequest(request, response, decodeJsonRpcBody(read.body)));
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
@@ -508,6 +522,17 @@ export class GitHubMcpProxy {
     const secret = Buffer.from(this.#options.secret());
     return candidate.length === secret.length && timingSafeEqual(candidate, secret);
   }
+}
+
+function refuseLargeRequest(response: ServerResponse, id: string | number | undefined): void {
+  response.writeHead(id === undefined ? 413 : 200, { "content-type": "application/json" });
+  response.end(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: id ?? null,
+      error: { code: REQUEST_TOO_LARGE_CODE, message: REQUEST_TOO_LARGE },
+    }),
+  );
 }
 
 function closeClient(client: Client) {

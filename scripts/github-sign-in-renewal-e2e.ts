@@ -68,10 +68,14 @@ function fakeGitHub(fault: RenewalFault) {
     renewalStarted: ReturnType<typeof Promise.withResolvers<void>>;
     renewalAnswer: ReturnType<typeof Promise.withResolvers<void>>;
     toolServer: ToolServerAnswer;
-  } = { renewals: 0, holdRenewal: false, renewalStarted, renewalAnswer, toolServer: "ready" };
+    pushes: number;
+  } = { pushes: 0, renewals: 0, holdRenewal: false, renewalStarted, renewalAnswer, toolServer: "ready" };
   const fetch = async (address: string, init: RequestInit): Promise<Response> => {
     const { pathname, hostname } = new URL(address);
-    if (hostname === TOOL_SERVER_HOST) return toolServerReply(github.toolServer, init);
+    if (hostname === TOOL_SERVER_HOST) {
+      if (typeof init.body === "string" && init.body.includes('"push_files"')) github.pushes += 1;
+      return toolServerReply(github.toolServer, init);
+    }
     if (pathname === "/login/device/code") return Response.json({ error: "incorrect_client_credentials" });
     if (pathname !== "/login/oauth/access_token") return Response.json({ installations: [], repositories: [] });
     github.renewals += 1;
@@ -165,11 +169,16 @@ async function withConnection(
 
 const token = (service: GitHubConnectorService) => Effect.runPromise(service.accessToken());
 
-async function connectionError(url: string, authorization: string): Promise<string> {
+async function agentError(
+  url: string,
+  authorization: string,
+  use: (client: Client) => Promise<unknown> = async () => undefined,
+): Promise<string> {
   const client = new Client({ name: "agent-e2e", version: "1.0.0" }, { capabilities: {} });
   const requestInit = { headers: { Authorization: `Bearer ${authorization}` } };
   try {
     await client.connect(asTransport(new StreamableHTTPClientTransport(new URL(url), { requestInit })));
+    await use(client);
     return "";
   } catch (cause) {
     return cause instanceof Error ? cause.message : String(cause);
@@ -182,7 +191,7 @@ async function toolAnswers(service: GitHubConnectorService): Promise<{ agent: st
   const server = service.mcpServer();
   const authorization = await Effect.runPromise(service.mcpAuthorization());
   assert(server && authorization, "The GitHub connection has no tool server.");
-  const agent = await connectionError(server.url, authorization);
+  const agent = await agentError(server.url, authorization);
   const called = await Effect.runPromise(
     callMcpServerTool(
       server,
@@ -193,6 +202,16 @@ async function toolAnswers(service: GitHubConnectorService): Promise<{ agent: st
     ),
   );
   return { agent, openbot: "error" in called ? called.error : JSON.stringify(called.result) };
+}
+
+async function pushError(service: GitHubConnectorService, contentBytes: number): Promise<string> {
+  const server = service.mcpServer();
+  const authorization = await Effect.runPromise(service.mcpAuthorization());
+  assert(server && authorization, "The GitHub connection has no tool server.");
+  const files = [{ path: "large.txt", content: "x".repeat(contentBytes) }];
+  return agentError(server.url, authorization, (client) =>
+    client.callTool({ name: "push_files", arguments: { branch: "main", message: "e2e", files } }),
+  );
 }
 
 const TOOL_SERVER_ANSWERS: [ToolServerAnswer, RegExp][] = [
@@ -309,6 +328,19 @@ try {
     github.toolServer = 401;
     const { openbot } = await toolAnswers(service);
     check(`a sign-in refused during a call gives the reason (${openbot})`, /refused the GitHub sign-in/u.test(openbot));
+  });
+
+  await withConnection("none", 8 * HOUR_MS, async ({ github, start }) => {
+    const service = await start();
+    const limit = 4 * 1024 * 1024;
+    check("a push just under the limit goes to GitHub", (await pushError(service, limit - 1_000)) === "");
+    check("GitHub got the push under the limit", github.pushes === 1);
+    for (const bytes of [limit, 5 * 1024 * 1024, 40 * 1024 * 1024]) {
+      const reason = await pushError(service, bytes);
+      check(`a push of ${bytes} bytes gets the reason (${reason})`, /too large.*at most 4 MB.*Split/u.test(reason));
+    }
+    check("GitHub got no push over the limit", github.pushes === 1);
+    check("a small push works after a refused one", (await pushError(service, 1_000)) === "" && github.pushes === 2);
   });
 
   await withConnection("offline", 8 * HOUR_MS, async ({ start, passHours }) => {
