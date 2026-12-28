@@ -91,6 +91,7 @@ import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { toAgentRemovalFailed } from "../src/backend/agent/agent-removal";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -300,6 +301,7 @@ try {
     browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     approvalAutomation: approvals,
+    deleteWithRevokedApproval: (agentId, remove) => approvals.deleteAgent(agentId, remove).pipe(toAgentRemovalFailed),
   });
   const host = agents;
   approvals.subscribe(() => host.notifyAgentsChanged());
