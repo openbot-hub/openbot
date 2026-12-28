@@ -41,7 +41,7 @@ import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../featu
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
-import { optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
+import { ignoreEarlyPointerAnswers, optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
@@ -76,6 +76,7 @@ export interface QuestionPromptBubbleProps {
   sent?: SentQuestionAnswers | undefined;
   resetOnSubmit?: boolean;
   quietSubmit?: boolean;
+  ignoresEarlyClicks?: boolean;
   onResolutionPresented?: () => void;
   onOpenLink: (url: string) => void;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
@@ -197,8 +198,17 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return page < step ? "prev" : page === step ? "current" : "next";
   };
 
-  function answerOf(question: AgentPromptQuestion): string[] {
+  function typedAnswer(question: AgentPromptQuestion): string {
     const typed = allowsText(question) ? (state.drafts[question.id]?.trim() ?? "") : "";
+    if (question.id !== MCP_ELICITATION_DECISION_QUESTION_ID) return typed;
+    const named = question.options?.find(
+      ({ label }) => optionText(question, label).toLowerCase() === typed.toLowerCase(),
+    );
+    return named?.label ?? typed;
+  }
+
+  function answerOf(question: AgentPromptQuestion): string[] {
+    const typed = typedAnswer(question);
     const picked = state.picks[question.id] ?? [];
     if (!question.multiSelect) return typed ? [typed] : picked.slice(0, 1);
     const labels = (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
@@ -437,6 +447,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
 
   onSettled(() => {
     if (sent) void finishSubmit(sent.answers, sent.accepted);
+    if (card && props.ignoresEarlyClicks) ignoreEarlyPointerAnswers(card, () => !resolved());
   });
 
   onSettled(() =>

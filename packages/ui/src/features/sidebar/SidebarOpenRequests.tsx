@@ -139,6 +139,7 @@ function OpenRequestRow(props: {
                 return (
                   <QuestionPromptBubble
                     questions={current().questions}
+                    ignoresEarlyClicks
                     sendShortcut={props.model.sendShortcut}
                     drafts={draft.value}
                     onDraftsChange={draft.keep}

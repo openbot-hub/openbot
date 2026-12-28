@@ -93,6 +93,7 @@ export function ConversationQuestionPrompt(props: {
                 fallback={
                   <QuestionPromptBubble
                     questions={shownQuestions()}
+                    ignoresEarlyClicks
                     elementRef={(element) => props.elementRef?.(element)}
                     registerComposerAnswer={props.registerComposerAnswer}
                     drafts={typedPromptAnswersOf(entry.key)}

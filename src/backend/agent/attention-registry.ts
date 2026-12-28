@@ -166,6 +166,7 @@ import {
   lateAnswerText,
   locationPromptResult,
   MCP_TOOL_CONSENT_ALLOW_ONCE,
+  mcpAnswersWithinChoices,
   mcpElicitationQuestions,
   mcpElicitationResult,
   mcpToolCallConsent,
@@ -1624,8 +1625,13 @@ export class AttentionRegistry {
       if (Object.keys(answers).some((id) => !questionIds.has(id))) {
         throw new Error(sourceText("error.backend.promptAnswerMismatch"));
       }
+      const mcpAnswers =
+        pending.responseKind === "mcp-elicitation"
+          ? mcpAnswersWithinChoices(pending.params, pending.questions, answers)
+          : answers;
       const typedOutsideChoices =
-        !pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers);
+        mcpAnswers === null ||
+        (!pending.detached && !pending.uiBlock && answersOutsideChoices(pending.params, answers));
       const typedTarget = typedOutsideChoices ? this.#lateAnswerTarget(pending.agentId, pending.publicThreadId) : null;
       if (typedOutsideChoices && !typedTarget)
         throw new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly"));
@@ -1658,7 +1664,9 @@ export class AttentionRegistry {
                   : pending.responseKind === "dynamic-tool"
                     ? dynamicPromptResult(pending.questions, answers, responder?.teammate)
                     : pending.responseKind === "mcp-elicitation"
-                      ? mcpElicitationResult(pending.params, answers)
+                      ? mcpAnswers
+                        ? mcpElicitationResult(pending.params, mcpAnswers)
+                        : expiredPromptResult("mcp-elicitation")
                       : {
                           answers: Object.fromEntries(
                             Object.entries(answers).map(([id, values]) => [
@@ -1713,10 +1721,9 @@ export class AttentionRegistry {
             preview,
           );
         } else {
-          const resolution = answeredByTeammate(
-            answeredPromptResolution(pending.questions, answers),
-            responder?.teammate,
-          );
+          const resolution: AgentPromptResolution = mcpAnswers
+            ? answeredByTeammate(answeredPromptResolution(pending.questions, mcpAnswers), responder?.teammate)
+            : { status: "cancelled", closedBy: "message" };
           this.#resolvePersistedPrompt(pending, resolution);
           this.#showWelcomeAnswer(pending, resolution, responder);
         }
@@ -1743,7 +1750,10 @@ export class AttentionRegistry {
         this.#sendLateAnswer(
           pending.agentId,
           typedTarget,
-          lateAnswerText(pending.questions, answers),
+          lateAnswerText(
+            pending.questions.filter((question) => !question.isSecret),
+            answers,
+          ),
           responder?.sender,
         );
       this.#emitRuntimeSnapshot();

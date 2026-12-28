@@ -735,6 +735,36 @@ export function answersOutsideChoices(params: unknown, answers: Readonly<Record<
   );
 }
 
+function mcpAnswerChoices(params: unknown, question: AgentPromptQuestion): string[] | null {
+  if (question.isSecret) return null;
+  if (question.id === MCP_ELICITATION_DECISION_QUESTION_ID) return question.options?.map(({ label }) => label) ?? null;
+  const property = getRecord(getRecord(getRecord(params, "requestedSchema"), "properties"), question.id);
+  if (!property) return null;
+  if (property.type === "boolean") return ["Yes", "No", "true", "false", "1", "0"];
+  const choices = elicitationChoices(property)?.flatMap(({ text }) => [text, elicitationOptionLabel(text)]);
+  return choices?.length ? choices : null;
+}
+
+export function mcpAnswersWithinChoices(
+  params: unknown,
+  questions: readonly AgentPromptQuestion[],
+  answers: Record<string, string[]>,
+): Record<string, string[]> | null {
+  const matched = { ...answers };
+  for (const question of questions) {
+    const choices = mcpAnswerChoices(params, question);
+    if (!choices) continue;
+    const labels: string[] = [];
+    for (const value of answerValues(answers, question.id)) {
+      const label = choices.includes(value) ? value : choices.find((choice) => choiceKey(choice) === choiceKey(value));
+      if (label === undefined) return null;
+      labels.push(label);
+    }
+    if (Object.hasOwn(answers, question.id)) matched[question.id] = labels;
+  }
+  return matched;
+}
+
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   if (Object.keys(answers).length === 0) return "";
   if (questions.some((question) => answerValues(answers, question.id).length > 0)) return "";
