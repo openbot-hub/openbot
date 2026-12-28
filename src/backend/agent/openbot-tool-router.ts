@@ -3900,6 +3900,7 @@ export class OpenBotToolRouter {
       senderAgentId,
       this.#routineFlowTools?.() ?? null,
       new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
+      (routineId) => this.#routines.answerPlace(routineId),
     );
     if (flowResult) return flowResult;
 

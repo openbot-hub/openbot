@@ -1305,12 +1305,12 @@ export class RoutineScheduler implements RoutineDueSource {
     return agentId === senderAgentId ? undefined : this.#conversation.requireKnownAgent(agentId).name;
   }
 
-  #answerPlace(routineId: string): RoutineAnswerPlace | null {
+  answerPlace(routineId: string): RoutineAnswerPlace | null {
     return this.#hooks.answerPlace?.(routineId) ?? null;
   }
 
   #savedByTool(routine: Routine, args: DynamicRecord) {
-    const place = this.#answerPlace(routine.id);
+    const place = this.answerPlace(routine.id);
     return { ...routineSavedByTool(routine, args), ...routineAnswersSentTo(place), ...routineAnswersNote([place]) };
   }
 
@@ -1331,7 +1331,7 @@ export class RoutineScheduler implements RoutineDueSource {
         .map(({ instruction, ...routine }) => ({
           ...routine,
           ...(onlyId === null ? routineListInstruction(instruction) : { instruction }),
-          ...routineAnswersSentTo(this.#answerPlace(routine.id)),
+          ...routineAnswersSentTo(this.answerPlace(routine.id)),
           lastRun: this.#lastRun(agentId, routine.id),
         }));
       return openBotToolResult({
@@ -1339,7 +1339,7 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(routines.some((routine) => "instructionLength" in routine)
           ? { omittedInstructions: ROUTINE_LIST_OMITTED_NOTE }
           : {}),
-        ...routineAnswersNote(routines.map((routine) => this.#answerPlace(routine.id))),
+        ...routineAnswersNote(routines.map((routine) => this.answerPlace(routine.id))),
         webhookRoutines: this.#routines.listRecords(agentId).flatMap((routine) =>
           routine.trigger.kind === "webhook" && shown(routine)
             ? [
