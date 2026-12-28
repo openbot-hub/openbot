@@ -1787,6 +1787,26 @@ plugin has no key in it, and OpenBot does not change OpenCode's own row: an Open
 keeps its key, and that key works in OpenBot again after the user removes the saved key. OpenCode 1
 has no such row and gets no plugin. A custom provider with the ID `opencode-go` gets none either.
 
+Some endpoints count the thinking inside the output limit and refuse a limit that is not larger than
+their thinking budget: HTTP 400, `max_completion_tokens [32000] must be greater than thinking_budget
+[32768]` (#43571). OpenCode sends 32,000 for a model with no output limit, and OpenBot gives it at most
+16,384 for a model with only a context window. The plugin folder `opencode/openbot-thinking-limit` of
+`provider-state` (`opencode-thinking-limit-plugin.ts`) handles only this refusal. Its `http.response` hook
+gives OpenCode status 503, so OpenCode sends the request again with its own timeouts, proxy and Stop.
+The `retry` hook sets the wait to 0, and the request hooks leave the limit out for that model until
+OpenCode restarts. The hook is registered only for a provider with a model that has no saved limit:
+
+- `savedLimits` in the plugin options says for each model of a custom endpoint if the user saved a Max
+  output. A saved Max output always stays.
+- For a model of the user's own OpenCode configuration, a limit of 32,000 counts as not saved, because
+  OpenCode reports its default as a limit.
+- When the request without a limit is refused with HTTP 400 too, the plugin gives the first refusal
+  back and forgets the model.
+
+`openCodeRetryUpdate` hides the retry notice of this refusal. When the refusal stays, the chat shows
+`error.provider.customEndpointThinkingLimit`, or `error.provider.opencodeThinkingLimit` for a model that
+is not from a custom endpoint of OpenBot. OpenCode 1 gets no plugin.
+
 When the user is signed in to an OpenCode account (a `credential` row for `opencode`), OpenCode takes
 the `opencode-go` provider from that account and ties it to the sign-in with `sourceConnection`. It
 hides a provider whose `sourceConnection` is not the active connection of its `integrationID`. So the

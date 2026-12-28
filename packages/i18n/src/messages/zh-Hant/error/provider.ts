@@ -257,6 +257,8 @@ export const messages = {
     "端點「{provider}」需要 API 金鑰。請在「伺服器設定 → 供應商」中新增金鑰，然後重試。",
   "error.provider.customEndpointEffortRefused":
     "端點「{provider}」拒絕了此模型的推理強度。請在「伺服器設定 → 供應商」中編輯「{provider}」。在「推理強度」中只保留此模型接受的強度，或選擇「不推理」。然後重試。",
+  "error.provider.customEndpointThinkingLimit":
+    "此模型的思考需要高於 {tokens} 個 token 的輸出上限。請在「伺服器設定 → 供應商」中編輯「{provider}」，為此模型設定上下文視窗和更大的最大輸出。也可以選擇更低的強度或其他模型。",
   "error.provider.customEndpointEffortNeeded":
     "此模型需要以下推理強度之一：{levels}。請在「伺服器設定 → 供應商」中編輯「{provider}」。在「推理強度」中只選擇這些強度。然後重試。",
   "error.provider.customEndpointNotFound":
@@ -330,6 +332,8 @@ export const messages = {
   "error.provider.opencodeIncompleteReply": "模型的回覆中斷了或無效。請重新發送訊息，或改用其他模型。\n{detail}",
   "error.provider.opencodeOutputLimit":
     "模型的回覆三次超出了輸出上限，因此本輪已停止。請選擇更低的強度或其他模型，然後重新發送訊息。",
+  "error.provider.opencodeThinkingLimit":
+    "此模型的思考需要高於 {tokens} 個 token 的輸出上限。請選擇更低的強度或其他模型，或在 OpenCode 配置中為此模型設定更大的輸出上限。然後重試。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回覆三次超出了輸出上限，因此本輪已停止。請在設定中開啟自定義供應商，點選此端點的編輯，為該模型設定更大的最大輸出。也可以選擇更低的強度或其他模型。",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":

@@ -298,6 +298,8 @@ export const messages = {
     '"{provider}" uç noktası bir API anahtarı gerektiriyor. Anahtarı Sunucu ayarları → Sağlayıcılar bölümünde ekleyin, ardından tekrar deneyin.',
   "error.provider.customEndpointEffortRefused":
     '"{provider}" uç noktası bu modelin akıl yürütme eforunu reddetti. Sunucu ayarları → Sağlayıcılar bölümünde "{provider}" öğesini düzenleyin. Efor altında yalnızca bu modelin kabul ettiği düzeyleri bırakın veya Akıl yürütme yok seçeneğini seçin. Ardından tekrar deneyin.',
+  "error.provider.customEndpointThinkingLimit":
+    'Bu modelin düşünmek için {tokens} token üzerinde bir çıktı sınırına ihtiyacı var. Sunucu ayarları → Sağlayıcılar bölümünde "{provider}" öğesini düzenleyin; Bağlam penceresi ve daha büyük bir En fazla çıktı girin. Ya da daha düşük bir efor veya başka bir model seçin.',
   "error.provider.customEndpointEffortNeeded":
     'Bu model şu akıl yürütme eforlarından birini gerektiriyor: {levels}. Sunucu ayarları → Sağlayıcılar bölümünde "{provider}" öğesini düzenleyin. Efor altında yalnızca bu düzeyleri seçin. Ardından tekrar deneyin.',
   "error.provider.customEndpointNotFound":
@@ -373,6 +375,8 @@ export const messages = {
     "Modelin yanıtı yarıda kesildi veya geçerli değildi. Mesajınızı tekrar gönderin veya başka bir model seçin.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "Modelin yanıtı üç kez çıktı sınırını aştı, bu yüzden tur durdu. Daha düşük bir efor veya başka bir model seçin, sonra mesajınızı yeniden gönderin.",
+  "error.provider.opencodeThinkingLimit":
+    "Bu modelin düşünmek için {tokens} token üzerinde bir çıktı sınırına ihtiyacı var. Daha düşük bir efor veya başka bir model seçin ya da OpenCode yapılandırmanızda bu model için daha büyük bir çıktı sınırı belirleyin. Ardından tekrar deneyin.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Modelin yanıtı üç kez çıktı sınırını aştı, bu yüzden tur durdu. Ayarlar'da Özel sağlayıcı'yı açın, bu uç noktada Düzenle'ye tıklayın ve bu model için daha büyük bir En fazla çıktı değeri girin. Ya da daha düşük bir efor veya başka bir model seçin.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
