@@ -103,9 +103,11 @@ export function pastedLetterCode(text: string, length: number): string {
   const words = [...text.matchAll(/[0-9A-Za-z]+/gu)].map((match) => ({ at: match.index, text: match[0] }));
   const found = words.flatMap((_, index) => codeAt(text, words, index, length) ?? []);
   const isWhole = (code: string) => words.some((word) => word.text === code);
-  const codes = [...found.filter(isWhole), ...found.filter((code) => !isWhole(code))];
-  const code = codes.find((item) => !/^[A-Za-z]+[0-9]+$/u.test(item)) ?? codes[0];
-  if (code) return code;
+  const whole = found.filter(isWhole);
+  const clear = whole.find((code) => !/^[A-Za-z]+[0-9]+$/u.test(code));
+  if (clear) return clear;
+  if (whole.length > 0 && whole.length < found.length) return "";
+  if (found[0]) return found[0];
   const digits = characters.replace(/[^0-9]/gu, "");
   if (digits.length === length || digits === characters) return digits.slice(0, length);
   const capitals = words.filter((word) => word.text.length === length && /^[A-Z]+$/u.test(word.text));
