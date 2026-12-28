@@ -45,6 +45,7 @@ async function createSkillContext(root: string, agentId: string, skillText: stri
   const editBeforeBackup = (target: string, edit: () => Promise<void>) => {
     pendingEdit = { target, edit };
   };
+  const heldFolders = new Set<string>();
   const service = new SkillMarketplaceService(
     auth,
     agents,
@@ -62,6 +63,7 @@ async function createSkillContext(root: string, agentId: string, skillText: stri
         pendingEdit = undefined;
         await edit();
       }
+      if (heldFolders.has(from)) throw Object.assign(new Error("The folder is in use."), { code: "EPERM" });
       await rename(from, to);
     },
   );
@@ -81,6 +83,7 @@ async function createSkillContext(root: string, agentId: string, skillText: stri
     agents,
     editBeforeBackup,
     editIsPending,
+    heldFolders,
   };
 }
 

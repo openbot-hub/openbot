@@ -1424,7 +1424,15 @@ const replaceTargets = Effect.fn("SkillMarketplace.replaceTargets")(function* (
       for (const target of options?.removals ?? []) {
         if (!(yield* pathExists(target))) continue;
         const backup = `${target}.openbot-backup-${randomUUID()}`;
-        yield* setAsideFolder(target, backup);
+        const setAside = yield* Effect.result(setAsideFolder(target, backup));
+        if (Result.isFailure(setAside)) {
+          if (!isHeldTargetError(setAside.failure.cause)) return yield* setAside.failure;
+          const held = yield* readSkillFiles(target).pipe(Effect.mapError(() => setAside.failure));
+          yield* verify(target, target);
+          completed.push({ target, backup: null, previous: held });
+          yield* removeSkillFolder(target);
+          continue;
+        }
         completed.push({ target, backup });
         yield* verify(target, backup);
       }
@@ -1444,7 +1452,11 @@ const replaceTargets = Effect.fn("SkillMarketplace.replaceTargets")(function* (
         continue;
       }
       if (item.previous) {
-        yield* overwriteSkillFolder(item.target, item.previous).pipe(Effect.ignore);
+        yield* (
+          item.written
+            ? overwriteSkillFolder(item.target, item.previous)
+            : writeFiles(item.target, item.previous.files, item.previous.executable)
+        ).pipe(Effect.ignore);
         continue;
       }
       if (item.written) yield* skillIO(() => rm(item.target, { recursive: true, force: true }));

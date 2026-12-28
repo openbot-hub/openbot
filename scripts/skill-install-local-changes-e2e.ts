@@ -37,6 +37,16 @@ async function reviseFrom(context: SkillContext, expectedRevision: number, sourc
   return failure(context.tools.revise({ agentId: AGENT_ID, skillId: context.skillId, expectedRevision, sourcePath }));
 }
 
+async function onWindows<T>(run: () => Promise<T>): Promise<T> {
+  const platform = process.platform;
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    return await run();
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+  }
+}
+
 const { report, scenario } = skillScenarios(AGENT_ID, "openbot-skill-7072-", skillMarkdown("First.", "Revision 1."));
 
 await scenario("A Finder file in an installed copy is not a local change", async (context) => {
@@ -687,6 +697,38 @@ await scenario("An edit to a removed pack child rolls back the parent and both c
     assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
   return { refusal, afterConfirmation: await installedState(context) };
 });
+
+await scenario(
+  "A held folder of a removed pack child is removed in place and comes back on rollback",
+  async (context) => {
+    const { workspace, slug, skillId, service, library } = context;
+    const input = { agentId: AGENT_ID, skillId };
+    const child = `${slug}-extra`;
+    const childText = skillMarkdown("Extra.", "Child.");
+    const bundle = zipSync({
+      "SKILL.md": Buffer.from(skillMarkdown("First.", "Revision 2.")),
+      [`skills/${child}/SKILL.md`]: Buffer.from(childText),
+    });
+    await Effect.runPromise(library.reviseFromBundle(skillId, 1, bundle));
+    await Effect.runPromise(service.install(input));
+    await Effect.runPromise(library.revise(AGENT_ID, skillId, 2, "source"));
+    const held = join(workspace, ".agents/skills", child);
+    const target = join(workspace, ".claude/skills", child);
+    const edit = skillMarkdown("Extra.", "Edited child.");
+    context.heldFolders.add(held);
+    context.editBeforeBackup(target, () => writeFile(join(target, "SKILL.md"), edit));
+    const refusal = await onWindows(() => failure(service.install(input)));
+    assert.equal(refusal, REFUSED);
+    assert.equal(await readFile(join(held, "SKILL.md"), "utf8"), childText);
+    assert.equal(await readFile(join(target, "SKILL.md"), "utf8"), edit);
+    assert.equal(await installedState(context), "modified@2");
+    const replace = await onWindows(() => failure(service.install({ ...input, replaceModified: true })));
+    assert.equal(replace, null);
+    for (const folder of [".agents/skills", ".claude/skills"])
+      assert.deepEqual(await readdir(join(workspace, folder)), [slug]);
+    return { refusal, afterConfirmation: await installedState(context) };
+  },
+);
 
 await scenario("A save during an update on overlay storage keeps the edit", async (context) => {
   const { workspace, slug, skillId, service, library } = context;
