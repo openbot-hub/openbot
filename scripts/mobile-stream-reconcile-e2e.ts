@@ -1105,14 +1105,17 @@ function closedCardAtAnOlderMessage() {
     store.applyPage(newest);
     if (place === "older page") store.applyAround(page(10, [card(null)]));
     else store.applyPage(page(10, [card(null)]), "newest");
-    check(`closed card, ${place}: another request reads no card`, !store.openQuestionsBeforeLatest(AGENT, "x").length);
-    const reads = store.openQuestionsBeforeLatest(AGENT, "card-1");
-    check(`closed card, ${place}: the closed request reads its card again`, reads.join() === card(null).id, reads);
+    store.noteClosedQuestion(AGENT, "another-card");
+    check(`closed card, ${place}: an open card is not read`, store.unsettledRowsBeforeLatest(AGENT).length === 0);
+    store.noteClosedQuestion(AGENT, "card-1");
+    for (const id of store.unsettledRowsBeforeLatest(AGENT)) store.replaceMessage(page(9, [card("answered")]), id);
+    const reads = store.unsettledRowsBeforeLatest(AGENT);
+    check(`closed card, ${place}: a read that came too late is done again`, reads.join() === card(null).id, reads);
     for (const id of reads) store.replaceMessage(page(11, [card("answered")]), id);
     check(`closed card, ${place}: the card shows its answer`, resolutionOf(store) === "answered", resolutionOf(store));
     check(
       `closed card, ${place}: an answered card is not read again`,
-      store.openQuestionsBeforeLatest(AGENT, "card-1").length === 0,
+      store.unsettledRowsBeforeLatest(AGENT).length === 0,
     );
     unsubscribe();
   }

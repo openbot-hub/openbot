@@ -91,6 +91,7 @@ export class MobileConversationStore {
   #cached = new Set<string>();
   readonly #prefetched = new Set<string>();
   #beforeDetach = new Map<string, ConversationPage>();
+  #closedQuestions = new Map<string, Set<string>>();
 
   constructor(private schedule: (flush: () => void) => () => void) {}
 
@@ -224,6 +225,7 @@ export class MobileConversationStore {
     this.#loads.delete(agentId);
     this.#olderLoads.delete(agentId);
     this.#beforeDetach.delete(agentId);
+    this.#closedQuestions.delete(agentId);
     this.#callListeners(agentId);
   }
 
@@ -404,29 +406,25 @@ export class MobileConversationStore {
     this.#publish(page.agentId, replayed?.entry ?? next);
   }
 
-  #messagesBeforeLatest(agentId: string, current: MobileConversation): ConversationMessage[] {
-    if (current.detached) return current.messages;
-    const firstId = this.#latestPages.get(agentId)?.firstId;
-    const latestStart = firstId ? current.messages.findIndex((message) => message.id === firstId) : -1;
-    return current.messages.slice(0, Math.max(latestStart, 0));
-  }
-
-  openQuestionsBeforeLatest(agentId: string, requestId: string | number): string[] {
-    const current = this.#entries.get(agentId);
-    if (!current) return [];
-    return this.#messagesBeforeLatest(agentId, current).flatMap(({ id, questionPrompt }) =>
-      questionPrompt?.resolution === null && String(questionPrompt.requestId) === String(requestId) ? [id] : [],
-    );
+  noteClosedQuestion(agentId: string, requestId: string | number) {
+    const closed = this.#closedQuestions.get(agentId) ?? new Set();
+    this.#closedQuestions.set(agentId, closed.add(String(requestId)));
   }
 
   unsettledRowsBeforeLatest(agentId: string): string[] {
     const current = this.#entries.get(agentId);
     if (!current) return [];
-    const before = this.#messagesBeforeLatest(agentId, current);
+    const firstId = this.#latestPages.get(agentId)?.firstId;
+    const latestStart = firstId ? current.messages.findIndex((message) => message.id === firstId) : -1;
+    const before = current.detached ? current.messages : current.messages.slice(0, Math.max(latestStart, 0));
+    const closed = this.#closedQuestions.get(agentId);
+    const closedQuestions = before.flatMap(({ id, questionPrompt }) =>
+      questionPrompt?.resolution === null && closed?.has(String(questionPrompt.requestId)) ? [id] : [],
+    );
     const endedStreaming = before.flatMap((message) =>
       message.status === "streaming" && message.turnId !== current.activeTurnId ? [message.id] : [],
     );
-    return [...new Set([...openExchangesOutside(before, []), ...endedStreaming])];
+    return [...new Set([...openExchangesOutside(before, []), ...endedStreaming, ...closedQuestions])];
   }
 
   replaceMessage(page: ConversationPage, messageId: string) {

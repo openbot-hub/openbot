@@ -1636,9 +1636,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   }, [workspaceCache, session.apiUrl, session.user.id, installHosts, restoreCachedServer, restoreCachedPages]);
 
   const unsettledRowReads = useRef(new Map<string, { again: boolean }>());
-  const refreshRows = useCallback(
-    (agentId: string, messageIds: readonly string[], serverId: string | null) => {
-      for (const messageId of messageIds) {
+  const refreshUnsettledRows = useCallback(
+    (agentId: string, serverId = activeServerIdRef.current) => {
+      for (const messageId of conversationStore.unsettledRowsBeforeLatest(agentId)) {
         const key = `${agentId}\0${messageId}`;
         const running = unsettledRowReads.current.get(key);
         if (running) {
@@ -1670,11 +1670,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
     },
     [request, conversationStore],
-  );
-  const refreshUnsettledRows = useCallback(
-    (agentId: string, serverId = activeServerIdRef.current) =>
-      refreshRows(agentId, conversationStore.unsettledRowsBeforeLatest(agentId), serverId),
-    [refreshRows, conversationStore],
   );
   const latestPageSize = useCallback(
     (agentId: string) => {
@@ -2543,12 +2538,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           persistServer(serverId);
         }
       } else if (event.type === "agent-input-resolved") {
-        if (event.kind === "prompt")
-          refreshRows(
-            event.agentId,
-            conversationStore.openQuestionsBeforeLatest(event.agentId, event.requestId),
-            serverId,
-          );
+        if (event.kind === "prompt" && conversationStore.get(event.agentId)) {
+          conversationStore.noteClosedQuestion(event.agentId, event.requestId);
+          refreshUnsettledRows(event.agentId, serverId);
+        }
       } else if (event.type === "conversation-invalidated") {
         if (
           conversationStore.get(event.agentId) &&
@@ -2582,7 +2575,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       applyHostColors,
       loadConversation,
       loadFinishedChat,
-      refreshRows,
       refreshUnsettledRows,
       persistServer,
       replaceServerAgents,
