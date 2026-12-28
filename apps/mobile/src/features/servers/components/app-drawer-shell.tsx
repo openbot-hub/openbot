@@ -344,9 +344,12 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     [dragStart, drawerOpenOnUI, drawerProgress, drawerSpring, drawerWidth, finishClosing, finishOpening],
   );
 
-  const surfaceStyle = useAnimatedStyle(() =>
+  const surfaceTranslateStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }],
+  }));
+  const surfaceRadiusStyle = useAnimatedStyle(() =>
     isAndroid
-      ? { transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }] }
+      ? { borderRadius: drawerProgress.get() > 0 ? surfaceCornerRadius : 0 }
       : {
           borderRadius: interpolate(
             drawerProgress.get(),
@@ -354,13 +357,14 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
             [0, surfaceCornerRadius],
             Extrapolation.CLAMP,
           ),
-          transform: [{ translateX: drawerProgress.get() * drawerWidth * END_X }],
         },
   );
-  const androidSurfaceEdgeStyle = useAnimatedStyle(() => {
-    const shown = drawerProgress.get() > 0;
-    return { borderRadius: shown ? surfaceCornerRadius : 0, elevation: shown ? DRAWER_SURFACE_ELEVATION : 0 };
-  });
+  const androidElevationStyle = useAnimatedStyle(() => ({
+    elevation: drawerProgress.get() > 0 ? DRAWER_SURFACE_ELEVATION : 0,
+  }));
+  const shadowOpacityStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(drawerProgress.get(), [0, DRAWER_SURFACE_ROUNDING_PROGRESS], [0, 1], Extrapolation.CLAMP),
+  }));
   const drawerStyle = useAnimatedStyle(() => ({
     opacity: isAndroid && drawerProgress.get() <= 0 ? 0 : interpolate(drawerProgress.get(), [0, 1], [0.55, 1]),
     transform: [{ translateX: interpolate(drawerProgress.get(), [0, 1], [-24 * END_X, 0]) }],
@@ -455,6 +459,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
                 servers={servers}
                 session={session}
                 bottomInset={insets.bottom}
+                cornerOverlap={surfaceCornerRadius}
                 sideInset={drawerSideInset}
                 topInset={insets.top}
                 onNavigate={navigateAfterClosing}
@@ -471,40 +476,66 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
             <GestureDetector gesture={openingGesture}>
               <Animated.View
-                className="flex-1 overflow-hidden bg-background"
-                style={
-                  isAndroid
-                    ? [{ borderCurve: "continuous" }, androidSurfaceEdgeStyle, surfaceStyle]
-                    : [
-                        {
-                          borderCurve: "continuous",
-                          boxShadow: `${-12 * END_X}px 0 32px rgba(0, 0, 0, 0.28)`,
-                        },
-                        surfaceStyle,
-                      ]
-                }
+                className={isAndroid ? "flex-1 bg-background" : "flex-1"}
+                style={[
+                  isAndroid ? { borderCurve: "continuous" } : null,
+                  isAndroid ? androidElevationStyle : null,
+                  isAndroid ? surfaceRadiusStyle : null,
+                  surfaceTranslateStyle,
+                ]}
               >
-                <Animated.View collapsable={false} className="flex-1" style={contentTouchStyle}>
-                  {children}
-                </Animated.View>
-                <Animated.View
-                  className="absolute inset-0"
-                  style={scrimTouchStyle}
-                  accessibilityElementsHidden={!drawerOpen}
-                  importantForAccessibility={drawerOpen ? "auto" : "no-hide-descendants"}
-                >
-                  {isAndroid ? null : (
-                    <Animated.View className="absolute inset-0" pointerEvents="none" style={blurStyle}>
-                      <BlurView intensity={5} style={{ flex: 1 }} tint="systemThickMaterial" />
-                    </Animated.View>
-                  )}
-                  <Animated.View className="absolute inset-0 bg-drawer-scrim" pointerEvents="none" style={scrimStyle} />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("mobile.server.drawer.close")}
-                    className="flex-1"
-                    onPress={closeDrawer}
+                {isIOS ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      {
+                        backgroundColor: "#000000",
+                        borderCurve: "continuous",
+                        borderRadius: Math.max(0, surfaceCornerRadius - 1),
+                        bottom: 1,
+                        left: 1,
+                        position: "absolute",
+                        right: 1,
+                        shadowColor: "#000000",
+                        shadowOffset: { width: -12 * END_X, height: 0 },
+                        shadowOpacity: 0.28,
+                        shadowRadius: 16,
+                        top: 1,
+                      },
+                      shadowOpacityStyle,
+                    ]}
                   />
+                ) : null}
+                <Animated.View
+                  className="flex-1 overflow-hidden"
+                  style={[{ borderCurve: "continuous" }, surfaceRadiusStyle]}
+                >
+                  <Animated.View collapsable={false} className="flex-1 bg-background" style={contentTouchStyle}>
+                    {children}
+                  </Animated.View>
+                  <Animated.View
+                    className="absolute"
+                    style={[{ bottom: -1, left: -1, right: -1, top: -1 }, scrimTouchStyle]}
+                    accessibilityElementsHidden={!drawerOpen}
+                    importantForAccessibility={drawerOpen ? "auto" : "no-hide-descendants"}
+                  >
+                    {isAndroid ? null : (
+                      <Animated.View className="absolute inset-0" pointerEvents="none" style={blurStyle}>
+                        <BlurView intensity={5} style={{ flex: 1 }} tint="systemThickMaterial" />
+                      </Animated.View>
+                    )}
+                    <Animated.View
+                      className="absolute inset-0 bg-drawer-scrim"
+                      pointerEvents="none"
+                      style={scrimStyle}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("mobile.server.drawer.close")}
+                      className="flex-1"
+                      onPress={closeDrawer}
+                    />
+                  </Animated.View>
                 </Animated.View>
               </Animated.View>
             </GestureDetector>

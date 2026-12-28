@@ -21,11 +21,13 @@ const FADE_STOPS = Array.from({ length: 17 }, (_, index) => {
 export const DrawerEdgeBlur = memo(function DrawerEdgeBlur({
   edge,
   left,
+  right = 0,
   target,
   barHeight,
 }: {
   edge: "top" | "bottom";
   left: number;
+  right?: number;
   target: RefObject<ViewInstance | null>;
   barHeight: number;
 }) {
@@ -66,7 +68,7 @@ export const DrawerEdgeBlur = memo(function DrawerEdgeBlur({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ height, left, position: "absolute", right: 0, [edge]: 0, zIndex: 10 }}
+      style={{ height, left, position: "absolute", right, [edge]: 0, zIndex: 10 }}
     >
       {isIOS
         ? BLUR_LAYER_ENDS.map((end, index) => (
