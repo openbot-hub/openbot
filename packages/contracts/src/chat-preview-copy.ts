@@ -53,6 +53,7 @@ function writeSelection(event: ClipboardEvent, page: Document): void {
   for (let index = 0; index < selection.rangeCount; index += 1) {
     copy.append(copyRange(selection.getRangeAt(index), page, view));
   }
+  if (!copy.textContent?.trim()) return;
   event.clipboardData.setData("text/plain", text);
   event.clipboardData.setData("text/html", copy.innerHTML);
   event.preventDefault();
