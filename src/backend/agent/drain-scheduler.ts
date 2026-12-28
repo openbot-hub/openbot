@@ -2596,7 +2596,7 @@ export class DrainScheduler {
   }
 
   answeredRoutine(delivery: DeliveryContext["delivery"]): AnsweredRoutine | null {
-    if (delivery.sender.kind !== "agent" || !delivery.replyToMessageId) return null;
+    if (delivery.sender.kind !== "agent") return null;
     const run = this.#mailbox.routineDeliveryOfAnswer(delivery);
     if (run?.delivery.sender.kind !== "routine" || !this.#runsInOwnSession(run)) return null;
     return { routineName: run.delivery.sender.routineName, task: run.delivery.text };
@@ -2966,9 +2966,9 @@ function routineTaskOnce(
   delivery: DeliveryContext["delivery"],
   sentRequestIds: Set<string>,
 ): AnsweredRoutine | null {
-  const requestId = delivery.replyToMessageId;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
-  if (!routine || !requestId || !fromTeammate) return routine;
+  if (!routine || (delivery.replyToMessageId && !fromTeammate)) return routine;
+  const requestId = delivery.replyToMessageId ?? `task-report:${routine.task}`;
   if (sentRequestIds.has(requestId)) return { ...routine, task: null };
   sentRequestIds.add(requestId);
   return routine;

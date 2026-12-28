@@ -197,6 +197,12 @@ interface StoredMessage {
   createdAt: string;
 }
 
+export interface RoutineRunBrief {
+  deliveryId: string;
+  taskId: string;
+  turnId: string;
+}
+
 type QueueEditOutcome = "save" | "cancel";
 
 interface StoredFinishedEdit {
@@ -549,6 +555,7 @@ export class MailboxStore {
   #keptRequestHolders: KeptIndex<StoredMessage, Map<string, Set<string>>> | undefined;
   #keptAnsweredKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptThreadStarters: KeptIndex<StoredMessage, Map<string, string | null>> | undefined;
+  #keptBriefTurns: KeptIndex<StoredMessage, Map<string, string | undefined>> | undefined;
   #keptAgentReplyKeys: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptExecutionMessageIds: KeptIndex<StoredMessage, Set<string>> | undefined;
   #keptMessageFiles: KeptIndex<StoredMessage, FileIndex> | undefined;
@@ -4252,6 +4259,24 @@ export class MailboxStore {
       return this.routineDeliveryOfTurns(delivery.recipientAgentId, [answer.requestTurnId], answer.taskId);
     return delivery.replyToMessageId
       ? this.#routineDeliveryOfRequest(delivery.recipientAgentId, delivery.replyToMessageId)
+      : null;
+  }
+
+  routineRunOfBrief(agentId: string, taskId: string): RoutineRunBrief | null {
+    this.#keptBriefTurns = extendKeptIndex(
+      this.#keptBriefTurns,
+      this.#state.messages,
+      () => new Map(),
+      (turns, message) => {
+        if (message.taskId && message.sender.kind === "agent" && message.expectsReply !== false)
+          turns.set(message.taskId, message.requestTurnId);
+      },
+    );
+    const turnId = this.#keptBriefTurns.index.get(taskId);
+    const run = turnId ? this.routineDeliveryOfTurns(agentId, [turnId]) : null;
+    const runTaskId = run && this.taskIdForDelivery(run.delivery.id);
+    return turnId && runTaskId && this.routineDeliveryOfTurns(agentId, [turnId], runTaskId)
+      ? { deliveryId: run.delivery.id, taskId: runTaskId, turnId }
       : null;
   }
 

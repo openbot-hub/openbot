@@ -1031,6 +1031,12 @@ turns, background work, queued messages and open requests to end. This includes 
 and to channels (`ChannelRequestReturns.awaitsResult`). A channel request that is queued, running or
 waiting keeps the thread open until its result is in the queue of the thread. The request stores the
 turn that sent it (`senderTurnId`), so the answer finds its routine run.
+A `start_task` task that a routine run started also keeps the thread open until the task report is in the queue
+of the thread (`AgentTasks.#owesRoutineReport`, #43118). The brief stores the turn that sent it (`requestTurnId`),
+also over a restart, so the report goes to the routine thread with the task of the routine, and the answer follows
+the report setting of the run. The pages and files of the task go to the same place as that answer. The last brief
+decides: after a `message_task` from the main chat, the report goes to the main chat. When the routine thread is
+closed, the report goes to the main chat too.
 It also waits for an open question card in that thread.
 When a provider stops the call of a question in a routine thread, as Devin does after 120 s, the card stays open
 after the run (`LateAnswerTarget.untilNextRun`, #41902). It stays until the user answers it, writes in the thread, the
@@ -2355,8 +2361,9 @@ look at the same job again. Work that does not need the event continues on a "co
 check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
 recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
-`start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
-reports there when its turn ends on the wait, also when a routine started the task. A wait that a routine
+`start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because such a task
+reports there when its turn ends on the wait. When a routine run started the task, the wait also counts for the
+thread of the routine, which gets the report (`AgentTasks.reportsToThread`). A wait that a routine
 run opened counts for the main chat and for the thread of the routine, because the run shows its report in
 the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
 where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers

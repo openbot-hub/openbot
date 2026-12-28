@@ -1393,6 +1393,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waitsForUser: (agentId, threadId) => this.#attention.waitsForUser(agentId, threadId),
         activeRoutineIds: (agentId) => this.#routines.activeRoutineIds(agentId),
         awaitsChannelResult: (agentId, taskId) => this.#channelRequestReturns.awaitsResult(agentId, taskId, null),
+        routineReportThread: (agentId, deliveryId) => {
+          const run = this.#routines.runForDelivery(deliveryId);
+          const route = run && this.#routines.cards.route(run);
+          if (!route?.returnAnswer || !this.#routines.cards.hasSource(agentId, route)) return null;
+          return route.sideThreadId ?? store.get(agentId)?.threadId ?? null;
+        },
         sideProgress: (taskId) => this.#meet?.taskProgress(taskId),
         sideSessionActive: (taskId) => this.#meet?.hasWorkThread(taskId) ?? false,
         archived: Effect.fn("AgentService.archivedTasks")(function* (
@@ -3298,9 +3304,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             agentId,
             (chat) =>
               chat === taskId ||
-              (taskId === null &&
-                chat !== null &&
-                (this.#tasks.reportsToMainChat(agentId, chat) || this.#tasks.isRoutineThread(chat))),
+              (chat !== null &&
+                (taskId === null
+                  ? this.#tasks.reportsToMainChat(agentId, chat) || this.#tasks.isRoutineThread(chat)
+                  : this.#tasks.reportsToThread(agentId, chat, taskId))),
           ),
         waitServesRequests: (agentId, deliveryIds) => this.#waits.servesDeliveries(agentId, deliveryIds),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),

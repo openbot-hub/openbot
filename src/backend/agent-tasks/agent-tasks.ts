@@ -60,6 +60,7 @@ import {
 import {
   type MailboxStore,
   type ReportBriefs,
+  type RoutineRunBrief,
   SHOWN_TASK_REPORT_KEY_PREFIX,
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
   type TaskWork,
@@ -180,6 +181,7 @@ export interface AgentTasksHooks {
   waitsForUser(agentId: string, threadId: string): boolean;
   activeRoutineIds(agentId: string): ReadonlySet<string>;
   awaitsChannelResult?: (agentId: string, taskId: string) => boolean;
+  routineReportThread?: (agentId: string, deliveryId: string) => string | null;
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
@@ -251,6 +253,7 @@ export class AgentTasks implements TaskLanes {
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #pendingReports = new Map<string, number>();
+  readonly #owedToRoutines = new Set<string>();
   readonly #closedWithWork = new Set<string>();
   readonly #archiveWhenIdle = new Map<string, string>();
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
@@ -1253,6 +1256,7 @@ export class AgentTasks implements TaskLanes {
         recipientAgentIds: [caller.agentId],
         text: input.text,
         replyToMessageId: null,
+        ...(caller.laneTaskId ? { requestTurnId: params.turnId } : {}),
         idempotencyKey,
       })
       .pipe(
@@ -1339,6 +1343,7 @@ export class AgentTasks implements TaskLanes {
         recipientAgentIds: [caller.agentId],
         text: input.brief,
         replyToMessageId: null,
+        ...(caller.laneTaskId ? { requestTurnId: params.turnId } : {}),
         idempotencyKey,
       })
       .pipe(
@@ -1574,6 +1579,7 @@ export class AgentTasks implements TaskLanes {
         if (!this.#hooks.selfStartedTurn?.(event.turnId)) this.#shownAnswers.delete(task.taskId);
         if (this.#userStops.get(task.taskId) !== event.turnId) this.#userStops.delete(task.taskId);
         if (task.error !== null) this.#store.setError(task.taskId, null);
+        if (this.#routineRunOf(task)) this.#owedToRoutines.add(task.taskId);
         this.#store.touch(task.taskId);
         this.changed(task.agentId);
         return true;
@@ -1584,6 +1590,7 @@ export class AgentTasks implements TaskLanes {
         const announced = !event.quiet && !event.continues;
         const reports = announced && this.#reportsTurn(task, event);
         const direct = reports && this.#decideDirectReport(task, event);
+        if (!reports && !event.continues) this.#owedToRoutines.delete(task.taskId);
         this.#noteShownAnswer(task.taskId, event, direct);
         this.#progress.delete(task.taskId);
         this.#store.setOutcome(
@@ -1656,6 +1663,7 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<void> {
     const task = this.#store.task(ended.taskId) ?? ended;
     const briefTurn = this.#briefTurnOfReport(task);
+    const routineRun = this.#routineRunOf(task);
     const resultsShown =
       event.status === "completed" &&
       (yield* this.#showTaskResults(task, event.turnId).pipe(
@@ -1696,6 +1704,7 @@ export class AgentTasks implements TaskLanes {
         text,
         replyToMessageId: null,
         expectsReply: false,
+        ...(routineRun ? { taskId: routineRun.taskId, requestTurnId: routineRun.turnId } : {}),
         idempotencyKey: this.#reportKey(task, event, answerShown, resultsShown),
       })
       .pipe(
@@ -1713,6 +1722,7 @@ export class AgentTasks implements TaskLanes {
           }),
         ),
       );
+    this.#owedToRoutines.delete(task.taskId);
     if (queued) this.#hooks.queued(task.agentId);
   });
 
@@ -1739,7 +1749,8 @@ export class AgentTasks implements TaskLanes {
   }
 
   #decideDirectReport(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
-    if (event.status !== "completed" || !this.#hooks.agent(task.agentId)?.threadId) return false;
+    if (event.status !== "completed" || !this.#hooks.agent(task.agentId)?.threadId || this.#routineRunOf(task))
+      return false;
     const answer = this.#hooks.turnAnswer(task.agentId, task.threadId, event.turnId)?.trim() ?? "";
     const shownId = shownReportId(task.taskId, event.turnId);
     if (!this.#showsReportDirectly(task, answer, shownId)) return false;
@@ -1900,12 +1911,42 @@ export class AgentTasks implements TaskLanes {
     }
   }
 
+  #routineRunOf(task: AgentThreadRecord): RoutineRunBrief | null {
+    const run = this.#startedItself(task) ? this.#mailbox.routineRunOfBrief(task.agentId, task.taskId) : null;
+    const thread = run && this.#store.task(run.taskId);
+    return thread?.closedAt === null && !thread.workflowId ? run : null;
+  }
+
+  reportsToThread(agentId: string, taskId: string, threadTaskId: string): boolean {
+    const task = this.#startedBy(agentId, taskId);
+    return task !== null && this.#routineRunOf(task)?.taskId === threadTaskId;
+  }
+
+  #owesRoutineReport(routineThread: AgentThreadRecord): boolean {
+    return this.#store.openTaskIds(routineThread.agentId, "ordinary").some((taskId) => {
+      const task = this.#store.task(taskId);
+      return (
+        task !== null &&
+        (this.#owedToRoutines.has(taskId) || !this.#finished(task)) &&
+        this.#routineRunOf(task)?.taskId === routineThread.taskId
+      );
+    });
+  }
+
+  #resultsThread(task: AgentThreadRecord): string | null {
+    const run = this.#routineRunOf(task);
+    if (!run) return this.#hooks.agent(task.agentId)?.threadId ?? null;
+    return (
+      this.#hooks.routineReportThread?.(task.agentId, run.deliveryId) ?? this.#store.task(run.taskId)?.threadId ?? null
+    );
+  }
+
   readonly #showTaskResults = Effect.fn("AgentTasks.showTaskResults")(function* (
     this: AgentTasks,
     task: AgentThreadRecord,
     turnId: string,
   ) {
-    const threadId = this.#hooks.agent(task.agentId)?.threadId;
+    const threadId = this.#resultsThread(task);
     if (!threadId) return false;
     const shown = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
     const staged: string[] = [];
@@ -1985,7 +2026,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #resultsInChat(task: AgentThreadRecord): boolean {
-    const threadId = this.#hooks.agent(task.agentId)?.threadId;
+    const threadId = this.#resultsThread(task);
     if (!threadId) return false;
     const chat = new Set(this.#conversation.ensureSnapshot(task.agentId, threadId).messages.map(({ id }) => id));
     const run = runResults(this.#conversation.ensureSnapshot(task.agentId, task.threadId).messages);
@@ -2008,7 +2049,8 @@ export class AgentTasks implements TaskLanes {
       (task.routineId === null ||
         (!this.#hooks.backgroundWork(task.agentId, task.threadId) &&
           !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
-          !this.#hooks.awaitsChannelResult?.(task.agentId, task.taskId)))
+          !this.#hooks.awaitsChannelResult?.(task.agentId, task.taskId) &&
+          !this.#owesRoutineReport(task)))
     );
   }
 
