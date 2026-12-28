@@ -471,8 +471,11 @@ task continues only when no root task is stopped. When the message has a recipie
 own stopped (or else failed) task continues first. Older open work does not block it, and a member
 that still works stays as it is. A resumed task keeps its instruction; the dispatch and the packet
 add the new message as a follow-up line. A child task gets the follow-up only when the message
-replies to that task, because a new child task has the request of its parent. A request that needs routing in a channel with no lead stops with the reason
-`channelLeadRequired`. A save that sets a new lead queues these requests again, and the lead routes
+replies to that task, because a new child task has the request of its parent. In a channel with no lead, a request with
+no opening address goes to each member that it mentions anywhere in the text (a tag, a typed "@Name" or `@everyone`), except a member
+that the person cannot chat with (`#assignWithoutLead`). It adds no dispatch message. In a channel with a lead, the lead routes such a
+request, because a later mention can only talk about a member. A request in a channel with no lead that mentions nobody stops with the reason
+`channelLeadRequired`. **Continue** on a stopped request reads its mentions again. A save that sets a new lead queues these requests again, and the lead routes
 them. A lead change does not move a task that already has an owner. The member packet names the lead
 (`leadAgentId`).
 
@@ -520,7 +523,7 @@ the sending agent as a member author with the id `agent:<agentId>`. The assignme
 from it starts with "Request from OpenBot teammate <name> (<agentId>)" (`assignmentText`), so the
 member does not read the agent's words as the user's. A follow-up under that line names its
 sender, such as "Follow-up from the user". Routing is the same as for a person's request: each named recipient and each opening @mention gets a root task, and with none the
-lead routes it. A channel without a lead refuses a request that names nobody
+lead routes it. A channel without a lead gives the request to each member that it mentions anywhere, and refuses a request that names nobody
 (`channelLeadRequired`). The command does not go through `parseChannelCommand`, so no client can
 post as an agent. The tool call id gives the operation id, so a retried call posts no second
 message. Inside a channel task, `send_to_channel` is refused; use `channel_assign` or

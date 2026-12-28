@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
-import { chatTagReferences, leadingAddress } from "@openbot/contracts/chat-tag-references";
+import { chatTagReferences, EVERYONE_MENTION, leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -1469,7 +1469,8 @@ export class ChannelService {
     if (
       !command.recipientAgentIds.length &&
       !channel.leadAgentId &&
-      !this.#recipients(this.eligibleMembers(channel), command.text, null).length
+      !this.#recipients(this.eligibleMembers(channel), command.text, null).length &&
+      !this.#recipientsWithoutLead(this.eligibleMembers(channel), command.text).length
     )
       return yield* channelFailure(new Error(sourceText("error.backend.channelLeadRequired")));
     const historyScope = yield* this.#handoffHistoryScope(channel.id, command.historyScope);
@@ -1742,6 +1743,63 @@ export class ChannelService {
     return found;
   }
 
+  #namedAnywhere(eligible: readonly string[], text: string): string[] {
+    const tags = chatTagReferences(text);
+    return [
+      ...new Set([
+        ...tags
+          .filter((reference) => reference.kind === "agent")
+          .map((reference) => reference.id)
+          .filter((agentId) => eligible.includes(agentId)),
+        ...typedMentionStarts(text, tags).flatMap((start) => this.#typedAddress(eligible, text.slice(start))),
+      ]),
+    ];
+  }
+
+  #recipientsWithoutLead(eligible: readonly string[], text: string): string[] {
+    const everyone = typedMentionStarts(text, chatTagReferences(text)).some((start) =>
+      EVERYONE_AT_START.test(text.slice(start)),
+    );
+    return [...new Set([...this.#namedAnywhere(eligible, text), ...(everyone ? eligible : [])])];
+  }
+
+  #personCanUse(person: { id: string } | null, agentId: string): boolean {
+    return (
+      person === null ||
+      agentAccessRank(this.hooks.personAgentLevel?.(person.id, agentId) ?? "manage") >= agentAccessRank("chat")
+    );
+  }
+
+  #siblingTasks(task: ChannelTask, agentIds: readonly string[]): ChannelTask[] {
+    if (task.attachmentDraftIds.length) return [];
+    return agentIds.map((agentId) => ({
+      ...this.newTask(task.channelId, task.requestMessageId, task.instruction, agentId),
+      sourceMessageIds: [...task.sourceMessageIds],
+      ...(task.historyScope ? { historyScope: task.historyScope } : {}),
+    }));
+  }
+
+  readonly #assignWithoutLead = Effect.fn("ChannelService.assignWithoutLead")(function* (
+    this: ChannelService,
+    channel: Channel,
+    task: ChannelTask,
+  ) {
+    const [owner, ...rest] = yield* channelSync(() => {
+      const person = this.#requester(channel.id, task, [task]);
+      const eligible = this.eligibleMembers(channel).filter((agentId) => this.#personCanUse(person, agentId));
+      return this.#recipientsWithoutLead(eligible, task.instruction);
+    });
+    if (!owner) return task;
+    const assigned: ChannelTask = { ...task, ownerAgentId: owner };
+    const siblings = this.#siblingTasks(assigned, rest);
+    yield* channelSync(() => this.store.update(channel, { tasks: [assigned, ...siblings] }));
+    if (this.#tryTasks.has(task.id)) for (const sibling of siblings) this.#tryTasks.add(sibling.id);
+    this.publish(channel.id);
+    yield* this.#releaseRoutedQuestions(channel.id, [assigned, ...siblings]);
+    if (siblings.length) this.#wakeAgain.add(channel.id);
+    return assigned;
+  });
+
   private eligibleMembers(channel: Channel): string[] {
     const live = this.hooks.agents();
     return channel.members
@@ -1842,6 +1900,10 @@ export class ChannelService {
           channel = yield* channelSync(() => this.store.get(channelId));
           yield* this.#releaseRoutedQuestions(channelId, [task]);
         }
+      }
+      if (!task.ownerAgentId && !this.hooks.agents().some((agent) => agent.id === channel.leadAgentId)) {
+        task = yield* this.#assignWithoutLead(channel, task);
+        channel = yield* channelSync(() => this.store.get(channelId));
       }
       if (!task.ownerAgentId) {
         const revision = this.routingState(channelId, task.id);
@@ -2027,10 +2089,7 @@ export class ChannelService {
             }
           }
           const members = this.eligibleMembers(channel);
-          const usable = (agentId: string | null) =>
-            person === null ||
-            agentId === null ||
-            agentAccessRank(this.hooks.personAgentLevel?.(person.id, agentId) ?? "manage") >= agentAccessRank("chat");
+          const usable = (agentId: string | null) => agentId === null || this.#personCanUse(person, agentId);
           const namedTaskIds: readonly string[] =
             inScope !== null
               ? []
@@ -2152,18 +2211,7 @@ export class ChannelService {
             decision = leadTakes("A routing answer named no open task with an owner, so the lead takes the request.");
           }
           const eligible = members.filter(usable);
-          const tags = chatTagReferences(task.instruction);
-          const named = [
-            ...new Set([
-              ...tags
-                .filter((reference) => reference.kind === "agent")
-                .map((reference) => reference.id)
-                .filter((agentId) => eligible.includes(agentId)),
-              ...("idle" in decision ? [...task.instruction.matchAll(/(?<=^|[\s(])@/gu)] : [])
-                .filter((match) => !tags.some((tag) => match.index >= tag.start && match.index < tag.end))
-                .flatMap((match) => this.#typedAddress(eligible, task.instruction.slice(match.index))),
-            ]),
-          ];
+          const named = "idle" in decision ? this.#namedAnywhere(eligible, task.instruction) : [];
           const unnamedIdle = "idle" in decision && !named.length;
           if (unnamedIdle && person === null) {
             channelResult(
@@ -2202,14 +2250,7 @@ export class ChannelService {
             throw new ChannelRoutingError(sourceText("error.backend.channelTaskMemberRequired"));
           }
           task = { ...task, ownerAgentId: owner };
-          const others = task.attachmentDraftIds.length ? [] : rest;
-          const siblings = others.map(
-            (agentId): ChannelTask => ({
-              ...this.newTask(channelId, task.requestMessageId, task.instruction, agentId),
-              sourceMessageIds: [...task.sourceMessageIds],
-              ...(task.historyScope ? { historyScope: task.historyScope } : {}),
-            }),
-          );
+          const siblings = this.#siblingTasks(task, rest);
           channelResult(
             yield* Effect.result(
               channelSync(() =>
@@ -5387,6 +5428,15 @@ function isPlainAnswer(message: ConversationMessage): boolean {
 function activeAssignment(assignment: ChannelAssignment): boolean {
   return ACTIVE_ASSIGNMENT_STATES.includes(assignment.state);
 }
+
+const EVERYONE_AT_START = new RegExp(`^${EVERYONE_MENTION}(?![\\p{L}\\p{N}_'’-])`, "iu");
+
+function typedMentionStarts(text: string, tags: readonly { start: number; end: number }[]): number[] {
+  return [...text.matchAll(/(?<=^|[\s(])@/gu)]
+    .map((match) => match.index)
+    .filter((index) => !tags.some((tag) => index >= tag.start && index < tag.end));
+}
+
 function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
   return agentId !== null && actor.unusableAgentIds?.has(agentId) === true;
 }
