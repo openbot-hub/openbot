@@ -101,7 +101,9 @@ export function pastedLetterCode(text: string, length: number): string {
   const characters = letterCodeCharacters(text);
   if (characters.length <= length) return characters;
   const words = [...text.matchAll(/[0-9A-Za-z]+/gu)].map((match) => ({ at: match.index, text: match[0] }));
-  const codes = words.flatMap((_, index) => codeAt(text, words, index, length) ?? []);
+  const found = words.flatMap((_, index) => codeAt(text, words, index, length) ?? []);
+  const isWhole = (code: string) => words.some((word) => word.text === code);
+  const codes = [...found.filter(isWhole), ...found.filter((code) => !isWhole(code))];
   const code = codes.find((item) => !/^[A-Za-z]+[0-9]+$/u.test(item)) ?? codes[0];
   if (code) return code;
   const digits = characters.replace(/[^0-9]/gu, "");
@@ -110,6 +112,9 @@ export function pastedLetterCode(text: string, length: number): string {
   return capitals.length === 1 ? (capitals[0]?.text ?? "") : "";
 }
 
+const CODE_SPACE = /^[^\S\n]{1,2}$/u;
+const CODE_DASH = /^[-\u2010-\u2015.·•_]$/u;
+
 function codeAt(text: string, words: { at: number; text: string }[], index: number, length: number): string | null {
   const size = words[index]?.text.length ?? 0;
   const count = length / size;
@@ -117,17 +122,19 @@ function codeAt(text: string, words: { at: number; text: string }[], index: numb
   if (parts.length !== count || parts.some((part) => part.text.length !== size)) return null;
   const code = parts.map((part) => part.text).join("");
   if (!/[0-9]/u.test(code)) return null;
-  if (count === 1) return code;
   const gapAfter = (word: number) =>
     text.slice((words[word]?.at ?? 0) + (words[word]?.text.length ?? 0), words[word + 1]?.at);
+  const neighbors = [
+    { word: words[index - 1]?.text ?? "", gap: gapAfter(index - 1) },
+    { word: words[index + count]?.text ?? "", gap: gapAfter(index + count - 1) },
+  ].filter(({ word }) => /[0-9]/u.test(word));
+  if (count === 1) return /[A-Za-z]/u.test(code) || !neighbors.some(({ gap }) => CODE_DASH.test(gap)) ? code : null;
   const gaps = parts.slice(1).map((_, part) => gapAfter(index + part));
-  const spaced = gaps.every((gap) => /^[^\S\n]{1,2}$/u.test(gap)) && parts.every((part) => /[0-9]/u.test(part.text));
-  const dashed = size > 2 && gaps.every((gap) => /^[-\u2010-\u2015.·•_]$/u.test(gap));
-  const next = words[index + count]?.text ?? "";
-  const continues =
-    next.length >= size &&
-    /[0-9]/u.test(next) &&
-    /^(?:[^\S\n]|[-\u2010-\u2015.·•_])$/u.test(gapAfter(index + count - 1));
+  const spaced = gaps.every((gap) => CODE_SPACE.test(gap)) && parts.every((part) => /[0-9]/u.test(part.text));
+  const dashed = size > 2 && gaps.every((gap) => CODE_DASH.test(gap));
+  const continues = neighbors.some(
+    ({ word, gap }) => word.length >= size && (CODE_SPACE.test(gap) || CODE_DASH.test(gap)),
+  );
   return (spaced || dashed) && !continues ? code : null;
 }
 
