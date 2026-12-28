@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { agentProviderName, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isGameStudioProfile } from "@openbot/contracts/game-studio";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
@@ -114,6 +114,7 @@ import {
   isCodexHistoryLocked,
   isCodexThreadInUse,
   isMissingProviderSessionError,
+  runsOnPiClient,
 } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
@@ -2821,5 +2822,5 @@ function codexRefusalReason(message: string): string | null {
 }
 
 function takesTurnStyleReminder(provider: AgentProvider): boolean {
-  return provider === "claude" || provider === "pi" || isKeyOnlyProvider(provider);
+  return provider === "claude" || runsOnPiClient(provider);
 }

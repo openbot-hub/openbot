@@ -359,7 +359,7 @@ export function isCodexContextOverflow(provider: AgentProvider, message: string,
   );
 }
 
-function runsOnPiClient(provider: AgentProvider): boolean {
+export function runsOnPiClient(provider: AgentProvider): boolean {
   return provider === "pi" || isKeyOnlyProvider(provider);
 }
 
