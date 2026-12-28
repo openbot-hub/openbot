@@ -8467,6 +8467,72 @@ try {
       return { note: status };
     });
 
+  await check("a late answer to a request that joined a running turn starts no endless results (#43915)", async () => {
+    const lead = await createAgent("Cyclelead");
+    const first = await createAgent("Cyclefirst");
+    const second = await createAgent("Cyclesecond");
+    const release = join(root, "cycle-turn");
+    const question = "Which format?";
+    const work = plan({ steps: [], answer: "I asked.", calls: [messageTo(first.id, question)] });
+    const joined = plan({
+      steps: [],
+      answer: "The export has started.",
+      calls: [messageTo(second.id, work)],
+      takesSteer: true,
+      holdUntil: release,
+    });
+    const mark = loggedTurns().length;
+    await settled(
+      await send(
+        lead.id,
+        `Get the export. ${plan({ steps: [], answer: "I asked for it.", calls: [messageTo(first.id, joined)] })}`,
+      ),
+    );
+    const asked = await waitFor("the question in the queue", () =>
+      current.service.listQueue(first.id).deliveries.find(({ text }) => text === question),
+    );
+    const turnId = current.service.listQueue(first.id).deliveries.find(({ status }) => status === "running")?.turnId;
+    assert.ok(turnId, "The turn that the question joins runs.");
+    await runCauseEffect(
+      current.service.steerQueuedMessage({ agentId: first.id, deliveryId: asked.id, expectedTurnId: turnId }),
+    );
+    await writeFile(release, "");
+    const agentIds = [lead.id, first.id, second.id];
+    await waitFor("the end of the joined turn", () => turnEvent("turn-completed", turnId) && queuesEnded(...agentIds));
+    await send(
+      first.id,
+      `Answer the question. ${plan({
+        steps: [],
+        answer: "I answered.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [second.id],
+              text: `The format is PNG. ${plan({ steps: [], answer: "The PNG export is ready." })}`,
+              replyToMessageId: asked.messageId,
+              expectsReply: false,
+            },
+          },
+        ],
+      })}`,
+    );
+    const gets = (agentId: string, part: string) =>
+      chatMessages(agentId).filter(({ exchange, text }) => exchange?.direction === "incoming" && text.includes(part))
+        .length;
+    await waitFor("the result", () => gets(first.id, "The PNG export is ready.") > 0);
+    const turns = () => turnsSince(mark).length;
+    let seen = -1;
+    await waitFor("the end of the automatic results", () => {
+      assert.ok(turns() < 30, `The agents send each other results without end: ${turns()} turns.`);
+      const quiet = queuesEnded(...agentIds) && seen === turns();
+      seen = turns();
+      return quiet;
+    });
+    assert.equal(gets(first.id, "The PNG export is ready."), 1, "The agent that asked gets the result one time.");
+    return { turns: turns() };
+  });
+
   const setAutoContinue = (agentId: string, autoContinue: boolean) =>
     runCauseEffect(current.service.updateAgent({ agentId, autoContinue }));
 

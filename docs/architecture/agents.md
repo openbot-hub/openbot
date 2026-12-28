@@ -2479,6 +2479,10 @@ of a reply. When Worker fails, Middle gets a blocked note and Lead gets the resu
 When that turn of Middle fails, Lead gets the blocked note (`answerFailedRequest`). A Stop or cancel by a
 person ends the wait with no note, so that no agent starts that work again. Lead always gets Middle's texts
 for earlier answers (`relayHeldAnswers`).
+Requests can form a cycle when a request joined a running turn of its recipient, for example with **Steer**:
+then an answer to one request gives a result that starts the next one. So a request that is behind itself
+(`#isBehindItself`) gets no passed-on result after a later turn already sent it an automatic result
+(`#hasPassedOnResult`, #43915). The agent can still send a message itself. Other requests have no such limit.
 `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which

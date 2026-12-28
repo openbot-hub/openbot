@@ -2031,12 +2031,41 @@ export class MailboxStore {
   #releasedResults(agentId: string, requests: readonly AgentRequest[]): HandedOnResult[] {
     const handedOn = this.#handedOnCheck();
     return [...new Map(requests.map((request) => [request.id, request])).values()]
-      .filter(({ id }) => !handedOn({ recipientAgentId: agentId, messageId: id }) && !this.heldByTask(agentId, id))
+      .filter(
+        (request) =>
+          !handedOn({ recipientAgentId: agentId, messageId: request.id }) &&
+          !this.heldByTask(agentId, request.id) &&
+          !(this.#hasPassedOnResult(agentId, request.id) && this.#isBehindItself(request)),
+      )
       .map(({ id, sender }) => ({
         requestId: id,
         requesterId: sender.agentId,
         heldTurnIds: this.#heldAnswerTurnIds(agentId, id, sender.agentId),
       }));
+  }
+
+  #hasPassedOnResult(agentId: string, requestId: string): boolean {
+    const requestTurnId = this.deliveryForMessage(requestId, agentId)?.delivery.turnId;
+    const ownTurnIds = requestTurnId ? this.attemptTurnIds(agentId, requestTurnId) : [];
+    const sourceTurnIds = this.#sourceTurnIds();
+    return this.#state.messages.some((message) => {
+      if (message.replyToMessageId !== requestId) return false;
+      if (message.sender.kind !== "agent" || message.sender.agentId !== agentId) return false;
+      const turnId = sourceTurnIds.get(message.id);
+      return (
+        turnId !== undefined &&
+        !ownTurnIds.includes(turnId) &&
+        this.#state.idempotency[`${AUTO_RESULT_KEY_PREFIX}${turnId}:${requestId}`] === message.id
+      );
+    });
+  }
+
+  #isBehindItself(request: AgentRequest): boolean {
+    const requestsBehind = ({ id, sender }: AgentRequest) =>
+      this.#requestsOfTurn(sender.agentId, this.#sourceTurnIds().get(id));
+    const behind = new Map(requestsBehind(request).map((found) => [found.id, found]));
+    for (const next of behind.values()) for (const found of requestsBehind(next)) behind.set(found.id, found);
+    return behind.has(request.id);
   }
 
   #heldAnswerTurnIds(agentId: string, requestId: string, requesterId: string): string[] {
