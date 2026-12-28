@@ -111,6 +111,7 @@ const config: KnipConfig = {
     "apps/site-router": {
       entry: ["src/worker.ts"],
       project: ["src/**/*.ts"],
+      ignoreDependencies: ["cloudflare"],
     },
     "apps/mobile-updates": {
       entry: ["scripts/*.ts"],

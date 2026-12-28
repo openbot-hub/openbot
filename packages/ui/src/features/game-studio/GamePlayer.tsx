@@ -168,7 +168,7 @@ export function GamePlayer(props: {
         <Button type="button" variant="default" disabled={!props.canAsk} onClick={props.onFixPage}>
           {t("app.gameStudio.issue")}
         </Button>
-        <IconButton type="button" variant="ghost" label={t("common.close")} onClick={props.onDismissPage}>
+        <IconButton type="button" variant="ghost" label={t("common.close")} onClick={() => props.onDismissPage?.()}>
           <X aria-hidden="true" />
         </IconButton>
       </div>

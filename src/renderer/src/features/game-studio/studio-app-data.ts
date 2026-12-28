@@ -141,5 +141,3 @@ export function createStudioAppData(
     },
   };
 }
-
-export type StudioAppStore = ReturnType<typeof createStudioAppData>;

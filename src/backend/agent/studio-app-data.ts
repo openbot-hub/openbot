@@ -361,7 +361,7 @@ export class StudioAppData {
     applyPatch(app.items, patch);
     app.size = size;
     app.revision += 1;
-    app.text = undefined;
+    delete app.text;
     keepLast(this.#open, agentId, app, OPEN_APPS);
     return { kind: "written" } satisfies StudioAppResult;
   }).bind(this);
