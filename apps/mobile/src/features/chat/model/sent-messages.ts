@@ -60,9 +60,23 @@ export function chatStartsAfterMessage(rows: readonly ConversationMessage[], del
   );
 }
 
-export function rowsBeforeTurn(rows: readonly ChatMessage[], delivery: QueueDelivery | undefined): ReadonlySet<string> {
-  const turnId = delivery?.turnId ?? null;
-  return new Set(rows.flatMap((row) => (turnId !== null && "turnId" in row && row.turnId === turnId ? [] : [row.id])));
+function startedTurnId(hostRows: readonly ConversationMessage[], delivery: QueueDelivery): string | null {
+  const sentAt = Date.parse(delivery.createdAt);
+  const joinedRunningTurn = hostRows.some(
+    (row) => row.turnId === delivery.turnId && Date.parse(row.createdAt) < sentAt,
+  );
+  return joinedRunningTurn ? null : delivery.turnId;
+}
+
+export function rowsAboveSentMessage(
+  rows: readonly ChatMessage[],
+  hostRows: readonly ConversationMessage[],
+  delivery: QueueDelivery | undefined,
+): ReadonlySet<string> {
+  const ownTurnId = delivery ? startedTurnId(hostRows, delivery) : null;
+  return new Set(
+    rows.flatMap((row) => (ownTurnId !== null && "turnId" in row && row.turnId === ownTurnId ? [] : [row.id])),
+  );
 }
 
 function sameFiles(delivery: QueueDelivery, files: OutboxMessage["files"]): boolean {

@@ -112,7 +112,7 @@ import {
   keptOutOfChat,
   queueStep,
   removedFromQueue,
-  rowsBeforeTurn,
+  rowsAboveSentMessage,
   sentDelivery,
   sentMessagePlace,
   sentMessageRow,
@@ -584,7 +584,10 @@ export function ChatView({
     }
     if (queueExits.current.has(id) || message.queue === "left") continue;
     queueExits.current.add(id);
-    sendBaselines.current.set(id, rowsBeforeTurn(projectedMessages, sentDelivery(message, sentQueue)));
+    sendBaselines.current.set(
+      id,
+      rowsAboveSentMessage(projectedMessages, conversationMessages ?? [], sentDelivery(message, sentQueue)),
+    );
   }
   const pendingMessages = useMemo(
     () =>

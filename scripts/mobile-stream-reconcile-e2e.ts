@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { AgentEvent, ConversationMessage, ConversationPage, QueueDelivery } from "@openbot/contracts/ipc";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
-import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
+import { presentChatMessages, projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { createSpokenWords } from "../apps/mobile/src/features/chat/model/gpt-live-words";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
@@ -13,7 +13,7 @@ import {
   chatStartsAfterMessage,
   queueStep,
   removedFromQueue,
-  rowsBeforeTurn,
+  rowsAboveSentMessage,
   sentMessagePlace,
   sentMessageRow,
 } from "../apps/mobile/src/features/chat/model/sent-messages";
@@ -1144,10 +1144,21 @@ function sentMessageStaysVisible() {
   );
   const row = { id: "outbox:c1", kind: "message" as const, author: "user" as const, body: "Old", streaming: false };
   const copy = { text: "Old", files: [], queue: "left" as const };
+  const answer = { ...userMessage, id: "answer", author: "assistant" as const, createdAt: "2026-11-27T10:00:05.000Z" };
+  const prompt = { ...userMessage, createdAt: "2026-11-27T09:59:00.000Z" };
+  const shownWith = (hostRows: ConversationMessage[]) => {
+    const running = sentDeliveryOf("running", { turnId: TURN });
+    const rows = projectChatMessages(hostRows);
+    const baseline = rowsAboveSentMessage(rows, hostRows, running);
+    return presentChatMessages(rows, [{ message: row, baseline, serverId: running.id }], new Map()).map(({ id }) => id);
+  };
+  check("sent message: it is above the answer of the turn that it started", shownWith([answer])[0] === row.id, {
+    ids: shownWith([answer]),
+  });
   check(
-    "sent message: its own answer is not above it",
-    !rowsBeforeTurn([{ ...row, turnId: TURN }], sentDeliveryOf("running", { turnId: TURN })).has(row.id) &&
-      rowsBeforeTurn([{ ...row, turnId: NEW_THREAD }], sentDeliveryOf("running", { turnId: TURN })).has(row.id),
+    "sent message: an accepted steer is below the rows of the running turn",
+    shownWith([prompt, answer]).at(-1) === row.id,
+    { ids: shownWith([prompt, answer]) },
   );
   check(
     "sent message: an edit in the queue shows its new text",
