@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BackHandler, Pressable, useWindowDimensions, View } from "react-native";
+import { BackHandler, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import {
   Gesture,
   GestureDetector,
@@ -121,7 +121,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   const drawerWidth = Math.min(360, Math.max(280, width - endInset - 52));
   const drawerSideInset = Math.max(startInset, 18);
   const surfaceCornerRadius = Math.max(DRAWER_SURFACE_MIN_RADIUS, insets.top, insets.right, insets.bottom, insets.left);
-  const cornersHiddenByScreen = isAndroid || insets.bottom > 0;
+  const cornersHiddenByScreen = isAndroid || (!(Platform.OS === "ios" && Platform.isPad) && insets.bottom > 0);
 
   const drawerOpenOnUI = useSharedValue(false);
   const drawerClosing = useSharedValue(false);
@@ -129,9 +129,10 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     (open: boolean, finish: (finished?: boolean) => void, velocity = 0) => {
       "worklet";
       drawerClosing.set(!open);
+      if (open) drawerOpenOnUI.set(true);
       drawerProgress.set(withSpring(open ? 1 : 0, { ...drawerSpring, velocity }, finish));
     },
-    [drawerClosing, drawerProgress, drawerSpring],
+    [drawerClosing, drawerOpenOnUI, drawerProgress, drawerSpring],
   );
   useAnimatedReaction(
     () => drawerClosing.get() && drawerProgress.get() <= PAGE_TOUCH_PROGRESS,
@@ -235,10 +236,9 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
 
   const openDrawer = useCallback(() => {
     triggerDrawerHaptic();
-    drawerOpenOnUI.set(true);
     setDrawerOpen(true);
     moveDrawer(true, finishOpening);
-  }, [drawerOpenOnUI, finishOpening, moveDrawer]);
+  }, [finishOpening, moveDrawer]);
 
   const closeDrawer = useCallback(() => {
     if (!drawerOpenOnUI.get()) return;
@@ -299,6 +299,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
       failOffsetY: [-10, 10],
       onActivate: () => {
         "worklet";
+        drawerClosing.set(false);
         dragStart.set(drawerProgress.get());
       },
       onUpdate: (event) => {
@@ -318,7 +319,6 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         }
         const shouldOpen = target === "sidebar" && completed;
         if (shouldOpen) {
-          drawerOpenOnUI.set(true);
           scheduleOnRN(triggerDrawerHaptic);
           scheduleOnRN(commitDrawerState, true);
         }
@@ -328,6 +328,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     [
       commitDrawerState,
       dragStart,
+      drawerClosing,
       drawerOpenOnUI,
       drawerProgress,
       drawerWidth,
@@ -349,6 +350,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
         .failOffsetX(12 * END_X)
         .failOffsetY([-12, 12])
         .onStart(() => {
+          drawerClosing.set(false);
           dragStart.set(drawerProgress.get());
         })
         .onUpdate((event) => {
@@ -361,7 +363,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
           if (!shouldOpen) scheduleOnRN(triggerDrawerHaptic);
           moveDrawer(shouldOpen, shouldOpen ? finishOpening : finishClosing, velocity);
         }),
-    [dragStart, drawerOpenOnUI, drawerProgress, drawerWidth, finishClosing, finishOpening, moveDrawer],
+    [dragStart, drawerClosing, drawerOpenOnUI, drawerProgress, drawerWidth, finishClosing, finishOpening, moveDrawer],
   );
 
   const surfaceStyle = useAnimatedStyle(() => ({

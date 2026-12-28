@@ -122,8 +122,10 @@ drives the whole motion on the UI thread, so each part follows the finger and ca
   the travel. With reduced motion it does not grow.
 - The header buttons and the bottom field stay in place on the page and move with it. On tablets and
   foldables in landscape, the page stays mostly visible, so controls that leave look wrong.
-- Animate only `transform` and `opacity` here. Do not put a blur over the page, and do not animate the
-  corner radius together with the shadow: both draw again on each frame.
+- Animate only `transform` and `opacity` here, and do not put a blur over the page. An animated corner
+  radius draws the shadow again on each frame, so the page gets its full radius at once where the
+  screen corners hide it. Only iPads and iPhones with a Home button round the page during the first
+  15% of the travel.
 
 ### Threads
 
