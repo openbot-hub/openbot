@@ -882,6 +882,14 @@ export interface AgentServiceOptions {
 
 const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const HOLDS_FROM_OUTSIDE_OWN_CHAT: ReadonlySet<string> = new Set([
+  "machine",
+  "one-turn",
+  "channel",
+  "agent-client-changing",
+  "provider-failover",
+  "pending-runtime",
+]);
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const DELIVERY_MARK_LIMIT = 200;
 const UNHEARD_CHANNEL_STOP_LIMIT = 20;
@@ -10750,7 +10758,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #ownChatWorkHold(agentId: string): QueueHold | null {
     const held = this.#drain.ownChatQueueHold(agentId);
-    if (held === "active-turn" || held === "deleting" || this.#mailbox.laneActive(agentId, null)) return null;
+    if (held === null || !HOLDS_FROM_OUTSIDE_OWN_CHAT.has(held) || this.#mailbox.laneActive(agentId, null)) return null;
+    if (held === "pending-runtime" && !this.#runtimeHandoverBusy(agentId)) return null;
     const reason = publicHold(held);
     if (!isQueueWorkHold(reason)) return null;
     const limited = reason === "server-busy" && this.#memoryHold.mayDrain() && this.#memoryHold.turnLimitChosen();

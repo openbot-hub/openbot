@@ -146,6 +146,7 @@ interface CaseReport {
   ignoreInterrupt: boolean;
   threadId: string;
   statusWhileCompacting: string;
+  holdWhileCompacting: string | null;
   finalStatus: string;
   finalError: string | null;
   compactionEnd: string | null;
@@ -368,6 +369,7 @@ try {
       protocol().find((line) => line.method === "thread/compact/start" && line.threadId === threadId),
     );
     const statusWhileCompacting = mailbox.getDelivery(deliveryId)?.delivery.status ?? "missing";
+    const holdWhileCompacting = agents.listQueue(agent.id).hold?.reason ?? null;
     if ("editMemory" in entry) {
       const next = await waitFor(
         "the next turn after compaction",
@@ -400,6 +402,7 @@ try {
       ignoreInterrupt: entry.ignoreInterrupt,
       threadId,
       statusWhileCompacting,
+      holdWhileCompacting,
       finalStatus,
       finalError: mailbox.getDelivery(deliveryId)?.delivery.error ?? null,
       compactionEnd: entries.find((line) => line.compactionEnded && line.threadId === threadId)?.status ?? null,
@@ -411,6 +414,7 @@ try {
     };
     report.cases.push(result);
     assert.equal(result.statusWhileCompacting, "queued", `${entry.name}: the message did not wait`);
+    assert.equal(result.holdWhileCompacting, null, `${entry.name}: the queue named other work of the agent`);
     assert.equal(result.finalStatus, "completed", `${entry.name}: ${result.finalError ?? result.finalStatus}`);
     assert.equal(result.compactionEnd, entry.end, `${entry.name}: the compaction did not end as expected`);
     assert.equal(result.interruptSent, entry.interrupt, `${entry.name}: turn/interrupt`);
