@@ -4,6 +4,7 @@ import type { MediaApprovalControls } from "@openbot/ui/features/conversation/Me
 import { currentText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
 import type { PromptSuggestion } from "../conversation/prompt-suggestions";
+import { latestStudioWeb } from "../game-studio/latest-studio-web";
 import type { StudioProjectPort, StudioSpeedPort } from "../game-studio/studio-project-port";
 import { withoutPreviewUrls } from "./web-agent-threads";
 import type { WebWorkspace } from "./web-client-context";
@@ -32,13 +33,10 @@ export function webStudioProjectPort(
       return result.kind === "web" ? { kind: "web", html: browserGamePage(result.html) } : result;
     },
     async exportWeb(agentId) {
-      const versions = await onServer(() => runtime.studioHistory({ kind: "list", agentId }));
-      if (versions.kind !== "versions" || !versions.items[0]) return { kind: "empty" };
-      const version = versions.items[0];
-      const result = await onServer(() => runtime.studioHistory({ kind: "preview", agentId, version: version.id }));
-      if (result.kind !== "web") return { kind: "empty" };
-      const html = browserGamePage(result.html);
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      const result = await latestStudioWeb(agentId, (input) => onServer(() => runtime.studioHistory(input)));
+      if (result.kind === "failed") return { kind: "failed", problem: "broken" };
+      if (result.kind === "empty") return { kind: "empty" };
+      const url = URL.createObjectURL(new Blob([result.html], { type: "text/html" }));
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = "index.html";
@@ -53,7 +51,7 @@ export function webStudioProjectPort(
     async openExport(agentId) {
       const url = exportedPages.get(agentId);
       if (!url) throw new Error(currentText().t("app.error.actionFailed"));
-      const popup = window.open("about:blank", "_blank", "noopener,noreferrer");
+      const popup = window.open("about:blank", "_blank");
       if (!popup) throw new Error(currentText().t("app.error.actionFailed"));
       popup.opener = null;
       popup.document.body.style.margin = "0";

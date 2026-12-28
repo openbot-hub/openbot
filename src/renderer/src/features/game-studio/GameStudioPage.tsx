@@ -24,6 +24,7 @@ import { useUsage } from "../usage/usage-context";
 import { createGameWindowPort, desktopEngine, desktopStudioConversation } from "./desktop-studio-port";
 import { GameStudioScreen } from "./GameStudioScreen";
 import { localGameStudio } from "./game-studio-port";
+import { latestStudioWeb } from "./latest-studio-web";
 import { type StudioProjectPort, type StudioSpeedPort, studioLimit } from "./studio-project-port";
 
 function activeOnly(turns: Record<string, string | null>) {
@@ -137,10 +138,9 @@ export function GameStudioPage(props: { serverId: string }) {
     media,
   };
   async function exportRemoteWeb(agentId: string) {
-    const versions = await port.history({ kind: "list", agentId });
-    if (versions.kind !== "versions" || !versions.items[0]) return { kind: "empty" as const };
-    const result = await port.history({ kind: "preview", agentId, version: versions.items[0].id });
-    if (result.kind !== "web") return { kind: "empty" as const };
+    const result = await latestStudioWeb(agentId, port.history);
+    if (result.kind === "failed") return { kind: "failed" as const, problem: "broken" as const };
+    if (result.kind === "empty") return result;
     return localGameStudio().exportRemoteWeb({
       agentId,
       title: agents.studioProjects().find((item) => item.id === agentId)?.name ?? "app",

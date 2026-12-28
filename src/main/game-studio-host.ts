@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   browserGamePage,
@@ -13,32 +12,10 @@ import { app, net, shell } from "electron";
 import type { GameBuildHost, GameProject } from "../backend/agent/game-build";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { GameBuilder } from "./game-builder";
-import { GameEngine } from "./game-engine";
+import { GameEngine, isFullDisk } from "./game-engine";
 import { gameEngineTarget } from "./game-engine-files";
+import { writeWebExport } from "./game-web-export";
 import { threeGameHost } from "./three-game-builder";
-
-function isExistingFile(error: unknown): boolean {
-  return error !== null && typeof error === "object" && "code" in error && error.code === "EEXIST";
-}
-
-async function writeRemoteExport(folder: string, title: string, html: string): Promise<string> {
-  const name = title.replace(/[^a-z0-9._-]+/giu, "-").replace(/^-+|-+$/gu, "") || "app";
-  for (let number = 1; ; number += 1) {
-    const path = join(folder, `${name}${number > 1 ? ` ${number}` : ""}.html`);
-    try {
-      await Effect.runPromise(
-        Effect.tryPromise({
-          try: () => writeFile(path, html, { encoding: "utf8", flag: "wx" }),
-          catch: (error) => error,
-        }),
-      );
-      return path;
-    } catch (error) {
-      if (isExistingFile(error)) continue;
-      throw new Error(sourceText("error.team.requestFailed"));
-    }
-  }
-}
 
 export interface GameStudioHost {
   engine: GameEngine | undefined;
@@ -85,9 +62,13 @@ export function createGameStudioHost(headless: boolean, threeLibrary: string, tr
       return result.result;
     },
     exportRemoteWeb: async (agentId, title, html) => {
-      const path = await writeRemoteExport(app.getPath("downloads"), title, browserGamePage(html));
-      exports.set(agentId, path);
-      return { kind: "saved", name: basename(path) };
+      try {
+        const path = await writeWebExport(app.getPath("downloads"), title, browserGamePage(html));
+        exports.set(agentId, path);
+        return { kind: "saved", name: basename(path) };
+      } catch (error) {
+        return { kind: "failed", problem: isFullDisk(error) ? "space" : "broken" };
+      }
     },
     openExport: async (agentId) => {
       const path = exports.get(agentId);
