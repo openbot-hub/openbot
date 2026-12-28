@@ -59,7 +59,7 @@ export interface PendingSendDelivery {
 
 export function deliveryUncertain(error: unknown): boolean {
   const reference = errorReference(error);
-  return !reference || !/^http\/(?!408)4[0-9]{2}(?:\/|$)/u.test(reference);
+  return !reference || !/^(?:http|host)\/(?!408)4[0-9]{2}(?:\/|$)/u.test(reference);
 }
 
 export interface PendingSendServer {
