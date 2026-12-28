@@ -2753,8 +2753,10 @@ export class TurnLifecycle {
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const { messages } = snapshot;
     if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
-    if (!workContinues && this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running))
-      return true;
+    if (!workContinues) {
+      if (this.#answerChannelWithLastNote(agentId, turnId, source, deliveries, messages, running)) return false;
+      if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
+    }
     const mayEndEmpty =
       continuesPlan || (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`));
     if (mayEndEmpty && !repliesBeforeStepList) return false;
@@ -2977,6 +2979,28 @@ export class TurnLifecycle {
       this.#conversation.channelForThread(threadId) !== null ||
       deliveries.some(({ channelId }) => channelId !== undefined)
     );
+  }
+
+  #answerChannelWithLastNote(
+    agentId: string,
+    turnId: string,
+    source: AgentClient,
+    deliveries: readonly DeliveryContext[],
+    messages: ConversationMessage[],
+    running: RunningTurn,
+  ): boolean {
+    if (
+      source.provider !== "antigravity" ||
+      running.workedAfterNote ||
+      this.#noUpdateTurns.has(turnId) ||
+      !deliveries.every(
+        ({ delivery, channelId }) => channelId !== undefined && this.#hooks.channelAnswerMissing(delivery.id),
+      ) ||
+      !this.#answerWithNarration(messages, turnId, running.lastNote)
+    )
+      return false;
+    logger.info("A channel turn's last note became its answer.", { agentId, turnId, provider: source.provider });
+    return true;
   }
 
   #failChannelTurnAfterSteps(

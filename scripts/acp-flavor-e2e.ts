@@ -889,6 +889,7 @@ async function runRelayPlanContinuation(
         const shown = agents.channels.store
           .messages(channelId)
           .filter(({ author, message }) => author.kind === "agent" && message.itemType !== CONVERSATION_PLAN_ITEM_TYPE)
+          .filter(({ message }) => message.itemType !== "commentary")
           .map(({ message }) => message.text.trim());
         return { id: task.id, kind, state: task.state, error: task.error, shown, failures };
       };

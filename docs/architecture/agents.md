@@ -2602,8 +2602,9 @@ a note to the agent's own chat follows it. A plan or a subagent card alone does 
 the memories that the agent saved in it.
 Gemini (Antigravity) has this check only in channels (`CHANNEL_NO_ANSWER_CHECKED_PROVIDERS`, #40360). Its CLI
 tries again after an empty answer, but accepts an answer of only line breaks
-(google-antigravity/antigravity-cli#2010). `update_steps` counts as a plan update, so a reply before it stays the
-answer. The ACP client sends `workContinues` with the end of a turn that leaves a command open or that a subagent or
+(google-antigravity/antigravity-cli#2010). `update_steps` counts as a plan update. When only such steps follow the
+last note of a Gemini channel turn, the note becomes the answer (`#answerChannelWithLastNote`), as in the agent's own
+chat. Before, the channel kept it as a step note. The ACP client sends `workContinues` with the end of a turn that leaves a command open or that a subagent or
 a schedule wakes later. The check skips such a turn. `scripts/acp-flavor-e2e.ts` checks these cases.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
