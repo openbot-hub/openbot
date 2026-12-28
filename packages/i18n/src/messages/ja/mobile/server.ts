@@ -1667,6 +1667,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "使用量データなし",
   "mobile.server.planLimits.readFailed": "使用量を読み取れません",
   "mobile.server.planLimits.sameAccount": "{name} と同じアカウント",
+  "mobile.server.planLimits.accountsLeftOut":
+    "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。エージェント一覧の上の「プランの上限」には、あなたが見られるすべてのアカウントが表示されます。",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "上限",
   "mobile.server.planLimits.window.weekly": "週間",

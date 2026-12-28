@@ -259,6 +259,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "Pilih file dengan nama yang lebih pendek.",
   "mobile.chat.attachment.damaged": "Lampiran rusak. Pilih lagi.",
   "mobile.chat.attachment.tooLarge": "{name} lebih besar dari {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "Di ponsel ini, total ukuran file dalam satu pesan maksimal {limit}. Kirim file lainnya dalam pesan baru.",
   "mobile.chat.attachment.cameraPermission": "Izinkan akses kamera di Pengaturan untuk mengambil foto.",
   "mobile.chat.attachment.cameraUnavailable": "Perangkat ini tidak memiliki kamera.",
   "mobile.chat.attachment.photoNotLoaded":

@@ -2091,7 +2091,7 @@ last change moved (not for a progress line), or a screen that
 shows them opens. The optional `agent-thread-files-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-files-v1.ts`, host route `routeAgentThreadFiles` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{start-with-files,send-with-files}`:
-a start or a message with up to 10 attachment drafts that the member uploaded with `POST /v1/attachments`,
+a start or a message with up to 50 attachment drafts that the member uploaded with `POST /v1/attachments`,
 and text that can be empty. The answers are the frozen `agent-tasks-v1` task and receipt. The team client
 uses these routes only for a message with files, so a message without files still works on an older host.
 A joined desktop refuses files for a server without the capability with `error.backend.threadRemoteUnsupported`,
@@ -2948,6 +2948,16 @@ does not carry the flag. The route leaves out a model that the server's model pi
 A host before it does not advertise the capability, so the client keeps "Send now" and the host queues the message. `scripts/custom-agent-steer-e2e.ts` checks the catalog,
 a steer, a `promptRequired` answer and an agent without the extension.
 
+The chat shows a turn as one block at the time of its first message. A steered message (`steered`)
+starts a new part of its turn: that message and the later messages of the turn show at its time, below
+the teammate updates that came before it. `sortConversationMessages` (memory and phone),
+`thread-message-order.ts` (the saved order keys, `turn:<id>#<part>`) and migration 92 use the same rule.
+A message that waited in the queue shows at the time when the agent took it for a turn (`takenAt` in the
+mailbox), so a later turn shows below the turn that ran before it and its reply is unread. A message
+that goes back to the queue before it runs shows its send time again. Migration 92 also moves the read
+markers of the chats that it reorders: no unread message becomes read, and a fully read chat stays read.
+`scripts/question-steer-order-e2e.ts` checks the order and the unread state.
+
 A steered message joins work that the model already does, and a model that gets it as plain user
 text can drop that work. `QueueControls.steer` therefore puts the `<openbot_steer>` block
 (`steerNote` in `src/backend/agent/developer-instructions.ts`) in front of a message from the person
@@ -3279,7 +3289,9 @@ others. A `query` searches all models by the words of their id or name and retur
 most. `create_agent` and `update_profile` still accept each catalog model, and an unknown model
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
-(`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
+(`default`) first: the id, the name the user gave it (or null), and the state. The `models` of an added
+account are only the ones that the provider's own list does not have; `accountsNote` says this in the answer, and
+`modelsNotRead` marks an account whose list OpenBot has not read yet. It never lists the
 account email, credentials or account folders. The read-only `openbot.read_usage` returns the plan usage
 that the usage rail shows, from the same paced reads (`AgentService.getUsage`): for each account, the
 percent left and the reset time of each window. An account with no reading is `unavailable`, and a
@@ -3292,8 +3304,10 @@ When a person asked for the turn in their own chat with the agent, the reading a
 (`usage-reading` item, `usage-reading-events.ts`): one card for each turn, and a second read in the turn
 updates it. A routine, an agent message and a channel turn post no card. The card has no money amounts and
 no account labels: each client adds the names that it knows. When a member who is not an admin can open the
-chat, the card has only each provider's own sign-in and the accounts that this agent uses. OpenBot checks this
-when it saves the card, not again when a member gets access later.
+chat, the card has only each provider's own sign-in and the accounts that this agent uses. When this rule
+removes accounts, the saved card has `accountsLeftOut` and the card says that some accounts are not shown. It
+gives no count and no names. OpenBot checks this when it saves the card, not again when a member gets access
+later. A client that does not know the field shows the card without the note.
 `update_profile` takes the
 agent's `providerAccountId`, or `providerAccountEmail` when the user names the account by its email:
 OpenBot finds the account with that email on this computer, so the saved emails do not go to the
@@ -3793,7 +3807,11 @@ agent.
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
   shows it and does not restore it.
-- The phone app does not open chat links.
+- The phone app gets an `openbot://chat/...` link from the OS (`+native-intent.tsx`, `incoming-links.ts`).
+  `ChatLinkScreen` selects the server and opens the chat or the thread when the phone has a saved copy of
+  the agent or the server is online. When the phone is signed out, the link opens after sign-in. The phone
+  refuses the server ID `local`, because it cannot know which computer made the link. It does not open the
+  `https://openbot.run/app?chat=...` form in the app.
 
 ## Agent templates
 

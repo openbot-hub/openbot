@@ -19,6 +19,14 @@ import type { PlanUpdateStep } from "./agent/plan-updates";
 import { isSpentBalanceDiagnostic, isUsageLimitDiagnostic } from "./agent/provider-diagnostics";
 import { reportsMissingKimiGitBash } from "./agent-client";
 import { copilotReadPaths } from "./copilot-path-request";
+import {
+  type AcpSessionWork,
+  COPILOT_CANCELLED_REPLY,
+  COPILOT_CLIENT_META,
+  copilotSessionEvent,
+  copilotSessionWork,
+  copilotUpdateAgentId,
+} from "./copilot-session-events";
 import { enableCursorMcpServers, trustCursorFolder } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import {
@@ -68,6 +76,7 @@ export interface AcpReplyEvent {
   readonly reply: string;
   readonly failure: string | null;
   readonly planUsedUp: boolean;
+  readonly declined?: true;
 }
 
 export interface AcpCustomEndpoint {
@@ -272,6 +281,8 @@ export interface AcpFlavor {
   compactionNotice?: (method: string, params: DynamicRecord) => AcpCompactionNotice | null;
   clientMeta?: DynamicRecord;
   replyEvent?: (method: string, params: DynamicRecord) => AcpReplyEvent | null;
+  sessionWork?: (method: string, params: DynamicRecord) => AcpSessionWork | null;
+  updateAgentId?: (update: unknown) => string | null;
   retryUpdate?: (update: SessionUpdate, redact: (text: string) => string) => AcpRetryUpdate | null;
   modelRetryUpdate?: (update: SessionUpdate) => boolean;
   modelStallFactor?: (modelId: string | null) => number;
@@ -378,10 +389,16 @@ export const CLINE_ACP_FLAVOR: AcpFlavor = {
     error.code === -32603 ? isRecord(error.data) && error.data.details === `session not found: ${sessionId}` : null,
 };
 
-const COPILOT_SESSION_EVENT = "github.com/copilot/sessionEvent";
-const COPILOT_REPLY_EVENTS = {
-  clientMeta: { "github.com/copilot": { events: ["session.error", "session.info"] } },
+const COPILOT_LOST_SESSION =
+  /\bsession event delivery failed: session not found\b|\bsession lock unavailable during is_session_generation_current\b/u;
+const COPILOT_SESSION_EVENTS = {
+  clientMeta: COPILOT_CLIENT_META,
   replyEvent: copilotReplyEvent,
+  sessionWork: copilotSessionWork,
+  updateAgentId: copilotUpdateAgentId,
+  noiseChunk: new RegExp(`^${COPILOT_CANCELLED_REPLY}$`, "u"),
+  refusesUntilRestart: (error) =>
+    error instanceof RequestError && error.code === -32603 && COPILOT_LOST_SESSION.test(errorText(error)),
 } satisfies Partial<AcpFlavor>;
 
 export const COPILOT_ACP_FLAVOR: AcpFlavor = {
@@ -397,14 +414,15 @@ export const COPILOT_ACP_FLAVOR: AcpFlavor = {
       : null,
   compactsItself: true,
   openToolStallMs: 30 * 60_000,
-  ...COPILOT_REPLY_EVENTS,
+  ...COPILOT_SESSION_EVENTS,
   untrustedReadPaths: copilotReadPaths,
 };
 
 function copilotReplyEvent(method: string, params: DynamicRecord): AcpReplyEvent | null {
-  const { sessionId, type, data, agentId } = params;
-  if (method.replace(/^_/u, "") !== COPILOT_SESSION_EVENT || agentId !== undefined) return null;
-  if (typeof sessionId !== "string" || !isRecord(data) || typeof data.message !== "string") return null;
+  const event = copilotSessionEvent(method, params);
+  if (!event || event.agentId !== null) return null;
+  const { sessionId, type, data } = event;
+  if (typeof data.message !== "string") return null;
   if (type === "session.error")
     return {
       sessionId,
@@ -414,6 +432,8 @@ function copilotReplyEvent(method: string, params: DynamicRecord): AcpReplyEvent
     };
   if (type === "session.info" && data.infoType === "model_retry")
     return { sessionId, reply: `Info: ${data.message}`, failure: null, planUsedUp: false };
+  if (type === "session.info" && data.infoType === "cancellation")
+    return { sessionId, reply: COPILOT_CANCELLED_REPLY, failure: null, planUsedUp: false, declined: true };
   return null;
 }
 
@@ -1206,7 +1226,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   },
   copilot: {
     ...CUSTOM_ACP_FLAVOR,
-    ...COPILOT_REPLY_EVENTS,
+    ...COPILOT_SESSION_EVENTS,
     openToolStallMs: 30 * 60_000,
     untrustedReadPaths: copilotReadPaths,
   },

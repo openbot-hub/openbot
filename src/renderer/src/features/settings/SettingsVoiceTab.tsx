@@ -277,6 +277,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       : t("settings.voice.language.automatic");
 
   const speech = () => props.store.state.speech;
+  const geminiLiveKeyKnown = () => Boolean(speech().settings?.geminiLive) && props.store.state.geminiLiveKey !== null;
   const elevenLabsKeySaved = () => props.store.state.statuses[ELEVENLABS_VOICE_MODEL_ID]?.phase === "ready";
   const cloudProvider = (): DictationKeyProvider | undefined => {
     const model = activeModel();
@@ -682,10 +683,10 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
             label={t("settings.voice.geminiLive.title")}
             description={t("settings.voice.geminiLive.description")}
           />
-          <Show when={speech().settings?.geminiLive}>
+          <Show when={geminiLiveKeyKnown()}>
             <VoiceKeyRow
               providerName={GEMINI_LIVE_PROVIDER_NAME}
-              saved={props.store.state.geminiLiveKey}
+              saved={props.store.state.geminiLiveKey === true}
               onSave={(key) => props.store.saveGeminiLiveKey(key)}
               onRemove={() => void props.store.removeGeminiLiveKey()}
             />

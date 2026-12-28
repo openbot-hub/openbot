@@ -229,6 +229,10 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
+export function replyTokensUncached(body: string): Token[] {
+  return lexWrappedReply(replyMarkdown, body) ?? replyMarkdown.lexer(body);
+}
+
 export function sentMessageTokens(body: string): Token[] {
   return lexBlockTokens(body);
 }

@@ -437,6 +437,8 @@ import {
   decodeGameEngineStatus,
   decodeGameFullScreen,
   decodeSaveGameApp,
+  decodeStudioApp,
+  decodeStudioCapture,
   decodeStudioHistory,
   decodeStudioShare,
 } from "./game-studio-decoding";
@@ -684,7 +686,7 @@ async function importFiles(files: File[]): Promise<void> {
   const fitting = named.filter(fits);
   const tooLarge = named.filter((file) => !fits(file));
   const overLimit =
-    files.length > INPUT_LIMITS.attachments ||
+    files.length > INPUT_LIMITS.messageAttachments ||
     fitting.reduce((sum, { file }) => sum + file.size, 0) > ATTACHMENT_LIMITS.totalBytes;
   if (overLimit) {
     await runAttachmentImport(crypto.randomUUID(), serverId, named, false);
@@ -1104,6 +1106,8 @@ const openbotApi: OpenBotDesktopApi = {
   gameStudio: bridgeGroup(IPC_ENDPOINTS.gameStudio, {
     history: decodeStudioHistory,
     share: decodeStudioShare,
+    app: decodeStudioApp,
+    capture: decodeStudioCapture,
     engine: decodeGameEngineStatus,
     build: decodeVoid,
     saveApp: decodeSaveGameApp,

@@ -69,4 +69,6 @@ type Story = StoryObj<typeof meta>;
 
 export const SeveralAccounts: Story = {};
 
+export const AccountsLeftOut: Story = { args: { usage: { ...USAGE, accountsLeftOut: true } } };
+
 export const WithoutAccountNames: Story = { args: { providers: undefined } };

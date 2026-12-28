@@ -714,10 +714,18 @@ export class ConversationRuntime {
   #removedMessageIds(snapshot: ConversationSnapshot): string[] {
     const cached = this.#cachedSnapshot(snapshot);
     if (!cached) return [];
-    const currentIds = new Set(snapshot.messages.map((message) => message.id));
-    return [...cached.messageSignatures.keys()].filter(
-      (messageId) => !currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId),
-    );
+    const currentIds = new Set<string>();
+    let allTracked = true;
+    for (const message of snapshot.messages) {
+      currentIds.add(message.id);
+      if (allTracked && !cached.messageSignatures.has(message.id)) allTracked = false;
+    }
+    if (allTracked && currentIds.size === cached.messageSignatures.size) return [];
+    const removed: string[] = [];
+    for (const messageId of cached.messageSignatures.keys()) {
+      if (!currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId)) removed.push(messageId);
+    }
+    return removed;
   }
 
   publishConversation(snapshot: ConversationSnapshot, signature?: string): void {
@@ -1099,7 +1107,18 @@ function boundedConversationSnapshot(
         messages: snapshot.messages.filter((message) => retained.has(message)),
       };
   const messages = bounded.messages;
-  const retainedIds = new Set(messages.map((message) => message.id));
+  const messageSignatures = new Map<string, string>();
+  for (const message of messages) messageSignatures.set(message.id, digests.signature(message));
+  const omittedMessageIds = new Set<string>();
+  if (!retainedAllMessages) {
+    for (const message of snapshot.messages) {
+      if (!messageSignatures.has(message.id)) omittedMessageIds.add(message.id);
+    }
+  }
+  const outsideWindowMessageIds = new Set<string>();
+  for (const message of completedMessages) {
+    if (!recent.has(message)) outsideWindowMessageIds.add(message.id);
+  }
   return {
     snapshot: bounded,
     bytes: completedBytes,
@@ -1108,11 +1127,9 @@ function boundedConversationSnapshot(
       signature !== undefined && bounded === snapshot ? signature : conversationContentSignature(bounded, digests.hash),
     textSize: textSize(bounded),
     activeTurnId: bounded.activeTurnId,
-    messageSignatures: new Map(messages.map((message) => [message.id, digests.signature(message)])),
-    omittedMessageIds: new Set(
-      snapshot.messages.flatMap((message) => (retainedIds.has(message.id) ? [] : [message.id])),
-    ),
-    outsideWindowMessageIds: new Set(completedMessages.flatMap((message) => (recent.has(message) ? [] : [message.id]))),
+    messageSignatures,
+    omittedMessageIds,
+    outsideWindowMessageIds,
     windowedFrom: undefined,
   };
 }

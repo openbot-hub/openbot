@@ -219,10 +219,11 @@ export function AgentEventBridge() {
 
   function handleAgentEvent(event: AgentEvent) {
     if (
-      event.type !== "conversation-delta" &&
-      event.type !== "turn-progress" &&
-      event.type !== "agent-task-step" &&
-      event.type !== "agent-task-conversation-delta"
+      event.type === "conversation" ||
+      event.type === "conversation-page" ||
+      event.type === "conversation-invalidated" ||
+      event.type === "turn-started" ||
+      event.type === "turn-completed"
     ) {
       flushConversationDeltas();
     }

@@ -618,11 +618,14 @@ export class SignalService {
   #discordMembership: DiscordMembership | null = null;
   readonly #pendingDeliveries = new Map<string, PendingDelivery>();
   readonly #pendingDeliveriesByHost = new Map<string, { count: number; bytes: number }>();
+  readonly #pendingDeliveriesBySocket = new Map<string, Set<string>>();
   readonly #watchRelays = new Map<string, string>();
   readonly #pendingWatchRequests = new Map<string, PendingWatchRequest>();
   readonly #pendingWatchByHost = new Map<string, number>();
+  readonly #pendingWatchBySocket = new Map<string, Set<string>>();
   readonly #pendingMcpRequests = new Map<string, PendingMcpRequest>();
   readonly #pendingMcpByHost = new Map<string, number>();
+  readonly #pendingMcpBySocket = new Map<string, Set<string>>();
   readonly #utf8Decoder = new TextDecoder();
   #mcpBufferedBytes = 0;
   readonly #hostWaker: HostWaker | null;
@@ -1180,14 +1183,17 @@ export class SignalService {
         const calls = this.#telegramCalls.get(socket.id);
         this.#telegramCalls.delete(socket.id);
         if (calls) yield* Fiber.interruptAll([...calls]);
-        for (const [requestId, pending] of [...this.#pendingDeliveries]) {
-          if (pending.socketId === socket.id) this.#settleDelivery(requestId, null);
+        const pendingDeliveries = this.#pendingDeliveriesBySocket.get(socket.id);
+        if (pendingDeliveries) {
+          for (const requestId of [...pendingDeliveries]) this.#settleDelivery(requestId, null);
         }
-        for (const [requestId, pending] of [...this.#pendingWatchRequests]) {
-          if (pending.socketId === socket.id) this.#settleWatch(requestId, "closed");
+        const pendingWatches = this.#pendingWatchBySocket.get(socket.id);
+        if (pendingWatches) {
+          for (const requestId of [...pendingWatches]) this.#settleWatch(requestId, "closed");
         }
-        for (const [requestId, pending] of [...this.#pendingMcpRequests]) {
-          if (pending.socketId === socket.id) this.#settleMcp(requestId, MCP_HOST_OFFLINE);
+        const pendingMcp = this.#pendingMcpBySocket.get(socket.id);
+        if (pendingMcp) {
+          for (const requestId of [...pendingMcp]) this.#settleMcp(requestId, MCP_HOST_OFFLINE);
         }
         if (this.#watchRelays.get(peer.claims.hostId) === socket.id) {
           this.#watchRelays.delete(peer.claims.hostId);
@@ -1638,6 +1644,7 @@ export class SignalService {
         resolve: (answer) => resume(Effect.succeed(answer)),
       });
       this.#pendingMcpByHost.set(hostId, (this.#pendingMcpByHost.get(hostId) ?? 0) + 1);
+      addToIndex(this.#pendingMcpBySocket, ingress.socket.id, requestId);
       this.#send(ingress.socket, {
         type: "mcp-delivery",
         version: 1,
@@ -1677,6 +1684,7 @@ export class SignalService {
     const pending = this.#pendingMcpRequests.get(requestId);
     if (!pending) return undefined;
     this.#pendingMcpRequests.delete(requestId);
+    removeFromIndex(this.#pendingMcpBySocket, pending.socketId, requestId);
     const remaining = (this.#pendingMcpByHost.get(pending.hostId) ?? 1) - 1;
     if (remaining > 0) this.#pendingMcpByHost.set(pending.hostId, remaining);
     else this.#pendingMcpByHost.delete(pending.hostId);
@@ -1772,6 +1780,7 @@ export class SignalService {
         resolve: (result) => resume(Effect.succeed(result)),
       });
       this.#pendingWatchByHost.set(claims.hostId, (this.#pendingWatchByHost.get(claims.hostId) ?? 0) + 1);
+      addToIndex(this.#pendingWatchBySocket, ingress.socket.id, requestId);
       this.#send(ingress.socket, {
         type: "watch-delivery",
         version: 1,
@@ -1821,6 +1830,7 @@ export class SignalService {
     const pending = this.#pendingWatchRequests.get(requestId);
     if (!pending) return undefined;
     this.#pendingWatchRequests.delete(requestId);
+    removeFromIndex(this.#pendingWatchBySocket, pending.socketId, requestId);
     const remaining = (this.#pendingWatchByHost.get(pending.hostId) ?? 1) - 1;
     if (remaining > 0) this.#pendingWatchByHost.set(pending.hostId, remaining);
     else this.#pendingWatchByHost.delete(pending.hostId);
@@ -1862,6 +1872,7 @@ export class SignalService {
           );
           timer.unref?.();
           this.#pendingDeliveries.set(requestId, { kind, socketId: ingress.socket.id, hostId, bytes, timer, resolve });
+          addToIndex(this.#pendingDeliveriesBySocket, ingress.socket.id, requestId);
           const current = this.#pendingDeliveriesByHost.get(hostId);
           if (current) {
             current.count += 1;
@@ -2232,6 +2243,7 @@ export class SignalService {
     const pending = this.#pendingDeliveries.get(requestId);
     if (!pending) return undefined;
     this.#pendingDeliveries.delete(requestId);
+    removeFromIndex(this.#pendingDeliveriesBySocket, pending.socketId, requestId);
     const current = this.#pendingDeliveriesByHost.get(pending.hostId);
     if (current) {
       current.count -= 1;

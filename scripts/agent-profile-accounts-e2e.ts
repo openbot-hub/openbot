@@ -158,6 +158,7 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
+    accountsNote?: string;
     accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
   }[];
   model?: string;
@@ -331,6 +332,11 @@ try {
     listed.text,
   );
   pass(
+    "list_models says that an account row leaves out the provider's own models",
+    Boolean(codexModels(listed)?.accountsNote) && !listed.text.includes('"modelsNotRead":true'),
+    listed.text,
+  );
+  pass(
     "list_models has no account email or folder",
     !listed.text.includes("@") &&
       !listed.text.includes("redacted") &&
@@ -402,6 +408,11 @@ try {
     cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
     JSON.stringify(cardsBefore),
   );
+  pass(
+    "a card says that it leaves accounts out only when the person who asked can read more accounts",
+    cardsBefore[0]?.reading.accountsLeftOut === true && cardsBefore[1]?.reading.accountsLeftOut === undefined,
+    JSON.stringify(cardsBefore),
+  );
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
@@ -439,6 +450,7 @@ try {
     "a card in a chat that no member can see has every account, and the agent does not list them again",
     privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
       true &&
+      privateCard?.reading.accountsLeftOut === undefined &&
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),

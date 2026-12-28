@@ -434,6 +434,25 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     if (held && release) yield* release(held.sessionId, resumes).pipe(toProviderClientOperationError);
   });
 
+  readonly stopBackgroundWork = Effect.fn("CustomAcp.stopBackgroundWork")(function* (
+    this: CustomAcpAgentsClient,
+    externalThreadId: string,
+  ) {
+    const held = this.#sessions.get(externalThreadId);
+    const stopWork = held?.child.stopBackgroundWork?.bind(held.child);
+    if (held && stopWork) yield* stopWork(held.sessionId).pipe(toProviderClientOperationError);
+  });
+
+  wakesAfterBackgroundWork(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.wakesAfterBackgroundWork?.(held.sessionId) ?? Effect.succeed(false);
+  }
+
+  waitsOnBackgroundSubagent(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.waitsOnBackgroundSubagent?.(held.sessionId) ?? Effect.succeed(false);
+  }
+
   readonly deleteThread = Effect.fn("CustomAcp.deleteThread")(function* (
     this: CustomAcpAgentsClient,
     externalThreadId: string,

@@ -5,6 +5,11 @@
   margin-top: 10px;
 }
 
+.message-attachments:has(> :nth-child(11)) {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
 .message-attachment {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px 40px;

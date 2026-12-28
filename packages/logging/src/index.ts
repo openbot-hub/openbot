@@ -323,13 +323,19 @@ export function containsSecretBesidesSavedValues(value: string): boolean {
 
 export function redactPostText(value: string, valuesMaskedLater: readonly string[] = []): string {
   const text = applyKeyFormatRules(value);
-  const longerValues = [...savedValues.values, ...valuesMaskedLater];
-  const marked = markLabeledNumbers(text, longerValues, (start, end) => isWholeToken(text, start, end));
-  return maskWholeRegisteredSecrets(marked).replaceAll(LABELED_NUMBER, "[redacted]");
+  const marked = savedValues.labeledNumbers
+    ? markLabeledNumbers(
+        text,
+        valuesMaskedLater.length === 0 ? savedValues.values : [...savedValues.values, ...valuesMaskedLater],
+        (start, end) => isWholeToken(text, start, end),
+      )
+    : text;
+  const masked = maskWholeRegisteredSecrets(marked);
+  return marked === text ? masked : masked.replaceAll(LABELED_NUMBER, "[redacted]");
 }
 
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;
-const POST_TOKEN_TAIL = /^[\p{L}\p{N}._~+@-]*/u;
+const POST_TOKEN_TAIL = /[\p{L}\p{N}._~+@-]*/uy;
 const PERCENT_ESCAPE_BEFORE = /%[0-9A-Fa-f]{2}$/u;
 const SENTENCE_DOTS = /^\.*$/u;
 
@@ -392,7 +398,8 @@ function isWholeToken(value: string, start: number, end: number): boolean {
   if (isLinkUser(value, start, end)) return true;
   if (start > 0 && POST_TOKEN_CHARACTER.test(value.charAt(start - 1)) && !endsWithPercentEscape(value, start))
     return false;
-  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value.slice(end))?.[0] ?? "");
+  POST_TOKEN_TAIL.lastIndex = end;
+  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value)?.[0] ?? "");
 }
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";

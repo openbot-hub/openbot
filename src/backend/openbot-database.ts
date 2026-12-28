@@ -355,6 +355,10 @@ export class OpenBotDatabase {
     return this.#conversations.readLatestConversation(agentId, threadId, limit);
   }
 
+  readConversationHeader(agentId: string, threadId: string | null) {
+    return this.#conversations.readConversationHeader(agentId, threadId);
+  }
+
   readConversationMetadata(agentId: string, threadId: string | null, options: ConversationMarkerExclusions) {
     return this.#conversations.readConversationMetadata(agentId, threadId, options);
   }

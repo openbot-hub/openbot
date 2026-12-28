@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isStudioProject } from "@openbot/contracts/game-studio";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
   AGENT_PROVIDERS,
@@ -1350,7 +1351,12 @@ export class DrainScheduler {
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
         yield* this.#mailbox
-          .markStarting(item.delivery.id, retriedIds.has(item.delivery.id))
+          .markStarting(item.delivery.id, {
+            takenAt: new Date(pickedAt).toISOString(),
+            ...(retriedIds.has(item.delivery.id)
+              ? { joinsRetriedTurnAt: this.#mailbox.getDelivery(delivery.id)?.shownAt ?? delivery.createdAt }
+              : {}),
+          })
           .pipe(toDeliveryStartFailed);
         startSaved = true;
         yield* this.withdrawLimitWaitNotes(item.delivery.id, delivery.recipientAgentId);
@@ -1725,7 +1731,8 @@ export class DrainScheduler {
         const withPreface = prependPromptText(handoff ? joinCompactCommand(input) : input, preface);
         if (!handoff || input.some((item) => item.type === "localImage")) return withPreface;
         const failedTurnImages = this.#threads.failedTurnImages(agent.id, providerThreadId);
-        return [...withPreface, ...failedTurnImages.map((path) => ({ type: "localImage" as const, path }))];
+        const shownImages = failedTurnImages.slice(0, INPUT_LIMITS.inlineMessagePictures);
+        return [...withPreface, ...shownImages.map((path) => ({ type: "localImage" as const, path }))];
       };
 
       this.#pushStartingMessages(snapshot, batch, channelDelivery);
@@ -2691,7 +2698,7 @@ export class DrainScheduler {
         attachments: item.attachments,
         delivery: { id: item.id, status: "starting", position: null },
         text: item.text,
-        createdAt: item.createdAt,
+        createdAt: this.#mailbox.getDelivery(item.id)?.shownAt ?? item.createdAt,
         status: "completed",
         ...(item.sender.kind === "agent"
           ? {

@@ -246,6 +246,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Yük {limit} karakterden uzun.",
   "error.agent.automationRateLimited":
     "Yerel betikler bu ajanın rutinlerini son bir saatte {limit} kez çalıştırdı. Daha sonra tekrar deneyin.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bu sağlayıcıda “Sadece çalışma alanı” yalnızca macOS'ta kullanılabilir. Ajan ayarlarında “Önce sor” veya “Tam erişim” seçeneğini belirleyin.",
   "error.agent.workspaceOnlyMacOnly":
     "Yalnızca çalışma alanı seçeneği bu sağlayıcı için yalnızca macOS'ta kullanılabilir. Ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.lowMemory":

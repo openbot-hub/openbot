@@ -1,12 +1,21 @@
+import { setSystemTime } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentEvent, ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
+import { pathToFileURL } from "node:url";
+import type { AgentEvent, ConversationMessage, ConversationPage, QueueDelivery } from "@openbot/contracts/ipc";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { createSpokenWords } from "../apps/mobile/src/features/chat/model/gpt-live-words";
 import { replyCatchUpStep } from "../apps/mobile/src/features/chat/model/reply-catch-up";
 import { savedChatWorks } from "../apps/mobile/src/features/chat/model/reply-reveal";
+import {
+  chatStartsAfterMessage,
+  queueStep,
+  removedFromQueue,
+  sentMessagePlace,
+  sentMessageRow,
+} from "../apps/mobile/src/features/chat/model/sent-messages";
 import { createStreamRevealPool } from "../apps/mobile/src/features/chat/model/stream-reveal-pool";
 import { runningTurnProof } from "../apps/mobile/src/features/chat/model/turn-thinking";
 import { decodeConversationPage } from "../apps/mobile/src/features/workspace/model/conversation";
@@ -26,6 +35,32 @@ const CREATED_AT = "2026-11-27T10:00:00.000Z";
 const REVEAL_STEP_MS = 32;
 const REVEAL_BURST_LIMIT_MS = 900;
 const CATCH_UP_LIMIT_MS = 450;
+
+interface SentCopy {
+  state: string;
+  queue?: string;
+  sentAt?: string;
+}
+
+interface SentCopyStoreOptions {
+  storage: null;
+  deliver(): Promise<{ messageId: string }>;
+  describeError(error: unknown): string;
+  reportFailure(): void;
+  randomId(): string;
+}
+
+interface SentCopyStore {
+  load(): Promise<void>;
+  setOnline(serverIds: ReadonlySet<string>): void;
+  subscribe(listener: () => void): () => void;
+  snapshot(): { messages: readonly SentCopy[] };
+  add(
+    target: { kind: "agent"; serverId: string; agentId: string },
+    input: { text: string; replyToMessageId: string | null; files: readonly [] },
+  ): unknown;
+  noteQueueStep(clientMessageId: string, queue: "waiting" | "left"): void;
+}
 
 const checks: E2eCheck[] = [];
 const check = makeRecord(checks);
@@ -1042,10 +1077,121 @@ function answeredRequestAtAnOlderMessage() {
   unsubscribe();
 }
 
+function sentDeliveryOf(status: QueueDelivery["status"], change: Partial<QueueDelivery> = {}): QueueDelivery {
+  return {
+    id: "sent-1",
+    messageId: "message-1",
+    recipientAgentId: AGENT,
+    sender: { kind: "user" },
+    text: "Check the build.",
+    attachments: [],
+    replyToMessageId: null,
+    status,
+    position: status === "queued" ? 1 : null,
+    turnId: null,
+    error: null,
+    createdAt: CREATED_AT,
+    ...change,
+  };
+}
+
+function sentMessageStaysVisible() {
+  const queueOf = (...deliveries: QueueDelivery[]) => ({ deliveries, loaded: true, changing: false });
+  const sent = { messageId: "sent-1" };
+  const waiting = { ...sent, queue: "waiting" as const };
+  for (const status of ["starting", "running", "completed", "failed", "interrupted"] as const) {
+    const queue = queueOf(sentDeliveryOf(status));
+    check(
+      `sent message: ${status} shows in the chat before the host copy arrives`,
+      sentMessagePlace(sent, queue, true) === "chat" &&
+        sentMessagePlace(waiting, queue, false) === "chat" &&
+        queueStep(waiting, queue) === "left" &&
+        !removedFromQueue(waiting, queue),
+    );
+  }
+  const steered = queueOf(sentDeliveryOf("starting", { turnId: TURN }));
+  check(
+    "sent message: the queue card has it while it waits or the agent has not accepted a steer",
+    [queueOf(sentDeliveryOf("queued")), steered].every(
+      (queue) => sentMessagePlace(sent, queue, true) === "hidden" && queueStep(sent, queue) === "waiting",
+    ),
+  );
+  check(
+    "sent message: the card shows it until the queue lists it",
+    sentMessagePlace(sent, queueOf(), true) === "pending-card" &&
+      sentMessagePlace(waiting, { deliveries: undefined, loaded: false, changing: false }, false) === "pending-card",
+  );
+  check(
+    "sent message: a message removed from the queue does not come back",
+    [queueOf(sentDeliveryOf("cancelled")), queueOf()].every(
+      (queue) => removedFromQueue(waiting, queue) && sentMessagePlace(waiting, queue, true) === "hidden",
+    ),
+  );
+  check(
+    "sent message: a delete that the host can still refuse keeps the copy",
+    !removedFromQueue(waiting, { ...queueOf(), changing: true }),
+  );
+  const delivery = sentDeliveryOf("completed");
+  const later = { ...userMessage, id: "later", createdAt: "2026-11-27T10:05:00.000Z" };
+  check(
+    "sent message: only a finished later row proves that the chat starts after it",
+    chatStartsAfterMessage([later], delivery) &&
+      !chatStartsAfterMessage([{ ...later, status: "streaming" }], delivery) &&
+      !chatStartsAfterMessage([{ ...later, turnId: undefined }], delivery) &&
+      !chatStartsAfterMessage([{ ...later, id: delivery.id }, later], delivery) &&
+      !chatStartsAfterMessage([userMessage], delivery),
+  );
+  const row = { id: "outbox:c1", kind: "message" as const, author: "user" as const, body: "Old", streaming: false };
+  const copy = { text: "Old", files: [], queue: "left" as const };
+  check(
+    "sent message: an edit in the queue shows its new text",
+    sentMessageRow(row, copy, sentDeliveryOf("running", { text: "New" })).body === "New" &&
+      sentMessageRow(row, copy, sentDeliveryOf("running", { text: "Old" })) === row,
+  );
+}
+
+async function sentCopyWaitsAfterTheQueue() {
+  const { OutboxStore }: { OutboxStore: new (options: SentCopyStoreOptions) => SentCopyStore } = await import(
+    pathToFileURL(join(ROOT, "apps/mobile/src/features/chat/model/outbox-store.ts")).href
+  );
+  const store = new OutboxStore({
+    storage: null,
+    deliver: async () => ({ messageId: "sent-1" }),
+    describeError: String,
+    reportFailure: () => undefined,
+    randomId: () => "c1",
+  });
+  const sent = new Promise<SentCopy>((ready) => {
+    store.subscribe(() => {
+      const message = store.snapshot().messages.find((item) => item.state === "sent");
+      if (message) ready(message);
+    });
+  });
+  await store.load();
+  store.setOnline(new Set(["server-1"]));
+  store.add(
+    { kind: "agent", serverId: "server-1", agentId: AGENT },
+    { text: "Check the build.", replyToMessageId: null, files: [] },
+  );
+  await sent;
+  store.noteQueueStep("c1", "waiting");
+  const leftAt = Date.now() + 10 * 60_000;
+  setSystemTime(leftAt);
+  store.noteQueueStep("c1", "left");
+  setSystemTime();
+  const left = store.snapshot().messages[0];
+  check(
+    "sent message: the wait for the host copy starts when the message leaves the queue",
+    left?.queue === "left" && Date.parse(left.sentAt ?? "") >= leftAt,
+  );
+}
+
 async function run() {
   await mkdir(OUT, { recursive: true });
   notificationCopies();
   liveCallKeepsUnsentWords();
+  sentMessageStaysVisible();
+  await sentCopyWaitsAfterTheQueue();
   await refreshSavedHistory();
   answeredRequestAtAnOlderMessage();
   const failed = await failedLoads();

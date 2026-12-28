@@ -230,6 +230,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "이름이 더 짧은 파일을 선택해 주세요.",
   "mobile.chat.attachment.damaged": "첨부 파일이 손상됐어요. 다시 선택해 주세요.",
   "mobile.chat.attachment.tooLarge": "{name} 파일이 {limit}보다 커요.",
+  "mobile.chat.attachment.totalTooLarge":
+    "이 휴대폰에서는 메시지 하나의 파일 크기가 총 {limit}까지 가능해요. 나머지 파일은 새 메시지로 보내 주세요.",
   "mobile.chat.attachment.cameraPermission": "사진을 찍으려면 설정에서 카메라 접근을 허용해 주세요.",
   "mobile.chat.attachment.cameraUnavailable": "이 기기에는 카메라가 없습니다.",
   "mobile.chat.attachment.photoNotLoaded":

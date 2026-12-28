@@ -685,6 +685,8 @@ export class BrowserCdpEngine {
   readonly #screencastViews = new Set<ScreencastView>();
   readonly #screencastChange = Semaphore.makeUnsafe(1);
   #screencastLimits: ScreencastLimits | undefined;
+  #nextScreencastAckAt = 0;
+  readonly #screencastAckTimers = new Set<ReturnType<typeof setTimeout>>();
   #sentScale = 1;
   #sentScaleDrawn = true;
   #navigationGeneration = 0;
@@ -3573,9 +3575,24 @@ export class BrowserCdpEngine {
     const metadata = recordValue(params.metadata);
     const data = stringValue(params.data);
     const frameSessionId = numberValue(params.sessionId);
-    void this.#contents.debugger
-      .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
-      .catch(() => undefined);
+    const ack = () => {
+      if (this.#contents.isDestroyed() || this.#screencastViews.size === 0) return;
+      void this.#contents.debugger
+        .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
+        .catch(() => undefined);
+    };
+    const now = Date.now();
+    const delay = Math.max(0, this.#nextScreencastAckAt - now);
+    this.#nextScreencastAckAt = now + delay + 33;
+    if (delay === 0) {
+      ack();
+    } else {
+      const timer = setTimeout(() => {
+        this.#screencastAckTimers.delete(timer);
+        ack();
+      }, delay);
+      this.#screencastAckTimers.add(timer);
+    }
     if (!data) return;
     const picture = {
       data,
@@ -3585,6 +3602,12 @@ export class BrowserCdpEngine {
     for (const view of [...this.#screencastViews]) view.show(picture);
   };
 
+  #clearScreencastAcks(): void {
+    for (const timer of this.#screencastAckTimers) clearTimeout(timer);
+    this.#screencastAckTimers.clear();
+    this.#nextScreencastAckAt = 0;
+  }
+
   #addScreencastView(view: ScreencastView): void {
     if (this.#screencastViews.size === 0) this.#contents.debugger.on("message", this.#showScreencastFrame);
     this.#screencastViews.add(view);
@@ -3592,7 +3615,10 @@ export class BrowserCdpEngine {
 
   #removeScreencastView(view: ScreencastView): void {
     this.#screencastViews.delete(view);
-    if (this.#screencastViews.size === 0) this.#contents.debugger.off("message", this.#showScreencastFrame);
+    if (this.#screencastViews.size === 0) {
+      this.#contents.debugger.off("message", this.#showScreencastFrame);
+      this.#clearScreencastAcks();
+    }
   }
 
   readonly #restartScreencast = Effect.fn("BrowserCdp.restartScreencast")(function* (
@@ -3600,6 +3626,7 @@ export class BrowserCdpEngine {
     send: SendCommand,
   ): Effect.fn.Return<void, BrowserOperationError> {
     this.#screencastLimits = undefined;
+    this.#clearScreencastAcks();
     yield* send("Page.stopScreencast");
     const limits = limitsForEveryView(this.#screencastViews);
     if (!limits) return;

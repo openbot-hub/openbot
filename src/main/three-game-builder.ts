@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, posix } from "node:path";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { GODOT_PROJECT_FILE, THREE_GAME_FILE, THREE_LIBRARY_TAG, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { Effect } from "effect";
 import { GameBuildFailed, type GameBuildHost, type GameProject } from "../backend/agent/game-build";
 import { writeFileAtomically } from "../backend/atomic-json-file";

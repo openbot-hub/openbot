@@ -16,7 +16,7 @@ and a yield between pages, because `DatabaseSync` and the walk run on the main t
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
 every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
-includes its saved versions in `app-studio-history`. The game engine counts as a runtime, and
+includes its saved versions in `app-studio-history` and its data in `app-studio-data`. The game engine counts as a runtime, and
 Storage > Clean up removes it on this computer.
 
 A delete does not change the schema. `MailboxStore.deleteStoredFile` sets `deletedAt` on the stored
@@ -1772,7 +1772,9 @@ or `PASSIVE_PATTERNS`. Use from another session of the member stops the phone pu
 and use keeps a hosted server running. A client sends some `POST` reads by itself: on a timer, on a
 host event such as `runtime-snapshot`, or when a page loads. Put each such read route in
 `PASSIVE_TEAM_API_ROUTES` in the change that adds it, so that an open client that nobody uses does not stop the
-phone push. Keep a route that changes data out of the list. `scripts/computer-activity-e2e.ts` checks
+phone push. Keep a route that changes data out of the list. `/v1/follow-ups/status` and
+`/v1/follow-ups/server` are exceptions, because clients send both by themselves; the route calls
+`clientUsed` when the server request saves a choice of the person. `scripts/computer-activity-e2e.ts` checks
 both cases through the Team API.
 
 ### Focus use

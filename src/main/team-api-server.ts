@@ -33,7 +33,6 @@ import {
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { parseJsonValue } from "@openbot/contracts/json-value";
-import { MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@openbot/contracts/team-protocol/acp-registry-v1";
@@ -408,6 +407,10 @@ import { GITHUB_AGENT_ACCESS_CAPABILITY, MCP_ACCESS_CAPABILITY } from "@openbot/
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
 import { MCP_SERVERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-servers-events-v1";
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
+import {
+  addMoreAttachments,
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
@@ -519,6 +522,7 @@ import { STORAGE_DISK_CAPABILITY } from "@openbot/contracts/team-protocol/storag
 import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/storage-shared-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-workflow-files-v1";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -656,6 +660,7 @@ import type {
 } from "./team-api/dependencies";
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
+import { messageAttachmentsForPeer } from "./team-api/message-attachments";
 import {
   clientHiddenAgentIds,
   hiddenAgentView,
@@ -868,6 +873,7 @@ import { routeSkillsAdmin } from "./team-api/route-skills-admin";
 import { routeSpokenMessage } from "./team-api/route-spoken-message";
 import { routeSpreadsheetCells } from "./team-api/route-spreadsheet-cells";
 import { routeStorage } from "./team-api/route-storage";
+import { routeStudioApp } from "./team-api/route-studio-app";
 import { routeStudioHistory } from "./team-api/route-studio-history";
 import { routeStudioShare } from "./team-api/route-studio-share";
 import { routeT3Code } from "./team-api/route-t3-code";
@@ -922,6 +928,7 @@ function hasMessageExtensionCandidate(value: unknown, depth = 0): boolean {
     Array.isArray(value.questions) ||
     (isDynamicRecord(value.exchange) && value.exchange.recipientThread !== undefined) ||
     value.voiceRecording !== undefined ||
+    value.moreAttachments !== undefined ||
     value.kind === "image"
   )
     return true;
@@ -946,6 +953,7 @@ const MESSAGE_EXTENSIONS: readonly {
   { capability: TEAM_PROMPT_ANSWERED_BY_CAPABILITY, apply: addPromptAnsweringAgents },
   { capability: TEAMMATE_THREADS_CAPABILITY, apply: addRecipientThreads },
   { capability: VOICE_MESSAGE_AUDIO_CAPABILITY, apply: addVoiceRecordings },
+  { capability: MESSAGE_ATTACHMENTS_CAPABILITY, apply: addMoreAttachments },
 ];
 const SLOW_SYNC_CLIENT_CLOSE_REASON = "Sync client is too slow";
 const LATEST_STATE_EVENT_TYPES: ReadonlySet<AgentEvent["type"]> = new Set([
@@ -2236,6 +2244,7 @@ export class TeamApiServer {
       if ((await routeAgentMemoryArchive(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioHistory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioShare(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeStudioApp(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspaceDirectory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspacePathFind(context, this.#options.agents, hidden)) === "handled") return;
       if (
@@ -2514,8 +2523,16 @@ export class TeamApiServer {
       clientHidden ?? clientHiddenAgentIds(this.#options.agents.listAgents(), protocol, capabilities),
     );
     for (const id of blocked) hidden.add(id);
-    const visible = protocol === 1 ? legacyProviderView(value, hidden) : hiddenAgentView(value, hidden, protocol);
-    return noticeTurnsForPeer(withPeerReasoningEfforts(visible, teamPeerReasoningEfforts(capabilities)), capabilities);
+    const visible =
+      protocol === 1
+        ? legacyProviderView(value, hidden)
+        : protocol === 8 && hidden.size === 0
+          ? value
+          : hiddenAgentView(value, hidden, protocol);
+    return messageAttachmentsForPeer(
+      noticeTurnsForPeer(withPeerReasoningEfforts(visible, teamPeerReasoningEfforts(capabilities)), capabilities),
+      capabilities,
+    );
   }
 
   #encodeProviderEvent(
@@ -2760,7 +2777,11 @@ export class TeamApiServer {
         if (connection.capabilitiesDeclared) client.close(1008, LARGE_AGENT_LISTS_CLOSE_REASON);
         continue;
       }
-      const event = this.#eventFor(connection, broadcast, () => accessFor(connection));
+      const audienceEvent = this.#eventFor(connection, broadcast, () => accessFor(connection));
+      const event =
+        audienceEvent.type === "agent-task-conversation" && connection.includeConversationEvents
+          ? messageAttachmentsForPeer(audienceEvent, connection.capabilities)
+          : audienceEvent;
       if (event !== broadcast && event.type === "usage-changed" && event.usage.limits.length === 0) continue;
       if (event.type === "conversation") {
         const legacy = isLegacyConversationClient(connection);
@@ -3006,7 +3027,7 @@ export class TeamApiServer {
           !connection.capabilities.has("hosted-site-event-markers") ||
           event.snapshot.messages.some((message) => !markerSupported(message.itemType, connection.capabilities)))
       ) {
-        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(USAGE_READING_MARKERS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)}:${connection.capabilities.has(TEAMMATE_THREADS_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${showsStudioProjects(connection.capabilities)}:${encodingOptions.preserveSemanticTags}`;
+        const key = `${blockedKey}:${protocol}:${connection.capabilities.has("opencode")}:${connection.capabilities.has("routine-event-markers")}:${connection.capabilities.has("routine-run-event-markers")}:${connection.capabilities.has("hosted-site-event-markers")}:${connection.capabilities.has(SETTING_LINK_MARKERS_CAPABILITY)}:${connection.capabilities.has(DASHBOARD_PAGES_CAPABILITY)}:${connection.capabilities.has(CUSTOM_WIDGETS_CAPABILITY)}:${connection.capabilities.has(USAGE_READING_MARKERS_CAPABILITY)}:${connection.capabilities.has(ROUTINE_QUIET_ANSWERS_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)}:${connection.capabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)}:${connection.capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)}:${connection.capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)}:${connection.capabilities.has(SKILL_LEARNING_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)}:${connection.capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)}:${connection.capabilities.has(TEAMMATE_THREADS_CAPABILITY)}:${connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)}:${connection.capabilities.has(ATTACHMENT_THUMBHASH_CAPABILITY)}:${connection.capabilities.has(STOPPED_NOTICE_TURN_CAPABILITY)}:${connection.capabilities.has(MESSAGE_ATTACHMENTS_CAPABILITY)}:${showsStudioProjects(connection.capabilities)}:${encodingOptions.preserveSemanticTags}`;
         let filtered = filteredConversationPayloads.get(key);
         if (!filtered) {
           filtered = encodeEvent(
@@ -3874,8 +3895,11 @@ export class TeamApiServer {
         : value;
     const effortValue =
       status < 400
-        ? noticeTurnsForPeer(
-            withPeerReasoningEfforts(visibleValue, teamPeerReasoningEfforts(route.capabilities)),
+        ? messageAttachmentsForPeer(
+            noticeTurnsForPeer(
+              withPeerReasoningEfforts(visibleValue, teamPeerReasoningEfforts(route.capabilities)),
+              route.capabilities,
+            ),
             route.capabilities,
           )
         : visibleValue;
@@ -4130,7 +4154,14 @@ export class TeamApiServer {
     if (!changes.length) return;
     for (const change of changes) {
       if (change === "all") this.#sync.changedAll();
-      else {
+      else if (change === CHANNEL_WAITS_SYNC_CHANGE) {
+        if (this.#eventClients.size === 0) continue;
+        const queuedChannels = this.#options.channels?.store.channelIdsWithTaskInState(["queued"]) ?? [];
+        for (const channelId of queuedChannels) {
+          this.#sync.changed(`${CHANNEL_PAGE_META_SYNC_COLLECTION.name}:${channelId}`);
+          this.#sync.changedLog(`${CHANNEL_MESSAGES_SYNC_LOG.name}:${channelId}`);
+        }
+      } else {
         this.#sync.changed(change.name, change.keys);
         if (change.log) this.#sync.changedLog(change.log);
       }
@@ -4333,8 +4364,7 @@ export class TeamApiServer {
           return this.#options.mcpServers !== undefined && this.#options.mcpSignIns !== undefined;
         if (capability === MCP_MEMBER_ACCESS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpServerOwners !== undefined;
-        if (capability === OPENBOT_MCP_CAPABILITY || capability === MCP_LINK_CHECK_CAPABILITY)
-          return this.#options.openbotMcp !== undefined;
+        if (capability === OPENBOT_MCP_CAPABILITY) return this.#options.openbotMcp !== undefined;
         if (capability === MCP_ACCESS_CAPABILITY || capability === GITHUB_AGENT_ACCESS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpAccess !== undefined;
         if (capability === MCP_SIGN_IN_APP_CAPABILITY)
@@ -4440,6 +4470,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === STUDIO_HISTORY_CAPABILITY)
           return !!this.#options.agents.studioHistory && this.#options.admin?.appStudio?.get().enabled !== false;
+        if (capability === STUDIO_APPS_CAPABILITY)
+          return !!this.#options.agents.studioApp && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === STUDIO_SHARE_CAPABILITY)
           return !!this.#options.agents.studioShare && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -4763,6 +4795,8 @@ export class TeamApiServer {
       sessionExpiresAt: authenticated.sessionExpiresAt,
       fromChrome: this.#options.clientBrowser?.sentFromChrome(authenticated.sessionId) === true,
       sentMessage: (messageId) => this.#countMessage(request, authenticated.member.id, messageId),
+      clientUsed: () =>
+        this.#recordClientUse(authenticated.sessionId, authenticated.member.id, requestClientKind(request)),
       agentLevel: (agentId) => this.agentLevel(authenticated.member, agentId),
       json: (status, value) => this.#json(response, status, value),
       empty: (status) => this.#empty(response, status),
@@ -5016,6 +5050,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   AGENT_TURN_RETRY_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   STOPPED_NOTICE_TURN_CAPABILITY,
+  MESSAGE_ATTACHMENTS_CAPABILITY,
   STUDIO_HISTORY_CAPABILITY,
 ];
 

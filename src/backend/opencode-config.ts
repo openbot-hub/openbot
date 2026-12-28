@@ -340,6 +340,7 @@ function nativeProviderEntries(
 
 interface OpenCodePluginAddresses {
   readonly goKey?: string | null;
+  readonly accountModels?: string | null;
   readonly nulText?: string | null;
 }
 
@@ -354,9 +355,10 @@ function mergeOpenCodeConfig(
     ...(apiKey ? { [OPENCODE_GO_PROVIDER]: { options: { apiKey } } } : {}),
     ...customEntries,
   };
-  const sendsGoKey = apiKey !== null && customEntries?.[OPENCODE_GO_PROVIDER] === undefined;
+  const customGo = customEntries?.[OPENCODE_GO_PROVIDER] !== undefined;
+  const goPlugin = customGo ? null : apiKey === null ? plugins.accountModels : plugins.goKey;
   const native = nativeProviderEntries(providers);
-  const loaded = [sendsGoKey ? plugins.goKey : null, plugins.nulText].filter((address) => address != null);
+  const loaded = [goPlugin, plugins.nulText].filter((address) => address != null);
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,

@@ -1814,7 +1814,8 @@ button.chat-action-target:active,
   background: transparent;
 }
 
-.media-generation-player video {
+.media-generation-player video,
+.media-generation-poster {
   display: block;
   width: 100%;
   height: 100%;

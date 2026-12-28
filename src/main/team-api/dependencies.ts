@@ -259,9 +259,11 @@ type TeamApiAgentMethods = Pick<
 >;
 
 export type TeamApiAgents = TeamApiAgentMethods & {
+  readConversationHeaderFor?: AgentService["readConversationHeaderFor"];
   studioHistory?: AgentService["studioHistory"];
   runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
+  studioApp?: AgentService["studioApp"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
     AgentService["followUps"],
@@ -714,6 +716,7 @@ export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> &
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
   thumbhash?(attachmentId: string, source: PreviewFile): Effect.Effect<string | null, unknown>;
+  poster?(attachmentId: string, video: PreviewFile): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,

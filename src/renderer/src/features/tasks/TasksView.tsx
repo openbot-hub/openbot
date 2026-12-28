@@ -71,7 +71,7 @@ import {
 } from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
-import { createTurnSteps } from "../conversation/turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
@@ -100,6 +100,7 @@ export interface TasksVoiceControls {
 
 export interface TaskFiles {
   accepted: () => boolean;
+  limit: () => number;
   import: (data: AttachmentDataInput[], serverId: string) => Promise<DraftAttachment[]>;
   discard: (id: string, serverId: string) => Promise<void>;
 }
@@ -276,15 +277,16 @@ export function TasksView(props: TasksViewProps) {
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
+        port.limit(),
       );
       if (current !== generation || (key !== START_FILES && !taskOf(key))) {
         discardFiles(imported, serverId);
         return;
       }
-      const accepted = imported.slice(0, Math.max(0, INPUT_LIMITS.attachments - filesOf(key).length));
+      const accepted = imported.slice(0, Math.max(0, port.limit() - filesOf(key).length));
       discardFiles(imported.slice(accepted.length), serverId);
       if (accepted.length < imported.length)
-        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: port.limit() }));
       if (!accepted.length) return fallback();
       updateDraft(key, { attachments: [...filesOf(key), ...accepted] });
       const references = accepted.map((file) => serializeAttachmentReference(file.name, file.id)).join(" ");
@@ -824,10 +826,20 @@ export function TasksView(props: TasksViewProps) {
     const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
-    const shownMessages = createMemo(() =>
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider),
+    const answerTexts = createTurnAnswers(() => messages);
+    const shownMessages = createMemo(
+      () =>
+        props.responseStyle === "natural"
+          ? naturalThreadRows(
+              messages,
+              (owner() ?? props.agents[0])?.provider,
+              streamHeld,
+              showAcpNotes(),
+              false,
+              answerTexts,
+            )
+          : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider, false, answerTexts),
+      { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({
       agents: () => props.agents,

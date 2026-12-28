@@ -233,6 +233,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "名前が短いファイルを選択してください。",
   "mobile.chat.attachment.damaged": "添付ファイルが破損しています。もう一度選択してください。",
   "mobile.chat.attachment.tooLarge": "{name} は {limit} を超えています。",
+  "mobile.chat.attachment.totalTooLarge":
+    "このスマートフォンでは、1 件のメッセージのファイルは合計 {limit} までです。残りは新しいメッセージで送信してください。",
   "mobile.chat.attachment.cameraPermission": "写真を撮るには、設定でカメラへのアクセスを許可してください。",
   "mobile.chat.attachment.cameraUnavailable": "このデバイスにはカメラがありません。",
   "mobile.chat.attachment.photoNotLoaded":

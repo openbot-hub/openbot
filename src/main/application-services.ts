@@ -693,6 +693,7 @@ import {
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
+import { VideoPosterMaker } from "./video-poster";
 import { VideoReader } from "./video-reader";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
 import {
@@ -1936,7 +1937,7 @@ export async function createApplicationServices({
       return hostId ? centralAuth.hostSiteCredential(hostId) : null;
     },
     (siteId) =>
-      Effect.all([dashboardPages.clearPublicationForSite(siteId), sharedGames.forgetSite(siteId)], { discard: true }),
+      Effect.all([dashboardPages.clearPublicationForSite(siteId), gameSharing.siteDeleted(siteId)], { discard: true }),
     localServerChild
       ? null
       : {
@@ -2009,9 +2010,12 @@ export async function createApplicationServices({
   });
   const gameSharing = new StudioGameSharing({
     store: sharedGames,
+    agent: (agentId) => store.get(agentId),
     sites: hostedSites,
     folder: join(workspaceData, SHARED_GAME_FOLDER),
+    localSites: !app.isPackaged,
     signedIn: () => centralAuth.hasSession(),
+    saveAnswers: (agentId, answers) => store.studioAppData.addAnswers(agentId, answers),
   });
   centralAuth.on("changed", gameSharing.resumeDeletes);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
@@ -4746,7 +4750,10 @@ export async function createApplicationServices({
     email,
   });
   const remoteDesktopRuntimeCredentials = { username: "openbot", password: randomBytes(32).toString("base64url") };
-  const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
+  const videoPosters = new VideoPosterMaker();
+  const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"), (video) =>
+    videoPosters.make(video),
+  );
   const resolveHostOwner = () => {
     const state = centralAuth.getState();
     if (state.status !== "signed_in") return null;

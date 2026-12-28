@@ -26,6 +26,7 @@ import { useText } from "../../text";
 import { createImageLoadRetry } from "./image-load-retry";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
+import { createVideoPoster, REMOTE_PREVIEW_URL } from "./video-poster";
 import { createViewportVisibility } from "./viewport-visibility";
 
 export interface AttachmentMediaLoadOptions {
@@ -40,6 +41,8 @@ export interface AttachmentMediaSource {
     limit?: "thumbnail" | "generated",
     options?: AttachmentMediaLoadOptions,
   ): Promise<boolean>;
+  posterUrl?(attachmentId: string): string | undefined;
+  loadPoster?(attachment: AttachmentSummary): Promise<boolean>;
   thumbnailLimit: number;
   thumbnailLimitFor?(attachment: AttachmentSummary): number;
   generatedImageLimit: number;
@@ -57,8 +60,6 @@ export interface AttachmentDownloads {
   stop?: ((attachment: AttachmentSummary) => void) | undefined;
   retry(attachment: AttachmentSummary): void;
 }
-
-export const REMOTE_PREVIEW_URL = /^openbot-remote-attachment:/;
 
 export function AttachmentCards(props: {
   attachments: AttachmentSummary[];
@@ -197,6 +198,10 @@ export function AttachmentCards(props: {
           };
           const actionCount = () =>
             canShowPicture() || (canLoadMedia(attachment()) && mediaKind(attachment()) === "audio") ? "3" : undefined;
+          const poster = createVideoPoster(
+            () => (showsVideo(attachment()) ? attachment() : undefined),
+            () => props.mediaSource,
+          );
           let card: HTMLDivElement | undefined;
           const previews = () => canPreviewAttachment(attachment());
           const videoMenu = (): VideoStageMenu => {
@@ -222,6 +227,7 @@ export function AttachmentCards(props: {
             <MediaFilePreview
               kind={mediaKind(attachment())}
               src={imageUrl(attachment())}
+              poster={poster()}
               name={attachment().name}
               class="attachment-media-player"
               preload={mediaPreload()}

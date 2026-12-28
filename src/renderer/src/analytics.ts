@@ -161,12 +161,25 @@ const HELP_DESTINATIONS = [
   "credit-prices",
 ] as const;
 
-const GAME_STUDIO_ACTIONS = ["create", "play", "restore_version", "share", "stop_share", "save_app", "delete"] as const;
+const GAME_STUDIO_ACTIONS = [
+  "create",
+  "copy",
+  "first_app",
+  "play",
+  "restore_version",
+  "share",
+  "stop_share",
+  "save_app",
+  "delete",
+] as const;
 const GAME_STUDIO_PROBLEMS = [
   "broken",
   "busy",
   "changed",
+  "closed",
+  "copied",
   "empty",
+  "engine",
   "failed",
   "large",
   "limit",
@@ -273,6 +286,7 @@ interface DesktopAnalyticsEvents {
     server_kind: ServerKind;
     result: AnalyticsResult;
     problem?: (typeof GAME_STUDIO_PROBLEMS)[number] | undefined;
+    duration_ms?: number;
   };
   first_morning_action: {
     action: (typeof FIRST_MORNING_ACTIONS)[number];
@@ -538,7 +552,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   credits_card_action: ["card", "action", "server_kind", "media_kind", "still_short", "result", "failure_code"],
   routine_action: ["action", "trigger_type", "duration_ms", "result", "failure_code"],
   workflow_action: ["action", "node_kind", "duration_ms", "result", "failure_code"],
-  game_studio_action: ["action", "server_kind", "result", "problem"],
+  game_studio_action: ["action", "server_kind", "result", "problem", "duration_ms"],
   first_morning_action: ["action", "group", "server_kind", "result"],
   team_action: ["action", "result", "server_kind", "role", "email_bound", "entry_point", "failure_code"],
   server_opened: ["server_kind", "connection_state", "result", "duration_ms", "saved_ms"],

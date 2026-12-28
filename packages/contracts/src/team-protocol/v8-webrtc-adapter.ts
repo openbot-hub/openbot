@@ -8,7 +8,7 @@ import {
   encodeTeamProtocolV8CurrentHttpRequest,
   encodeTeamProtocolV8CurrentHttpResponse,
 } from "./v8-adapter";
-import { decodeTeamProtocolV8BaseCurrentEvent, encodeTeamProtocolV8BaseCurrentEvent } from "./v8-base-adapter";
+import { decodeTeamProtocolV8BaseCurrentEvent, encodeTeamProtocolV8BaseCurrentEventValue } from "./v8-base-adapter";
 import {
   isTeamWebRtcBodylessRoute,
   isTeamWebRtcRemoteViewerRoute,
@@ -115,9 +115,9 @@ export function createTeamProtocolV8Event(
   const decoded = decodeTeamProtocolV8BaseCurrentEvent(value);
   if (decoded.kind !== "known") throw new Error("Invalid Team protocol v8 event.");
   const event = options.queueWelcome ? withQueueEventWelcome(decoded.event, value) : decoded.event;
-  const encoded = encodeTeamProtocolV8BaseCurrentEvent(event, options);
-  if (!encoded) throw new Error("Invalid Team protocol v8 event.");
-  return { version: 2, type: "event", sequence, payload: decodeTeamProtocolV2Json(JSON.parse(encoded)) };
+  const encoded = encodeTeamProtocolV8BaseCurrentEventValue(event, options);
+  if (encoded === null) throw new Error("Invalid Team protocol v8 event.");
+  return { version: 2, type: "event", sequence, payload: decodeTeamProtocolV2Json(encoded) };
 }
 export function decodeTeamProtocolV8CurrentEvent(frame: TeamProtocolV2EventFrame) {
   if (frame.type !== "event") return { status: "invalid" as const };

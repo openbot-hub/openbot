@@ -69,7 +69,8 @@ interface LoadingJob {
 }
 
 export function createWebAttachmentMedia(
-  remote: Pick<WebWorkspaceRuntime, "download"> & Partial<Pick<WebWorkspaceRuntime, "downloadPreview">>,
+  remote: Pick<WebWorkspaceRuntime, "download"> &
+    Partial<Pick<WebWorkspaceRuntime, "downloadPreview" | "downloadPoster">>,
   hostId: () => string,
   urls: { create(blob: Blob): string; revoke(url: string): void } = {
     create: (blob) => URL.createObjectURL(blob),
@@ -134,7 +135,49 @@ export function createWebAttachmentMedia(
     playableMediaKind(type) ? mediaBytes : size === "generated" ? WEB_GENERATED_IMAGE_BYTES : WEB_THUMBNAIL_BYTES;
   const fullImageLimit = Math.max(WEB_GENERATED_IMAGE_BYTES, ATTACHMENT_PREVIEW_SOURCE_BYTES);
 
-  async function download(
+  async function keepDownload(
+    limit: number,
+    key: string,
+    queue: typeof limited,
+    fetchFile: () => Promise<WebFile>,
+    entry: (file: WebFile, bytes: Uint8Array<ArrayBuffer>) => Entry | null,
+    options?: { priority?: boolean | undefined; signal?: AbortSignal | undefined; negativeKey?: string | undefined },
+  ) {
+    const started = generation;
+    const priority = Boolean(options?.priority);
+    const signal = options?.signal;
+    const negativeKey = options?.negativeKey;
+    try {
+      return await queue(
+        async () => {
+          try {
+            if (generation !== started || disposed || signal?.aborted) return false;
+            const file = await fetchFile();
+            const bytes = file.bytes ?? base64ToBytes(file.base64);
+            if (bytes.byteLength > limit || generation !== started || disposed) {
+              if (negativeKey && generation === started && !disposed && !signal?.aborted) noPreview.add(negativeKey);
+              return false;
+            }
+            const kept = entry(file, bytes);
+            if (!kept) {
+              if (negativeKey && generation === started && !disposed && !signal?.aborted) noPreview.add(negativeKey);
+              return false;
+            }
+            store(key, kept);
+            return true;
+          } catch {
+            if (negativeKey && generation === started && !disposed && !signal?.aborted) noPreview.add(negativeKey);
+            return false;
+          }
+        },
+        { priority, signal },
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function download(
     attachment: AttachmentSummary,
     type: string,
     limit: number,
@@ -144,38 +187,14 @@ export function createWebAttachmentMedia(
     signal?: AbortSignal,
     negativeKey?: string,
   ) {
-    const started = generation;
-    try {
-      return await (copy ? copyLimited : limited)(
-        async () => {
-          try {
-            if (generation !== started || disposed || signal?.aborted) return false;
-            const file: WebFile =
-              copy && remote.downloadPreview
-                ? await remote.downloadPreview(attachment.id)
-                : await remote.download(attachment.id);
-            const bytes = file.bytes ?? base64ToBytes(file.base64);
-            if (bytes.byteLength > limit || generation !== started || disposed) {
-              if (copy && negativeKey && generation === started && !disposed && !signal?.aborted)
-                noPreview.add(negativeKey);
-              return false;
-            }
-            store(
-              key,
-              entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes),
-            );
-            return true;
-          } catch {
-            if (copy && negativeKey && generation === started && !disposed && !signal?.aborted)
-              noPreview.add(negativeKey);
-            return false;
-          }
-        },
-        { priority, signal },
-      );
-    } catch {
-      return false;
-    }
+    return keepDownload(
+      limit,
+      key,
+      copy ? copyLimited : limited,
+      () => (copy && remote.downloadPreview ? remote.downloadPreview(attachment.id) : remote.download(attachment.id)),
+      (file, bytes) => entryFor(attachment, copy && SHOWN_MEDIA_TYPES.has(file.mimeType) ? file.mimeType : type, bytes),
+      { priority, signal, negativeKey: copy ? negativeKey : undefined },
+    );
   }
 
   const awaitJob = (key: string, job: LoadingJob, signal: AbortSignal | undefined): Promise<boolean> => {
@@ -275,6 +294,25 @@ export function createWebAttachmentMedia(
       void waiting.then(finish, () => finish(false));
     });
   };
+  const posterKey = (host: string, attachmentId: string) => `${host}:poster:${attachmentId}`;
+  const loadPoster = async (attachment: AttachmentSummary): Promise<boolean> => {
+    const { downloadPoster } = remote;
+    if (disposed || !downloadPoster || !copies) return false;
+    if (copies() === undefined && !(await waitForCopies(undefined))) return false;
+    if (disposed || !copies()) return false;
+    const key = posterKey(currentHost(), attachment.id);
+    if (noPreview.has(key)) return false;
+    return loadOnce(key, (jobSignal) =>
+      keepDownload(
+        WEB_COPY_BYTES,
+        key,
+        copyLimited,
+        () => downloadPoster(attachment.id),
+        (file, bytes) => (file.mimeType === "image/jpeg" ? entryFor(attachment, file.mimeType, bytes) : null),
+        { signal: jobSignal, negativeKey: key },
+      ),
+    );
+  };
   const fullUrl = (id: string) => shownUrl(`${hostId()}:${id}`);
   const load = (
     attachment: AttachmentSummary,
@@ -318,12 +356,19 @@ export function createWebAttachmentMedia(
     mediaLimit: mediaBytes,
   };
 
+  const posters = {
+    posterUrl: (id: string) => shownUrl(posterKey(hostId(), id)),
+    loadPoster,
+  };
+
   return {
     ...limits,
+    ...posters,
     url: fullUrl,
     copyUrl: (id) => shownUrl(copyKey(hostId(), id)),
     withCopies: {
       ...limits,
+      ...posters,
       thumbnailLimitFor: (attachment) =>
         remote.downloadPreview && copies && copies() !== false && hasCopy(attachment, shownMediaType(attachment))
           ? ATTACHMENT_PREVIEW_SOURCE_BYTES

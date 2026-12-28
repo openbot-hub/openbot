@@ -254,6 +254,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Panjang data melebihi {limit} karakter.",
   "error.agent.automationRateLimited":
     "Dalam satu jam terakhir, skrip lokal menjalankan rutinitas agen ini {limit} kali. Coba lagi nanti.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Hanya ruang kerja hanya tersedia di macOS untuk penyedia ini. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.workspaceOnlyMacOnly":
     "Untuk penyedia ini, izin Hanya ruang kerja hanya tersedia di macOS. Pilih Akses penuh di pengaturan agen.",
   "error.agent.lowMemory":

@@ -2082,6 +2082,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
   "mobile.server.planLimits.sameAccount": "Same account as {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Other people can open this chat, so some accounts are not shown here. Plan limits above the agent list shows each account you can see.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Weekly",

@@ -2,7 +2,7 @@ import type { AttachmentSummary, ImageGenerationAspectRatio } from "@openbot/con
 import { Button, CircleAlert, RotateCcw } from "@openbot/ui";
 import { createEffect, createStore, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { type AttachmentMediaSource, REMOTE_PREVIEW_URL } from "./AttachmentCards";
+import type { AttachmentMediaSource } from "./AttachmentCards";
 import {
   FAILED_MEDIA_RATIO,
   MediaGenerationCanvas,
@@ -14,6 +14,7 @@ import {
 import { rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
 import { VideoPlayer } from "./VideoPlayer";
 import { VideoStage, type VideoStageMenu } from "./VideoStage";
+import { createVideoPoster, REMOTE_PREVIEW_URL } from "./video-poster";
 import { createViewportVisibility } from "./viewport-visibility";
 
 export interface VideoGenerationProps {
@@ -82,6 +83,10 @@ export function VideoGeneration(props: VideoGenerationProps) {
   const unavailable = () => completed() && (player.failed || (!sourceUrl() && !canLoad()));
   const failed = () => props.status === "failed" || props.status === "interrupted" || unavailable();
   const ready = () => completed() && !unavailable();
+  const poster = createVideoPoster(
+    () => (ready() ? props.attachment : undefined),
+    () => props.mediaSource,
+  );
   const playbackFailed = () => completed() && player.failed;
 
   createEffect(
@@ -204,6 +209,7 @@ export function VideoGeneration(props: VideoGenerationProps) {
         <Show when={ready()}>
           <VideoPlayer
             src={attemptUrl(sourceUrl(), player.attempt)}
+            poster={poster()}
             label={props.prompt ?? t("chat.video.generated")}
             durationSeconds={props.durationSeconds}
             preload={videoPreload()}
