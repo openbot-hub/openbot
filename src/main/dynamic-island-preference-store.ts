@@ -21,7 +21,7 @@ function clonePositions(positions: readonly DynamicIslandDisplayPosition[]): Dyn
   }));
 }
 
-function clonePreference(preference: DynamicIslandPreference): DynamicIslandPreference {
+export function cloneDynamicIslandPreference(preference: DynamicIslandPreference): DynamicIslandPreference {
   return {
     ...preference,
     serverVisibility: { ...preference.serverVisibility },
@@ -33,12 +33,12 @@ export const readDynamicIslandPreference = Effect.fn("readDynamicIslandPreferenc
   (path: string, defaults: DynamicIslandPreference = DEFAULT_DYNAMIC_ISLAND_PREFERENCE) =>
     readPreferenceFile(path, (parsed): DynamicIslandPreference => {
       if (!isDynamicRecord(parsed) || !isBoolean(parsed.enabled)) {
-        return clonePreference(defaults);
+        return cloneDynamicIslandPreference(defaults);
       }
-      if (parsed.version === 1) return { ...clonePreference(defaults), enabled: parsed.enabled };
+      if (parsed.version === 1) return { ...cloneDynamicIslandPreference(defaults), enabled: parsed.enabled };
       if (parsed.version === 2 && isBoolean(parsed.hapticsEnabled)) {
         return {
-          ...clonePreference(defaults),
+          ...cloneDynamicIslandPreference(defaults),
           enabled: parsed.enabled,
           hapticsEnabled: parsed.hapticsEnabled,
         };
@@ -49,7 +49,7 @@ export const readDynamicIslandPreference = Effect.fn("readDynamicIslandPreferenc
         !isBoolean(parsed.idleVisible) ||
         !isBoolean(parsed.additionalDisplaysEnabled)
       ) {
-        return clonePreference(defaults);
+        return cloneDynamicIslandPreference(defaults);
       }
       return {
         enabled: parsed.enabled,
@@ -72,7 +72,8 @@ export const readDynamicIslandPreference = Effect.fn("readDynamicIslandPreferenc
     }).pipe(
       Effect.catch((failure) => {
         const error = failure.cause;
-        if (isMissingFileError(error) || error instanceof SyntaxError) return Effect.succeed(clonePreference(defaults));
+        if (isMissingFileError(error) || error instanceof SyntaxError)
+          return Effect.succeed(cloneDynamicIslandPreference(defaults));
         return Effect.fail(failure);
       }),
     ),
@@ -83,8 +84,8 @@ export function writeDynamicIslandPreference(
   preference: DynamicIslandPreference,
 ): Effect.Effect<DynamicIslandPreference, PreferenceFileFailure> {
   return Effect.gen(function* () {
-    const cloned = clonePreference(preference);
+    const cloned = cloneDynamicIslandPreference(preference);
     yield* writePreferenceFile(path, { version: 3, ...cloned });
-    return clonePreference(cloned);
+    return cloneDynamicIslandPreference(cloned);
   });
 }

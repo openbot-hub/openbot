@@ -33,10 +33,10 @@ export interface DynamicIslandPreference {
 export const DYNAMIC_ISLAND_SERVER_CHOICES_LIMIT = 256;
 export const DYNAMIC_ISLAND_POSITIONS_LIMIT = 16;
 
-export const DYNAMIC_ISLAND_DRAG_PHASES = ["start", "move", "end"] as const;
+const DYNAMIC_ISLAND_DRAG_PHASES = ["start", "move", "end"] as const;
 export type DynamicIslandDragPhase = (typeof DYNAMIC_ISLAND_DRAG_PHASES)[number];
 
-export const DYNAMIC_ISLAND_EXPAND_DIRECTIONS = ["down", "up"] as const;
+const DYNAMIC_ISLAND_EXPAND_DIRECTIONS = ["down", "up"] as const;
 export type DynamicIslandExpandDirection = (typeof DYNAMIC_ISLAND_EXPAND_DIRECTIONS)[number];
 
 export interface DynamicIslandLayout {
@@ -247,7 +247,7 @@ export function isDynamicIslandPreference(value: unknown): value is DynamicIslan
   );
 }
 
-export function isDynamicIslandDisplayBounds(value: unknown): value is DynamicIslandDisplayBounds {
+function isDynamicIslandDisplayBounds(value: unknown): value is DynamicIslandDisplayBounds {
   return (
     isDynamicRecord(value) &&
     isSafeBoundCoord(value.x) &&
@@ -257,11 +257,11 @@ export function isDynamicIslandDisplayBounds(value: unknown): value is DynamicIs
   );
 }
 
-export function isDynamicIslandDisplayPosition(value: unknown): value is DynamicIslandDisplayPosition {
+function isDynamicIslandDisplayPosition(value: unknown): value is DynamicIslandDisplayPosition {
   return (
     isDynamicRecord(value) &&
     isNumber(value.displayId) &&
-    Number.isSafeInteger(value.displayId) &&
+    Number.isInteger(value.displayId) &&
     isUnitInterval(value.x) &&
     isUnitInterval(value.y) &&
     (value.bounds === undefined || isDynamicIslandDisplayBounds(value.bounds))

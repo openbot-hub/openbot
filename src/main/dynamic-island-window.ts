@@ -24,7 +24,11 @@ import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { CriticalAction } from "./dynamic-island-actions";
-import { readDynamicIslandPreference, writeDynamicIslandPreference } from "./dynamic-island-preference-store";
+import {
+  cloneDynamicIslandPreference,
+  readDynamicIslandPreference,
+  writeDynamicIslandPreference,
+} from "./dynamic-island-preference-store";
 import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
@@ -84,7 +88,7 @@ export interface DynamicIslandWindowControllerOptions {
   topmost?: WindowsTopmostKeeper | null;
 }
 
-export interface DynamicIslandPlacement {
+interface DynamicIslandPlacement {
   bounds: Rectangle;
   compactBounds: Rectangle;
   layout: DynamicIslandLayout;
@@ -124,15 +128,7 @@ export class DynamicIslandWindowController {
 
   constructor(options: DynamicIslandWindowControllerOptions) {
     this.#options = options;
-    const initial = options.defaultPreference ?? DEFAULT_DYNAMIC_ISLAND_PREFERENCE;
-    this.#preference = {
-      ...initial,
-      serverVisibility: { ...initial.serverVisibility },
-      positions: initial.positions.map((position) => ({
-        ...position,
-        ...(position.bounds ? { bounds: { ...position.bounds } } : {}),
-      })),
-    };
+    this.#preference = cloneDynamicIslandPreference(options.defaultPreference ?? DEFAULT_DYNAMIC_ISLAND_PREFERENCE);
   }
 
   readonly initialize = Effect.fn("DynamicIsland.initialize")(function* (this: DynamicIslandWindowController) {
@@ -143,14 +139,7 @@ export class DynamicIslandWindowController {
   }).bind(this);
 
   get preference(): DynamicIslandPreference {
-    return {
-      ...this.#preference,
-      serverVisibility: { ...this.#preference.serverVisibility },
-      positions: this.#preference.positions.map((position) => ({
-        ...position,
-        ...(position.bounds ? { bounds: { ...position.bounds } } : {}),
-      })),
-    };
+    return cloneDynamicIslandPreference(this.#preference);
   }
 
   get available(): boolean {
@@ -874,7 +863,7 @@ function dynamicIslandDragRange(
   };
 }
 
-export function dynamicIslandPlacement(
+function dynamicIslandPlacement(
   display: Pick<Display, "bounds" | "workArea">,
   topMode: "screen" | "work-area",
   position: { x: number; y: number } | null,

@@ -120,6 +120,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   let pointerInside = false;
   let initialHoverReady = !props.suppressInitialHover;
   let hoverOpenedState: Exclude<DynamicIslandViewState, "compact"> | null = null;
+  let dragging = false;
   let activeDragCleanup: (() => void) | undefined;
   let suppressNextClick = false;
   let suppressClickTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,7 +174,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function beginHover(): void {
-    if (!initialHoverReady || isDragging()) return;
+    if (!initialHoverReady || dragging) return;
     if (pointerInside) return;
     pointerInside = true;
     setIsHovering(true);
@@ -185,7 +186,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     if (hoverExpandTimer !== undefined) clearTimeout(hoverExpandTimer);
     hoverExpandTimer = setTimeout(() => {
       hoverExpandTimer = undefined;
-      if (!isHovering() || isDragging() || viewState() === "expanded") return;
+      if (!isHovering() || dragging || viewState() === "expanded") return;
       hoverOpenedState = "expanded";
       setState("expanded", "hover");
     }, HOVER_EXPAND_DELAY);
@@ -197,7 +198,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   }
 
   function endHover(): void {
-    if (isDragging()) return;
+    if (dragging) return;
     if (!initialHoverReady) {
       initialHoverReady = true;
       return;
@@ -211,7 +212,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
     if (hoverExitTimer !== undefined) clearTimeout(hoverExitTimer);
     hoverExitTimer = setTimeout(() => {
       hoverExitTimer = undefined;
-      if (pointerInside || isDragging()) return;
+      if (pointerInside || dragging) return;
       setIsHovering(false);
       if (!openedState || hoverOpenedState !== openedState || viewState() !== openedState) return;
       hoverOpenedState = null;
@@ -222,11 +223,15 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
   function handleShellPointerDown(event: PointerEvent): void {
     const onDrag = props.onDrag;
     const shellElement = shell;
-    if (!onDrag || !shellElement || viewState() !== "compact" || event.button !== 0 || activeDragCleanup) return;
-    if (hoverExpandTimer !== undefined) {
-      clearTimeout(hoverExpandTimer);
-      hoverExpandTimer = undefined;
-    }
+    if (
+      !onDrag ||
+      !shellElement ||
+      viewState() !== "compact" ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      activeDragCleanup
+    )
+      return;
     const pointerId = event.pointerId;
     const startX = event.screenX;
     const startY = event.screenY;
@@ -244,9 +249,14 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
 
     const onMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
+      if ((moveEvent.buttons & 1) === 0) {
+        finish();
+        return;
+      }
       if (!started) {
         if (Math.hypot(moveEvent.screenX - startX, moveEvent.screenY - startY) < DRAG_THRESHOLD_PX) return;
         started = true;
+        dragging = true;
         suppressNextClick = true;
         clearHoverTimers();
         setIsDragging(true);
@@ -271,6 +281,7 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       try {
         if (shellElement.hasPointerCapture(pointerId)) shellElement.releasePointerCapture(pointerId);
       } catch {}
+      dragging = false;
       setIsDragging(false);
       onDrag("end");
       if (!rootSection?.matches(":hover")) endHover();
@@ -428,7 +439,6 @@ export function DynamicIsland(props: DynamicIslandProps): JSX.Element {
       data-layout-state={layoutState()}
       data-hovered={isHovering() ? "true" : undefined}
       data-dragging={isDragging() ? "true" : undefined}
-      data-draggable={props.onDrag ? "true" : undefined}
       data-expand-direction={props.expandDirection}
       data-shared-leading={props.sharedMotion?.leading ? "true" : undefined}
       data-pointer-toggle={props.pointerToggle === false ? "false" : undefined}
