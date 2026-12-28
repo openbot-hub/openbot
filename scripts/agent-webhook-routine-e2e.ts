@@ -1189,6 +1189,17 @@ try {
     sent.body?.answersSentTo === "Ana · Message yourself" && sent.body.answersSentToNote === undefined,
     sent.text,
   );
+  agents.messaging.store.updateConnection(connectionId, { enabled: false });
+  const off = await callTool("list the news with the app off", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "With the chat app off, the agent hears that the answers do not arrive (#43630)",
+    off.body?.routines?.[0]?.answersSentTo === "Ana · Message yourself (off)" &&
+      off.body.answersSentToNote?.includes("do not arrive there") === true,
+    off.text,
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

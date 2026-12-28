@@ -334,7 +334,9 @@ When a chat app is connected or the routine has a result destination, `create_ro
 `update_routine` and `list_routines` give `answersSentTo`: the connection and the chat, or `null` when
 the answers stay in OpenBot. With `null`, `answersSentToNote` tells the agent to say so, and that only
 the user can select a chat in **Send answers to**. Without a chat app the settings do not show that
-field, so the results do not name it. Webhook and channel routine tools give neither field.
+field, so the results do not name it. A selected chat whose connection is off gets "(off)" after its
+name, as in the settings, and a note that the answers do not arrive there. Webhook and channel routine
+tools give neither field.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
 delivery must have a turn ID and end with `failed`. A missed run does not count. A successful run,
