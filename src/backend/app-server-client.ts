@@ -72,6 +72,7 @@ interface ClientEvents {
 
 export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
+const ABORT_RECORD = /^memory allocation of \d+ bytes failed\b|^fatal runtime error:\s*\S/u;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
   /^(?:execution error|Failed to create unified exec process): .*\b(?:CryptUnprotectData failed|registered Core)\b/su;
@@ -379,11 +380,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     let lastRecord: string | null = null;
     let lastCrash: string | null = null;
+    let lastSignalCause: string | null = null;
     const diagnostics = createDiagnosticStream({
       redact: redactDiagnostic,
       emit: (message) => {
         lastRecord = message;
         if (CRASH_RECORD.test(message)) lastCrash = message;
+        if (CRASH_RECORD.test(message) || ABORT_RECORD.test(message)) lastSignalCause = message;
         this.emit("diagnostic", message);
       },
     });
@@ -396,8 +399,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
-        const detail = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
-        this.#fail(new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail), child);
+        const cause = signal ? lastSignalCause : (lastCrash ?? lastRecord);
+        const detail = cause?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
+        const unshownOutput = cause === null ? lastRecord : null;
+        this.#fail(
+          new AgentProcessExitError(`Codex App Server exited with ${ending}.`, detail, { unshownOutput }),
+          child,
+        );
       };
       if (child.stderr.readableEnded) return fail();
       const wait = setTimeout(fail, STDERR_END_WAIT_MS);

@@ -1,0 +1,5 @@
+### Fixed
+
+- When the system stops ChatGPT (Codex), the error message no longer adds an old, unrelated error,
+  such as a command that Codex refused earlier. Before, that error looked like the reason for the
+  stop. A real crash message from Codex still shows.

@@ -391,6 +391,7 @@ export const PROVIDER_BACKGROUND_WORK_WAIT_MS = 4 * 60 * 60_000;
 const FAILED_MODEL_LIST_RETRY_DELAYS_MS = [2_000, 15_000];
 const MODEL_LIST_REREAD_MS = PROVIDER_IDLE_RELEASE_MS;
 const KILLED = /\bsignal SIGKILL\b/u;
+const LOGGED_DIAGNOSTIC = /error|failed|warning/i;
 const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "grok",
   "opencode",
@@ -5830,7 +5831,7 @@ export class ProviderRuntime implements ProviderPort {
         }
         return;
       }
-      if (!/error|failed|warning/i.test(raw)) return;
+      if (!LOGGED_DIAGNOSTIC.test(raw)) return;
       const redacted = this.#redactMcp(raw);
       const message = shortenDiagnostic(redacted);
       if (origin?.duringStop) {
@@ -6066,7 +6067,17 @@ export class ProviderRuntime implements ProviderPort {
       this.#reportedMcpFailures.delete(mcpFailureReportKey(provider, server, kind, conversation));
   }
 
+  #logUnshownOutput(provider: AgentProvider, exit: Error): void {
+    const output = exit instanceof AgentProcessExitError ? exit.unshownOutput(this.#redactMcp) : null;
+    if (output === null || LOGGED_DIAGNOSTIC.test(output)) return;
+    stderrLogger.warn("A provider wrote this line before a signal stopped it.", {
+      provider,
+      message: shortenDiagnostic(output),
+    });
+  }
+
   #handleExit(client: AgentClient, exit: Error): void {
+    this.#logUnshownOutput(client.provider, exit);
     const detailed = this.#withExitDetail(exit);
     const lowMemoryStop =
       KILLED.test(exit.message) && KILLED.test(detailed.message)
