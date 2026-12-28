@@ -235,7 +235,7 @@ export class CuaDriverRuntime {
   #browserProfileAccess: boolean | undefined;
   #permissionRecheckRunning = false;
   #permissionRecheckPending = false;
-  #permissionRecheckAt = 0;
+  #permissionRecheckAt = Number.NEGATIVE_INFINITY;
 
   constructor(options: CuaDriverRuntimeOptions) {
     this.#options = options;
@@ -516,11 +516,12 @@ export class CuaDriverRuntime {
     yield* Effect.gen({ self: this }, function* () {
       do {
         this.#permissionRecheckPending = false;
-        const wait = this.#permissionRecheckAt + PERMISSION_RECHECK_INTERVAL_MS - Date.now();
+        const wait = this.#permissionRecheckAt + PERMISSION_RECHECK_INTERVAL_MS - performance.now();
         if (wait > 0) yield* Effect.sleep(wait);
         if (!this.#permissionRecheckWanted()) return;
-        this.#permissionRecheckAt = Date.now();
-        yield* this.state().pipe(Effect.catch(() => Effect.void));
+        this.#permissionRecheckAt = performance.now();
+        const state = yield* this.state().pipe(Effect.catch(() => Effect.succeed(null)));
+        if (state?.status === "error") this.#scheduleRecheck();
       } while (this.#permissionRecheckPending && this.#permissionRecheckWanted());
     }).pipe(
       Effect.ensuring(
