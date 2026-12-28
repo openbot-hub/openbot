@@ -2217,7 +2217,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
-      sendLateAnswer: (agentId, { taskId, untilNextRun }, text, sender, kind = "answer") => {
+      sendLateAnswer: (agentId, { taskId, untilNextRun, requestTurnId }, text, sender, kind = "answer") => {
         if (taskId && untilNextRun) this.#tasks.keepOpenForAnswer(agentId, taskId);
         Effect.runFork(
           this.#sendUserMessage(
@@ -2228,7 +2228,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             false,
             false,
             undefined,
-            kind,
+            { kind, ...(requestTurnId ? { requestTurnId } : {}) },
           ).pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
@@ -11301,7 +11301,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     welcome = false,
     agentSetup = false,
     relayed?: LiveVoiceRelayed,
-    lateAnswer: LateAnswerKind | false = false,
+    lateAnswer: { kind: LateAnswerKind; requestTurnId?: string } | false = false,
     fromScript = false,
     privileged = true,
     reaction = false,
@@ -11330,7 +11330,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         toLifecycleFailed(ENSURE_MESSAGE_PROVIDER),
       );
     yield* lifecycleStep("validate message recipient", validateRecipient);
-    const takeoverAnswer = lateAnswer === "takeover";
+    const takeoverAnswer = lateAnswer && lateAnswer.kind === "takeover";
+    const requestTurnId = lateAnswer ? lateAnswer.requestTurnId : undefined;
     const taskId = input.taskId;
     const unsavedThread = taskId ? this.#tasks.unsavedThread(agent.id, taskId) : null;
     const openTask =
@@ -11351,6 +11352,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
       })
       .pipe(toLifecycleFailed("enqueue message"));

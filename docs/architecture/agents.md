@@ -1044,7 +1044,9 @@ When a provider stops the call of a question in a routine thread, as Devin does 
 after the run (`LateAnswerTarget.untilNextRun`, #41902). It stays until the user answers it, writes in the thread, the
 provider accepts the next run of the routine (`AttentionRegistry.closeQuestionsOfEarlierRuns`), or OpenBot restarts. A
 routine that asks in each run holds an automatic update restart for 24 hours from its first unanswered question. A late answer
-starts a turn in the routine thread. The card holds the automatic continuation of its own thread, not of the other
+starts a turn in the routine thread. It stores the turn that asked (`requestTurnId`), so the reply finds its run and
+follows the report setting of that run (#43179). Only the report uses this link: a teammate's result after a late answer
+does not get the task of the routine again, and cannot end quietly as part of the run. The card holds the automatic continuation of its own thread, not of the other
 chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
 questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
 A delayed answer follows the report setting and destination of its original run. This also applies

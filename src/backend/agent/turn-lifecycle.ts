@@ -5537,7 +5537,13 @@ export class TurnLifecycle {
   }
 
   #routineReplySource(deliveries: readonly DeliveryContext[]): string | undefined {
-    const sources = new Set(deliveries.map(({ delivery }) => this.#routineRequest(delivery)));
+    const sources = new Set(
+      deliveries.map(({ delivery }) =>
+        delivery.sender.kind === "user" || carriesResult(delivery)
+          ? this.#mailbox.routineDeliveryOfAnswer(delivery, true)?.delivery.id
+          : undefined,
+      ),
+    );
     return sources.size === 1 ? sources.values().next().value : undefined;
   }
 
@@ -6327,7 +6333,8 @@ export class TurnLifecycle {
       if (!routineRun && laneTaskId && this.#hooks.isRoutineThread(publicThreadId)) {
         if (deliveries.length) routineDelivery = this.#routineReplySource(deliveries);
         else if (running?.unprompted && running.continues.length)
-          routineDelivery = this.#mailbox.routineDeliveryOfTurns(agentId, running.continues, laneTaskId)?.delivery.id;
+          routineDelivery = this.#mailbox.routineDeliveryOfTurns(agentId, running.continues, laneTaskId, true)?.delivery
+            .id;
       }
       const requestTurns = turnIdsOfRequest(turnId, deliveries);
       const mayContinueTurn =

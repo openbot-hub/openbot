@@ -916,10 +916,10 @@ try {
   });
 
   await step("a routine question stays after its run only when the provider stops the call (#41902)", async () => {
-    const lateAnswers: { taskId?: string | undefined; text: string }[] = [];
+    const lateAnswers: { taskId?: string | undefined; requestTurnId?: string | undefined; text: string }[] = [];
     const routineCards = limitedRegistry(() => null, {
       routineAnswerTarget: () => ({ taskId: "routine-task", untilNextRun: true }),
-      sendLateAnswer: (_agentId, target, text) => lateAnswers.push({ taskId: target.taskId, text }),
+      sendLateAnswer: (_agentId, { taskId, requestTurnId }, text) => lateAnswers.push({ taskId, requestTurnId, text }),
     });
     const showQuestion = (turnId: string, isSecret = false) => {
       const id = nextRequest;
@@ -986,7 +986,9 @@ try {
     routineCards.clearForTurn(THREAD, "routine-2", true);
     assert.equal(open().length, 1, "a call that the provider stopped closed the question");
     await runCauseEffect(routineCards.respondToPrompt({ requestId: stoppedId, answers: { q1: ["Pro"] } }));
-    assert.deepEqual(lateAnswers, [{ taskId: "routine-task", text: "> Which plan?\n\nPro" }]);
+    assert.deepEqual(lateAnswers, [
+      { taskId: "routine-task", requestTurnId: "routine-2", text: "> Which plan?\n\nPro" },
+    ]);
 
     const heldId = showQuestion("routine-3");
     const chatCards = limitedRegistry(() => ({}));

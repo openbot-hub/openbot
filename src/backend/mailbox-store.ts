@@ -4261,12 +4261,13 @@ export class MailboxStore {
     );
   }
 
-  routineDeliveryOfAnswer(delivery: QueueDelivery): DeliveryContext | null {
+  routineDeliveryOfAnswer(delivery: QueueDelivery, afterLateAnswers = false): DeliveryContext | null {
+    const { recipientAgentId, replyToMessageId, sender } = delivery;
     const answer = this.#messageById(delivery.messageId);
     if (answer?.requestTurnId)
-      return this.routineDeliveryOfTurns(delivery.recipientAgentId, [answer.requestTurnId], answer.taskId);
-    return delivery.replyToMessageId
-      ? this.#routineDeliveryOfRequest(delivery.recipientAgentId, delivery.replyToMessageId)
+      return this.routineDeliveryOfTurns(recipientAgentId, [answer.requestTurnId], answer.taskId, afterLateAnswers);
+    return replyToMessageId && sender.kind === "agent"
+      ? this.#routineDeliveryOfRequest(recipientAgentId, replyToMessageId, afterLateAnswers)
       : null;
   }
 
@@ -4288,14 +4289,23 @@ export class MailboxStore {
       : null;
   }
 
-  #routineDeliveryOfRequest(agentId: string, requestMessageId: string): DeliveryContext | null {
+  #routineDeliveryOfRequest(
+    agentId: string,
+    requestMessageId: string,
+    afterLateAnswers = false,
+  ): DeliveryContext | null {
     const request = this.#messageById(requestMessageId);
     if (request?.sender.kind !== "agent" || request.sender.agentId !== agentId) return null;
     const turnId = this.#sourceTurnIds().get(request.id);
-    return turnId ? this.routineDeliveryOfTurns(agentId, [turnId], request.senderTaskId) : null;
+    return turnId ? this.routineDeliveryOfTurns(agentId, [turnId], request.senderTaskId, afterLateAnswers) : null;
   }
 
-  routineDeliveryOfTurns(agentId: string, turnIds: readonly string[], taskId?: string): DeliveryContext | null {
+  routineDeliveryOfTurns(
+    agentId: string,
+    turnIds: readonly string[],
+    taskId?: string,
+    afterLateAnswers = false,
+  ): DeliveryContext | null {
     const sources = this.#sourceTurnIds();
     const turns = new Set(turnIds);
     const deliveries = this.#deliveriesFor(agentId);
@@ -4317,6 +4327,7 @@ export class MailboxStore {
           if (root && root !== delivery) return null;
           root = delivery;
         } else {
+          if (message.sender.kind === "user" && !afterLateAnswers) return null;
           const request = isAnswer(message) && this.#answeredRequestOf(agentId, message);
           const source = message.requestTurnId ?? (request && sources.get(request.id));
           if (!source) return null;

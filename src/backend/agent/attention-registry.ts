@@ -402,6 +402,7 @@ export type LateAnswerKind = "answer" | "takeover";
 export interface LateAnswerTarget {
   taskId?: string;
   untilNextRun?: true;
+  requestTurnId?: string;
 }
 
 export interface SurfacedUiBlock {
@@ -4099,7 +4100,9 @@ export class AttentionRegistry {
   }
 
   #targetUntilNextRun(pending: PendingPrompt): LateAnswerTarget | null {
-    return mayWaitAfterRoutineRun(pending) ? this.#routineAnswerTarget(pending.agentId, pending.publicThreadId) : null;
+    if (!mayWaitAfterRoutineRun(pending)) return null;
+    const target = this.#routineAnswerTarget(pending.agentId, pending.publicThreadId);
+    return target && { ...target, requestTurnId: pending.turnId };
   }
 
   #keepUntilNextRun(requestId: RequestId, pending: PendingPrompt): boolean {
