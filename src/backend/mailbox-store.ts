@@ -4277,10 +4277,10 @@ export class MailboxStore {
       () => new Map(),
       (turns, message) => {
         if (message.taskId && message.sender.kind === "agent" && message.expectsReply !== false)
-          turns.set(message.taskId, message.requestTurnId);
+          turns.set(briefKey(message.sender.agentId, message.taskId), message.requestTurnId);
       },
     );
-    const turnId = this.#keptBriefTurns.index.get(taskId);
+    const turnId = this.#keptBriefTurns.index.get(briefKey(agentId, taskId));
     const run = turnId ? this.routineDeliveryOfTurns(agentId, [turnId]) : null;
     const runTaskId = run && this.taskIdForDelivery(run.delivery.id);
     return turnId && runTaskId && this.routineDeliveryOfTurns(agentId, [turnId], runTaskId)
@@ -6506,6 +6506,10 @@ function sameIdempotencyMark(left: IdempotencyMark, right: IdempotencyMark): boo
 function sourceTurnIdOfKey(key: string): string | undefined {
   const parts = key.split(":");
   return parts.length >= 3 ? parts.at(-2) : undefined;
+}
+
+function briefKey(senderAgentId: string, taskId: string): string {
+  return `${senderAgentId}:${taskId}`;
 }
 
 function isOwnTaskReport(message: StoredMessage): boolean {

@@ -249,7 +249,7 @@ export class AgentTasks implements TaskLanes {
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
   readonly #personEndedTurns = new Map<string, string>();
-  readonly #reportResults = new Map<string, Map<string, boolean>>();
+  readonly #reportResults = new Map<string, Map<string, string | null>>();
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #pendingReports = new Map<string, number>();
@@ -618,7 +618,7 @@ export class AgentTasks implements TaskLanes {
       ),
       stillRunning,
       queued,
-      resultsShown: this.#reportResults.get(task.taskId)?.get(messageId) ?? this.#resultsInChat(task),
+      resultsShown: this.#resultsShownWithReport(task, messageId),
     };
   }
 
@@ -1671,6 +1671,7 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(ended.taskId) ?? ended;
     const briefTurn = this.#briefTurnOfReport(task);
     const routineRun = this.#routineRunOf(task);
+    const resultsThreadId = this.#resultsThread(task);
     const resultsShown =
       event.status === "completed" &&
       (yield* this.#showTaskResults(task, event.turnId).pipe(
@@ -1717,7 +1718,7 @@ export class AgentTasks implements TaskLanes {
       .pipe(
         Effect.tap((receipt) =>
           Effect.sync(() => {
-            this.#rememberReportResults(task, receipt.messageId, resultsShown);
+            this.#rememberReportResults(task, receipt.messageId, resultsShown ? resultsThreadId : null);
             if (briefTurn !== null) this.#rememberReportBriefTurn(receipt.messageId, briefTurn);
           }),
         ),
@@ -2024,10 +2025,19 @@ export class AgentTasks implements TaskLanes {
     }).pipe(Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   });
 
-  #rememberReportResults(task: AgentThreadRecord, messageId: string, shown: boolean): void {
-    const reports = this.#reportResults.get(task.taskId) ?? new Map<string, boolean>();
-    reports.set(messageId, shown);
+  #rememberReportResults(task: AgentThreadRecord, messageId: string, shownInThreadId: string | null): void {
+    const reports = this.#reportResults.get(task.taskId) ?? new Map<string, string | null>();
+    reports.set(messageId, shownInThreadId);
     this.#reportResults.set(task.taskId, reports);
+  }
+
+  #resultsShownWithReport(task: AgentThreadRecord, messageId: string): boolean {
+    const shownInThreadId = this.#reportResults.get(task.taskId)?.get(messageId);
+    if (shownInThreadId === undefined) return this.#resultsInChat(task);
+    if (shownInThreadId === null) return false;
+    const report = this.#mailbox.deliveryForMessage(messageId, task.agentId);
+    const inMainChat = !report || this.#mailbox.taskIdForDelivery(report.delivery.id) === null;
+    return !inMainChat || shownInThreadId === this.#hooks.agent(task.agentId)?.threadId;
   }
 
   #resultsInChat(task: AgentThreadRecord): boolean {

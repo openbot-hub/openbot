@@ -322,13 +322,22 @@ try {
       return {
         mainChat: mainChatFiles(agent.id, mainThread, label).length,
         routineThread: mainChatFiles(agent.id, routineThread.threadId, label).length,
+        note: noteFor(started.taskId, `${label}-turn`),
+        noteAgain: () => noteFor(started.taskId, `${label}-turn`),
       };
     };
-    const reportsInThread = await filesFor("routine-thread", null);
-    const reportsInChat = await filesFor("routine-chat", mainThread);
-    assert.deepEqual(reportsInThread, { mainChat: 0, routineThread: 2 });
-    assert.deepEqual(reportsInChat, { mainChat: 2, routineThread: 0 });
-    return { reportsInThread, reportsInChat };
+    const { noteAgain: threadNote, ...reportsInThread } = await filesFor("routine-thread", null);
+    const { noteAgain: chatNote, ...reportsInChat } = await filesFor("routine-chat", mainThread);
+    assert.deepEqual(reportsInThread, { mainChat: 0, routineThread: 2, note: true });
+    assert.deepEqual(reportsInChat, { mainChat: 2, routineThread: 0, note: true });
+    await runCauseEffect(mailbox.returnTaskAnswers(agent.id, routineThread.taskId));
+    const movedNotes = { reportsInThread: threadNote(), reportsInChat: chatNote() };
+    assert.deepEqual(
+      movedNotes,
+      { reportsInThread: false, reportsInChat: true },
+      "A report that moves to the main chat has the note only when the main chat has the files.",
+    );
+    return { reportsInThread, reportsInChat, movedNotes };
   });
 
   report.passed = true;

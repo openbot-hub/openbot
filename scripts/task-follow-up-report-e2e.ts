@@ -660,6 +660,9 @@ try {
       assert.ok(task, "The task is stored.");
       return { task, note: String(value.note) };
     };
+    const teammate = await runCauseEffect(
+      store.createAgent({ name: "Helper", description: "Asks back", avatarSeed: "task-helper", avatarHue: null }),
+    );
     const finish = async ({ task }: Awaited<ReturnType<typeof start>>) => {
       const turnId = `${task.title}-turn`;
       for (const { deliveryId } of mailbox.queuedTaskMessages(agent.id, task.taskId)) {
@@ -680,6 +683,24 @@ try {
     await runCauseEffect(mailbox.markTerminal(firstRun, "completed"));
     await runOf("run-b");
     const other = await start("part-b1", "run-b-turn");
+    const question = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: teammate.id },
+        taskId: first.task.taskId,
+        recipientAgentIds: [agent.id],
+        text: "Which file do you mean?",
+        idempotencyKey: "teammate-question",
+      }),
+    );
+    const questionDelivery = question.deliveries[0];
+    assert.ok(questionDelivery);
+    assert.equal(
+      mailbox.routineRunOfBrief(agent.id, first.task.taskId)?.deliveryId,
+      firstRun,
+      "A question of a teammate in the task keeps the link to the run.",
+    );
+    await runTurn(questionDelivery.id, "question-turn");
+    await runCauseEffect(mailbox.markTerminal(questionDelivery.id, "completed"));
     const reports = [await finish(first), await finish(second), await finish(other)] as const;
     const together = mailbox.ownTaskReportsToStartWith(reports[0].id).map(({ delivery }) => delivery.id);
     assert.deepEqual(together, [reports[1].id], "Only the reports of one run start in one turn.");
