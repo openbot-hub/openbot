@@ -657,6 +657,7 @@ import { recordAgentRestartActivity } from "./restart-activity";
 import { type RetentionFailed, RetentionSweep } from "./retention/retention-sweep";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
+import { RoutineResultStore } from "./routine-results/routine-result-store";
 import {
   type ClosedPeriod,
   type ImportedRoutineRun,
@@ -1674,6 +1675,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
       },
     });
+    const routineResults = new RoutineResultStore(this.#store.database);
     this.#routines = new RoutineScheduler({
       timer: this.#routineTimer,
       waits: this.#waits,
@@ -1728,6 +1730,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return agent !== undefined && this.#routineModels.runsOwnModel(agent, routineId);
         },
         routineRunsOn: (agentId, routineId) => this.#routineRunsOn(agentId, routineId),
+        answerPlace: (routineId) =>
+          routineResults.destination(routineId) ??
+          (this.messaging.store.connections().some((connection) => connection.enabled) ? "openbot" : null),
         signInFailed: (account) => this.#accountsThatAnswered.delete(runAccountKey(account)),
         waitsForBackup: (agentId, routineId) =>
           this.#routineAtLimit(agentId, routineId) === null && this.#usageLimits.waitsForBackup(agentId),

@@ -8,6 +8,7 @@ import {
   ROUTINE_RUN_PLACES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
+  type RoutineResultDestination,
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
@@ -92,6 +93,20 @@ export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineS
     ...(args.limitPolicy === "skip" ? { limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE } : {}),
     ...(args.endsAt ? { endsAtNote: ONE_TIME_END_TIME_NOTE } : {}),
   };
+}
+
+const ANSWERS_STAY_NOTE =
+  "answersSentTo null: the answers of the routine stay in OpenBot. OpenBot does not send them to WhatsApp or another chat app, also when the request came from there. Do not say that they arrive there. Tell the user where they stay, and that the user can select a chat in the Send answers to field of the routine settings in OpenBot; use the name of the field in the user's language. You cannot set it. Only when the instruction itself posts with openbot.messaging_post, the post arrives without that field: then do not tell the user to select a chat, or each result arrives two times.";
+
+export type RoutineAnswerPlace = Pick<RoutineResultDestination, "connectionName" | "placeName"> | "openbot";
+
+export function routineAnswersSentTo(place: RoutineAnswerPlace | null): { answersSentTo?: string | null } {
+  if (!place) return {};
+  return { answersSentTo: place === "openbot" ? null : `${place.connectionName} · ${place.placeName}` };
+}
+
+export function routineAnswersNote(routines: readonly { answersSentTo?: string | null }[]) {
+  return routines.some((routine) => routine.answersSentTo === null) ? { answersSentToNote: ANSWERS_STAY_NOTE } : {};
 }
 
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {
