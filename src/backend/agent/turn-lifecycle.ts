@@ -2797,7 +2797,14 @@ export class TurnLifecycle {
       });
       return false;
     }
-    const fullSession = this.#runsAgainAfterFullSession(source, snapshot.threadId, deliveries, compactionFailure);
+    const fullSession = this.#runsAgainAfterFullSession(
+      agentId,
+      turnId,
+      source,
+      snapshot.threadId,
+      deliveries,
+      compactionFailure,
+    );
     if (running.acted) {
       const missing = notesSteps
         ? this.#missingAnswerAfterSteps(agentId, threadId, turnId, deliveries, messages, running.workedBesidesReaction)
@@ -2860,6 +2867,8 @@ export class TurnLifecycle {
   }
 
   #runsAgainAfterFullSession(
+    agentId: string,
+    turnId: string,
     source: AgentClient,
     publicThreadId: string | null,
     deliveries: readonly DeliveryContext[],
@@ -2869,7 +2878,10 @@ export class TurnLifecycle {
       compactionFailure !== null &&
       continuesInNewSession(source.provider, refusedSessionFailure(source.provider, compactionFailure)) &&
       (this.#conversation.isTaskThread(publicThreadId) || !this.#conversation.isExecutionThread(publicThreadId)) &&
-      deliveries.every(({ channelId, delivery }) => channelId === undefined && !this.#refusedRetries.has(delivery.id))
+      deliveries.every(
+        ({ channelId, delivery }) => channelId === undefined && !this.#refusedRetries.has(delivery.id),
+      ) &&
+      deliveries.some(({ delivery }) => !this.#answeredInTurn(agentId, turnId, delivery))
     );
   }
 
