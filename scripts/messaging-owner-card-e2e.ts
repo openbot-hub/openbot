@@ -17,6 +17,7 @@ import {
 import { AGENT_PROVIDERS, settingLinkEvent } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES, translateFor } from "@openbot/i18n";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
+import { mobileTranslateFor } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { readJsonLines } from "./complete-lines";
@@ -545,6 +546,7 @@ try {
   const providerUpdateQuery = "update Claude on the server";
   const phoneDictationQuery = "phone dictation language";
   const spokenLanguageQuery = "live voice wrong language";
+  const phoneShortcutsQuery = "iPhone Shortcuts";
   await runCauseEffect(
     agents.sendMessage(
       {
@@ -555,6 +557,7 @@ try {
           providerUpdateQuery,
           phoneDictationQuery,
           spokenLanguageQuery,
+          phoneShortcutsQuery,
         ]
           .map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`)
           .join(" ")}`,
@@ -599,6 +602,19 @@ try {
   pass(
     "A question about a wrong language in live voice finds Preferred languages",
     spokenLanguage.matches[0]?.id === "voice.preferred-languages",
+  );
+  const phoneShortcuts: { phonePlaces?: { title: string; place: string }[] } = JSON.parse(
+    (await logged(phoneShortcutsQuery, placeStart + serverUpdateQueries.length + 4)).text,
+  );
+  const shortcutsPlace = phoneShortcuts.phonePlaces?.find(({ title }) => title === "Shortcuts")?.place ?? "";
+  const phoneText = mobileTranslateFor("en");
+  const shortcutsRow = phoneText("mobile.settings.shortcuts.title");
+  pass(
+    "A question about iPhone Shortcuts finds the personal settings of the phone, in the current and the older layout",
+    shortcutsPlace.includes("not in Server settings") &&
+      shortcutsPlace.includes(`${phoneText("mobile.settings.widgetsShortcuts.title")} > ${shortcutsRow}`) &&
+      shortcutsPlace.includes(`${shortcutsRow} is directly in Settings`),
+    shortcutsPlace,
   );
   const updated = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const cards = updated.messages.filter((message) => settingLinkEvent(message)?.settingId === "proactivity.enabled");

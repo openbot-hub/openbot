@@ -2636,6 +2636,7 @@ export async function createApplicationServices({
       hostId: () => ingressHostId(),
       credential: (hostId) => centralAuth.hostSiteCredential(hostId)?.machineToken ?? null,
       signedIn: () => centralAuth.getState().status === "signed_in",
+      localServerDeleted: defaultServerDeleted,
       register: () => host.register(),
       issueTicket: (hostId) => centralAuth.issueRemoteHostTicket(hostId),
       warn: (message, cause) => logger.warn(message, toLogValue(cause)),

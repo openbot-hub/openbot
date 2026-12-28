@@ -16,6 +16,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { supportLog } from "@/features/support/model/support-log";
+import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { inShareSheetTurn } from "@/shared/lib/share-sheet-turn";
@@ -32,7 +33,7 @@ import {
   showFileFailure,
 } from "./attachment-preview";
 import { useListSettled } from "./use-list-settled";
-import { mediaFileErrorText, useMediaDownloadedBytes, useMediaFile } from "./use-media-file";
+import { mediaFileErrorText, requestFile, useMediaDownloadedBytes, useMediaFile } from "./use-media-file";
 import { VideoDownloadRing } from "./video-download-ring";
 import { VideoViewer } from "./video-viewer";
 
@@ -406,7 +407,11 @@ export function ChatVideoAttachment({
         </Pressable>
       </Animated.View>
       {failed ? (
-        <Button variant="ghost" size="sm" onPress={() => void query.refetch()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onPress={() => void requestFile(queryKeys.chatMediaFile(serverId, attachment.id), query.refetch)}
+        >
           <Button.Label>{t("mobile.chat.video.retry")}</Button.Label>
         </Button>
       ) : null}

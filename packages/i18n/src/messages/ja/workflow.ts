@@ -542,6 +542,8 @@ export const messages = {
   "workflow.canvas.label": "ワークフローキャンバス: {name}",
   "workflow.canvas.untitled": "無題のワークフロー",
   "workflow.canvas.opening": "ワークフローを開いています…",
+  "workflow.canvas.failed.title": "このワークフローを開けませんでした",
+  "workflow.canvas.failed.open": "{name}を開く",
   "workflow.canvas.updating": "更新中…",
   "workflow.canvas.copyOf": "{name} のコピー",
   "workflow.canvas.step": "ステップ",

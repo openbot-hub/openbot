@@ -544,6 +544,8 @@ export const messages = {
   "workflow.canvas.label": "İş akışı tuvali: {name}",
   "workflow.canvas.untitled": "Adsız iş akışı",
   "workflow.canvas.opening": "İş akışı açılıyor…",
+  "workflow.canvas.failed.title": "Bu iş akışı açılamadı",
+  "workflow.canvas.failed.open": "{name} öğesini aç",
   "workflow.canvas.updating": "Güncelleniyor…",
   "workflow.canvas.copyOf": "{name} kopyası",
   "workflow.canvas.step": "Adım",

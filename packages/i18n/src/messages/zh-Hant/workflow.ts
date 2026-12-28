@@ -541,6 +541,8 @@ export const messages = {
   "workflow.canvas.label": "工作流畫布：{name}",
   "workflow.canvas.untitled": "未命名工作流",
   "workflow.canvas.opening": "正在開啟工作流…",
+  "workflow.canvas.failed.title": "無法開啟此工作流",
+  "workflow.canvas.failed.open": "開啟{name}",
   "workflow.canvas.updating": "正在更新…",
   "workflow.canvas.copyOf": "{name} 副本",
   "workflow.canvas.step": "步驟",

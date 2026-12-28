@@ -90,6 +90,7 @@ import {
   withoutIdleHold,
 } from "./routine-failure-streak";
 import { isNoUpdateAnswer, quietRoutineRun } from "./routine-quiet-runs";
+import type { ActiveRoutine } from "./routine-rest-check";
 import { routineRunAnswer } from "./routine-run-answer";
 import {
   COMPLETE_ROUTINE_TOOL,
@@ -905,6 +906,17 @@ export class RoutineScheduler implements RoutineDueSource {
     const routines = this.#routines.listRecords(agentId);
     const holds = this.#failureHolds(routines);
     return routines.map((routine) => withFailureHold(routine, holds));
+  }
+
+  workingRoutines(agentId: string): ActiveRoutine[] {
+    return this.listRecordsFor(agentId)
+      .filter((routine) => routine.active && !("failureHold" in routine) && hasLaterRun(routine))
+      .map(({ name, instruction, timezone, trigger }) => ({
+        name,
+        task: instruction,
+        timezone,
+        scheduled: trigger.kind === "schedule" ? { schedule: trigger.schedule, nextRunAt: trigger.nextRunAt } : null,
+      }));
   }
 
   getRecord(agentId: string, routineId: string): OwnedRoutineRecord | null {
@@ -2792,6 +2804,12 @@ function failureHoldOf(routine: HeldRoutine, streak: RoutineFailureStreak, now: 
           new Date(Date.parse(holdUntil) - 1),
         ).nextRunAt.toISOString();
   return { state: "slowed", ...shown, nextAt };
+}
+
+function hasLaterRun(routine: OwnedRoutineRecord): boolean {
+  if (routineEndReached(routine)) return false;
+  if (routine.endsAt === undefined || routine.trigger.kind !== "schedule") return true;
+  return Date.parse(routine.trigger.nextRunAt) < Date.parse(routine.endsAt);
 }
 
 function routineEndReached(routine: OwnedRoutineRecord): boolean {

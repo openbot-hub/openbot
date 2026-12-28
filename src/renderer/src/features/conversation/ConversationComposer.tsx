@@ -367,7 +367,7 @@ export function ConversationComposer() {
   };
   const errorBannerHasAction = () =>
     Boolean(updateOpenCodeKey() || currentChatErrorRetry() || currentChatErrorLink() || currentChatErrorDetails());
-  const retryModelName = (choice: AgentModelChoice) =>
+  const modelNameOf = (choice: AgentModelChoice) =>
     findModelOption(props.modelOptions, props.agentStatus.providers, choice.provider, choice.model)?.name ??
     choice.model;
   const chatErrorTitle = () => {
@@ -381,9 +381,7 @@ export function ConversationComposer() {
   const retriedText = () => {
     const retried = currentRetriedTurn();
     if (!retried) return null;
-    return retried.model
-      ? t("chat.retry.retriedOn", { model: retryModelName(retried.model) })
-      : t("chat.retry.retried");
+    return retried.model ? t("chat.retry.retriedOn", { model: modelNameOf(retried.model) }) : t("chat.retry.retried");
   };
   const retryActions = (models: readonly AgentModelChoice[]) => (
     <>
@@ -406,7 +404,7 @@ export function ConversationComposer() {
             disabled={retryingTurn()}
             onClick={() => void retryCurrentTurn(model())}
           >
-            {t("chat.retry.retryOn", { model: retryModelName(model()) })}
+            {t("chat.retry.retryOn", { model: modelNameOf(model()) })}
           </Button>
         )}
       </Show>
@@ -420,7 +418,7 @@ export function ConversationComposer() {
               <For each={models}>
                 {(model) => (
                   <DropdownMenu.Item onSelect={() => void retryCurrentTurn(model)}>
-                    {retryModelName(model)}
+                    {modelNameOf(model)}
                   </DropdownMenu.Item>
                 )}
               </For>
@@ -643,6 +641,11 @@ export function ConversationComposer() {
     if (!limit?.covers || signInRequired() || poolHasRoom()) return null;
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
+  };
+  const modelAfterOtherWork = (provider: AgentModelChoice["provider"]) => {
+    const next = props.agent?.pendingRuntime;
+    if (!next || !heldAtUsageLimit(provider)) return undefined;
+    return props.usageLimited?.(next) || props.providerFailed?.(next) ? undefined : modelNameOf(next);
   };
   const recoveredAccount = () => {
     if (usageExhausted()) return null;
@@ -1027,6 +1030,7 @@ export function ConversationComposer() {
                 resetsAt={spent().resetsAt}
                 onCredits={spent().onCredits}
                 group={spent().group}
+                nextModel={modelAfterOtherWork(spent().provider)}
                 onDismiss={() => {
                   const account = usageNoticeAccount();
                   const chat = currentChatConversationKey() ?? "";

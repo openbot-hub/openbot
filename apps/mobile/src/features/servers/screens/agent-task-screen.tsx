@@ -793,7 +793,8 @@ function AgentTaskChat({
   const retryHistory = useCallback(() => void refetchConversation(), [refetchConversation]);
   const listLimit = list.data?.limit ?? 1;
   const taskNotes = useMemo(() => {
-    const hold = task ? agentTaskHoldText(task, listLimit, t) : null;
+    const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
+    const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
     return isDraft ? (
       <Typography.Paragraph type="body-xs" align="center" className="px-6 pb-3 text-text-secondary">
         {t("mobile.chat.threads.draftNote", { name: target.name })}
@@ -839,7 +840,7 @@ function AgentTaskChat({
         ) : null}
       </View>
     ) : null;
-  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText]);
+  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText, compaction?.status]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
   const browserShown = browserAllowed && online && browserViewAvailable;

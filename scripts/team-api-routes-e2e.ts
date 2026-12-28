@@ -352,6 +352,7 @@ import {
 import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
+  BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PERMISSIONS_CAPABILITY,
@@ -1019,6 +1020,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -2637,11 +2639,10 @@ const fakeAgents: TeamApiAgents = {
     Effect.sync(() => {
       const runtime = !input.leaveUsageLimit && (input.provider ?? input.model ?? input.reasoningEffort) !== undefined;
       if (runtime) record("updateAgentRuntime", input, queueWhileBusy);
+      else if (input.leaveUsageLimit) record("updateAgentModel", input, queueWhileBusy);
       else
         record(
-          input.leaveUsageLimit
-            ? "updateAgentModel"
-            : input.liveVoice !== undefined || input.spokenVoice !== undefined
+          input.liveVoice !== undefined || input.spokenVoice !== undefined
               ? "updateAgentVoice"
               : input.chatColor === undefined
                 ? "updateAgentColor"
@@ -13310,6 +13311,49 @@ try {
         isDeepStrictEqual(cancelled.body, { tabs: [] }),
       summary(cancelled),
     );
+    const sitePrompt = { tabId: "tab-site", origin: "https://files.example.com", refused: false };
+    const cameraPrompt = { tabId: "tab-camera", origin: "http://192.168.1.20", refused: false };
+    const localHttp = {
+      capabilities: [BROWSER_HTTP_SIGN_IN_CAPABILITY, BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const cameraSignIn = (body: Json | undefined) => {
+      const camera = list(body).find((tab) => field(tab, "id") === "tab-camera");
+      return camera === undefined ? "missing" : field(camera, "httpSignIn");
+    };
+    browserTabs = [
+      siteTab("tab-site", "https://files.example.com", false),
+      siteTab("tab-camera", "http://192.168.1.20", false),
+    ];
+    const oldState = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, { token: bobToken, json: {}, ...v10 });
+    const newState = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.state, { token: bobToken, json: {}, ...localHttp });
+    const oldTabs = await call("GET", TEAM_API_ROUTES.browser.tabs, { token: bobToken, ...v10 });
+    check(
+      "a client without browser-local-http-sign-in gets no http: prompt in the prompt or tab list; a client with it gets it",
+      isDeepStrictEqual(oldState.body, { tabs: [sitePrompt] }) &&
+        isDeepStrictEqual(newState.body, { tabs: [sitePrompt, cameraPrompt] }) &&
+        cameraSignIn(oldTabs.body) === undefined,
+      [summary(oldState), summary(newState), cameraSignIn(oldTabs.body)],
+    );
+    const localAnswersBefore = callsOf("answerHttpSignIn").length;
+    const oldAnswer = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, {
+      token: bobToken,
+      json: { tabId: "tab-camera", username: "bob", password: "e2e-password" },
+      ...v10,
+    });
+    const newAnswer = await call("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, {
+      token: bobToken,
+      json: { tabId: "tab-camera", username: "bob", password: "e2e-password", origin: "http://192.168.1.20" },
+      ...localHttp,
+    });
+    check(
+      "a client without browser-local-http-sign-in cannot answer an http: prompt; a client with it answers with the origin",
+      errorIs(oldAnswer, 404, sourceText("error.backend.browserHttpSignInInactive")) &&
+        newAnswer.status === 200 &&
+        isDeepStrictEqual(newAnswer.body, { tabs: [sitePrompt] }) &&
+        isDeepStrictEqual(callsOf("answerHttpSignIn").slice(localAnswersBefore), [["tab-camera", "answer", 3, 12]]),
+      [summary(oldAnswer), summary(newAnswer)],
+    );
     browserTabs = savedTabs;
   }
 
@@ -21661,6 +21705,8 @@ try {
       "WhatsApp failure notices require protocol 10, the capability and an administrator",
       JSON.stringify(compatibility.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -21674,8 +21720,15 @@ try {
     assert.deepEqual((await read()).numbers[0]?.failureNotices, DEFAULT_WHATSAPP_FAILURE_NOTICES);
     assert.ok(!calls.some((entry) => entry.method === "whatsapp.setFailureNotices"));
     const saved = await call("POST", update, { ...admin, json: updateCodec.request(input) });
+    const withScope = await call("POST", list, {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY],
+      json: {},
+    });
+    assert.deepEqual(decodeHostWhatsAppFailureNotices(withScope.body), await read());
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
@@ -28366,10 +28419,25 @@ try {
       moved.status === 200 &&
         adminMoved.status === 200 &&
         isDeepStrictEqual(callsOf("updateAgentModel").slice(movesBefore), [
-          [{ ...move, providerAccountId: null, leaveUsageLimit: true }],
-          [{ ...move, providerAccountId: "a0123456789abcdef", leaveUsageLimit: true }],
+          [{ ...move, providerAccountId: null, leaveUsageLimit: true }, false],
+          [{ ...move, providerAccountId: "a0123456789abcdef", leaveUsageLimit: true }, false],
         ]),
       [summary(moved), summary(adminMoved)],
+    );
+    const waits = await call("POST", AGENT_USAGE_LIMIT_ROUTES.switch, {
+      token: bobToken,
+      ...v9,
+      capabilities: [...capabilities, AGENT_PENDING_RUNTIME_CAPABILITY],
+      json: move,
+    });
+    check(
+      "a move at a usage limit waits for the other work of the agent only for a peer that can show a waiting change",
+      waits.status === 200 &&
+        isDeepStrictEqual(callsOf("updateAgentModel").at(-1), [
+          { ...move, providerAccountId: null, leaveUsageLimit: true },
+          true,
+        ]),
+      [summary(waits)],
     );
   }
 

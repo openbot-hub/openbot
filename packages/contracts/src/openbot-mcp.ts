@@ -34,6 +34,10 @@ export const MCP_LINK_RESPONSE_LIMIT = 1536 * 1024;
 export type McpLinkRequest = { body: string };
 export type McpLinkResult = { status: number; body: string };
 
+export function isMcpServerLinkUrl(url: string): boolean {
+  return /^http:\/\/127\.0\.0\.1:\d{1,5}\/link\/[A-Za-z0-9-]{1,64}\/mcp$/.test(url);
+}
+
 export function isMcpPeerHostId(value: unknown): value is string {
   return typeof value === "string" && HOST_ID_PATTERN.test(value);
 }

@@ -536,6 +536,8 @@ export const messages = {
   "workflow.canvas.label": "קנבס תהליך העבודה: {name}",
   "workflow.canvas.untitled": "תהליך עבודה ללא שם",
   "workflow.canvas.opening": "פותח את תהליך העבודה…",
+  "workflow.canvas.failed.title": "לא ניתן לפתוח את תהליך העבודה הזה",
+  "workflow.canvas.failed.open": "פתיחת {name}",
   "workflow.canvas.updating": "מתעדכן…",
   "workflow.canvas.copyOf": "עותק של {name}",
   "workflow.canvas.step": "שלב",

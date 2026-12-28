@@ -378,6 +378,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Masuk ke akun OpenBot terlebih dahulu. OpenBot memerlukan akun ini untuk menyelesaikan proses masuk dengan Google.",
   "error.backend.googleSignInUnavailable": "OpenBot gagal menyelesaikan proses masuk dengan Google. Coba lagi nanti.",
+  "error.backend.googleSignInHostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak dapat menyelesaikan proses masuk dengan Google. Hubungkan kembali untuk melanjutkan.",
+  "error.backend.googleSignInOtherAccount":
+    "OpenBot ini milik akun OpenBot lain. Masuk dengan akun tersebut untuk menghubungkan aplikasi Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Server lokal di komputer ini telah dihapus sehingga tidak dapat menyelesaikan proses masuk dengan Google. Pulihkan server untuk melanjutkan.",
   "error.backend.googleMcpDailyLimit":
     "{service} telah mencapai batas harian OpenBot untuk akun Google ini. Layanan dapat digunakan lagi besok.",
   "error.backend.googleMcpLimited": "Google membatasi penggunaan {service} untuk sementara. Coba lagi nanti.",

@@ -228,6 +228,11 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | Page | File |
 | --- | --- |
 | `/news/<slug>`, `/providers/<slug>` | `social/news/<slug>.png`, `social/providers/<slug>.png` (1200×630) |
+| `/guides/<slug>` with a designed card | `social/guides/<slug>.png` (1200×630) |
+| `/`, `/guides`, `/brand`, `/changelog`, `/contact`, `/download` | `social/home.png` (`/`), `social/<page>.png` (1600×900) |
+| The 404 page | `social/404.png` (1600×900) |
+| `/marketplace/agents/<id>` of an OpenBot agent | `social/marketplace/agents/<id>.png` (1200×630) |
+| `/marketplace/skills/<slug>` of an OpenBot skill | `social/marketplace/skills/<slug>.png` (1200×630) |
 | `/cla` | `social/cla.png` (1600×900) |
 | `/credits` | `social/credits.png` (1600×900) |
 | An agent page with no card of its own | `social/marketplace-agent.png` (1600×900) |
@@ -235,8 +240,10 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | `/plugins/<slug>` with an official logo | `social/plugins/<slug>.png` (1200×630) |
 | Any other `/plugins/<slug>` | `social/plugins/marketplace-bg-NN.png` (1200×630) |
 
-An article of `news` or `providers` that has no file in `ARTICLE_SOCIAL_CARDS` keeps its drawn card
-from `content-art/`. To add a plugin logo card, add the PNG and the slug in
+An article of `guides`, `news` or `providers` that is not in `ARTICLE_SOCIAL_CARDS` keeps its drawn
+card from `content-art/`. A marketplace listing uses the card in `MARKETPLACE_AGENT_CARD_IDS` or
+`MARKETPLACE_SKILL_CARD_SLUGS` first, then its uploaded card, then the shared card. To add a plugin
+logo card, add the PNG and the slug in
 `PLUGIN_LOGO_CARD_SLUGS`. A plugin with no logo card gets card `hash(slug) % 40 + 1`, where the hash
 is 32-bit FNV-1a, so a plugin always has the same card. The share card of a published agent is not
 here: the desktop app draws it (see [Agent templates](../../docs/architecture/agents.md#agent-templates)).

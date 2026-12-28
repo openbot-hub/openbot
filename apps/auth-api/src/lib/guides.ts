@@ -10,7 +10,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   indexDescription:
     "How OpenBot works and how to run a team of AI agents. Start with how to set up your first agent, then explore practical guides to models, agents, and the Marketplace.",
   indexSocialImage: {
-    path: "/social/guides.jpg",
+    path: "/social/guides.png",
     alt: "From idea to done. OpenBot agents on a folded paper path",
   },
   feedTitle: "OpenBot guides",
