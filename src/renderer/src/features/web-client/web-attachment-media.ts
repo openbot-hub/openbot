@@ -108,6 +108,12 @@ export function createWebAttachmentMedia(
     return host;
   };
   const store = (key: string, entry: Entry) => {
+    const previous = entries.get(key);
+    if (previous) {
+      entries.delete(key);
+      total -= previous.bytes;
+      if (previous.object) urls.revoke(previous.url);
+    }
     entries.set(key, entry);
     total += entry.bytes;
     setShown((urlsByKey) => {
@@ -165,8 +171,15 @@ export function createWebAttachmentMedia(
             }
             store(key, kept);
             return true;
-          } catch {
-            if (negativeKey && generation === started && !disposed && !signal?.aborted) noPreview.add(negativeKey);
+          } catch (error) {
+            if (
+              negativeKey &&
+              generation === started &&
+              !disposed &&
+              !signal?.aborted &&
+              isUnsupportedPreviewError(error)
+            )
+              noPreview.add(negativeKey);
             return false;
           }
         },
@@ -339,8 +352,7 @@ export function createWebAttachmentMedia(
     if (supported === undefined)
       return waitForCopies(signal).then((ready) => (ready ? load(attachment, size, copied, options) : false));
     if (!supported) return whole();
-    if (entries.has(key) || playable || type === SVG_MIME_TYPE || noPreview.has(key)) return whole();
-    if (attachment.size > limit && !hasCopy(attachment, type)) return Promise.resolve(false);
+    if (entries.has(key) || playable || !hasCopy(attachment, type) || noPreview.has(key)) return whole();
     const copy = copyKey(host, attachment.id);
     const started = generation;
     const copyPriority = Boolean(options?.priority);
@@ -402,6 +414,12 @@ export function createWebAttachmentMedia(
       clear();
     },
   };
+}
+
+function isUnsupportedPreviewError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const reference = "reference" in error && typeof error.reference === "string" ? error.reference : "";
+  return /^(?:http|host)\/415(?:\/|$)/u.test(reference);
 }
 
 function hasCopy(attachment: AttachmentSummary, type: string | null): boolean {

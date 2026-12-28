@@ -355,7 +355,9 @@ export class AttachmentPreviews {
     const temporary = `${path}.${randomUUID()}.tmp`;
     yield* Effect.tryPromise(() => writeFile(temporary, bytes)).pipe(
       Effect.flatMap(() => Effect.tryPromise(() => rename(temporary, path))),
-      Effect.onError(() => Effect.promise(() => rm(temporary, { force: true }))),
+      Effect.onExit((exit) =>
+        Exit.isFailure(exit) ? Effect.promise(() => rm(temporary, { force: true })) : Effect.void,
+      ),
     );
     if (this.#written++ % PRUNE_EVERY === 0 && !this.#pruning) yield* Effect.forkDetach(this.#prune());
   });

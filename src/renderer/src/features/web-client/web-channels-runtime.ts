@@ -1,5 +1,4 @@
 import type { AgentEvent, AttachmentSummary, TeamRealtimeEvent } from "@openbot/contracts/ipc";
-import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import { currentText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
 import type { ChannelsPort } from "../channels/channels-port";
@@ -37,9 +36,8 @@ export function createWebChannelsPort(
   webhookDomainEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
   attachmentLimit: () => number,
-  imageCopiesSupported?: () => boolean | undefined,
-): ChannelsPort & { imageCopies: ImageCopies } {
-  const attachmentMedia = createWebAttachmentMedia(remote, hostId, undefined, imageCopiesSupported);
+): ChannelsPort {
+  const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
   const files = createWebAttachmentFiles(remote, hostId, attachmentMedia);
   const channels = remote.channels;
@@ -110,13 +108,6 @@ export function createWebChannelsPort(
     },
     get eventRoutines() {
       return eventsEnabled() ? eventRoutines : undefined;
-    },
-    imageCopies: {
-      mediaSource: attachmentMedia.withCopies,
-      copyUrl: (image) => attachmentMedia.copyUrl(image.id),
-      fullUrl: (image) => attachmentMedia.url(image.id),
-      loadFull: (image) => attachmentMedia.load(image, "generated", { priority: true }),
-      loadOriginal: files.original,
     },
   };
 }

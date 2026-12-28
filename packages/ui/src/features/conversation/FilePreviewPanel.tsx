@@ -217,7 +217,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       const preview = file();
       if (!preview || !BLOB_PREVIEW_KINDS.has(preview.previewKind)) return null;
       const directUrl = props.sourceUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
-      return { directUrl, bytes: preview.bytes, mimeType: preview.mimeType };
+      return { directUrl, kind: preview.previewKind, bytes: preview.bytes, mimeType: preview.mimeType };
     },
     (preview) => {
       if (!preview) {
@@ -229,6 +229,19 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         return;
       }
       const blob = new Blob([new Uint8Array(preview.bytes).buffer], { type: preview.mimeType });
+      if (preview.kind === "image") {
+        let current = true;
+        setPreviewUrl(null);
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (current && typeof reader.result === "string") setPreviewUrl(reader.result);
+        };
+        reader.readAsDataURL(blob);
+        return () => {
+          current = false;
+          reader.abort();
+        };
+      }
       const url = URL.createObjectURL(blob);
       setPreviewUrl(url);
       return () => URL.revokeObjectURL(url);

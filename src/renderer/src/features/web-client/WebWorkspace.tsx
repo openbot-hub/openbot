@@ -2789,7 +2789,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookDomainEnabled,
     routinesOnceTimezoneEnabled,
     attachmentLimit,
-    imageCopiesSupported,
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&

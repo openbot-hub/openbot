@@ -1,5 +1,5 @@
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { Deferred, Effect, Exit } from "effect";
+import { Deferred, Effect, Exit, Fiber } from "effect";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 
 const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
@@ -51,6 +51,8 @@ interface PendingDownload {
   request: Deferred.Deferred<RemoteAttachment, RemoteWorkflowError>;
   waiting: boolean;
   takenOver: boolean;
+  callers: number;
+  fiber: Fiber.Fiber<void, never> | null;
 }
 
 interface CacheEntry {
@@ -150,33 +152,78 @@ export class RemoteAttachmentCache {
     const cached = this.peek(serverId, attachmentId);
     if (cached) return cached;
     const key = JSON.stringify([serverId, attachmentId]);
-    const pending = this.#pending.get(key);
-    if (pending && (queued || !pending.waiting)) return yield* Deferred.await(pending.request);
-    const generation = this.#generation(serverId);
-    if (pending) {
-      pending.waiting = false;
-      pending.takenOver = true;
-      return yield* this.#settle(key, serverId, generation, pending.request, download(), preview);
-    }
-    const request = Deferred.makeUnsafe<RemoteAttachment, RemoteWorkflowError>();
-    const next: PendingDownload = { serverId, request, waiting: queued, takenOver: false };
-    this.#pending.set(key, next);
-    const transfer = queued
-      ? Effect.raceFirst(
-          this.#downloadPermits(serverId)
-            .withPermit(
-              Effect.suspend(() => {
-                if (!next.waiting) return Effect.succeed(null);
-                next.waiting = false;
-                return download();
-              }),
+    const self = this;
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const pending = self.#pending.get(key);
+        if (pending && (queued || !pending.waiting)) {
+          pending.callers += 1;
+          return yield* self.#awaitPending(key, pending, restore);
+        }
+        const generation = self.#generation(serverId);
+        if (pending) {
+          pending.waiting = false;
+          pending.takenOver = true;
+          pending.callers += 1;
+          const previousFiber = pending.fiber;
+          pending.fiber = yield* Effect.forkDetach(
+            Effect.interruptible(
+              self.#settle(key, serverId, generation, pending.request, download(), preview).pipe(Effect.ignore),
+            ),
+            { startImmediately: true },
+          );
+          if (previousFiber) yield* Effect.forkDetach(Fiber.interrupt(previousFiber));
+          return yield* self.#awaitPending(key, pending, restore);
+        }
+        const request = Deferred.makeUnsafe<RemoteAttachment, RemoteWorkflowError>();
+        const next: PendingDownload = { serverId, request, waiting: queued, takenOver: false, callers: 1, fiber: null };
+        self.#pending.set(key, next);
+        const transfer = queued
+          ? Effect.raceFirst(
+              self
+                .#downloadPermits(serverId)
+                .withPermit(
+                  Effect.suspend(() => {
+                    if (!next.waiting) return Effect.succeed(null);
+                    next.waiting = false;
+                    return download();
+                  }),
+                )
+                .pipe(
+                  Effect.flatMap((attachment) => (attachment === null ? Effect.never : Effect.succeed(attachment))),
+                ),
+              Deferred.await(request),
             )
-            .pipe(Effect.flatMap((attachment) => (attachment === null ? Effect.never : Effect.succeed(attachment)))),
-          Deferred.await(request),
-        )
-      : download();
-    return yield* this.#settle(key, serverId, generation, request, transfer, preview, next);
+          : download();
+        next.fiber = yield* Effect.forkDetach(
+          Effect.interruptible(
+            self.#settle(key, serverId, generation, request, transfer, preview, next).pipe(Effect.ignore),
+          ),
+          { startImmediately: true },
+        );
+        return yield* self.#awaitPending(key, next, restore);
+      }),
+    );
   });
+
+  #awaitPending(
+    key: string,
+    entry: PendingDownload,
+    restore: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
+  ): Effect.Effect<RemoteAttachment, RemoteWorkflowError> {
+    return restore(Deferred.await(entry.request)).pipe(
+      Effect.onInterrupt(() =>
+        Effect.suspend(() => {
+          entry.callers -= 1;
+          if (entry.callers > 0 || !entry.fiber) return Effect.void;
+          if (this.#pending.get(key) === entry) this.#pending.delete(key);
+          const fiber = entry.fiber;
+          entry.fiber = null;
+          return Fiber.interrupt(fiber);
+        }),
+      ),
+    );
+  }
 
   #settle(
     key: string,
