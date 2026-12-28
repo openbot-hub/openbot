@@ -1007,11 +1007,14 @@ stopped or failed. A person's Stop and Cancel also end the running turn that an 
 branch started itself in that channel (`#stopSelfStartedWork`; completed parts and earlier owners
 count too), for example after a background command ended: no assignment points to such a turn, so it
 would hold the next messages and a provider change. A turn that answers a message goes on, and so
-does a turn whose known origin is another open task. The clients show Cancel without a confirmation,
-once for each run, and only on a host that advertises `channel-task-cancel-v1`; a host rejects
-`cancel` from a peer without it. Restart recovery checks accepted provider work before retrying.
-Unknown outcomes require attention. Command, assignment, and result IDs prevent duplicate dispatch
-and visible results; external side effects do not have an exactly-once guarantee.
+does a turn whose known origin is another open task. A known origin in another task that is no
+longer open also keeps the turn, unless a stopped message of the same agent waits behind it. A peer
+cannot end the work of an agent that they have no chat access to, or that left the channel. The
+clients show Cancel without a confirmation, once for each run, and only on a host that advertises
+`channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart recovery checks
+accepted provider work before retrying. Unknown outcomes require attention. Command, assignment, and
+result IDs prevent duplicate dispatch and visible results; external side effects do not have an
+exactly-once guarantee.
 
 Desktop IPC and remote desktop transports expose `channel-chats-v1` as an optional capability with
 separate payload codecs. Released Team API adapters keep their existing meaning. A host advertises

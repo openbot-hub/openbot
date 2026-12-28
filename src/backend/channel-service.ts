@@ -1344,7 +1344,7 @@ export class ChannelService {
       const cancelled = descendants(tasks, selected.rootTaskId);
       const result = yield* this.#cancelTasks(channel, cancelled, operationId);
       yield* this.#settleUnconfirmedStarts(channel.id, cancelled);
-      yield* this.#stopSelfStartedWork(channel.id, taskBranch(tasks, selected.rootTaskId));
+      yield* this.#stopSelfStartedWork(channel, taskBranch(tasks, selected.rootTaskId), actor);
       return result;
     }
     if (command.type === "reassign") {
@@ -1376,7 +1376,7 @@ export class ChannelService {
     const result = yield* channelSync(() => this.store.update(channel, { tasks: updated }, operationId));
     this.publish(channel.id);
     yield* this.interruptTasks(channel.id, affected);
-    if (command.type === "stop") yield* this.#stopSelfStartedWork(channel.id, taskBranch(tasks, selected.id));
+    if (command.type === "stop") yield* this.#stopSelfStartedWork(channel, taskBranch(tasks, selected.id), actor);
     else yield* this.#settleUnconfirmedStarts(channel.id, affected);
     yield* this.wake(channel.id);
     return result;
@@ -5008,18 +5008,20 @@ export class ChannelService {
 
   readonly #stopSelfStartedWork = Effect.fn("ChannelService.stopSelfStartedWork")(function* (
     this: ChannelService,
-    channelId: string,
+    channel: Channel,
     tasks: readonly ChannelTask[],
+    actor: ChannelActor,
   ) {
     const taskIds = new Set(tasks.map((task) => task.id));
-    const assignments = yield* channelSync(() => this.store.assignments(channelId));
+    const assignments = yield* channelSync(() => this.store.assignments(channel.id));
+    const agentIds = new Set([
+      ...tasks.flatMap((task) => task.ownerAgentId ?? []),
+      ...assignments.flatMap((item) => (taskIds.has(item.taskId) ? [item.agentId] : [])),
+    ]);
     yield* Effect.forEach(
-      new Set([
-        ...tasks.flatMap((task) => task.ownerAgentId ?? []),
-        ...assignments.flatMap((item) => (taskIds.has(item.taskId) ? [item.agentId] : [])),
-      ]),
+      [...agentIds].filter((agentId) => mayStopWorkOf(actor, channel, agentId)),
       (agentId) =>
-        channelSync(() => this.#selfStartedTurn(channelId, agentId, tasks)).pipe(
+        channelSync(() => this.#selfStartedTurn(channel.id, agentId, tasks)).pipe(
           Effect.flatMap((turn) => (turn ? this.hooks.interrupt(agentId, turn.id, turn.threadId) : Effect.void)),
           Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))),
         ),
@@ -5037,10 +5039,12 @@ export class ChannelService {
     const id = this.hooks.loadedSnapshot?.(threadId)?.activeTurnId;
     const origins = id ? this.hooks.selfStartedOrigins?.(id) : null;
     if (!id || !origins) return null;
+    const holdsWaitingTask = tasks.some((task) => task.ownerAgentId === agentId && task.state === "queued");
     const continuesOtherTask = origins.some((origin) => {
       const taskId = this.store.turnAssignment(channelId, agentId, origin)?.taskId;
       const task = taskId === undefined ? undefined : this.store.task(channelId, taskId);
-      return task && !terminal(task) && !stopped(task) && !tasks.some((item) => item.id === task.id);
+      if (!task || task.state === "cancelled" || tasks.some((item) => item.id === task.id)) return false;
+      return !holdsWaitingTask || (!terminal(task) && !stopped(task));
     });
     return continuesOtherTask ? null : { id, threadId };
   }
@@ -5548,6 +5552,11 @@ function typedMentionStarts(text: string, tags: readonly { start: number; end: n
 
 function unusableBy(actor: ChannelActor, agentId: string | null): boolean {
   return agentId !== null && actor.unusableAgentIds?.has(agentId) === true;
+}
+
+function mayStopWorkOf(actor: ChannelActor, channel: Channel, agentId: string): boolean {
+  if (actor.unusableAgentIds === undefined) return true;
+  return !unusableBy(actor, agentId) && channel.members.some((member) => member.agentId === agentId);
 }
 
 function workForRecipient(
