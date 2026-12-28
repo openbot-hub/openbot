@@ -28,6 +28,7 @@ const SKIPPED_TAGS =
   "audio, canvas, iframe, input, noscript, object, script, select, style, svg, template, textarea, video";
 const TAGS_WITHOUT_TEXT = new Set(["br", "hr", "img", "td", "th"]);
 const WRAPPED_BLOCKS = "h1, h2, h3, h4, h5, h6, ol, pre, table, ul";
+const CLOSED_DETAILS = "details:not([open])";
 const BOLD_TAGS = "b, strong, th, h1, h2, h3, h4, h5, h6";
 const KEPT_ATTRIBUTES = ["colspan", "rowspan", "start"];
 const PICTURE_ATTRIBUTES = ["src", "alt", "width", "height"];
@@ -66,6 +67,7 @@ function copyRange(range: Range, page: Document, view: PageWindow): Node {
   else copyChildren(root, copy, range, view);
   const wrapped = wrappedBlock(root, range);
   let insideBlock = false;
+  let bold = isBold(view.getComputedStyle(root)) ? root.closest(BOLD_TAGS) : null;
   for (let element: Element | null = root; element && element !== page.body; element = element.parentElement) {
     const tag = element.localName;
     const inline = INLINE_TAGS.has(tag);
@@ -73,10 +75,14 @@ function copyRange(range: Range, page: Document, view: PageWindow): Node {
       const shell = keptElement(element, page);
       shell.append(copy);
       copy = shell;
+      if (element === bold) bold = null;
     }
     if (!inline && view.getComputedStyle(element).display !== "inline") insideBlock = true;
   }
-  return copy;
+  if (!bold) return copy;
+  const shell = page.createElement("b");
+  shell.append(copy);
+  return shell;
 }
 
 function wrappedBlock(root: Element, range: Range): Element | null {
@@ -102,6 +108,7 @@ function copyChildren(parent: Element, into: Node, range: Range, view: PageWindo
 function copyElement(element: Element, into: Node, range: Range, view: PageWindow): void {
   const style = view.getComputedStyle(element);
   if (element.matches(SKIPPED_TAGS) || style.display === "none") return;
+  if (element.matches(`${CLOSED_DETAILS} > :not(summary)`)) return;
   const tag = element.localName;
   const page = element.ownerDocument;
   if (tag === "img") {
@@ -120,7 +127,7 @@ function copyElement(element: Element, into: Node, range: Range, view: PageWindo
 
 function copyText(node: Text, into: Node, range: Range, view: PageWindow): void {
   const owner = node.parentElement;
-  if (!owner) return;
+  if (!owner || owner.matches(CLOSED_DETAILS)) return;
   const style = view.getComputedStyle(owner);
   if (style.userSelect === "none" || style.visibility !== "visible") return;
   const start = node === range.startContainer ? range.startOffset : 0;
@@ -129,15 +136,25 @@ function copyText(node: Text, into: Node, range: Range, view: PageWindow): void 
   if (!value) return;
   const page = node.ownerDocument;
   let target = into;
-  if (Number(style.fontWeight) >= 600 && !owner.closest(BOLD_TAGS)) {
+  if (isBold(style) && !owner.closest(BOLD_TAGS)) {
     target = target.appendChild(page.createElement("b"));
   }
   if (style.fontStyle === "italic" && !owner.closest("i, em")) target = target.appendChild(page.createElement("i"));
-  const lines = !owner.closest("pre") && /^(pre|break-spaces)/u.test(style.whiteSpace) ? value.split("\n") : [value];
+  const preformatted = !owner.closest("pre") && /^(pre|break-spaces)/u.test(style.whiteSpace);
+  const lines = preformatted ? value.split("\n") : [value];
+  const keepsSpaces = preformatted && style.whiteSpace !== "pre-line";
   lines.forEach((line, index) => {
     if (index > 0) target.appendChild(page.createElement("br"));
-    target.appendChild(page.createTextNode(line));
+    target.appendChild(page.createTextNode(keepsSpaces ? fixedSpaces(line) : line));
   });
+}
+
+function isBold(style: CSSStyleDeclaration): boolean {
+  return Number(style.fontWeight) >= 600;
+}
+
+function fixedSpaces(line: string): string {
+  return line.replace(/\t/gu, "\u00a0".repeat(4)).replace(/^ +| (?= )/gu, (spaces) => "\u00a0".repeat(spaces.length));
 }
 
 function keptElement(source: Element, page: Document): HTMLElement {
