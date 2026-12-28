@@ -287,7 +287,7 @@ interface CentralAccountSession {
   createTeamAuthTicket: (serverId: string) => Effect.Effect<string, CentralAuthOperationError>;
   getEmail: () => string;
   getAccountId?: () => string | null;
-  savedAccountIds?: () => ReadonlySet<string>;
+  savedAccountIds?: () => ReadonlySet<string> | null;
   sendTeamInviteEmail?: (input: {
     email: string;
     serverName: string;
@@ -905,7 +905,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     if (!accountId) return;
     const previous = this.#store.servers;
     if (!this.#store.openAccount(accountId)) return;
-    this.#store.keepAccounts(this.#centralAccount.savedAccountIds?.() ?? new Set());
+    const savedAccountIds = this.#centralAccount.savedAccountIds?.();
+    if (savedAccountIds) this.#store.keepAccounts(savedAccountIds);
     const closed = previous.filter((server) => server.transport === "webrtc-v2" && !this.#store.has(server.id));
     for (const { id } of closed) this.#forgetServer(id);
     this.#localMemberLimit = {};

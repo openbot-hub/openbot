@@ -42,6 +42,7 @@ account cannot reach it while another account is active.
 
 ## Sign-out
 
-Sign-out ends only the active session and deletes only the waiting messages and first-run data of that
+Sign-out and a switch take turns (`SavedAccounts.signOut`), so a switch during a sign-out cannot end
+the session of the other account. Sign-out ends only the active session and deletes only the waiting messages and first-run data of that
 account. The sign-in screen lists the saved accounts under
 "Continue as".

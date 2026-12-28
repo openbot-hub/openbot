@@ -43,7 +43,6 @@ import {
   draftsOfAccount,
   isServerDraftKey,
   type StoredComposerDrafts,
-  takeDraftsAccount,
   writeComposerDraftsOnChange,
 } from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
@@ -300,8 +299,10 @@ export function createStableConversationState(
       persist();
     };
   });
+  const [draftsAccountId, setDraftsAccountId] = createSignal(storedDrafts?.accountId ?? null);
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
+      accountId: draftsAccountId,
       drafts,
       channelDrafts,
       threadDrafts,
@@ -447,8 +448,6 @@ export function createStableConversationState(
     stopComposerTyping();
   });
 
-  let draftsAccountId: string | null = null;
-
   function closeServerQueueEdits(): void {
     const agentId = editingAgentId();
     const serverId = editingServerId();
@@ -473,9 +472,10 @@ export function createStableConversationState(
   }
 
   function openAccountDrafts(accountId: string): void {
-    const previous = persistDrafts ? takeDraftsAccount(accountId) : draftsAccountId;
-    draftsAccountId = accountId;
-    if (!previous || previous === accountId) return;
+    const previous = draftsAccountId();
+    if (previous === accountId) return;
+    setDraftsAccountId(accountId);
+    if (!previous) return;
     closeServerQueueEdits();
     setDrafts((current) => draftsOfAccount(current, accountId, previous));
     setChannelDrafts((current) => draftsOfAccount(current, accountId, previous));

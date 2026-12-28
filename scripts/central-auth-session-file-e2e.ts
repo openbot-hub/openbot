@@ -366,7 +366,7 @@ try {
   await runCauseEffect(second.accounts.cancelAdding());
   secondRevoked = false;
 
-  await runCauseEffect(second.centralAuth.logout());
+  await runCauseEffect(second.accounts.signOut());
   results.savedAfterSignOut = (await runCauseEffect(second.accounts.getState())).accounts
     .map((account) => account.email)
     .join();
@@ -385,13 +385,31 @@ try {
 
   await runCauseEffect(third.accounts.startAdding());
   const closed = nextAccounts(third.accounts, (state) => state.adding === null);
-  await runCauseEffect(third.centralAuth.logout());
+  await runCauseEffect(third.accounts.signOut());
   results.savedAfterSignOutInAdd = (await closed).accounts.map((account) => account.email).join();
   assert.equal(third.activeEmail(), "signed_out", "sign-out must close the open sign-in");
   assert.equal(results.savedAfterSignOutInAdd, "a@example.com");
   await runCauseEffect(third.accounts.switchAccount("user-1"));
   assert.equal(third.activeEmail(), "a@example.com", "a saved account must open from the sign-in screen");
   assert.deepEqual((await runCauseEffect(third.accounts.getState())).accounts, []);
+
+  await runCauseEffect(third.accounts.startAdding());
+  const bothOpen = nextAccounts(third.accounts, (state) => state.adding === null && state.accounts.length === 1);
+  await runCauseEffect(third.accounts.signInTarget().verifyEmailCode("challenge-4", "123456"));
+  await bothOpen;
+  endedSessions.length = 0;
+  const [, lateSignOut] = await Promise.all([
+    runCauseEffect(third.accounts.switchAccount("user-1")),
+    runCauseEffect(third.accounts.signOut()),
+  ]);
+  assert.equal(lateSignOut.status, "signed_in", "a sign-out must not end the account that a switch opened first");
+  assert.equal(third.activeEmail(), "a@example.com");
+  assert.deepEqual(endedSessions, []);
+  await Promise.all([runCauseEffect(third.accounts.signOut()), runCauseEffect(third.accounts.switchAccount("user-2"))]);
+  results.activeAfterSwitchInSignOut = third.activeEmail();
+  assert.equal(results.activeAfterSwitchInSignOut, "b@example.com", "a switch during a sign-out must keep its account");
+  assert.deepEqual((await runCauseEffect(third.accounts.getState())).accounts, []);
+  assert.deepEqual(endedSessions, ["user-1"], "a switch during a sign-out must not change the ended session");
   await third.stop();
 
   await writeFile(savedAccountsPath, "not a saved file");

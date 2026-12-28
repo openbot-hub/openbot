@@ -486,7 +486,7 @@ await writeFile(
   }),
 );
 let signedInAccount = "account-a";
-let savedAccounts = new Set(["account-b"]);
+let savedAccounts: Set<string> | null = new Set(["account-b"]);
 async function openAccountServers() {
   const servers = new RemoteServerManager(accountServersFile, cipher, {
     ...account,
@@ -521,11 +521,24 @@ assert.ok(!serversOf(restartedAccountServers).includes("a-"));
 changeAccount(restartedAccountServers, "account-a");
 assert.equal(serversOf(restartedAccountServers), serversOfA, "the server order must survive a switch and a restart");
 assert.equal(restartedAccountServers.activeServerId, "a-2");
+savedAccounts = null;
+signedInAccount = "account-b";
+restartedAccountServers.openSignedInAccount();
+signedInAccount = "account-a";
+restartedAccountServers.openSignedInAccount();
+assert.equal(serversOf(restartedAccountServers), serversOfA, "an unknown account list must not delete servers");
 await runCauseEffect(restartedAccountServers.stop());
 const accountStore = new RemoteServerStore({ path: accountServersFile, cipher });
 await runCauseEffect(accountStore.load());
 assert.equal(accountStore.accountId, "account-a");
 assert.equal(accountStore.require("a-1").publicKey, "key-a-1", "the pinned host key must survive a switch");
+const sharingSaved = runCauseEffect(accountStore.setComputerSharing("a-1", "ask"));
+accountStore.openAccount("account-b");
+await Promise.all([sharingSaved, runCauseEffect(accountStore.persist())]);
+assert.equal(accountStore.computerSharing("a-1"), null, "computer sharing must not move to another account");
+await runCauseEffect(accountStore.load());
+accountStore.openAccount("account-a");
+assert.equal(accountStore.computerSharing("a-1"), "ask", "a switch during a write must keep computer sharing");
 accountStore.openAccount("account-b");
 accountStore.keepAccounts(new Set());
 accountStore.openAccount("account-a");

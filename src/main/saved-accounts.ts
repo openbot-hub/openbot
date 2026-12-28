@@ -54,6 +54,8 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
   readonly #loaded: Effect.Effect<void>;
   #accounts: SavedSession[] = [];
   #storedFileUnreadable = false;
+  #accountsLoaded = false;
+  #activatingId: string | null = null;
   #confirmation: { sessionToken: string; expiresAt: number } | null = null;
   #signIn: CentralAuthManager | null = null;
   #signInFailure: CentralAuthState | null = null;
@@ -70,8 +72,11 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
     return this.#signIn ?? this.#centralAuth;
   }
 
-  accountIds(): ReadonlySet<string> {
-    return new Set(this.#accounts.map(({ user }) => user.id));
+  accountIds(): ReadonlySet<string> | null {
+    if (!this.#accountsLoaded) return null;
+    const ids = new Set(this.#accounts.map(({ user }) => user.id));
+    if (this.#activatingId) ids.add(this.#activatingId);
+    return ids;
   }
 
   readonly getState = Effect.fn("SavedAccounts.getState")(function* (this: SavedAccounts) {
@@ -96,6 +101,20 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
     },
     (operation) => this.#turns.withPermit(operation),
   ).bind(this);
+
+  signOut(): Effect.Effect<CentralAuthState, CentralAuthOperationError> {
+    return Effect.suspend(() => {
+      const requested = this.#centralAuth.heldSession()?.user.id;
+      return this.#turns.withPermit(
+        Effect.suspend(() => {
+          const held = this.#centralAuth.heldSession()?.user.id;
+          return requested && held && held !== requested
+            ? Effect.succeed(this.#centralAuth.getState())
+            : this.#centralAuth.logout();
+        }),
+      );
+    });
+  }
 
   readonly startAdding = Effect.fn("SavedAccounts.startAdding")(
     function* (this: SavedAccounts) {
@@ -179,7 +198,9 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
         : [...previous, ...parked];
       yield* this.#save([...next, { ...record, expired: false }]);
       this.#accounts = next;
+      this.#activatingId = record.user.id;
       const adopted = yield* this.#centralAuth.adoptSession(record).pipe(Effect.result);
+      this.#activatingId = null;
       if (Result.isFailure(adopted)) {
         this.#accounts = previous;
         this.#emitChanged();
@@ -311,19 +332,24 @@ export class SavedAccounts extends EventEmitter<SavedAccountsEvents> {
   }
 
   readonly #load = Effect.fn("SavedAccounts.load")(function* (this: SavedAccounts) {
+    const contents = yield* authCall(() => readFile(this.#options.storagePath, "utf8")).pipe(Effect.result);
+    if (Result.isFailure(contents) && isMissingFileError(contents.failure.cause)) {
+      this.#accountsLoaded = true;
+      return;
+    }
     if (!this.#options.canPersist()) return;
-    const stored = yield* authCall(() => readFile(this.#options.storagePath, "utf8")).pipe(
-      Effect.flatMap((contents) =>
-        authDecode(() => restoreSavedSessions(this.#options.decrypt(Buffer.from(contents, "base64")))),
+    const stored = yield* Effect.fromResult(contents).pipe(
+      Effect.flatMap((value) =>
+        authDecode(() => restoreSavedSessions(this.#options.decrypt(Buffer.from(value, "base64")))),
       ),
       Effect.result,
     );
     if (Result.isSuccess(stored)) {
       this.#accounts = stored.success;
+      this.#accountsLoaded = true;
       return;
     }
     const error = stored.failure.cause;
-    if (isMissingFileError(error)) return;
     logger.warn("The saved accounts could not be restored.", { error: error instanceof Error ? error.name : null });
     this.#storedFileUnreadable = true;
   });

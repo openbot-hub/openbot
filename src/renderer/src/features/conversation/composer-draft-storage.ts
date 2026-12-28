@@ -8,18 +8,19 @@ import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
 
 const COMPOSER_DRAFTS_STORAGE_KEY = "openbot:composer-drafts";
-const DRAFTS_ACCOUNT_STORAGE_KEY = "openbot:composer-drafts-account";
 const WRITE_DELAY_MS = 300;
 
 type Drafts = Record<string, ComposerDraft>;
 
 export interface StoredComposerDrafts {
+  accountId: string | null;
   agents: Drafts;
   channels: Drafts;
   threads: Drafts;
 }
 
 interface ComposerDraftOwner {
+  accountId: () => string | null;
   drafts: () => Drafts;
   channelDrafts: () => Drafts;
   threadDrafts: () => Drafts;
@@ -37,34 +38,25 @@ export function readStoredComposerDrafts(keepAttachments = true): StoredComposer
       keepAttachments,
     );
   } catch {
-    return { agents: {}, channels: {}, threads: {} };
+    return { accountId: null, agents: {}, channels: {}, threads: {} };
   }
 }
 
 function decodeStoredDrafts(value: unknown, keepAttachments: boolean): StoredComposerDrafts {
   return isDynamicRecord(value)
     ? {
+        accountId: isString(value.accountId) ? value.accountId : null,
         agents: decodeDrafts(value.agents, keepAttachments),
         channels: decodeDrafts(value.channels),
         threads: decodeThreadDrafts(value.threads),
       }
-    : { agents: {}, channels: {}, threads: {} };
+    : { accountId: null, agents: {}, channels: {}, threads: {} };
 }
 
 export function clearStoredComposerDrafts(): void {
   try {
     window.localStorage.removeItem(COMPOSER_DRAFTS_STORAGE_KEY);
   } catch {}
-}
-
-export function takeDraftsAccount(accountId: string): string | null {
-  try {
-    const previous = window.localStorage.getItem(DRAFTS_ACCOUNT_STORAGE_KEY);
-    if (previous !== accountId) window.localStorage.setItem(DRAFTS_ACCOUNT_STORAGE_KEY, accountId);
-    return previous;
-  } catch {
-    return null;
-  }
 }
 
 export function draftsOfAccount<Draft>(
@@ -118,6 +110,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
       window.localStorage.setItem(
         COMPOSER_DRAFTS_STORAGE_KEY,
         JSON.stringify({
+          accountId: owner.accountId(),
           agents: storableDrafts(agents, true),
           channels: storableDrafts(owner.channelDrafts()),
           threads: storableThreadDrafts(threads),
@@ -129,6 +122,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
   createEffect(
     () =>
       [
+        owner.accountId(),
         owner.drafts(),
         owner.channelDrafts(),
         owner.threadDrafts(),

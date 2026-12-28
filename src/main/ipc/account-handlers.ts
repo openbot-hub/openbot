@@ -112,7 +112,7 @@ export function accountIpcHandlers({
       revokeMobileConnectedDevice: payloadHandler(stringPayload("sessionId", INPUT_LIMITS.identifier), (sessionId) =>
         runCauseEffect(centralAuth.revokeMobileConnectedDevice(sessionId)),
       ),
-      logout: handler(() => runCauseEffect(centralAuth.logout())),
+      logout: handler(() => runCauseEffect(savedAccounts.signOut())),
       getAccounts: handler(() => runCauseEffect(savedAccounts.getState())),
       confirmAccount: payloadHandler(stringPayload("accountId", INPUT_LIMITS.identifier), (accountId) =>
         runCauseEffect(savedAccounts.confirmAccount(accountId)),

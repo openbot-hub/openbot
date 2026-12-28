@@ -449,12 +449,16 @@ export class RemoteServerStore implements RemoteServerDirectory {
         Effect.gen({ self: this }, function* () {
           if (!this.has(serverId))
             return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
+          const { accountId } = this.#state;
           const computerSharing = { ...this.#state.computerSharing };
           delete computerSharing[serverId];
           if (access) computerSharing[serverId] = access;
           const computerId = this.computerId();
           yield* this.#writeSnapshot({ ...structuredClone(this.#state), computerSharing, computerId });
-          this.#state.computerSharing = computerSharing;
+          const parked = accountId === null ? undefined : this.#state.otherAccounts[accountId];
+          if (parked) parked.computerSharing = computerSharing;
+          else if (accountId === null || accountId === this.#state.accountId)
+            this.#state.computerSharing = computerSharing;
         }),
       ),
     );
@@ -491,9 +495,10 @@ export class RemoteServerStore implements RemoteServerDirectory {
             mutedServerIds: [...this.#state.mutedServerIds],
             serverNotifications: structuredClone(this.#state.serverNotifications),
             browserEgressServerIds: [...this.#state.browserEgressServerIds],
-            computerSharing: {
-              ...(snapshot.accountId === this.#state.accountId ? this.#state : snapshot).computerSharing,
-            },
+            ...(snapshot.accountId === this.#state.accountId && {
+              computerSharing: { ...this.#state.computerSharing },
+              otherAccounts: structuredClone(this.#state.otherAccounts),
+            }),
             computerId: this.#state.computerId,
             computerName: this.#state.computerName,
           }),

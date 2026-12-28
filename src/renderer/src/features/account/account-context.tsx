@@ -211,7 +211,7 @@ const Auth = createSimpleContext({
         analytics.track("account_sign_out", { result: "succeeded" });
         clearServerLastOnline();
         applyCentralAuthState(state);
-        await forgetSignedOutAccount(signedOutId);
+        if (state.status !== "signed_in") await forgetSignedOutAccount(signedOutId);
       } catch (error) {
         analytics.track("account_sign_out", {
           result: "failed",
