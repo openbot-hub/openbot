@@ -117,6 +117,8 @@ export const messages = {
   "email.thread.attachments": "Załączniki",
   "email.attachment.save": "Zapisz {name}",
   "email.thread.truncated": "Ta wiadomość jest za długa, aby pokazać ją w całości.",
+  "email.thread.draftNotEditable":
+    "Tej wersji roboczej nie można tu zmienić, bo ma formatowanie lub załączniki albo jest za długa. Zmień ją w aplikacji pocztowej, w której powstała.",
   "email.thread.content": "Treść wiadomości",
   "email.thread.showPictures": "Pokaż obrazy",
   "email.thread.loading": "Wczytywanie wątku",

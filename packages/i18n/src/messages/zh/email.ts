@@ -106,6 +106,7 @@ export const messages = {
   "email.thread.attachments": "附件",
   "email.attachment.save": "保存 {name}",
   "email.thread.truncated": "此邮件太长，无法完整显示。",
+  "email.thread.draftNotEditable": "此草稿包含格式或附件，或者太长，因此无法在此处更改。请在撰写它的邮件应用中更改。",
   "email.thread.content": "邮件内容",
   "email.thread.showPictures": "显示图片",
   "email.thread.loading": "正在加载会话",

@@ -1425,6 +1425,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     readStatus: () => workspace.runtime.status(),
     browser: workspace.runtime.browser,
     agents: () => workspace.profiles(),
+    agentsChanged: () => workspace.shownAgents(),
   });
   onCleanup(
     workspace.onHostEvent((event) => {

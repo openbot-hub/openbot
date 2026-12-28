@@ -71,7 +71,7 @@ import {
 } from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
-import { createTurnSteps } from "../conversation/turn-steps";
+import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
@@ -826,10 +826,20 @@ export function TasksView(props: TasksViewProps) {
     const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
-    const shownMessages = createMemo(() =>
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider),
+    const answerTexts = createTurnAnswers(() => messages);
+    const shownMessages = createMemo(
+      () =>
+        props.responseStyle === "natural"
+          ? naturalThreadRows(
+              messages,
+              (owner() ?? props.agents[0])?.provider,
+              streamHeld,
+              showAcpNotes(),
+              false,
+              answerTexts,
+            )
+          : classicThreadRows(messages, (owner() ?? props.agents[0])?.provider, false, answerTexts),
+      { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({
       agents: () => props.agents,

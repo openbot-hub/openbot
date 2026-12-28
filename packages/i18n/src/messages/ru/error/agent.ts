@@ -249,6 +249,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Полезная нагрузка длиннее {limit} символов.",
   "error.agent.automationRateLimited":
     "За последний час локальные скрипты запускали регулярные задачи этого агента {limit} раз. Попробуйте позже.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "У этого провайдера режим «Рабочее пространство» работает только в macOS. В настройках агента выберите «Сначала спрашивать» или «Полный доступ».",
   "error.agent.workspaceOnlyMacOnly":
     "Режим «Рабочее пространство» для этого провайдера доступен только в macOS. Выберите «Полный доступ» в настройках агента.",
   "error.agent.lowMemory":

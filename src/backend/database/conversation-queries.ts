@@ -605,6 +605,16 @@ export class ConversationQueries {
     return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status));
   }
 
+  readConversationHeader(agentId: string, threadId: string | null) {
+    const thread = threadId ? this.#thread(agentId, threadId) : null;
+    return {
+      agentId,
+      threadId,
+      activeTurnId: thread?.active_turn_id ?? null,
+      revision: thread?.last_event_sequence ?? 0,
+    };
+  }
+
   readConversationMetadata(agentId: string, threadId: string | null, options: ConversationMarkerExclusions) {
     const thread = threadId ? this.#thread(agentId, threadId) : null;
     const extent = thread && threadId ? this.#threadExtent(threadId, options) : null;

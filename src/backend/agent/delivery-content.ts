@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, hash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { attachmentReferenceIds, expandAttachmentReferences } from "@openbot/contracts/attachment-references";
@@ -74,7 +74,7 @@ export function visualReplyFileName(title: string): string {
 }
 
 export function conversationMessageHash(messageJson: string): string {
-  return createHash("sha256").update(messageJson).digest("hex");
+  return hash("sha256", messageJson, "hex");
 }
 
 export function conversationContentSignature(

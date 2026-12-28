@@ -368,6 +368,13 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
   headers of the old one when `replyTo` is `null` or the original message is gone. It returns the new
   ref. When the old draft is gone, or its delete fails, the save still succeeds. A `replaces` ref
   outside the Drafts folder returns `missing`.
+- OpenBot saves drafts as text only. So a draft with formatting cannot be changed in OpenBot: the
+  Drafts place shows it with a note, and the reply box of its thread starts empty. Gmail adds an HTML
+  part to each draft, so `isFormattedEmailHtml` (`packages/contracts`) looks for tags and attributes
+  that the text does not keep, such as a table, a link, a picture or a `style`. An older client can
+  still save over such a draft. The host then APPENDs the text copy and does not delete the original.
+  When the host leaves out the HTML of a draft, because it is too large to read or to send to a joined
+  client, it sets `truncated`, so the draft cannot be changed.
 - `email:delete-draft` deletes a draft. A send with `draft` deletes that draft after the server
   accepts the mail.
 - The composer and the reply box save 1.5 s after the last change, and at once when they close or the
@@ -910,6 +917,10 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 - `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
   ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
   of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
+- `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
+  formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
+  also checks which drafts the desktop and the phone let the user change. It writes
+  `.openbot-build/email-draft-formatting-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

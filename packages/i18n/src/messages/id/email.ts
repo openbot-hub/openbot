@@ -98,6 +98,8 @@ export const messages = {
   "email.thread.attachments": "Lampiran",
   "email.attachment.save": "Simpan {name}",
   "email.thread.truncated": "Pesan ini terlalu panjang untuk ditampilkan seluruhnya.",
+  "email.thread.draftNotEditable":
+    "Anda tidak dapat mengubah draf ini di sini karena draf ini memiliki format atau lampiran, atau terlalu panjang. Ubah di aplikasi email tempat Anda menulisnya.",
   "email.thread.content": "Isi pesan",
   "email.thread.showPictures": "Tampilkan gambar",
   "email.thread.loading": "Memuat utas",

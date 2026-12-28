@@ -261,6 +261,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "De payload is langer dan {limit} tekens.",
   "error.agent.automationRateLimited":
     "Lokale scripts hebben de routines van deze agent het afgelopen uur {limit} keer uitgevoerd. Probeer het later opnieuw.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bij deze aanbieder werkt Alleen werkruimte alleen op macOS. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
   "error.agent.workspaceOnlyMacOnly":
     "Alleen werkruimte is voor deze aanbieder alleen beschikbaar op macOS. Kies Volledige toegang in de instellingen van de agent.",
   "error.agent.lowMemory":

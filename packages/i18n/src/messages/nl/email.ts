@@ -107,6 +107,8 @@ export const messages = {
   "email.thread.attachments": "Bijlagen",
   "email.attachment.save": "{name} opslaan",
   "email.thread.truncated": "Dit bericht is te lang om volledig te tonen.",
+  "email.thread.draftNotEditable":
+    "Je kunt dit concept hier niet wijzigen, omdat het opmaak of bijlagen heeft of te lang is. Wijzig het in de e-mailapp waarin je het hebt geschreven.",
   "email.thread.content": "Inhoud van het bericht",
   "email.thread.showPictures": "Afbeeldingen tonen",
   "email.thread.loading": "Gesprek laden",

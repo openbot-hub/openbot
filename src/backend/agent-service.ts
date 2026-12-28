@@ -631,7 +631,7 @@ import { isAnswer, MessagingThreads, toMessagingThreadFailed } from "./messaging
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
-import { workspaceOnlyUnavailable } from "./process-confinement";
+import { workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
 import {
   type AppServerNotification,
   decodeRecordResponse,
@@ -6399,12 +6399,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           confinedProvider !== undefined &&
           workspaceOnlyUnavailable(confinedProvider)
         ) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw new AgentSettingsRefused(workspaceOnlyRefusedText(previous?.provider ?? confinedProvider));
         }
         const queuedProvider =
           input.provider === undefined && input.model === undefined ? previous?.pendingRuntime?.provider : undefined;
         if (input.access === "workspace" && queuedProvider !== undefined && workspaceOnlyUnavailable(queuedProvider)) {
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+          throw new AgentSettingsRefused(workspaceOnlyRefusedText(previous?.provider ?? queuedProvider));
         }
         if (requestedProvider && previous && requestedProvider !== previous.provider) {
           if (!input.model || !input.provider) {
@@ -10011,6 +10011,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     memberId: string,
   ): Effect.Effect<ConversationWithReadState, AgentLifecycleFailed> {
     return this.#reader.readFor(agentId, memberId).pipe(toLifecycleFailed("readConversationFor"));
+  }
+
+  readConversationHeaderFor(agentId: string) {
+    return this.#reader.readHeaderFor(agentId).pipe(toLifecycleFailed("readConversationHeaderFor"));
   }
 
   readConversationMetadataFor(agentId: string, memberId: string, options: ConversationMarkerExclusions) {

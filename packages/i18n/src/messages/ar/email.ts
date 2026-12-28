@@ -121,6 +121,8 @@ export const messages = {
   "email.thread.attachments": "المرفقات",
   "email.attachment.save": "حفظ {name}",
   "email.thread.truncated": "هذه الرسالة أطول من أن تُعرض كاملة.",
+  "email.thread.draftNotEditable":
+    "لا يمكنك تعديل هذه المسودة هنا لأنها تحتوي على تنسيق أو مرفقات، أو لأنها طويلة جدًا. عدّلها في تطبيق البريد الذي كتبتها فيه.",
   "email.thread.content": "محتوى الرسالة",
   "email.thread.showPictures": "إظهار الصور",
   "email.thread.loading": "جارٍ تحميل السلسلة",

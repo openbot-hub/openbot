@@ -80,8 +80,14 @@ class TestFile {
   get exists() {
     return existsSync(filePath(this.uri));
   }
+  async text() {
+    return readFile(filePath(this.uri), "utf8");
+  }
   textSync() {
     return readFileSync(filePath(this.uri), "utf8");
+  }
+  async bytes() {
+    return new Uint8Array(await readFile(filePath(this.uri)));
   }
   bytesSync() {
     return new Uint8Array(readFileSync(filePath(this.uri)));
@@ -91,6 +97,10 @@ class TestFile {
   }
   writeSync(content: string | Uint8Array) {
     writeFileSync(filePath(this.uri), content);
+  }
+  async move(destination: TestFile, options?: { overwrite?: boolean }) {
+    if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
+    await rename(filePath(this.uri), filePath(destination.uri));
   }
   moveSync(destination: TestFile, options?: { overwrite?: boolean }) {
     if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");

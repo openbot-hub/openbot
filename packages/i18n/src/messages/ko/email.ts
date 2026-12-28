@@ -106,6 +106,8 @@ export const messages = {
   "email.thread.attachments": "첨부 파일",
   "email.attachment.save": "{name} 저장",
   "email.thread.truncated": "이 메시지는 너무 길어서 전체를 표시할 수 없어요.",
+  "email.thread.draftNotEditable":
+    "이 초안은 서식이나 첨부파일이 있거나 너무 길어서 여기에서 변경할 수 없어요. 초안을 작성한 이메일 앱에서 변경하세요.",
   "email.thread.content": "메시지 내용",
   "email.thread.showPictures": "이미지 표시",
   "email.thread.loading": "스레드 불러오는 중",

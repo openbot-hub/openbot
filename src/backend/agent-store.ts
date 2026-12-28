@@ -47,6 +47,7 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentMarketplaceProfile,
   isAgentMemorySource,
   isAgentModel,
   isAgentPendingRuntime,
@@ -1034,9 +1035,17 @@ export class AgentStore {
 
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
     const agent = this.#requireAgent(agentId);
+    const { marketplaceSource: previousSource, updatedAt: previousUpdatedAt } = agent;
     agent.marketplaceSource = structuredClone(source);
     agent.updatedAt = new Date().toISOString();
-    this.#persist("agent.marketplace-source-updated");
+    try {
+      this.#persist("agent.marketplace-source-updated");
+    } catch (error) {
+      if (previousSource === undefined) delete agent.marketplaceSource;
+      else agent.marketplaceSource = previousSource;
+      agent.updatedAt = previousUpdatedAt;
+      throw error;
+    }
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
 
@@ -2349,6 +2358,7 @@ function normalizeMarketplaceSource(value: unknown): NonNullable<StoredAgent["ma
     version: value.version,
     skillIds: stringList(value.skillIds),
     routineIds: stringList(value.routineIds),
+    ...(isAgentMarketplaceProfile(value.profile) ? { profile: structuredClone(value.profile) } : {}),
   };
 }
 
