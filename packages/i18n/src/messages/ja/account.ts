@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "プール無効",
   "account.usage.sameAccount": "{name} と同じアカウント",
   "account.usage.accountsLeftOut":
-    "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。ウィンドウの端にある使用量リングには、あなたが見られるすべてのアカウントが表示されます。",
+    "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。メインウィンドウの端にある使用量リングには、あなたが見られるすべてのアカウントが表示されます。",
   "account.usage.session": "セッション",
   "account.usage.windowLeft": "{window}の残り",
   "account.usage.resetsIn": "リセットまで",

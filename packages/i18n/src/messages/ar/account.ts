@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "التجميع متوقف",
   "account.usage.sameAccount": "الحساب نفسه مثل {name}",
   "account.usage.accountsLeftOut":
-    "يمكن لأشخاص آخرين فتح هذه الدردشة، لذلك لا تظهر بعض الحسابات هنا. تعرض حلقات الاستخدام عند حافة النافذة كل الحسابات التي يمكنك رؤيتها.",
+    "يمكن لأشخاص آخرين فتح هذه الدردشة، لذلك لا تظهر بعض الحسابات هنا. تعرض حلقات الاستخدام عند حافة النافذة الرئيسية كل الحسابات التي يمكنك رؤيتها.",
   "account.usage.session": "الجلسة",
   "account.usage.windowLeft": "المتبقي من {window}",
   "account.usage.resetsIn": "إعادة الضبط خلال",

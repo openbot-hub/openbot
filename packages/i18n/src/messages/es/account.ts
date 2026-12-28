@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "Grupo inactivo",
   "account.usage.sameAccount": "Misma cuenta que {name}",
   "account.usage.accountsLeftOut":
-    "Otras personas pueden abrir este chat, por eso aquí no se muestran algunas cuentas. Los anillos de uso del borde de la ventana muestran todas las cuentas que puedes ver.",
+    "Otras personas pueden abrir este chat, por eso aquí no se muestran algunas cuentas. Los anillos de uso del borde de la ventana principal muestran todas las cuentas que puedes ver.",
   "account.usage.session": "Sesión",
   "account.usage.windowLeft": "{window} restante",
   "account.usage.resetsIn": "Se reinicia en",

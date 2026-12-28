@@ -18,7 +18,7 @@ export const messages = defineMessages("account", {
   "account.usage.poolOff": "Pooling off",
   "account.usage.sameAccount": "Same account as {name}",
   "account.usage.accountsLeftOut":
-    "Other people can open this chat, so some accounts are not shown here. The usage rings at the edge of the window show each account you can see.",
+    "Other people can open this chat, so some accounts are not shown here. The usage rings at the edge of the main window show each account you can see.",
   "account.usage.session": "Session",
   "account.usage.windowLeft": "{window} left",
   "account.usage.resetsIn": "Resets in",

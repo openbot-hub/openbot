@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "Pool inactif",
   "account.usage.sameAccount": "Même compte que {name}",
   "account.usage.accountsLeftOut":
-    "D’autres personnes peuvent ouvrir cette discussion, certains comptes ne sont donc pas affichés ici. Les anneaux d’utilisation au bord de la fenêtre montrent tous les comptes que vous pouvez voir.",
+    "D’autres personnes peuvent ouvrir cette discussion, certains comptes ne sont donc pas affichés ici. Les anneaux d’utilisation au bord de la fenêtre principale montrent tous les comptes que vous pouvez voir.",
   "account.usage.session": "Session",
   "account.usage.windowLeft": "Reste · {window}",
   "account.usage.resetsIn": "Réinitialisation dans",

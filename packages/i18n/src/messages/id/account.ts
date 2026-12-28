@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "Penggabungan nonaktif",
   "account.usage.sameAccount": "Akun sama dengan {name}",
   "account.usage.accountsLeftOut":
-    "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. Cincin penggunaan di tepi jendela menampilkan semua akun yang dapat Anda lihat.",
+    "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. Cincin penggunaan di tepi jendela utama menampilkan semua akun yang dapat Anda lihat.",
   "account.usage.session": "Sesi",
   "account.usage.windowLeft": "Sisa {window}",
   "account.usage.resetsIn": "Direset dalam",

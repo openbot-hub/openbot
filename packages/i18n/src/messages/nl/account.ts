@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "Pool uit",
   "account.usage.sameAccount": "Zelfde account als {name}",
   "account.usage.accountsLeftOut":
-    "Andere mensen kunnen deze chat openen, dus sommige accounts staan hier niet. De gebruiksringen aan de rand van het venster tonen alle accounts die je kunt zien.",
+    "Andere mensen kunnen deze chat openen, dus sommige accounts staan hier niet. De gebruiksringen aan de rand van het hoofdvenster tonen alle accounts die je kunt zien.",
   "account.usage.session": "Sessie",
   "account.usage.windowLeft": "{window} over",
   "account.usage.resetsIn": "Reset over",

@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "המאגר כבוי",
   "account.usage.sameAccount": "אותו חשבון כמו {name}",
   "account.usage.accountsLeftOut":
-    "אנשים אחרים יכולים לפתוח את הצ'אט הזה, ולכן חלק מהחשבונות לא מוצגים כאן. טבעות השימוש בקצה החלון מציגות את כל החשבונות שאפשר לך לראות.",
+    "אנשים אחרים יכולים לפתוח את הצ'אט הזה, ולכן חלק מהחשבונות לא מוצגים כאן. טבעות השימוש בקצה החלון הראשי מציגות את כל החשבונות שאפשר לך לראות.",
   "account.usage.session": "הפעלה",
   "account.usage.windowLeft": "נותר · {window}",
   "account.usage.resetsIn": "איפוס בעוד",

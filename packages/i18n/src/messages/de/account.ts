@@ -19,7 +19,7 @@ export const messages = {
   "account.usage.poolOff": "Pool aus",
   "account.usage.sameAccount": "Gleiches Konto wie {name}",
   "account.usage.accountsLeftOut":
-    "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. Die Nutzungsringe am Fensterrand zeigen alle Konten, die du sehen kannst.",
+    "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. Die Nutzungsringe am Rand des Hauptfensters zeigen alle Konten, die du sehen kannst.",
   "account.usage.session": "Sitzung",
   "account.usage.windowLeft": "{window} übrig",
   "account.usage.resetsIn": "Reset in",
