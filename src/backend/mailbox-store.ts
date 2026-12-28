@@ -1662,7 +1662,7 @@ export class MailboxStore {
           !message.messaging &&
           !isHiddenTrigger(message) &&
           !waitsForPlanContinuation(delivery) &&
-          (!isAnswer(message) || this.#isThreadRequest(agentId, message))
+          (message.taskId ? this.#isThreadRequest(agentId, message) : !isAnswer(message))
         );
       })
       .map((delivery) => delivery.id);

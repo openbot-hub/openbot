@@ -599,12 +599,39 @@ try {
       ),
   );
   await runCauseEffect(agents.sendMessage({ agentId: narrator, text: "Keep the captions.", taskId }));
+  const userThread = await runCauseEffect(agents.startTask({ agentId: narrator, text: "Render the video." }));
+  await waitFor("narrator: the user's thread runs", () => mailbox.taskBusy(narrator, userThread.id));
+  const userThreadQuestion = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: narrator },
+      senderTaskId: userThread.id,
+      recipientAgentIds: [director],
+      text: "Which size?",
+      replyToMessageId: null,
+      idempotencyKey: "narrator-user-thread-question",
+    }),
+  );
+  const userThreadAnswer = await sendThreadMessage(director, {
+    recipientAgentIds,
+    text: "Use the large size.",
+    replyToMessageId: userThreadQuestion.messageId,
+  });
+  assert.equal(
+    mailbox.taskIdForDelivery(deliveryOf(narrator, userThreadAnswer)),
+    userThread.id,
+    "director: the answer did not go to the user's thread",
+  );
   const threadStop = await stopResult(await askToStop(director, narrator));
   assert.equal(threadStop.cancelledMessages, 2, `director: wrong number of thread requests: ${threadStop.answer}`);
   for (const messageId of threadMessages)
     assert.equal(deliveryStatus(deliveryOf(narrator, messageId)), "cancelled", "director: a thread request stayed");
   assert.equal(deliveryStatus(startDelivery), "running", "director: the running thread changed");
   assert.equal(deliveryStatus(directorAnswer.id), "queued", "director: the stop cancelled its answer");
+  assert.equal(
+    deliveryStatus(deliveryOf(narrator, userThreadAnswer)),
+    "queued",
+    "director: the stop cancelled its answer to the user's thread",
+  );
   assert.ok(
     mailbox.queuedTaskMessages(narrator, taskId).some(({ text }) => text === "Keep the captions."),
     "director: the user's thread message did not stay",
