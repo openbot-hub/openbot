@@ -321,7 +321,10 @@ import {
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import { APPROVAL_REQUEST_SCOPE_CAPABILITY } from "@openbot/contracts/team-protocol/approval-request-scope-v1";
-import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import {
+  ATTACHMENT_PREVIEW_CAPABILITY,
+  attachmentPosterPath,
+} from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   ATTACHMENT_RANGE_MAX_BYTES,
   ATTACHMENT_RANGES_CAPABILITY,
@@ -3435,7 +3438,9 @@ const mailbox: TeamApiMailbox = {
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
-            : null,
+            : id === "att-video" || id === "att-video-no-picture"
+              ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
+              : null,
     ),
 };
 
@@ -3444,6 +3449,11 @@ const attachmentPreviews: TeamApiAttachmentPreviews = {
     Effect.sync(() => {
       record("attachmentPreview", attachmentId, source);
       return attachmentId === "att-large-webp" ? null : { path: picturePreviewPath, mimeType: "image/jpeg" };
+    }),
+  poster: (attachmentId, video) =>
+    Effect.sync(() => {
+      record("attachmentPoster", attachmentId, video);
+      return attachmentId === "att-video" ? { path: picturePreviewPath, mimeType: "image/jpeg" } : null;
     }),
 };
 
@@ -26001,6 +26011,38 @@ try {
         previewNoToken.status === 401 &&
         callsOf("attachmentPreview").length === 2,
       [summary(previewOfText), summary(previewNoCopy), summary(previewMissing), summary(previewNoToken)],
+    );
+    const poster = await call("GET", attachmentPosterPath("att-video"), { token: bobToken });
+    check(
+      "a video poster gives the picture of the first frame, with its type and name",
+      poster.status === 200 &&
+        poster.text === picturePreviewBytes &&
+        poster.headers.get("content-type") === "image/jpeg" &&
+        poster.headers.get("x-content-type-options") === "nosniff" &&
+        isDeepStrictEqual(callsOf("attachmentPoster"), [
+          ["att-video", { path: attachmentPath, mimeType: "video/mp4" }],
+        ]),
+      { status: poster.status, headers: Object.fromEntries(poster.headers), calls: callsOf("attachmentPoster") },
+    );
+    const videoPreview = await call("GET", TEAM_API_ROUTES.attachmentPreview("att-video"), { token: bobToken });
+    const posterOfPicture = await call("GET", attachmentPosterPath("att-picture"), { token: bobToken });
+    const posterNoToken = await call("GET", attachmentPosterPath("att-video"));
+    const posterMissing = await call("GET", attachmentPosterPath("att-missing"), { token: bobToken });
+    const posterRefusals = callsOf("attachmentPoster").length;
+    const posterNoPicture = await call("GET", attachmentPosterPath("att-video-no-picture"), { token: bobToken });
+    check(
+      "a video with no poster request, a poster of a picture and a video with no picture get 415, a missing file 404, and no session 401",
+      videoPreview.status === 415 &&
+        posterOfPicture.status === 415 &&
+        posterNoPicture.status === 415 &&
+        errorIs(posterMissing, 404, sourceText("error.team.attachmentNotFound")) &&
+        posterNoToken.status === 401 &&
+        posterRefusals === 1,
+      [videoPreview, posterOfPicture, posterNoPicture, posterMissing, posterNoToken].map(summary),
+    );
+    check(
+      "the WebRTC request frame of a video poster has no body",
+      teamSideRouteCodec(attachmentPosterPath("att-video"))?.request(attachmentPosterPath("att-video"), {}) === null,
     );
     const previewPath = TEAM_API_ROUTES.attachmentPreview("att-picture");
     const previewCodec = teamSideRouteCodec(previewPath);

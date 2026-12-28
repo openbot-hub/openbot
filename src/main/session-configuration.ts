@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { asksForAttachmentPoster } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, session } from "electron";
@@ -249,6 +250,10 @@ export function configureAttachmentProtocol({
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": inlineContentDisposition(attachment.name),
       });
+      if (asksForAttachmentPoster(url.searchParams)) {
+        const poster = await runCauseEffect(remoteServers.downloadAttachmentPoster(attachmentId, serverId));
+        return poster ? bytesResponse(poster.bytes, shownHeaders(poster)) : new Response("Not found", { status: 404 });
+      }
       const size = remoteAttachmentPreviewSize(url);
       const range =
         size &&
@@ -300,6 +305,7 @@ export function configureAttachmentProtocol({
         canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
       );
     } catch (error) {
+      if (hostRequestStatus(error) === 415) return new Response("Not found", { status: 404 });
       logger.warn("A remote attachment could not be shown.", { cause: toLogValue(error) });
       const hostSaysMissing = hostRequestStatus(error) === 404;
       return new Response(hostSaysMissing ? "Not found" : "Download failed", {

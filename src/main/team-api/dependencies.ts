@@ -714,6 +714,7 @@ export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> &
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
   thumbhash?(attachmentId: string, source: PreviewFile): Effect.Effect<string | null, unknown>;
+  poster?(attachmentId: string, video: PreviewFile): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,

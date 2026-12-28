@@ -180,6 +180,7 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
@@ -586,6 +587,7 @@ export interface WebWorkspaceRuntime {
   discard(attachmentId: string): Promise<void>;
   download(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebFile>;
   downloadPreview(attachmentId: string): Promise<WebFile>;
+  downloadPoster(attachmentId: string): Promise<WebFile>;
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
@@ -2173,6 +2175,9 @@ export function createWebWorkspaceRuntime(
       return decodeWebFile(
         await request("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, undefined, WEB_FILE_DOWNLOAD),
       );
+    },
+    async downloadPoster(id) {
+      return decodeWebFile(await request("GET", attachmentPosterPath(id), {}, undefined, WEB_FILE_DOWNLOAD));
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });

@@ -21,6 +21,7 @@ const PRUNE_CONCURRENCY = 16;
 const SMALL_FILE_BYTES = 256 * 1024;
 const JPEG_QUALITY = 82;
 const KNOWN_ENTRIES = 4096;
+const POSTER_FORMAT = `poster-v1-${ATTACHMENT_PREVIEW_EDGE}`;
 const THUMBHASH_FORMAT = "th-v1";
 const THUMBHASH_EDGE = 100;
 const THUMBHASH_EXTENSION = "th";
@@ -32,6 +33,8 @@ export interface PreviewFile {
 }
 
 type Encoded = { bytes: Buffer; mimeType: "image/jpeg" | "image/png" };
+
+type FirstFrame = (video: PreviewFile) => Effect.Effect<Buffer | null, unknown>;
 
 const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png" } as const;
 const SOURCE_MARK = "src";
@@ -115,6 +118,7 @@ function hash(value: string): string {
 
 export class AttachmentPreviews {
   readonly #root: string;
+  readonly #firstFrame: FirstFrame;
   readonly #logger = createOpenBotLogger("attachment-previews");
   readonly #known = new Map<string, PreviewFile | "source">();
   readonly #pending = new Map<string, Deferred.Deferred<PreviewFile | "source">>();
@@ -122,8 +126,9 @@ export class AttachmentPreviews {
   #written = 0;
   #pruning = false;
 
-  constructor(root: string) {
+  constructor(root: string, firstFrame: FirstFrame) {
     this.#root = root;
+    this.#firstFrame = firstFrame;
   }
 
   readonly file = Effect.fn("AttachmentPreviews.file")(function* (
@@ -131,20 +136,42 @@ export class AttachmentPreviews {
     attachmentId: string,
     source: PreviewFile,
   ) {
-    const key = hash(`${PREVIEW_FORMAT}:${attachmentId}`);
+    const found = yield* this.#copy(hash(`${PREVIEW_FORMAT}:${attachmentId}`), this.#runImageWork(pictureCopy(source)));
+    return found === "source" ? yield* smallSource(source) : found;
+  });
+
+  readonly poster = Effect.fn("AttachmentPreviews.poster")(function* (
+    this: AttachmentPreviews,
+    attachmentId: string,
+    video: PreviewFile,
+  ) {
+    const key = hash(`${POSTER_FORMAT}:${attachmentId}`);
+    const found = yield* this.#copy(
+      key,
+      this.#firstFrame(video).pipe(
+        Effect.map((bytes): Encoded | null => (bytes ? { bytes, mimeType: "image/jpeg" } : null)),
+      ),
+    );
+    if (found !== "source") return found;
+    this.#remember(key, found);
+    return null;
+  });
+
+  #copy = Effect.fn("AttachmentPreviews.copy")(function* (
+    this: AttachmentPreviews,
+    key: string,
+    encode: Effect.Effect<Encoded | null, unknown>,
+  ) {
     const known = this.#known.get(key);
     if (known) {
       this.#remember(key, known);
-      return known === "source" ? yield* smallSource(source) : known;
+      return known;
     }
     const pending = this.#pending.get(key);
-    if (pending) {
-      const found = yield* Deferred.await(pending);
-      return found === "source" ? yield* smallSource(source) : found;
-    }
+    if (pending) return yield* Deferred.await(pending);
     const request = Deferred.makeUnsafe<PreviewFile | "source">();
     this.#pending.set(key, request);
-    const found = yield* this.#find(key, source).pipe(
+    return yield* this.#find(key, encode).pipe(
       Effect.tap((value) => Effect.sync(() => this.#remember(key, value))),
       Effect.catch((cause) =>
         Effect.sync(() => {
@@ -155,7 +182,6 @@ export class AttachmentPreviews {
       Effect.onExit((exit) => Deferred.done(request, exit)),
       Effect.ensuring(Effect.sync(() => this.#pending.delete(key))),
     );
-    return found === "source" ? yield* smallSource(source) : found;
   });
 
   readonly thumbhash = Effect.fn("AttachmentPreviews.thumbhash")(function* (
@@ -200,7 +226,11 @@ export class AttachmentPreviews {
     return (yield* exists(join(this.#root, `${key}.${SOURCE_MARK}`))) ? null : ("wait" as const);
   });
 
-  #find = Effect.fn("AttachmentPreviews.find")(function* (this: AttachmentPreviews, key: string, source: PreviewFile) {
+  #find = Effect.fn("AttachmentPreviews.find")(function* (
+    this: AttachmentPreviews,
+    key: string,
+    encode: Effect.Effect<Encoded | null, unknown>,
+  ) {
     const copies = Object.entries(EXTENSIONS).map(([mimeType, extension]) => ({
       path: join(this.#root, `${key}.${extension}`),
       mimeType,
@@ -212,16 +242,7 @@ export class AttachmentPreviews {
     const copy = copies.find((_, index) => found[index]);
     if (copy) return copy;
     if (found[copies.length]) return "source" as const;
-    const encoded = yield* this.#runImageWork(
-      Effect.tryPromise(async () => {
-        const metadata = await stat(source.path);
-        return metadata.size > ATTACHMENT_PREVIEW_SOURCE_BYTES ? null : readFile(source.path);
-      }).pipe(
-        Effect.flatMap((bytes) =>
-          bytes ? Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE)) : Effect.succeed(null),
-        ),
-      ),
-    );
+    const encoded = yield* encode;
     yield* Effect.tryPromise(() => mkdir(this.#root, { recursive: true }));
     if (!encoded) {
       yield* this.#write(join(this.#root, `${key}.${SOURCE_MARK}`), Buffer.alloc(0));
@@ -300,6 +321,17 @@ export class AttachmentPreviews {
       this.#known.delete(oldKey);
     }
   }
+}
+
+function pictureCopy(source: PreviewFile): Effect.Effect<Encoded | null, unknown> {
+  return Effect.tryPromise(async () => {
+    const metadata = await stat(source.path);
+    return metadata.size > ATTACHMENT_PREVIEW_SOURCE_BYTES ? null : readFile(source.path);
+  }).pipe(
+    Effect.flatMap((bytes) =>
+      bytes ? Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE)) : Effect.succeed(null),
+    ),
+  );
 }
 
 function smallSource(source: PreviewFile): Effect.Effect<PreviewFile | null> {

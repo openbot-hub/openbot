@@ -693,6 +693,7 @@ import {
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
+import { VideoPosterMaker } from "./video-poster";
 import { VideoReader } from "./video-reader";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
 import {
@@ -4746,7 +4747,10 @@ export async function createApplicationServices({
     email,
   });
   const remoteDesktopRuntimeCredentials = { username: "openbot", password: randomBytes(32).toString("base64url") };
-  const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
+  const videoPosters = new VideoPosterMaker();
+  const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"), (video) =>
+    videoPosters.make(video),
+  );
   const resolveHostOwner = () => {
     const state = centralAuth.getState();
     if (state.status !== "signed_in") return null;
