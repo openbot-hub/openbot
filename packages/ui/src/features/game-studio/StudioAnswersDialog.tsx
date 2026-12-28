@@ -22,11 +22,11 @@ import {
   X,
 } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { downloadCsv } from "../../csv";
 import { useText } from "../../text";
 import { answersTable, type ReadAnswers, readAllAnswers, shownAnswer } from "./studio-answers";
 
 const ROWS_SHOWN = 200;
-const DOWNLOAD_KEPT_MS = 60_000;
 
 interface AnswersDialogProps {
   project: { id: string; name: string };
@@ -91,12 +91,7 @@ function StudioAnswers(props: AnswersDialogProps) {
       test: t("app.gameStudio.answersTest"),
       yes: t("app.gameStudio.answersTest"),
     });
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = t("app.gameStudio.answersFile", { name: props.project.name });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_KEPT_MS);
+    downloadCsv(t("app.gameStudio.answersFile", { name: props.project.name }), text);
   }
   async function clear() {
     if (!(await props.onClear?.(props.project.id)) || closed) return;

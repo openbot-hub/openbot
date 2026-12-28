@@ -5,7 +5,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { hasAgentLevel, readJson, requireAgentLevel } from "./request-helpers";
+import { hasAgentLevel, memberSender, readJson, requireAgentLevel } from "./request-helpers";
 
 export async function routeStudioApp(
   context: TeamApiRequestContext,
@@ -29,6 +29,6 @@ export async function routeStudioApp(
   const canChange = hasAgentLevel(context, agentId, "chat");
   if (!canChange && (input.kind === "write" || input.kind === "answer")) return json(200, { kind: "unavailable" });
   if (!readsStudioApp(input)) requireAgentLevel(context, agentId, "chat");
-  const result = await runCauseEffect(agents.studioApp(input));
+  const result = await runCauseEffect(agents.studioApp(input, memberSender(context.member)));
   return json(200, result.kind === "overview" ? { ...result, canChange } : result);
 }

@@ -56,8 +56,13 @@ const router = JSON.stringify(join(repository, "apps", "site-router", "src", "wo
 
 await writeFile(
   entry,
-  `import app, { LiveBudget, LiveRoom, LiveSite } from ${router};
-export { LiveBudget, LiveRoom, LiveSite };
+  `import app, { LiveBudget, LiveRoom as Room, LiveSite } from ${router};
+export { LiveBudget, LiveSite };
+export class LiveRoom extends Room {
+  nextAlarm() {
+    return this.ctx.storage.getAlarm();
+  }
+}
 const reads = {};
 const objectCalls = {};
 const countedObjects = (namespace, site) => ({
@@ -88,6 +93,10 @@ export default {
     }
     if (url.pathname === "/reads") return Response.json(reads);
     if (url.pathname === "/object-calls") return Response.json(objectCalls);
+    if (url.pathname === "/room-alarm") {
+      const room = env.LIVE_ROOMS.idFromName(url.searchParams.get("room"));
+      return Response.json(await env.LIVE_ROOMS.get(room).nextAlarm());
+    }
     const headers = new Headers(request.headers);
     const site = headers.get("Host").split(".")[0] + ".openbot.site";
     const target = new URL(url.pathname + url.search, "https://" + site);
@@ -544,6 +553,14 @@ try {
   assert.ok(!codes.includes(joined.code));
   const own = await run<{ code: string }>(firstFriend, `room.leave(), enter({ name: "Friend", code: "PARTY" })`);
   assert.equal(own.code, "PARTY");
+  const minutesToReport = async () => {
+    const answer = await fetch(`${origin}/room-alarm?room=${hostname}/PARTY`);
+    return (Number(await answer.json()) - Date.now()) / 60_000;
+  };
+  await run(firstFriend, "room.leave()");
+  for (const end = Date.now() + 8_000; (await minutesToReport()) < 9; ) assert.ok(Date.now() < end);
+  await run(firstFriend, `enter({ name: "Friend", code: "PARTY" })`);
+  assert.ok((await minutesToReport()) <= 5, "A room that opens again reports its play time too late.");
   const later = await visitor();
   const place = await run<{ code: string }>(later, `enter({ name: "Late", max: 8 })`);
   assert.match(place.code, /^[A-Z]{4}$/u);

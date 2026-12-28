@@ -647,14 +647,30 @@ try {
       );
       return created.body.id;
     };
-    const copy = (agentId: string) =>
+    const copy = (agentId: string, visitor = token) =>
       call("POST", STUDIO_APPS_ROUTE, {
-        token,
+        token: visitor,
         protocol: TEAM_PROTOCOL_V10,
         body: { kind: "copy", agentId, url: "https://closed-app.openbot.site/" },
       });
     const empty = await quietProject("Empty copy");
-    const refused = await copy(empty);
+    assert.deepEqual((await copy(empty, memberToken)).body, { kind: "not-copied", problem: "closed" });
+    assert.ok(agentIds().includes(empty), "A failed copy of a member deleted the empty project of the owner.");
+    const running = Promise.withResolvers<void>();
+    const slow = Promise.withResolvers<void>();
+    const { copy: closedCopy } = studioShare;
+    studioShare.copy = (...input) =>
+      Effect.promise(() => {
+        running.resolve();
+        return slow.promise;
+      }).pipe(Effect.andThen(closedCopy(...input)));
+    const firstCopy = copy(empty);
+    await running.promise;
+    assert.deepEqual((await copy(empty)).body, { kind: "not-copied", problem: "failed" });
+    assert.ok(agentIds().includes(empty), "A second copy deleted the project of the copy that still runs.");
+    slow.resolve();
+    const refused = await firstCopy;
+    studioShare.copy = closedCopy;
     assert.deepEqual(refused.body, { kind: "not-copied", problem: "closed" });
     assert.equal(agentIds().includes(empty), false, "The failed copy left an empty project.");
     const used = await quietProject("Used copy");
@@ -666,7 +682,7 @@ try {
     assert.deepEqual((await copy(used)).body, { kind: "not-copied", problem: "closed" });
     assert.equal(await readFile(join(workspace, "notes.md"), "utf8"), "My notes");
     assert.ok(agentIds().includes(used), "The failed copy deleted a project with work in it.");
-    return { emptyDeleted: true, usedKept: true };
+    return { emptyDeleted: true, usedKept: true, keptForMember: true, keptForRunningCopy: true };
   });
 
   await step("a duplicate of a copied app keeps the mark that stops sharing it as an own app", async () => {

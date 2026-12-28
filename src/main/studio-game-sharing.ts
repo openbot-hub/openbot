@@ -126,6 +126,13 @@ function contentHash(html: string): string {
   return createHash("sha256").update(html).digest("hex");
 }
 
+function isSharedVersion(
+  version: Pick<SharedGame, "contentHash" | "remixHash">,
+  shared: SharedGame | undefined,
+): boolean {
+  return version.contentHash === shared?.contentHash && version.remixHash === shared.remixHash;
+}
+
 export class StudioGameSharing implements StudioShareHost {
   readonly #options: StudioGameSharingOptions;
   readonly #queue = Semaphore.makeUnsafe(1);
@@ -414,29 +421,31 @@ export class StudioGameSharing implements StudioShareHost {
     const problem = yield* this.#pageProblem(agent, source);
     if (problem) return { kind: "refused", problem };
     const html = hostedPage(source, agent.name);
-    const remixable = this.allowsRemix(agent.id);
-    const remix = remixable ? yield* this.#remix(agent, source) : null;
+    const remix = this.allowsRemix(agent.id) ? yield* this.#remix(agent, source) : null;
     if (remix && "problem" in remix) return { kind: "refused", problem: remix.problem };
+    const hashes = {
+      contentHash: contentHash(html),
+      ...(remix ? { remix: true, remixHash: contentHash(remix.text) } : {}),
+    };
+    if (renewedSiteId && !isSharedVersion(hashes, previous)) return { kind: "private" };
     const files: Record<string, string> = remix ? { [STUDIO_REMIX_FILE]: remix.text } : {};
     if (Buffer.byteLength(html) + Buffer.byteLength(remix?.text ?? "") > HOSTED_SITE_UPLOAD_LIMITS.totalBytes)
       return { kind: "refused", problem: "large" };
-    if (!previous && !(yield* this.collectAnswers(agent.id)))
-      return yield* new StudioShareFailure({ cause: new Error("Some answers of the last link are not collected.") });
+    if (!previous) yield* this.#requireCollectedAnswers(agent.id);
     const stopped = previous ? undefined : store.get(agent.id);
     if (stopped?.stopped) yield* this.#deleteLiveData(stopped);
     const live = usesLiveFeatures(source) ? (previous?.live ?? (yield* createLiveKeys().pipe(rewrap))) : undefined;
     if (previous && live && !previous.live)
       yield* store.set(agent.id, { ...previous, live, contentHash: "" }).pipe(rewrap);
     const title = agent.name.slice(0, TITLE_LIMIT);
-    const site = yield* this.#publish({ html, files }, title, live, previous, !renewedSiteId);
+    const site = yield* this.#publish(agent.id, { html, files }, title, live, previous, !renewedSiteId);
     const expiresAt = Date.parse(site.expiresAt ?? "");
     const game = {
       siteId: site.id,
       url: site.url,
       expiresAt,
-      contentHash: contentHash(html),
       live: live ?? previous?.live,
-      ...(remixable ? { remix: true } : {}),
+      ...hashes,
     };
     const saved = Number.isFinite(expiresAt)
       ? store.set(agent.id, game).pipe(rewrap)
@@ -445,6 +454,14 @@ export class StudioGameSharing implements StudioShareHost {
       Effect.tapError(() => (site.id === previous?.siteId ? Effect.void : this.#deleteSite(game).pipe(Effect.ignore))),
     );
     return { kind: "shared", url: game.url, expiresAt, current: true };
+  });
+
+  readonly #requireCollectedAnswers = Effect.fn("StudioGameSharing.requireCollectedAnswers")(function* (
+    this: StudioGameSharing,
+    agentId: string,
+  ): Effect.fn.Return<void, StudioShareFailure> {
+    if (!(yield* this.collectAnswers(agentId)))
+      return yield* new StudioShareFailure({ cause: new Error("Some answers of the last link are not collected.") });
   });
 
   #stopSharing(agentId: string): Effect.Effect<StudioShareResult, StudioShareFailure> {
@@ -468,6 +485,7 @@ export class StudioGameSharing implements StudioShareHost {
   }
 
   #publish(
+    agentId: string,
     { html, files }: { html: string; files: Record<string, string> },
     title: string,
     live: LiveKeys | undefined,
@@ -483,6 +501,11 @@ export class StudioGameSharing implements StudioShareHost {
       (directory) => {
         const input = { sourcePath: directory, title, description: SHARED_GAME_DESCRIPTION };
         const publish = sites.publish(input, [folder]);
+        const publishAgain = (gone: SharedGame) =>
+          this.#requireCollectedAnswers(agentId).pipe(
+            Effect.andThen(() => this.#deleteLiveData(gone)),
+            Effect.andThen(publish),
+          );
         const write = (name: string, text: string) => writeFile(join(directory, name), text, { mode: 0o600 });
         return io(async () => {
           await write(WEB_GAME_FILE, live ? livePage(html, live) : html);
@@ -496,7 +519,9 @@ export class StudioGameSharing implements StudioShareHost {
                   .replace({ ...input, siteId: previous.siteId }, [folder])
                   .pipe(
                     Effect.catch((failure) =>
-                      replaceGone && isGone(failure.cause, previous.expiresAt) ? publish : Effect.fail(failure),
+                      replaceGone && isGone(failure.cause, previous.expiresAt)
+                        ? publishAgain(previous)
+                        : Effect.fail(failure),
                     ),
                   ),
           ),

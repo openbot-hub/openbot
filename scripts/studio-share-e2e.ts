@@ -251,8 +251,23 @@ try {
   const ownScripted = await copyOf(scriptedLink.url);
   assert.equal(ownScripted.result.kind, "copied");
   assert.equal(await readFile(join(ownScripted.agent.workspacePath, "player.js"), "utf8"), playerScript);
-  await ask("stop", scripted);
   pass("a copy of an app has the scripts next to its page");
+
+  const DAY = 86_400_000;
+  const endSoon = async (agent = web) => {
+    const game = store.get(agent.id);
+    assert.ok(game);
+    await runCauseEffect(store.set(agent.id, { ...game, expiresAt: Date.now() + 2 * DAY }));
+    await runCauseEffect(sharing.renewLinks());
+    return sharedLink(await ask("status", agent));
+  };
+  await writeFile(join(scripted.workspacePath, "player.js"), "const secretPlan = 1;\n");
+  assert.ok((await endSoon(scripted)).expiresAt < Date.now() + 3 * DAY);
+  assert.ok(!(await (await fetch(remixAddress(scriptedLink.url))).text()).includes("secretPlan"));
+  await writeFile(join(scripted.workspacePath, "player.js"), playerScript);
+  assert.ok((await endSoon(scripted)).expiresAt > Date.now() + 29 * DAY);
+  await ask("stop", scripted);
+  pass("a renewal does not publish changed sources of an app that friends can copy");
 
   await runCauseEffect(sharing.allowRemix(web.id, false));
   assert.equal(sharedLink(await ask("share", web)).url, first.url);
@@ -319,14 +334,6 @@ try {
   accountToken = token;
   pass("a second account cannot lose the link that the first account made");
 
-  const DAY = 86_400_000;
-  const endSoon = async () => {
-    const game = store.get(web.id);
-    assert.ok(game);
-    await runCauseEffect(store.set(web.id, { ...game, expiresAt: Date.now() + 2 * DAY }));
-    await runCauseEffect(sharing.renewLinks());
-    return sharedLink(await ask("status", web));
-  };
   assert.ok((await endSoon()).expiresAt < Date.now() + 3 * DAY);
   await page(web, secondGame);
   const renewed = await endSoon();
@@ -334,9 +341,10 @@ try {
   assert.ok(renewed.expiresAt > Date.now() + 29 * DAY);
   pass("a link that ends soon gets a new end date by itself, but never with a changed app");
 
-  const live = { status: 500, type: "application/json", deleted: 0, answers: Promise.resolve() };
+  const live = { status: 500, type: "application/json", deleted: 0, calls: "", answers: Promise.resolve() };
   const liveServer = createServer(async (request, response) => {
     await live.answers;
+    live.calls += `${request.method} `;
     if (request.method === "DELETE" && live.status === 200) live.deleted += 1;
     response.writeHead(live.status, { "Content-Type": live.type });
     response.end(JSON.stringify(request.method === "GET" ? { answers: [], more: false } : { ok: true }));
@@ -396,10 +404,31 @@ try {
     assert.equal(store.get(web.id)?.stopped, true);
     slow.resolve();
     await forgotten();
+    startNewPublishHour();
+    const goneUrl = await liveGame();
+    const gone = store.get(web.id);
+    assert.ok(gone);
+    await runCauseEffect(
+      auth.requestAuthorized(
+        `/v1/sites/${gone.siteId}`,
+        { method: "DELETE", headers: { "Idempotency-Key": randomUUID() } },
+        (body) => body,
+      ),
+    );
+    Object.assign(live, { status: 500, calls: "" });
+    assert.deepEqual(await ask("share", web), { kind: "refused", problem: "failed" });
+    assert.equal(store.get(web.id)?.siteId, gone.siteId);
+    assert.ok(live.calls.startsWith("GET ") && !live.calls.includes("DELETE"), live.calls);
+    Object.assign(live, { status: 200, calls: "" });
+    assert.notEqual(await liveGame(), goneUrl);
+    assert.equal(live.calls, "GET DELETE ");
+    await ask("stop", web);
+    await forgotten();
   } finally {
     liveServer.close();
   }
-  assert.equal(live.deleted, 5);
+  assert.equal(live.deleted, 7);
+  pass("an app that another device deleted gets a new link only after its last answers are saved");
   pass("a stop does not wait for a live app that answers slowly");
   pass("a stop closes the link at once and keeps the key until the last answers are saved");
 

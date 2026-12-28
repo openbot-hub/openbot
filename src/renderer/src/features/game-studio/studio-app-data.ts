@@ -16,6 +16,18 @@ const SAVE_RETRIES_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
 const REPORTED_FAILURE = 2;
 const queues = new Map<string, Promise<unknown>>();
 const erasures = new Map<string, number>();
+const unsavedData = new Map<string, UnsavedAppData>();
+let forgottenAccounts = 0;
+
+interface UnsavedAppData {
+  patch: StudioAppPatch;
+  erasure: number;
+}
+
+export function forgetUnsavedAppData(): void {
+  forgottenAccounts++;
+  unsavedData.clear();
+}
 
 function inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
   const next = (queues.get(key) ?? Promise.resolve()).then(run, run);
@@ -76,21 +88,28 @@ export function createStudioAppData(
 ) {
   const { agentId } = target;
   const key = `${target.serverId}:${agentId}`;
-  let waiting: { patch: StudioAppPatch; erasure: number } | undefined;
   let scheduled = false;
   let failures = 0;
   let reported = false;
-  const erasure = () => erasures.get(key) ?? 0;
+  const erasure = () => forgottenAccounts + (erasures.get(key) ?? 0);
   const report = (problem: StudioAppSaveProblem) => {
     if (reported) return;
     reported = true;
     onProblem(problem);
   };
-  const currentWaiting = () => (waiting?.erasure === erasure() ? waiting.patch : undefined);
+  const currentWaiting = () => {
+    const waiting = unsavedData.get(key);
+    return waiting?.erasure === erasure() ? waiting.patch : undefined;
+  };
+  const scheduleSave = () => {
+    if (scheduled) return;
+    scheduled = true;
+    void inOrder(key, saveWaiting);
+  };
   const saveWaiting = async () => {
     scheduled = false;
     const patch = currentWaiting();
-    waiting = undefined;
+    unsavedData.delete(key);
     if (!patch) return;
     const erasureAtStart = erasure();
     const result = await writePatch(request, agentId, patch).catch(() => ({ kind: "again" as const }));
@@ -101,7 +120,10 @@ export function createStudioAppData(
     }
     if (erasureAtStart !== erasure()) return;
     const newer = currentWaiting();
-    waiting = { patch: newer ? mergeStudioAppPatches(patch, newer) : patch, erasure: erasureAtStart };
+    unsavedData.set(key, {
+      patch: newer ? mergeStudioAppPatches(patch, newer) : patch,
+      erasure: erasureAtStart,
+    });
     failures++;
     if (failures >= REPORTED_FAILURE) report("failed");
     if (scheduled) return;
@@ -116,15 +138,16 @@ export function createStudioAppData(
       return inOrder(key, async () => {
         const items = await readItems(request, agentId);
         const unsaved = currentWaiting();
-        return items && unsaved ? patchedItems(items, unsaved) : items;
+        if (!items || !unsaved) return items;
+        failures = 0;
+        scheduleSave();
+        return patchedItems(items, unsaved);
       });
     },
     save(patch: StudioAppPatch) {
       const older = currentWaiting();
-      waiting = { patch: older ? mergeStudioAppPatches(older, patch) : patch, erasure: erasure() };
-      if (scheduled) return;
-      scheduled = true;
-      void inOrder(key, saveWaiting);
+      unsavedData.set(key, { patch: older ? mergeStudioAppPatches(older, patch) : patch, erasure: erasure() });
+      scheduleSave();
     },
     async answer(form: string, fields: StudioAnswerFields) {
       try {
@@ -135,7 +158,7 @@ export function createStudioAppData(
       }
     },
     async clear() {
-      erasures.set(key, erasure() + 1);
+      erasures.set(key, (erasures.get(key) ?? 0) + 1);
       const result = await inOrder(key, () => request({ kind: "clear", agentId }));
       if (result.kind !== "written") throw new Error("App data was not deleted.");
     },

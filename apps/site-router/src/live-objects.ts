@@ -1,7 +1,7 @@
 import type { SiteRouterEnv } from "./index";
 import type { LiveBudget } from "./live-budget";
 import type { LiveRoom } from "./live-room";
-import { LIVE_HEADERS, type LivePause } from "./live-route";
+import { fullHash, LIVE_HEADERS, type LivePause } from "./live-route";
 import type { LiveSite } from "./live-site";
 
 export interface LiveEnv extends Pick<SiteRouterEnv, "SITES"> {
@@ -66,11 +66,6 @@ export class Allowance {
 
 export async function shortHash(text: string): Promise<string> {
   return (await fullHash(text)).slice(0, 12);
-}
-
-export async function fullHash(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function acceptedSocket(client: WebSocket): Response {

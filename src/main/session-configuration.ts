@@ -18,6 +18,7 @@ import {
   type ChatVisualUnavailableText,
   chatVisualResponse,
   chatVisualUnavailableResponse,
+  isStandaloneChatVisual,
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
@@ -324,7 +325,11 @@ export function configureAttachmentProtocol({
       if (!attachment) return unavailableVisual(url, "missing");
       if (!isChatVisualMimeType(attachment.mimeType)) return unavailableVisual(url, "unreadable");
       if ((await stat(attachment.path)).size > CHAT_VISUAL_PAGE_LIMIT) return unavailableVisual(url, "tooLarge");
-      return chatVisualResponse(await readFile(attachment.path), {}, staticChatVisualOptions(url));
+      return chatVisualResponse(
+        await readFile(attachment.path),
+        { standalone: isStandaloneChatVisual(url) },
+        staticChatVisualOptions(url),
+      );
     } catch (error) {
       return unavailableVisual(url, isMissingFileError(error) ? "missing" : "unreadable");
     }
@@ -339,7 +344,11 @@ export function configureAttachmentProtocol({
       const attachment = await runCauseEffect(remoteServers.downloadAttachment(attachmentId, serverId));
       if (!isChatVisualMimeType(attachment.mimeType)) return unavailableVisual(url, "unreadable");
       if (attachment.bytes.byteLength > CHAT_VISUAL_PAGE_LIMIT) return unavailableVisual(url, "tooLarge");
-      return chatVisualResponse(attachment.bytes, {}, staticChatVisualOptions(url));
+      return chatVisualResponse(
+        attachment.bytes,
+        { standalone: isStandaloneChatVisual(url) },
+        staticChatVisualOptions(url),
+      );
     } catch (error) {
       logger.warn("A remote visual reply could not be shown.", { cause: toLogValue(error) });
       return unavailableVisual(url, error instanceof RemoteRequestError && error.status === 404 ? "missing" : "server");

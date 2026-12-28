@@ -993,7 +993,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
-  readonly #quietAgentCreates = new Map<string, { agentId: string; createdAt: number }>();
+  readonly #quietAgentCreates = new Map<string, { agentId: string; creatorId: string | null; createdAt: number }>();
+  readonly #copyingStudioApps = new Set<string>();
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #browser: AgentBrowserHost;
@@ -5750,7 +5751,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           yield* this.#store.studioHistory.save(agent.id, "after");
         }
         if (input.quietStart || input.starter) {
-          if (idempotencyKey) this.#quietAgentCreates.set(idempotencyKey, { agentId: agent.id, createdAt: Date.now() });
+          if (idempotencyKey)
+            this.#quietAgentCreates.set(idempotencyKey, {
+              agentId: agent.id,
+              creatorId: sender && !("agentId" in sender) ? sender.id : null,
+              createdAt: Date.now(),
+            });
           this.#emit({ type: "agents-changed", agents: this.listAgents() });
           return this.#store.get(agent.id) ?? agent;
         }
@@ -7734,11 +7740,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#studioShare.request(input, agent);
   }
 
-  studioApp(input: StudioAppInput): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+  studioApp(
+    input: StudioAppInput,
+    sender?: ConversationMessageSender,
+  ): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
     const agent = this.#store.get(input.agentId);
     if (!agent || !isStudioProject(agent)) return Effect.succeed({ kind: "unavailable" });
     if (input.kind === "remix") return this.#studioRemix(agent.id, input.allow);
-    if (input.kind === "copy") return this.#copyStudioApp(agent, input.url);
+    if (input.kind === "copy") return this.#copyIntoStudioProject(agent, input.url, sender);
     const answer = this.#store.studioAppData.request(input);
     const opensAnswers = input.kind === "overview" || (input.kind === "answers" && input.from === 0);
     if (!this.#studioShare || !(opensAnswers || input.kind === "clear-answers")) return answer;
@@ -7762,16 +7771,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return change.pipe(Effect.map(() => ({ kind: "remix", allowed: share.allowsRemix(agentId) })));
   }
 
+  #copyIntoStudioProject(
+    agent: AgentSummary,
+    url: string,
+    sender: ConversationMessageSender | undefined,
+  ): Effect.Effect<StudioAppResult, { readonly cause: unknown }> {
+    return Effect.suspend(() => {
+      if (this.#copyingStudioApps.has(agent.id)) return Effect.succeed({ kind: "not-copied", problem: "failed" });
+      this.#copyingStudioApps.add(agent.id);
+      return this.#copyStudioApp(agent, url, sender).pipe(
+        Effect.ensuring(Effect.sync(() => this.#copyingStudioApps.delete(agent.id))),
+      );
+    });
+  }
+
+  #madeStudioProject(agentId: string, sender: ConversationMessageSender | undefined): boolean {
+    if (!sender) return true;
+    return [...this.#quietAgentCreates.values()].some(
+      (created) => created.agentId === agentId && created.creatorId === sender.id,
+    );
+  }
+
   readonly #copyStudioApp = Effect.fn("AgentService.copyStudioApp")(function* (
     this: AgentService,
     agent: AgentSummary,
     url: string,
+    sender: ConversationMessageSender | undefined,
   ): Effect.fn.Return<StudioAppResult, { readonly cause: unknown }> {
     if (!this.#studioShare) return { kind: "unavailable" };
     if (this.#studioBusy(agent.id)) return { kind: "not-copied", problem: "failed" };
     const copied = yield* this.#studioShare.copy(url, agent, { godot: !!this.#gameBuild?.godot });
     if (copied.kind === "not-copied") {
-      if (yield* this.#isUnusedStudioProject(agent)) yield* this.#deleteAgentAndPlaces(agent.id).pipe(Effect.ignore);
+      if (this.#madeStudioProject(agent.id, sender) && (yield* this.#isUnusedStudioProject(agent)))
+        yield* this.#deleteAgentAndPlaces(agent.id).pipe(Effect.ignore);
       return copied;
     }
     const finish = this.#finishGame(agent);

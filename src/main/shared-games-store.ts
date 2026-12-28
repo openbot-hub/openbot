@@ -18,6 +18,7 @@ export interface SharedGame {
   contentHash: string;
   live?: LiveKeys | undefined;
   remix?: boolean | undefined;
+  remixHash?: string | undefined;
   stopped?: boolean | undefined;
 }
 
@@ -37,6 +38,7 @@ function isSharedGame(value: unknown): value is SharedGame {
     isString(value.contentHash) &&
     (value.live === undefined || isLiveKeys(value.live)) &&
     (value.remix === undefined || isBoolean(value.remix)) &&
+    (value.remixHash === undefined || isString(value.remixHash)) &&
     (value.stopped === undefined || isBoolean(value.stopped))
   );
 }

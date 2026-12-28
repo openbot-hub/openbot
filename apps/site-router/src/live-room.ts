@@ -123,7 +123,8 @@ export class LiveRoom extends DurableObject<LiveEnv> {
     this.#queue({ t: "join", player: player(seat) }, { except: id });
     this.#flush();
     this.#save();
-    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + REPORT_MS);
+    const planned = await this.ctx.storage.getAlarm();
+    if (planned === null || planned > now + REPORT_MS) await this.ctx.storage.setAlarm(now + REPORT_MS);
     return acceptedSocket(client);
   }
 

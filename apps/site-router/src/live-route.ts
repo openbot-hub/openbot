@@ -104,8 +104,12 @@ export function visitorAddress(request: Request): string {
 }
 
 async function visitorId(address: string, hostname: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${hostname}\n${address}`));
-  return [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return (await fullHash(`${hostname}\n${address}`)).slice(0, 16);
+}
+
+export async function fullHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export async function isWithinRate(limiter: RateLimiter | undefined, key: string): Promise<boolean> {
@@ -171,11 +175,9 @@ async function socketAnswer(response: Response): Promise<Response> {
   return new Response(null, { status: 101, webSocket: client });
 }
 
-async function hasOwnerKey(request: Request, { ownerKeyHash }: LiveAppConfig): Promise<boolean> {
+export async function hasOwnerKey(request: Request, ownerKeyHash: string): Promise<boolean> {
   const key = /^Bearer (\S{20,200})$/u.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (!key) return false;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") === ownerKeyHash;
+  return !!key && (await fullHash(key)) === ownerKeyHash;
 }
 
 function isOwnPage(request: Request, url: URL): boolean {
@@ -204,7 +206,7 @@ export async function liveResponse(
   const socket = SOCKETS.has(path);
   if (socket && request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return liveRefusal(426, "failed");
   if (!owner && (socket || request.method !== "GET") && !isOwnPage(request, url)) return liveRefusal(403, "failed");
-  if (owner && config && !(await hasOwnerKey(request, config))) return liveRefusal(401, "failed");
+  if (owner && config && !(await hasOwnerKey(request, config.ownerKeyHash))) return liveRefusal(401, "failed");
   const hostname = url.hostname.toLowerCase();
   const address = visitorAddress(request);
   const pause = owner || path === LIVE_PAUSE_FILE ? undefined : knownPause(hostname);

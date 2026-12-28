@@ -25,7 +25,6 @@ import {
   Allowance,
   acceptedSocket,
   closeSocket,
-  fullHash,
   type LiveAdmission,
   type LiveEnv,
   type LivePlay,
@@ -35,7 +34,7 @@ import {
   sendText,
   shortHash,
 } from "./live-objects";
-import { type LivePause, liveRefusal } from "./live-route";
+import { hasOwnerKey, type LivePause, liveRefusal } from "./live-route";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -499,8 +498,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
 
   async #ownerCall(request: Request, url: URL, path: string): Promise<Response> {
     if (!this.#owner) return liveRefusal(404, "missing");
-    const key = /^Bearer (\S{20,200})$/u.exec(request.headers.get("Authorization") ?? "")?.[1];
-    if (!key || (await fullHash(key)) !== this.#owner) {
+    if (!(await hasOwnerKey(request, this.#owner))) {
       await this.#pay(LIVE_COST.refused);
       return liveRefusal(401, "failed");
     }

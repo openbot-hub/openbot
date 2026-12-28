@@ -14,6 +14,7 @@ import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analyti
 import { createSimpleContext } from "../../simple-context";
 import { clearSavedSends } from "../conversation/stores/pending-send-storage";
 import { forgetFirstRun } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { clearServerLastOnline } from "../servers/server-last-online";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
@@ -160,6 +161,7 @@ const Auth = createSimpleContext({
         const state = await accountPort().auth.logout();
         analytics.track("account_sign_out", { result: "succeeded" });
         clearSavedSends();
+        forgetUnsavedAppData();
         clearServerLastOnline();
         forgetFirstRun();
         applyCentralAuthState(state);

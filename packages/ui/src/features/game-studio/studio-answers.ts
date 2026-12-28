@@ -1,5 +1,6 @@
 import { answerField, answerFieldNames } from "@openbot/contracts/studio-answers";
 import type { StudioAnswer } from "@openbot/contracts/studio-apps";
+import { csvText } from "../../csv";
 
 export interface StudioAnswersPage {
   answers: StudioAnswer[];
@@ -42,16 +43,11 @@ export function answersTable(
 ): string {
   const names = answerFieldNames(answers);
   const tests = answers.some(({ test }) => test);
-  const safe = (value: string) => (/^[=+@\t\r-]/u.test(value) && !Number.isFinite(Number(value)) ? `'${value}` : value);
-  const cell = (raw: string) => {
-    const value = safe(raw);
-    return /[",\r\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-  };
   const rows = answers.map((answer) => [
     sheetTime(answer.at),
     ...(tests ? [answer.test ? headings.yes : ""] : []),
     ...names.map((name) => shownAnswer(answerField(answer, name))),
   ]);
   const top = [headings.time, ...(tests ? [headings.test] : []), ...names];
-  return `\u{feff}${[top, ...rows].map((row) => row.map(cell).join(",")).join("\n")}\n`;
+  return `\u{feff}${csvText([top, ...rows])}`;
 }
