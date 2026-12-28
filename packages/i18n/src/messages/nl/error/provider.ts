@@ -639,6 +639,12 @@ export const messages = {
     "Codex kon deze chat niet voortzetten, omdat een stap in de opgeslagen geschiedenis niet voltooid is. Je volgende bericht gaat naar een nieuwe Codex-sessie met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexRequestRefused":
     "{provider} heeft het verzoek voor deze chat geweigerd zonder de oorzaak te geven. Dit kan gebeuren in een lange chat met veel afbeeldingen. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} ook je volgende berichten blokkeert, start dan een nieuwe chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} ook je volgende berichten blokkeert, gebruik dan de hoofdchat of een nieuwe zijthread, of start een nieuw gesprek in de kanaalinstellingen.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} Stuur je verzoek opnieuw met andere woorden. Als {provider} ook je volgende berichten blokkeert, kies dan een andere aanbieder voor de agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels: {reason} De agent ziet dit bericht nu niet meer, dus het houdt je volgende berichten niet tegen. Stuur je verzoek opnieuw met andere woorden.",
   "error.provider.codexSafetyBlockedKept":

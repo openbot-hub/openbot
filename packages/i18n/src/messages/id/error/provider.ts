@@ -639,6 +639,12 @@ export const messages = {
     "Codex gagal melanjutkan obrolan ini karena ada langkah yang belum lengkap di riwayat tersimpan. Pesan Anda berikutnya masuk ke sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexRequestRefused":
     "{provider} menolak permintaan untuk obrolan ini tanpa memberikan alasan. Ini dapat terjadi pada obrolan panjang dengan banyak gambar. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, gunakan obrolan utama atau utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, pilih penyedia lain untuk agen.",
   "error.provider.codexSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.codexSafetyBlockedKept":

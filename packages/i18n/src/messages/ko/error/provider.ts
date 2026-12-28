@@ -633,6 +633,12 @@ export const messages = {
     "저장된 기록의 한 단계가 완료되지 않아서 Codex가 이 채팅을 계속할 수 없었어요. 다음 메시지는 채팅 기록과 함께 새 Codex 세션으로 전달돼요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":
     "{provider}이(가) 원인을 알리지 않고 이 채팅의 요청을 거부했습니다. 이미지가 많은 긴 채팅에서 발생할 수 있습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 다시 시도하세요.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 새 채팅을 시작하세요.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 메인 채팅이나 새 사이드 스레드를 사용하거나 채널 설정에서 새 대화를 시작하세요.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 다른 표현으로 요청을 다시 보내세요. {provider}이(가) 다음 메시지도 차단하면 에이전트에 다른 제공자를 선택하세요.",
   "error.provider.codexSafetyBlocked":
     "{provider}이(가) 안전 규칙 때문에 이 메시지를 차단했습니다: {reason} 에이전트가 이제 이 메시지를 보지 않으므로 다음 메시지는 막히지 않습니다. 다른 표현으로 요청을 다시 보내세요.",
   "error.provider.codexSafetyBlockedKept":

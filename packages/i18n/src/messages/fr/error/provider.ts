@@ -660,6 +660,12 @@ export const messages = {
     "Codex n’a pas pu continuer cette conversation, car une étape de son historique enregistré est incomplète. Votre prochain message ira à une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
   "error.provider.codexRequestRefused":
     "{provider} a refusé la requête de ce chat sans en donner la cause. Cela peut arriver dans un long chat avec beaucoup d'images. OpenBot a démarré une nouvelle session {provider} avec l'historique du chat. Réessayez.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, démarrez une nouvelle discussion.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, utilisez le chat principal ou un nouveau fil secondaire, ou démarrez une nouvelle conversation dans les réglages du canal.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} Renvoyez votre demande avec d’autres mots. Si {provider} bloque aussi vos prochains messages, choisissez un autre fournisseur pour l’agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} a bloqué ce message à cause de ses règles de sécurité : {reason} L'agent ne voit plus ce message, il ne bloque donc pas vos prochains messages. Renvoyez votre demande avec d'autres mots.",
   "error.provider.codexSafetyBlockedKept":

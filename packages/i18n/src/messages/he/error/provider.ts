@@ -608,6 +608,12 @@ export const messages = {
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי שלב בהיסטוריה השמורה שלו לא הושלם. ההודעה הבאה שלך תעבור לסשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexRequestRefused":
     "{provider} דחה את הבקשה של הצ'אט הזה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך עם הרבה תמונות. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. נסה שוב.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, התחל צ'אט חדש.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, השתמש בצ'אט הראשי או בשרשור צדדי חדש, או התחל שיחה חדשה בהגדרות הערוץ.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} שלח את הבקשה שוב במילים אחרות. אם {provider} חוסם גם את ההודעות הבאות שלך, בחר ספק אחר לסוכן.",
   "error.provider.codexSafetyBlocked":
     "{provider} חסם את ההודעה הזאת בגלל כללי הבטיחות שלו: {reason} הסוכן כבר לא רואה את ההודעה הזאת, ולכן היא לא עוצרת את ההודעות הבאות שלך. שלח את הבקשה שוב במילים אחרות.",
   "error.provider.codexSafetyBlockedKept":

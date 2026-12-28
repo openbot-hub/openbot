@@ -613,6 +613,12 @@ export const messages = {
     "لم يتمكن Codex من متابعة هذه الدردشة، لأن خطوة في سجله المحفوظ غير مكتملة. ستذهب رسالتك التالية إلى جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexRequestRefused":
     "رفض {provider} طلب هذه الدردشة ولم يذكر السبب. قد يحدث هذا في دردشة طويلة تحتوي على صور كثيرة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاستخدم الدردشة الرئيسية أو سلسلة جانبية جديدة، أو ابدأ محادثة جديدة من إعدادات القناة.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاختر مزوّدًا آخر للوكيل.",
   "error.provider.codexSafetyBlocked":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} لم يعد الوكيل يرى هذه الرسالة، لذلك لن تمنع رسائلك التالية. أرسل طلبك مرة أخرى بكلمات مختلفة.",
   "error.provider.codexSafetyBlockedKept":

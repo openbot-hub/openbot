@@ -36,6 +36,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.waitBeforeClearContext",
   "error.provider.claudeSafetyBlocked",
   "error.provider.claudeSafetyBlockedKept",
+  "error.provider.codexSafetyBlocked",
+  "error.provider.codexSafetyBlockedKept",
   "error.backend.channelLeadBlocked",
   "error.provider.startStopped",
   "error.backend.taskClosed",

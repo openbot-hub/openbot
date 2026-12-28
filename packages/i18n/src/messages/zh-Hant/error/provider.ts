@@ -568,6 +568,12 @@ export const messages = {
     "Codex 儲存的歷史記錄中有一個步驟不完整，因此無法繼續此聊天。你的下一條訊息將傳送到帶有聊天記錄的新 Codex 會話，請重試。",
   "error.provider.codexRequestRefused":
     "{provider} 拒絕了此聊天的請求，但沒有給出原因。在包含大量圖片的長聊天中可能出現這種情況。OpenBot 已使用聊天記錄開始新的 {provider} 會話。請重試。",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請開始新對話。",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請使用主聊天或新的側邊執行緒，或在頻道設定中開始新對話。",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} 因其安全規則攔截了此訊息：{reason} 請換一種說法重新發送你的請求。如果 {provider} 也攔截你後續的訊息，請為該智慧體選擇其他供應商。",
   "error.provider.codexSafetyBlocked":
     "{provider} 因其安全規則攔截了此訊息：{reason} 智慧體現在看不到此訊息，因此它不會阻止你後續的訊息。請換一種說法重新發送你的請求。",
   "error.provider.codexSafetyBlockedKept":

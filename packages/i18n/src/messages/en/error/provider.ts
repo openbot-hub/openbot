@@ -624,6 +624,12 @@ export const messages = defineMessages("error.provider", {
     "Codex could not continue this chat, because a step in its saved history is not complete. Your next message goes to a new Codex session with the chat history. Try again.",
   "error.provider.codexRequestRefused":
     "{provider} refused the request for this chat and did not give the cause. This can occur in a long chat with many images. OpenBot started a new {provider} session with the chat history. Try again.",
+  "error.provider.codexSafetyBlockedAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, start a new chat.",
+  "error.provider.codexSafetyBlockedThreadAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, use the main chat or a new side thread, or start a new conversation in the channel settings.",
+  "error.provider.codexSafetyBlockedLinkedChatAdvice":
+    "{provider} blocked this message because of its safety rules: {reason} Send your request again with different words. If {provider} keeps blocking your messages, choose another provider for the agent.",
   "error.provider.codexSafetyBlocked":
     "{provider} blocked this message because of its safety rules: {reason} The agent does not see this message now, so it does not stop your next messages. Send your request again with different words.",
   "error.provider.codexSafetyBlockedKept":

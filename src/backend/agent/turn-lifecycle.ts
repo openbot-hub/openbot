@@ -428,6 +428,11 @@ const STOPPED_CONVERSATION_TEXT = {
   linkedChat: "error.provider.codexLinkedChatStopped",
 } as const;
 type ConversationPlace = keyof typeof STOPPED_CONVERSATION_TEXT;
+const CODEX_SAFETY_BLOCK_TEXT = {
+  mainChat: "error.provider.codexSafetyBlockedAdvice",
+  sideThread: "error.provider.codexSafetyBlockedThreadAdvice",
+  linkedChat: "error.provider.codexSafetyBlockedLinkedChatAdvice",
+} as const;
 
 function isCodexSafetyBlock(provider: AgentProviderId, error: DynamicRecord | null | undefined): boolean {
   if (provider !== "codex") return false;
@@ -484,9 +489,7 @@ function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, p
   }
   const shortReason = shortSafetyReason(reason);
   if (block.stopsConversation) return sourceText(STOPPED_CONVERSATION_TEXT[place], { provider, reason: shortReason });
-  return dropped
-    ? sourceText("error.provider.codexSafetyBlocked", { provider, reason: shortReason })
-    : sourceText("error.provider.codexSafetyBlockedKept", { provider, reason: shortReason });
+  return sourceText(CODEX_SAFETY_BLOCK_TEXT[place], { provider, reason: shortReason });
 }
 
 function isRefusedGeminiToken(provider: string | undefined, message: string): boolean {
