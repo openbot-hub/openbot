@@ -27,6 +27,7 @@ import {
   geminiAppealLink,
 } from "./agent/provider-diagnostics";
 import { ANTIGRAVITY_CONTEXT_COMPACTION } from "./agent-client";
+import { readAntigravityLastStep } from "./antigravity-last-step";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
 import { matchAntigravityPrompt } from "./invented-prompt";
@@ -582,6 +583,12 @@ function antigravitySessionFiles(argv: readonly string[], sessionId: string): st
   ];
 }
 
+function antigravitySessionLastStep(argv: readonly string[], sessionId: string): string | null | undefined {
+  const home = flagValue(argv, GEMINI_DIR_FLAG);
+  const appData = flagValue(argv, APP_DATA_DIR_FLAG);
+  return home && appData ? readAntigravityLastStep(join(home, appData), sessionId) : undefined;
+}
+
 function antigravitySubagentUsage(argv: readonly string[], sessionId: string): DynamicRecord[] {
   const home = flagValue(argv, GEMINI_DIR_FLAG);
   const appData = flagValue(argv, APP_DATA_DIR_FLAG);
@@ -592,6 +599,7 @@ function antigravitySubagentUsage(argv: readonly string[], sessionId: string): D
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
+  sessionLastStep: antigravitySessionLastStep,
   subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
   refusesDamagedPictures: true,

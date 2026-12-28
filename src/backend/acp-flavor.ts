@@ -211,6 +211,7 @@ export interface AcpFlavor {
   closeKeepsSession?: true;
   probeCloseDelayMs?: number;
   sessionFiles?(argv: readonly string[], sessionId: string): readonly string[];
+  sessionLastStep?(argv: readonly string[], sessionId: string): string | null | undefined;
   sessionDeleteCommand?: {
     argv(agentArgv: readonly string[], sessionId: string): readonly string[] | null;
     busy: RegExp;

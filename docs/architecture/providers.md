@@ -2052,6 +2052,19 @@ sign-in or with its own `Authorization` header, of the GitHub connector, of a st
 `bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
 CLI passes these links on.
 
+For each `session/list`, the CLI opens every saved chat file at the same time, also the files of other
+folders. With thousands of chats it passes the thread limit of a process and stops
+(`pthread_create failed`), so the reply is lost (checked with 1.6.1 and 1.6.4, #43738). OpenBot thus
+does not send `session/list` to watch a Gemini chat:
+
+- To see if a chat changed, `readAntigravityLastStep` reads the number of the last step in
+  `conversations/<id>.db`. The CLI changes the `updatedAt` of a chat when it adds a step. A busy file is
+  read again at the next check. When the CLI has no such file format, OpenBot sends `session/list` as before.
+- `conversation_summaries.db` is not used for this: it is up to 1 second late, and with 1.6.1 a row
+  can have the year 0001.
+- To see if a silent process still answers, OpenBot sends `session/resume` for a chat that does not
+  exist. The CLI refuses it at once, and this does not change a reply in progress.
+
 The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
 
