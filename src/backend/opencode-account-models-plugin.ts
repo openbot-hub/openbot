@@ -94,9 +94,9 @@ export default {
       refusedAccount = account;
       if (readSaved()?.account === account) removeFile(FILE);
     };
-    const save = async (info, models) => {
+    const save = async (info, models, sourceConnection) => {
       const current = await readSignIn(context);
-      if (!current) return;
+      if (current?.connection.id !== sourceConnection.id) return;
       const allowed = new Set(
         (await context.model.list()).data.filter((model) => model.providerID === GO).map((model) => model.id),
       );
@@ -105,11 +105,13 @@ export default {
       refusedAccount = null;
       writeSaved(withoutSecrets({ account: current.account, info, models: offered }));
     };
-    const check = async (used) => {
-      if (checkedAccount === used.account) return;
-      checkedAccount = used.account;
-      if (!(await accountHasNoGo(used))) return;
-      forget(used.account);
+    const check = async (account) => {
+      if (checkedAccount === account) return;
+      const current = await readSignIn(context);
+      if (current?.account !== account) return;
+      checkedAccount = account;
+      if (!(await accountHasNoGo(current))) return;
+      forget(account);
       await context.provider.reload();
     };
     const followSignIn = async () => {
@@ -125,7 +127,7 @@ export default {
       const listed = providers.get(GO);
       if (listed?.sourceConnection) {
         const models = [...listed.models.values()];
-        later(() => save(listed.provider, models));
+        later(() => save(listed.provider, models, listed.sourceConnection));
         return;
       }
       if (!signIn || signIn.account === refusedAccount || listed?.provider.settings?.apiKey) return;
@@ -135,9 +137,8 @@ export default {
       }
       const saved = readSaved();
       if (saved?.account !== signIn.account) return;
-      const used = signIn;
-      providers.add({ info: saved.info, models: saved.models, sourceConnection: used.connection });
-      later(() => check(used));
+      providers.add({ info: saved.info, models: saved.models, sourceConnection: signIn.connection });
+      later(() => check(saved.account));
     });
   },
 };
