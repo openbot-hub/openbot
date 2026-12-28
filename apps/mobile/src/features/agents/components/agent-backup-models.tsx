@@ -20,6 +20,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useAgentAdminSettings } from "@/features/agents/components/agent-access-fields";
+import { AgentBackupModelsCopy } from "@/features/agents/components/agent-backup-models-copy";
 import { type AgentHostFieldsProps, useAgentHostRecord } from "@/features/agents/components/agent-host-fields";
 import { useProviderAccountName, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -215,7 +216,10 @@ function useBackupModelEditor(props: AgentHostFieldsProps) {
       switchPercent,
       canChangeSwitchPercent,
       order,
+      own,
       ownModel,
+      backupModels: current.backupModels,
+      accounts,
       entries: order.map((choice) => option(choice, true)),
       addable: all(own ? [own, ...order] : order).filter(
         (candidate) =>
@@ -440,6 +444,16 @@ export function AgentBackupModelsPage(props: AgentHostFieldsProps) {
         ) : null}
       </SettingsSection>
       <SaveError error={error} cause={errorCause} />
+      {editor.own && editor.backupModels ? (
+        <AgentBackupModelsCopy
+          agent={agent}
+          own={editor.own}
+          ownModel={ownModel}
+          backupModels={editor.backupModels}
+          accounts={editor.accounts}
+          enabled={enabled}
+        />
+      ) : null}
     </>
   );
 }

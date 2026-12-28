@@ -446,6 +446,15 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
+  "mobile.agent.backupModels.copy": "Copy to agents on {model}",
+  "mobile.agent.backupModels.copyTitle": { one: "Copy to {count} agent?", other: "Copy to {count} agents?" },
+  "mobile.agent.backupModels.copyDescription":
+    "This replaces the backup models of these agents with the list of {name}. Their own model does not change.",
+  "mobile.agent.backupModels.copyConfirm": "Copy list",
+  "mobile.agent.backupModels.copyReading": "Checking the agents…",
+  "mobile.agent.backupModels.copyNone": "No other agent on {model} needs this list.",
+  "mobile.agent.backupModels.copyUnread": "Could not check {names}.",
+  "mobile.agent.backupModels.copyFailed": "Could not copy to {names}: {reason}",
   "mobile.agent.busyMessage.label": "While working",
   "mobile.agent.busyMessage.footer":
     "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn. While the agent works on another agent’s request, your message waits in the queue.",

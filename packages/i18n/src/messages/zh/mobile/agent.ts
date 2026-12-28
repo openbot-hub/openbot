@@ -443,6 +443,14 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "{name} 开始工作后若因用量上限停止，会用顺序中第一个可用的模型继续同一项工作。额度重置后会回到 {model}；出现服务商错误时，则在 10 分钟后回到 {model}。",
+  "mobile.agent.backupModels.copy": "复制到使用 {model} 的智能体",
+  "mobile.agent.backupModels.copyTitle": { other: "复制到 {count} 个智能体？" },
+  "mobile.agent.backupModels.copyDescription": "这会用 {name} 的列表替换这些智能体的备用模型。它们自己的模型不会改变。",
+  "mobile.agent.backupModels.copyConfirm": "复制列表",
+  "mobile.agent.backupModels.copyReading": "正在检查智能体…",
+  "mobile.agent.backupModels.copyNone": "没有其他使用 {model} 的智能体需要此列表。",
+  "mobile.agent.backupModels.copyUnread": "无法检查 {names}。",
+  "mobile.agent.backupModels.copyFailed": "无法复制到 {names}：{reason}",
   "mobile.agent.busyMessage.label": "工作时",
   "mobile.agent.busyMessage.footer":
     "智能体工作时，你或其他智能体发来的消息会如何处理。“排队”会保留到这一轮结束。“引导”会在这一轮中交给智能体。智能体处理另一个智能体的请求时，你的消息会在队列中等待。",

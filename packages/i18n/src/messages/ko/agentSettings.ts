@@ -103,6 +103,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
+  "agentSettings.backupModels.copy": "{model} 에이전트에 복사",
+  "agentSettings.backupModels.copyTitle": { other: "에이전트 {count}개에 복사할까요?" },
+  "agentSettings.backupModels.copyDescription":
+    "이 에이전트들의 백업 모델을 {name}의 목록으로 바꿔요. 에이전트의 자체 모델은 바뀌지 않아요.",
+  "agentSettings.backupModels.copyConfirm": "목록 복사",
+  "agentSettings.backupModels.copyReading": "에이전트 확인 중…",
+  "agentSettings.backupModels.copyNone": "{model}을(를) 쓰는 다른 에이전트 중 이 목록이 필요한 에이전트가 없어요.",
+  "agentSettings.backupModels.copyUnread": "{names}을(를) 확인하지 못했어요.",
+  "agentSettings.backupModels.copyFailed": "{names}에 복사하지 못했어요: {reason}",
   "agentSettings.groups.brain": "두뇌",
   "agentSettings.groups.knows": "아는 것",
   "agentSettings.groups.does": "하는 일",

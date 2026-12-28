@@ -37,6 +37,7 @@ import type {
   WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
 import type { UiBlockState } from "@openbot/contracts/ui-blocks";
+import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import type {
   AgentMessage,
   AgentProfile,
@@ -291,6 +292,7 @@ export interface ConversationProps {
   mediaApproval?: MediaApprovalControls | undefined;
   agentAutoApproves?: boolean | undefined;
   remoteBackupModelsLoaded?: boolean | undefined;
+  backupModelCalls?: BackupModelCalls | undefined;
   remotePlanCardLoaded?: boolean | undefined;
   remoteAutoContinueLoaded?: boolean | undefined;
   remoteBuiltinMemoryLoaded?: boolean | undefined;

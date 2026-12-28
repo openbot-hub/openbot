@@ -454,6 +454,15 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "作業の開始後に利用上限で {name} が止まると、{name} は順序の中で最初に使えるモデルで同じ作業を続けます。上限が解除されると、またはプロバイダーのエラーから 10 分後に {model} に戻ります。",
+  "mobile.agent.backupModels.copy": "{model} のエージェントにコピー",
+  "mobile.agent.backupModels.copyTitle": { other: "{count} 個のエージェントにコピーしますか？" },
+  "mobile.agent.backupModels.copyDescription":
+    "これらのエージェントのバックアップモデルを {name} のリストに置き換えます。エージェント自身のモデルは変わりません。",
+  "mobile.agent.backupModels.copyConfirm": "リストをコピー",
+  "mobile.agent.backupModels.copyReading": "エージェントを確認中…",
+  "mobile.agent.backupModels.copyNone": "{model} を使うほかのエージェントに、このリストは必要ありません。",
+  "mobile.agent.backupModels.copyUnread": "{names} を確認できませんでした。",
+  "mobile.agent.backupModels.copyFailed": "{names} にコピーできませんでした: {reason}",
   "mobile.agent.busyMessage.label": "作業中",
   "mobile.agent.busyMessage.footer":
     "エージェントの作業中に届いた、あなたや他のエージェントからのメッセージの扱いです。「キュー」ではターンが終わるまで保持します。「方向を修正」ではターン中にエージェントに渡します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",

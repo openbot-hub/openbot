@@ -494,6 +494,31 @@ export function providerAccountIdForEmail(rows: readonly ProviderAccountStatus[]
   return match.id;
 }
 
+export function ownModelAfterUpdate(
+  target: AgentSummary,
+  runtime: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort">,
+  providerAccountId?: string | null,
+): { own: AgentModelChoice; returnsToOwn: boolean } {
+  const provider = runtime.provider ?? target.provider;
+  const queued =
+    runtime.provider === undefined &&
+    runtime.model === undefined &&
+    runtime.reasoningEffort === undefined &&
+    providerAccountId === undefined
+      ? target.pendingRuntime
+      : undefined;
+  const after: AgentModelChoice = queued
+    ? { provider: queued.provider, model: queued.model, providerAccountId: queued.providerAccountId }
+    : {
+        provider,
+        model: runtime.model ?? target.model,
+        providerAccountId: requestedAccount(target, provider, providerAccountId),
+      };
+  const returnTo =
+    runtime.model === undefined && sameAgentModelChoice(after, target) ? target.usageLimitReturn : undefined;
+  return { own: returnTo ?? after, returnsToOwn: returnTo !== undefined };
+}
+
 export function requestedBackupModels(
   request: AgentBackupModels | null,
   modelsOf: (choice: Pick<AgentModelChoice, "provider" | "providerAccountId">) => AgentModelOption[],
@@ -696,7 +721,7 @@ export interface AccountModelLists {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
 }
 
-export function requestedAccount(
+function requestedAccount(
   target: Pick<AgentSummary, "provider" | "providerAccountId">,
   provider: AgentProvider,
   providerAccountId: string | null | undefined,

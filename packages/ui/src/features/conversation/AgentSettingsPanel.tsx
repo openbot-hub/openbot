@@ -45,6 +45,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import {
   ArrowLeftRight,
   Bell,
@@ -176,6 +177,8 @@ export interface AgentSettingsPanelProps {
   backupModelsEditable?: boolean;
   backupModelEffortEditable?: boolean;
   backupSwitchPercentEditable?: boolean;
+  backupModelCalls?: BackupModelCalls | undefined;
+  agents?: readonly AgentProfile[] | undefined;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -947,6 +950,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   };
 
+  const backupModelsCopy = () => {
+    const calls = props.backupModelCalls;
+    const agents = props.agents ?? [];
+    if (!calls || !agents.some((agent) => agent.id !== props.agent.id)) return undefined;
+    return { agentId: props.agent.id, agents, calls };
+  };
+
   const ownModel = (): AgentModelChoice =>
     props.agent.usageLimitReturn ?? {
       provider: draft.runtime.provider,
@@ -1565,6 +1575,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 }}
                 picker={backupModelPicker()}
                 switchPercentEditable={props.backupSwitchPercentEditable}
+                copy={backupModelsCopy()}
                 onChange={(next) => void saveBackupModels(next)}
               />
             </Show>

@@ -5803,6 +5803,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   mediaApproval={mediaApproval}
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
+                  backupModelCalls={remoteAgentAdmin.backupModelCalls()}
                   remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
                   remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
                   remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}

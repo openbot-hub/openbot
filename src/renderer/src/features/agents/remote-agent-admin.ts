@@ -24,6 +24,7 @@ import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import type { BackupModelCalls } from "@openbot/team-client/backup-model-copies";
 import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -343,6 +344,18 @@ export function createRemoteAgentAdmin(
       const settings = await calls().updateAgentBackupModels({ agentId, backupModels }, server.id);
       if (selection()?.requestKey === JSON.stringify([server.id, agentId])) backupReadGeneration += 1;
       updateCachedField(server.id, agentId, "backupModels", settings);
+    },
+    backupModelCalls(): BackupModelCalls | undefined {
+      const server = target()?.server;
+      if (!server || !serverCanAdminister(server, AGENT_BACKUP_MODELS_CAPABILITY)) return undefined;
+      const api = calls();
+      return {
+        read: (agentId) => api.getAgentBackupModels(agentId, server.id),
+        write: async (agentId, backupModels) => {
+          const settings = await api.updateAgentBackupModels({ agentId, backupModels }, server.id);
+          if (server.kind === "remote") updateCachedField(server.id, agentId, "backupModels", settings);
+        },
+      };
     },
     allowNewChat: (): boolean | undefined => (selection()?.newChat ? activeEntry()?.newChat?.allowNewChat : undefined),
     async updateNewChat(agentId: string, allowNewChat: boolean): Promise<void> {

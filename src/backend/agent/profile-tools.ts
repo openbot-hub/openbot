@@ -195,6 +195,7 @@ export const updateAgentsToolSchema = z
     provider: updateProfileFields.provider,
     model: updateProfileFields.model,
     reasoningEffort: updateProfileFields.reasoningEffort,
+    backupModels: updateProfileFields.backupModels,
     access: updateProfileFields.access,
     computerUse: updateProfileFields.computerUse,
     notifications: updateProfileFields.notifications,
@@ -293,7 +294,8 @@ export function profileAgentToolErrorMessage(tool: string, error: unknown): stri
   return profileToolErrorMessage(error, (path) => {
     const toolFields = path.length === 0 ? PROFILE_TOOL_FIELDS.get(tool) : undefined;
     if (toolFields) return `${UNSUPPORTED_PROFILE_FIELDS} ${tool} takes only: ${toolFields.join(", ")}.`;
-    if (tool !== "update_profile" || path[0] !== "backupModels") return UNSUPPORTED_PROFILE_FIELDS;
+    if ((tool !== "update_profile" && tool !== "update_agents") || path[0] !== "backupModels")
+      return UNSUPPORTED_PROFILE_FIELDS;
     const entryFields = `Each backupModels.order entry takes only: ${BACKUP_MODEL_FIELDS}.`;
     if (path.length === 1)
       return `${UNSUPPORTED_PROFILE_FIELDS} backupModels takes only: ${BACKUP_MODELS_FIELDS}. ${entryFields}`;

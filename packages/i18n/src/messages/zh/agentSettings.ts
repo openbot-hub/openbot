@@ -100,6 +100,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "当 {name} 开始工作后因用量上限而中断，{name} 会在顺序中第一个可用的模型上继续同一项工作。上限解除后，或服务商出错 10 分钟后，会切回 {model}。",
+  "agentSettings.backupModels.copy": "复制到使用 {model} 的智能体",
+  "agentSettings.backupModels.copyTitle": { other: "复制到 {count} 个智能体？" },
+  "agentSettings.backupModels.copyDescription":
+    "这会用 {name} 的列表替换这些智能体的备用模型。它们自己的模型不会改变。",
+  "agentSettings.backupModels.copyConfirm": "复制列表",
+  "agentSettings.backupModels.copyReading": "正在检查智能体…",
+  "agentSettings.backupModels.copyNone": "没有其他使用 {model} 的智能体需要此列表。",
+  "agentSettings.backupModels.copyUnread": "无法检查 {names}。",
+  "agentSettings.backupModels.copyFailed": "无法复制到 {names}：{reason}",
   "agentSettings.groups.brain": "大脑",
   "agentSettings.groups.knows": "知识",
   "agentSettings.groups.does": "行动",

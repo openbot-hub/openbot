@@ -109,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "agentSettings.backupModels.copy": "Kopiëren naar agents met {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "agentSettings.backupModels.copyConfirm": "Lijst kopiëren",
+  "agentSettings.backupModels.copyReading": "Agents controleren…",
+  "agentSettings.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "agentSettings.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "agentSettings.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "agentSettings.groups.brain": "Brein",
   "agentSettings.groups.knows": "Weet",
   "agentSettings.groups.does": "Doet",

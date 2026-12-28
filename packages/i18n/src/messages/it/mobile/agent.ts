@@ -474,6 +474,19 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Se un limite di utilizzo ferma {name} dopo l'inizio del lavoro, {name} continua lo stesso lavoro con il primo modello disponibile nell'ordine. Torna a {model} quando il limite termina, o 10 minuti dopo un errore del provider.",
+  "mobile.agent.backupModels.copy": "Copia sugli agenti con {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Copiare su {count} agente?",
+    many: "Copiare su {count} agenti?",
+    other: "Copiare su {count} agenti?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "I modelli di riserva di questi agenti vengono sostituiti con l'elenco di {name}. Il loro modello non cambia.",
+  "mobile.agent.backupModels.copyConfirm": "Copia elenco",
+  "mobile.agent.backupModels.copyReading": "Controllo degli agenti…",
+  "mobile.agent.backupModels.copyNone": "Nessun altro agente con {model} ha bisogno di questo elenco.",
+  "mobile.agent.backupModels.copyUnread": "Impossibile controllare {names}.",
+  "mobile.agent.backupModels.copyFailed": "Impossibile copiare su {names}: {reason}",
   "mobile.agent.busyMessage.label": "Mentre lavora",
   "mobile.agent.busyMessage.footer":
     "Cosa fa un tuo messaggio, o quello di un altro agente, quando arriva mentre l'agente lavora. Accoda lo tiene finché il turno non finisce. Indirizza lo consegna all'agente durante il turno. Mentre l'agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",

@@ -99,6 +99,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Jika batas penggunaan menghentikan {name} setelah mulai bekerja, {name} melanjutkan pekerjaan yang sama dengan model pertama yang tersedia sesuai urutan. Agen kembali ke {model} saat batas direset atau 10 menit setelah kesalahan penyedia.",
+  "agentSettings.backupModels.copy": "Salin ke agen dengan {model}",
+  "agentSettings.backupModels.copyTitle": { other: "Salin ke {count} agen?" },
+  "agentSettings.backupModels.copyDescription":
+    "Ini mengganti model cadangan agen-agen ini dengan daftar {name}. Model utama mereka tidak berubah.",
+  "agentSettings.backupModels.copyConfirm": "Salin daftar",
+  "agentSettings.backupModels.copyReading": "Memeriksa agen…",
+  "agentSettings.backupModels.copyNone": "Tidak ada agen lain dengan {model} yang memerlukan daftar ini.",
+  "agentSettings.backupModels.copyUnread": "Tidak dapat memeriksa {names}.",
+  "agentSettings.backupModels.copyFailed": "Tidak dapat menyalin ke {names}: {reason}",
   "agentSettings.groups.brain": "Otak",
   "agentSettings.groups.knows": "Pengetahuan",
   "agentSettings.groups.does": "Tindakan",

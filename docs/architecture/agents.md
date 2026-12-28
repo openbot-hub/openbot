@@ -3359,8 +3359,9 @@ leaves the skill as it is. The files are checked again after the answer: a chang
 was open stops the call. When a tool call ends before the answer and the agent calls again, the answer
 counts only for the same state of the files; a later change closes the old card and shows a new one. Without a request of an owner or admin in a person's chat, there is no card and
 the tools refuse.
-`openbot.update_agents` gives several agents the same provider, model, reasoning effort, access,
-Computer Use, or notifications setting in one call. Each agent gets the checks of `update_profile`
+`openbot.update_agents` gives several agents the same provider, model, reasoning effort, backup models,
+access, Computer Use, or notifications setting in one call. The backup list of each agent leaves out
+that agent's own model. Each agent gets the checks of `update_profile`
 and its own `updateAgent` write, in order. A failure for one agent does not stop or undo the others,
 and the result reports `ok` with the new settings, or the error, for each agent id. A provider or
 model that is not listed fails the whole call before any write.

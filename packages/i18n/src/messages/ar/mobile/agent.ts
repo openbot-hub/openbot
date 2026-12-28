@@ -496,6 +496,22 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "عندما يوقف حدّ الاستخدام {name} بعد أن يبدأ العمل، يتابع {name} العمل نفسه على أول نموذج متاح في الترتيب. يعود إلى {model} عند انتهاء الحد، أو بعد 10 دقائق من خطأ المزوّد.",
+  "mobile.agent.backupModels.copy": "نسخ إلى الوكلاء على {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    zero: "النسخ إلى {count} وكيل؟",
+    one: "النسخ إلى {count} وكيل؟",
+    two: "النسخ إلى {count} وكيلين؟",
+    few: "النسخ إلى {count} وكلاء؟",
+    many: "النسخ إلى {count} وكيلًا؟",
+    other: "النسخ إلى {count} وكيل؟",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "يستبدل هذا النماذج الاحتياطية لهؤلاء الوكلاء بقائمة {name}. ولا يتغير نموذجهم الأساسي.",
+  "mobile.agent.backupModels.copyConfirm": "نسخ القائمة",
+  "mobile.agent.backupModels.copyReading": "جارٍ التحقق من الوكلاء…",
+  "mobile.agent.backupModels.copyNone": "لا يحتاج أي وكيل آخر على {model} إلى هذه القائمة.",
+  "mobile.agent.backupModels.copyUnread": "تعذّر التحقق من {names}.",
+  "mobile.agent.backupModels.copyFailed": "تعذّر النسخ إلى {names}: {reason}",
   "mobile.agent.busyMessage.label": "أثناء العمل",
   "mobile.agent.busyMessage.footer":
     "ما تفعله رسالة منك أو من وكيل آخر تصل أثناء عمل الوكيل. «قائمة الانتظار» تحتفظ بها حتى ينتهي الدور. «توجيه» تعطيها للوكيل أثناء الدور. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
