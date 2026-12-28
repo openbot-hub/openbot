@@ -906,9 +906,10 @@ function unfinishedBackgroundWork(runtime: ThreadRuntime, cause: BackgroundMoveC
   const add = (origin: string | null, line: string) => lines.set(origin, [...(lines.get(origin) ?? []), line]);
   for (const { origin, text } of runtime.endedTaskReports) add(origin, `- ${text}`);
   const endedOrigin = runtime.endedTaskTurns.find(isString) ?? null;
-  const ended = runtime.unreportedTasks.length > runtime.endedTaskReports.length ? runtime.unreportedTasks : [];
-  for (const task of [...runtime.backgroundRoster, ...ended]) {
-    if (runtime.userStoppedTasks.has(task.id)) continue;
+  const wanted = (task: ClaudeBackgroundTask) => !runtime.userStoppedTasks.has(task.id);
+  const unreported = runtime.unreportedTasks.filter(wanted);
+  const ended = unreported.length > runtime.endedTaskReports.length ? unreported : [];
+  for (const task of [...runtime.backgroundRoster.filter(wanted), ...ended]) {
     const owner = runtime.taskTurns.get(task.id) ?? endedOrigin;
     add(owner === SUBAGENT_OWNED_TASK ? null : owner, lostBackgroundTaskLine(task, false));
   }
@@ -4120,7 +4121,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const report = endedBackgroundTaskReport(runtime.subagents, message, taskId);
     if (!turn) {
       runtime.endedTaskTurns.push(origin);
-      if (origin !== null && report !== null) runtime.endedTaskReports.push({ origin, text: report });
+      if (origin !== null && report !== null && !runtime.userStoppedTasks.has(taskId))
+        runtime.endedTaskReports.push({ origin, text: report });
       if (isString(message.run_id))
         runtime.nextTurnId = claudeTaskTurnId(
           isString(message.session_id) ? message.session_id : runtime.id,

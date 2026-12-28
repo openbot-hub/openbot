@@ -522,8 +522,11 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.type === "control_request") {
-      if (message.request?.subtype === "stop_task")
+      if (message.request?.subtype === "stop_task") {
+        write({ type: "system", subtype: "task_notification", task_id: message.request.task_id, status: "stopped",
+          summary: 'Background command "npm run build" was stopped', output_file: "", session_id: sessionId, uuid: randomUUID() });
         write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
+      }
       const refusedModels = fs.existsSync(${JSON.stringify(refusedModelsFile)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(refusedModelsFile)}, "utf8")) : [];
       if (message.request?.subtype === "set_model" && refusedModels.includes(message.request.model)) {
         write({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: refusedModels.includes("no-credits") ? ${JSON.stringify(CREDITS_REFUSED_MODEL_SWITCH)} : ${JSON.stringify(REFUSED_MODEL_SWITCH)} } });
@@ -3563,7 +3566,17 @@ try {
     assert.equal(agentOf(agent.id).pendingRuntime?.providerAccountId, second.id, "The change waits for the build.");
     await runCauseEffect(service.stopBackgroundWork(agent.id));
     await waitFor("the change to apply", () => agentOf(agent.id).providerAccountId === second.id);
-    assert.equal(mailbox.hasUnfinishedDelivery(agent.id), false, "The stopped work does not run again.");
+    const before = turns().length;
+    assert.equal((await send(agent.id, "What is the state?")).status, "completed");
+    const inputs = turns()
+      .slice(before)
+      .map((turn) => turn.input);
+    assert.equal(inputs.length, 1, "Only the new message runs on the new account.");
+    assert.ok(!inputs[0]?.includes("Continue the unfinished task"), "The stopped work does not run again.");
+    assert.ok(
+      !inputs[0]?.includes("This background work stopped"),
+      "The agent gets no list of work that the user stopped.",
+    );
     await restart();
     return { providerAccountId: second.id };
   });
