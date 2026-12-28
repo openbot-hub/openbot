@@ -250,9 +250,9 @@ function inSource(item: EmailListItem, source: Source): boolean {
   return item.accountId === source.accountId && item.folderPath === source.folderPath;
 }
 
-function settleSource(source: Source, page: EmailListPage): void {
-  source.next = page.next;
-  source.loaded = true;
+function settleSource(source: Source, next: number | null, pages: number): void {
+  source.next = next;
+  source.pages = pages;
 }
 
 function refreshedSource(
@@ -528,7 +528,7 @@ export function createEmailController(
     if (disposed || epoch !== cacheEpoch || places.has(key)) return;
     targets.forEach((source, index) => {
       const page = pages[index];
-      if (page) settleSource(source, page);
+      if (page) settleSource(source, page.next, 1);
     });
     const hidden = hiddenKeys();
     const items = newestFirst(pages.flatMap((page) => page.threads.map(toItem))).filter(
@@ -577,8 +577,8 @@ export function createEmailController(
       .map((folder) => ({ accountId: folder.accountId, folderPath: folder.path }));
     const tag = place.kind === "tag" ? place.tagId : listing.tag;
     return tagSourcesOf(folders, { ...listing, tag, tags: overview.tags }).map((source) => {
-      const { next = null, loaded = false } = known.find((other) => sameTagSource(other, source)) ?? {};
-      return { ...source, next, loaded };
+      const { next = null, pages = 0 } = known.find((other) => sameTagSource(other, source)) ?? {};
+      return { ...source, next, pages };
     });
   }
 
@@ -639,10 +639,10 @@ export function createEmailController(
           const load = (before: number | null) => host.list(listInput(source, query, before, data.place));
           const page =
             mixed && mode === "refresh"
-              ? await loadedPages(load, source)
+              ? await loadedPages(load, source.pages)
               : await load(mode === "more" ? source.next : null);
           if (mode === "reset" && targets.length > 1 && !disposed && run === listRun) {
-            settleSource(source, page);
+            settleSource(source, page.next, 1);
             arrived.push(...page.threads.map(toItem));
             showThreads(arrived, run);
           }
@@ -653,10 +653,10 @@ export function createEmailController(
       const current = snapshot(data.threads);
       let shown: EmailListItem[];
       if (mode === "more") {
-        for (const { source, page } of pages) settleSource(source, page);
+        for (const { source, page } of pages) settleSource(source, page.next, source.pages + 1);
         shown = showThreads([...current, ...pages.flatMap(({ page }) => page.threads.map(toItem))], run);
       } else if (mode === "reset") {
-        for (const { source, page } of pages) settleSource(source, page);
+        for (const { source, page } of pages) settleSource(source, page.next, 1);
         shown = showThreads(
           pages.flatMap(({ page }) => page.threads.map(toItem)),
           run,
@@ -666,7 +666,7 @@ export function createEmailController(
           const refreshed = mixed
             ? { items: page.threads.map(toItem), next: page.next }
             : refreshedSource(current, source, page);
-          settleSource(source, { ...page, next: refreshed.next });
+          settleSource(source, refreshed.next, Math.max(1, source.pages));
           return refreshed.items;
         });
         const keptItem = current.find((item) => item.key === data.keptUnread);

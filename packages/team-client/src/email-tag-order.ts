@@ -36,7 +36,7 @@ export function sameTagSource(left: EmailTagSource, right: EmailTagSource): bool
 
 export interface EmailListSource extends EmailTagSource {
   next: number | null;
-  loaded: boolean;
+  pages: number;
 }
 
 export function mixesTagLists(sources: readonly EmailTagSource[]): boolean {
@@ -45,14 +45,12 @@ export function mixesTagLists(sources: readonly EmailTagSource[]): boolean {
 
 export async function loadedPages(
   load: (before: number | null) => Promise<EmailListPage>,
-  source: EmailListSource,
+  pages: number,
 ): Promise<EmailListPage> {
-  const { next: loadedTo, loaded } = source;
   const first = await load(null);
   const threads = [...first.threads];
   let next = first.next;
-  for (let count = 1; loaded && count < REFRESH_PAGE_LIMIT; count += 1) {
-    if (next === null || (loadedTo !== null && next <= loadedTo)) break;
+  for (let count = 1; next !== null && count < Math.min(pages, REFRESH_PAGE_LIMIT); count += 1) {
     const page = await load(next);
     threads.push(...page.threads);
     next = page.next;
