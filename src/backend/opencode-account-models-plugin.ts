@@ -124,7 +124,7 @@ export default {
   async setup(context) {
     let signIn = await readSignIn(context);
     let refusedAccount = null;
-    let checkedAccount = null;
+    let checking = false;
 
     const forget = (account) => {
       refusedAccount = account;
@@ -143,13 +143,17 @@ export default {
       writeSaved(withoutSecrets({ account: current.account, info, models }));
     };
     const check = async (account) => {
-      if (checkedAccount === account) return;
       const current = await readSignIn(context);
-      if (current?.account !== account) return;
-      checkedAccount = account;
-      if ((await accountGivesGo(current)) !== false) return;
+      if (current?.account !== account || (await accountGivesGo(current)) !== false) return;
       forget(account);
       await context.provider.reload();
+    };
+    const checkSavedList = async (account) => {
+      if (checking) return;
+      checking = true;
+      await check(account).finally(() => {
+        checking = false;
+      });
     };
     const followSignIn = async () => {
       const current = await readSignIn(context);
@@ -177,7 +181,7 @@ export default {
       const saved = readSaved();
       if (saved?.account !== signIn.account || settings.some((text) => text.includes(GO))) return;
       providers.add({ info: saved.info, models: saved.models, sourceConnection: signIn.connection });
-      later(() => check(saved.account));
+      later(() => checkSavedList(saved.account));
     });
   },
 };

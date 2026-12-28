@@ -1799,8 +1799,8 @@ OpenCode 2.6.7). With no saved key, OpenBot adds the plugin `openbot-account-mod
   only for the same sign-in, account server and workspace, and not when OpenCode reports that the
   sign-in needs the user.
 - Only the account's own answer deletes the file. A loaded list replaces the saved one. When it adds
-  the saved provider, or when Go is missing or hidden after a load, the plugin asks the account one time
-  with a limit of 60 s. An answer with no Go, a rule that blocks Go (`provider.use`,
+  the saved provider, or when Go is missing or hidden after a load, the plugin asks the account
+  itself with a limit of 60 s. An answer with no Go, a rule that blocks Go (`provider.use`,
   `integration.use`), or a refusal deletes the file and removes the provider.
 
 The first message in such a process still waits for the 4 tries. When OpenCode keeps this list between
