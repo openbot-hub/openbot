@@ -6,6 +6,7 @@ import { CUSTOM_AGENT_DEFAULT_MODEL, isAgentModel } from "@openbot/contracts/ipc
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { checkAcpAgent } from "../src/backend/acp-agent-check";
+import { scanAcpAgents } from "../src/backend/acp-agent-scan";
 import { mcpToolCallFallback } from "../src/backend/agent/mcp-tools";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -36,6 +37,7 @@ interface LogEntry {
 
 interface Report {
   passed: boolean;
+  freehand?: { id: string; args: string[] };
   save?: { agents: string[]; secretOnDisk: boolean; secretInSummary: boolean };
   check?: { agentName: string | null; version: string | null; requests: string[]; stopped: boolean };
   checkModels?: { models: string[]; requests: string[]; stopped: boolean; signInModels: string[] };
@@ -102,6 +104,16 @@ try {
   const betaLog = join(root, "beta.jsonl");
   await mkdir(workspace);
   await installFakeAgent(executable, "custom-acp");
+
+  const freehand = join(root, "bin", process.platform === "win32" ? "freehand.exe" : "freehand");
+  await installFakeAgent(freehand, "custom-acp");
+  const detected = await runCauseEffect(scanAcpAgents({ folders: [join(root, "bin")], takenIds: new Set() }));
+  const preset = detected.find((agent) => agent.command === freehand);
+  assert.ok(preset, "The scan finds the installed FreeHand command.");
+  assert.equal(preset.id, "freehand");
+  assert.equal(preset.name, "FreeHand");
+  assert.deepEqual(preset.args, ["acp"]);
+  report.freehand = { id: preset.id, args: [...preset.args] };
 
   const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
   await runCauseEffect(store.load());
